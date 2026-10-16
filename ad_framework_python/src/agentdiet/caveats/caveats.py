@@ -86,7 +86,14 @@ _GUARD_EXPRESSION = "($s != {guard_server} || $t != {guard_tool})"
 
 @dataclass(frozen=True)
 class ToolPolicy:
-    """Constraints that apply to calls of one tool on one server."""
+    """Constraints that apply to calls of one tool on one server.
+
+    Attributes:
+        server_name (str): MCP server name, as in `mcp:server`.
+        tool_name (str): Tool name, as in `mcp:tool`.
+        constraint_list (list): Constraints combined with AND. Empty means
+            the tool is allowed without argument restrictions.
+    """
 
     server_name: str
     tool_name: str
@@ -95,7 +102,14 @@ class ToolPolicy:
 
 @dataclass(frozen=True)
 class Equals:
-    """The argument at path_list equals value."""
+    """The argument at `path_list` equals `value`.
+
+    Attributes:
+        path_list (list[str | int]): Argument path, as in `mcp:arg`.
+        value: Expected value, in the argument's real units.
+        required (bool): If True, a missing argument denies; if False, the
+            constraint only applies when the argument is present.
+    """
 
     path_list: list
     value: object
@@ -110,7 +124,13 @@ class Equals:
 
 @dataclass(frozen=True)
 class OneOf:
-    """The argument at path_list is one of value_set."""
+    """The argument at `path_list` is one of `value_set`.
+
+    Attributes:
+        path_list (list[str | int]): Argument path, as in `mcp:arg`.
+        value_set (set): Allowed values, in the argument's real units.
+        required (bool): See `Equals`.
+    """
 
     path_list: list
     value_set: set
@@ -125,7 +145,16 @@ class OneOf:
 
 @dataclass(frozen=True)
 class AtMost:
-    """The numeric argument at path_list is <= max_value (real units)."""
+    """The numeric argument at `path_list` is at most `max_value`.
+
+    Attributes:
+        path_list (list[str | int]): Path of an `integer` or `number`
+            argument.
+        max_value (int | Decimal): Inclusive bound in real units; scaling
+            for `number` arguments is applied at compile time. Use
+            `Decimal`, not float, for fractional bounds.
+        required (bool): See `Equals`.
+    """
 
     path_list: list
     max_value: object
@@ -138,7 +167,15 @@ class AtMost:
 
 @dataclass(frozen=True)
 class AtLeast:
-    """The numeric argument at path_list is >= min_value (real units)."""
+    """The numeric argument at `path_list` is at least `min_value`.
+
+    Attributes:
+        path_list (list[str | int]): Path of an `integer` or `number`
+            argument.
+        min_value (int | Decimal): Inclusive bound in real units (see
+            `AtMost`).
+        required (bool): See `Equals`.
+    """
 
     path_list: list
     min_value: object
@@ -151,7 +188,15 @@ class AtLeast:
 
 @dataclass(frozen=True)
 class Between:
-    """The numeric argument at path_list is in [min_value, max_value]."""
+    """The numeric argument at `path_list` is in `[min_value, max_value]`.
+
+    Attributes:
+        path_list (list[str | int]): Path of an `integer` or `number`
+            argument.
+        min_value (int | Decimal): Inclusive lower bound (see `AtMost`).
+        max_value (int | Decimal): Inclusive upper bound (see `AtMost`).
+        required (bool): See `Equals`.
+    """
 
     path_list: list
     min_value: object
@@ -165,9 +210,15 @@ class Between:
 
 @dataclass(frozen=True)
 class DateRange:
-    """The date-time argument at path_list is in [after, before].
+    """The date-time argument at `path_list` is in `[after, before]`.
 
-    either bound may be None; bounds are aware datetimes or RFC 3339 strings.
+    Attributes:
+        path_list (list[str | int]): Path of a `format: date-time` argument.
+        after (datetime | str | None): Inclusive lower bound, as an aware
+            datetime or an RFC 3339 string. None means unbounded.
+        before (datetime | str | None): Inclusive upper bound, same types.
+            At least one of `after` and `before` must be set.
+        required (bool): See `Equals`.
     """
 
     path_list: list
@@ -182,9 +233,14 @@ class DateRange:
 
 @dataclass(frozen=True)
 class AllItemsIn:
-    """Every item of the array argument at path_list is in value_set.
+    """Every item of the array argument at `path_list` is in `value_set`.
 
-    an absent or empty array passes.
+    An absent or empty array passes.
+
+    Attributes:
+        path_list (list[str | int]): Path of an `array` argument with
+            scalar items.
+        value_set (set): Allowed item values, in real units.
     """
 
     path_list: list
@@ -207,7 +263,14 @@ class AllItemsIn:
 
 @dataclass(frozen=True)
 class Forbid:
-    """The argument at path_list must not equal value."""
+    """The argument at `path_list` must not equal `value`.
+
+    An absent argument passes.
+
+    Attributes:
+        path_list (list[str | int]): Argument path, as in `mcp:arg`.
+        value: Forbidden value, in the argument's real units.
+    """
 
     path_list: list
     value: object
@@ -220,14 +283,25 @@ class Forbid:
 
 
 def compile_caveat_block(tool_policy_list, schema_by_tool_dict, expires_at=None):
-    """Return a BlockBuilder restricting a token to tool_policy_list.
+    """Compile policies into an attenuation block.
+
+    Appending the block needs no private key: any holder can restrict a
+    token with `token.append(block)`.
 
     Args:
-        tool_policy_list (list[ToolPolicy]): allowed tools and their
-            constraints; tools not listed are denied by this block.
-        schema_by_tool_dict (dict): `(server_name, tool_name)` -> the tool's
-            `inputSchema` from `tools/list`.
-        expires_at (datetime | None): aware expiry of this block.
+        tool_policy_list (list[ToolPolicy]): Allowed tools and their
+            constraints. Tools not listed are denied by this block.
+        schema_by_tool_dict (dict): Maps `(server_name, tool_name)` to the
+            tool's `inputSchema` from `tools/list`.
+        expires_at (datetime | None): Aware expiry of this block.
+
+    Returns:
+        BlockBuilder: The caveat block.
+
+    Raises:
+        ValueError: `tool_policy_list` is empty, a tool has no schema, a
+            constraint does not fit its argument's schema, or `expires_at`
+            is not an aware datetime.
     """
     if not tool_policy_list:
         raise ValueError("a caveat block needs at least one ToolPolicy")
@@ -239,10 +313,26 @@ def compile_caveat_block(tool_policy_list, schema_by_tool_dict, expires_at=None)
 
 
 def compile_grant_block(tool_policy_list, schema_by_tool_dict, expires_at=None):
-    """Return a BiscuitBuilder (authority block) granting tool_policy_list.
+    """Compile policies into an authority block that grants the tools.
 
-    Args: same as `compile_caveat_block`. Sign the result with
-    `.build(root_private_key)`.
+    Adds one `right(server, tool)` fact per policy, matching the default
+    policy of `ts.get_policy_list()`, plus the same constraint checks as
+    `compile_caveat_block`.
+
+    Args:
+        tool_policy_list (list[ToolPolicy]): Granted tools and their
+            constraints.
+        schema_by_tool_dict (dict): Maps `(server_name, tool_name)` to the
+            tool's `inputSchema` from `tools/list`.
+        expires_at (datetime | None): Aware expiry of the token.
+
+    Returns:
+        BiscuitBuilder: The unsigned authority block; sign it with
+        `.build(root_private_key)`.
+
+    Raises:
+        ValueError: A tool has no schema, a constraint does not fit its
+            argument's schema, or `expires_at` is not an aware datetime.
     """
     builder = BiscuitBuilder()
     for tool_policy in tool_policy_list:

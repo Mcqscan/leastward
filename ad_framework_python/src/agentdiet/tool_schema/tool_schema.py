@@ -72,23 +72,34 @@ _INT64_MAX = 2**63 - 1
 
 def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict,
                    policy_list=None, extra_fact_list=None):
-    """Authorize one tools/call against a verified token; raise on deny.
+    """Authorize one tools/call against a verified token.
 
     Args:
-        token (Biscuit): Biscuit token supporting this call.
-        server_name (str): name of called MCP server, used in checks
-        tool_name (str): name of called tool, used in checks
-        arguments_dict (dict): arguments passed to the tool
-        schema_dict (dict): parameters schema of this tool
-        policy_list (list[Policy] | None):
-        extra_fact_list (list[Fact] | None):
+        token (Biscuit): Verified token presented with the call; signature
+            and revocation checks are the caller's job.
+        server_name (str): Name of the called MCP server (`mcp:server`).
+        tool_name (str): Name of the called tool (`mcp:tool`).
+        arguments_dict (dict): `params.arguments` of the JSON-RPC request.
+        schema_dict (dict): The tool's `inputSchema` from `tools/list`.
+        policy_list (list[Policy] | None): Authorizer policies, tried in
+            order. Defaults to `get_policy_list()`.
+        extra_fact_list (list[Fact] | None): Server-side facts added to the
+            authorizer, e.g. `spent(...)` for a cumulative budget.
+
+    Returns:
+        Authorizer: The authorizer after a successful authorization, for
+        queries or audit snapshots.
+
+    Raises:
+        AuthorizationError: A check failed, a deny policy matched or no
+            policy matched.
+        ValueError: An argument cannot be projected (see
+            `convert_leaf_value`).
+        TypeError: An argument has an unsupported JSON type.
 
     Note:
-        This module is likely to become a class,
-        server_name and tool_name are likely to become its variables
-
-    extra_fact_list adds server-side facts (e.g. budget state). return the
-    Authorizer, e.g. for queries or audit snapshots.
+        This module is likely to become a class, with `server_name` and
+        `tool_name` as its attributes.
     """
     if policy_list is None:
         policy_list = get_policy_list()
@@ -100,7 +111,22 @@ def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict,
 
 
 def get_fact_list(server_name, tool_name, arguments_dict, schema_dict):
-    """Return context facts and argument facts for one tools/call."""
+    """Project one tools/call into authorizer facts.
+
+    Args:
+        server_name (str): Name of the called MCP server.
+        tool_name (str): Name of the called tool.
+        arguments_dict (dict): `params.arguments` of the JSON-RPC request.
+        schema_dict (dict): The tool's `inputSchema`, used to type leaves.
+
+    Returns:
+        list[Fact]: `mcp:server`, `mcp:tool` and `time` (now, UTC), followed
+        by one `mcp:arg(path, value)` fact per JSON leaf of the arguments.
+
+    Raises:
+        ValueError: A leaf cannot be projected (see `convert_leaf_value`).
+        TypeError: A leaf has an unsupported JSON type.
+    """
     fact_list = [
         Fact("mcp:server({name})", {"name": server_name}),
         Fact("mcp:tool({name})", {"name": tool_name}),
@@ -138,11 +164,27 @@ def build_authorizer_builder(fact_list, policy_list):
 
 
 def convert_leaf_value(value, schema_dict):
-    """Convert a JSON leaf into the python value sent to biscuit_auth.
+    """Convert a JSON leaf into the Python value sent to biscuit_auth.
 
     Also accepts `Decimal` and aware `datetime`, so constraint bounds (see
     `agentdiet.caveats`) are projected by exactly the same rules as call
     arguments.
+
+    Args:
+        value (bool | int | float | Decimal | str | datetime): The leaf.
+        schema_dict (dict): The leaf's sub-schema; may be empty.
+
+    Returns:
+        bool | int | str | datetime: `bool` and `str` unchanged; numbers as
+        plain ints for `integer` schemas (and ints without `number` type),
+        otherwise scaled by `NUMBER_SCALE`; `format: date-time` strings as
+        aware datetimes.
+
+    Raises:
+        ValueError: A number has more than 6 decimals or overflows int64
+            once scaled, an `integer` schema gets a non-integral value, or
+            a date-time has no timezone.
+        TypeError: The value has an unsupported type.
     """
     # bool must be tested before int: bool is a subclass of int
     if isinstance(value, bool):
@@ -169,10 +211,16 @@ def convert_leaf_value(value, schema_dict):
 
 
 def get_sub_schema(schema_dict, path_list):
-    """Return the sub-schema at an `mcp:arg` path, or None if there is none.
+    """Return the sub-schema at an `mcp:arg` path.
 
-    String steps follow `properties` then `additionalProperties`; integer
-    steps follow `items`.
+    Args:
+        schema_dict (dict): The tool's `inputSchema`.
+        path_list (list[str | int]): Path as in `mcp:arg`, e.g.
+            `["items", 0, "sku"]`. String steps follow `properties`, then
+            `additionalProperties`; integer steps follow `items`.
+
+    Returns:
+        dict | None: The sub-schema, or None if the path leaves the schema.
     """
     for step in path_list:
         if isinstance(step, int):
