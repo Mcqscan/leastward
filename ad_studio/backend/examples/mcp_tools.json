@@ -1,0 +1,65 @@
+{
+  "orders.b.com": {
+    "tools": [
+      {
+        "name": "query_orders",
+        "description": "List orders of a customer, optionally filtered by status, date and amount.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "customer": {"type": "string", "description": "Customer id"},
+            "status_list": {
+              "type": "array",
+              "items": {"type": "string"},
+              "description": "Statuses to include"
+            },
+            "since": {"type": "string", "format": "date-time", "description": "Earliest order date"},
+            "min_total": {"type": "number", "description": "Minimum order total, EUR"},
+            "limit": {"type": "integer", "description": "Maximum number of orders returned"}
+          },
+          "required": ["customer"]
+        }
+      },
+      {
+        "name": "refund_order",
+        "description": "Refund part or all of an order.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "order_id": {"type": "string"},
+            "amount": {"type": "number", "description": "Refund amount, EUR"},
+            "reason": {"type": "string"}
+          },
+          "required": ["order_id", "amount"]
+        }
+      },
+      {
+        "name": "delete_order",
+        "description": "Permanently delete an order.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {"order_id": {"type": "string"}},
+          "required": ["order_id"]
+        }
+      }
+    ]
+  },
+  "mail.b.com": {
+    "tools": [
+      {
+        "name": "send_email",
+        "description": "Send an email.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "to": {"type": "array", "items": {"type": "string"}, "description": "Recipients"},
+            "subject": {"type": "string"},
+            "body": {"type": "string"},
+            "urgent": {"type": "boolean"}
+          },
+          "required": ["to", "subject", "body"]
+        }
+      }
+    ]
+  }
+}
