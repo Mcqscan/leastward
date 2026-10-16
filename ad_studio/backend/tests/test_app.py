@@ -21,13 +21,12 @@ Usage tips:
     uv run pytest -v
 """
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
+from agentdiet.tool_schema import tool_schema as ts
 from biscuit_auth import AuthorizationError, Biscuit, BiscuitBuilder, KeyPair
 from fastapi.testclient import TestClient
-
-from agentdiet.tool_schema import tool_schema as ts
 
 from ad_studio_backend.app import app, get_tool_catalog
 from ad_studio_backend.tool_catalog import DEFAULT_TOOLS_FILE, load_tool_catalog
@@ -120,8 +119,8 @@ def test_dry_run_unknown_tool_is_rejected(client):
     assert response.status_code == 422
 
 
-FUTURE = (datetime.now(tz=timezone.utc) + timedelta(days=1)).isoformat()
-PAST = (datetime.now(tz=timezone.utc) - timedelta(days=1)).isoformat()
+FUTURE = (datetime.now(tz=UTC) + timedelta(days=1)).isoformat()
+PAST = (datetime.now(tz=UTC) - timedelta(days=1)).isoformat()
 
 
 @pytest.fixture

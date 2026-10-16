@@ -40,7 +40,8 @@ def load_root_private_key():
         return None
     try:
         return PrivateKey(Path(path).read_text(encoding="utf-8").strip())
-    except Exception as error:
+    # OSError: unreadable file; ValueError: invalid key or non-UTF-8 content
+    except (OSError, ValueError) as error:
         # the message never includes the file content
         raise KeyConfigError(f"cannot load root private key from {path}: "
                              f"{type(error).__name__}") from None
@@ -56,5 +57,5 @@ def load_root_public_key():
         return None
     try:
         return PublicKey(value.strip())
-    except Exception as error:
+    except ValueError as error:
         raise KeyConfigError(f"invalid AD_STUDIO_ROOT_PUBLIC_KEY: {error}") from None

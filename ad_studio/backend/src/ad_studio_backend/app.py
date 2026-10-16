@@ -22,7 +22,8 @@ Intention:
 Implementation details:
     - tools come from `tool_catalog.load_tool_catalog()` (a JSON file
       standing in for MCP servers); keys from `keys.py`. Both are FastAPI
-      dependencies, so tests can override them.
+      dependencies declared with `Annotated` (`CatalogDep`, `PrivateKeyDep`,
+      `PublicKeyDep`), so tests can override them.
     - policies use the JSON form of `agentdiet.caveats.json_form`, described
       by typed models (`policy_models.py`) so the OpenAPI spec documents each
       constraint; validated models are then parsed by the framework, which
@@ -55,23 +56,33 @@ Usage tips:
 """
 
 import logging
-from datetime import datetime, timezone
-from typing import Any
-
-from biscuit_auth import (
-    AuthorizationError, Biscuit, BiscuitBuilder, BiscuitSerializationError,
-    BiscuitValidationError, Fact, KeyPair,
-)
-from fastapi import Depends, FastAPI, HTTPException
-from pydantic import AwareDatetime, BaseModel, Field
+from datetime import UTC, datetime
+from typing import Annotated, Any
 
 from agentdiet.caveats import caveats as cv
 from agentdiet.caveats import json_form
 from agentdiet.tool_schema import tool_schema as ts
+from biscuit_auth import (
+    AuthorizationError,
+    Biscuit,
+    BiscuitBuilder,
+    BiscuitSerializationError,
+    BiscuitValidationError,
+    Fact,
+    KeyPair,
+    PrivateKey,
+    PublicKey,
+)
+from fastapi import Depends, FastAPI, HTTPException
+from pydantic import AwareDatetime, BaseModel, Field
 
-from ad_studio_backend.keys import KeyConfigError, load_root_private_key, load_root_public_key
+from ad_studio_backend.keys import (
+    KeyConfigError,
+    load_root_private_key,
+    load_root_public_key,
+)
 from ad_studio_backend.policy_models import ToolPolicyModel, policy_list_to_json
-from ad_studio_backend.tool_catalog import load_tool_catalog
+from ad_studio_backend.tool_catalog import ToolCatalog, load_tool_catalog
 
 logger = logging.getLogger(__name__)
 
@@ -159,6 +170,11 @@ def get_root_public_key():
         raise HTTPException(status_code=500, detail=str(error)) from None
 
 
+CatalogDep = Annotated[ToolCatalog, Depends(get_tool_catalog)]
+PrivateKeyDep = Annotated[PrivateKey | None, Depends(get_root_private_key)]
+PublicKeyDep = Annotated[PublicKey | None, Depends(get_root_public_key)]
+
+
 @app.get("/health")
 def get_health():
     """Report that the API is up."""
@@ -166,8 +182,7 @@ def get_health():
 
 
 @app.get("/capabilities", response_model=Capabilities)
-def get_capabilities(private_key=Depends(get_root_private_key),
-                     public_key=Depends(get_root_public_key)):
+def get_capabilities(private_key: PrivateKeyDep, public_key: PublicKeyDep):
     """Report which token operations this deployment supports."""
     return Capabilities(
         issue=private_key is not None,
@@ -177,7 +192,7 @@ def get_capabilities(private_key=Depends(get_root_private_key),
 
 
 @app.get("/tools")
-def get_tools(catalog=Depends(get_tool_catalog)):
+def get_tools(catalog: CatalogDep):
     """List tools per server, with the arguments constraints can target."""
     server_list = []
     for server_name, tool_list in catalog.tool_list_by_server_dict.items():
@@ -197,13 +212,13 @@ def get_tools(catalog=Depends(get_tool_catalog)):
 
 
 @app.post("/caveats/compile", response_model=CompileResponse)
-def compile_caveats(request: PolicyRequest, catalog=Depends(get_tool_catalog)):
+def compile_caveats(request: PolicyRequest, catalog: CatalogDep):
     """Compile tool policies into the Datalog of a caveat block."""
     return CompileResponse(datalog=str(_compile_caveat_block(request.policies, catalog)))
 
 
 @app.post("/caveats/dry-run", response_model=DryRunResponse)
-def dry_run_caveats(request: DryRunRequest, catalog=Depends(get_tool_catalog)):
+def dry_run_caveats(request: DryRunRequest, catalog: CatalogDep):
     """Authorize one tool call against a caveat block, with a throwaway token."""
     block = _compile_caveat_block(request.policies, catalog)
     token = _make_base_token(catalog).append(block)
@@ -211,8 +226,7 @@ def dry_run_caveats(request: DryRunRequest, catalog=Depends(get_tool_catalog)):
 
 
 @app.post("/caveats/attenuate", response_model=TokenResponse)
-def attenuate(request: AttenuateRequest, catalog=Depends(get_tool_catalog),
-              public_key=Depends(get_root_public_key)):
+def attenuate(request: AttenuateRequest, catalog: CatalogDep, public_key: PublicKeyDep):
     """Append the caveat block compiled from the policies to a token."""
     if public_key is None:
         raise HTTPException(status_code=503, detail="attenuation is not configured: "
@@ -226,14 +240,14 @@ def attenuate(request: AttenuateRequest, catalog=Depends(get_tool_catalog),
 
 
 @app.post("/grants/compile", response_model=CompileResponse)
-def compile_grant(request: GrantRequest, catalog=Depends(get_tool_catalog)):
+def compile_grant(request: GrantRequest, catalog: CatalogDep):
     """Compile tool policies into the Datalog of a grant's authority block."""
     builder = _compile_grant_builder(request.policies, catalog, request.expires_at)
     return CompileResponse(datalog=str(builder))
 
 
 @app.post("/grants/dry-run", response_model=DryRunResponse)
-def dry_run_grant(request: GrantDryRunRequest, catalog=Depends(get_tool_catalog)):
+def dry_run_grant(request: GrantDryRunRequest, catalog: CatalogDep):
     """Authorize one tool call against a grant signed by a throwaway key."""
     builder = _compile_grant_builder(request.policies, catalog, request.expires_at)
     token = builder.build(KeyPair().private_key)
@@ -241,13 +255,12 @@ def dry_run_grant(request: GrantDryRunRequest, catalog=Depends(get_tool_catalog)
 
 
 @app.post("/grants/issue", response_model=TokenResponse)
-def issue_grant(request: IssueRequest, catalog=Depends(get_tool_catalog),
-                private_key=Depends(get_root_private_key)):
+def issue_grant(request: IssueRequest, catalog: CatalogDep, private_key: PrivateKeyDep):
     """Sign a new token granting the policies until expires_at."""
     if private_key is None:
         raise HTTPException(status_code=503,
                             detail="issuing is not configured: set AD_STUDIO_ROOT_KEY_FILE")
-    if request.expires_at <= datetime.now(tz=timezone.utc):
+    if request.expires_at <= datetime.now(tz=UTC):
         raise HTTPException(status_code=422, detail="expires_at must be in the future")
     builder = _compile_grant_builder(request.policies, catalog, request.expires_at)
     token = builder.build(private_key)

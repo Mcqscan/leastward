@@ -17,6 +17,8 @@ Implementation details:
       expected, and numbers are not coerced to strings (or the reverse).
     - numeric bounds accept a JSON number or a decimal string; strings keep
       exact values such as `"0.1"`.
+    - the shared field types are explicit `TypeAlias`es, so static type
+      checkers (e.g. Pylance) treat them as types, not as variables.
     - unknown fields are rejected (`extra="forbid"`), so a typo like
       `"maximum"` is a 422 instead of a silently ignored field.
     - date bounds are aware datetimes; they are dumped as RFC 3339 strings.
@@ -30,23 +32,30 @@ Usage tips:
     json_form.tool_policy_list_from_json(policy_list_to_json(request.policies))
 """
 
-from typing import Annotated, Literal
+from typing import Annotated, Literal, TypeAlias
 
 from pydantic import (
-    AwareDatetime, BaseModel, ConfigDict, Field, StrictBool, StrictFloat, StrictInt, StrictStr,
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictBool,
+    StrictFloat,
+    StrictInt,
+    StrictStr,
 )
 
-Path = Annotated[
+Path: TypeAlias = Annotated[
     list[StrictStr | StrictInt],
     Field(min_length=1, description="mcp:arg path: object keys and array indexes"),
 ]
-Scalar = StrictStr | StrictInt | StrictFloat | StrictBool
-ScalarList = Annotated[list[Scalar], Field(min_length=1)]
-DecimalValue = Annotated[
+Scalar: TypeAlias = StrictStr | StrictInt | StrictFloat | StrictBool
+ScalarList: TypeAlias = Annotated[list[Scalar], Field(min_length=1)]
+DecimalValue: TypeAlias = Annotated[
     StrictInt | StrictFloat | StrictStr,
     Field(description="number, or decimal string for exact values, e.g. \"0.1\""),
 ]
-Required = Annotated[
+Required: TypeAlias = Annotated[
     bool, Field(description="true: calls without this argument are denied; "
                             "false: the constraint only applies when it is present"),
 ]
@@ -106,7 +115,7 @@ class ForbidConstraint(_ConstraintBase):
     value: Scalar
 
 
-Constraint = Annotated[
+Constraint: TypeAlias = Annotated[
     EqualsConstraint | OneOfConstraint | AtMostConstraint | AtLeastConstraint
     | BetweenConstraint | DateRangeConstraint | AllItemsInConstraint | ForbidConstraint,
     Field(discriminator="type"),

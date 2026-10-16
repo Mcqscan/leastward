@@ -18,12 +18,15 @@ Usage tips:
 import typing
 
 import pytest
+from agentdiet.caveats import json_form
 from fastapi.testclient import TestClient
 
-from agentdiet.caveats import json_form
-
 from ad_studio_backend.app import app, get_tool_catalog
-from ad_studio_backend.policy_models import Constraint, ToolPolicyModel, policy_list_to_json
+from ad_studio_backend.policy_models import (
+    Constraint,
+    ToolPolicyModel,
+    policy_list_to_json,
+)
 from ad_studio_backend.tool_catalog import DEFAULT_TOOLS_FILE, load_tool_catalog
 
 
