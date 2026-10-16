@@ -177,6 +177,37 @@ pre {
   word-break: break-word;
 }
 
+.mode-switch {
+  display: inline-flex;
+  margin: 8px 0 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.mode-switch button {
+  border: none;
+  border-radius: 0;
+  background: var(--surface);
+  color: var(--text);
+  padding: 6px 14px;
+}
+
+.mode-switch button.active {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.expiry input {
+  flex: 0 1 260px;
+}
+
+pre.token {
+  word-break: break-all;
+  max-height: 160px;
+  overflow-y: auto;
+}
+
 .verdict {
   display: inline-block;
   font-weight: 600;

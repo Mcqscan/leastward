@@ -1,7 +1,8 @@
 /**
  * Intention:
- *   Typed client for the ad_studio backend API: list tools, compile tool
- *   policies into a caveat block, dry-run a tool call against them.
+ *   Typed client for the ad_studio backend API: list tools and
+ *   capabilities, compile tool policies into a caveat block or a grant,
+ *   dry-run a tool call against them, attenuate a token, issue a grant.
  *
  * Implementation details:
  *   - all calls go to `/api/*`, proxied to the backend by Vite in dev.
@@ -12,8 +13,9 @@
  *
  * Usage tips:
  *   const { servers } = await fetchTools()
- *   const { datalog } = await compileCaveats(policyList)
- *   const result = await dryRun(policyList, { server, tool, arguments: {} })
+ *   const { datalog } = await compilePolicies('caveat', policyList)
+ *   const result = await dryRun('grant', policyList, { server, tool, arguments: {} }, expiry)
+ *   const { token } = await attenuateToken(policyList, tokenB64)
  */
 
 export type ArgumentKind =
@@ -71,11 +73,26 @@ export interface ToolCall {
   arguments: Record<string, unknown>
 }
 
+// caveat: a block appended to an existing token; grant: a new token
+export type Mode = 'caveat' | 'grant'
+
 export interface DryRunResult {
   allowed: boolean
   reason: string | null
-  caveat_datalog: string
+  policy_datalog: string
   authorizer_datalog: string | null
+}
+
+export interface Capabilities {
+  issue: boolean
+  attenuate: boolean
+  root_public_key: string | null
+}
+
+export interface TokenResult {
+  token: string
+  block_count: number
+  revocation_ids: string[]
 }
 
 export class ApiError extends Error {}
@@ -98,13 +115,35 @@ export function fetchTools(): Promise<{ servers: Server[] }> {
   return request('/tools')
 }
 
-export function compileCaveats(policies: ToolPolicy[]): Promise<{ datalog: string }> {
-  return request('/caveats/compile', { method: 'POST', body: JSON.stringify({ policies }) })
+export function fetchCapabilities(): Promise<Capabilities> {
+  return request('/capabilities')
 }
 
-export function dryRun(policies: ToolPolicy[], call: ToolCall): Promise<DryRunResult> {
-  return request('/caveats/dry-run', {
-    method: 'POST',
-    body: JSON.stringify({ policies, call }),
-  })
+function post<T>(path: string, body: unknown): Promise<T> {
+  return request(path, { method: 'POST', body: JSON.stringify(body) })
+}
+
+// expiresAt only applies to grants (RFC 3339 with timezone)
+export function compilePolicies(
+  mode: Mode, policies: ToolPolicy[], expiresAt?: string,
+): Promise<{ datalog: string }> {
+  return mode === 'caveat'
+    ? post('/caveats/compile', { policies })
+    : post('/grants/compile', { policies, expires_at: expiresAt ?? null })
+}
+
+export function dryRun(
+  mode: Mode, policies: ToolPolicy[], call: ToolCall, expiresAt?: string,
+): Promise<DryRunResult> {
+  return mode === 'caveat'
+    ? post('/caveats/dry-run', { policies, call })
+    : post('/grants/dry-run', { policies, call, expires_at: expiresAt ?? null })
+}
+
+export function attenuateToken(policies: ToolPolicy[], token: string): Promise<TokenResult> {
+  return post('/caveats/attenuate', { policies, token })
+}
+
+export function issueGrant(policies: ToolPolicy[], expiresAt: string): Promise<TokenResult> {
+  return post('/grants/issue', { policies, expires_at: expiresAt })
 }

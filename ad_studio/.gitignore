@@ -4,4 +4,7 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 
+# root keys
+*.key
+
 # frontend ignores live in frontend/.gitignore

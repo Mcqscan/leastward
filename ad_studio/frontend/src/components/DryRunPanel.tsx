@@ -1,33 +1,39 @@
 /**
  * Intention:
  *   Test the current tool policies against one tool call: pick any tool of
- *   the catalog (including tools the caveat block does not allow), enter
+ *   the catalog (including tools the policies do not allow), enter
  *   its arguments as JSON, and see whether the call is allowed or denied,
  *   why, and which facts were projected from the call.
  *
  * Implementation details:
- *   - the backend signs a throwaway token granting every tool and appends
- *     the caveat block, so any deny comes from the policies being edited.
+ *   - caveat mode: the backend signs a throwaway token granting every tool
+ *     and appends the caveat block; grant mode: the backend signs the grant
+ *     alone (with its expiry) using a throwaway key. Either way any deny
+ *     comes from the policies being edited.
  *   - the argument list of the selected tool is shown as a reminder of
  *     what the call can contain.
- *   - the result is cleared whenever policies, tool or arguments change,
- *     so a stale verdict is never shown.
+ *   - the result is cleared whenever mode, policies, expiry, tool or
+ *     arguments change, so a stale verdict is never shown.
  *
  * Usage tips:
- *   <DryRunPanel serverList={servers} policies={policyList} />
+ *   <DryRunPanel mode={mode} serverList={servers} policies={policyList}
+ *                expiresAt={expiresAt} />
  */
 
 import { useEffect, useState } from 'react'
 import { dryRun } from '../api'
-import type { DryRunResult, Server, ToolPolicy } from '../api'
+import type { DryRunResult, Mode, Server, ToolPolicy } from '../api'
 import { formatPath } from '../constraints'
 
 interface Props {
+  mode: Mode
   serverList: Server[]
   policies: ToolPolicy[]
+  // grant mode only; undefined when the expiry field is empty or invalid
+  expiresAt: string | undefined
 }
 
-export function DryRunPanel({ serverList, policies }: Props) {
+export function DryRunPanel({ mode, serverList, policies, expiresAt }: Props) {
   const toolKeyList = serverList.flatMap((server) =>
     server.tools.map((tool) => ({ server: server.server, tool })),
   )
@@ -38,7 +44,7 @@ export function DryRunPanel({ serverList, policies }: Props) {
 
   useEffect(() => {
     setResult(null)
-  }, [policies, selectedIndex, argumentsText])
+  }, [mode, policies, expiresAt, selectedIndex, argumentsText])
 
   const selected = toolKeyList[selectedIndex]
   if (!selected) {
@@ -61,9 +67,9 @@ export function DryRunPanel({ serverList, policies }: Props) {
       return
     }
     try {
-      setResult(await dryRun(policies, {
+      setResult(await dryRun(mode, policies, {
         server: selected.server, tool: selected.tool.name, arguments: argumentsDict,
-      }))
+      }, expiresAt))
     } catch (caught) {
       setError((caught as Error).message)
     }

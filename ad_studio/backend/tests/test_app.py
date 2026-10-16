@@ -3,20 +3,31 @@ Intention:
     Tests for the ad_studio HTTP API against the sample tools file
     (`examples/mcp_tools.json`): tool listing, caveat compilation and dry
     runs (allowed call, denied call, tool without policy, projection error),
-    plus 422 responses for invalid input and 500 for a broken tools file.
+    grant compilation and dry runs (incl. expiry), capabilities per key
+    configuration, issuing (token verifies and authorizes; 503 without key,
+    422 on past or naive expiry), attenuation of an issued token (restricts
+    it; 503 without key, 422 on garbage or foreign tokens), plus 422
+    responses for invalid input and 500 for a broken tools file.
 
 Implementation details:
     - FastAPI `TestClient`, no server process.
     - the catalog dependency is overridden to load the sample file
       explicitly, so `AD_STUDIO_TOOLS_FILE` in the environment cannot
       change test results.
+    - keys are configured per test through the environment: a throwaway key
+      file (`root_key_pair` fixture) or no keys at all (`no_keys`).
 
 Usage tips:
     uv run pytest -v
 """
 
+from datetime import datetime, timedelta, timezone
+
 import pytest
+from biscuit_auth import AuthorizationError, Biscuit, BiscuitBuilder, KeyPair
 from fastapi.testclient import TestClient
+
+from agentdiet.tool_schema import tool_schema as ts
 
 from ad_studio_backend.app import app, get_tool_catalog
 from ad_studio_backend.tool_catalog import DEFAULT_TOOLS_FILE, load_tool_catalog
@@ -107,6 +118,132 @@ def test_dry_run_unknown_tool_is_rejected(client):
         "call": {"server": "orders.b.com", "tool": "nope", "arguments": {}},
     })
     assert response.status_code == 422
+
+
+FUTURE = (datetime.now(tz=timezone.utc) + timedelta(days=1)).isoformat()
+PAST = (datetime.now(tz=timezone.utc) - timedelta(days=1)).isoformat()
+
+
+@pytest.fixture
+def root_key_pair(tmp_path, monkeypatch):
+    """configure a root key file; return the key pair."""
+    key_pair = KeyPair()
+    key_file = tmp_path / "root.key"
+    key_file.write_text(repr(key_pair.private_key))
+    monkeypatch.setenv("AD_STUDIO_ROOT_KEY_FILE", str(key_file))
+    monkeypatch.delenv("AD_STUDIO_ROOT_PUBLIC_KEY", raising=False)
+    return key_pair
+
+
+@pytest.fixture
+def no_keys(monkeypatch):
+    monkeypatch.delenv("AD_STUDIO_ROOT_KEY_FILE", raising=False)
+    monkeypatch.delenv("AD_STUDIO_ROOT_PUBLIC_KEY", raising=False)
+
+
+def issue(client, policy_list, expires_at=FUTURE):
+    return client.post("/grants/issue", json={"policies": policy_list, "expires_at": expires_at})
+
+
+def test_capabilities_without_keys(client, no_keys):
+    assert client.get("/capabilities").json() == {
+        "issue": False, "attenuate": False, "root_public_key": None,
+    }
+
+
+def test_capabilities_with_public_key_only(client, no_keys, monkeypatch):
+    monkeypatch.setenv("AD_STUDIO_ROOT_PUBLIC_KEY", repr(KeyPair().public_key))
+    capabilities = client.get("/capabilities").json()
+    assert capabilities["attenuate"] and not capabilities["issue"]
+
+
+def test_capabilities_with_private_key(client, root_key_pair):
+    capabilities = client.get("/capabilities").json()
+    assert capabilities["issue"] and capabilities["attenuate"]
+    assert capabilities["root_public_key"] == repr(root_key_pair.public_key)
+
+
+def test_grant_compile(client):
+    response = client.post("/grants/compile",
+                           json={"policies": [REFUND_POLICY], "expires_at": FUTURE})
+    assert response.status_code == 200
+    datalog = response.json()["datalog"]
+    assert 'right("orders.b.com", "refund_order")' in datalog
+    assert "time($t)" in datalog
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments_dict", "expires_at", "expected"),
+    [
+        ("refund_order", {"order_id": "o1", "amount": 50}, FUTURE, True),
+        ("refund_order", {"order_id": "o1", "amount": 51}, FUTURE, False),
+        ("refund_order", {"order_id": "o1", "amount": 50}, PAST, False),
+        ("delete_order", {"order_id": "o1"}, FUTURE, False),
+    ],
+)
+def test_grant_dry_run(client, tool, arguments_dict, expires_at, expected):
+    response = client.post("/grants/dry-run", json={
+        "policies": [REFUND_POLICY], "expires_at": expires_at,
+        "call": {"server": "orders.b.com", "tool": tool, "arguments": arguments_dict},
+    })
+    assert response.status_code == 200, response.text
+    assert response.json()["allowed"] is expected
+
+
+def test_issue_without_key_is_503(client, no_keys):
+    assert issue(client, [REFUND_POLICY]).status_code == 503
+
+
+@pytest.mark.parametrize("expires_at", [PAST, "2030-01-01T00:00:00"])
+def test_issue_rejects_bad_expiry(client, root_key_pair, expires_at):
+    assert issue(client, [REFUND_POLICY], expires_at).status_code == 422
+
+
+def test_issued_token_is_valid(client, root_key_pair):
+    response = issue(client, [REFUND_POLICY])
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["block_count"] == 1 and len(body["revocation_ids"]) == 1
+    token = Biscuit.from_base64(body["token"], root_key_pair.public_key)
+    catalog = load_tool_catalog(DEFAULT_TOOLS_FILE)
+    schema_dict = catalog.schema_by_tool_dict[("orders.b.com", "refund_order")]
+    ts.authorize_call(token, "orders.b.com", "refund_order",
+                      {"order_id": "o1", "amount": 20}, schema_dict)
+
+
+def test_attenuate_without_key_is_503(client, no_keys):
+    response = client.post("/caveats/attenuate",
+                           json={"policies": [REFUND_POLICY], "token": "x"})
+    assert response.status_code == 503
+
+
+def test_attenuate_issued_token(client, root_key_pair):
+    grant_policy = {"server": "orders.b.com", "tool": "refund_order"}
+    token_b64 = issue(client, [grant_policy]).json()["token"]
+    response = client.post("/caveats/attenuate",
+                           json={"policies": [REFUND_POLICY], "token": token_b64})
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["block_count"] == 2 and len(body["revocation_ids"]) == 2
+
+    token = Biscuit.from_base64(body["token"], root_key_pair.public_key)
+    catalog = load_tool_catalog(DEFAULT_TOOLS_FILE)
+    schema_dict = catalog.schema_by_tool_dict[("orders.b.com", "refund_order")]
+    ts.authorize_call(token, "orders.b.com", "refund_order",
+                      {"order_id": "o1", "amount": 50}, schema_dict)
+    with pytest.raises(AuthorizationError):
+        ts.authorize_call(token, "orders.b.com", "refund_order",
+                          {"order_id": "o1", "amount": 80}, schema_dict)
+
+
+def test_attenuate_rejects_foreign_token(client, root_key_pair):
+    foreign_token = BiscuitBuilder('right("orders.b.com", "refund_order")').build(
+        KeyPair().private_key
+    ).to_base64()
+    for token_b64 in [foreign_token, "garbage"]:
+        response = client.post("/caveats/attenuate",
+                               json={"policies": [REFUND_POLICY], "token": token_b64})
+        assert response.status_code == 422
 
 
 def test_broken_tools_file_is_500(tmp_path, monkeypatch):

@@ -1,34 +1,47 @@
 """
 Intention:
     HTTP API of ad_studio: the integration point for configuring Biscuit
-    caveats on MCP (Model Context Protocol) tool calls, built on the
-    `agentdiet` framework. Third parties call it directly (OpenAPI spec at
+    grants and caveats on MCP (Model Context Protocol) tool calls, built on
+    the `agentdiet` framework. Third parties call it directly (OpenAPI spec at
     `/openapi.json`) or through the ad_studio frontend. Endpoints:
       - `GET /health`: liveness.
+      - `GET /capabilities`: whether this deployment can issue grants and
+        attenuate tokens (depends on configured keys).
       - `GET /tools`: tools per server, with their `inputSchema` and the
         arguments a constraint can target (kind + allowed constraint types).
-      - `POST /caveats/compile`: tool policies (JSON form of the caveat
-        model) -> Datalog of the caveat block.
-      - `POST /caveats/dry-run`: tool policies + one tool call -> allowed or
-        denied, with the reason and the Datalog involved.
+      - `POST /caveats/compile`, `POST /grants/compile`: tool policies (JSON
+        form of the caveat model) -> Datalog of a caveat block / of a
+        grant's authority block.
+      - `POST /caveats/dry-run`, `POST /grants/dry-run`: tool policies + one
+        tool call -> allowed or denied, with the reason and the Datalog.
+      - `POST /caveats/attenuate`: token + tool policies -> the same token
+        with the caveat block appended. Needs the root public key.
+      - `POST /grants/issue`: tool policies + expiry -> a new signed token.
+        Needs the root private key; off unless configured.
 
 Implementation details:
     - tools come from `tool_catalog.load_tool_catalog()` (a JSON file
-      standing in for MCP servers), injected as a FastAPI dependency so
-      tests can override it.
-    - policies use the JSON form of `agentdiet.caveats.json_form`; they are
-      typed as plain objects in the OpenAPI spec for now, validation is
-      done by the framework. Invalid policies -> 422 with the message.
-    - dry run: a throwaway key pair signs a base token granting every
-      catalog tool, the compiled caveat block is appended, and the call is
-      authorized with `ts.authorize_call`. Any deny therefore comes from the
-      caveat block. A projection error (e.g. an unscalable number argument)
-      is reported as a deny, as it would be in production.
-    - no private key is ever accepted or returned: this API only attenuates.
+      standing in for MCP servers); keys from `keys.py`. Both are FastAPI
+      dependencies, so tests can override them.
+    - policies use the JSON form of `agentdiet.caveats.json_form`; typed as
+      plain objects in the OpenAPI spec for now, validated by the framework.
+      Invalid policies or tokens -> 422 with the message.
+    - caveat dry run: a throwaway key signs a token granting every catalog
+      tool, the caveat block is appended, so any deny comes from the caveat
+      block. Grant dry run: the grant alone, signed by a throwaway key. A
+      projection error (e.g. an unscalable number) is reported as a deny,
+      as it would be in production.
+    - grants carry no subject identity yet (pending design decision); expiry
+      is required to issue. Issuance is logged (tools, expiry, revocation
+      ids) on the `ad_studio_backend.app` logger.
+    - attenuation verifies the token with the root public key first:
+      biscuit-python 0.4.0 cannot serialize an unverified token, and forged
+      tokens are rejected early. The private key is never accepted from or
+      returned to clients.
 
 Usage tips:
     uv run ad-studio-backend                         # serve on 127.0.0.1:8000
-    uv run uvicorn ad_studio_backend.app:app --reload
+    AD_STUDIO_ROOT_KEY_FILE=root.key uv run ad-studio-backend   # + issuing
     curl http://127.0.0.1:8000/tools
     curl -X POST http://127.0.0.1:8000/caveats/dry-run \\
         -H 'content-type: application/json' \\
@@ -39,29 +52,37 @@ Usage tips:
     open http://127.0.0.1:8000/docs                  # interactive API docs
 """
 
+import logging
+from datetime import datetime, timezone
 from typing import Any
 
-from biscuit_auth import AuthorizationError, BiscuitBuilder, Fact, KeyPair
+from biscuit_auth import (
+    AuthorizationError, Biscuit, BiscuitBuilder, BiscuitSerializationError,
+    BiscuitValidationError, Fact, KeyPair,
+)
 from fastapi import Depends, FastAPI, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field
 
 from agentdiet.caveats import caveats as cv
 from agentdiet.caveats import json_form
 from agentdiet.tool_schema import tool_schema as ts
 
+from ad_studio_backend.keys import KeyConfigError, load_root_private_key, load_root_public_key
 from ad_studio_backend.tool_catalog import load_tool_catalog
+
+logger = logging.getLogger(__name__)
 
 app = FastAPI(title="ad_studio API", version="0.1.0")
 
 
-class CompileRequest(BaseModel):
+class PolicyRequest(BaseModel):
     policies: list[dict[str, Any]] = Field(
         description="tool policies in the JSON form of agentdiet.caveats.json_form"
     )
 
 
-class CompileResponse(BaseModel):
-    datalog: str
+class GrantRequest(PolicyRequest):
+    expires_at: AwareDatetime | None = Field(default=None, description="RFC 3339, with timezone")
 
 
 class ToolCall(BaseModel):
@@ -70,17 +91,45 @@ class ToolCall(BaseModel):
     arguments: dict[str, Any] = Field(default_factory=dict)
 
 
-class DryRunRequest(CompileRequest):
+class DryRunRequest(PolicyRequest):
     call: ToolCall
+
+
+class GrantDryRunRequest(GrantRequest):
+    call: ToolCall
+
+
+class AttenuateRequest(PolicyRequest):
+    token: str = Field(description="base64 token to restrict")
+
+
+class IssueRequest(PolicyRequest):
+    expires_at: AwareDatetime = Field(description="RFC 3339, with timezone; must be in the future")
+
+
+class CompileResponse(BaseModel):
+    datalog: str
 
 
 class DryRunResponse(BaseModel):
     allowed: bool
     reason: str | None = Field(description="why the call was denied, null if allowed")
-    caveat_datalog: str
+    policy_datalog: str = Field(description="the compiled caveat block or grant")
     authorizer_datalog: str | None = Field(
         description="facts projected from the call, null if projection failed"
     )
+
+
+class TokenResponse(BaseModel):
+    token: str = Field(description="base64 token")
+    block_count: int
+    revocation_ids: list[str] = Field(description="one per block; revoking any revokes the token")
+
+
+class Capabilities(BaseModel):
+    issue: bool
+    attenuate: bool
+    root_public_key: str | None
 
 
 def get_tool_catalog():
@@ -91,10 +140,37 @@ def get_tool_catalog():
         raise HTTPException(status_code=500, detail=f"tool catalog: {error}") from None
 
 
+def get_root_private_key():
+    """FastAPI dependency: the root PrivateKey, or None if issuing is off."""
+    try:
+        return load_root_private_key()
+    except KeyConfigError as error:
+        raise HTTPException(status_code=500, detail=str(error)) from None
+
+
+def get_root_public_key():
+    """FastAPI dependency: the root PublicKey, or None if not configured."""
+    try:
+        return load_root_public_key()
+    except KeyConfigError as error:
+        raise HTTPException(status_code=500, detail=str(error)) from None
+
+
 @app.get("/health")
 def get_health():
     """Report that the API is up."""
     return {"status": "ok"}
+
+
+@app.get("/capabilities", response_model=Capabilities)
+def get_capabilities(private_key=Depends(get_root_private_key),
+                     public_key=Depends(get_root_public_key)):
+    """Report which token operations this deployment supports."""
+    return Capabilities(
+        issue=private_key is not None,
+        attenuate=public_key is not None,
+        root_public_key=repr(public_key) if public_key is not None else None,
+    )
 
 
 @app.get("/tools")
@@ -118,17 +194,97 @@ def get_tools(catalog=Depends(get_tool_catalog)):
 
 
 @app.post("/caveats/compile", response_model=CompileResponse)
-def compile_caveats(request: CompileRequest, catalog=Depends(get_tool_catalog)):
+def compile_caveats(request: PolicyRequest, catalog=Depends(get_tool_catalog)):
     """Compile tool policies into the Datalog of a caveat block."""
-    block = _compile_block(request.policies, catalog)
-    return CompileResponse(datalog=str(block))
+    return CompileResponse(datalog=str(_compile_caveat_block(request.policies, catalog)))
 
 
 @app.post("/caveats/dry-run", response_model=DryRunResponse)
-def dry_run(request: DryRunRequest, catalog=Depends(get_tool_catalog)):
-    """Authorize one tool call against tool policies, with a throwaway token."""
-    block = _compile_block(request.policies, catalog)
-    call = request.call
+def dry_run_caveats(request: DryRunRequest, catalog=Depends(get_tool_catalog)):
+    """Authorize one tool call against a caveat block, with a throwaway token."""
+    block = _compile_caveat_block(request.policies, catalog)
+    token = _make_base_token(catalog).append(block)
+    return _dry_run(token, str(block), request.call, catalog)
+
+
+@app.post("/caveats/attenuate", response_model=TokenResponse)
+def attenuate(request: AttenuateRequest, catalog=Depends(get_tool_catalog),
+              public_key=Depends(get_root_public_key)):
+    """Append the caveat block compiled from the policies to a token."""
+    if public_key is None:
+        raise HTTPException(status_code=503, detail="attenuation is not configured: "
+                            "set AD_STUDIO_ROOT_PUBLIC_KEY or AD_STUDIO_ROOT_KEY_FILE")
+    block = _compile_caveat_block(request.policies, catalog)
+    try:
+        token = Biscuit.from_base64(request.token.strip(), public_key)
+    except (BiscuitValidationError, BiscuitSerializationError) as error:
+        raise HTTPException(status_code=422, detail=f"invalid token: {error}") from None
+    return _make_token_response(token.append(block))
+
+
+@app.post("/grants/compile", response_model=CompileResponse)
+def compile_grant(request: GrantRequest, catalog=Depends(get_tool_catalog)):
+    """Compile tool policies into the Datalog of a grant's authority block."""
+    builder = _compile_grant_builder(request.policies, catalog, request.expires_at)
+    return CompileResponse(datalog=str(builder))
+
+
+@app.post("/grants/dry-run", response_model=DryRunResponse)
+def dry_run_grant(request: GrantDryRunRequest, catalog=Depends(get_tool_catalog)):
+    """Authorize one tool call against a grant signed by a throwaway key."""
+    builder = _compile_grant_builder(request.policies, catalog, request.expires_at)
+    token = builder.build(KeyPair().private_key)
+    return _dry_run(token, str(builder), request.call, catalog)
+
+
+@app.post("/grants/issue", response_model=TokenResponse)
+def issue_grant(request: IssueRequest, catalog=Depends(get_tool_catalog),
+                private_key=Depends(get_root_private_key)):
+    """Sign a new token granting the policies until expires_at."""
+    if private_key is None:
+        raise HTTPException(status_code=503,
+                            detail="issuing is not configured: set AD_STUDIO_ROOT_KEY_FILE")
+    if request.expires_at <= datetime.now(tz=timezone.utc):
+        raise HTTPException(status_code=422, detail="expires_at must be in the future")
+    builder = _compile_grant_builder(request.policies, catalog, request.expires_at)
+    token = builder.build(private_key)
+    logger.info("issued grant: tools=%s expires_at=%s revocation_ids=%s",
+                [(p.get("server"), p.get("tool")) for p in request.policies],
+                request.expires_at.isoformat(), token.revocation_ids)
+    return _make_token_response(token)
+
+
+def _parse_policies(policy_json_list):
+    """parse the JSON form; raise 422 on invalid input."""
+    try:
+        return json_form.tool_policy_list_from_json(policy_json_list)
+    except (ValueError, TypeError) as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+
+
+def _compile_caveat_block(policy_json_list, catalog):
+    """parse and compile a caveat block; raise 422 on invalid input."""
+    policy_list = _parse_policies(policy_json_list)
+    try:
+        return cv.compile_caveat_block(policy_list, catalog.schema_by_tool_dict)
+    except (ValueError, TypeError) as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+
+
+def _compile_grant_builder(policy_json_list, catalog, expires_at):
+    """parse and compile a grant's authority block; raise 422 on invalid input."""
+    policy_list = _parse_policies(policy_json_list)
+    if not policy_list:
+        raise HTTPException(status_code=422, detail="a grant needs at least one tool policy")
+    try:
+        return cv.compile_grant_block(policy_list, catalog.schema_by_tool_dict,
+                                      expires_at=expires_at)
+    except (ValueError, TypeError) as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+
+
+def _dry_run(token, policy_datalog, call, catalog):
+    """authorize call against token and describe the outcome."""
     key = (call.server, call.tool)
     if key not in catalog.schema_by_tool_dict:
         raise HTTPException(status_code=422, detail=f"unknown tool: {call.server}/{call.tool}")
@@ -138,26 +294,16 @@ def dry_run(request: DryRunRequest, catalog=Depends(get_tool_catalog)):
         fact_list = ts.get_fact_list(call.server, call.tool, call.arguments, schema_dict)
     except (ValueError, TypeError) as error:
         return DryRunResponse(allowed=False, reason=f"argument projection failed: {error}",
-                              caveat_datalog=str(block), authorizer_datalog=None)
+                              policy_datalog=policy_datalog, authorizer_datalog=None)
     authorizer_datalog = ts.get_authorizer_source(fact_list, ts.get_policy_list())
 
-    token = _make_base_token(catalog).append(block)
     try:
         ts.authorize_call(token, call.server, call.tool, call.arguments, schema_dict)
     except AuthorizationError as error:
-        return DryRunResponse(allowed=False, reason=str(error), caveat_datalog=str(block),
+        return DryRunResponse(allowed=False, reason=str(error), policy_datalog=policy_datalog,
                               authorizer_datalog=authorizer_datalog)
-    return DryRunResponse(allowed=True, reason=None, caveat_datalog=str(block),
+    return DryRunResponse(allowed=True, reason=None, policy_datalog=policy_datalog,
                           authorizer_datalog=authorizer_datalog)
-
-
-def _compile_block(policy_json_list, catalog):
-    """parse and compile policies; raise 422 on invalid input."""
-    try:
-        policy_list = json_form.tool_policy_list_from_json(policy_json_list)
-        return cv.compile_caveat_block(policy_list, catalog.schema_by_tool_dict)
-    except (ValueError, TypeError) as error:
-        raise HTTPException(status_code=422, detail=str(error)) from None
 
 
 def _make_base_token(catalog):
@@ -167,3 +313,8 @@ def _make_base_token(catalog):
         builder.add_fact(Fact("right({server}, {tool})",
                               {"server": server_name, "tool": tool_name}))
     return builder.build(KeyPair().private_key)
+
+
+def _make_token_response(token):
+    return TokenResponse(token=token.to_base64(), block_count=token.block_count(),
+                         revocation_ids=token.revocation_ids)
