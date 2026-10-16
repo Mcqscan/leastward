@@ -6,7 +6,8 @@ Intention:
 Implementation details:
     - src layout (`src/agentdiet`), built with the `uv_build` backend.
     - `py.typed` marker ships inline type information (PEP 561).
-    - no runtime dependencies yet.
+    - runtime dependency: `biscuit-python` (imported as `biscuit_auth`) for
+      Biscuit authorization tokens.
 
 Usage tips:
     uv sync                 # create .venv and install the package

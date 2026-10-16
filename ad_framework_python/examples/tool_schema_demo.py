@@ -1,0 +1,84 @@
+"""
+Intention:
+    Readable, runnable usage example for `agentdiet.tool_schema.tool_schema`:
+    issue a Biscuit token granting one MCP (Model Context Protocol) tool,
+    project an example `tools/call` into authorizer facts, print the
+    resulting Datalog, and authorize the call for an allowed tool and for a
+    tool without a right. Linear and assertion-free; behaviour is verified in
+    `tests/test_tool_schema.py`.
+
+Implementation details:
+    - a throwaway `KeyPair()` signs the token; real deployments load the
+      root key from secret storage.
+    - the token holds only `right("orders.b.com", "query_orders")`, so
+      `delete_orders` falls through to the `deny if true` policy.
+    - only `AuthorizationError` is caught, so API breakage surfaces as an
+      exception (`tests/test_examples.py` runs this script as a smoke test).
+      Production code should treat any exception from authorization as deny.
+
+Usage tips:
+    uv sync
+    uv run python examples/tool_schema_demo.py
+"""
+
+from biscuit_auth import AuthorizationError, Biscuit, BiscuitBuilder, KeyPair
+
+from agentdiet.tool_schema import tool_schema as ts
+
+SERVER_NAME = "orders.b.com"
+
+INPUT_SCHEMA_DICT = {
+    "type": "object",
+    "properties": {
+        "customer": {"type": "string"},
+        "since": {"type": "string", "format": "date-time"},
+        "limit": {"type": "integer"},
+        "min_total": {"type": "number"},
+        "status_list": {"type": "array", "items": {"type": "string"}},
+        "note": {"type": ["string", "null"]},
+    },
+}
+
+ARGUMENTS_DICT = {
+    "customer": "alice",
+    "since": "2026-01-01T00:00:00Z",
+    "limit": 10,
+    "min_total": 12.5,
+    "status_list": ["open", "shipped"],
+    "note": None,
+}
+
+
+def authorize_call(token_b64, root_public_key, tool_name):
+    """print the authorizer source and authorization outcome of one call."""
+    fact_list = ts.get_fact_list(SERVER_NAME, tool_name, ARGUMENTS_DICT, INPUT_SCHEMA_DICT)
+    policy_list = ts.get_policy_list()
+    print(f"--- {SERVER_NAME} / {tool_name} ---")
+    print(ts.get_authorizer_source(fact_list, policy_list))
+
+    builder = ts.build_authorizer_builder(fact_list, policy_list)
+    token = Biscuit.from_base64(token_b64, root_public_key)
+    try:
+        builder.build(token).authorize()
+    except AuthorizationError as error:
+        print(f"result: deny ({error})\n")
+        return
+    print("result: allow\n")
+
+
+def main():
+    """issue a token, then authorize an allowed and a denied tools/call."""
+    # throwaway key pair: real root keys come from secret storage
+    root_key_pair = KeyPair()
+    token_b64 = BiscuitBuilder(
+        "right({server}, {tool})", {"server": SERVER_NAME, "tool": "query_orders"}
+    ).build(root_key_pair.private_key).to_base64()
+
+    # granted by right("orders.b.com", "query_orders") in the token
+    authorize_call(token_b64, root_key_pair.public_key, "query_orders")
+    # no matching right: falls through to `deny if true`
+    authorize_call(token_b64, root_key_pair.public_key, "delete_orders")
+
+
+if __name__ == "__main__":
+    main()
