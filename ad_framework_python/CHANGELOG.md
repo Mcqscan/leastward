@@ -1,0 +1,76 @@
+# Changelog
+
+All notable changes to this project are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
+[Semantic Versioning](https://semver.org/).
+
+## [Unreleased] - 0.1.0
+
+### Added
+
+- **Dependencies**: `biscuit-python` (runtime, imported as `biscuit_auth`) and a
+  `dev` dependency group with `pytest`.
+- **`agentdiet.tool_schema`**: projects an MCP (Model Context Protocol)
+  `tools/call` into Biscuit authorizer facts.
+  - Context facts `mcp:server(name)`, `mcp:tool(name)` and `time(now)`, plus one
+    `mcp:arg(path, value)` fact per JSON leaf of the arguments. Paths are
+    arrays of keys and indexes, such as `["status_list", 0]`, and JSON `null`
+    becomes Datalog `null`.
+  - The tool's `inputSchema` decides how values are typed. `date-time` strings
+    become dates. `number` values become integers in millionths
+    (`NUMBER_SCALE = 10**6`, so `12.5` becomes `12500000`), because Biscuit has
+    no float type. Values that can't be scaled exactly raise `ValueError`
+    instead of being rounded, and integral floats under an `integer` schema
+    become ints.
+  - `authorize_call(token, server_name, tool_name, arguments_dict, schema_dict,
+    policy_list=None, extra_fact_list=None)` authorizes one call. It takes an
+    already verified token, raises on deny and returns the `Authorizer`.
+    `extra_fact_list` carries server-side state, such as `spent(...)` for
+    cumulative budgets.
+  - The default policies allow a call when the token holds
+    `right(server, tool)` and deny everything else.
+  - Inspection and schema helpers: `get_fact_list`, `get_policy_list`,
+    `get_authorizer_source`, `build_authorizer_builder`, `convert_leaf_value`,
+    `get_sub_schema`, `get_type_set`.
+- **`agentdiet.caveats`**: a typed caveat model that compiles to Biscuit
+  blocks.
+  - Constraints: `Equals`, `OneOf`, `AtMost`, `AtLeast`, `Between`,
+    `DateRange`, `AllItemsIn`, `Forbid`. Each restricts one argument path,
+    and `ToolPolicy` scopes them to one server and tool.
+  - `compile_caveat_block` builds an attenuation block, which needs no private
+    key. Tools without a policy are denied by that block, and each constraint
+    only applies to its own tool.
+  - `compile_grant_block` builds the token's first (authority) block from the
+    same policies, with `right(server, tool)` facts.
+  - Bounds are converted with the argument's schema, so caveats are written
+    in real units (`AtMost(["amount"], Decimal("100"))`).
+  - `required=True` (the default) denies a call with the argument missing.
+    `required=False` means "if present, then …".
+  - An optional `expires_at` adds an expiry check to the block.
+  - Invalid constraints raise `ValueError` when compiled: unknown path, a
+    numeric bound on a string, `AllItemsIn` on a non-array, a naive or
+    unscalable bound, a missing schema.
+- **Example**: `examples/tool_schema_demo.py` issues a token and authorizes an
+  allowed and a denied call, printing the generated Datalog.
+- **Tests**:
+  - `tests/test_tool_schema.py` covers the projection and `authorize_call`.
+  - `tests/test_caveats.py` covers the main caveat patterns written directly
+    in Datalog.
+  - `tests/test_caveat_model.py` runs every constraint through both caveat and
+    grant blocks, plus validation errors.
+  - `tests/test_examples.py` checks that every example script still runs.
+- **`TODO.md`**: path caveats.
+
+### Notes
+
+- Datalog behaviours found while testing, which the caveat model works around:
+  - variables can't appear inside array terms;
+  - `check if` passes when *one* list item matches;
+  - `check all` fails when nothing matches, so optional constraints and
+    `AllItemsIn` compile to `reject if`, which stays fail-closed.
+- Not yet supported:
+  - path arguments: `starts_with` alone can be bypassed with `..` (see
+    `TODO.md`);
+  - OR across arguments;
+  - a fact format for cumulative budgets;
+  - JSON serialisation of constraints.
