@@ -86,7 +86,7 @@ _GUARD_EXPRESSION = "($s != {guard_server} || $t != {guard_tool})"
 
 @dataclass(frozen=True)
 class ToolPolicy:
-    """constraints that apply to calls of one tool on one server."""
+    """Constraints that apply to calls of one tool on one server."""
 
     server_name: str
     tool_name: str
@@ -95,7 +95,7 @@ class ToolPolicy:
 
 @dataclass(frozen=True)
 class Equals:
-    """the argument at path_list equals value."""
+    """The argument at path_list equals value."""
 
     path_list: list
     value: object
@@ -110,7 +110,7 @@ class Equals:
 
 @dataclass(frozen=True)
 class OneOf:
-    """the argument at path_list is one of value_set."""
+    """The argument at path_list is one of value_set."""
 
     path_list: list
     value_set: set
@@ -125,7 +125,7 @@ class OneOf:
 
 @dataclass(frozen=True)
 class AtMost:
-    """the numeric argument at path_list is <= max_value (real units)."""
+    """The numeric argument at path_list is <= max_value (real units)."""
 
     path_list: list
     max_value: object
@@ -138,7 +138,7 @@ class AtMost:
 
 @dataclass(frozen=True)
 class AtLeast:
-    """the numeric argument at path_list is >= min_value (real units)."""
+    """The numeric argument at path_list is >= min_value (real units)."""
 
     path_list: list
     min_value: object
@@ -151,7 +151,7 @@ class AtLeast:
 
 @dataclass(frozen=True)
 class Between:
-    """the numeric argument at path_list is in [min_value, max_value]."""
+    """The numeric argument at path_list is in [min_value, max_value]."""
 
     path_list: list
     min_value: object
@@ -165,7 +165,7 @@ class Between:
 
 @dataclass(frozen=True)
 class DateRange:
-    """the date-time argument at path_list is in [after, before].
+    """The date-time argument at path_list is in [after, before].
 
     either bound may be None; bounds are aware datetimes or RFC 3339 strings.
     """
@@ -182,7 +182,7 @@ class DateRange:
 
 @dataclass(frozen=True)
 class AllItemsIn:
-    """every item of the array argument at path_list is in value_set.
+    """Every item of the array argument at path_list is in value_set.
 
     an absent or empty array passes.
     """
@@ -207,7 +207,7 @@ class AllItemsIn:
 
 @dataclass(frozen=True)
 class Forbid:
-    """the argument at path_list must not equal value."""
+    """The argument at path_list must not equal value."""
 
     path_list: list
     value: object
@@ -220,7 +220,7 @@ class Forbid:
 
 
 def compile_caveat_block(tool_policy_list, schema_by_tool_dict, expires_at=None):
-    """return a BlockBuilder restricting a token to tool_policy_list.
+    """Return a BlockBuilder restricting a token to tool_policy_list.
 
     Args:
         tool_policy_list (list[ToolPolicy]): allowed tools and their
@@ -239,7 +239,7 @@ def compile_caveat_block(tool_policy_list, schema_by_tool_dict, expires_at=None)
 
 
 def compile_grant_block(tool_policy_list, schema_by_tool_dict, expires_at=None):
-    """return a BiscuitBuilder (authority block) granting tool_policy_list.
+    """Return a BiscuitBuilder (authority block) granting tool_policy_list.
 
     Args: same as `compile_caveat_block`. Sign the result with
     `.build(root_private_key)`.
@@ -256,7 +256,7 @@ def compile_grant_block(tool_policy_list, schema_by_tool_dict, expires_at=None):
 
 @dataclass(frozen=True)
 class _Condition:
-    """one compiled constraint, before its tool guard is added."""
+    """One compiled constraint, before its tool guard is added."""
 
     # _EXISTS: the expression must hold for a match (`check if`);
     # _REJECT: a match satisfying the expression denies (`reject if`)
@@ -267,7 +267,7 @@ class _Condition:
 
 
 def _get_argument_schema(schema_dict, path_list):
-    """return the sub-schema at path_list, or raise ValueError."""
+    """Return the sub-schema at path_list, or raise ValueError."""
     sub_schema_dict = ts.get_sub_schema(schema_dict, path_list)
     if sub_schema_dict is None:
         raise ValueError(f"unknown argument path: {path_list!r}")
@@ -275,7 +275,7 @@ def _get_argument_schema(schema_dict, path_list):
 
 
 def _get_scalar_schema(schema_dict, path_list):
-    """return the sub-schema at path_list; raise if it is object/array only."""
+    """Return the sub-schema at path_list; raise if it is object/array only."""
     sub_schema_dict = _get_argument_schema(schema_dict, path_list)
     type_set = ts.get_type_set(sub_schema_dict)
     if type_set and type_set <= {"object", "array", "null"}:
@@ -284,12 +284,12 @@ def _get_scalar_schema(schema_dict, path_list):
 
 
 def _convert_value_set(value_set, schema_dict):
-    """convert every value of value_set like a projected argument."""
+    """Convert every value of value_set like a projected argument."""
     return {ts.convert_leaf_value(value, schema_dict) for value in value_set}
 
 
 def _make_value_condition(path_list, expression_code, parameter_dict, required):
-    """return a condition on the single argument at path_list (as $v).
+    """Return a condition on the single argument at path_list (as $v).
 
     required: the argument must exist and satisfy the expression; otherwise
     only a present argument violating it denies.
@@ -303,7 +303,7 @@ def _make_value_condition(path_list, expression_code, parameter_dict, required):
 
 
 def _make_bound_condition(schema_dict, path_list, min_value, max_value, required, is_date):
-    """return a condition min_value <= $v <= max_value (either may be None)."""
+    """Return a condition min_value <= $v <= max_value (either may be None)."""
     if min_value is None and max_value is None:
         raise ValueError(f"bound constraint without bounds: {path_list!r}")
     sub_schema_dict = _get_scalar_schema(schema_dict, path_list)
@@ -325,7 +325,7 @@ def _make_bound_condition(schema_dict, path_list, min_value, max_value, required
 
 
 def _get_tool_allow_check(tool_policy_list):
-    """return a check that passes only for the tools of tool_policy_list."""
+    """Return a check that passes only for the tools of tool_policy_list."""
     alternative_list = []
     parameter_dict = {}
     for index, tool_policy in enumerate(tool_policy_list):
@@ -337,7 +337,7 @@ def _get_tool_allow_check(tool_policy_list):
 
 
 def _get_check_list(tool_policy_list, schema_by_tool_dict, expires_at):
-    """return the guarded constraint checks (and expiry) of all policies."""
+    """Return the guarded constraint checks (and expiry) of all policies."""
     check_list = []
     for tool_policy in tool_policy_list:
         key = (tool_policy.server_name, tool_policy.tool_name)
@@ -355,7 +355,7 @@ def _get_check_list(tool_policy_list, schema_by_tool_dict, expires_at):
 
 
 def _make_guarded_check(condition, server_name, tool_name):
-    """return condition as a Check that only applies to server/tool calls."""
+    """Return condition as a Check that only applies to server/tool calls."""
     parameter_dict = {**condition.parameter_dict,
                       "guard_server": server_name, "guard_tool": tool_name}
     if condition.quantifier == _REJECT:

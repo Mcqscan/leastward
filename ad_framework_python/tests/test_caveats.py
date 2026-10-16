@@ -69,7 +69,7 @@ def root_key_pair():
 
 
 def issue_token(root_key_pair, code, parameter_dict):
-    """sign an authority block and return the verified token."""
+    """Sign an authority block and return the verified token."""
     token_b64 = BiscuitBuilder(code, parameter_dict).build(
         root_key_pair.private_key
     ).to_base64()
@@ -78,7 +78,7 @@ def issue_token(root_key_pair, code, parameter_dict):
 
 @pytest.fixture
 def token(root_key_pair):
-    """verified token granting TOOL_NAME and OTHER_TOOL_NAME, no caveats."""
+    """Verified token granting TOOL_NAME and OTHER_TOOL_NAME, no caveats."""
     return issue_token(
         root_key_pair,
         "right({server}, {tool}); right({server}, {other_tool});",
@@ -87,12 +87,12 @@ def token(root_key_pair):
 
 
 def attenuate(token, code, parameter_dict=None):
-    """append one caveat block to token."""
+    """Append one caveat block to token."""
     return token.append(BlockBuilder(code, parameter_dict or {}))
 
 
 def is_allowed(token, arguments_dict, tool_name=TOOL_NAME, extra_fact_list=None):
-    """authorize one call; False on AuthorizationError only."""
+    """Authorize one call; False on AuthorizationError only."""
     try:
         ts.authorize_call(token, SERVER_NAME, tool_name, arguments_dict, TOOL_SCHEMA,
                           extra_fact_list=extra_fact_list)

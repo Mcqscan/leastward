@@ -54,7 +54,7 @@ TOOL_ARGUMENTS = {
 
 
 def print_call_outcome(token, server_name, tool_name, arguments_dict, schema_dict):
-    """print the projected Datalog and authorization outcome of one call."""
+    """Print the projected Datalog and authorization outcome of one call."""
     fact_list = ts.get_fact_list(server_name, tool_name, arguments_dict, schema_dict)
     print(f"--- {server_name} / {tool_name} ---")
     print(ts.get_authorizer_source(fact_list, ts.get_policy_list()))
@@ -68,7 +68,7 @@ def print_call_outcome(token, server_name, tool_name, arguments_dict, schema_dic
 
 
 def main():
-    """issue a token, then authorize an allowed and a denied tools/call."""
+    """Issue a token, then authorize an allowed and a denied tools/call."""
     # throwaway key pair: real root keys come from secret storage
     root_key_pair = KeyPair()
     token_b64 = BiscuitBuilder(

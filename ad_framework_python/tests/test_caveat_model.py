@@ -63,14 +63,14 @@ def root_key_pair():
 
 
 def verify(builder, root_key_pair):
-    """sign an authority block and return the verified token."""
+    """Sign an authority block and return the verified token."""
     token_b64 = builder.build(root_key_pair.private_key).to_base64()
     return Biscuit.from_base64(token_b64, root_key_pair.public_key)
 
 
 @pytest.fixture(scope="module")
 def token(root_key_pair):
-    """verified token granting all three tools, no caveats."""
+    """Verified token granting all three tools, no caveats."""
     builder = BiscuitBuilder(
         "right({s}, {q}); right({s}, {d}); right({s}, {u});",
         {"s": SERVER_NAME, "q": QUERY_TOOL_NAME, "d": DELETE_TOOL_NAME,
@@ -80,7 +80,7 @@ def token(root_key_pair):
 
 
 def is_allowed(token, arguments_dict, tool_name=QUERY_TOOL_NAME):
-    """authorize one call; False on AuthorizationError only."""
+    """Authorize one call; False on AuthorizationError only."""
     schema_dict = SCHEMA_BY_TOOL_DICT[(SERVER_NAME, tool_name)]
     try:
         ts.authorize_call(token, SERVER_NAME, tool_name, arguments_dict, schema_dict)
@@ -90,7 +90,7 @@ def is_allowed(token, arguments_dict, tool_name=QUERY_TOOL_NAME):
 
 
 def restrict(token, constraint_list, expires_at=None):
-    """append a caveat block: query tool with constraint_list, delete tool free."""
+    """Append a caveat block: query tool with constraint_list, delete tool free."""
     policy_list = [
         cv.ToolPolicy(SERVER_NAME, QUERY_TOOL_NAME, constraint_list),
         cv.ToolPolicy(SERVER_NAME, DELETE_TOOL_NAME),

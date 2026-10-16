@@ -72,7 +72,7 @@ _INT64_MAX = 2**63 - 1
 
 def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict,
                    policy_list=None, extra_fact_list=None):
-    """authorize one tools/call against a verified token; raise on deny.
+    """Authorize one tools/call against a verified token; raise on deny.
 
     Args:
         token (Biscuit): Biscuit token supporting this call.
@@ -100,7 +100,7 @@ def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict,
 
 
 def get_fact_list(server_name, tool_name, arguments_dict, schema_dict):
-    """return context facts and argument facts for one tools/call."""
+    """Return context facts and argument facts for one tools/call."""
     fact_list = [
         Fact("mcp:server({name})", {"name": server_name}),
         Fact("mcp:tool({name})", {"name": tool_name}),
@@ -113,7 +113,7 @@ def get_fact_list(server_name, tool_name, arguments_dict, schema_dict):
 
 
 def get_policy_list():
-    """return the authorizer policies, most specific first."""
+    """Return the authorizer policies, most specific first."""
     return [
         Policy("allow if mcp:server($s), mcp:tool($t), right($s, $t)"),
         Policy("deny if true"),
@@ -121,14 +121,14 @@ def get_policy_list():
 
 
 def get_authorizer_source(fact_list, policy_list):
-    """render facts and policies as Datalog source, for inspection only."""
+    """Render facts and policies as Datalog source, for inspection only."""
     statement_list = [str(fact) for fact in fact_list]
     statement_list += [str(policy) for policy in policy_list]
     return "".join(statement + ";\n" for statement in statement_list)
 
 
 def build_authorizer_builder(fact_list, policy_list):
-    """return an AuthorizerBuilder holding the given facts and policies."""
+    """Return an AuthorizerBuilder holding the given facts and policies."""
     builder = AuthorizerBuilder()
     for fact in fact_list:
         builder.add_fact(fact)
@@ -138,7 +138,7 @@ def build_authorizer_builder(fact_list, policy_list):
 
 
 def convert_leaf_value(value, schema_dict):
-    """convert a JSON leaf into the python value sent to biscuit_auth.
+    """Convert a JSON leaf into the python value sent to biscuit_auth.
 
     Also accepts `Decimal` and aware `datetime`, so constraint bounds (see
     `agentdiet.caveats`) are projected by exactly the same rules as call
@@ -169,7 +169,7 @@ def convert_leaf_value(value, schema_dict):
 
 
 def get_sub_schema(schema_dict, path_list):
-    """return the sub-schema at an `mcp:arg` path, or None if there is none.
+    """Return the sub-schema at an `mcp:arg` path, or None if there is none.
 
     String steps follow `properties` then `additionalProperties`; integer
     steps follow `items`.
@@ -188,7 +188,7 @@ def get_sub_schema(schema_dict, path_list):
 
 
 def get_type_set(schema_dict):
-    """return the schema `type` as a set (it may be a string or a list)."""
+    """Return the schema `type` as a set (it may be a string or a list)."""
     schema_type = schema_dict.get("type")
     if isinstance(schema_type, str):
         return {schema_type}
@@ -198,7 +198,7 @@ def get_type_set(schema_dict):
 
 
 def _get_property_schema(schema_dict, key):
-    """return the sub-schema of an object property, or an empty dict."""
+    """Return the sub-schema of an object property, or an empty dict."""
     property_dict = schema_dict.get("properties", {})
     if key in property_dict:
         return property_dict[key]
@@ -209,7 +209,7 @@ def _get_property_schema(schema_dict, key):
 
 
 def _get_item_schema(schema_dict):
-    """return the sub-schema of array items, or an empty dict."""
+    """Return the sub-schema of array items, or an empty dict."""
     items = schema_dict.get("items")
     if isinstance(items, dict):
         return items
@@ -217,7 +217,7 @@ def _get_item_schema(schema_dict):
 
 
 def _scale_number(value):
-    """return value * NUMBER_SCALE as an exact int64, or raise ValueError."""
+    """Return value * NUMBER_SCALE as an exact int64, or raise ValueError."""
     # str() gives the shortest repr of a float, so Decimal is exact here
     scaled = Decimal(str(value)) * NUMBER_SCALE
     if not scaled.is_finite() or scaled != scaled.to_integral_value():
@@ -229,7 +229,7 @@ def _scale_number(value):
 
 
 def _parse_date_time(value):
-    """parse an RFC 3339 string into an aware datetime."""
+    """Parse an RFC 3339 string into an aware datetime."""
     parsed = datetime.fromisoformat(value)
     if parsed.tzinfo is None:
         raise ValueError(f"date-time without timezone: {value!r}")
@@ -237,7 +237,7 @@ def _parse_date_time(value):
 
 
 def _to_integral(value):
-    """return a float / Decimal with an integral value as int, or raise."""
+    """Return a float / Decimal with an integral value as int, or raise."""
     decimal_value = Decimal(str(value))
     if not decimal_value.is_finite() or decimal_value != decimal_value.to_integral_value():
         raise ValueError(f"non-integral value for integer schema: {value!r}")
@@ -245,7 +245,7 @@ def _to_integral(value):
 
 
 def _collect_arg_facts(value, schema_dict, path_list, fact_list):
-    """append one mcp:arg fact per leaf of value to fact_list."""
+    """Append one mcp:arg fact per leaf of value to fact_list."""
     if isinstance(value, dict):
         for key, child in value.items():
             child_schema_dict = _get_property_schema(schema_dict, key)

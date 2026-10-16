@@ -65,7 +65,7 @@ def root_key_pair():
 
 @pytest.fixture
 def token(root_key_pair):
-    """verified token granting only right(SERVER_NAME, TOOL_NAME)."""
+    """Verified token granting only right(SERVER_NAME, TOOL_NAME)."""
     builder = BiscuitBuilder(
         "right({server}, {tool})", {"server": SERVER_NAME, "tool": TOOL_NAME}
     )
@@ -74,7 +74,7 @@ def token(root_key_pair):
 
 
 def query_arg_value_list(path_list):
-    """return the scalar values projected at path_list for the example call."""
+    """Return the scalar values projected at path_list for the example call."""
     fact_list = ts.get_fact_list(
         SERVER_NAME, TOOL_NAME, TOOL_ARGUMENTS_DICT, TOOL_INPUT_SCHEMA_DICT
     )
@@ -100,7 +100,7 @@ def test_arg_projection(path_list, expected):
 
 
 def project_single_value(value, schema_dict):
-    """return the projected values of one argument `x` with schema_dict."""
+    """Return the projected values of one argument `x` with schema_dict."""
     fact_list = ts.get_fact_list(
         SERVER_NAME, TOOL_NAME, {"x": value},
         {"type": "object", "properties": {"x": schema_dict}},
