@@ -1,0 +1,7 @@
+# python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# frontend ignores live in frontend/.gitignore

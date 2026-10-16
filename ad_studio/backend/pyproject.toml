@@ -1,0 +1,23 @@
+[project]
+name = "ad-studio-backend"
+version = "0.1.0"
+description = "ad_studio HTTP API: configure Biscuit grants and caveats for MCP tool calls"
+authors = [
+    { name = "Konstantin Akhmadeev", email = "k.akhmadeev@mcq-scan.com" }
+]
+requires-python = ">=3.11"
+dependencies = [
+    "agentdiet",
+    "fastapi>=0.143.3",
+    "uvicorn[standard]>=0.54.0",
+]
+
+[project.scripts]
+ad-studio-backend = "ad_studio_backend:main"
+
+[build-system]
+requires = ["uv_build>=0.8.13,<0.9.0"]
+build-backend = "uv_build"
+
+[tool.uv.sources]
+agentdiet = { path = "../../ad_framework_python", editable = true }
