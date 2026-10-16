@@ -23,9 +23,11 @@ Implementation details:
     - tools come from `tool_catalog.load_tool_catalog()` (a JSON file
       standing in for MCP servers); keys from `keys.py`. Both are FastAPI
       dependencies, so tests can override them.
-    - policies use the JSON form of `agentdiet.caveats.json_form`; typed as
-      plain objects in the OpenAPI spec for now, validated by the framework.
-      Invalid policies or tokens -> 422 with the message.
+    - policies use the JSON form of `agentdiet.caveats.json_form`, described
+      by typed models (`policy_models.py`) so the OpenAPI spec documents each
+      constraint; validated models are then parsed by the framework, which
+      stays the authority. Invalid policies or tokens -> 422 with the
+      message (pydantic's error list for shape errors).
     - caveat dry run: a throwaway key signs a token granting every catalog
       tool, the caveat block is appended, so any deny comes from the caveat
       block. Grant dry run: the grant alone, signed by a throwaway key. A
@@ -68,6 +70,7 @@ from agentdiet.caveats import json_form
 from agentdiet.tool_schema import tool_schema as ts
 
 from ad_studio_backend.keys import KeyConfigError, load_root_private_key, load_root_public_key
+from ad_studio_backend.policy_models import ToolPolicyModel, policy_list_to_json
 from ad_studio_backend.tool_catalog import load_tool_catalog
 
 logger = logging.getLogger(__name__)
@@ -76,8 +79,8 @@ app = FastAPI(title="ad_studio API", version="0.1.0")
 
 
 class PolicyRequest(BaseModel):
-    policies: list[dict[str, Any]] = Field(
-        description="tool policies in the JSON form of agentdiet.caveats.json_form"
+    policies: list[ToolPolicyModel] = Field(
+        description="allowed tools and their argument constraints"
     )
 
 
@@ -249,31 +252,31 @@ def issue_grant(request: IssueRequest, catalog=Depends(get_tool_catalog),
     builder = _compile_grant_builder(request.policies, catalog, request.expires_at)
     token = builder.build(private_key)
     logger.info("issued grant: tools=%s expires_at=%s revocation_ids=%s",
-                [(p.get("server"), p.get("tool")) for p in request.policies],
+                [(p.server, p.tool) for p in request.policies],
                 request.expires_at.isoformat(), token.revocation_ids)
     return _make_token_response(token)
 
 
-def _parse_policies(policy_json_list):
-    """parse the JSON form; raise 422 on invalid input."""
+def _parse_policies(policy_model_list):
+    """parse validated models with the framework; raise 422 on invalid input."""
     try:
-        return json_form.tool_policy_list_from_json(policy_json_list)
+        return json_form.tool_policy_list_from_json(policy_list_to_json(policy_model_list))
     except (ValueError, TypeError) as error:
         raise HTTPException(status_code=422, detail=str(error)) from None
 
 
-def _compile_caveat_block(policy_json_list, catalog):
+def _compile_caveat_block(policy_model_list, catalog):
     """parse and compile a caveat block; raise 422 on invalid input."""
-    policy_list = _parse_policies(policy_json_list)
+    policy_list = _parse_policies(policy_model_list)
     try:
         return cv.compile_caveat_block(policy_list, catalog.schema_by_tool_dict)
     except (ValueError, TypeError) as error:
         raise HTTPException(status_code=422, detail=str(error)) from None
 
 
-def _compile_grant_builder(policy_json_list, catalog, expires_at):
+def _compile_grant_builder(policy_model_list, catalog, expires_at):
     """parse and compile a grant's authority block; raise 422 on invalid input."""
-    policy_list = _parse_policies(policy_json_list)
+    policy_list = _parse_policies(policy_model_list)
     if not policy_list:
         raise HTTPException(status_code=422, detail="a grant needs at least one tool policy")
     try:

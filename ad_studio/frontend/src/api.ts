@@ -8,8 +8,11 @@
  *   - all calls go to `/api/*`, proxied to the backend by Vite in dev.
  *   - types mirror the backend responses and the JSON form of the caveat
  *     model (`agentdiet.caveats.json_form`).
- *   - non-2xx responses throw `ApiError` carrying FastAPI's `detail` text,
- *     so 422 validation messages can be shown as is.
+ *   - non-2xx responses throw `ApiError` carrying FastAPI's `detail`: the
+ *     framework's message, or pydantic's shape errors formatted one per
+ *     line as `location: message`.
+ *   - types are written by hand; they could be generated from the
+ *     backend's `/openapi.json` (e.g. with openapi-typescript).
  *
  * Usage tips:
  *   const { servers } = await fetchTools()
@@ -104,11 +107,31 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   })
   const body = await response.json().catch(() => null)
   if (!response.ok) {
-    const detail = body?.detail
-    const message = typeof detail === 'string' ? detail : JSON.stringify(detail ?? body)
-    throw new ApiError(message ?? `HTTP ${response.status}`)
+    throw new ApiError(formatErrorDetail(body?.detail) ?? `HTTP ${response.status}`)
   }
   return body as T
+}
+
+interface ValidationIssue {
+  loc?: (string | number)[]
+  msg?: string
+}
+
+// FastAPI sends a string, or for shape errors a list of {loc, msg}
+function formatErrorDetail(detail: unknown): string | null {
+  if (typeof detail === 'string') {
+    return detail
+  }
+  if (Array.isArray(detail)) {
+    return detail
+      .map((issue: ValidationIssue) => {
+        // drop the leading "body" of the location
+        const location = (issue.loc ?? []).filter((step) => step !== 'body').join('.')
+        return location ? `${location}: ${issue.msg}` : String(issue.msg)
+      })
+      .join('\n')
+  }
+  return detail == null ? null : JSON.stringify(detail)
 }
 
 export function fetchTools(): Promise<{ servers: Server[] }> {
