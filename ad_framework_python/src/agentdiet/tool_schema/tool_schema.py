@@ -7,8 +7,15 @@ Implementation details:
       projection.
     - `mcp:arg` paths are arrays of keys / indexes (e.g. `["items", 0]`);
       JSON `null` is written as a literal `null` (biscuit_auth rejects None).
-    - JSON numbers typed `number` (or python floats) become strings: biscuit
-      has no float type (temporary choice).
+    - biscuit has no float type, so JSON numbers typed `number` (and python
+      floats outside an `integer`-only schema) become integers scaled by
+      `NUMBER_SCALE` (10^6): `12.5` -> `12500000`. Caveats compare against
+      scaled literals, e.g. `$a <= {cap}` with `cap = 100 * NUMBER_SCALE`.
+      Values with more than 6 decimals or outside the signed 64-bit range
+      raise `ValueError` (no silent rounding, which could pass a cap). Under
+      an `integer`-only schema, integral floats (`5.0`) become plain ints and
+      non-integral ones raise `ValueError`.
+    - schema `type` may be a string or a list (e.g. `["number", "null"]`).
     - strings with `format: date-time` become aware datetimes (Datalog dates).
     - sub-schemas come from `properties`, then `additionalProperties`, then
       `items`; a missing sub-schema is an empty dict.
@@ -20,6 +27,10 @@ Implementation details:
       (root key id) and revocation checks belong to the request layer. It
       raises on deny, like `Authorizer.authorize()`, and returns the
       `Authorizer`; `policy_list` defaults to `get_policy_list()`.
+    - `extra_fact_list` carries server-side facts (e.g. `spent(...)` from a
+      ledger, for cumulative budgets: tokens are stateless). Authorizer
+      facts are visible to the checks of every token block.
+    - public constant: `NUMBER_SCALE`.
 
 Usage tips:
     from biscuit_auth import Biscuit
@@ -29,6 +40,11 @@ Usage tips:
     # raises on deny; treat any error as deny
     ts.authorize_call(token, "orders.b.com", "query_orders",
                       arguments_dict, input_schema_dict)
+
+    # with server-side state for a cumulative budget caveat
+    ts.authorize_call(token, "orders.b.com", "query_orders",
+                      arguments_dict, input_schema_dict,
+                      extra_fact_list=[Fact("spent({s})", {"s": spent})])
 
     # inspect the projected Datalog without authorizing
     fact_list = ts.get_fact_list("orders.b.com", "query_orders",
@@ -41,19 +57,28 @@ Usage tips:
 """
 
 from datetime import datetime, timezone
+from decimal import Decimal
 
 from biscuit_auth import AuthorizerBuilder, Fact, Policy
 
+# JSON `number` values are projected as integers in millionths
+NUMBER_SCALE = 10**6
+
+_INT64_MIN = -(2**63)
+_INT64_MAX = 2**63 - 1
+
 
 def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict,
-                   policy_list=None):
+                   policy_list=None, extra_fact_list=None):
     """authorize one tools/call against a verified token; raise on deny.
 
-    return the Authorizer, e.g. for queries or audit snapshots.
+    extra_fact_list adds server-side facts (e.g. budget state). return the
+    Authorizer, e.g. for queries or audit snapshots.
     """
     if policy_list is None:
         policy_list = get_policy_list()
     fact_list = get_fact_list(server_name, tool_name, arguments_dict, schema_dict)
+    fact_list += extra_fact_list or []
     authorizer = build_authorizer_builder(fact_list, policy_list).build(token)
     authorizer.authorize()
     return authorizer
@@ -116,6 +141,28 @@ def _get_item_schema(schema_dict):
     return {}
 
 
+def _get_type_set(schema_dict):
+    """return the schema `type` as a set (it may be a string or a list)."""
+    schema_type = schema_dict.get("type")
+    if isinstance(schema_type, str):
+        return {schema_type}
+    if isinstance(schema_type, list):
+        return set(schema_type)
+    return set()
+
+
+def _scale_number(value):
+    """return value * NUMBER_SCALE as an exact int64, or raise ValueError."""
+    # str() gives the shortest repr of a float, so Decimal is exact here
+    scaled = Decimal(str(value)) * NUMBER_SCALE
+    if not scaled.is_finite() or scaled != scaled.to_integral_value():
+        raise ValueError(f"number not representable in millionths: {value!r}")
+    result = int(scaled)
+    if not _INT64_MIN <= result <= _INT64_MAX:
+        raise ValueError(f"scaled number out of int64 range: {value!r}")
+    return result
+
+
 def _parse_date_time(value):
     """parse an RFC 3339 string into an aware datetime."""
     parsed = datetime.fromisoformat(value)
@@ -130,10 +177,17 @@ def _convert_leaf_value(value, schema_dict):
     if isinstance(value, bool):
         return value
     if isinstance(value, (int, float)):
-        if schema_dict.get("type") == "number" or isinstance(value, float):
-            # temporary choice: biscuit has no float type
-            return str(value)
-        return value
+        type_set = _get_type_set(schema_dict)
+        if "number" not in type_set:
+            if isinstance(value, int):
+                return value
+            if "integer" in type_set:
+                # JSON parsers may decode an integer-typed `5.0` as a float
+                if value.is_integer():
+                    return int(value)
+                raise ValueError(f"non-integral value for integer schema: {value!r}")
+        # biscuit has no float type: fixed-point integer in millionths
+        return _scale_number(value)
     if isinstance(value, str):
         if schema_dict.get("format") == "date-time":
             return _parse_date_time(value)

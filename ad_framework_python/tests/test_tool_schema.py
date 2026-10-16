@@ -4,8 +4,11 @@ Intention:
     granting one MCP (Model Context Protocol) tool, project an example
     `tools/call` into authorizer facts, and check both the projected
     `mcp:arg` facts and the outcome of `authorize_call()` (allowed tool,
-    tool without a right, custom policy list). The readable usage example
-    lives in `examples/tool_schema_demo.py`.
+    tool without a right, custom policy list). Number projection is checked
+    separately: scaled integers (`NUMBER_SCALE`), integer schemas, list
+    schema types, and rejection of values that cannot be scaled exactly.
+    Caveat enforcement is tested in `tests/test_caveats.py`; the readable
+    usage example lives in `examples/tool_schema_demo.py`.
 
 Implementation details:
     - a throwaway `KeyPair()` signs the token; real deployments load the
@@ -86,14 +89,60 @@ def query_arg_value_list(path_list):
         (["customer"], "alice"),
         (["since"], datetime(2026, 1, 1, tzinfo=timezone.utc)),
         (["limit"], 10),
-        # biscuit has no float type: numbers are projected as strings
-        (["min_total"], "12.5"),
+        # biscuit has no float type: numbers are scaled integers
+        (["min_total"], 12_500_000),
         (["status_list", 0], "open"),
         (["status_list", 1], "shipped"),
     ],
 )
 def test_arg_projection(path_list, expected):
     assert query_arg_value_list(path_list) == [expected]
+
+
+def project_single_value(value, schema_dict):
+    """return the projected values of one argument `x` with schema_dict."""
+    fact_list = ts.get_fact_list(
+        SERVER_NAME, TOOL_NAME, {"x": value},
+        {"type": "object", "properties": {"x": schema_dict}},
+    )
+    authorizer = ts.build_authorizer_builder(fact_list, []).build_unauthenticated()
+    rule = Rule("value($v) <- mcp:arg({path}, $v)", {"path": ["x"]})
+    return [fact.terms[0] for fact in authorizer.query(rule)]
+
+
+@pytest.mark.parametrize(
+    ("value", "schema_dict", "expected"),
+    [
+        (12.5, {"type": "number"}, 12_500_000),
+        (50, {"type": "number"}, 50 * ts.NUMBER_SCALE),
+        (0.1, {"type": "number"}, 100_000),
+        (-2.25, {"type": "number"}, -2_250_000),
+        (12.5, {"type": ["number", "null"]}, 12_500_000),
+        (7, {"type": "integer"}, 7),
+        (5.0, {"type": "integer"}, 5),
+        # no schema type: ints stay ints, floats are scaled
+        (3, {}, 3),
+        (2.5, {}, 2_500_000),
+    ],
+)
+def test_number_projection(value, schema_dict, expected):
+    assert project_single_value(value, schema_dict) == [expected]
+
+
+@pytest.mark.parametrize(
+    ("value", "schema_dict"),
+    [
+        # more than 6 decimals: no silent rounding
+        (0.0000001, {"type": "number"}),
+        # out of int64 range once scaled
+        (1e30, {"type": "number"}),
+        (float("nan"), {"type": "number"}),
+        (5.5, {"type": "integer"}),
+    ],
+)
+def test_number_projection_rejects(value, schema_dict):
+    with pytest.raises(ValueError):
+        project_single_value(value, schema_dict)
 
 
 def test_null_projection():
