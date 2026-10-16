@@ -26,10 +26,17 @@ Usage tips:
     uv run pytest tests/test_tool_schema.py
 """
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
-from biscuit_auth import AuthorizationError, Biscuit, BiscuitBuilder, KeyPair, Policy, Rule
+from biscuit_auth import (
+    AuthorizationError,
+    Biscuit,
+    BiscuitBuilder,
+    KeyPair,
+    Policy,
+    Rule,
+)
 
 from agentdiet.tool_schema import tool_schema as ts
 
@@ -87,7 +94,7 @@ def query_arg_value_list(path_list):
     ("path_list", "expected"),
     [
         (["customer"], "alice"),
-        (["since"], datetime(2026, 1, 1, tzinfo=timezone.utc)),
+        (["since"], datetime(2026, 1, 1, tzinfo=UTC)),
         (["limit"], 10),
         # biscuit has no float type: numbers are scaled integers
         (["min_total"], 12_500_000),

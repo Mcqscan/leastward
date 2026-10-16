@@ -58,7 +58,7 @@ Usage tips:
     Runnable end-to-end example: `uv run python examples/tool_schema_demo.py`.
 """
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from decimal import Decimal
 
 from biscuit_auth import AuthorizerBuilder, Fact, Policy
@@ -130,7 +130,7 @@ def get_fact_list(server_name, tool_name, arguments_dict, schema_dict):
     fact_list = [
         Fact("mcp:server({name})", {"name": server_name}),
         Fact("mcp:tool({name})", {"name": tool_name}),
-        Fact("time({now})", {"now": datetime.now(tz=timezone.utc)}),
+        Fact("time({now})", {"now": datetime.now(tz=UTC)}),
     ]
     for key, value in arguments_dict.items():
         child_schema_dict = _get_property_schema(schema_dict, key)

@@ -20,7 +20,7 @@ Usage tips:
     uv run pytest tests/test_caveat_model.py -v
 """
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -100,8 +100,8 @@ def restrict(token, constraint_list, expires_at=None):
     )
 
 
-START = datetime(2026, 1, 1, tzinfo=timezone.utc)
-END = datetime(2026, 6, 30, tzinfo=timezone.utc)
+START = datetime(2026, 1, 1, tzinfo=UTC)
+END = datetime(2026, 6, 30, tzinfo=UTC)
 
 # (constraint, call arguments, expected allow)
 CONSTRAINT_CASE_LIST = [
@@ -123,9 +123,9 @@ CONSTRAINT_CASE_LIST = [
     pytest.param(cv.AtMost(["limit"], 100), {"limit": 101}, False, id="at-most-int-deny"),
     pytest.param(cv.AtMost(["limit"], 100), {}, False, id="at-most-missing-deny"),
     # number argument: bound scaled by the schema type
-    pytest.param(cv.AtMost(["amount"], Decimal("100")), {"amount": 99.99}, True,
+    pytest.param(cv.AtMost(["amount"], Decimal(100)), {"amount": 99.99}, True,
                  id="at-most-number-allow"),
-    pytest.param(cv.AtMost(["amount"], Decimal("100")), {"amount": 100.000001}, False,
+    pytest.param(cv.AtMost(["amount"], Decimal(100)), {"amount": 100.000001}, False,
                  id="at-most-number-deny"),
     pytest.param(cv.AtMost(["amount"], 100), {"amount": 100}, True,
                  id="at-most-number-int-bound"),
@@ -209,7 +209,7 @@ def test_constraints_combine_with_and(token):
 @pytest.mark.parametrize(("offset", "expected"), [(timedelta(hours=1), True),
                                                   (timedelta(hours=-1), False)])
 def test_expiry(token, offset, expected):
-    caveat_token = restrict(token, [], expires_at=datetime.now(tz=timezone.utc) + offset)
+    caveat_token = restrict(token, [], expires_at=datetime.now(tz=UTC) + offset)
     assert is_allowed(caveat_token, {}) is expected
 
 
@@ -223,7 +223,9 @@ def test_expiry(token, offset, expected):
         pytest.param(cv.AtMost(["amount"], Decimal("0.0000001")), id="unscalable-bound"),
         pytest.param(cv.DateRange(["customer"], after=START), id="date-range-on-string"),
         pytest.param(cv.DateRange(["since"]), id="date-range-without-bounds"),
-        pytest.param(cv.DateRange(["since"], after=datetime(2026, 1, 1)), id="naive-bound"),
+        # naive on purpose: the compiler must reject it
+        pytest.param(cv.DateRange(["since"], after=datetime(2026, 1, 1)),  # noqa: DTZ001
+                     id="naive-bound"),
         pytest.param(cv.AllItemsIn(["customer"], {"x"}), id="all-items-on-string"),
     ],
 )

@@ -1,9 +1,10 @@
 """JSON form of the caveat model, for APIs and UIs.
 
 Intention:
-    Let clients that do not run Python (e.g. the ad_studio API and frontend)
-    describe tool policies as JSON, and tell them which constraints make
-    sense for each argument of a tool's `inputSchema`.
+    Define a JSON format for tool policies, so clients in any language can
+    send them to a Python service (e.g. the ad_studio API), which parses
+    them here; and tell those clients which constraints make sense for each
+    argument of a tool's `inputSchema`.
 
 Implementation details:
     - A tool policy is
@@ -23,8 +24,11 @@ Implementation details:
       number or a decimal string, so `"0.1"` stays exact. Other values are
       passed as decoded; unit conversion against the schema happens when
       the policy is compiled, as for Python-built constraints.
-    - Malformed input raises `ValueError` with a message naming the field;
-      schema-level validation still happens at compile time.
+    - Malformed input raises `PolicyFormatError` (a `ValueError`: it is bad
+      input data, not a programming error) with a message naming the field;
+      schema-level validation still happens at compile time. This module is
+      the authority on validity: services may describe the format with
+      their own typed models (e.g. for OpenAPI), but must still parse here.
     - `get_argument_list()` flattens a tool's `inputSchema` into the
       argument paths a constraint can target, each with a `kind` and the
       constraint types offered for it (`CONSTRAINT_TYPES_BY_KIND`). Nested
@@ -51,6 +55,11 @@ from decimal import Decimal, InvalidOperation
 from agentdiet.caveats import caveats as cv
 from agentdiet.tool_schema import tool_schema as ts
 
+
+class PolicyFormatError(ValueError):
+    """The JSON form of a tool policy is malformed."""
+
+
 CONSTRAINT_TYPES_BY_KIND = {
     "string": ["equals", "one_of", "forbid"],
     "integer": ["equals", "one_of", "at_most", "at_least", "between", "forbid"],
@@ -64,7 +73,7 @@ CONSTRAINT_TYPES_BY_KIND = {
 def tool_policy_list_from_json(json_list):
     """Return ToolPolicy objects from their JSON form."""
     if not isinstance(json_list, list):
-        raise ValueError("tool policies must be a list")
+        raise PolicyFormatError("tool policies must be a list")
     return [tool_policy_from_json(json_dict) for json_dict in json_list]
 
 
@@ -73,7 +82,7 @@ def tool_policy_from_json(json_dict):
     _require_dict(json_dict, "tool policy")
     constraint_json_list = json_dict.get("constraints", [])
     if not isinstance(constraint_json_list, list):
-        raise ValueError("'constraints' must be a list")
+        raise PolicyFormatError("'constraints' must be a list")
     return cv.ToolPolicy(
         _get_str(json_dict, "server"),
         _get_str(json_dict, "tool"),
@@ -86,7 +95,7 @@ def constraint_from_json(json_dict):
     _require_dict(json_dict, "constraint")
     constraint_type = json_dict.get("type")
     if constraint_type not in _PARSER_BY_TYPE:
-        raise ValueError(f"unknown constraint type: {constraint_type!r}")
+        raise PolicyFormatError(f"unknown constraint type: {constraint_type!r}")
     path_list = _get_path(json_dict)
     return _PARSER_BY_TYPE[constraint_type](json_dict, path_list)
 
@@ -140,13 +149,13 @@ def _get_kind(schema_dict):
 
 def _require_dict(value, label):
     if not isinstance(value, dict):
-        raise ValueError(f"{label} must be an object")
+        raise PolicyFormatError(f"{label} must be an object")
 
 
 def _get_str(json_dict, key):
     value = json_dict.get(key)
     if not isinstance(value, str) or not value:
-        raise ValueError(f"'{key}' must be a non-empty string")
+        raise PolicyFormatError(f"'{key}' must be a non-empty string")
     return value
 
 
@@ -158,33 +167,33 @@ def _get_path(json_dict):
                 for step in path_list)
     )
     if not is_valid:
-        raise ValueError("'path' must be a non-empty list of keys / indexes")
+        raise PolicyFormatError("'path' must be a non-empty list of keys / indexes")
     return path_list
 
 
 def _get_required(json_dict):
     required = json_dict.get("required", True)
     if not isinstance(required, bool):
-        raise ValueError("'required' must be a boolean")
+        raise PolicyFormatError("'required' must be a boolean")
     return required
 
 
 def _get_value(json_dict, key):
     if key not in json_dict:
-        raise ValueError(f"missing '{key}'")
+        raise PolicyFormatError(f"missing '{key}'")
     value = json_dict[key]
     if isinstance(value, (dict, list)) or value is None:
-        raise ValueError(f"'{key}' must be a string, number or boolean")
+        raise PolicyFormatError(f"'{key}' must be a string, number or boolean")
     return value
 
 
 def _get_value_set(json_dict):
     value_list = json_dict.get("values")
     if not isinstance(value_list, list) or not value_list:
-        raise ValueError("'values' must be a non-empty list")
+        raise PolicyFormatError("'values' must be a non-empty list")
     for value in value_list:
         if isinstance(value, (dict, list)) or value is None:
-            raise ValueError("'values' items must be strings, numbers or booleans")
+            raise PolicyFormatError("'values' items must be strings, numbers or booleans")
     return set(value_list)
 
 
@@ -192,21 +201,21 @@ def _get_decimal(json_dict, key, is_optional=False):
     if key not in json_dict or json_dict[key] is None:
         if is_optional:
             return None
-        raise ValueError(f"missing '{key}'")
+        raise PolicyFormatError(f"missing '{key}'")
     value = json_dict[key]
     if isinstance(value, bool) or not isinstance(value, (int, float, str)):
-        raise ValueError(f"'{key}' must be a number or a decimal string")
+        raise PolicyFormatError(f"'{key}' must be a number or a decimal string")
     try:
         # str() keeps the shortest float repr, so 0.1 stays exactly 0.1
         return Decimal(str(value))
     except InvalidOperation:
-        raise ValueError(f"'{key}' is not a decimal number: {value!r}") from None
+        raise PolicyFormatError(f"'{key}' is not a decimal number: {value!r}") from None
 
 
 def _get_date(json_dict, key):
     value = json_dict.get(key)
     if value is not None and not isinstance(value, str):
-        raise ValueError(f"'{key}' must be an RFC 3339 string")
+        raise PolicyFormatError(f"'{key}' must be an RFC 3339 string")
     return value
 
 

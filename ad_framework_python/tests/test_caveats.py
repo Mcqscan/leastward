@@ -37,11 +37,16 @@ Usage tips:
     uv run pytest tests/test_caveats.py -k budget
 """
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from biscuit_auth import (
-    AuthorizationError, Biscuit, BiscuitBuilder, BlockBuilder, Fact, KeyPair,
+    AuthorizationError,
+    Biscuit,
+    BiscuitBuilder,
+    BlockBuilder,
+    Fact,
+    KeyPair,
 )
 
 from agentdiet.tool_schema import tool_schema as ts
@@ -135,10 +140,10 @@ ARGUMENT_CAVEAT_CASE_LIST = [
                  {"amount": 100.000001}, False, id="number-cap-deny"),
     # date range
     pytest.param('check if mcp:arg(["since"], $d), $d >= {start}',
-                 {"start": datetime(2026, 1, 1, tzinfo=timezone.utc)},
+                 {"start": datetime(2026, 1, 1, tzinfo=UTC)},
                  {"since": "2026-03-01T00:00:00Z"}, True, id="date-allow"),
     pytest.param('check if mcp:arg(["since"], $d), $d >= {start}',
-                 {"start": datetime(2026, 1, 1, tzinfo=timezone.utc)},
+                 {"start": datetime(2026, 1, 1, tzinfo=UTC)},
                  {"since": "2025-12-31T23:59:59Z"}, False, id="date-deny"),
     # every list item; other arguments must not break the implication
     pytest.param('check all mcp:arg($p, $s), !$p.starts_with({prefix}) '
@@ -209,7 +214,7 @@ def test_tool_restriction(token):
 def test_expiration(token, offset, expected):
     # relies on the time(...) fact added by get_fact_list
     caveat_token = attenuate(token, "check if time($t), $t <= {expiry}",
-                             {"expiry": datetime.now(tz=timezone.utc) + offset})
+                             {"expiry": datetime.now(tz=UTC) + offset})
     assert is_allowed(caveat_token, {}) is expected
 
 
