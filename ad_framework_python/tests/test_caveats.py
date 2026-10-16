@@ -23,7 +23,9 @@ Implementation details:
       every-item rule needs `check all` with an implication
       (`!selected || condition`), because `check if` passes when one item
       matches and a plain `starts_with` condition in `check all` would fail
-      on every other argument.
+      on every other argument. `check all` also fails when nothing matches
+      (e.g. an absent list), so the caveat model (`agentdiet.caveats`) uses
+      `reject if` on any item outside the set instead.
     - per-call caps are not budgets (tokens are stateless): the cumulative
       budget reads `spent($s)`, which the server passes via
       `extra_fact_list`. Without it the caveat fails (fail-closed).
@@ -171,6 +173,27 @@ def test_any_item_check_is_not_every_item(token):
         {"prefix": ["status_list"], "allowed": {"open"}},
     )
     assert is_allowed(caveat_token, {"status_list": ["open", "cancelled"]})
+
+
+def test_check_all_is_not_vacuous(token):
+    # pitfall: with no matching fact, `check all` fails (biscuit-rust)
+    caveat_token = attenuate(token, 'check all mcp:arg(["limit"], $l), $l <= {cap}',
+                             {"cap": 100})
+    assert not is_allowed(caveat_token, {})
+
+
+@pytest.mark.parametrize(
+    ("arguments_dict", "expected"),
+    [({}, True), ({"status_list": ["open"]}, True), ({"status_list": ["lost"]}, False)],
+)
+def test_every_item_with_reject(token, arguments_dict, expected):
+    # alternative to `check all`: reject any item outside the set
+    caveat_token = attenuate(
+        token,
+        'reject if mcp:arg($p, $s), $p.starts_with({prefix}), !{allowed}.contains($s)',
+        {"prefix": ["status_list"], "allowed": {"open", "shipped"}},
+    )
+    assert is_allowed(caveat_token, arguments_dict) is expected
 
 
 def test_tool_restriction(token):

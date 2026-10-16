@@ -2,9 +2,10 @@
 Implementation details:
     - public API, defined first in decreasing order of expected use:
       `authorize_call`, `get_fact_list`, `get_policy_list`,
-      `get_authorizer_source`, `build_authorizer_builder`; `_`-prefixed
-      functions below them are internal helpers of the JSON-to-facts
-      projection.
+      `get_authorizer_source`, `build_authorizer_builder`, then the schema
+      helpers shared with `agentdiet.caveats`: `convert_leaf_value`,
+      `get_sub_schema`, `get_type_set`; `_`-prefixed functions below them
+      are internal helpers of the JSON-to-facts projection.
     - `mcp:arg` paths are arrays of keys / indexes (e.g. `["items", 0]`);
       JSON `null` is written as a literal `null` (biscuit_auth rejects None).
     - biscuit has no float type, so JSON numbers typed `number` (and python
@@ -14,7 +15,8 @@ Implementation details:
       Values with more than 6 decimals or outside the signed 64-bit range
       raise `ValueError` (no silent rounding, which could pass a cap). Under
       an `integer`-only schema, integral floats (`5.0`) become plain ints and
-      non-integral ones raise `ValueError`.
+      non-integral ones raise `ValueError`. `Decimal` values follow the same
+      rules as floats.
     - schema `type` may be a string or a list (e.g. `["number", "null"]`).
     - strings with `format: date-time` become aware datetimes (Datalog dates).
     - sub-schemas come from `properties`, then `additionalProperties`, then
@@ -72,6 +74,19 @@ def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict,
                    policy_list=None, extra_fact_list=None):
     """authorize one tools/call against a verified token; raise on deny.
 
+    Args:
+        token (Biscuit): Biscuit token supporting this call.
+        server_name (str): name of called MCP server, used in checks
+        tool_name (str): name of called tool, used in checks
+        arguments_dict (dict): arguments passed to the tool
+        schema_dict (dict): parameters schema of this tool
+        policy_list (list[Policy] | None):
+        extra_fact_list (list[Fact] | None):
+
+    Note:
+        This module is likely to become a class,
+        server_name and tool_name are likely to become its variables
+
     extra_fact_list adds server-side facts (e.g. budget state). return the
     Authorizer, e.g. for queries or audit snapshots.
     """
@@ -122,6 +137,66 @@ def build_authorizer_builder(fact_list, policy_list):
     return builder
 
 
+def convert_leaf_value(value, schema_dict):
+    """convert a JSON leaf into the python value sent to biscuit_auth.
+
+    Also accepts `Decimal` and aware `datetime`, so constraint bounds (see
+    `agentdiet.caveats`) are projected by exactly the same rules as call
+    arguments.
+    """
+    # bool must be tested before int: bool is a subclass of int
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float, Decimal)):
+        type_set = get_type_set(schema_dict)
+        if "number" not in type_set:
+            if isinstance(value, int):
+                return value
+            if "integer" in type_set:
+                # JSON parsers may decode an integer-typed `5.0` as a float
+                return _to_integral(value)
+        # biscuit has no float type: fixed-point integer in millionths
+        return _scale_number(value)
+    if isinstance(value, datetime):
+        if value.tzinfo is None:
+            raise ValueError(f"datetime without timezone: {value!r}")
+        return value
+    if isinstance(value, str):
+        if schema_dict.get("format") == "date-time":
+            return _parse_date_time(value)
+        return value
+    raise TypeError(f"unsupported JSON leaf type: {type(value).__name__}")
+
+
+def get_sub_schema(schema_dict, path_list):
+    """return the sub-schema at an `mcp:arg` path, or None if there is none.
+
+    String steps follow `properties` then `additionalProperties`; integer
+    steps follow `items`.
+    """
+    for step in path_list:
+        if isinstance(step, int):
+            next_schema_dict = schema_dict.get("items")
+        elif step in schema_dict.get("properties", {}):
+            next_schema_dict = schema_dict["properties"][step]
+        else:
+            next_schema_dict = schema_dict.get("additionalProperties")
+        if not isinstance(next_schema_dict, dict):
+            return None
+        schema_dict = next_schema_dict
+    return schema_dict
+
+
+def get_type_set(schema_dict):
+    """return the schema `type` as a set (it may be a string or a list)."""
+    schema_type = schema_dict.get("type")
+    if isinstance(schema_type, str):
+        return {schema_type}
+    if isinstance(schema_type, list):
+        return set(schema_type)
+    return set()
+
+
 def _get_property_schema(schema_dict, key):
     """return the sub-schema of an object property, or an empty dict."""
     property_dict = schema_dict.get("properties", {})
@@ -139,16 +214,6 @@ def _get_item_schema(schema_dict):
     if isinstance(items, dict):
         return items
     return {}
-
-
-def _get_type_set(schema_dict):
-    """return the schema `type` as a set (it may be a string or a list)."""
-    schema_type = schema_dict.get("type")
-    if isinstance(schema_type, str):
-        return {schema_type}
-    if isinstance(schema_type, list):
-        return set(schema_type)
-    return set()
 
 
 def _scale_number(value):
@@ -171,28 +236,12 @@ def _parse_date_time(value):
     return parsed
 
 
-def _convert_leaf_value(value, schema_dict):
-    """convert a JSON leaf into the python value sent to biscuit_auth."""
-    # bool must be tested before int: bool is a subclass of int
-    if isinstance(value, bool):
-        return value
-    if isinstance(value, (int, float)):
-        type_set = _get_type_set(schema_dict)
-        if "number" not in type_set:
-            if isinstance(value, int):
-                return value
-            if "integer" in type_set:
-                # JSON parsers may decode an integer-typed `5.0` as a float
-                if value.is_integer():
-                    return int(value)
-                raise ValueError(f"non-integral value for integer schema: {value!r}")
-        # biscuit has no float type: fixed-point integer in millionths
-        return _scale_number(value)
-    if isinstance(value, str):
-        if schema_dict.get("format") == "date-time":
-            return _parse_date_time(value)
-        return value
-    raise TypeError(f"unsupported JSON leaf type: {type(value).__name__}")
+def _to_integral(value):
+    """return a float / Decimal with an integral value as int, or raise."""
+    decimal_value = Decimal(str(value))
+    if not decimal_value.is_finite() or decimal_value != decimal_value.to_integral_value():
+        raise ValueError(f"non-integral value for integer schema: {value!r}")
+    return int(decimal_value)
 
 
 def _collect_arg_facts(value, schema_dict, path_list, fact_list):
@@ -210,5 +259,5 @@ def _collect_arg_facts(value, schema_dict, path_list, fact_list):
     if value is None:
         fact_list.append(Fact("mcp:arg({path}, null)", {"path": path_list}))
         return
-    leaf = _convert_leaf_value(value, schema_dict)
+    leaf = convert_leaf_value(value, schema_dict)
     fact_list.append(Fact("mcp:arg({path}, {value})", {"path": path_list, "value": leaf}))
