@@ -23,6 +23,10 @@ Implementation details:
       arguments: `AtMost(["amount"], Decimal("100"))` compiles to
       `100000000` for a `number` argument and `AtMost(["limit"], 100)` to
       `100` for an `integer` one. Pass `Decimal`, not float, for decimals.
+    - numeric values and bounds need an `integer` / `number` argument:
+      without that type, the projection of a call's number depends on its
+      JSON form (`5` -> 5, `5.0` -> 5000000), so `Forbid(["x"], 5)` would be
+      bypassed by `5.0`. Such constraints raise `ValueError`.
     - `required=True` (default) compiles to `check if`: a missing argument
       denies (fail-closed). `required=False` ("if present, then ...")
       compiles to `reject if <present> and !(<constraint>)`. `check all` is
@@ -72,6 +76,7 @@ Usage tips:
 
 from dataclasses import dataclass, field
 from datetime import datetime
+from decimal import Decimal
 
 from biscuit_auth import BiscuitBuilder, BlockBuilder, Check, Fact
 
@@ -117,7 +122,7 @@ class Equals:
 
     def compile(self, schema_dict):
         sub_schema_dict = _get_scalar_schema(schema_dict, self.path_list)
-        value = ts.convert_leaf_value(self.value, sub_schema_dict)
+        value = _convert_value(self.value, sub_schema_dict, self.path_list)
         return _make_value_condition(self.path_list, "$v == {value}", {"value": value},
                                      self.required)
 
@@ -138,7 +143,7 @@ class OneOf:
 
     def compile(self, schema_dict):
         sub_schema_dict = _get_scalar_schema(schema_dict, self.path_list)
-        value_set = _convert_value_set(self.value_set, sub_schema_dict)
+        value_set = _convert_value_set(self.value_set, sub_schema_dict, self.path_list)
         return _make_value_condition(self.path_list, "{value_set}.contains($v)",
                                      {"value_set": value_set}, self.required)
 
@@ -251,7 +256,7 @@ class AllItemsIn:
         if "array" not in ts.get_type_set(sub_schema_dict):
             raise ValueError(f"AllItemsIn needs an array argument: {self.path_list!r}")
         item_schema_dict = _get_scalar_schema(schema_dict, self.path_list + [0])
-        value_set = _convert_value_set(self.value_set, item_schema_dict)
+        value_set = _convert_value_set(self.value_set, item_schema_dict, self.path_list)
         # variables cannot appear inside array terms: select items by prefix
         return _Condition(
             _REJECT,
@@ -277,7 +282,7 @@ class Forbid:
 
     def compile(self, schema_dict):
         sub_schema_dict = _get_scalar_schema(schema_dict, self.path_list)
-        value = ts.convert_leaf_value(self.value, sub_schema_dict)
+        value = _convert_value(self.value, sub_schema_dict, self.path_list)
         return _Condition(_REJECT, "mcp:arg({path}, {value})", "",
                           {"path": list(self.path_list), "value": value})
 
@@ -373,9 +378,21 @@ def _get_scalar_schema(schema_dict, path_list):
     return sub_schema_dict
 
 
-def _convert_value_set(value_set, schema_dict):
+def _convert_value(value, schema_dict, path_list):
+    """Convert value like a projected argument; numbers need a numeric type.
+
+    Without `integer` / `number` in the schema, a call's `5` projects to 5
+    but `5.0` to 5000000, so a numeric value could be bypassed.
+    """
+    is_number = isinstance(value, (int, float, Decimal)) and not isinstance(value, bool)
+    if is_number and not ts.get_type_set(schema_dict) & {"integer", "number"}:
+        raise ValueError(f"numeric value needs an integer/number argument: {path_list!r}")
+    return ts.convert_leaf_value(value, schema_dict)
+
+
+def _convert_value_set(value_set, schema_dict, path_list):
     """Convert every value of value_set like a projected argument."""
-    return {ts.convert_leaf_value(value, schema_dict) for value in value_set}
+    return {_convert_value(value, schema_dict, path_list) for value in value_set}
 
 
 def _make_value_condition(path_list, expression_code, parameter_dict, required):

@@ -6,7 +6,8 @@ Intention:
     as an authority block (`compile_grant_block`). Also covers tool guards
     (a constraint only applies to its tool), the tool allow-list, optional
     constraints (`required=False`), unit scaling taken from the schema,
-    expiry, and compile-time validation errors.
+    expiry, and compile-time validation errors (including numeric values on
+    arguments without an `integer` / `number` type).
 
 Implementation details:
     - one throwaway `KeyPair()`; the base token grants both tools with no
@@ -44,6 +45,8 @@ QUERY_SCHEMA = {
         "since":       {"type": "string", "format": "date-time"},
         "status_list": {"type": "array", "items": {"type": "string"}},
         "filter":      {"type": "object", "properties": {"region": {"type": "string"}}},
+        "untyped":     {},
+        "untyped_list": {"type": "array", "items": {}},
     },
 }
 DELETE_SCHEMA = {
@@ -153,6 +156,11 @@ CONSTRAINT_CASE_LIST = [
     pytest.param(cv.Forbid(["customer"], "bob"), {"customer": "bob"}, False,
                  id="forbid-deny"),
     pytest.param(cv.Forbid(["customer"], "bob"), {}, True, id="forbid-absent-allow"),
+    # non-numeric values stay allowed on untyped arguments
+    pytest.param(cv.Forbid(["untyped"], "x"), {"untyped": "x"}, False,
+                 id="forbid-string-on-untyped-deny"),
+    pytest.param(cv.Equals(["untyped"], True), {"untyped": True}, True,
+                 id="equals-bool-on-untyped-allow"),
 ]
 
 
@@ -227,6 +235,12 @@ def test_expiry(token, offset, expected):
         pytest.param(cv.DateRange(["since"], after=datetime(2026, 1, 1)),  # noqa: DTZ001
                      id="naive-bound"),
         pytest.param(cv.AllItemsIn(["customer"], {"x"}), id="all-items-on-string"),
+        # numbers on non-numeric arguments: `5` and `5.0` project differently
+        pytest.param(cv.Equals(["untyped"], 5), id="equals-number-on-untyped"),
+        pytest.param(cv.OneOf(["untyped"], {5, "x"}), id="one-of-number-on-untyped"),
+        pytest.param(cv.Forbid(["untyped"], Decimal(5)), id="forbid-number-on-untyped"),
+        pytest.param(cv.Forbid(["customer"], 5), id="forbid-number-on-string"),
+        pytest.param(cv.AllItemsIn(["untyped_list"], {5}), id="all-items-number-on-untyped"),
     ],
 )
 def test_invalid_constraint_is_rejected_at_compile_time(constraint):

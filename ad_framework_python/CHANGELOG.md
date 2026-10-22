@@ -49,7 +49,10 @@ All notable changes to this project are documented here. The format follows
   - An optional `expires_at` adds an expiry check to the block.
   - Invalid constraints raise `ValueError` when compiled: unknown path, a
     numeric bound on a string, `AllItemsIn` on a non-array, a naive or
-    unscalable bound, a missing schema.
+    unscalable bound, a missing schema, or a numeric value (`Equals`, `OneOf`,
+    `Forbid`, `AllItemsIn`) on an argument whose schema has no `integer` or
+    `number` type. Without that type, a call's `5` and `5.0` project to
+    different values, so `Forbid(["x"], 5)` could be bypassed with `5.0`.
 - **Example**: `examples/tool_schema_demo.py` issues a token and authorizes an
   allowed and a denied call, printing the generated Datalog.
 - **Tests**:
