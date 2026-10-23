@@ -9,7 +9,7 @@ Implementation details:
     - the drift test compares the models' `type` literals with the types
       offered by `agentdiet.caveats.json_form.CONSTRAINT_TYPES_BY_KIND`.
     - API-level cases go through `/caveats/compile` with the sample tools
-      file, like `tests/test_app.py`.
+      file (`client` fixture from `tests/conftest.py`).
 
 Usage tips:
     uv run pytest tests/test_policy_models.py -v
@@ -19,22 +19,12 @@ import typing
 
 import pytest
 from agentdiet.caveats import json_form
-from fastapi.testclient import TestClient
 
-from ad_studio_backend.app import app, get_tool_catalog
 from ad_studio_backend.policy_models import (
     Constraint,
     ToolPolicyModel,
     policy_list_to_json,
 )
-from ad_studio_backend.tool_catalog import DEFAULT_TOOLS_FILE, load_tool_catalog
-
-
-@pytest.fixture
-def client():
-    app.dependency_overrides[get_tool_catalog] = lambda: load_tool_catalog(DEFAULT_TOOLS_FILE)
-    yield TestClient(app)
-    app.dependency_overrides.clear()
 
 
 def compile_constraint(client, constraint):

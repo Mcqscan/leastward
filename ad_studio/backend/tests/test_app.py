@@ -7,13 +7,16 @@ Intention:
     configuration, issuing (token verifies and authorizes; 503 without key,
     422 on past or naive expiry), attenuation of an issued token (restricts
     it; 503 without key, 422 on garbage or foreign tokens), plus 422
-    responses for invalid input and 500 for a broken tools file.
+    responses for invalid input, 500 for a broken tools file or an unset
+    token variable, and 502 for an unreachable MCP server.
 
 Implementation details:
-    - FastAPI `TestClient`, no server process.
-    - the catalog dependency is overridden to load the sample file
-      explicitly, so `AD_STUDIO_TOOLS_FILE` in the environment cannot
-      change test results.
+    - FastAPI `TestClient`, no server process; no live MCP server either,
+      the unreachable one is a closed local port.
+    - `client` and `sample_catalog` come from `tests/conftest.py` (catalog
+      dependencies overridden with the sample file). Tests of tools-file
+      errors use their own client without overrides and clear the cached
+      catalog.
     - keys are configured per test through the environment: a throwaway key
       file (`root_key_pair` fixture) or no keys at all (`no_keys`).
 
@@ -21,6 +24,7 @@ Usage tips:
     uv run pytest -v
 """
 
+import json
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -28,8 +32,7 @@ from agentdiet.tool_schema import tool_schema as ts
 from biscuit_auth import AuthorizationError, Biscuit, BiscuitBuilder, KeyPair
 from fastapi.testclient import TestClient
 
-from ad_studio_backend.app import app, get_tool_catalog
-from ad_studio_backend.tool_catalog import DEFAULT_TOOLS_FILE, load_tool_catalog
+from ad_studio_backend.app import app
 
 REFUND_POLICY = {
     "server": "orders.b.com",
@@ -39,10 +42,12 @@ REFUND_POLICY = {
 
 
 @pytest.fixture
-def client():
-    app.dependency_overrides[get_tool_catalog] = lambda: load_tool_catalog(DEFAULT_TOOLS_FILE)
-    yield TestClient(app)
-    app.dependency_overrides.clear()
+def tools_file(tmp_path, monkeypatch):
+    """return a writer of a tools file that the app will load uncached."""
+    tools_file = tmp_path / "tools.json"
+    monkeypatch.setenv("AD_STUDIO_TOOLS_FILE", str(tools_file))
+    monkeypatch.setattr(app.state, "tool_catalog", None, raising=False)
+    return lambda data: tools_file.write_text(json.dumps(data))
 
 
 def dry_run(client, policy_list, tool, arguments_dict, server="orders.b.com"):
@@ -198,14 +203,13 @@ def test_issue_rejects_bad_expiry(client, root_key_pair, expires_at):
     assert issue(client, [REFUND_POLICY], expires_at).status_code == 422
 
 
-def test_issued_token_is_valid(client, root_key_pair):
+def test_issued_token_is_valid(client, root_key_pair, sample_catalog):
     response = issue(client, [REFUND_POLICY])
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["block_count"] == 1 and len(body["revocation_ids"]) == 1
     token = Biscuit.from_base64(body["token"], root_key_pair.public_key)
-    catalog = load_tool_catalog(DEFAULT_TOOLS_FILE)
-    schema_dict = catalog.schema_by_tool_dict[("orders.b.com", "refund_order")]
+    schema_dict = sample_catalog.schema_by_tool_dict[("orders.b.com", "refund_order")]
     ts.authorize_call(token, "orders.b.com", "refund_order",
                       {"order_id": "o1", "amount": 20}, schema_dict)
 
@@ -216,7 +220,7 @@ def test_attenuate_without_key_is_503(client, no_keys):
     assert response.status_code == 503
 
 
-def test_attenuate_issued_token(client, root_key_pair):
+def test_attenuate_issued_token(client, root_key_pair, sample_catalog):
     grant_policy = {"server": "orders.b.com", "tool": "refund_order"}
     token_b64 = issue(client, [grant_policy]).json()["token"]
     response = client.post("/caveats/attenuate",
@@ -226,8 +230,7 @@ def test_attenuate_issued_token(client, root_key_pair):
     assert body["block_count"] == 2 and len(body["revocation_ids"]) == 2
 
     token = Biscuit.from_base64(body["token"], root_key_pair.public_key)
-    catalog = load_tool_catalog(DEFAULT_TOOLS_FILE)
-    schema_dict = catalog.schema_by_tool_dict[("orders.b.com", "refund_order")]
+    schema_dict = sample_catalog.schema_by_tool_dict[("orders.b.com", "refund_order")]
     ts.authorize_call(token, "orders.b.com", "refund_order",
                       {"order_id": "o1", "amount": 50}, schema_dict)
     with pytest.raises(AuthorizationError):
@@ -245,10 +248,23 @@ def test_attenuate_rejects_foreign_token(client, root_key_pair):
         assert response.status_code == 422
 
 
-def test_broken_tools_file_is_500(tmp_path, monkeypatch):
-    tools_file = tmp_path / "tools.json"
-    tools_file.write_text('{"s": {"tools": [{"name": "t"}]}}')
-    monkeypatch.setenv("AD_STUDIO_TOOLS_FILE", str(tools_file))
+def test_broken_tools_file_is_500(tools_file):
+    tools_file({"s": {"tools": [{"name": "t"}]}})
     response = TestClient(app).get("/tools")
     assert response.status_code == 500
     assert "inputSchema" in response.json()["detail"]
+
+
+def test_unset_token_variable_is_500(tools_file, monkeypatch):
+    monkeypatch.delenv("AD_STUDIO_TEST_TOKEN", raising=False)
+    tools_file({"s": {"url": "http://127.0.0.1:1/mcp", "bearer_token_env": "AD_STUDIO_TEST_TOKEN"}})
+    response = TestClient(app).get("/tools")
+    assert response.status_code == 500
+    assert "AD_STUDIO_TEST_TOKEN" in response.json()["detail"]
+
+
+def test_unreachable_server_is_502(tools_file):
+    tools_file({"s": {"url": "http://127.0.0.1:1/mcp"}})
+    response = TestClient(app).post("/caveats/compile", json={"policies": []})
+    assert response.status_code == 502
+    assert "cannot list tools" in response.json()["detail"]

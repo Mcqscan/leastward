@@ -21,19 +21,36 @@ pnpm install
 pnpm dev
 ```
 
-## Tools without an MCP server
+## Tools
 
-Until the backend talks to real MCP servers, tools come from a JSON file that
-maps each server name to its `tools/list` result:
+Tools come from a JSON file that maps each server name to either a live MCP
+server (Streamable HTTP) or that server's `tools/list` result inline:
 
 ```json
-{"orders.b.com": {"tools": [{"name": "refund_order", "description": "...",
+{"notes": {"url": "http://127.0.0.1:8000/mcp", "bearer_token_env": "AD_STUDIO_MCP_TOKEN"},
+ "orders.b.com": {"tools": [{"name": "refund_order", "description": "...",
                              "inputSchema": {"type": "object", "properties": {...}}}]}}
 ```
 
-The default is [backend/examples/mcp_tools.json](backend/examples/mcp_tools.json).
-Use your own with `AD_STUDIO_TOOLS_FILE=/path/to/tools.json uv run ad-studio-backend`.
-The file is re-read on every request, so edits show up after a page reload.
+The server name is what grants and caveats use (`right("notes", "<tool>")`),
+so it must match what the enforcement side checks. `bearer_token_env` is
+optional and names the environment variable that holds a static bearer token.
+Tokens are not refreshed, so replace an expired one and restart.
+
+The default is [backend/examples/mcp_tools.json](backend/examples/mcp_tools.json)
+(inline tools, no server needed). Use your own with
+`AD_STUDIO_TOOLS_FILE=/path/to/tools.json`. A page reload re-reads the file
+and re-lists the live servers' tools.
+
+With a local MCP server on port 8000, move the backend to another port:
+
+```bash
+cd backend
+AD_STUDIO_TOOLS_FILE=examples/mcp_servers.json AD_STUDIO_MCP_TOKEN=<token> \
+    AD_STUDIO_PORT=8001 uv run ad-studio-backend
+cd frontend
+AD_STUDIO_BACKEND_URL=http://127.0.0.1:8001 pnpm dev
+```
 
 ## Keys
 

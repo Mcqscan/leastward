@@ -9,6 +9,7 @@ requires-python = ">=3.11"
 dependencies = [
     "agentdiet",
     "fastapi>=0.143.3",
+    "mcp>=2.3.0",
     "uvicorn[standard]>=0.54.0",
 ]
 

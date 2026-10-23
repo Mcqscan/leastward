@@ -20,10 +20,16 @@ Intention:
         Needs the root private key; off unless configured.
 
 Implementation details:
-    - tools come from `tool_catalog.load_tool_catalog()` (a JSON file
-      standing in for MCP servers); keys from `keys.py`. Both are FastAPI
-      dependencies declared with `Annotated` (`CatalogDep`, `PrivateKeyDep`,
-      `PublicKeyDep`), so tests can override them.
+    - tools come from `tool_catalog.load_tool_catalog()` (live MCP servers
+      and/or inline tool lists, per the tools file); keys from `keys.py`.
+      Both are FastAPI dependencies declared with `Annotated` (`CatalogDep`,
+      `FreshCatalogDep`, `PrivateKeyDep`, `PublicKeyDep`), so tests can
+      override them.
+    - the catalog is cached on `app.state`: `GET /tools` reloads it (the UI
+      calls it on page load, so a reload picks up file edits and server
+      changes); the other endpoints reuse it, loading it on first use, so
+      compiling or dry-running does not query MCP servers each time. An
+      unreachable or rejecting MCP server -> 502, a broken tools file -> 500.
     - policies use the JSON form of `agentdiet.caveats.json_form`, described
       by typed models (`policy_models.py`) so the OpenAPI spec documents each
       constraint; validated models are then parsed by the framework, which
@@ -73,7 +79,7 @@ from biscuit_auth import (
     PrivateKey,
     PublicKey,
 )
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
 from pydantic import AwareDatetime, BaseModel, Field
 
 from ad_studio_backend.keys import (
@@ -82,7 +88,7 @@ from ad_studio_backend.keys import (
     load_root_public_key,
 )
 from ad_studio_backend.policy_models import ToolPolicyModel, policy_list_to_json
-from ad_studio_backend.tool_catalog import ToolCatalog, load_tool_catalog
+from ad_studio_backend.tool_catalog import ToolCatalog, ToolServerError, load_tool_catalog
 
 logger = logging.getLogger(__name__)
 
@@ -146,12 +152,24 @@ class Capabilities(BaseModel):
     root_public_key: str | None
 
 
-def get_tool_catalog():
-    """FastAPI dependency: the current tool catalog."""
+async def get_fresh_tool_catalog(request: Request):
+    """FastAPI dependency: reload the tool catalog and cache it."""
     try:
-        return load_tool_catalog()
+        catalog = await load_tool_catalog()
+    except ToolServerError as error:
+        raise HTTPException(status_code=502, detail=f"tool catalog: {error}") from None
     except (OSError, ValueError) as error:
         raise HTTPException(status_code=500, detail=f"tool catalog: {error}") from None
+    request.app.state.tool_catalog = catalog
+    return catalog
+
+
+async def get_tool_catalog(request: Request):
+    """FastAPI dependency: the cached tool catalog, loaded on first use."""
+    catalog = getattr(request.app.state, "tool_catalog", None)
+    if catalog is None:
+        catalog = await get_fresh_tool_catalog(request)
+    return catalog
 
 
 def get_root_private_key():
@@ -171,6 +189,7 @@ def get_root_public_key():
 
 
 CatalogDep = Annotated[ToolCatalog, Depends(get_tool_catalog)]
+FreshCatalogDep = Annotated[ToolCatalog, Depends(get_fresh_tool_catalog)]
 PrivateKeyDep = Annotated[PrivateKey | None, Depends(get_root_private_key)]
 PublicKeyDep = Annotated[PublicKey | None, Depends(get_root_public_key)]
 
@@ -192,8 +211,8 @@ def get_capabilities(private_key: PrivateKeyDep, public_key: PublicKeyDep):
 
 
 @app.get("/tools")
-def get_tools(catalog: CatalogDep):
-    """List tools per server, with the arguments constraints can target."""
+def get_tools(catalog: FreshCatalogDep):
+    """List tools per server (reloading them), with the arguments constraints can target."""
     server_list = []
     for server_name, tool_list in catalog.tool_list_by_server_dict.items():
         server_list.append({
