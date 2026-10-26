@@ -8,7 +8,8 @@ The gateway is deployed by the operator of one or several MCP servers, in
 front of them, as their only entry point. For each request it:
 
 - verifies the token against the public key of its issuer;
-- lists only the tools the token grants (`tools/list`);
+- lists only the tools the token grants (`tools/list`), or all of them for a
+  catalog token;
 - checks each `tools/call` against the token: server, tool, arguments, date;
 - forwards allowed calls to the server with the gateway's own credentials
   for that server. The token never reaches the servers.
@@ -94,6 +95,30 @@ Use [example config](gateway_config_example.json):
 - Before delegating to a sub-agent, attenuate the token with
   `agentdiet.caveats.compile_caveat_block` and `token.append(block)`. This is
   offline: the gateway is not contacted.
+
+## Catalog tokens
+
+A token whose authority block holds `catalog("orders")` sees every tool of
+`orders` in `tools/list`, whatever it grants. It allows no call by itself:
+calls still need `right("orders", "<tool>")`. It lets an issuer such as
+AgentDiet Studio read the tools through the gateway (same schemas the gateway
+checks calls against) without holding a token that can call them. Like
+rights, the fact counts only in the authority block, so a holder cannot add
+it by attenuation. Its issuer must be trusted for the server.
+
+To find the servers in the first place, `GET /servers` with a token whose
+authority block holds `catalog_index(true)` answers
+`{"servers": ["orders", ...]}`: the servers the token's issuer is trusted
+for. Other verified tokens get 403 (`insufficient_scope`), bad tokens 401.
+
+AgentDiet Studio signs both kinds itself (`AD_STUDIO_GATEWAY_URL`, or
+tools-file entries with `"catalog": true`; see its README). By hand:
+
+```python
+builder = BiscuitBuilder('catalog("orders");')
+builder.set_root_key_id(1)
+token = builder.build(root_private_key).to_base64()
+```
 
 Responses:
 

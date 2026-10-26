@@ -1,7 +1,9 @@
 """
 Intention:
     End-to-end tests of the gateway in front of a live MCP (Model Context
-    Protocol) server: discovery filtering, tool list refresh, authorized and
+    Protocol) server: discovery filtering, catalog access (`catalog(server)`
+    lists every tool but grants no call), the server list (`GET /servers`,
+    `catalog_index(true)`, per issuer), tool list refresh, authorized and
     refused tool calls, token verification and issuer trust, attenuation,
     protocol validation (including `Mcp-Param-*` headers), passthrough of
     non-tool methods, credential translation, and upstream failures.
@@ -19,8 +21,9 @@ Implementation details:
     - forwarded requests are checked on the upstream side too: the upstream
       header log must show the gateway's credentials, never the agent's
       token or other agent headers.
-    - `_make_raw_token` signs raw Datalog with the `studio` key, to grant
-      tools without a schema (broken or added at runtime).
+    - `_make_raw_token` signs raw Datalog with the `studio` key (or another
+      key pair and key id), to grant tools without a schema (broken or
+      added at runtime) or to hold catalog facts.
     - the unreachable-server test runs its own upstream and gateway, and
       stops the upstream after the gateway started.
 
@@ -89,6 +92,72 @@ def test_tools_list_ignores_rights_added_by_appended_blocks(gateway, make_token,
     response, message = call_tool(gateway, token, "delete_orders", {"customer": "alice"})
     assert response.status_code == 400
     assert message["error"]["code"] == -32602
+
+
+def test_catalog_token_lists_all_tools(gateway, studio_key_pair):
+    token = _make_raw_token(studio_key_pair, 'catalog("orders");')
+    response = mcp_post(gateway, "tools/list", {}, token)
+    assert sorted(_get_tool_name_list(response)) == ["count_orders", "delete_orders",
+                                                     "query_orders"]
+    assert read_message(response)["result"]["cacheScope"] == "private"
+
+
+def test_catalog_token_cannot_call_tools(gateway, studio_key_pair):
+    token = _make_raw_token(studio_key_pair, 'catalog("orders");')
+    response, message = call_tool(gateway, token, "query_orders", {"customer": "alice"})
+    assert response.status_code == 400
+    assert message["error"]["code"] == -32602
+
+
+def test_catalog_of_other_server_does_not_list_tools(gateway, studio_key_pair):
+    token = _make_raw_token(studio_key_pair, 'catalog("billing");')
+    assert _get_tool_name_list(mcp_post(gateway, "tools/list", {}, token)) == []
+
+
+def test_catalog_added_by_appended_block_is_ignored(gateway, make_token, studio_key_pair):
+    token = _append_raw_block(make_token([QUERY_POLICY]), studio_key_pair.public_key,
+                              'catalog("orders");')
+    assert _get_tool_name_list(mcp_post(gateway, "tools/list", {}, token)) == ["query_orders"]
+
+
+def get_servers(gateway, token, header_dict=None):
+    header_dict = dict(header_dict or {})
+    if token is not None:
+        header_dict["Authorization"] = f"Bearer {token}"
+    return gateway.get("/servers", headers=header_dict)
+
+
+def test_server_list_shows_servers_of_issuer(gateway, studio_key_pair, other_key_pair):
+    token = _make_raw_token(studio_key_pair, "catalog_index(true);")
+    response = get_servers(gateway, token)
+    assert response.status_code == 200
+    assert sorted(response.json()["servers"]) == ["billing", "orders"]
+    token = _make_raw_token(other_key_pair, "catalog_index(true);", root_key_id=2)
+    assert get_servers(gateway, token).json() == {"servers": ["billing"]}
+
+
+def test_server_list_without_catalog_index_is_403(gateway, make_token):
+    response = get_servers(gateway, make_token([QUERY_POLICY]))
+    assert response.status_code == 403
+    assert "insufficient_scope" in response.headers["www-authenticate"]
+
+
+def test_server_list_ignores_catalog_index_of_appended_blocks(gateway, make_token,
+                                                              studio_key_pair):
+    token = _append_raw_block(make_token([QUERY_POLICY]), studio_key_pair.public_key,
+                              "catalog_index(true);")
+    assert get_servers(gateway, token).status_code == 403
+
+
+def test_server_list_without_token_is_401(gateway):
+    assert get_servers(gateway, None).status_code == 401
+    assert get_servers(gateway, "not-a-token").status_code == 401
+
+
+def test_server_list_with_origin_is_403(gateway, studio_key_pair):
+    token = _make_raw_token(studio_key_pair, "catalog_index(true);")
+    response = get_servers(gateway, token, {"Origin": "http://evil.example"})
+    assert response.status_code == 403
 
 
 def test_discover_reduces_capabilities_without_passthrough(gateway, make_token):
@@ -462,11 +531,11 @@ def _get_tool_name_list(response):
     return [tool["name"] for tool in read_message(response)["result"]["tools"]]
 
 
-def _make_raw_token(studio_key_pair, authority_source):
+def _make_raw_token(key_pair, authority_source, root_key_id=1):
     """Return a base64 token whose authority block is raw Datalog."""
     builder = BiscuitBuilder(authority_source)
-    builder.set_root_key_id(1)
-    return builder.build(studio_key_pair.private_key).to_base64()
+    builder.set_root_key_id(root_key_id)
+    return builder.build(key_pair.private_key).to_base64()
 
 
 def _append_raw_block(token_b64, public_key, block_source):

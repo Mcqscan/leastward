@@ -7,8 +7,15 @@ Intention:
     tools its token grants, authorizes each tool call against the token
     (server, tool, arguments, date) and forwards authorized calls with its
     own credentials for that server. The token never reaches the servers.
+    `GET /servers` lets an issuer (e.g. ad_studio) discover the servers it
+    is trusted for, to list their tools with catalog tokens.
 
 Implementation details:
+    - `GET /servers`: `Origin` header: 403; token verified as below, without
+      the per-server trust check (401); a token without `catalog_index(true)`
+      in its authority block: 403 with `insufficient_scope`. Answers
+      `{"servers": [...]}`, the configured servers the token's issuer is
+      trusted for, in configuration order.
     - protocol revision 2026-07-28 only (stateless: no sessions, no
       `initialize`, no GET stream); other revisions get
       `UnsupportedProtocolVersion`.
@@ -31,8 +38,9 @@ Implementation details:
         `listChanged` (`subscriptions/listen` is not forwarded then).
       - `tools/list`: answered from the cached list, so the schemas the
         agent sees are the ones calls are checked against. Only tools
-        granted by the token's authority block are listed, in one page,
-        with `cacheScope: "private"` since the list depends on the token.
+        granted by the token's authority block are listed, or all of them
+        if it grants `catalog(server)`, in one page, with
+        `cacheScope: "private"` since the list depends on the token.
       - `tools/call`: an ungranted or unknown tool gets JSON-RPC error
         -32602 (unknown tool). Then `Mcp-Param-*` headers must match the
         arguments (400 otherwise), the arguments must validate against
@@ -92,6 +100,8 @@ from agentdiet_gateway.authorization import (
     TokenError,
     authorize_call,
     get_granted_tool_set,
+    has_catalog_access,
+    has_catalog_index_access,
     verify_token,
 )
 from agentdiet_gateway.upstream import Upstream, UpstreamError
@@ -129,9 +139,7 @@ def create_app(config):
             token, _ = verify_token(request.headers.getlist("authorization"),
                                     config.issuer_by_key_id_dict, upstream.config.name)
         except TokenError as error:
-            return Response(status_code=401, headers={
-                "WWW-Authenticate": f'Bearer error="invalid_token", error_description="{error}"',
-            })
+            return _unauthorized_response(error)
 
         body_dict = _parse_body(await request.body())
         if isinstance(body_dict, InboundLadderRejection):
@@ -159,8 +167,27 @@ def create_app(config):
         return _error_response(request_id, InboundLadderRejection(
             METHOD_NOT_FOUND, f"Method not found: {method}"))
 
+    async def handle_servers(request):
+        if "origin" in request.headers:
+            return Response(status_code=403)
+        try:
+            token, issuer = verify_token(request.headers.getlist("authorization"),
+                                         config.issuer_by_key_id_dict)
+        except TokenError as error:
+            return _unauthorized_response(error)
+        if not has_catalog_index_access(token):
+            return Response(status_code=403, headers={
+                "WWW-Authenticate": 'Bearer error="insufficient_scope", '
+                                    'error_description="token lacks catalog_index(true)"',
+            })
+        return JSONResponse({"servers": [name for name in config.server_by_name_dict
+                                         if name in issuer.server_set]})
+
     return Starlette(
-        routes=[Route("/{server_name}/mcp", handle_mcp, methods=["POST"])],
+        routes=[
+            Route("/servers", handle_servers, methods=["GET"]),
+            Route("/{server_name}/mcp", handle_mcp, methods=["POST"]),
+        ],
         lifespan=lifespan,
     )
 
@@ -177,13 +204,16 @@ def _get_discover_result(upstream):
 
 
 def _handle_tools_list(request_id, body_dict, upstream, token):
-    """Answer tools/list with the cached tools the token grants."""
+    """Answer tools/list with the cached tools the token grants or catalogs."""
     if body_dict["params"].get("cursor") is not None:
         return _error_response(request_id, InboundLadderRejection(INVALID_PARAMS,
                                                                   "Invalid cursor"))
-    granted_tool_set = get_granted_tool_set(token, upstream.config.name)
-    tool_list = [entry.tool_dict for name, entry in upstream.tool_by_name_dict.items()
-                 if name in granted_tool_set]
+    if has_catalog_access(token, upstream.config.name):
+        tool_list = [entry.tool_dict for entry in upstream.tool_by_name_dict.values()]
+    else:
+        granted_tool_set = get_granted_tool_set(token, upstream.config.name)
+        tool_list = [entry.tool_dict for name, entry in upstream.tool_by_name_dict.items()
+                     if name in granted_tool_set]
     return _result_response(request_id, {
         "tools": tool_list,
         "ttlMs": upstream.tool_list_ttl_ms,
@@ -300,6 +330,13 @@ def _get_server_info_meta(upstream):
     if server_info is None:
         return {}
     return {"_meta": {SERVER_INFO_META_KEY: server_info}}
+
+
+def _unauthorized_response(error):
+    """Return the HTTP 401 response for a rejected token."""
+    return Response(status_code=401, headers={
+        "WWW-Authenticate": f'Bearer error="invalid_token", error_description="{error}"',
+    })
 
 
 def _result_response(request_id, result_dict):
