@@ -1,5 +1,21 @@
 # TODO
 
+- **Type confusion bypasses `reject if` constraints.** Constraints with
+  `required=False`, and `Forbid`, compile to `reject if mcp:arg(path, $v),
+  ...`, which only matches a leaf at exactly `path`. An argument of another
+  JSON type is projected under longer paths and the check never fires:
+  `AtMost(["amount"], 10, required=False)` allows `{"amount": [20]}` and
+  `{"amount": {"x": 20}}`; `Forbid(["status"], "closed")` allows
+  `{"status": ["closed"]}`; `OneOf(..., required=False)` likewise. A lenient
+  tool (e.g. JS `Number(args.amount)`, `String(args.status)`) then acts on
+  the forbidden value. `required=True` constraints and `AllItemsIn` are not
+  affected (verified). Mitigation in place: ad_gateway validates arguments
+  against `inputSchema` before authorizing, but other authorizers using
+  `authorize_call` are exposed, and a schema allowing several types
+  (`["number", "array"]`) still lets it through. Fix options: also reject
+  any `mcp:arg` whose path extends `path` (e.g. a `mcp:arg_prefix` fact per
+  intermediate path, emitted by `get_fact_list`), or have `authorize_call`
+  reject arguments whose JSON type is not allowed by the schema.
 - **Path caveats.** `starts_with("/dir/")` alone is unsafe: `/dir/../etc/passwd`
   passes. Path arguments must be normalised before projection, and the tool must
   use the same normalised value. Still open: how to tell which arguments are
