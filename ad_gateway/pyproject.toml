@@ -1,0 +1,24 @@
+[project]
+name = "agentdiet-gateway"
+version = "0.1.0"
+description = "MCP (Model Context Protocol) gateway that authorizes tool calls with agentdiet Biscuit tokens"
+readme = "README.md"
+authors = [
+    { name = "Konstantin Akhmadeev", email = "k.akhmadeev@mcq-scan.com" }
+]
+requires-python = ">=3.11"
+dependencies = [
+    "agentdiet",
+]
+
+[build-system]
+requires = ["uv_build>=0.8.13,<0.9.0"]
+build-backend = "uv_build"
+
+[tool.uv.sources]
+agentdiet = { path = "../ad_framework_python", editable = true }
+
+[dependency-groups]
+dev = [
+    "pytest>=9.1.1",
+]
