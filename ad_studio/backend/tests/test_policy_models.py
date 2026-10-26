@@ -1,47 +1,26 @@
 """
 Intention:
-    Tests for the typed policy models (`ad_studio_backend.policy_models`):
-    they cover exactly the framework's constraint types, reject malformed
-    input with a 422 before the framework sees it, keep exact decimal
-    strings, and show up in the OpenAPI spec as a discriminated union.
+    API-level tests for the typed policy models
+    (`agentdiet.caveats.policy_models`, tested themselves in the framework):
+    malformed input gets a 422 before the framework sees it, numeric bounds
+    compile, and the OpenAPI spec shows constraints as a discriminated
+    union.
 
 Implementation details:
-    - the drift test compares the models' `type` literals with the types
-      offered by `agentdiet.caveats.json_form.CONSTRAINT_TYPES_BY_KIND`.
-    - API-level cases go through `/caveats/compile` with the sample tools
-      file (`client` fixture from `tests/conftest.py`).
+    - cases go through `/caveats/compile` with the sample tools file
+      (`client` fixture from `tests/conftest.py`).
 
 Usage tips:
     uv run pytest tests/test_policy_models.py -v
 """
 
-import typing
-
 import pytest
-from agentdiet.caveats import json_form
-
-from ad_studio_backend.policy_models import (
-    Constraint,
-    ToolPolicyModel,
-    policy_list_to_json,
-)
 
 
 def compile_constraint(client, constraint):
     return client.post("/caveats/compile", json={"policies": [{
         "server": "orders.b.com", "tool": "refund_order", "constraints": [constraint],
     }]})
-
-
-def test_model_types_match_framework():
-    union = typing.get_args(typing.get_args(Constraint)[0])
-    model_type_set = {model.model_fields["type"].annotation.__args__[0] for model in union}
-    framework_type_set = {
-        constraint_type
-        for type_list in json_form.CONSTRAINT_TYPES_BY_KIND.values()
-        for constraint_type in type_list
-    }
-    assert model_type_set == framework_type_set
 
 
 @pytest.mark.parametrize(
@@ -64,14 +43,6 @@ def test_malformed_constraint_is_422(client, constraint):
     assert response.status_code == 422
     # shape errors come from pydantic as a list of located messages
     assert isinstance(response.json()["detail"], list)
-
-
-def test_exact_decimal_string_is_kept():
-    policy = ToolPolicyModel.model_validate({
-        "server": "s", "tool": "t",
-        "constraints": [{"type": "at_most", "path": ["amount"], "max": "0.1"}],
-    })
-    assert policy_list_to_json([policy])[0]["constraints"][0]["max"] == "0.1"
 
 
 def test_number_bound_compiles(client):

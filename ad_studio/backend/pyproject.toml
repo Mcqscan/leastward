@@ -7,7 +7,7 @@ authors = [
 ]
 requires-python = ">=3.11"
 dependencies = [
-    "agentdiet",
+    "agentdiet[models]",
     "fastapi>=0.143.3",
     "mcp>=2.3.0",
     "uvicorn[standard]>=0.54.0",

@@ -33,7 +33,8 @@ Implementation details:
       unreachable or rejecting MCP server or gateway -> 502, a broken tools
       file or missing signing keys for a gateway -> 500.
     - policies use the JSON form of `agentdiet.caveats.json_form`, described
-      by typed models (`policy_models.py`) so the OpenAPI spec documents each
+      by typed models (`agentdiet.caveats.policy_models`, framework extra
+      `models`) so the OpenAPI spec documents each
       constraint; validated models are then parsed by the framework, which
       stays the authority. Invalid policies or tokens -> 422 with the
       message (pydantic's error list for shape errors).
@@ -71,6 +72,7 @@ from typing import Annotated, Any
 
 from agentdiet.caveats import caveats as cv
 from agentdiet.caveats import json_form
+from agentdiet.caveats.policy_models import ToolPolicyModel, policy_list_to_json
 from agentdiet.tool_schema import tool_schema as ts
 from biscuit_auth import (
     AuthorizationError,
@@ -92,7 +94,6 @@ from ad_studio_backend.keys import (
     load_root_private_key,
     load_root_public_key,
 )
-from ad_studio_backend.policy_models import ToolPolicyModel, policy_list_to_json
 from ad_studio_backend.tool_catalog import ToolCatalog, ToolServerError, load_tool_catalog
 
 logger = logging.getLogger(__name__)
