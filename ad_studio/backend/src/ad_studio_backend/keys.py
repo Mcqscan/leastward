@@ -2,27 +2,40 @@
 Intention:
     Load the Biscuit root keys the ad_studio backend works with: the root
     private key, only for deployments that issue grants, and the root public
-    key, needed to verify tokens before attenuating them.
+    key, needed to verify tokens before attenuating them. Keys come either
+    from a local JSON config file or from per-key environment variables.
 
 Implementation details:
+    - `AD_STUDIO_CONFIG`: path to a JSON config file with
+      `root_private_key` (`ed25519-private/<hex>`) and/or `root_public_key`
+      (`ed25519/<hex>`). When set, keys come only from this file and the two
+      variables below are ignored. With both keys, the public key must match
+      the private one. `ad-studio-backend --config <path>` sets it.
     - `AD_STUDIO_ROOT_KEY_FILE`: path to a file holding the root private key
       as `ed25519-private/<hex>`. When set, issuing is enabled and the public
-      key is derived from it. The key is never accepted from or returned to
-      API clients.
+      key is derived from it.
     - `AD_STUDIO_ROOT_PUBLIC_KEY`: `ed25519/<hex>`, for attenuate-only
       deployments (no private key on the server). Ignored when a private key
       file is configured.
-    - both are read on each call, so tests can change the environment and
-      key rotation needs no restart. A configured but unreadable or invalid
-      key raises `KeyConfigError`.
+    - the private key is never accepted from or returned to API clients.
+    - everything is read on each call, so tests can change the environment
+      and key rotation needs no restart. A configured but unreadable or
+      invalid key raises `KeyConfigError`; messages never include key
+      material.
 
 Usage tips:
-    # create a key file (keep it out of git, readable by the server only)
-    uv run python -c "from biscuit_auth import KeyPair; print(repr(KeyPair().private_key))" \\
-        > root.key && chmod 600 root.key
+    # create a local config with a fresh key pair (keep it out of git)
+    uv run python -c "import json; from biscuit_auth import KeyPair; k = KeyPair(); \\
+        print(json.dumps({'root_private_key': repr(k.private_key), \\
+                          'root_public_key': repr(k.public_key)}, indent=2))" \\
+        > config.local.json && chmod 600 config.local.json
+    uv run ad-studio-backend --config config.local.json
+
+    # or a key file only
     AD_STUDIO_ROOT_KEY_FILE=root.key uv run ad-studio-backend
 """
 
+import json
 import os
 from pathlib import Path
 
@@ -33,8 +46,38 @@ class KeyConfigError(Exception):
     """a root key is configured but cannot be loaded."""
 
 
+def _load_config():
+    """return the config file's content as a dict, or None if not set."""
+    path = os.environ.get("AD_STUDIO_CONFIG")
+    if not path:
+        return None
+    try:
+        config = json.loads(Path(path).read_text(encoding="utf-8"))
+    # OSError: unreadable file; ValueError: invalid JSON or non-UTF-8 content
+    except (OSError, ValueError) as error:
+        raise KeyConfigError(f"cannot load config from {path}: "
+                             f"{type(error).__name__}") from None
+    if not isinstance(config, dict):
+        raise KeyConfigError(f"config {path} must be a JSON object")
+    return config
+
+
+def _parse_config_key(config, name, key_class):
+    value = config.get(name)
+    if value is None:
+        return None
+    try:
+        return key_class(value.strip())
+    # AttributeError: not a string
+    except (AttributeError, ValueError):
+        raise KeyConfigError(f"invalid {name} in config") from None
+
+
 def load_root_private_key():
     """return the configured root PrivateKey, or None if issuing is off."""
+    config = _load_config()
+    if config is not None:
+        return _parse_config_key(config, "root_private_key", PrivateKey)
     path = os.environ.get("AD_STUDIO_ROOT_KEY_FILE")
     if not path:
         return None
@@ -50,8 +93,18 @@ def load_root_private_key():
 def load_root_public_key():
     """return the root PublicKey, or None if no key is configured."""
     private_key = load_root_private_key()
-    if private_key is not None:
-        return KeyPair.from_private_key(private_key).public_key
+    derived_key = (KeyPair.from_private_key(private_key).public_key
+                   if private_key is not None else None)
+    config = _load_config()
+    if config is not None:
+        public_key = _parse_config_key(config, "root_public_key", PublicKey)
+        if derived_key is None:
+            return public_key
+        if public_key is not None and repr(public_key) != repr(derived_key):
+            raise KeyConfigError("root_public_key in config does not match root_private_key")
+        return derived_key
+    if derived_key is not None:
+        return derived_key
     value = os.environ.get("AD_STUDIO_ROOT_PUBLIC_KEY")
     if not value:
         return None

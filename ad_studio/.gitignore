@@ -6,5 +6,6 @@ __pycache__/
 
 # root keys
 *.key
+config.local.json
 
 # frontend ignores live in frontend/.gitignore

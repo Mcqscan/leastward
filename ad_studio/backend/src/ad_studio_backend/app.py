@@ -50,6 +50,7 @@ Implementation details:
 
 Usage tips:
     uv run ad-studio-backend                         # serve on 127.0.0.1:8000
+    uv run ad-studio-backend --config config.local.json         # + issuing
     AD_STUDIO_ROOT_KEY_FILE=root.key uv run ad-studio-backend   # + issuing
     curl http://127.0.0.1:8000/tools
     curl -X POST http://127.0.0.1:8000/caveats/dry-run \\
@@ -248,8 +249,8 @@ def dry_run_caveats(request: DryRunRequest, catalog: CatalogDep):
 def attenuate(request: AttenuateRequest, catalog: CatalogDep, public_key: PublicKeyDep):
     """Append the caveat block compiled from the policies to a token."""
     if public_key is None:
-        raise HTTPException(status_code=503, detail="attenuation is not configured: "
-                            "set AD_STUDIO_ROOT_PUBLIC_KEY or AD_STUDIO_ROOT_KEY_FILE")
+        raise HTTPException(status_code=503, detail="attenuation is not configured: set "
+                            "AD_STUDIO_CONFIG, AD_STUDIO_ROOT_PUBLIC_KEY or AD_STUDIO_ROOT_KEY_FILE")
     block = _compile_caveat_block(request.policies, catalog)
     try:
         token = Biscuit.from_base64(request.token.strip(), public_key)
@@ -278,7 +279,8 @@ def issue_grant(request: IssueRequest, catalog: CatalogDep, private_key: Private
     """Sign a new token granting the policies until expires_at."""
     if private_key is None:
         raise HTTPException(status_code=503,
-                            detail="issuing is not configured: set AD_STUDIO_ROOT_KEY_FILE")
+                            detail="issuing is not configured: "
+                                   "set AD_STUDIO_CONFIG or AD_STUDIO_ROOT_KEY_FILE")
     if request.expires_at <= datetime.now(tz=UTC):
         raise HTTPException(status_code=422, detail="expires_at must be in the future")
     builder = _compile_grant_builder(request.policies, catalog, request.expires_at)

@@ -4,7 +4,8 @@ Intention:
     (`examples/mcp_tools.json`): tool listing, caveat compilation and dry
     runs (allowed call, denied call, tool without policy, projection error),
     grant compilation and dry runs (incl. expiry), capabilities per key
-    configuration, issuing (token verifies and authorizes; 503 without key,
+    configuration (key file, public key variable, config file; 500 on a
+    config whose keys do not match), issuing (token verifies and authorizes; 503 without key,
     422 on past or naive expiry), attenuation of an issued token (restricts
     it; 503 without key, 422 on garbage or foreign tokens), plus 422
     responses for invalid input, 500 for a broken tools file or an unset
@@ -18,7 +19,8 @@ Implementation details:
       errors use their own client without overrides and clear the cached
       catalog.
     - keys are configured per test through the environment: a throwaway key
-      file (`root_key_pair` fixture) or no keys at all (`no_keys`).
+      file (`root_key_pair` fixture), a config file (`config_file`) or no
+      keys at all (`no_keys`).
 
 Usage tips:
     uv run pytest -v
@@ -136,6 +138,7 @@ def root_key_pair(tmp_path, monkeypatch):
     key_file.write_text(repr(key_pair.private_key))
     monkeypatch.setenv("AD_STUDIO_ROOT_KEY_FILE", str(key_file))
     monkeypatch.delenv("AD_STUDIO_ROOT_PUBLIC_KEY", raising=False)
+    monkeypatch.delenv("AD_STUDIO_CONFIG", raising=False)
     return key_pair
 
 
@@ -143,6 +146,15 @@ def root_key_pair(tmp_path, monkeypatch):
 def no_keys(monkeypatch):
     monkeypatch.delenv("AD_STUDIO_ROOT_KEY_FILE", raising=False)
     monkeypatch.delenv("AD_STUDIO_ROOT_PUBLIC_KEY", raising=False)
+    monkeypatch.delenv("AD_STUDIO_CONFIG", raising=False)
+
+
+@pytest.fixture
+def config_file(tmp_path, monkeypatch, no_keys):
+    """return a writer of a config file that the app will read keys from."""
+    config_file = tmp_path / "config.json"
+    monkeypatch.setenv("AD_STUDIO_CONFIG", str(config_file))
+    return lambda data: config_file.write_text(json.dumps(data))
 
 
 def issue(client, policy_list, expires_at=FUTURE):
@@ -165,6 +177,30 @@ def test_capabilities_with_private_key(client, root_key_pair):
     capabilities = client.get("/capabilities").json()
     assert capabilities["issue"] and capabilities["attenuate"]
     assert capabilities["root_public_key"] == repr(root_key_pair.public_key)
+
+
+def test_capabilities_with_config_key_pair(client, config_file):
+    key_pair = KeyPair()
+    config_file({"root_private_key": repr(key_pair.private_key),
+                 "root_public_key": repr(key_pair.public_key)})
+    capabilities = client.get("/capabilities").json()
+    assert capabilities["issue"] and capabilities["attenuate"]
+    assert capabilities["root_public_key"] == repr(key_pair.public_key)
+
+
+def test_capabilities_with_config_public_key_only(client, config_file):
+    config_file({"root_public_key": repr(KeyPair().public_key)})
+    capabilities = client.get("/capabilities").json()
+    assert capabilities["attenuate"] and not capabilities["issue"]
+
+
+def test_config_with_mismatched_keys_is_500(client, config_file):
+    config_file({"root_private_key": repr(KeyPair().private_key),
+                 "root_public_key": repr(KeyPair().public_key)})
+    response = client.post("/caveats/attenuate",
+                           json={"token": "x", "policies": [REFUND_POLICY]})
+    assert response.status_code == 500
+    assert "does not match" in response.json()["detail"]
 
 
 def test_grant_compile(client):

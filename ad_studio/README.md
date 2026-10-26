@@ -59,6 +59,24 @@ existing token and needs the root *public* key (to verify the token first).
 **Issue a grant** signs a new token and needs the root *private* key. Without
 keys, both modes still compile and dry-run; only the final step is disabled.
 
+The simplest setup is a local config file holding the root key pair
+(`config.local.json` is git-ignored; see
+[backend/config.local.example.json](backend/config.local.example.json)):
+
+```bash
+cd backend
+# create config.local.json with a fresh key pair
+uv run python -c "import json; from biscuit_auth import KeyPair; k = KeyPair(); \
+    print(json.dumps({'root_private_key': repr(k.private_key), \
+                      'root_public_key': repr(k.public_key)}, indent=2))" \
+    > config.local.json && chmod 600 config.local.json
+uv run ad-studio-backend --config config.local.json              # issue + attenuate
+```
+
+Either key may be omitted: with only `root_public_key` the server can attenuate
+but not issue. With both, they must match. When a config file is given, the
+environment variables below are ignored.
+
 ```bash
 cd backend
 # create a root key (keep it out of git; *.key is ignored)
