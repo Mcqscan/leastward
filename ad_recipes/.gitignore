@@ -1,0 +1,26 @@
+# python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# virtual environments
+.venv/
+
+# tool caches
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# environment variables (ADK reads GOOGLE_API_KEY etc. from .env)
+.env
+
+# root keys
+*.key
+
+# misc
+CLAUDE.md
