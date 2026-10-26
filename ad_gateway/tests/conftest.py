@@ -6,12 +6,24 @@ Intention:
 
 Implementation details:
     - the upstream server is an SDK `MCPServer` (protocol 2026-07-28) with
-      tools `query_orders(customer, amount)` and `delete_orders(customer)`
-      and a resource `orders://all`, served by uvicorn in a background thread
-      on a free local port, once per session.
-    - an ASGI wrapper requires `Authorization: Bearer upstream-secret` (the
-      gateway's credentials) and records the headers of every request, so
-      tests can check that the agent's token is never forwarded.
+      tools `query_orders(customer, amount)`, `delete_orders(customer)`,
+      `count_orders(region)` (`region` carries `x-mcp-header: Region`), two
+      tools whose `inputSchema` the gateway must drop (`broken_schema`: not a
+      valid JSON Schema; `broken_header`: `x-mcp-header` on an object
+      property), and a resource `orders://all`. It runs under uvicorn on its
+      own event loop in a background thread (`ServerThread`), on a free local
+      port, once per session.
+    - the upstream server uses a shared `InMemorySubscriptionBus`;
+      `upstream["publish_tools_changed"]()` publishes `ToolsListChanged` on
+      the server's loop, to test the gateway's tool list refresh.
+    - an ASGI wrapper (`upstream["auth"]`) requires `Authorization: Bearer
+      <auth.secret>` (the gateway's credentials, `upstream-secret`) and
+      records the headers of every request, so tests can check what the
+      gateway forwards. Changing `auth.secret` after the gateway started
+      makes the upstream reject the gateway's credentials.
+    - token schemas (`schema_by_tool_dict`) are the upstream server's own
+      `inputSchema`s, the ones the gateway checks calls against, for both
+      `orders` and `billing`.
     - gateway configuration: issuer `studio` (root key id 1) trusted for
       servers `orders` and `billing`; issuer `other` (root key id 2) trusted
       for `billing` only. Both servers point to the same upstream;
@@ -27,16 +39,22 @@ Usage tips:
         response = mcp_post(gateway, "tools/list", {}, make_token([...]))
 """
 
+import asyncio
 import json
 import socket
 import threading
 import time
+from typing import Annotated
 
+import anyio
 import pytest
 import uvicorn
 from agentdiet.caveats import caveats as cv
 from biscuit_auth import KeyPair
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.tools.base import Tool
+from mcp.server.subscriptions import InMemorySubscriptionBus, ToolsListChanged
+from pydantic import Field
 from starlette.testclient import TestClient
 
 from agentdiet_gateway.app import create_app
@@ -44,39 +62,76 @@ from agentdiet_gateway.config import load_config
 
 PROTOCOL_VERSION = "2026-07-28"
 UPSTREAM_SECRET = "upstream-secret"
-ORDERS_SCHEMA = {
-    "type": "object",
-    "properties": {"customer": {"type": "string"}, "amount": {"type": "number"}},
-    "required": ["customer"],
-}
-SCHEMA_BY_TOOL_DICT = {
-    ("orders", "query_orders"): ORDERS_SCHEMA,
-    ("orders", "delete_orders"): ORDERS_SCHEMA,
-    ("billing", "query_orders"): ORDERS_SCHEMA,
-}
+_STARTUP_TIMEOUT_S = 10
 
 
-class _RequireBearer:
+class RequireBearer:
     """ASGI wrapper: record request headers, require the gateway's token."""
 
     def __init__(self, app, header_log_list):
         self.app = app
         self.header_log_list = header_log_list
+        self.secret = UPSTREAM_SECRET
 
     async def __call__(self, scope, receive, send):
         if scope["type"] == "http":
             header_dict = {key.decode().lower(): value.decode()
                            for key, value in scope["headers"]}
             self.header_log_list.append(header_dict)
-            if header_dict.get("authorization") != f"Bearer {UPSTREAM_SECRET}":
+            if header_dict.get("authorization") != f"Bearer {self.secret}":
                 await send({"type": "http.response.start", "status": 401, "headers": []})
                 await send({"type": "http.response.body", "body": b""})
                 return
         await self.app(scope, receive, send)
 
 
-def _make_upstream_server():
-    server = MCPServer("orders")
+class ServerThread:
+    """An ASGI app served by uvicorn on its own loop in a daemon thread."""
+
+    def __init__(self, app):
+        sock = socket.socket()
+        sock.bind(("127.0.0.1", 0))
+        self.url = f"http://127.0.0.1:{sock.getsockname()[1]}/mcp"
+        # short graceful shutdown: the gateway keeps a listen stream open
+        self.server = uvicorn.Server(uvicorn.Config(app, log_level="warning",
+                                                    timeout_graceful_shutdown=1))
+        self.loop = asyncio.new_event_loop()
+        self._thread = threading.Thread(target=self.loop.run_until_complete,
+                                        args=(self.server.serve(sockets=[sock]),),
+                                        daemon=True)
+
+    def start(self):
+        self._thread.start()
+        deadline = time.monotonic() + _STARTUP_TIMEOUT_S
+        while not self.server.started:
+            if not self._thread.is_alive() or time.monotonic() > deadline:
+                raise RuntimeError(f"upstream server at {self.url} did not start")
+            time.sleep(0.05)
+
+    def stop(self):
+        self.server.should_exit = True
+        self._thread.join(timeout=_STARTUP_TIMEOUT_S)
+        if not self._thread.is_alive():
+            self.loop.close()
+
+
+def _make_broken_tool(name, schema_dict):
+    """Return a tool advertising schema_dict as its inputSchema."""
+    def noop() -> str:
+        return "unreachable"
+    return Tool.from_function(noop, name=name, description="Broken schema.").model_copy(
+        update={"parameters": schema_dict})
+
+
+def make_upstream_server(bus=None):
+    """Return the MCP server the gateway protects in the tests."""
+    server = MCPServer("orders", subscriptions=bus, tools=[
+        _make_broken_tool("broken_schema", {"type": "object",
+                                            "properties": {"n": {"type": "nope"}}}),
+        _make_broken_tool("broken_header", {"type": "object",
+                                            "properties": {"n": {"type": "object",
+                                                                 "x-mcp-header": "N"}}}),
+    ])
 
     @server.tool()
     def query_orders(customer: str, amount: float = 0) -> str:
@@ -88,6 +143,12 @@ def _make_upstream_server():
         """Delete the orders of a customer."""
         return f"deleted orders of {customer}"
 
+    @server.tool()
+    def count_orders(region: Annotated[str, Field(json_schema_extra={"x-mcp-header": "Region"})]
+                     ) -> str:
+        """Count the orders of a region."""
+        return f"orders in {region}: 3"
+
     @server.resource("orders://all")
     def all_orders() -> str:
         """All orders of all customers."""
@@ -98,20 +159,29 @@ def _make_upstream_server():
 
 @pytest.fixture(scope="session")
 def upstream():
-    """Run the upstream MCP server; yield its URL and its header log."""
+    """Run the upstream MCP server; yield its URL, server, auth and helpers."""
     header_log_list = []
-    app = _RequireBearer(_make_upstream_server().streamable_http_app(), header_log_list)
-    sock = socket.socket()
-    sock.bind(("127.0.0.1", 0))
-    server = uvicorn.Server(uvicorn.Config(app, log_level="warning"))
-    thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
-    thread.start()
-    while not server.started:
-        time.sleep(0.05)
-    yield {"url": f"http://127.0.0.1:{sock.getsockname()[1]}/mcp",
-           "header_log_list": header_log_list}
-    server.should_exit = True
-    thread.join()
+    bus = InMemorySubscriptionBus()
+    server = make_upstream_server(bus)
+    auth = RequireBearer(server.streamable_http_app(), header_log_list)
+    server_thread = ServerThread(auth)
+    server_thread.start()
+
+    def publish_tools_changed():
+        asyncio.run_coroutine_threadsafe(bus.publish(ToolsListChanged()),
+                                         server_thread.loop).result(_STARTUP_TIMEOUT_S)
+
+    yield {"url": server_thread.url, "server": server, "auth": auth,
+           "header_log_list": header_log_list, "publish_tools_changed": publish_tools_changed}
+    server_thread.stop()
+
+
+@pytest.fixture(scope="session")
+def schema_by_tool_dict(upstream):
+    """Return the upstream inputSchemas by (server, tool), for both servers."""
+    tool_list = anyio.run(upstream["server"].list_tools)
+    return {(server, tool.name): tool.input_schema
+            for server in ("orders", "billing") for tool in tool_list}
 
 
 @pytest.fixture(scope="session")
@@ -162,17 +232,17 @@ def gateway(config_dict, write_config, upstream):
 
 
 @pytest.fixture
-def make_token(studio_key_pair):
+def make_token(studio_key_pair, schema_by_tool_dict):
     """Return a builder of base64 tokens granting tool policies."""
     def make(tool_policy_list, key_pair=None, root_key_id=1, expires_at=None,
              caveat_policy_list=None):
-        builder = cv.compile_grant_block(tool_policy_list, SCHEMA_BY_TOOL_DICT,
+        builder = cv.compile_grant_block(tool_policy_list, schema_by_tool_dict,
                                          expires_at=expires_at)
         builder.set_root_key_id(root_key_id)
         token = builder.build((key_pair or studio_key_pair).private_key)
         if caveat_policy_list is not None:
             token = token.append(cv.compile_caveat_block(caveat_policy_list,
-                                                         SCHEMA_BY_TOOL_DICT))
+                                                         schema_by_tool_dict))
         return token.to_base64()
     return make
 
@@ -194,7 +264,7 @@ def mcp_post(client, method, params_dict, token, server="orders", header_dict=No
         "Mcp-Method": method,
     }
     name = params_dict.get("name", params_dict.get("uri"))
-    if name is not None:
+    if isinstance(name, str):
         headers["Mcp-Name"] = name
     if token is not None:
         headers["Authorization"] = f"Bearer {token}"

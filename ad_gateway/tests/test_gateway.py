@@ -1,9 +1,12 @@
 """
 Intention:
     End-to-end tests of the gateway in front of a live MCP (Model Context
-    Protocol) server: discovery filtering, authorized and refused tool calls,
-    token verification and issuer trust, attenuation, protocol validation,
-    passthrough of non-tool methods, and credential translation.
+    Protocol) server: discovery filtering, tool list refresh, authorized and
+    refused tool calls, token verification and issuer trust, attenuation,
+    protocol validation (including `Mcp-Param-*` headers), passthrough of
+    non-tool methods, credential translation, and upstream failures.
+    Current behaviour that TODO.md plans to change (expired tokens,
+    attenuation not filtering `tools/list`) is pinned, so the change shows.
 
 Implementation details:
     - fixtures and helpers come from `tests/conftest.py`: the upstream server
@@ -11,24 +14,47 @@ Implementation details:
       upstream), issuers `studio` (key id 1, both servers) and `other`
       (key id 2, `billing` only), `make_token`, `mcp_post`, `read_message`.
     - refusals are checked at the level the agent sees them: HTTP status,
-      JSON-RPC error code, or tool result with `isError`.
-    - forwarded calls are checked on the upstream side too: the upstream
+      JSON-RPC error code, or tool result with `isError`, plus the reason
+      when the same status could come from another failure.
+    - forwarded requests are checked on the upstream side too: the upstream
       header log must show the gateway's credentials, never the agent's
-      token.
+      token or other agent headers.
+    - `_make_raw_token` signs raw Datalog with the `studio` key, to grant
+      tools without a schema (broken or added at runtime).
+    - the unreachable-server test runs its own upstream and gateway, and
+      stops the upstream after the gateway started.
 
 Usage tips:
     uv run pytest -v
 """
 
+import logging
+import time
 from datetime import UTC, datetime, timedelta
 
 from agentdiet.caveats import caveats as cv
-from biscuit_auth import Biscuit, BlockBuilder
-from conftest import PROTOCOL_VERSION, UPSTREAM_SECRET, mcp_post, read_message
+from biscuit_auth import Biscuit, BiscuitBuilder, BlockBuilder
+from conftest import (
+    PROTOCOL_VERSION,
+    UPSTREAM_SECRET,
+    RequireBearer,
+    ServerThread,
+    make_upstream_server,
+    mcp_post,
+    read_message,
+)
+from starlette.testclient import TestClient
+
+from agentdiet_gateway.app import create_app
+from agentdiet_gateway.config import load_config
 
 QUERY_POLICY = cv.ToolPolicy("orders", "query_orders", [cv.AtMost(["amount"], 100,
                                                                  required=False)])
 DELETE_POLICY = cv.ToolPolicy("orders", "delete_orders", [cv.Equals(["customer"], "alice")])
+COUNT_POLICY = cv.ToolPolicy("orders", "count_orders", [])
+_META = ('"_meta": {"io.modelcontextprotocol/protocolVersion": "' + PROTOCOL_VERSION
+         + '", "io.modelcontextprotocol/clientCapabilities": {}}')
+_REFRESH_TIMEOUT_S = 5
 
 
 def call_tool(gateway, token, tool, arguments_dict, server="orders"):
@@ -84,6 +110,46 @@ def test_tools_list_cursor_is_rejected(gateway, make_token):
     assert response.json()["error"]["code"] == -32602
 
 
+def test_tools_list_still_shows_tools_removed_by_attenuation(gateway, make_token):
+    # current behaviour, see TODO.md (filtering tools/list by attenuation)
+    token = make_token([QUERY_POLICY, DELETE_POLICY], caveat_policy_list=[QUERY_POLICY])
+    response = mcp_post(gateway, "tools/list", {}, token)
+    assert _get_tool_name_list(response) == ["query_orders", "delete_orders"]
+
+
+def test_tools_with_invalid_schemas_are_dropped(gateway, studio_key_pair, caplog):
+    # an invalid JSON Schema is dropped by the gateway (logged at startup);
+    # an invalid x-mcp-header is already dropped by the SDK client
+    message_list = [record.getMessage() for record in caplog.get_records("setup")
+                    if record.levelno == logging.WARNING]
+    assert any("tool 'broken_schema' left out" in message for message in message_list)
+    token = _make_raw_token(studio_key_pair, 'right("orders", "broken_schema"); '
+                            'right("orders", "broken_header"); right("orders", "query_orders");')
+    response = mcp_post(gateway, "tools/list", {}, token)
+    assert _get_tool_name_list(response) == ["query_orders"]
+    response, message = call_tool(gateway, token, "broken_schema", {"n": 1})
+    assert response.status_code == 400
+    assert "Unknown tool" in message["error"]["message"]
+
+
+def test_tools_list_is_refreshed_on_change_notification(gateway, studio_key_pair, upstream):
+    def added_tool() -> str:
+        return "added"
+
+    token = _make_raw_token(studio_key_pair, 'right("orders", "added_tool");')
+    assert _get_tool_name_list(mcp_post(gateway, "tools/list", {}, token)) == []
+    upstream["server"].add_tool(added_tool)
+    try:
+        upstream["publish_tools_changed"]()
+        deadline = time.monotonic() + _REFRESH_TIMEOUT_S
+        while not _get_tool_name_list(mcp_post(gateway, "tools/list", {}, token)):
+            assert time.monotonic() < deadline, "tool list not refreshed"
+            time.sleep(0.05)
+        assert _get_tool_name_list(mcp_post(gateway, "tools/list", {}, token)) == ["added_tool"]
+    finally:
+        upstream["server"].remove_tool("added_tool")
+
+
 # tool calls
 
 def test_allowed_call_is_forwarded_with_gateway_credentials(gateway, make_token, upstream):
@@ -100,6 +166,50 @@ def test_allowed_call_is_forwarded_with_gateway_credentials(gateway, make_token,
     assert forwarded_list[0]["mcp-name"] == "query_orders"
     assert all(token not in value for header_dict in upstream["header_log_list"]
                for value in header_dict.values())
+
+
+def test_agent_headers_are_not_forwarded(gateway, make_token, upstream):
+    response = mcp_post(gateway, "tools/call",
+                        {"name": "query_orders", "arguments": {"customer": "alice"}},
+                        make_token([QUERY_POLICY]), header_dict={
+                            "Cookie": "session=agent", "X-Forwarded-For": "10.0.0.1",
+                            "X-Agent": "agent"})
+    assert response.status_code == 200
+    forwarded_list = [header_dict for header_dict in upstream["header_log_list"]
+                      if header_dict.get("mcp-method") == "tools/call"]
+    assert len(forwarded_list) == 1
+    assert not {"cookie", "x-forwarded-for", "x-agent"} & forwarded_list[0].keys()
+
+
+def test_mcp_param_header_is_checked_and_forwarded(gateway, make_token, upstream):
+    response = mcp_post(gateway, "tools/call", {"name": "count_orders",
+                                                "arguments": {"region": "eu"}},
+                        make_token([COUNT_POLICY]), header_dict={"Mcp-Param-Region": "eu"})
+    assert response.status_code == 200
+    assert read_message(response)["result"]["content"][0]["text"] == "orders in eu: 3"
+    forwarded_list = [header_dict for header_dict in upstream["header_log_list"]
+                      if header_dict.get("mcp-method") == "tools/call"]
+    assert forwarded_list[0]["mcp-param-region"] == "eu"
+
+
+def test_mcp_param_header_mismatch_is_rejected(gateway, make_token, upstream):
+    response = mcp_post(gateway, "tools/call", {"name": "count_orders",
+                                                "arguments": {"region": "eu"}},
+                        make_token([COUNT_POLICY]), header_dict={"Mcp-Param-Region": "us"})
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == -32020
+    assert "Mcp-Param-Region" in response.json()["error"]["message"]
+    assert not any(header_dict.get("mcp-method") == "tools/call"
+                   for header_dict in upstream["header_log_list"])
+
+
+def test_non_object_arguments_are_invalid_params(gateway, make_token):
+    body = ('{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {'
+            '"name": "query_orders", "arguments": "alice", ' + _META + '}}')
+    response = mcp_post(gateway, "tools/call", {"name": "query_orders"},
+                        make_token([QUERY_POLICY]), body=body)
+    assert response.status_code == 400
+    assert response.json()["error"]["message"] == "params.arguments must be an object"
 
 
 def test_call_failing_caveat_is_tool_error(gateway, make_token, upstream):
@@ -147,7 +257,9 @@ def test_attenuated_token_refuses_removed_tool(gateway, make_token):
     assert_tool_error(response, message, "call denied by token")
     response, message = call_tool(gateway, token, "query_orders",
                                   {"customer": "alice", "amount": 10})
+    assert response.status_code == 200
     assert message["result"].get("isError") is not True
+    assert "orders of alice" in message["result"]["content"][0]["text"]
 
 
 def test_expired_token_is_tool_error(gateway, make_token):
@@ -155,6 +267,15 @@ def test_expired_token_is_tool_error(gateway, make_token):
     token = make_token([QUERY_POLICY], expires_at=datetime.now(UTC) - timedelta(minutes=1))
     response, message = call_tool(gateway, token, "query_orders", {"customer": "alice"})
     assert_tool_error(response, message, "call denied by token")
+    assert "check if time($t)" in message["result"]["content"][0]["text"]
+
+
+def test_expired_token_still_lists_tools(gateway, make_token):
+    # current behaviour, see TODO.md (the spec wants 401)
+    token = make_token([QUERY_POLICY], expires_at=datetime.now(UTC) - timedelta(minutes=1))
+    response = mcp_post(gateway, "tools/list", {}, token)
+    assert response.status_code == 200
+    assert _get_tool_name_list(response) == ["query_orders"]
 
 
 # token verification and issuer trust
@@ -195,6 +316,14 @@ def test_basic_scheme_is_401(gateway, make_token):
     assert response.status_code == 401
 
 
+def test_two_authorization_headers_are_401(gateway, make_token):
+    token = make_token([QUERY_POLICY])
+    response = gateway.post("/orders/mcp", content="{}", headers=[
+        ("Authorization", f"Bearer {token}"), ("Authorization", f"Bearer {token}")])
+    assert response.status_code == 401
+    assert "exactly one Authorization header" in response.headers["www-authenticate"]
+
+
 # protocol validation
 
 def test_protocol_version_header_mismatch_is_rejected(gateway, make_token):
@@ -227,18 +356,36 @@ def test_mcp_name_header_mismatch_is_rejected(gateway, make_token):
 def test_duplicate_json_keys_are_rejected(gateway, make_token):
     body = ('{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {'
             '"name": "query_orders", "arguments": {"customer": "alice", "amount": 1, '
-            '"amount": 500}, "_meta": {"io.modelcontextprotocol/protocolVersion": '
-            f'"{PROTOCOL_VERSION}", "io.modelcontextprotocol/clientCapabilities": {{}}}}}}}}')
+            '"amount": 500}, ' + _META + '}}')
     response = mcp_post(gateway, "tools/call", {"name": "query_orders"},
                         make_token([QUERY_POLICY]), body=body)
     assert response.status_code == 400
     assert response.json()["error"]["code"] == -32700
+    assert "duplicate key 'amount'" in response.json()["error"]["message"]
+
+
+def test_nan_is_rejected(gateway, make_token):
+    body = ('{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {'
+            '"name": "query_orders", "arguments": {"customer": "alice", "amount": NaN}, '
+            + _META + '}}')
+    response = mcp_post(gateway, "tools/call", {"name": "query_orders"},
+                        make_token([QUERY_POLICY]), body=body)
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == -32700
+    assert "invalid constant NaN" in response.json()["error"]["message"]
 
 
 def test_notification_is_rejected(gateway, make_token):
     body = '{"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {}}'
     response = mcp_post(gateway, "notifications/cancelled", {}, make_token([QUERY_POLICY]),
                         body=body)
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == -32600
+
+
+def test_boolean_id_is_rejected(gateway, make_token):
+    body = '{"jsonrpc": "2.0", "id": true, "method": "tools/list", "params": {' + _META + '}}'
+    response = mcp_post(gateway, "tools/list", {}, make_token([QUERY_POLICY]), body=body)
     assert response.status_code == 400
     assert response.json()["error"]["code"] == -32600
 
@@ -268,13 +415,58 @@ def test_non_tool_method_without_passthrough_is_method_not_found(gateway, make_t
     assert response.json()["error"]["code"] == -32601
 
 
-def test_non_tool_method_with_passthrough_is_forwarded(gateway, make_token):
+def test_non_tool_method_with_passthrough_is_forwarded(gateway, make_token, upstream):
     token = make_token([cv.ToolPolicy("billing", "query_orders", [])])
     response = mcp_post(gateway, "resources/read", {"uri": "orders://all"}, token,
                         server="billing")
     assert response.status_code == 200
     message = read_message(response)
     assert message["result"]["contents"][0]["text"] == "all orders"
+    forwarded_list = [header_dict for header_dict in upstream["header_log_list"]
+                      if header_dict.get("mcp-method") == "resources/read"]
+    assert len(forwarded_list) == 1
+    assert forwarded_list[0]["authorization"] == f"Bearer {UPSTREAM_SECRET}"
+    assert all(token not in value for header_dict in upstream["header_log_list"]
+               for value in header_dict.values())
+
+
+# upstream failures
+
+def test_server_rejecting_gateway_credentials_is_502(gateway, make_token, upstream,
+                                                     monkeypatch):
+    monkeypatch.setattr(upstream["auth"], "secret", "rotated")
+    response, message = call_tool(gateway, make_token([QUERY_POLICY]), "query_orders",
+                                  {"customer": "alice"})
+    assert response.status_code == 502
+    assert message["error"]["message"] == "server rejected the gateway's credentials"
+
+
+def test_unreachable_server_is_502(config_dict, write_config, make_token):
+    server_thread = ServerThread(RequireBearer(make_upstream_server().streamable_http_app(),
+                                               []))
+    server_thread.start()
+    try:
+        config_dict["servers"]["orders"]["url"] = server_thread.url
+        with TestClient(create_app(load_config(write_config(config_dict)))) as client:
+            server_thread.stop()
+            response, message = call_tool(client, make_token([QUERY_POLICY]), "query_orders",
+                                          {"customer": "alice"})
+    finally:
+        server_thread.stop()
+    assert response.status_code == 502
+    assert message["error"]["message"] == "server unavailable"
+
+
+def _get_tool_name_list(response):
+    """Return the tool names of a tools/list response."""
+    return [tool["name"] for tool in read_message(response)["result"]["tools"]]
+
+
+def _make_raw_token(studio_key_pair, authority_source):
+    """Return a base64 token whose authority block is raw Datalog."""
+    builder = BiscuitBuilder(authority_source)
+    builder.set_root_key_id(1)
+    return builder.build(studio_key_pair.private_key).to_base64()
 
 
 def _append_raw_block(token_b64, public_key, block_source):

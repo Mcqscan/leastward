@@ -48,7 +48,8 @@ def test_unknown_key(config_dict, write_config):
 @pytest.mark.parametrize("root_key_id", [True, -1, 2**32, "1"])
 def test_invalid_root_key_id(config_dict, write_config, root_key_id):
     config_dict["issuers"]["other"]["root_key_id"] = root_key_id
-    with pytest.raises(ConfigError, match="root_key_id"):
+    # True == 1 would also collide with studio's id: match the type error
+    with pytest.raises(ConfigError, match="'root_key_id' must be an integer"):
         load_config(write_config(config_dict))
 
 
