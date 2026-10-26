@@ -9,7 +9,17 @@ authors = [
 requires-python = ">=3.11"
 dependencies = [
     "agentdiet",
+    "anyio>=4.15.1",
+    "biscuit-python>=0.4.0",
+    "httpx2>=2.13.1",
+    "jsonschema>=4.26.0",
+    "mcp>=2.3.0",
+    "starlette>=1.8.0",
+    "uvicorn[standard]>=0.54.0",
 ]
+
+[project.scripts]
+ad-gateway = "agentdiet_gateway:main"
 
 [build-system]
 requires = ["uv_build>=0.8.13,<0.9.0"]

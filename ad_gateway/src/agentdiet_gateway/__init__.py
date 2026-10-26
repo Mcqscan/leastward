@@ -2,16 +2,44 @@
 
 Intention:
     Root package of the `agentdiet-gateway` Python project, managed with uv:
-    MCP (Model Context Protocol) gateway that authorizes tool calls with
-    `agentdiet` Biscuit tokens.
+    an MCP (Model Context Protocol) gateway that authorizes tool calls with
+    `agentdiet` Biscuit tokens. It is deployed by the operator of one or
+    several MCP servers, in front of them, as their only entry point.
 
 Implementation details:
     - src layout (`src/agentdiet_gateway`), built with the `uv_build` backend.
-    - runtime dependency: `agentdiet`, installed editable from
-      `../ad_framework_python`.
+    - modules: `config` (configuration file), `authorization` (token
+      verification and call authorization), `upstream` (servers behind the
+      gateway), `app` (HTTP endpoints and request pipeline).
+    - `main` is the `ad-gateway` console script: it loads the configuration
+      from `AD_GATEWAY_CONFIG` and runs uvicorn, host and port from
+      `AD_GATEWAY_HOST` / `AD_GATEWAY_PORT` (defaults 127.0.0.1:8100).
+    - runtime dependencies: `agentdiet`, installed editable from
+      `../ad_framework_python`; `biscuit-python`; the `mcp` SDK (client,
+      header validation, types); `starlette` and `uvicorn`; `httpx2`;
+      `jsonschema`.
 
 Usage tips:
-    uv sync                 # create .venv and install the package
-    uv run python -c "import agentdiet_gateway"
-    uv add <dependency>     # add a runtime dependency
+    uv sync
+    AD_GATEWAY_CONFIG=gateway.json uv run ad-gateway
+    AD_GATEWAY_CONFIG=gateway.json AD_GATEWAY_PORT=9000 uv run ad-gateway
 """
+
+import os
+
+import uvicorn
+
+from agentdiet_gateway.app import create_app
+from agentdiet_gateway.config import load_config
+
+
+def main():
+    """Load the configuration and run the gateway."""
+    path = os.environ.get("AD_GATEWAY_CONFIG")
+    if not path:
+        raise SystemExit("AD_GATEWAY_CONFIG is not set: path to the gateway configuration file")
+    uvicorn.run(
+        create_app(load_config(path)),
+        host=os.environ.get("AD_GATEWAY_HOST", "127.0.0.1"),
+        port=int(os.environ.get("AD_GATEWAY_PORT", "8100")),
+    )
