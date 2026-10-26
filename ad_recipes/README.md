@@ -1,10 +1,12 @@
-# google_adk
+# ad_practices
 
-Integration tests of the `agentdiet` framework (`../ad_framework_python`)
-with Google ADK (Agent Development Kit, `google-adk`).
+Integrations of the `agentdiet` framework (`../ad_framework_python`) with
+third-party agent frameworks.
 
-## Setup
+Each subfolder is an independent uv project with its own `pyproject.toml`,
+`uv.lock` and `.venv`, so framework dependencies never conflict. Run `uv`
+commands from inside the subfolder.
 
-```bash
-uv sync
-```
+| Folder        | Framework                              |
+|---------------|----------------------------------------|
+| `google_adk/` | Google ADK (Agent Development Kit)     |
