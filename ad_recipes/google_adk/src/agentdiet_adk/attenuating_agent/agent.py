@@ -1,0 +1,147 @@
+"""
+Intention:
+    A Google ADK (Agent Development Kit) root agent that decides, per task,
+    what each sub-agent may do: agent-driven attenuation, with no
+    pre-configured sub-agents. For one server behind an AgentDiet MCP
+    (Model Context Protocol) gateway (`../../../../../ad_gateway`), the root
+    agent reads the server's tools, splits the user's request into tasks
+    and spawns a one-shot sub-agent per task, with the root Biscuit token
+    narrowed to the tools and argument constraints the root agent chose for
+    that task.
+
+Implementation details:
+    - the root agent has no MCP tools. Its tools:
+      - `list_server_tools()`: the server's tools with their descriptions and
+        the arguments a constraint can target (`json_form.get_argument_list`:
+        path, kind, allowed constraint types), from the gateway with the
+        root token;
+      - `spawn_sub_agent(task, instruction, policies)`: appends one caveat
+        block compiled from `policies` to the root token and runs a fresh
+        sub-agent holding it, whose toolset lists only the granted tools.
+        Returns its answer and the granted tools.
+    - `policies` is typed `list[ToolConstraintsModel]` (framework
+      `policy_models`), so the function declaration carries the schema of
+      every constraint type; it is validated again before compiling
+      (`TokenAttenuator.parse_policy_models`), since ADK passes arguments it
+      cannot convert through as raw dicts.
+    - a caveat block denies every tool it does not list and can only
+      restrict, so the model cannot grant a sub-agent more than the root
+      token allows; whether it grants the least is up to its instruction.
+      An empty policy list is refused by the framework.
+    - token handling (verification with `AD_ISSUER_PUBLIC_KEY`, schemas,
+      offline attenuation, filtered toolsets, one-shot runs) is in
+      `../gateway_tokens.py`. Nothing is fetched at import.
+    - each appended block is logged (`logging`, INFO) as Datalog, to see
+      what the model granted; the token itself never enters the models'
+      context nor the log.
+    - errors the model can fix (malformed policies, misspelled fields,
+      unknown tools or
+      arguments, constraints not fitting the schema) are returned as
+      `{"error": ...}`; connection errors raise.
+
+Usage tips:
+    # .env in this folder or a parent (gitignored), loaded by the adk CLI:
+    #   GOOGLE_API_KEY, AD_GATEWAY_URL (http://<gateway>/<server>/mcp),
+    #   AD_BISCUIT_TOKEN, AD_ISSUER_PUBLIC_KEY (ed25519/<hex>)
+    uv run adk run src/agentdiet_adk/attenuating_agent
+    tail -F /tmp/agents_log/agent.latest.log | grep -A20 "granted block"
+"""
+
+import logging
+import os
+
+from agentdiet.caveats import json_form
+from agentdiet.caveats.policy_models import ToolConstraintsModel
+from biscuit_auth import PublicKey
+from google.adk.agents import LlmAgent
+from google.adk.tools import FunctionTool, ToolContext
+
+from agentdiet_adk.gateway_tokens import POLICIES_HELP, TokenAttenuator, run_sub_agent
+
+MODEL = "gemini-3.5-flash"
+SUB_AGENT_NAME = "sub_agent"
+
+logger = logging.getLogger(__name__)
+
+
+class Spawner:
+    """Runs sub-agents with tokens narrowed as the root agent decides."""
+
+    def __init__(self, attenuator):
+        self.attenuator = attenuator
+
+    async def list_server_tools(self) -> dict:
+        """List the server's tools and the arguments constraints can target.
+
+        Returns:
+            {"server": <name>, "tools": [{"name", "description", "arguments":
+            [{"path", "kind", "constraint_types", ...}]}]}.
+        """
+        tool_list = await self.attenuator.get_mcp_tool_list()
+        return {
+            "server": self.attenuator.server_name,
+            "tools": [{"name": tool.name, "description": tool.description or "",
+                       "arguments": json_form.get_argument_list(tool.input_schema)}
+                      for tool in tool_list],
+        }
+
+    async def spawn_sub_agent(self, task: str, instruction: str,
+                              policies: list[ToolConstraintsModel],
+                              tool_context: ToolContext) -> dict:
+        """Run a new sub-agent allowed only what policies grants.
+
+        Args:
+            task: Self-contained request for the sub-agent: it does not see
+                this conversation, so include ids and content it needs.
+            instruction: The sub-agent's role and rules, e.g. "You read
+                notes and report their ids and titles."
+            policies: What the sub-agent may call. {policies_help}
+                Example, read one note only: [{{"tool": "notes_get",
+                "constraints": [{{"type": "equals", "path": ["note_id"],
+                "value": 42}}]}}]
+
+        Returns:
+            {{"result": <answer>, "granted_tools": [...]}}, or
+            {{"error": <reason>}} if nothing was run.
+        """
+        try:
+            policy_list = self.attenuator.parse_policy_models(policies)
+            token = await self.attenuator.attenuate(self.attenuator.token, policy_list)
+        except ValueError as error:
+            return {"error": str(error)}
+        tool_name_list = [policy.tool_name for policy in policy_list]
+        logger.info("granted block for task %r:\n%s", task,
+                    token.block_source(token.block_count() - 1))
+        answer = await run_sub_agent(SUB_AGENT_NAME, MODEL, instruction,
+                                     self.attenuator.gateway_url, token, tool_name_list,
+                                     task, tool_context)
+        return {"result": answer, "granted_tools": tool_name_list}
+
+    spawn_sub_agent.__doc__ = spawn_sub_agent.__doc__.format(policies_help=POLICIES_HELP)
+
+
+ROOT_INSTRUCTION = (
+    "You help the user with an MCP server through sub-agents; you have no "
+    "direct access to it. First call `list_server_tools` to learn its tools "
+    "and the arguments you can constrain. Then, for each task, call "
+    "`spawn_sub_agent` with the least privilege that task needs:\n"
+    "- grant only the tools the task uses; keep reading and changing data in "
+    "separate sub-agents when the task allows it;\n"
+    "- constrain arguments to the values the task targets when you know them "
+    "(e.g. `equals` on an id from an earlier answer, `at_most` on a limit);\n"
+    "- give a self-contained task and a short instruction: sub-agents do not "
+    "see this conversation.\n"
+    "Combine the sub-agents' answers for the user. If a call is refused, "
+    "explain the reason; grant more only if the user's request needs it."
+)
+
+attenuator = TokenAttenuator(os.environ["AD_GATEWAY_URL"], os.environ["AD_BISCUIT_TOKEN"],
+                             PublicKey(os.environ["AD_ISSUER_PUBLIC_KEY"]))
+spawner = Spawner(attenuator)
+
+root_agent = LlmAgent(
+    name="attenuating_agent",
+    model=MODEL,
+    instruction=ROOT_INSTRUCTION,
+    tools=[FunctionTool(spawner.list_server_tools), FunctionTool(spawner.spawn_sub_agent)],
+)

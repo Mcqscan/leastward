@@ -15,18 +15,30 @@ dependencies = [
     { name = "biscuit-python" },
 ]
 
+[package.optional-dependencies]
+models = [
+    { name = "pydantic" },
+]
+
 [package.metadata]
-requires-dist = [{ name = "biscuit-python", specifier = ">=0.4.0" }]
+requires-dist = [
+    { name = "biscuit-python", specifier = ">=0.4.0" },
+    { name = "pydantic", marker = "extra == 'models'", specifier = ">=2" },
+]
+provides-extras = ["models"]
 
 [package.metadata.requires-dev]
-dev = [{ name = "pytest", specifier = ">=8" }]
+dev = [
+    { name = "pydantic", specifier = ">=2" },
+    { name = "pytest", specifier = ">=8" },
+]
 
 [[package]]
 name = "agentdiet-adk"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
-    { name = "agentdiet" },
+    { name = "agentdiet", extra = ["models"] },
     { name = "google-adk", extra = ["mcp"] },
     { name = "mcp" },
 ]
@@ -38,7 +50,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "agentdiet", editable = "../../ad_framework_python" },
+    { name = "agentdiet", extras = ["models"], editable = "../../ad_framework_python" },
     { name = "google-adk", extras = ["mcp"], specifier = ">=2.13.0" },
     { name = "mcp", specifier = ">=2.3.0" },
 ]
