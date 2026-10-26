@@ -24,3 +24,4 @@ htmlcov/
 
 # misc
 CLAUDE.md
+gateway_config.json

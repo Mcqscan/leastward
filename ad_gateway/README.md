@@ -29,7 +29,7 @@ those whose public keys it is configured with.
 
 ```bash
 uv sync
-AD_GATEWAY_CONFIG=gateway.json ORDERS_TOKEN=<token> uv run ad-gateway
+AD_GATEWAY_CONFIG=gateway_config.json ORDERS_TOKEN=<token> uv run ad-gateway
 ```
 
 | Variable            | Default     | Meaning                         |
@@ -42,7 +42,7 @@ The gateway connects to every server at startup, fetches its tools and fails
 to start if a server is unreachable or speaks an older protocol revision.
 
 ## Configuration
-
+Use [example config](gateway_config_example.json):
 ```json
 {
   "issuers": {
