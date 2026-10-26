@@ -50,29 +50,26 @@ tokens allow no tool call. Server names are the gateway's.
 
 ### From a file
 
-The file maps each server name to either a live MCP server (Streamable HTTP)
-or that server's `tools/list` result inline:
+The file maps each server name to a server endpoint read through a gateway,
+a live MCP server without authentication (Streamable HTTP), or that server's
+`tools/list` result inline:
 
 ```json
-{"notes": {"url": "http://127.0.0.1:8000/mcp", "bearer_token_env": "AD_STUDIO_MCP_TOKEN"},
+{"orders": {"url": "http://<gateway>/orders/mcp", "catalog": true},
+ "notes": {"url": "http://127.0.0.1:8000/mcp"},
  "orders.b.com": {"tools": [{"name": "refund_order", "description": "...",
                              "inputSchema": {"type": "object", "properties": {...}}}]}}
 ```
 
 The server name is what grants and caveats use (`right("notes", "<tool>")`),
-so it must match what the enforcement side checks. `bearer_token_env` is
-optional and names the environment variable that holds a static bearer token.
-Tokens are not refreshed, so replace an expired one and restart.
+so it must match what the enforcement side checks. For `"catalog": true` the
+token is signed as above; the name (`orders`) must be the gateway's server
+name, and the gateway must trust the studio's key for it.
 
-To read only some servers through a gateway, use their endpoints with
-`"catalog": true` instead of a token variable:
-
-```json
-{"orders": {"url": "http://<gateway>/orders/mcp", "catalog": true}}
-```
-
-The token is signed as above. The name (`orders`) must be the gateway's
-server name, and the gateway must trust the studio's key for it.
+The studio holds no server credentials: a server that needs a token is read
+through a gateway (`bearer_token_env` entries are refused).
+[backend/examples/mcp_servers.json](backend/examples/mcp_servers.json) reads
+`notes` from a gateway on port 8100.
 
 The sample file is [backend/examples/mcp_tools.json](backend/examples/mcp_tools.json)
 (inline tools, no server needed). Use your own with

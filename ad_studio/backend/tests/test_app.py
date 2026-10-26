@@ -12,8 +12,9 @@ Intention:
     ad_gateway (content, key id, expiry; 500 without a key id), tool
     sources (gateway URL alone skips the sample file; 500 without keys, 502
     for an unreachable gateway), plus 422
-    responses for invalid input, 500 for a broken tools file or an unset
-    token variable, and 502 for an unreachable MCP server.
+    responses for invalid input, 500 for a broken tools file or a
+    `bearer_token_env` entry (no longer supported), and 502 for an
+    unreachable MCP server.
 
 Implementation details:
     - FastAPI `TestClient`, no server process; no live MCP server either,
@@ -374,14 +375,6 @@ def test_catalog_without_root_key_id_is_500(tools_file, root_key_pair):
     assert "root_key_id" in response.json()["detail"]
 
 
-def test_catalog_with_bearer_token_env_is_500(tools_file, root_key_pair):
-    tools_file({"s": {"url": "http://127.0.0.1:1/mcp", "catalog": True,
-                      "bearer_token_env": "AD_STUDIO_TEST_TOKEN"}})
-    response = TestClient(app).get("/tools")
-    assert response.status_code == 500
-    assert "not both" in response.json()["detail"]
-
-
 def test_catalog_with_keys_queries_server(tools_file, root_key_pair, monkeypatch):
     # the token is signed, so the failure is the closed port
     monkeypatch.setenv("AD_STUDIO_ROOT_KEY_ID", "1")
@@ -432,12 +425,11 @@ def test_broken_tools_file_is_500(tools_file):
     assert "inputSchema" in response.json()["detail"]
 
 
-def test_unset_token_variable_is_500(tools_file, monkeypatch):
-    monkeypatch.delenv("AD_STUDIO_TEST_TOKEN", raising=False)
-    tools_file({"s": {"url": "http://127.0.0.1:1/mcp", "bearer_token_env": "AD_STUDIO_TEST_TOKEN"}})
+def test_bearer_token_env_is_500(tools_file):
+    tools_file({"s": {"url": "http://127.0.0.1:1/mcp", "bearer_token_env": "SOME_TOKEN"}})
     response = TestClient(app).get("/tools")
     assert response.status_code == 500
-    assert "AD_STUDIO_TEST_TOKEN" in response.json()["detail"]
+    assert "no longer supported" in response.json()["detail"]
 
 
 def test_unreachable_server_is_502(tools_file):

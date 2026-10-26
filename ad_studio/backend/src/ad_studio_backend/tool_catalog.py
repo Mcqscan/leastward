@@ -17,21 +17,22 @@ Implementation details:
       opts out of any file. A server name found in both sources is an
       error.
     - file format: an object mapping each server name to one of
-        `{"url": "<Streamable HTTP endpoint>", "bearer_token_env": "<VAR>"}`
-        (`bearer_token_env` optional: the environment variable holding a
-        static bearer token, so secrets stay out of the file),
-        `{"url": "<ad_gateway endpoint>", "catalog": true}`, or
+        `{"url": "<ad_gateway endpoint>", "catalog": true}`,
+        `{"url": "<Streamable HTTP endpoint>"}` (a server without
+        authentication, queried directly), or
         `{"tools": [{"name", "description", "inputSchema"}]}`, the result
         that server's `tools/list` would return.
+      Static bearer tokens (`bearer_token_env`) are no longer supported, so
+      the studio holds no credential able to call tools; an entry with one
+      is refused. Servers needing a token are read through ad_gateway.
       The server name is the one grants and caveats use (`right(server,
       tool)`), so it must match what the enforcement side checks (for a
       gateway, its server name, the `<server>` of `/<server>/mcp`).
     - `"catalog": true`: each listing signs a fresh token with the root
       private key and root key id (`keys.py`), holding `catalog(server)` and
       expiring after `CATALOG_TOKEN_LIFETIME`. ad_gateway lists every tool
-      of the server for it, but allows no call. Excludes `bearer_token_env`;
-      needs both the private key and the key id, and the gateway must trust
-      that key for the server.
+      of the server for it, but allows no call. Needs both the private key
+      and the key id, and the gateway must trust that key for the server.
     - gateway source: `GET <gateway>/servers` with a fresh token holding
       `catalog_index(true)` (same keys and lifetime) returns the servers the
       gateway trusts this key for; each becomes a catalog entry
@@ -46,8 +47,7 @@ Implementation details:
     - every `load_tool_catalog()` call re-reads the file and re-queries the
       gateway and servers; caching is up to the caller.
     - errors are `ValueError`s (bad data, not programming errors): a file
-      with the wrong structure or an unset token variable raises
-      `ToolCatalogError`, so does a catalog entry or gateway source without
+      with the wrong structure raises `ToolCatalogError`, so does a catalog entry or gateway source without
       usable keys, or a server name in both sources; a gateway or server
       that cannot be queried, or answers garbage, raises `ToolServerError`
       (a `ToolCatalogError`), with a hint when it rejected the token (HTTP
@@ -55,15 +55,13 @@ Implementation details:
       raises `json.JSONDecodeError`.
 
 Usage tips:
-    AD_STUDIO_TOOLS_FILE=examples/mcp_servers.json AD_STUDIO_MCP_TOKEN=<token> \\
-        AD_STUDIO_PORT=8001 uv run ad-studio-backend
-
     # every server of a gateway, no file (keys and root_key_id in the config)
     AD_STUDIO_GATEWAY_URL=http://127.0.0.1:8100 \\
         uv run ad-studio-backend --config config.local.json
 
-    # one server through a gateway, from the file:
-    # {"orders": {"url": "http://<gateway>/orders/mcp", "catalog": true}}
+    # one server through a gateway, from the file
+    AD_STUDIO_TOOLS_FILE=examples/mcp_servers.json \\
+        uv run ad-studio-backend --config config.local.json
 
     catalog = await load_tool_catalog()
     catalog.schema_by_tool_dict[("orders.b.com", "query_orders")]
@@ -200,28 +198,21 @@ async def _fetch_tool_list(where, server_name, entry_dict):
     url = entry_dict["url"]
     if not isinstance(url, str):
         raise ToolCatalogError(f"{where}: server {server_name!r} needs a string 'url'")
+    if "bearer_token_env" in entry_dict:
+        raise ToolCatalogError(f"{where}: server {server_name!r}: 'bearer_token_env' is no "
+                               "longer supported; put the server behind ad_gateway and use "
+                               "'catalog': true")
     header_dict = {}
-    token_env = entry_dict.get("bearer_token_env")
     is_catalog = entry_dict.get("catalog", False)
     if not isinstance(is_catalog, bool):
         raise ToolCatalogError(f"{where}: server {server_name!r}: 'catalog' must be a boolean")
-    if is_catalog and token_env is not None:
-        raise ToolCatalogError(f"{where}: server {server_name!r}: use either 'catalog' or "
-                               "'bearer_token_env', not both")
     if is_catalog:
         token = make_catalog_token(server_name,
                                    *_load_signing_keys(f"server {server_name!r}: 'catalog'"))
         header_dict["Authorization"] = f"Bearer {token}"
-        auth_hint = f"{_GATEWAY_AUTH_HINT} for the server"
-    elif token_env is not None:
-        token = os.environ.get(token_env)
-        if not token:
-            raise ToolCatalogError(f"server {server_name!r}: environment variable "
-                                   f"{token_env} is not set")
-        header_dict["Authorization"] = f"Bearer {token}"
-        auth_hint = f"check {token_env}"
+        auth_hint = f"token rejected, {_GATEWAY_AUTH_HINT} for the server"
     else:
-        auth_hint = "check bearer_token_env"
+        auth_hint = "the server needs a token: read it through ad_gateway with 'catalog': true"
 
     # the SDK reports an HTTP 401 as a generic error, so record it here
     auth_status_list = []
@@ -249,7 +240,7 @@ async def _fetch_tool_list(where, server_name, entry_dict):
     except Exception as error:
         message = f"server {server_name!r} at {url}: cannot list tools: {_describe_error(error)}"
         if auth_status_list:
-            message += f" (HTTP {auth_status_list[-1]}: token rejected, {auth_hint})"
+            message += f" (HTTP {auth_status_list[-1]}: {auth_hint})"
         raise ToolServerError(message) from error
     return tool_list
 

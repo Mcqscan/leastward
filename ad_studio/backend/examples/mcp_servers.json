@@ -1,6 +1,6 @@
 {
   "notes": {
-    "url": "http://127.0.0.1:8000/mcp",
-    "bearer_token_env": "AD_STUDIO_MCP_TOKEN"
+    "url": "http://127.0.0.1:8100/notes/mcp",
+    "catalog": true
   }
 }
