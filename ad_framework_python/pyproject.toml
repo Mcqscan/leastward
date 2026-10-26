@@ -1,10 +1,11 @@
 [project]
 name = "agentdiet"
 version = "0.1.0"
-description = "Add your description here"
+description = "Fine-grained authorization for AI agent tool calls, built on Biscuit tokens"
 readme = "README.md"
 authors = [
-    { name = "Konstantin Akhmadeev", email = "k.akhmadeev@mcq-scan.com" }
+    { name = "Konstantin Akhmadeev", email = "k.akhmadeev@mcq-scan.com" },
+    { name = "Chakib Belgaid", email = "cm.belgaid@mcq-scan.com" }
 ]
 requires-python = ">=3.11"
 dependencies = [
