@@ -28,7 +28,8 @@ def main():
     """Run the API server."""
     parser = argparse.ArgumentParser(prog="ad-studio-backend")
     parser.add_argument("--config", type=Path,
-                        help="local JSON config with root_private_key / root_public_key")
+                        help="local JSON config with root_private_key / root_public_key "
+                             "/ root_key_id")
     args = parser.parse_args()
     if args.config is not None:
         if not args.config.is_file():

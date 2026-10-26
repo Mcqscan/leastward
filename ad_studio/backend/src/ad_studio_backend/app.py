@@ -20,16 +20,18 @@ Intention:
         Needs the root private key; off unless configured.
 
 Implementation details:
-    - tools come from `tool_catalog.load_tool_catalog()` (live MCP servers
-      and/or inline tool lists, per the tools file); keys from `keys.py`.
+    - tools come from `tool_catalog.load_tool_catalog()` (a tools file of
+      live MCP servers and/or inline tool lists, and/or every server an
+      ad_gateway lists for the studio's key); keys from `keys.py`.
       Both are FastAPI dependencies declared with `Annotated` (`CatalogDep`,
-      `FreshCatalogDep`, `PrivateKeyDep`, `PublicKeyDep`), so tests can
-      override them.
+      `FreshCatalogDep`, `PrivateKeyDep`, `PublicKeyDep`, `RootKeyIdDep`),
+      so tests can override them.
     - the catalog is cached on `app.state`: `GET /tools` reloads it (the UI
       calls it on page load, so a reload picks up file edits and server
       changes); the other endpoints reuse it, loading it on first use, so
       compiling or dry-running does not query MCP servers each time. An
-      unreachable or rejecting MCP server -> 502, a broken tools file -> 500.
+      unreachable or rejecting MCP server or gateway -> 502, a broken tools
+      file or missing signing keys for a gateway -> 500.
     - policies use the JSON form of `agentdiet.caveats.json_form`, described
       by typed models (`policy_models.py`) so the OpenAPI spec documents each
       constraint; validated models are then parsed by the framework, which
@@ -41,7 +43,8 @@ Implementation details:
       projection error (e.g. an unscalable number) is reported as a deny,
       as it would be in production.
     - grants carry no subject identity yet (pending design decision); expiry
-      is required to issue. Issuance is logged (tools, expiry, revocation
+      is required to issue. Issued tokens carry the configured root key id,
+      if any (ad_gateway needs it to pick the key). Issuance is logged (tools, expiry, revocation
       ids) on the `ad_studio_backend.app` logger.
     - attenuation verifies the token with the root public key first:
       biscuit-python 0.4.0 cannot serialize an unverified token, and forged
@@ -85,6 +88,7 @@ from pydantic import AwareDatetime, BaseModel, Field
 
 from ad_studio_backend.keys import (
     KeyConfigError,
+    load_root_key_id,
     load_root_private_key,
     load_root_public_key,
 )
@@ -189,10 +193,19 @@ def get_root_public_key():
         raise HTTPException(status_code=500, detail=str(error)) from None
 
 
+def get_root_key_id():
+    """FastAPI dependency: the root key id for signed tokens, or None."""
+    try:
+        return load_root_key_id()
+    except KeyConfigError as error:
+        raise HTTPException(status_code=500, detail=str(error)) from None
+
+
 CatalogDep = Annotated[ToolCatalog, Depends(get_tool_catalog)]
 FreshCatalogDep = Annotated[ToolCatalog, Depends(get_fresh_tool_catalog)]
 PrivateKeyDep = Annotated[PrivateKey | None, Depends(get_root_private_key)]
 PublicKeyDep = Annotated[PublicKey | None, Depends(get_root_public_key)]
+RootKeyIdDep = Annotated[int | None, Depends(get_root_key_id)]
 
 
 @app.get("/health")
@@ -275,7 +288,8 @@ def dry_run_grant(request: GrantDryRunRequest, catalog: CatalogDep):
 
 
 @app.post("/grants/issue", response_model=TokenResponse)
-def issue_grant(request: IssueRequest, catalog: CatalogDep, private_key: PrivateKeyDep):
+def issue_grant(request: IssueRequest, catalog: CatalogDep, private_key: PrivateKeyDep,
+                root_key_id: RootKeyIdDep):
     """Sign a new token granting the policies until expires_at."""
     if private_key is None:
         raise HTTPException(status_code=503,
@@ -284,6 +298,8 @@ def issue_grant(request: IssueRequest, catalog: CatalogDep, private_key: Private
     if request.expires_at <= datetime.now(tz=UTC):
         raise HTTPException(status_code=422, detail="expires_at must be in the future")
     builder = _compile_grant_builder(request.policies, catalog, request.expires_at)
+    if root_key_id is not None:
+        builder.set_root_key_id(root_key_id)
     token = builder.build(private_key)
     logger.info("issued grant: tools=%s expires_at=%s revocation_ids=%s",
                 [(p.server, p.tool) for p in request.policies],

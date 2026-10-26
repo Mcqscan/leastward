@@ -1,4 +1,5 @@
 {
   "root_private_key": "ed25519-private/<64 hex chars>",
-  "root_public_key": "ed25519/<64 hex chars>"
+  "root_public_key": "ed25519/<64 hex chars>",
+  "root_key_id": 1
 }

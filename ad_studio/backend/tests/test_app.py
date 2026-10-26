@@ -6,8 +6,12 @@ Intention:
     grant compilation and dry runs (incl. expiry), capabilities per key
     configuration (key file, public key variable, config file; 500 on a
     config whose keys do not match), issuing (token verifies and authorizes; 503 without key,
-    422 on past or naive expiry), attenuation of an issued token (restricts
-    it; 503 without key, 422 on garbage or foreign tokens), plus 422
+    422 on past or naive expiry; carries the configured root key id, 500
+    on an invalid one), attenuation of an issued token (restricts it; 503
+    without key, 422 on garbage or foreign tokens), catalog tokens for
+    ad_gateway (content, key id, expiry; 500 without a key id), tool
+    sources (gateway URL alone skips the sample file; 500 without keys, 502
+    for an unreachable gateway), plus 422
     responses for invalid input, 500 for a broken tools file or an unset
     token variable, and 502 for an unreachable MCP server.
 
@@ -15,9 +19,10 @@ Implementation details:
     - FastAPI `TestClient`, no server process; no live MCP server either,
       the unreachable one is a closed local port.
     - `client` and `sample_catalog` come from `tests/conftest.py` (catalog
-      dependencies overridden with the sample file). Tests of tools-file
+      dependencies overridden with the sample file). Tests of tool-source
       errors use their own client without overrides and clear the cached
-      catalog.
+      catalog. No gateway runs here: gateway tests cover configuration and
+      failures only (a closed local port).
     - keys are configured per test through the environment: a throwaway key
       file (`root_key_pair` fixture), a config file (`config_file`) or no
       keys at all (`no_keys`).
@@ -28,13 +33,28 @@ Usage tips:
 
 import json
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 from agentdiet.tool_schema import tool_schema as ts
-from biscuit_auth import AuthorizationError, Biscuit, BiscuitBuilder, KeyPair
+from biscuit_auth import (
+    AuthorizationError,
+    AuthorizerBuilder,
+    Biscuit,
+    BiscuitBuilder,
+    KeyPair,
+    Rule,
+)
 from fastapi.testclient import TestClient
 
 from ad_studio_backend.app import app
+from ad_studio_backend.tool_catalog import (
+    CATALOG_TOKEN_LIFETIME,
+    DEFAULT_TOOLS_FILE,
+    get_tool_sources,
+    make_catalog_index_token,
+    make_catalog_token,
+)
 
 REFUND_POLICY = {
     "server": "orders.b.com",
@@ -48,8 +68,17 @@ def tools_file(tmp_path, monkeypatch):
     """return a writer of a tools file that the app will load uncached."""
     tools_file = tmp_path / "tools.json"
     monkeypatch.setenv("AD_STUDIO_TOOLS_FILE", str(tools_file))
+    monkeypatch.delenv("AD_STUDIO_GATEWAY_URL", raising=False)
     monkeypatch.setattr(app.state, "tool_catalog", None, raising=False)
     return lambda data: tools_file.write_text(json.dumps(data))
+
+
+@pytest.fixture
+def gateway_source(monkeypatch):
+    """configure a gateway as the only tool source, at a closed port."""
+    monkeypatch.setenv("AD_STUDIO_GATEWAY_URL", "http://127.0.0.1:1/")
+    monkeypatch.delenv("AD_STUDIO_TOOLS_FILE", raising=False)
+    monkeypatch.setattr(app.state, "tool_catalog", None, raising=False)
 
 
 def dry_run(client, policy_list, tool, arguments_dict, server="orders.b.com"):
@@ -138,6 +167,7 @@ def root_key_pair(tmp_path, monkeypatch):
     key_file.write_text(repr(key_pair.private_key))
     monkeypatch.setenv("AD_STUDIO_ROOT_KEY_FILE", str(key_file))
     monkeypatch.delenv("AD_STUDIO_ROOT_PUBLIC_KEY", raising=False)
+    monkeypatch.delenv("AD_STUDIO_ROOT_KEY_ID", raising=False)
     monkeypatch.delenv("AD_STUDIO_CONFIG", raising=False)
     return key_pair
 
@@ -146,7 +176,20 @@ def root_key_pair(tmp_path, monkeypatch):
 def no_keys(monkeypatch):
     monkeypatch.delenv("AD_STUDIO_ROOT_KEY_FILE", raising=False)
     monkeypatch.delenv("AD_STUDIO_ROOT_PUBLIC_KEY", raising=False)
+    monkeypatch.delenv("AD_STUDIO_ROOT_KEY_ID", raising=False)
     monkeypatch.delenv("AD_STUDIO_CONFIG", raising=False)
+
+
+def get_root_key_id(token_b64, public_key):
+    """verify a token and return the root key id it was signed with."""
+    key_id_list = []
+
+    def get_public_key(root_key_id):
+        key_id_list.append(root_key_id)
+        return public_key
+
+    Biscuit.from_base64(token_b64, get_public_key)
+    return key_id_list[-1]
 
 
 @pytest.fixture
@@ -248,6 +291,104 @@ def test_issued_token_is_valid(client, root_key_pair, sample_catalog):
     schema_dict = sample_catalog.schema_by_tool_dict[("orders.b.com", "refund_order")]
     ts.authorize_call(token, "orders.b.com", "refund_order",
                       {"order_id": "o1", "amount": 20}, schema_dict)
+
+
+def test_issued_token_carries_root_key_id(client, root_key_pair, monkeypatch):
+    monkeypatch.setenv("AD_STUDIO_ROOT_KEY_ID", "7")
+    token_b64 = issue(client, [REFUND_POLICY]).json()["token"]
+    assert get_root_key_id(token_b64, root_key_pair.public_key) == 7
+
+
+@pytest.mark.parametrize("root_key_id", ["1", -1, 2**32, True])
+def test_invalid_root_key_id_is_500(client, config_file, root_key_id):
+    config_file({"root_private_key": repr(KeyPair().private_key), "root_key_id": root_key_id})
+    response = issue(client, [REFUND_POLICY])
+    assert response.status_code == 500
+    assert "root_key_id" in response.json()["detail"]
+
+
+def test_catalog_token():
+    key_pair = KeyPair()
+    now = datetime.now(tz=UTC)
+    token_b64 = make_catalog_token("orders", key_pair.private_key, 3, now=now)
+    assert get_root_key_id(token_b64, key_pair.public_key) == 3
+
+    token = Biscuit.from_base64(token_b64, key_pair.public_key)
+    fact_list = AuthorizerBuilder().build(token).query(Rule("granted($s) <- catalog($s)"))
+    assert [fact.terms[0] for fact in fact_list] == ["orders"]
+    assert "right(" not in token.block_source(0)
+
+    def authorize_at(time):
+        AuthorizerBuilder("time({time}); allow if true;", {"time": time}).build(token).authorize()
+
+    authorize_at(now + CATALOG_TOKEN_LIFETIME)
+    with pytest.raises(AuthorizationError):
+        authorize_at(now + CATALOG_TOKEN_LIFETIME + timedelta(seconds=1))
+
+
+def test_catalog_index_token():
+    key_pair = KeyPair()
+    token_b64 = make_catalog_index_token(key_pair.private_key, 4)
+    assert get_root_key_id(token_b64, key_pair.public_key) == 4
+    token = Biscuit.from_base64(token_b64, key_pair.public_key)
+    fact_list = AuthorizerBuilder().build(token).query(Rule("granted($v) <- catalog_index($v)"))
+    assert [fact.terms[0] for fact in fact_list] == [True]
+
+
+@pytest.mark.parametrize(
+    ("tools_file_env", "gateway_url_env", "expected"),
+    [
+        (None, None, (DEFAULT_TOOLS_FILE, None)),
+        (None, "http://gw:8100", (None, "http://gw:8100")),
+        ("t.json", None, (Path("t.json"), None)),
+        ("t.json", "http://gw:8100", (Path("t.json"), "http://gw:8100")),
+    ],
+)
+def test_tool_sources(monkeypatch, tools_file_env, gateway_url_env, expected):
+    for name, value in [("AD_STUDIO_TOOLS_FILE", tools_file_env),
+                        ("AD_STUDIO_GATEWAY_URL", gateway_url_env)]:
+        if value is None:
+            monkeypatch.delenv(name, raising=False)
+        else:
+            monkeypatch.setenv(name, value)
+    assert get_tool_sources() == expected
+
+
+def test_gateway_source_without_keys_is_500(gateway_source, no_keys):
+    response = TestClient(app).get("/tools")
+    assert response.status_code == 500
+    assert "root_key_id" in response.json()["detail"]
+
+
+def test_unreachable_gateway_is_502(gateway_source, root_key_pair, monkeypatch):
+    monkeypatch.setenv("AD_STUDIO_ROOT_KEY_ID", "1")
+    response = TestClient(app).get("/tools")
+    assert response.status_code == 502
+    assert "cannot list servers" in response.json()["detail"]
+
+
+def test_catalog_without_root_key_id_is_500(tools_file, root_key_pair):
+    tools_file({"s": {"url": "http://127.0.0.1:1/mcp", "catalog": True}})
+    response = TestClient(app).get("/tools")
+    assert response.status_code == 500
+    assert "root_key_id" in response.json()["detail"]
+
+
+def test_catalog_with_bearer_token_env_is_500(tools_file, root_key_pair):
+    tools_file({"s": {"url": "http://127.0.0.1:1/mcp", "catalog": True,
+                      "bearer_token_env": "AD_STUDIO_TEST_TOKEN"}})
+    response = TestClient(app).get("/tools")
+    assert response.status_code == 500
+    assert "not both" in response.json()["detail"]
+
+
+def test_catalog_with_keys_queries_server(tools_file, root_key_pair, monkeypatch):
+    # the token is signed, so the failure is the closed port
+    monkeypatch.setenv("AD_STUDIO_ROOT_KEY_ID", "1")
+    tools_file({"s": {"url": "http://127.0.0.1:1/mcp", "catalog": True}})
+    response = TestClient(app).get("/tools")
+    assert response.status_code == 502
+    assert "cannot list tools" in response.json()["detail"]
 
 
 def test_attenuate_without_key_is_503(client, no_keys):
