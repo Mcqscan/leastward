@@ -76,10 +76,84 @@ Limitations of this example:
 - One static token per process: no refresh, so restart the agent to change
   it. An expired token produces `isError` results, not a 401 (see
   `../../ad_gateway/TODO.md`).
-- No attenuation before delegating to sub-agents. To delegate, append a
-  caveat block (`agentdiet.caveats.compile_caveat_block`,
-  `token.append(block)`) and give the sub-agent its own `McpToolset` with
-  the attenuated token.
+- No attenuation before delegating to sub-agents: see the delegating agent
+  below.
 - A failed connection does not stop the agent: with a wrong URL or a
   refused token it still answers, but without the gateway's tools. Check
   `/tmp/agents_log/agent.latest.log`.
+
+## Delegating agent
+
+`src/agentdiet_adk/delegating_agent`: a root agent that hands work to
+sub-agents, each holding a token narrowed (attenuated) from the root token.
+Here the sub-agents are a reader and a writer for the `notes` server.
+
+```bash
+uv run adk run src/agentdiet_adk/delegating_agent
+```
+
+Configuration: the same variables as the gateway agent, plus the issuer's
+public key, in a `.env` in the agent folder or a parent. The `adk` CLI looks
+for `.env` from the agent folder upwards, so a single `google_adk/.env`
+serves both agents, provided neither agent folder has its own.
+
+```bash
+GOOGLE_GENAI_USE_VERTEXAI=FALSE
+GOOGLE_API_KEY=<gemini api key>
+AD_GATEWAY_URL=http://<gateway host>:<port>/notes/mcp
+AD_BISCUIT_TOKEN=<biscuit base64>
+AD_ISSUER_PUBLIC_KEY=ed25519/<hex>    # as in the gateway's config
+```
+
+The root token must grant every tool the sub-agents use. The public key is
+needed because biscuit-python can append a block to an unverified token but
+cannot serialize the result; with the key the token is verified at startup,
+so a wrong key or token fails immediately.
+
+### How the token is narrowed
+
+```
+root token (authority block: rights from the issuer)
+├── + block "reader": only notes_list, notes_get          ← subagents.json
+│   └── + block for one task, e.g. notes_get(note_id=42)  ← chosen by the root agent
+└── + block "writer": only notes_create, notes_update, notes_delete
+    └── + block for one task, e.g. notes_delete(note_id=42)
+```
+
+1. **Static narrowing.** `subagents.json` defines each sub-agent: `name`,
+   `description`, `instruction` and `policies` in the framework's JSON form
+   (`../../ad_framework_python`, "JSON form"). The policies' `server` must
+   be the server in `AD_GATEWAY_URL`. On the first delegation the agent
+   fetches the tools' `inputSchema`s through the gateway with the root
+   token, compiles each sub-agent's policies with
+   `agentdiet.caveats.compile_caveat_block` and appends the block to the
+   root token. The results are cached.
+2. **Delegation.** The root agent has no MCP tools. Its only tool is
+   `delegate(agent_name, task, policies_json)`, which runs a fresh instance
+   of the sub-agent (new session, via ADK's `AgentTool`) with its own
+   `McpToolset` and token, and returns its final answer.
+3. **Per-task narrowing.** If `policies_json` is not empty, one more block
+   is appended to the sub-agent's token for this task only, e.g.
+   `[{"tool": "notes_delete", "constraints": [{"type": "equals", "path":
+   ["note_id"], "value": 42}]}]`. The root agent is told to restrict each
+   delegation to what the task needs.
+
+Why the model choosing the restrictions is safe: a caveat block denies
+every tool it does not list and can only add checks, so no block can widen
+what earlier blocks allow. A bad `policies_json` can only make the
+sub-agent's token narrower or unusable. Attenuation is offline: it needs no
+private key and does not contact the gateway.
+
+Like the root token, the narrowed tokens travel only in the `Authorization`
+header, never in the models' context.
+
+Each sub-agent's toolset also lists only its own tools (`tool_filter`). The
+gateway still lists tools that caveat blocks removed (see
+`../../ad_gateway/TODO.md`). The filter keeps them out of the model's view;
+the token is what refuses them.
+
+Errors in a `delegate` call (unknown sub-agent, malformed policies, a tool
+outside the sub-agent's set, a constraint that does not fit the tool's
+schema) come back to the root model as `{"error": ...}` so it can correct
+them. A call refused by a narrowed token reaches the sub-agent as an
+`isError` result with the failed checks.

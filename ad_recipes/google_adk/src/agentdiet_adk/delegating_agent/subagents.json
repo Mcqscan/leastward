@@ -1,0 +1,21 @@
+[
+  {
+    "name": "reader",
+    "description": "Lists and reads the user's notes.",
+    "instruction": "You read the user's notes with your tools and answer with what you found, including note ids. You cannot change notes.",
+    "policies": [
+      {"server": "notes", "tool": "notes_list", "constraints": []},
+      {"server": "notes", "tool": "notes_get", "constraints": []}
+    ]
+  },
+  {
+    "name": "writer",
+    "description": "Creates, updates and deletes notes; cannot list or read them.",
+    "instruction": "You create, update and delete the user's notes with your tools, as asked. You cannot list or read notes: work with the note ids and content given in the request, and report what you changed.",
+    "policies": [
+      {"server": "notes", "tool": "notes_create", "constraints": []},
+      {"server": "notes", "tool": "notes_update", "constraints": []},
+      {"server": "notes", "tool": "notes_delete", "constraints": []}
+    ]
+  }
+]
