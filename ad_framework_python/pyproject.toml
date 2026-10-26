@@ -12,8 +12,14 @@ dependencies = [
     "biscuit-python>=0.4.0",
 ]
 
+[project.optional-dependencies]
+models = [
+    "pydantic>=2",
+]
+
 [dependency-groups]
 dev = [
+    "pydantic>=2",
     "pytest>=8",
 ]
 

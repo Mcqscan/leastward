@@ -184,6 +184,34 @@ block = cv.compile_caveat_block(policy_list, schema_by_tool_dict)
 
 Malformed input raises `json_form.PolicyFormatError` (a `ValueError`).
 
+`json_form` ignores unknown keys: a misspelled `"constriants"` reads as a
+policy without constraints, and `"maximum"` is dropped. Validate policies
+from error-prone writers (API clients, LLMs) with the typed models first.
+
+### Typed models
+
+`agentdiet.caveats.policy_models` describes the JSON form with pydantic
+models: one model per constraint type, discriminated by `type`, strict
+scalar types, and unknown fields rejected. Their JSON schema can document an
+API (ad_studio's OpenAPI spec) or type an LLM tool parameter. Needs the
+`models` extra:
+
+```bash
+uv add "agentdiet[models]"
+```
+
+```python
+from agentdiet.caveats.policy_models import ToolPolicyModel, policy_list_to_json
+
+policy_model_list = [ToolPolicyModel.model_validate(d) for d in json_list]  # ValidationError
+policy_list = json_form.tool_policy_list_from_json(policy_list_to_json(policy_model_list))
+```
+
+`ToolConstraintsModel` is the same policy without `server`, for callers that
+imply it (e.g. an agent bound to one server); add the server before dumping.
+The models check the shape only: `json_form` and the compiler stay the
+authority on validity.
+
 `json_form.get_argument_list(input_schema)` lists the arguments of a tool
 that constraints can target, with their kind and the constraint types offered
 for each, for building policy editors.
