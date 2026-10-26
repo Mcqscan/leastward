@@ -17,10 +17,17 @@ dependencies = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "biscuit-python", specifier = ">=0.4.0" }]
+requires-dist = [
+    { name = "biscuit-python", specifier = ">=0.4.0" },
+    { name = "pydantic", marker = "extra == 'models'", specifier = ">=2" },
+]
+provides-extras = ["models"]
 
 [package.metadata.requires-dev]
-dev = [{ name = "pytest", specifier = ">=8" }]
+dev = [
+    { name = "pydantic", specifier = ">=2" },
+    { name = "pytest", specifier = ">=8" },
+]
 
 [[package]]
 name = "agentdiet-gateway"
