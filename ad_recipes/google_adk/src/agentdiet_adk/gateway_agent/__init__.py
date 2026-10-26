@@ -1,0 +1,14 @@
+"""
+Intention:
+    ADK agent package: exposes `agent.root_agent`, the agent connected to an
+    AgentDiet MCP gateway, so `adk run` / `adk web` can load it.
+
+Implementation details:
+    - ADK loads `<package>.agent.root_agent`; importing `agent` here is the
+      convention it expects.
+
+Usage tips:
+    uv run adk run src/agentdiet_adk/gateway_agent
+"""
+
+from . import agent

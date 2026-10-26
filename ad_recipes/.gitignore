@@ -19,6 +19,9 @@ htmlcov/
 # environment variables (ADK reads GOOGLE_API_KEY etc. from .env)
 .env
 
+# ADK local state (session.db: conversation history, tool results)
+.adk/
+
 # root keys
 *.key
 
