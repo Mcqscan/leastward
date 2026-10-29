@@ -15,7 +15,9 @@ Implementation details:
     - behaviour is set through attributes: `user`, `group_list`, `deny`,
       `nonce_override` (to forge a bad nonce).
     - `ServerThread` runs an ASGI app under uvicorn on its own loop in a
-      daemon thread, on a free local port (as in ad_gateway's tests).
+      daemon thread, on a free local port (as in ad_gateway's tests), or on
+      a socket bound beforehand (`bind_free_socket`) when the app needs its
+      own URL in its configuration.
 
 Usage tips:
     idp = FakeIdp("ad-issuer", "idp-secret")
@@ -119,14 +121,24 @@ class FakeIdp:
         return JSONResponse({"keys": [self.key.as_dict(private=False)]})
 
 
-class ServerThread:
-    """An ASGI app served by uvicorn on its own loop in a daemon thread."""
+def bind_free_socket():
+    """Return a socket bound to a free local port, and its base URL."""
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    return sock, f"http://127.0.0.1:{sock.getsockname()[1]}"
 
-    def __init__(self, app):
-        sock = socket.socket()
-        sock.bind(("127.0.0.1", 0))
+
+class ServerThread:
+    """An ASGI app served by uvicorn on its own loop in a daemon thread.
+
+    Pass `sock` (from `bind_free_socket`) when the app must know its own URL
+    before it is built.
+    """
+
+    def __init__(self, app, sock=None):
+        if sock is None:
+            sock, _ = bind_free_socket()
         self.base_url = f"http://127.0.0.1:{sock.getsockname()[1]}"
-        self._sock = sock
         self.server = uvicorn.Server(uvicorn.Config(app, log_level="warning",
                                                     timeout_graceful_shutdown=1))
         self.loop = asyncio.new_event_loop()

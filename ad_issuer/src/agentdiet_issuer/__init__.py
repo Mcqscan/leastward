@@ -14,8 +14,9 @@ Implementation details:
       JWKS), `catalog` (tool schemas through the gateway, with internal
       catalog tokens), `policy` (operator rights by IdP group), `issuance`
       (root + caveat blocks), `oauth` (authorization server, pending
-      requests and codes), `login` (OpenID Connect login at the IdP), `app`
-      (HTTP endpoints, session, framing protection).
+      requests and codes), `login` (OpenID Connect login at the IdP),
+      `consent_api` (JSON API of the consent page), `app` (HTTP endpoints,
+      session, framing protection).
     - `main` is the `ad-issuer` console script: it loads the configuration
       from `AD_ISSUER_CONFIG` and runs uvicorn, host and port from
       `AD_ISSUER_HOST` / `AD_ISSUER_PORT` (defaults 127.0.0.1:8200).

@@ -29,6 +29,36 @@ dev = [
 ]
 
 [[package]]
+name = "agentdiet-gateway"
+version = "0.1.0"
+source = { editable = "../ad_gateway" }
+dependencies = [
+    { name = "agentdiet" },
+    { name = "anyio" },
+    { name = "biscuit-python" },
+    { name = "httpx2" },
+    { name = "jsonschema" },
+    { name = "mcp" },
+    { name = "starlette" },
+    { name = "uvicorn", extra = ["standard"] },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "agentdiet", editable = "../ad_framework_python" },
+    { name = "anyio", specifier = ">=4.15.1" },
+    { name = "biscuit-python", specifier = ">=0.4.0" },
+    { name = "httpx2", specifier = ">=2.13.1" },
+    { name = "jsonschema", specifier = ">=4.26.0" },
+    { name = "mcp", specifier = ">=2.3.0" },
+    { name = "starlette", specifier = ">=1.8.0" },
+    { name = "uvicorn", extras = ["standard"], specifier = ">=0.54.0" },
+]
+
+[package.metadata.requires-dev]
+dev = [{ name = "pytest", specifier = ">=9.1.1" }]
+
+[[package]]
 name = "agentdiet-issuer"
 version = "0.1.0"
 source = { editable = "." }
@@ -45,6 +75,7 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "agentdiet-gateway" },
     { name = "httpx2" },
     { name = "pytest" },
 ]
@@ -63,6 +94,7 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "agentdiet-gateway", editable = "../ad_gateway" },
     { name = "httpx2", specifier = ">=2.13.1" },
     { name = "pytest", specifier = ">=9.1.1" },
 ]

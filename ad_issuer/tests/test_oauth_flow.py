@@ -14,9 +14,9 @@ Implementation details:
     - fixtures and helpers come from `tests/conftest.py`: `issuer` (app in a
       TestClient at `ISSUER_URL`), `fake_idp`, `start_authorization`,
       `log_in`, `make_pkce_pair`, `get_query_dict`.
-    - the consent page and its API come in the next step; the consent
-      decision is taken here through the app's `AuthorizationStore`
-      (`approve` / `deny`), as the consent API will.
+    - the consent decision is taken here through the app's
+      `AuthorizationStore` (`approve` / `deny`), as the consent API does;
+      the HTTP consent API is tested in `tests/test_consent_api.py`.
     - expiry is simulated by replacing the store's `clock`.
 
 Usage tips:

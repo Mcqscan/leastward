@@ -26,9 +26,11 @@ build-backend = "uv_build"
 
 [tool.uv.sources]
 agentdiet = { path = "../ad_framework_python", editable = true }
+agentdiet-gateway = { path = "../ad_gateway", editable = true }
 
 [dependency-groups]
 dev = [
+    "agentdiet-gateway",
     "httpx2>=2.13.1",
     "pytest>=9.1.1",
 ]

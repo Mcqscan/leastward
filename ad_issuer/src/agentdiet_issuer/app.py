@@ -12,9 +12,10 @@ Implementation details:
       the gateway operator and for harnesses that attenuate tokens offline
       (biscuit-python 0.4.0 must verify a token before appending a block).
     - OAuth metadata, `/authorize` and `/token`: see `oauth.py`; IdP login
-      (`/login`, `/login/callback`): see `login.py`. The consent page and its
-      API come in the next step of the issuer shift plan; until then the
-      login ends at `/consent?request=<id>`, which does not exist yet.
+      (`/login`, `/login/callback`): see `login.py`; consent API
+      (`/consent/api/requests/<id>/...`): see `consent_api.py`. The consent
+      page itself (`/consent?request=<id>`, where the login ends) is served
+      in Phase 3 of the issuer shift plan.
     - one `AuthorizationStore` per app, in memory (single process), exposed
       as `app.state.authorization_store`.
     - session: Starlette's `SessionMiddleware`, a cookie signed with the
@@ -38,7 +39,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
-from agentdiet_issuer import login, oauth
+from agentdiet_issuer import consent_api, login, oauth
 from agentdiet_issuer.catalog import Catalog
 from agentdiet_issuer.keys import get_jwks_dict
 
@@ -78,6 +79,7 @@ def create_app(config):
             Route("/jwks.json", handle_jwks, methods=["GET"]),
             *oauth.get_route_list(config, store, catalog),
             *login.get_route_list(config, store, idp_client),
+            *consent_api.get_route_list(config, store),
         ],
         middleware=[
             Middleware(FrameDenyMiddleware),
