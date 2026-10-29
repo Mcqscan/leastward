@@ -8,7 +8,7 @@ Intention:
 
 Implementation details:
     - src layout (`src/agentdiet_gateway`), built with the `uv_build` backend.
-    - modules: `config` (configuration file), `authorization` (token
+    - modules: `config_loader` (configuration file), `authorization` (token
       verification and call authorization), `upstream` (servers behind the
       gateway), `app` (HTTP endpoints and request pipeline).
     - `main` is the `ad-gateway` console script: it loads the configuration
@@ -30,7 +30,7 @@ import os
 import uvicorn
 
 from agentdiet_gateway.app import create_app
-from agentdiet_gateway.config import load_config
+from agentdiet_gateway.config_loader import load_config
 
 
 def main():

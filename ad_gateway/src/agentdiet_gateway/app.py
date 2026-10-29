@@ -7,15 +7,16 @@ Intention:
     tools its token grants, authorizes each tool call against the token
     (server, tool, arguments, date) and forwards authorized calls with its
     own credentials for that server. The token never reaches the servers.
-    `GET /servers` lets an issuer (e.g. ad_studio) discover the servers it
-    is trusted for, to list their tools with catalog tokens.
+    `GET /servers` lets an issuer discover the servers it is trusted for, to
+    list their tools with catalog tokens.
 
 Implementation details:
     - `GET /servers`: `Origin` header: 403; token verified as below, without
       the per-server trust check (401); a token without `catalog_index(true)`
-      in its authority block: 403 with `insufficient_scope`. Answers
-      `{"servers": [...]}`, the configured servers the token's issuer is
-      trusted for, in configuration order.
+      in its authority block, or from an issuer without `catalog: true`: 403
+      with `insufficient_scope`. Answers `{"servers": [...]}`, the
+      configured servers the token's issuer is trusted for, in
+      configuration order.
     - protocol revision 2026-07-28 only (stateless: no sessions, no
       `initialize`, no GET stream); other revisions get
       `UnsupportedProtocolVersion`.
@@ -23,7 +24,8 @@ Implementation details:
       1. unknown server: 404; methods other than POST: 405;
       2. `Origin` header present: 403 (DNS rebinding protection; the spec
          requires validating it, and agents are not browsers);
-      3. token (see `authorization`): 401 with `WWW-Authenticate: Bearer`;
+      3. token (see `authorization`): 401 with `WWW-Authenticate: Bearer
+         error="invalid_token"`, also for an expired token (any method);
       4. body: one JSON-RPC request object; duplicate keys and NaN /
          Infinity are rejected, so the gateway and the server cannot read
          different values from the same bytes;
@@ -37,12 +39,15 @@ Implementation details:
         passthrough, capabilities are reduced to `tools`, without
         `listChanged` (`subscriptions/listen` is not forwarded then).
       - `tools/list`: answered from the cached list, so the schemas the
-        agent sees are the ones calls are checked against. Only tools
-        granted by the token's authority block are listed, or all of them
-        if it grants `catalog(server)`, in one page, with
-        `cacheScope: "private"` since the list depends on the token.
-      - `tools/call`: an ungranted or unknown tool gets JSON-RPC error
-        -32602 (unknown tool). Then `Mcp-Param-*` headers must match the
+        agent sees are the ones calls are checked against. Only tools the
+        token allows whatever their arguments are listed (granted by the
+        authority block and not removed by a caveat block, see
+        `authorization.get_listed_tool_set`), or all of them if it grants
+        `catalog(server)` and its issuer has `catalog: true`, in one page,
+        with `cacheScope: "private"` since the list depends on the token.
+      - `tools/call`: an unknown tool, or one `tools/list` would not show
+        (ungranted, removed by a caveat block), gets JSON-RPC error -32602
+        (unknown tool). Then `Mcp-Param-*` headers must match the
         arguments (400 otherwise), the arguments must validate against
         the `inputSchema` and pass the token's checks; a failure there is
         a tool result with `isError: true` and the reason, so the model can
@@ -50,6 +55,10 @@ Implementation details:
         framework projects facts by path: `{"amount": [20]}` would not
         match an optional `amount` limit. Allowed calls are forwarded,
         including multi round-trip retries (re-authorized each time).
+      - listing and call authorizations get `mcp:resource(<uri>)`, the
+        endpoint's canonical URI (`<public_base_url>/<server>/mcp`).
+      - each `tools/call` decision is logged (INFO) with the token's `user`
+        fact, server, tool and outcome; the arguments are not logged.
       - any other method: forwarded when the server has `passthrough`,
         else 404 with -32601 (method not found).
     - forwarding sends the parsed body re-serialized, the MCP routing
@@ -66,6 +75,7 @@ Usage tips:
 """
 
 import json
+import logging
 from contextlib import AsyncExitStack, asynccontextmanager
 
 import anyio
@@ -99,12 +109,15 @@ from agentdiet_gateway.authorization import (
     CallDeniedError,
     TokenError,
     authorize_call,
-    get_granted_tool_set,
+    get_listed_tool_set,
+    get_user,
     has_catalog_access,
     has_catalog_index_access,
     verify_token,
 )
 from agentdiet_gateway.upstream import Upstream, UpstreamError
+
+logger = logging.getLogger(__name__)
 
 # implementation-defined JSON-RPC error code for server failures
 _UPSTREAM_ERROR = -32000
@@ -136,10 +149,11 @@ def create_app(config):
         if "origin" in request.headers:
             return Response(status_code=403)
         try:
-            token, _ = verify_token(request.headers.getlist("authorization"),
-                                    config.issuer_by_key_id_dict, upstream.config.name)
+            token, issuer = verify_token(request.headers.getlist("authorization"),
+                                         config.issuer_by_key_id_dict, upstream.config.name)
         except TokenError as error:
             return _unauthorized_response(error)
+        resource_uri = config.get_resource_uri(upstream.config.name)
 
         body_dict = _parse_body(await request.body())
         if isinstance(body_dict, InboundLadderRejection):
@@ -158,10 +172,16 @@ def create_app(config):
         method = body_dict["method"]
         if method == "server/discover":
             return _result_response(request_id, _get_discover_result(upstream))
-        if method == "tools/list":
-            return _handle_tools_list(request_id, body_dict, upstream, token)
-        if method == "tools/call":
-            return await _handle_tools_call(request, request_id, body_dict, upstream, token)
+        try:
+            if method == "tools/list":
+                return _handle_tools_list(request_id, body_dict, upstream, token, issuer,
+                                          resource_uri)
+            if method == "tools/call":
+                return await _handle_tools_call(request, request_id, body_dict, upstream,
+                                                token, resource_uri)
+        # the token expired since it was verified
+        except TokenError as error:
+            return _unauthorized_response(error)
         if upstream.config.passthrough:
             return await _forward(request, body_dict, upstream)
         return _error_response(request_id, InboundLadderRejection(
@@ -175,10 +195,11 @@ def create_app(config):
                                          config.issuer_by_key_id_dict)
         except TokenError as error:
             return _unauthorized_response(error)
-        if not has_catalog_index_access(token):
+        if not has_catalog_index_access(token, issuer):
             return Response(status_code=403, headers={
                 "WWW-Authenticate": 'Bearer error="insufficient_scope", '
-                                    'error_description="token lacks catalog_index(true)"',
+                                    'error_description="token lacks catalog_index(true) or its '
+                                    'issuer is not trusted for catalogs"',
             })
         return JSONResponse({"servers": [name for name in config.server_by_name_dict
                                          if name in issuer.server_set]})
@@ -203,17 +224,18 @@ def _get_discover_result(upstream):
     return result_dict
 
 
-def _handle_tools_list(request_id, body_dict, upstream, token):
-    """Answer tools/list with the cached tools the token grants or catalogs."""
+def _handle_tools_list(request_id, body_dict, upstream, token, issuer, resource_uri):
+    """Answer tools/list with the cached tools the token allows or catalogs."""
     if body_dict["params"].get("cursor") is not None:
         return _error_response(request_id, InboundLadderRejection(INVALID_PARAMS,
                                                                   "Invalid cursor"))
-    if has_catalog_access(token, upstream.config.name):
+    if has_catalog_access(token, issuer, upstream.config.name):
         tool_list = [entry.tool_dict for entry in upstream.tool_by_name_dict.values()]
     else:
-        granted_tool_set = get_granted_tool_set(token, upstream.config.name)
+        listed_tool_set = get_listed_tool_set(token, upstream.config.name,
+                                              upstream.tool_by_name_dict, resource_uri)
         tool_list = [entry.tool_dict for name, entry in upstream.tool_by_name_dict.items()
-                     if name in granted_tool_set]
+                     if name in listed_tool_set]
     return _result_response(request_id, {
         "tools": tool_list,
         "ttlMs": upstream.tool_list_ttl_ms,
@@ -222,15 +244,21 @@ def _handle_tools_list(request_id, body_dict, upstream, token):
     })
 
 
-async def _handle_tools_call(request, request_id, body_dict, upstream, token):
-    """Authorize a tools/call and forward it, or refuse it."""
+async def _handle_tools_call(request, request_id, body_dict, upstream, token, resource_uri):
+    """Authorize a tools/call and forward it, or refuse it.
+
+    Raises:
+        TokenError: The token expired.
+    """
     params_dict = body_dict["params"]
     tool_name = params_dict.get("name")
     if not isinstance(tool_name, str):
         return _error_response(request_id, InboundLadderRejection(
             INVALID_PARAMS, "params.name must be a string"))
     entry = upstream.tool_by_name_dict.get(tool_name)
-    if entry is None or tool_name not in get_granted_tool_set(token, upstream.config.name):
+    if entry is None or not get_listed_tool_set(token, upstream.config.name, [tool_name],
+                                                resource_uri):
+        _log_call(token, upstream, tool_name, "unknown tool")
         return _error_response(request_id, InboundLadderRejection(
             INVALID_PARAMS, f"Unknown tool: {tool_name}"))
     arguments_dict = params_dict.get("arguments")
@@ -247,14 +275,25 @@ async def _handle_tools_call(request, request_id, body_dict, upstream, token):
     try:
         error = best_match(entry.validator.iter_errors(arguments_dict))
     except Unresolvable as unresolvable:
+        _log_call(token, upstream, tool_name, "unresolvable schema")
         return _tool_error_response(request_id, f"tool schema cannot be resolved: {unresolvable}")
     if error is not None:
+        _log_call(token, upstream, tool_name, "invalid arguments")
         return _tool_error_response(request_id, f"invalid arguments: {error.message}")
     try:
-        authorize_call(token, upstream.config.name, tool_name, arguments_dict, schema_dict)
+        authorize_call(token, upstream.config.name, tool_name, arguments_dict, schema_dict,
+                       resource_uri)
     except CallDeniedError as denied:
+        _log_call(token, upstream, tool_name, "denied by token")
         return _tool_error_response(request_id, f"call denied by token: {denied}")
+    _log_call(token, upstream, tool_name, "allowed")
     return await _forward(request, body_dict, upstream)
+
+
+def _log_call(token, upstream, tool_name, outcome):
+    """Log one tools/call decision with the token's user."""
+    logger.info("tools/call user=%r server=%r tool=%r: %s", get_user(token),
+                upstream.config.name, tool_name, outcome)
 
 
 async def _forward(request, body_dict, upstream):

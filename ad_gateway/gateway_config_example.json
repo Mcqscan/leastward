@@ -1,9 +1,11 @@
 {
+  "public_base_url": "https://gateway.example.com",
   "issuers": {
-    "studio": {
+    "issuer": {
       "root_key_id": 1,
       "public_key": "ed25519/<hex>",
-      "servers": ["orders"]
+      "servers": ["orders"],
+      "catalog": true
     }
   },
   "servers": {

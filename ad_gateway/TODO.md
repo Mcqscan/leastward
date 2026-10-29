@@ -1,24 +1,5 @@
 # TODO
 
-## Tool discovery
-
-- **Filtering `tools/list` by attenuation.** v1 lists the tools for which the
-  authority block grants `right(server, tool)`. Tools removed by a caveat
-  block (a sub-agent's attenuation) are still listed, and refused when
-  called. Root cause: the framework cannot ask "is this tool allowed,
-  whatever its arguments?". Checks read like "if the call is
-  `query_orders`, `amount` must be <= 100"; a listing has no call, so there
-  is no `amount`, the check fails and the tool looks forbidden.
-  Proposed fix (framework change): compile argument checks with an extra
-  alternative, `... or mcp:listing(true)`, and have the gateway add
-  `mcp:listing(true)` only when computing the list. Server, tool and expiry
-  checks still apply, so attenuation hides tools. A holder can only add
-  the fact to their own block, whose checks they could weaken anyway. Raw
-  Datalog caveats without the alternative hide the tool (fails closed).
-  MCP 2026-07-28 allows this: the tool set "MAY vary by the authorization
-  presented on the request". Filtered results must carry
-  `cacheScope: "private"` so shared intermediaries do not cache them.
-
 ## Non-tool methods
 
 - **Authorization model for resources, prompts, completion and
@@ -26,27 +7,23 @@
   passthrough, in which case any verified token can use them unrestricted:
   the token only describes tools, so attenuation cannot narrow them (a
   sub-agent limited to `query_orders(customer="alice")` could still read
-  `orders://all`). Needs facts such as `mcp:method(...)`,
-  `mcp:resource(uri)`, `mcp:prompt(name)` and matching rights and caveats
-  in the framework.
+  `orders://all`). Needs facts such as `mcp:method(...)`, a fact for the
+  MCP resource URI, `mcp:prompt(name)` and matching rights and caveats in
+  the framework. The resource fact needs a name other than `mcp:resource`,
+  which is the audience fact (the called endpoint's canonical URI).
 
 ## Refusals
 
 - **Refusal format.** Decided for v1:
   - token missing, malformed, not from a registered issuer, bad signature,
-    or issuer not trusted for the called server: HTTP 401;
-  - tool not granted by the authority block: JSON-RPC error `-32602`
-    (unknown tool), consistent with the tool missing from `tools/list`;
+    issuer not trusted for the called server, or expired: HTTP 401;
+  - tool not granted by the authority block or removed by a caveat block:
+    JSON-RPC error `-32602` (unknown tool), consistent with the tool
+    missing from `tools/list`;
   - call denied by the token's checks (caveats): tool result with
     `isError: true` and a short reason, so the model can adjust its call.
     The reason may quote the failed checks: any holder can read the token's
     checks anyway.
-- **Expired tokens.** Expiry is a Datalog check, so an expired token
-  currently yields an `isError` result that goes to the model, and the
-  harness never learns it should fetch a fresh token. MCP 2026-07-28 says
-  "Invalid or expired tokens MUST receive a HTTP 401 response". Needs a way
-  to tell an expiry failure from other check failures (e.g. a dedicated
-  expiry fact or check shape in the framework).
 - **403 vs `isError`.** MCP maps "insufficient permissions" to HTTP 403
   (`insufficient_scope`). Caveat failures are closer to argument
   validation errors (tool execution errors in MCP terms), hence `isError`;

@@ -1,20 +1,34 @@
 """
 Intention:
-    Load and validate the gateway configuration: the Biscuit token issuers the
-    gateway trusts, and the MCP (Model Context Protocol) servers it protects.
+    Load and validate the gateway configuration: the gateway's public base URL,
+    the Biscuit token issuers the gateway trusts, and the MCP (Model Context
+    Protocol) servers it protects.
 
 Implementation details:
     - JSON file:
-        {"issuers": {"<issuer>": {"root_key_id": 1,
+        {"public_base_url": "https://gateway.example.com",
+         "issuers": {"<issuer>": {"root_key_id": 1,
                                   "public_key": "ed25519/<hex>",
-                                  "servers": ["<server>", ...]}},
+                                  "servers": ["<server>", ...],
+                                  "catalog": false}},
          "servers": {"<server>": {"url": "<Streamable HTTP endpoint>",
                                   "bearer_token_env": "<VAR>",
                                   "passthrough": false}}}
       Unknown keys are rejected, so a typo cannot silently drop a setting.
+    - `public_base_url` is the URL agents reach the gateway at (behind any
+      reverse proxy). Each server's canonical resource URI (RFC 8707) is
+      `<public_base_url>/<server>/mcp` (`GatewayConfig.get_resource_uri`);
+      the gateway adds it as `mcp:resource(uri)` so tokens can be bound to
+      one server. It must be in canonical form, compared byte for byte with
+      the URI the issuer writes in tokens: http(s), lowercase scheme and
+      host, no user info, query, fragment or trailing slash.
     - a token selects its issuer by its `root_key_id` (a u32 set by the issuer
       when building the token), so ids are unique across issuers. An issuer
       may only grant the servers it lists, which must all be configured.
+    - `catalog` (optional, default false) lets the issuer's tokens use
+      `catalog(server)` and `catalog_index(true)` facts (full tool lists,
+      server list). Only issuers that need them to read tool schemas should
+      have it.
     - the server name is the `mcp:server` value tokens are checked against and
       the first segment of its endpoint path (`/<server>/mcp`), so it is
       limited to URL-path-safe characters.
@@ -32,6 +46,7 @@ Usage tips:
     config = load_config("gateway.json")
     issuer = config.issuer_by_key_id_dict[1]
     server = config.server_by_name_dict["orders"]
+    config.get_resource_uri("orders")   # "https://gateway.example.com/orders/mcp"
 """
 
 import json
@@ -39,6 +54,7 @@ import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from biscuit_auth import PublicKey
 
@@ -58,6 +74,7 @@ class IssuerConfig:
     root_key_id: int
     public_key: PublicKey
     server_set: frozenset
+    catalog: bool
 
 
 @dataclass(frozen=True)
@@ -72,10 +89,15 @@ class ServerConfig:
 
 @dataclass(frozen=True)
 class GatewayConfig:
-    """Issuers keyed by root key id, servers keyed by name."""
+    """Public base URL, issuers keyed by root key id, servers keyed by name."""
 
+    public_base_url: str
     issuer_by_key_id_dict: dict
     server_by_name_dict: dict
+
+    def get_resource_uri(self, server_name):
+        """Return the canonical resource URI of a server's endpoint."""
+        return f"{self.public_base_url}/{server_name}/mcp"
 
 
 def load_config(path):
@@ -94,7 +116,8 @@ def load_config(path):
     path = Path(path)
     with path.open(encoding="utf-8") as config_file:
         data_dict = json.load(config_file)
-    _check_object(data_dict, {"issuers", "servers"}, set(), f"{path}")
+    _check_object(data_dict, {"public_base_url", "issuers", "servers"}, set(), f"{path}")
+    public_base_url = _load_public_base_url(data_dict["public_base_url"], f"{path}")
 
     server_by_name_dict = {}
     for name, entry_dict in _get_object(data_dict, "servers", f"{path}").items():
@@ -108,7 +131,25 @@ def load_config(path):
             raise ConfigError(f"{path}: issuers {other_name!r} and {name!r} share root_key_id "
                               f"{issuer.root_key_id}")
         issuer_by_key_id_dict[issuer.root_key_id] = issuer
-    return GatewayConfig(issuer_by_key_id_dict, server_by_name_dict)
+    return GatewayConfig(public_base_url, issuer_by_key_id_dict, server_by_name_dict)
+
+
+def _load_public_base_url(value, where):
+    """Validate the public base URL, which must be in canonical form."""
+    message = (f"{where}: 'public_base_url' must be a canonical http(s) URL: lowercase "
+               "scheme and host, no user info, query, fragment or trailing slash")
+    # urlsplit lowercases the scheme: check the raw prefix instead
+    if not isinstance(value, str) or not value.startswith(("http://", "https://")):
+        raise ConfigError(message)
+    parsed = urlsplit(value)
+    try:
+        parsed.port
+    except ValueError:
+        raise ConfigError(message) from None
+    if (not parsed.hostname or "@" in parsed.netloc or parsed.netloc != parsed.netloc.lower()
+            or "?" in value or "#" in value or value.endswith("/")):
+        raise ConfigError(message)
+    return value
 
 
 def _load_server(name, entry_dict, where):
@@ -136,7 +177,7 @@ def _load_server(name, entry_dict, where):
 
 def _load_issuer(name, entry_dict, server_by_name_dict, where):
     """Validate one issuer entry against the configured servers."""
-    _check_object(entry_dict, {"root_key_id", "public_key", "servers"}, set(), where)
+    _check_object(entry_dict, {"root_key_id", "public_key", "servers"}, {"catalog"}, where)
     root_key_id = entry_dict["root_key_id"]
     # bool is an int subclass: reject it explicitly
     if (isinstance(root_key_id, bool) or not isinstance(root_key_id, int)
@@ -146,6 +187,9 @@ def _load_issuer(name, entry_dict, server_by_name_dict, where):
         public_key = PublicKey(entry_dict["public_key"])
     except (ValueError, TypeError) as error:
         raise ConfigError(f"{where}: invalid 'public_key': {error}") from None
+    catalog = entry_dict.get("catalog", False)
+    if not isinstance(catalog, bool):
+        raise ConfigError(f"{where}: 'catalog' must be a boolean")
 
     server_list = entry_dict["servers"]
     if not isinstance(server_list, list) or not all(isinstance(s, str) for s in server_list):
@@ -153,7 +197,7 @@ def _load_issuer(name, entry_dict, server_by_name_dict, where):
     unknown_list = [server for server in server_list if server not in server_by_name_dict]
     if unknown_list:
         raise ConfigError(f"{where}: unknown servers {unknown_list!r}")
-    return IssuerConfig(name, root_key_id, public_key, frozenset(server_list))
+    return IssuerConfig(name, root_key_id, public_key, frozenset(server_list), catalog)
 
 
 def _get_object(parent_dict, key, where):

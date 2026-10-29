@@ -1,9 +1,12 @@
 """
 Intention:
-    Tests for loading the gateway configuration: a valid file, and the
-    `ConfigError`s for shared root key ids, issuers naming unknown servers,
-    unknown keys, invalid root key ids, path-unsafe server names, invalid
-    public keys and unset bearer token variables.
+    Tests for loading the gateway configuration: a valid file (including
+    the issuer `catalog` flag and the resource URIs built from
+    `public_base_url`), and the `ConfigError`s for shared root key ids,
+    issuers naming unknown servers, unknown keys, invalid root key ids,
+    path-unsafe server names, invalid public keys, unset bearer token
+    variables, a non-boolean `catalog`, and a missing or non-canonical
+    `public_base_url`.
 
 Implementation details:
     - starts from the `config_dict` fixture of `tests/conftest.py` (which
@@ -16,7 +19,7 @@ Usage tips:
 
 import pytest
 
-from agentdiet_gateway.config import ConfigError, load_config
+from agentdiet_gateway.config_loader import ConfigError, load_config
 
 
 def test_valid_config(config_dict, write_config):
@@ -24,7 +27,50 @@ def test_valid_config(config_dict, write_config):
     assert config.issuer_by_key_id_dict[1].server_set == {"orders", "billing"}
     assert config.server_by_name_dict["billing"].passthrough is True
     assert config.server_by_name_dict["orders"].passthrough is False
+    assert config.issuer_by_key_id_dict[1].catalog is True
+    assert config.issuer_by_key_id_dict[2].catalog is False
+    assert config.get_resource_uri("orders") == "https://gateway.example/orders/mcp"
     assert "upstream-secret" not in repr(config)
+
+
+@pytest.mark.parametrize("public_base_url", [
+    "http://127.0.0.1:8100",
+    "https://gateway.example/prefix",
+])
+def test_valid_public_base_url(config_dict, write_config, public_base_url):
+    config_dict["public_base_url"] = public_base_url
+    config = load_config(write_config(config_dict))
+    assert config.get_resource_uri("orders") == f"{public_base_url}/orders/mcp"
+
+
+@pytest.mark.parametrize("public_base_url", [
+    "https://gateway.example/",
+    "HTTPS://gateway.example",
+    "https://Gateway.example",
+    "https://user@gateway.example",
+    "https://gateway.example?x=1",
+    "https://gateway.example#x",
+    "https://gateway.example:port",
+    "ftp://gateway.example",
+    "https://",
+    42,
+])
+def test_non_canonical_public_base_url(config_dict, write_config, public_base_url):
+    config_dict["public_base_url"] = public_base_url
+    with pytest.raises(ConfigError, match="'public_base_url' must be a canonical"):
+        load_config(write_config(config_dict))
+
+
+def test_missing_public_base_url(config_dict, write_config):
+    del config_dict["public_base_url"]
+    with pytest.raises(ConfigError, match="missing keys"):
+        load_config(write_config(config_dict))
+
+
+def test_non_boolean_catalog(config_dict, write_config):
+    config_dict["issuers"]["other"]["catalog"] = "yes"
+    with pytest.raises(ConfigError, match="'catalog' must be a boolean"):
+        load_config(write_config(config_dict))
 
 
 def test_shared_root_key_id(config_dict, write_config):
@@ -48,14 +94,14 @@ def test_unknown_key(config_dict, write_config):
 @pytest.mark.parametrize("root_key_id", [True, -1, 2**32, "1"])
 def test_invalid_root_key_id(config_dict, write_config, root_key_id):
     config_dict["issuers"]["other"]["root_key_id"] = root_key_id
-    # True == 1 would also collide with studio's id: match the type error
+    # True == 1 would also collide with issuer's id: match the type error
     with pytest.raises(ConfigError, match="'root_key_id' must be an integer"):
         load_config(write_config(config_dict))
 
 
 def test_path_unsafe_server_name(config_dict, write_config):
     config_dict["servers"]["a/b"] = config_dict["servers"].pop("billing")
-    config_dict["issuers"]["studio"]["servers"] = ["orders"]
+    config_dict["issuers"]["issuer"]["servers"] = ["orders"]
     config_dict["issuers"]["other"]["servers"] = ["a/b"]
     with pytest.raises(ConfigError, match="name must only use"):
         load_config(write_config(config_dict))

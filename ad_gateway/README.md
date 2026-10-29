@@ -7,10 +7,11 @@ framework (`../ad_framework_python`).
 The gateway is deployed by the operator of one or several MCP servers, in
 front of them, as their only entry point. For each request it:
 
-- verifies the token against the public key of its issuer;
-- lists only the tools the token grants (`tools/list`), or all of them for a
-  catalog token;
-- checks each `tools/call` against the token: server, tool, arguments, date;
+- verifies the token against the public key of its issuer, and its expiry;
+- lists only the tools the token allows (`tools/list`): granted by its first
+  block and not removed by attenuation; or all of them for a catalog token;
+- checks each `tools/call` against the token: server, tool, arguments, date,
+  endpoint (`mcp:resource`);
 - forwards allowed calls to the server with the gateway's own credentials
   for that server. The token never reaches the servers.
 
@@ -46,11 +47,13 @@ to start if a server is unreachable or speaks an older protocol revision.
 Use [example config](gateway_config_example.json):
 ```json
 {
+  "public_base_url": "https://gateway.example.com",
   "issuers": {
-    "studio": {
+    "issuer": {
       "root_key_id": 1,
       "public_key": "ed25519/<hex>",
-      "servers": ["orders"]
+      "servers": ["orders"],
+      "catalog": true
     }
   },
   "servers": {
@@ -63,9 +66,19 @@ Use [example config](gateway_config_example.json):
 }
 ```
 
+- **Public base URL.** `public_base_url` is the URL agents reach the gateway
+  at, behind any reverse proxy. Each server's endpoint URI,
+  `<public_base_url>/<server>/mcp`, is added to every authorization as
+  `mcp:resource("<uri>")`, so an issuer can bind a token to one server with
+  `check if mcp:resource("<uri>")`. It must be canonical, as tokens compare
+  it byte for byte: http(s), lowercase scheme and host, no user info, query,
+  fragment or trailing slash.
 - **Issuers.** `root_key_id` must be unique across issuers. An issuer is
-  trusted only for the servers it lists: a token from `studio` is refused
-  (401) on any other server, whatever it grants.
+  trusted only for the servers it lists: a token from `issuer` is refused
+  (401) on any other server, whatever it grants. `catalog` (optional,
+  default `false`) trusts the issuer's catalog facts (see
+  [Catalog tokens](#catalog-tokens)); leave it off for issuers that do not
+  read tool schemas through the gateway.
 - **Servers.** The name is the server name tokens use
   (`right("orders", "<tool>")`) and the endpoint path: agents connect to
   `http://<gateway>/orders/mcp`.
@@ -94,7 +107,18 @@ Use [example config](gateway_config_example.json):
   the model's context.
 - Before delegating to a sub-agent, attenuate the token with
   `agentdiet.caveats.compile_caveat_block` and `token.append(block)`. This is
-  offline: the gateway is not contacted.
+  offline: the gateway is not contacted. Tools the caveat block removes
+  disappear from the sub-agent's `tools/list`.
+- Raw Datalog caveats: an argument check must end with
+  `or mcp:listing(true)`, as compiled checks do. Without it, the gateway
+  cannot tell the tool is allowed when listing, so the tool is hidden and
+  calls get `-32602` (fails closed). Expiry is recognized only in the
+  compiled shape `check if time($t), $t <= <date>`; other shapes are plain
+  denials.
+- On 401 with `error="invalid_token"` (e.g. `token expired`), get a new
+  token.
+- Each `tools/call` decision is logged (INFO, logger `agentdiet_gateway.app`)
+  with the `user` fact of the token's first block, server, tool and outcome.
 
 ## Catalog tokens
 
@@ -104,12 +128,14 @@ calls still need `right("orders", "<tool>")`. It lets an issuer such as
 AgentDiet Studio read the tools through the gateway (same schemas the gateway
 checks calls against) without holding a token that can call them. Like
 rights, the fact counts only in the authority block, so a holder cannot add
-it by attenuation. Its issuer must be trusted for the server.
+it by attenuation. Its issuer must be trusted for the server and configured
+with `"catalog": true`; catalog facts from other issuers are ignored.
 
 To find the servers in the first place, `GET /servers` with a token whose
 authority block holds `catalog_index(true)` answers
 `{"servers": ["orders", ...]}`: the servers the token's issuer is trusted
-for. Other verified tokens get 403 (`insufficient_scope`), bad tokens 401.
+for. Other verified tokens, and tokens of issuers without `catalog`, get 403
+(`insufficient_scope`); bad tokens 401.
 
 AgentDiet Studio signs both kinds itself (`AD_STUDIO_GATEWAY_URL`, or
 tools-file entries with `"catalog": true`; see its README). By hand:
@@ -124,8 +150,8 @@ Responses:
 
 | Situation                                                    | Response                               |
 | ------------------------------------------------------------ | -------------------------------------- |
-| no token, malformed, unknown `root_key_id`, bad signature, issuer not trusted for the server | HTTP 401, `WWW-Authenticate: Bearer`   |
-| tool not granted by the token's first block, or unknown      | JSON-RPC error `-32602` (unknown tool) |
+| no token, malformed, unknown `root_key_id`, bad signature, issuer not trusted for the server, expired (any method) | HTTP 401, `WWW-Authenticate: Bearer error="invalid_token"` |
+| tool not granted by the token's first block, removed by attenuation, or unknown | JSON-RPC error `-32602` (unknown tool) |
 | arguments do not match the tool's `inputSchema`              | tool result, `isError: true`           |
 | arguments or date fail the token's checks                    | tool result, `isError: true`           |
 | non-tool method without `passthrough`                        | HTTP 404, JSON-RPC error `-32601`      |
@@ -136,9 +162,8 @@ can correct its call.
 
 ## Limitations
 
-See [TODO.md](TODO.md). In short: `tools/list` still lists tools removed by
-attenuation (they are refused when called); expired tokens get `isError`
-instead of 401; no revocation; no budgets; no OAuth discovery metadata.
+See [TODO.md](TODO.md). In short: no revocation; no budgets; no OAuth
+discovery metadata.
 
 ## Development
 
