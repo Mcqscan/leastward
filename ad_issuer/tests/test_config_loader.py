@@ -6,8 +6,8 @@ Intention:
     unknown keys, non-canonical URLs, signing key mistakes (none or two
     active, duplicate ids, both or neither key source, unset variable,
     non-Ed25519 or unreadable key), missing tool sources, invalid lifetimes,
-    unset IdP secret, bad redirect URIs, duplicate clients and an invalid
-    rights policy.
+    unset or short session secret, unset IdP secret, bad redirect URIs,
+    duplicate clients and an invalid rights policy.
 
 Implementation details:
     - starts from the `config_dict` fixture of `tests/conftest.py` and breaks
@@ -35,6 +35,7 @@ def test_valid_config(config_dict, write_config, signing_key_pair, tmp_path):
     assert config.client_by_id_dict["inspector"].redirect_uri_list == [
         "http://127.0.0.1:6274/oauth/callback"]
     assert "idp-secret" not in repr(config)
+    assert "s" * 32 not in repr(config)
     assert "ed25519-private" not in repr(config)
 
 
@@ -133,6 +134,18 @@ def test_gateway_url_is_a_tool_source(config_dict, write_config):
 def test_invalid_max_lifetime(config_dict, write_config, value):
     config_dict["max_lifetime_seconds"] = value
     with pytest.raises(ConfigError, match="'max_lifetime_seconds' must be"):
+        load_config(write_config(config_dict))
+
+
+def test_unset_session_secret(config_dict, write_config, monkeypatch):
+    monkeypatch.delenv("AD_ISSUER_TEST_SESSION_SECRET")
+    with pytest.raises(ConfigError, match="AD_ISSUER_TEST_SESSION_SECRET is not set"):
+        load_config(write_config(config_dict))
+
+
+def test_short_session_secret(config_dict, write_config, monkeypatch):
+    monkeypatch.setenv("AD_ISSUER_TEST_SESSION_SECRET", "too-short")
+    with pytest.raises(ConfigError, match="at least 32 characters"):
         load_config(write_config(config_dict))
 
 

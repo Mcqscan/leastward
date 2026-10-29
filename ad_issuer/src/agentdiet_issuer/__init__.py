@@ -13,13 +13,16 @@ Implementation details:
     - modules: `config_loader` (configuration file), `keys` (signing keys,
       JWKS), `catalog` (tool schemas through the gateway, with internal
       catalog tokens), `policy` (operator rights by IdP group), `issuance`
-      (root + caveat blocks), `app` (HTTP endpoints).
+      (root + caveat blocks), `oauth` (authorization server, pending
+      requests and codes), `login` (OpenID Connect login at the IdP), `app`
+      (HTTP endpoints, session, framing protection).
     - `main` is the `ad-issuer` console script: it loads the configuration
       from `AD_ISSUER_CONFIG` and runs uvicorn, host and port from
       `AD_ISSUER_HOST` / `AD_ISSUER_PORT` (defaults 127.0.0.1:8200).
     - runtime dependencies: `agentdiet`, installed editable from
       `../ad_framework_python`; `biscuit-python`; the `mcp` SDK (client for
-      catalog reads); `starlette` and `uvicorn`.
+      catalog reads); `starlette` and `uvicorn`; `authlib` with `httpx`
+      (OpenID Connect client); `itsdangerous` (signed session cookie).
 
 Usage tips:
     uv sync

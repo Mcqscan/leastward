@@ -16,6 +16,7 @@ Implementation details:
          "tools_file": "tools.json",
          "policy_file": "rights.json",
          "max_lifetime_seconds": 86400,
+         "session_secret_env": "AD_ISSUER_SESSION_SECRET",
          "idp": {"issuer": "https://idp.example.com/realms/agentdiet",
                  "client_id": "ad-issuer",
                  "client_secret_env": "AD_ISSUER_IDP_CLIENT_SECRET",
@@ -44,8 +45,11 @@ Implementation details:
     - `policy_file` (optional): operator rights by IdP group (see
       `policy.py`); without it, every signed-in user gets every tool of the
       requested server. It is loaded here.
-    - `idp.client_secret_env` is read here and kept out of `repr`;
-      `groups_claim` defaults to `"groups"`.
+    - `session_secret_env` names the variable holding the key that signs the
+      login session cookie (at least 32 characters); `idp.client_secret_env`
+      the IdP client secret. Both are read here and kept out of `repr`.
+      `groups_claim` (an ID token claim holding a list of group names)
+      defaults to `"groups"`.
     - `clients` (optional): public clients (no secret; PKCE is required at
       the authorization endpoint). Redirect URIs must be https, or http on a
       loopback host (`127.0.0.1`, `[::1]`, `localhost`, RFC 8252), without
@@ -72,6 +76,7 @@ from agentdiet_issuer.policy import RightsPolicyError, load_rights_policy
 
 _ROOT_KEY_ID_MAX = 2**32 - 1
 _LOOPBACK_HOST_SET = {"127.0.0.1", "::1", "localhost"}
+_SESSION_SECRET_MIN_LENGTH = 32
 
 
 class ConfigError(ValueError):
@@ -115,6 +120,7 @@ class IssuerConfig:
     tools_file: Path | None
     rights_policy: object
     max_lifetime_seconds: int
+    session_secret: str = field(repr=False)
     idp: IdpConfig
     client_by_id_dict: dict
 
@@ -156,7 +162,7 @@ def load_config(path):
         data_dict = json.load(config_file)
     where = f"{path}"
     _check_object(data_dict, {"public_url", "signing_keys", "gateway", "max_lifetime_seconds",
-                              "idp"},
+                              "session_secret_env", "idp"},
                   {"tools_file", "policy_file", "clients"}, where)
     base_dir = path.parent
 
@@ -181,10 +187,14 @@ def load_config(path):
             or max_lifetime_seconds <= 0):
         raise ConfigError(f"{where}: 'max_lifetime_seconds' must be a positive integer")
 
+    session_secret = _read_secret(_get_str(data_dict, "session_secret_env", where), where)
+    if len(session_secret) < _SESSION_SECRET_MIN_LENGTH:
+        raise ConfigError(f"{where}: the session secret must have at least "
+                          f"{_SESSION_SECRET_MIN_LENGTH} characters")
     idp = _load_idp(data_dict["idp"], f"{where}: idp")
     client_by_id_dict = _load_client_dict(data_dict.get("clients", []), where)
     return IssuerConfig(public_url, signing_key_list, gateway, tools_file, rights_policy,
-                        max_lifetime_seconds, idp, client_by_id_dict)
+                        max_lifetime_seconds, session_secret, idp, client_by_id_dict)
 
 
 def _load_signing_key_list(value, base_dir, where):
@@ -250,11 +260,16 @@ def _load_idp(entry_dict, where):
     groups_claim = entry_dict.get("groups_claim", "groups")
     if not isinstance(groups_claim, str) or not groups_claim:
         raise ConfigError(f"{where}: 'groups_claim' must be a non-empty string")
-    secret_env = _get_str(entry_dict, "client_secret_env", where)
-    client_secret = os.environ.get(secret_env)
-    if not client_secret:
-        raise ConfigError(f"{where}: environment variable {secret_env} is not set")
+    client_secret = _read_secret(_get_str(entry_dict, "client_secret_env", where), where)
     return IdpConfig(issuer, client_id, client_secret, groups_claim)
+
+
+def _read_secret(env_name, where):
+    """Return the value of a secret's environment variable, which must be set."""
+    secret = os.environ.get(env_name)
+    if not secret:
+        raise ConfigError(f"{where}: environment variable {env_name} is not set")
+    return secret
 
 
 def _load_client_dict(value, where):
