@@ -1,0 +1,254 @@
+"""
+Intention:
+    Provide the MCP (Model Context Protocol) tool descriptions of the gateway
+    servers the issuer grants: read through the gateway with short-lived
+    catalog tokens the issuer signs and never hands out, or, for
+    development and tests, from a file of inline `tools/list` results.
+
+Implementation details:
+    - moved from ad_studio's `tool_catalog.py`, without the
+      `bearer_token_env` and plain-URL sources: the issuer holds no
+      credential able to call tools, and reads servers only through the
+      gateway.
+    - gateway source (`gateway_url`, the gateway's internal base URL):
+      `GET <gateway>/servers` with a fresh `catalog_index(true)` token gives
+      the servers the gateway trusts the issuer for; `tools/list` on
+      `<gateway>/<server>/mcp` with a fresh `catalog(server)` token gives
+      every tool of a server (the gateway allows no call with it). Both
+      tokens are signed with the active signing key, carry its root key id,
+      and expire after `CATALOG_TOKEN_LIFETIME`. The gateway must list the
+      issuer with `"catalog": true` and the servers.
+    - tools file source: an object mapping each server name to
+      `{"tools": [{"name", "description", "inputSchema"}, ...]}`, the result
+      that server's `tools/list` would return.
+    - a server name found in both sources is an error.
+    - live servers are queried with the `mcp` SDK client (`tools/list`
+      following pagination cursors); the server list with the SDK's HTTP
+      client. Tools are dumped back to the wire shape (`inputSchema`, ...),
+      so both sources give the same shape.
+    - every call re-reads the file and re-queries the gateway; caching is up
+      to the caller.
+    - errors are `ValueError`s: bad data raises `CatalogError`; a gateway
+      that cannot be queried, or answers garbage, raises
+      `CatalogServerError` (a `CatalogError`), with a hint when it rejected
+      the token (HTTP 401/403), which the SDK's own error hides; invalid JSON
+      in the file raises `json.JSONDecodeError`, an unreadable file
+      `OSError`.
+
+Usage tips:
+    catalog = Catalog(config.gateway.url, config.tools_file,
+                      config.get_active_signing_key())
+    await catalog.get_server_name_list()     # ["orders", ...]
+    tool_list = await catalog.get_tool_list("orders")   # None if unknown
+    get_schema_by_tool_dict("orders", tool_list)
+"""
+
+import json
+from datetime import UTC, datetime, timedelta
+from urllib.parse import quote
+
+from biscuit_auth import BiscuitBuilder, Check
+from mcp import Client
+from mcp.client.streamable_http import create_mcp_http_client, streamable_http_client
+
+CATALOG_TOKEN_LIFETIME = timedelta(minutes=5)
+_GATEWAY_AUTH_HINT = ("check that the gateway lists this issuer's key with \"catalog\": true "
+                      "and the server")
+
+
+class CatalogError(ValueError):
+    """The tool sources do not have the expected structure."""
+
+
+class CatalogServerError(CatalogError):
+    """The gateway's servers or a server's tools could not be listed."""
+
+
+class Catalog:
+    """Tool descriptions of the gateway servers, from the gateway and/or a file."""
+
+    def __init__(self, gateway_url, tools_file, signing_key):
+        """Configure the sources.
+
+        Args:
+            gateway_url (str | None): Gateway base URL to read through.
+            tools_file (Path | None): File of inline tools/list results.
+            signing_key (SigningKey): Key signing the catalog tokens.
+        """
+        self.gateway_url = gateway_url
+        self.tools_file = tools_file
+        self.signing_key = signing_key
+
+    async def get_server_name_list(self):
+        """Return the server names of both sources, file first."""
+        file_server_list = list(self._read_tools_file()) if self.tools_file else []
+        if self.gateway_url is None:
+            return file_server_list
+        gateway_server_list = await self._fetch_gateway_server_list()
+        for server_name in gateway_server_list:
+            if server_name in file_server_list:
+                raise CatalogError(f"server {server_name!r} is both in {self.tools_file} and "
+                                   f"on the gateway at {self.gateway_url}")
+        return file_server_list + gateway_server_list
+
+    async def get_tool_list(self, server_name):
+        """Return the tools of one server in the tools/list wire shape.
+
+        Returns:
+            list[dict] | None: The tools, or None if no source has the
+            server.
+        """
+        if self.tools_file is not None:
+            entry_by_server_dict = self._read_tools_file()
+            if server_name in entry_by_server_dict:
+                return _get_inline_tool_list(str(self.tools_file), server_name,
+                                             entry_by_server_dict[server_name])
+        if self.gateway_url is None:
+            return None
+        if server_name not in await self._fetch_gateway_server_list():
+            return None
+        return await self._fetch_tool_list(server_name)
+
+    def _read_tools_file(self):
+        """Return the tools file's server entries by server name."""
+        with self.tools_file.open(encoding="utf-8") as tools_file:
+            data_dict = json.load(tools_file)
+        if not isinstance(data_dict, dict):
+            raise CatalogError(f"{self.tools_file}: top level must map server names to "
+                               "server entries")
+        return data_dict
+
+    async def _fetch_gateway_server_list(self):
+        """Return the names of the servers the gateway lists for this issuer."""
+        token = make_catalog_index_token(self.signing_key)
+        where = f"gateway at {self.gateway_url}: cannot list servers"
+        try:
+            async with create_mcp_http_client(headers={"Authorization": f"Bearer {token}"}
+                                              ) as http_client:
+                response = await http_client.get(f"{self.gateway_url}/servers")
+        # broad on purpose: transport errors of the SDK's HTTP client
+        except Exception as error:
+            raise CatalogServerError(f"{where}: {_describe_error(error)}") from error
+        if response.status_code in (401, 403):
+            raise CatalogServerError(f"{where}: HTTP {response.status_code}: token rejected, "
+                                     f"{_GATEWAY_AUTH_HINT}")
+        if response.status_code != 200:
+            raise CatalogServerError(f"{where}: HTTP {response.status_code}")
+        try:
+            server_list = response.json()["servers"]
+        except (ValueError, KeyError, TypeError):
+            server_list = None
+        if not isinstance(server_list, list) or not all(isinstance(s, str)
+                                                        for s in server_list):
+            raise CatalogServerError(f"{where}: expected {{\"servers\": [<name>, ...]}}")
+        return server_list
+
+    async def _fetch_tool_list(self, server_name):
+        """List every tool of a gateway server with a catalog token."""
+        url = f"{self.gateway_url}/{quote(server_name, safe='')}/mcp"
+        token = make_catalog_token(server_name, self.signing_key)
+
+        # the SDK reports an HTTP 401 as a generic error, so record it here
+        auth_status_list = []
+
+        async def record_auth_status(response):
+            if response.status_code in (401, 403):
+                auth_status_list.append(response.status_code)
+
+        tool_list = []
+        try:
+            async with create_mcp_http_client(headers={"Authorization": f"Bearer {token}"}
+                                              ) as http_client:
+                http_client.event_hooks["response"].append(record_auth_status)
+                async with Client(streamable_http_client(url, http_client=http_client)
+                                  ) as client:
+                    cursor = None
+                    while True:
+                        result = await client.list_tools(cursor=cursor)
+                        tool_list.extend(tool.model_dump(by_alias=True, exclude_none=True,
+                                                         mode="json")
+                                         for tool in result.tools)
+                        cursor = result.next_cursor
+                        if cursor is None:
+                            break
+        # broad on purpose: the SDK raises transport, protocol and HTTP errors,
+        # wrapped in (nested) exception groups by its task groups
+        except Exception as error:
+            message = (f"server {server_name!r} at {url}: cannot list tools: "
+                       f"{_describe_error(error)}")
+            if auth_status_list:
+                message += (f" (HTTP {auth_status_list[-1]}: token rejected, "
+                            f"{_GATEWAY_AUTH_HINT})")
+            raise CatalogServerError(message) from error
+        _check_tool_list(url, server_name, tool_list)
+        return tool_list
+
+
+def get_schema_by_tool_dict(server_name, tool_list):
+    """Return `{(server_name, tool): inputSchema}`, the caveat compiler's form."""
+    return {(server_name, tool_dict["name"]): tool_dict["inputSchema"]
+            for tool_dict in tool_list}
+
+
+def make_catalog_token(server_name, signing_key, now=None):
+    """Return a base64 token that lets the gateway list every tool of a server.
+
+    Args:
+        server_name (str): Gateway name of the server.
+        signing_key (SigningKey): Key signing the token.
+        now (datetime | None): Aware current time, for the expiry check.
+
+    Returns:
+        str: The token, holding `catalog(server_name)` and expiring after
+        `CATALOG_TOKEN_LIFETIME`.
+    """
+    return _make_token("catalog({server})", {"server": server_name}, signing_key, now)
+
+
+def make_catalog_index_token(signing_key, now=None):
+    """Return a base64 token that lets the gateway list its servers for this key.
+
+    Args:
+        signing_key (SigningKey): Key signing the token.
+        now (datetime | None): Aware current time, for the expiry check.
+
+    Returns:
+        str: The token, holding `catalog_index(true)` and expiring after
+        `CATALOG_TOKEN_LIFETIME`.
+    """
+    return _make_token("catalog_index(true)", None, signing_key, now)
+
+
+def _make_token(source, parameter_dict, signing_key, now):
+    """Sign a short-lived token whose authority block holds source."""
+    now = now if now is not None else datetime.now(tz=UTC)
+    builder = BiscuitBuilder(source, parameter_dict)
+    builder.add_check(Check("check if time($t), $t <= {expires_at}",
+                            {"expires_at": now + CATALOG_TOKEN_LIFETIME}))
+    builder.set_root_key_id(signing_key.root_key_id)
+    return builder.build(signing_key.private_key).to_base64()
+
+
+def _get_inline_tool_list(where, server_name, entry_dict):
+    """Return the inline tools of a tools file entry."""
+    if not isinstance(entry_dict, dict) or not isinstance(entry_dict.get("tools"), list):
+        raise CatalogError(f"{where}: server {server_name!r} needs a 'tools' list")
+    tool_list = entry_dict["tools"]
+    _check_tool_list(where, server_name, tool_list)
+    return tool_list
+
+
+def _check_tool_list(where, server_name, tool_list):
+    """Raise unless every tool has a string name and an inputSchema object."""
+    for tool_dict in tool_list:
+        name = tool_dict.get("name") if isinstance(tool_dict, dict) else None
+        if not isinstance(name, str) or not isinstance(tool_dict.get("inputSchema"), dict):
+            raise CatalogError(f"{where}: server {server_name!r} has a tool without 'name' "
+                               "or 'inputSchema'")
+
+
+def _describe_error(error):
+    """Join the messages of the leaf exceptions of a (nested) exception group."""
+    if isinstance(error, BaseExceptionGroup):
+        return "; ".join(_describe_error(sub_error) for sub_error in error.exceptions)
+    return str(error) or type(error).__name__
