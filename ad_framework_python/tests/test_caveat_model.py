@@ -6,7 +6,10 @@ Intention:
     as an authority block (`compile_grant_block`). Also covers tool guards
     (a constraint only applies to its tool), the tool allow-list, optional
     constraints (`required=False`), unit scaling taken from the schema,
-    expiry, and compile-time validation errors (including numeric values on
+    expiry and its recognition in failed checks (`is_expiry_check`,
+    `ts.get_failed_check_list`), listings (`ts.authorize_listing`: argument
+    constraints pass, removed tools and expired tokens do not), the `user`
+    fact, and compile-time validation errors (including numeric values on
     arguments without an `integer` / `number` type).
 
 Implementation details:
@@ -25,7 +28,14 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
-from biscuit_auth import AuthorizationError, Biscuit, BiscuitBuilder, KeyPair
+from biscuit_auth import (
+    AuthorizationError,
+    Biscuit,
+    BiscuitBuilder,
+    BlockBuilder,
+    KeyPair,
+    Rule,
+)
 
 from agentdiet.caveats import caveats as cv
 from agentdiet.tool_schema import tool_schema as ts
@@ -90,6 +100,23 @@ def is_allowed(token, arguments_dict, tool_name=QUERY_TOOL_NAME):
     except AuthorizationError:
         return False
     return True
+
+
+def is_listed(token, tool_name=QUERY_TOOL_NAME):
+    """Authorize a listing of one tool; False on AuthorizationError only."""
+    try:
+        ts.authorize_listing(token, SERVER_NAME, tool_name)
+    except AuthorizationError:
+        return False
+    return True
+
+
+def get_call_error(token, arguments_dict, tool_name=QUERY_TOOL_NAME):
+    """Authorize one call that must be denied; return the error."""
+    schema_dict = SCHEMA_BY_TOOL_DICT[(SERVER_NAME, tool_name)]
+    with pytest.raises(AuthorizationError) as error_info:
+        ts.authorize_call(token, SERVER_NAME, tool_name, arguments_dict, schema_dict)
+    return error_info.value
 
 
 def restrict(token, constraint_list, expires_at=None):
@@ -219,6 +246,122 @@ def test_constraints_combine_with_and(token):
 def test_expiry(token, offset, expected):
     caveat_token = restrict(token, [], expires_at=datetime.now(tz=UTC) + offset)
     assert is_allowed(caveat_token, {}) is expected
+
+
+def test_expired_token_failure_is_expiry_check(token, root_key_pair):
+    expired_at = datetime.now(tz=UTC) - timedelta(hours=1)
+    policy_list = [cv.ToolPolicy(SERVER_NAME, QUERY_TOOL_NAME)]
+    grant_token = verify(cv.compile_grant_block(policy_list, SCHEMA_BY_TOOL_DICT,
+                                                expires_at=expired_at), root_key_pair)
+    for expired_token in (restrict(token, [], expires_at=expired_at), grant_token):
+        failed_check_list = ts.get_failed_check_list(get_call_error(expired_token, {}))
+        assert any(cv.is_expiry_check(check) for check in failed_check_list)
+
+
+def test_constraint_failure_is_not_expiry_check(token):
+    caveat_token = restrict(token, [cv.Equals(["customer"], "alice")],
+                            expires_at=datetime.now(tz=UTC) + timedelta(hours=1))
+    failed_check_list = ts.get_failed_check_list(get_call_error(caveat_token,
+                                                                {"customer": "bob"}))
+    assert len(failed_check_list) == 1
+    assert not cv.is_expiry_check(failed_check_list[0])
+
+
+def test_failed_check_list_splits_checks(token):
+    # sources containing ", " must not be split
+    caveat_token = token.append(BlockBuilder(
+        'check if mcp:arg(["customer"], $v), ["a, b"].contains($v); check if false;'))
+    failed_check_list = ts.get_failed_check_list(get_call_error(caveat_token,
+                                                                {"customer": "bob"}))
+    assert failed_check_list == ['check if mcp:arg(["customer"], $v), ["a, b"].contains($v)',
+                                 "check if false"]
+
+
+@pytest.mark.parametrize("check_source", [
+    "check if time($t), $t <= 2026-01-01T00:00:00Z",
+])
+def test_is_expiry_check_accepts_compiled_shape(check_source):
+    assert cv.is_expiry_check(check_source)
+
+
+@pytest.mark.parametrize("check_source", [
+    "check if time($x), $x <= 2026-01-01T00:00:00Z",
+    "check if time($t), $t < 2026-01-01T00:00:00Z",
+    "check if time($t), $t <= 2026-01-01T00:00:00Z, false",
+    "check if false or time($t), $t <= 2026-01-01T00:00:00Z",
+])
+def test_is_expiry_check_rejects_other_shapes(check_source):
+    assert not cv.is_expiry_check(check_source)
+
+
+LISTING_CONSTRAINT_LIST = [
+    cv.Equals(["customer"], "alice"),
+    cv.OneOf(["status"], {"open"}),
+    cv.AtMost(["limit"], 100),
+    cv.AtMost(["limit"], 100, required=False),
+    cv.DateRange(["since"], after=START),
+    cv.AllItemsIn(["status_list"], {"open"}),
+    cv.Forbid(["customer"], "bob"),
+]
+
+
+@pytest.mark.parametrize("constraint", LISTING_CONSTRAINT_LIST)
+def test_listing_passes_argument_constraints(token, root_key_pair, constraint):
+    assert is_listed(restrict(token, [constraint]))
+    policy_list = [cv.ToolPolicy(SERVER_NAME, QUERY_TOOL_NAME, [constraint])]
+    assert is_listed(verify(cv.compile_grant_block(policy_list, SCHEMA_BY_TOOL_DICT),
+                            root_key_pair))
+
+
+def test_listing_hides_tool_removed_by_caveat_block(token):
+    caveat_token = restrict(token, [cv.Equals(["customer"], "alice")])
+    assert is_listed(caveat_token, tool_name=DELETE_TOOL_NAME)
+    assert not is_listed(caveat_token, tool_name=UNLISTED_TOOL_NAME)
+
+
+def test_listing_hides_ungranted_tool(root_key_pair):
+    policy_list = [cv.ToolPolicy(SERVER_NAME, QUERY_TOOL_NAME)]
+    grant_token = verify(cv.compile_grant_block(policy_list, SCHEMA_BY_TOOL_DICT),
+                         root_key_pair)
+    assert not is_listed(grant_token, tool_name=DELETE_TOOL_NAME)
+
+
+def test_listing_hides_tools_of_expired_token(token):
+    caveat_token = restrict(token, [], expires_at=datetime.now(tz=UTC) - timedelta(hours=1))
+    assert not is_listed(caveat_token)
+
+
+def test_listing_hides_tool_with_raw_argument_check(token):
+    # raw Datalog without the listing alternative fails closed
+    caveat_token = token.append(BlockBuilder('check if mcp:arg(["customer"], "alice");'))
+    assert not is_listed(caveat_token)
+    assert is_allowed(caveat_token, {"customer": "alice"})
+
+
+def test_listing_fact_in_appended_block_does_not_pass_grant_checks(root_key_pair):
+    policy_list = [cv.ToolPolicy(SERVER_NAME, QUERY_TOOL_NAME, [cv.Equals(["customer"],
+                                                                          "alice")])]
+    grant_token = verify(cv.compile_grant_block(policy_list, SCHEMA_BY_TOOL_DICT),
+                         root_key_pair)
+    forged_token = grant_token.append(BlockBuilder("mcp:listing(true);"))
+    assert not is_allowed(forged_token, {"customer": "bob"})
+
+
+def test_grant_block_user_fact(root_key_pair):
+    policy_list = [cv.ToolPolicy(SERVER_NAME, QUERY_TOOL_NAME)]
+    grant_token = verify(cv.compile_grant_block(policy_list, SCHEMA_BY_TOOL_DICT,
+                                                user="alice"), root_key_pair)
+    authorizer = ts.authorize_call(grant_token, SERVER_NAME, QUERY_TOOL_NAME, {},
+                                   QUERY_SCHEMA)
+    fact_list = authorizer.query(Rule("subject($u) <- user($u)"))
+    assert [fact.terms[0] for fact in fact_list] == ["alice"]
+
+
+@pytest.mark.parametrize("user", ["", 5])
+def test_invalid_user_is_rejected(user):
+    policy_list = [cv.ToolPolicy(SERVER_NAME, QUERY_TOOL_NAME)]
+    with pytest.raises(ValueError):
+        cv.compile_grant_block(policy_list, SCHEMA_BY_TOOL_DICT, user=user)
 
 
 @pytest.mark.parametrize(

@@ -36,16 +36,27 @@ Implementation details:
       error in its expression aborts authorization (deny), and a set
       membership type mismatch counts as a violation.
     - `check if` constraints are guarded by their tool: `check if
-      mcp:server($s), mcp:tool($t), ($s != S || $t != T) or <constraint>`,
-      because a block applies to every call made with the token. `reject
-      if` constraints are scoped by matching `mcp:server(S), mcp:tool(T)`.
+      mcp:server($s), mcp:tool($t), ($s != S || $t != T) or <constraint>
+      or mcp:listing(true)`, because a block applies to every call made with
+      the token. The `mcp:listing(true)` alternative lets an authorizer ask
+      "is this tool allowed, whatever its arguments?" (`ts.authorize_listing`,
+      e.g. to filter `tools/list`); authorizers never add that fact for a
+      call. `reject if` constraints are scoped by matching `mcp:server(S),
+      mcp:tool(T)`; they need `mcp:arg` facts, so they never fire for a
+      listing.
     - a caveat block also gets a tool allow-list check: tools without a
-      `ToolPolicy` are denied by that block. A grant block gets one
-      `right(server, tool)` fact per policy instead, matching the default
-      authorizer policy of `ts.get_policy_list()`.
-    - `expires_at` adds `check if time($t), $t <= {expires_at}` to the block.
-      Extra raw checks can be added to the returned builder with
-      `add_check(Check(...))`.
+      `ToolPolicy` are denied by that block, calls and listings alike. A
+      grant block gets one `right(server, tool)` fact per policy instead,
+      matching the default authorizer policy of `ts.get_policy_list()`.
+    - `user` (grant block only) adds a `user(<user>)` fact, the subject the
+      token was issued to, for audit logs.
+    - `expires_at` adds `check if time($t), $t <= {expires_at}` to the block,
+      the only shape the compiler uses for expiry: `is_expiry_check` tells
+      it apart in the failed checks of an `AuthorizationError` (see
+      `ts.get_failed_check_list`), so an authorizer can answer "expired"
+      (e.g. HTTP 401) instead of "denied". Biscuit renders the date in whole
+      seconds, UTC. Extra raw checks can be added to the returned builder
+      with `add_check(Check(...))`.
     - Datalog structure is assembled from fixed fragments and placeholder
       names; every value goes through biscuit_auth parameters.
     - not in v1: OR across arguments, cumulative budgets, path arguments
@@ -70,10 +81,19 @@ Usage tips:
 
     # holder side: restrict an existing token
     token = token.append(cv.compile_caveat_block(policy_list, schema_by_tool_dict))
-    # issuer side: grant exactly these tools
-    token = cv.compile_grant_block(policy_list, schema_by_tool_dict).build(root_private_key)
+    # issuer side: grant exactly these tools, to one user, until a date
+    token = cv.compile_grant_block(policy_list, schema_by_tool_dict, expires_at=expiry,
+                                   user="alice").build(root_private_key)
+
+    # authorizer side: tell an expired token from a denied call
+    try:
+        ts.authorize_call(token, ...)
+    except AuthorizationError as error:
+        failed_check_list = ts.get_failed_check_list(error)
+        expired = any(cv.is_expiry_check(check) for check in failed_check_list)
 """
 
+import re
 from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
@@ -87,6 +107,12 @@ _REJECT = "reject"
 
 _GUARD_PREDICATES = "mcp:server($s), mcp:tool($t)"
 _GUARD_EXPRESSION = "($s != {guard_server} || $t != {guard_tool})"
+_LISTING_ALTERNATIVE = "mcp:listing(true)"
+
+_EXPIRY_CHECK_CODE = "check if time($t), $t <= {expires_at}"
+# the expiry check as biscuit renders it: whole seconds, UTC
+_EXPIRY_CHECK_PATTERN = re.compile(
+    r"check if time\(\$t\), \$t <= \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
 
 
 @dataclass(frozen=True)
@@ -317,7 +343,7 @@ def compile_caveat_block(tool_policy_list, schema_by_tool_dict, expires_at=None)
     return block
 
 
-def compile_grant_block(tool_policy_list, schema_by_tool_dict, expires_at=None):
+def compile_grant_block(tool_policy_list, schema_by_tool_dict, expires_at=None, user=None):
     """Compile policies into an authority block that grants the tools.
 
     Adds one `right(server, tool)` fact per policy, matching the default
@@ -330,6 +356,8 @@ def compile_grant_block(tool_policy_list, schema_by_tool_dict, expires_at=None):
         schema_by_tool_dict (dict): Maps `(server_name, tool_name)` to the
             tool's `inputSchema` from `tools/list`.
         expires_at (datetime | None): Aware expiry of the token.
+        user (str | None): Subject the token is issued to, written as a
+            `user(<user>)` fact.
 
     Returns:
         BiscuitBuilder: The unsigned authority block; sign it with
@@ -337,9 +365,14 @@ def compile_grant_block(tool_policy_list, schema_by_tool_dict, expires_at=None):
 
     Raises:
         ValueError: A tool has no schema, a constraint does not fit its
-            argument's schema, or `expires_at` is not an aware datetime.
+            argument's schema, `expires_at` is not an aware datetime, or
+            `user` is not a non-empty string.
     """
     builder = BiscuitBuilder()
+    if user is not None:
+        if not isinstance(user, str) or not user:
+            raise ValueError(f"user must be a non-empty string: {user!r}")
+        builder.add_fact(Fact("user({user})", {"user": user}))
     for tool_policy in tool_policy_list:
         builder.add_fact(Fact("right({server}, {tool})", {
             "server": tool_policy.server_name, "tool": tool_policy.tool_name,
@@ -347,6 +380,20 @@ def compile_grant_block(tool_policy_list, schema_by_tool_dict, expires_at=None):
     for check in _get_check_list(tool_policy_list, schema_by_tool_dict, expires_at):
         builder.add_check(check)
     return builder
+
+
+def is_expiry_check(check_source):
+    """Return whether a check is an expiry check as compiled by this module.
+
+    Args:
+        check_source (str): Source of one check, e.g. an item of
+            `ts.get_failed_check_list(error)`.
+
+    Returns:
+        bool: True for `check if time($t), $t <= <date>` exactly. Expiry
+        written in any other form (raw Datalog) is not recognized.
+    """
+    return _EXPIRY_CHECK_PATTERN.fullmatch(check_source) is not None
 
 
 @dataclass(frozen=True)
@@ -456,8 +503,7 @@ def _get_check_list(tool_policy_list, schema_by_tool_dict, expires_at):
     if expires_at is not None:
         if not isinstance(expires_at, datetime) or expires_at.tzinfo is None:
             raise ValueError(f"expires_at must be an aware datetime: {expires_at!r}")
-        check_list.append(Check("check if time($t), $t <= {expires_at}",
-                                {"expires_at": expires_at}))
+        check_list.append(Check(_EXPIRY_CHECK_CODE, {"expires_at": expires_at}))
     return check_list
 
 
@@ -472,7 +518,8 @@ def _make_guarded_check(condition, server_name, tool_name):
         if condition.expression_code:
             code += f", {condition.expression_code}"
     else:
-        # passes for other tools, or when the constraint holds
+        # passes for other tools, when the constraint holds, or for a listing
         code = f"check if {_GUARD_PREDICATES}, {_GUARD_EXPRESSION} " \
-               f"or {condition.predicate_code}, {condition.expression_code}"
+               f"or {condition.predicate_code}, {condition.expression_code} " \
+               f"or {_LISTING_ALTERNATIVE}"
     return Check(code, parameter_dict)

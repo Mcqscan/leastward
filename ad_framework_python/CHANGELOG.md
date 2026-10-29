@@ -53,6 +53,20 @@ All notable changes to this project are documented here. The format follows
     `Forbid`, `AllItemsIn`) on an argument whose schema has no `integer` or
     `number` type. Without that type, a call's `5` and `5.0` project to
     different values, so `Forbid(["x"], 5)` could be bypassed with `5.0`.
+- **Listings**: `tool_schema.authorize_listing` asks whether a tool is allowed
+  whatever its arguments (to filter `tools/list`). It adds
+  `mcp:listing(true)` instead of `mcp:arg` facts, and every `check if`
+  constraint compiled by `agentdiet.caveats` now ends with
+  `or mcp:listing(true)`. Server, tool and expiry checks still apply, so a
+  caveat block hides the tools it removes; raw Datalog argument checks
+  without the alternative hide the tool.
+- **Expiry recognition**: expiry is compiled only as
+  `check if time($t), $t <= <date>`. `caveats.is_expiry_check` recognizes that
+  shape, and `tool_schema.get_failed_check_list` extracts the failed checks
+  from an `AuthorizationError` message, so an authorizer can report an
+  expired token (HTTP 401) instead of a denied call.
+- **`user` fact**: `compile_grant_block(..., user=...)` adds `user(<user>)` to
+  the authority block, the subject the token was issued to.
 - **Example**: `examples/tool_schema_demo.py` issues a token and authorizes an
   allowed and a denied call, printing the generated Datalog.
 - **Tests**:

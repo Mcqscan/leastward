@@ -1,11 +1,26 @@
 """
 Implementation details:
     - public API, defined first in decreasing order of expected use:
-      `authorize_call`, `get_fact_list`, `get_policy_list`,
-      `get_authorizer_source`, `build_authorizer_builder`, then the schema
-      helpers shared with `agentdiet.caveats`: `convert_leaf_value`,
-      `get_sub_schema`, `get_type_set`; `_`-prefixed functions below them
-      are internal helpers of the JSON-to-facts projection.
+      `authorize_call`, `authorize_listing`, `get_failed_check_list`,
+      `get_fact_list`, `get_policy_list`, `get_authorizer_source`,
+      `build_authorizer_builder`, then the schema helpers shared with
+      `agentdiet.caveats`: `convert_leaf_value`, `get_sub_schema`,
+      `get_type_set`; `_`-prefixed functions below them are internal
+      helpers of the JSON-to-facts projection.
+    - `authorize_listing()` asks whether a tool is allowed whatever its
+      arguments (e.g. to filter `tools/list`): same context facts as a call,
+      no `mcp:arg`, plus `mcp:listing(true)`, which argument checks compiled
+      by `agentdiet.caveats` accept as an alternative. Server, tool and
+      expiry checks still apply, so attenuation hides tools; raw Datalog
+      argument checks without the alternative hide the tool (fail closed).
+      A holder can only add `mcp:listing(true)` to their own block, which
+      does not affect the checks of other blocks. Never add the fact when
+      authorizing a call.
+    - `get_failed_check_list()` parses the message of an
+      `AuthorizationError`, since biscuit-python 0.4.0 exposes failed checks
+      only there. A holder can forge entries with string literals in their
+      own checks (e.g. a fake expiry check); use the result only to choose
+      how to report a denial, never to allow.
     - `mcp:arg` paths are arrays of keys / indexes (e.g. `["items", 0]`);
       JSON `null` is written as a literal `null` (biscuit_auth rejects None).
     - biscuit has no float type, so JSON numbers typed `number` (and python
@@ -43,6 +58,9 @@ Usage tips:
     ts.authorize_call(token, "orders.b.com", "query_orders",
                       arguments_dict, input_schema_dict)
 
+    # is the tool allowed at all (e.g. to filter tools/list)?
+    ts.authorize_listing(token, "orders.b.com", "query_orders")
+
     # with server-side state for a cumulative budget caveat
     ts.authorize_call(token, "orders.b.com", "query_orders",
                       arguments_dict, input_schema_dict,
@@ -58,6 +76,7 @@ Usage tips:
     Runnable end-to-end example: `uv run python examples/tool_schema_demo.py`.
 """
 
+import re
 from datetime import UTC, datetime
 from decimal import Decimal
 
@@ -68,6 +87,11 @@ NUMBER_SCALE = 10**6
 
 _INT64_MIN = -(2**63)
 _INT64_MAX = 2**63 - 1
+
+_FAILED_CHECK_INTRO = "the following checks failed: "
+# separates the failed checks in an AuthorizationError message
+_FAILED_CHECK_SEPARATOR_PATTERN = re.compile(
+    r"(?:, )?Check n°\d+ in (?:block n°\d+|authorizer): ")
 
 
 def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict,
@@ -110,6 +134,55 @@ def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict,
     return authorizer
 
 
+def authorize_listing(token, server_name, tool_name, policy_list=None, extra_fact_list=None):
+    """Authorize a tool whatever its arguments, e.g. to list it.
+
+    Args:
+        token (Biscuit): Verified token; signature and revocation checks are
+            the caller's job.
+        server_name (str): Name of the MCP server (`mcp:server`).
+        tool_name (str): Name of the tool (`mcp:tool`).
+        policy_list (list[Policy] | None): Authorizer policies, tried in
+            order. Defaults to `get_policy_list()`.
+        extra_fact_list (list[Fact] | None): Server-side facts added to the
+            authorizer, as for `authorize_call`.
+
+    Returns:
+        Authorizer: The authorizer after a successful authorization.
+
+    Raises:
+        AuthorizationError: A check failed, a deny policy matched or no
+            policy matched.
+    """
+    if policy_list is None:
+        policy_list = get_policy_list()
+    fact_list = _get_context_fact_list(server_name, tool_name)
+    fact_list.append(Fact("mcp:listing(true)"))
+    fact_list += extra_fact_list or []
+    authorizer = build_authorizer_builder(fact_list, policy_list).build(token)
+    authorizer.authorize()
+    return authorizer
+
+
+def get_failed_check_list(error):
+    """Return the sources of the failed checks of an AuthorizationError.
+
+    Args:
+        error (AuthorizationError): Error raised by `authorize_call`,
+            `authorize_listing` or `Authorizer.authorize()`.
+
+    Returns:
+        list[str]: One check source per failed check, e.g.
+        `check if time($t), $t <= 2026-01-01T00:00:00Z`, in the error's
+        order; empty if the error lists no failed check. Holders can forge
+        entries (see the module docstring).
+    """
+    _, intro, check_text = str(error).partition(_FAILED_CHECK_INTRO)
+    if not intro:
+        return []
+    return [source for source in _FAILED_CHECK_SEPARATOR_PATTERN.split(check_text) if source]
+
+
 def get_fact_list(server_name, tool_name, arguments_dict, schema_dict):
     """Project one tools/call into authorizer facts.
 
@@ -127,11 +200,7 @@ def get_fact_list(server_name, tool_name, arguments_dict, schema_dict):
         ValueError: A leaf cannot be projected (see `convert_leaf_value`).
         TypeError: A leaf has an unsupported JSON type.
     """
-    fact_list = [
-        Fact("mcp:server({name})", {"name": server_name}),
-        Fact("mcp:tool({name})", {"name": tool_name}),
-        Fact("time({now})", {"now": datetime.now(tz=UTC)}),
-    ]
+    fact_list = _get_context_fact_list(server_name, tool_name)
     for key, value in arguments_dict.items():
         child_schema_dict = _get_property_schema(schema_dict, key)
         _collect_arg_facts(value, child_schema_dict, [key], fact_list)
@@ -243,6 +312,15 @@ def get_type_set(schema_dict):
     if isinstance(schema_type, list):
         return set(schema_type)
     return set()
+
+
+def _get_context_fact_list(server_name, tool_name):
+    """Return the `mcp:server`, `mcp:tool` and `time` (now, UTC) facts."""
+    return [
+        Fact("mcp:server({name})", {"name": server_name}),
+        Fact("mcp:tool({name})", {"name": tool_name}),
+        Fact("time({now})", {"now": datetime.now(tz=UTC)}),
+    ]
 
 
 def _get_property_schema(schema_dict, key):
