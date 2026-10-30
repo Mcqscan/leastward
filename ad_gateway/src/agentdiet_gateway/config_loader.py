@@ -1,12 +1,14 @@
 """
 Intention:
     Load and validate the gateway configuration: the gateway's public base URL,
-    the Biscuit token issuers the gateway trusts, and the MCP (Model Context
-    Protocol) servers it protects.
+    the OAuth authorization server MCP (Model Context Protocol) clients get
+    tokens from, the Biscuit token issuers the gateway trusts, and the MCP
+    servers it protects.
 
 Implementation details:
     - JSON file:
         {"public_base_url": "https://gateway.example.com",
+         "authorization_server": "https://issuer.example.com",
          "issuers": {"<issuer>": {"root_key_id": 1,
                                   "public_key": "ed25519/<hex>",
                                   "servers": ["<server>", ...],
@@ -22,6 +24,17 @@ Implementation details:
       one server. It must be in canonical form, compared byte for byte with
       the URI the issuer writes in tokens: http(s), lowercase scheme and
       host, no user info, query, fragment or trailing slash.
+    - `authorization_server` is the issuer identifier (RFC 8414 `issuer`) of
+      the OAuth authorization server (ad_issuer) MCP clients get tokens
+      from, published in each server's protected resource metadata (RFC
+      9728). Clients compare it byte for byte with the authorization
+      server's metadata, so the same canonical form is required. Its
+      signing keys still need an entry in `issuers`.
+    - the protected resource metadata of a server is at
+      `<origin>/.well-known/oauth-protected-resource<path>/<server>/mcp`
+      (`GatewayConfig.get_resource_metadata_url`), where `<origin>` and
+      `<path>` split `public_base_url` (RFC 9728 inserts the well-known
+      segment between host and path).
     - a token selects its issuer by its `root_key_id` (a u32 set by the issuer
       when building the token), so ids are unique across issuers. An issuer
       may only grant the servers it lists, which must all be configured.
@@ -47,6 +60,8 @@ Usage tips:
     issuer = config.issuer_by_key_id_dict[1]
     server = config.server_by_name_dict["orders"]
     config.get_resource_uri("orders")   # "https://gateway.example.com/orders/mcp"
+    config.get_resource_metadata_url("orders")
+    # "https://gateway.example.com/.well-known/oauth-protected-resource/orders/mcp"
 """
 
 import json
@@ -89,15 +104,22 @@ class ServerConfig:
 
 @dataclass(frozen=True)
 class GatewayConfig:
-    """Public base URL, issuers keyed by root key id, servers keyed by name."""
+    """Public URLs, issuers keyed by root key id, servers keyed by name."""
 
     public_base_url: str
+    authorization_server: str
     issuer_by_key_id_dict: dict
     server_by_name_dict: dict
 
     def get_resource_uri(self, server_name):
         """Return the canonical resource URI of a server's endpoint."""
         return f"{self.public_base_url}/{server_name}/mcp"
+
+    def get_resource_metadata_url(self, server_name):
+        """Return the URL of a server's protected resource metadata."""
+        parts = urlsplit(self.public_base_url)
+        return (f"{parts.scheme}://{parts.netloc}/.well-known/oauth-protected-resource"
+                f"{parts.path}/{server_name}/mcp")
 
 
 def load_config(path):
@@ -116,8 +138,12 @@ def load_config(path):
     path = Path(path)
     with path.open(encoding="utf-8") as config_file:
         data_dict = json.load(config_file)
-    _check_object(data_dict, {"public_base_url", "issuers", "servers"}, set(), f"{path}")
-    public_base_url = _load_public_base_url(data_dict["public_base_url"], f"{path}")
+    _check_object(data_dict, {"public_base_url", "authorization_server", "issuers", "servers"},
+                  set(), f"{path}")
+    public_base_url = _load_canonical_url(data_dict["public_base_url"], "public_base_url",
+                                          f"{path}")
+    authorization_server = _load_canonical_url(data_dict["authorization_server"],
+                                               "authorization_server", f"{path}")
 
     server_by_name_dict = {}
     for name, entry_dict in _get_object(data_dict, "servers", f"{path}").items():
@@ -131,13 +157,14 @@ def load_config(path):
             raise ConfigError(f"{path}: issuers {other_name!r} and {name!r} share root_key_id "
                               f"{issuer.root_key_id}")
         issuer_by_key_id_dict[issuer.root_key_id] = issuer
-    return GatewayConfig(public_base_url, issuer_by_key_id_dict, server_by_name_dict)
+    return GatewayConfig(public_base_url, authorization_server, issuer_by_key_id_dict,
+                         server_by_name_dict)
 
 
-def _load_public_base_url(value, where):
-    """Validate the public base URL, which must be in canonical form."""
-    message = (f"{where}: 'public_base_url' must be a canonical http(s) URL: lowercase "
-               "scheme and host, no user info, query, fragment or trailing slash")
+def _load_canonical_url(value, key, where):
+    """Validate a URL compared byte for byte, which must be canonical."""
+    message = (f"{where}: '{key}' must be a canonical http(s) URL: lowercase scheme and "
+               "host, no user info, query, fragment or trailing slash")
     # urlsplit lowercases the scheme: check the raw prefix instead
     if not isinstance(value, str) or not value.startswith(("http://", "https://")):
         raise ConfigError(message)

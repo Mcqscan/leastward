@@ -16,8 +16,10 @@ front of them, as their only entry point. For each request it:
   for that server. The token never reaches the servers.
 
 The servers need no change and no Biscuit library. The gateway does not
-issue tokens: issuers (e.g. AgentDiet Studio) do, and the gateway trusts
-those whose public keys it is configured with.
+issue tokens: issuers (ad_issuer) do, and the gateway trusts those whose
+public keys it is configured with. Each server publishes OAuth protected
+resource metadata (RFC 9728) naming the authorization server, so standard
+MCP clients find where to get a token (see [OAuth discovery](#oauth-discovery)).
 
 ## Requirements
 
@@ -48,6 +50,7 @@ Use [example config](gateway_config_example.json):
 ```json
 {
   "public_base_url": "https://gateway.example.com",
+  "authorization_server": "https://issuer.example.com",
   "issuers": {
     "issuer": {
       "root_key_id": 1,
@@ -73,6 +76,11 @@ Use [example config](gateway_config_example.json):
   `check if mcp:resource("<uri>")`. It must be canonical, as tokens compare
   it byte for byte: http(s), lowercase scheme and host, no user info, query,
   fragment or trailing slash.
+- **Authorization server.** `authorization_server` is the issuer identifier
+  of the OAuth authorization server (ad_issuer's `public_url`) that MCP
+  clients get tokens from. Clients compare it byte for byte with that
+  server's metadata, so it must be canonical too. Its signing keys still
+  need an entry in `issuers`.
 - **Issuers.** `root_key_id` must be unique across issuers. An issuer is
   trusted only for the servers it lists: a token from `issuer` is refused
   (401) on any other server, whatever it grants. `catalog` (optional,
@@ -99,6 +107,28 @@ Use [example config](gateway_config_example.json):
   gateway sends `X-Accel-Buffering: no` for nginx).
 - **Browsers.** Requests with an `Origin` header are refused (403), as DNS
   rebinding protection; agents are not browsers.
+- **Path prefix.** With a path in `public_base_url`
+  (`https://host/prefix`), the metadata URL is
+  `https://host/.well-known/oauth-protected-resource/prefix/<server>/mcp`
+  (RFC 9728): the reverse proxy must map it to
+  `/.well-known/oauth-protected-resource/<server>/mcp` on the gateway.
+
+## OAuth discovery
+
+`GET /.well-known/oauth-protected-resource/<server>/mcp` answers:
+
+```json
+{"resource": "https://gateway.example.com/orders/mcp",
+ "authorization_servers": ["https://issuer.example.com"],
+ "bearer_methods_supported": ["header"]}
+```
+
+No `scopes_supported`: AgentDiet defines no scopes, rights and caveats are in
+the token. Every 401 of an MCP endpoint carries the metadata URL:
+`WWW-Authenticate: Bearer resource_metadata="<url>"`, plus
+`error="invalid_token"` when a token was sent. An MCP client then runs the
+authorization code flow at the issuer with `resource=<server endpoint URI>`
+and gets a token bound to that server.
 
 ## Agent integration
 
@@ -116,7 +146,8 @@ Use [example config](gateway_config_example.json):
   compiled shape `check if time($t), $t <= <date>`; other shapes are plain
   denials.
 - On 401 with `error="invalid_token"` (e.g. `token expired`), get a new
-  token.
+  token: MCP clients run the OAuth flow again (see
+  [OAuth discovery](#oauth-discovery)).
 - Each `tools/call` decision is logged (INFO, logger `agentdiet_gateway.app`)
   with the `user` fact of the token's first block, server, tool and outcome.
 
@@ -150,7 +181,8 @@ Responses:
 
 | Situation                                                    | Response                               |
 | ------------------------------------------------------------ | -------------------------------------- |
-| no token, malformed, unknown `root_key_id`, bad signature, issuer not trusted for the server, expired (any method) | HTTP 401, `WWW-Authenticate: Bearer error="invalid_token"` |
+| no token                                                     | HTTP 401, `WWW-Authenticate: Bearer resource_metadata="<url>"` |
+| malformed, unknown `root_key_id`, bad signature, issuer not trusted for the server, expired (any method) | HTTP 401, `WWW-Authenticate: Bearer resource_metadata="<url>", error="invalid_token"` |
 | tool not granted by the token's first block, removed by attenuation, or unknown | JSON-RPC error `-32602` (unknown tool) |
 | arguments do not match the tool's `inputSchema`              | tool result, `isError: true`           |
 | arguments or date fail the token's checks                    | tool result, `isError: true`           |
@@ -162,8 +194,7 @@ can correct its call.
 
 ## Limitations
 
-See [TODO.md](TODO.md). In short: no revocation; no budgets; no OAuth
-discovery metadata.
+See [TODO.md](TODO.md). In short: no revocation; no budgets.
 
 ## Development
 

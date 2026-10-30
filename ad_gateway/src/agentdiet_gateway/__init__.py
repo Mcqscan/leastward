@@ -13,7 +13,9 @@ Implementation details:
       gateway), `app` (HTTP endpoints and request pipeline).
     - `main` is the `ad-gateway` console script: it loads the configuration
       from `AD_GATEWAY_CONFIG` and runs uvicorn, host and port from
-      `AD_GATEWAY_HOST` / `AD_GATEWAY_PORT` (defaults 127.0.0.1:8100).
+      `AD_GATEWAY_HOST` / `AD_GATEWAY_PORT` (defaults 127.0.0.1:8100). It
+      sends the gateway's own logs (e.g. one line per `tools/call`
+      decision) to stderr at INFO level.
     - runtime dependencies: `agentdiet`, installed editable from
       `../ad_framework_python`; `biscuit-python`; the `mcp` SDK (client,
       header validation, types); `starlette` and `uvicorn`; `httpx2`;
@@ -25,6 +27,7 @@ Usage tips:
     AD_GATEWAY_CONFIG=gateway.json AD_GATEWAY_PORT=9000 uv run ad-gateway
 """
 
+import logging
 import os
 
 import uvicorn
@@ -38,6 +41,8 @@ def main():
     path = os.environ.get("AD_GATEWAY_CONFIG")
     if not path:
         raise SystemExit("AD_GATEWAY_CONFIG is not set: path to the gateway configuration file")
+    # uvicorn configures only its own loggers: show the gateway's call log
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s:     %(name)s: %(message)s")
     uvicorn.run(
         create_app(load_config(path)),
         host=os.environ.get("AD_GATEWAY_HOST", "127.0.0.1"),

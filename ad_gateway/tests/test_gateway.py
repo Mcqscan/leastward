@@ -6,6 +6,7 @@ Intention:
     grants no call; only for issuers with `catalog: true`), the server list
     (`GET /servers`, `catalog_index(true)`, per issuer), tool list refresh,
     authorized and refused tool calls, the audience fact (`mcp:resource`),
+    protected resource metadata (RFC 9728) and its URL in 401 challenges,
     user logging, token verification, expiry (401 on every method) and
     issuer trust, attenuation, protocol validation (including `Mcp-Param-*`
     headers), passthrough of non-tool methods, credential translation, and
@@ -40,6 +41,7 @@ from datetime import UTC, datetime, timedelta
 from agentdiet.caveats import caveats as cv
 from biscuit_auth import Biscuit, BiscuitBuilder, BlockBuilder
 from conftest import (
+    AUTHORIZATION_SERVER,
     PROTOCOL_VERSION,
     PUBLIC_BASE_URL,
     UPSTREAM_SECRET,
@@ -61,6 +63,7 @@ COUNT_POLICY = cv.ToolPolicy("orders", "count_orders", [])
 _META = ('"_meta": {"io.modelcontextprotocol/protocolVersion": "' + PROTOCOL_VERSION
          + '", "io.modelcontextprotocol/clientCapabilities": {}}')
 _REFRESH_TIMEOUT_S = 5
+ORDERS_METADATA_URL = f"{PUBLIC_BASE_URL}/.well-known/oauth-protected-resource/orders/mcp"
 
 
 def call_tool(gateway, token, tool, arguments_dict, server="orders"):
@@ -409,6 +412,8 @@ def assert_expired(response):
     www_authenticate = response.headers["www-authenticate"]
     assert 'error="invalid_token"' in www_authenticate
     assert "token expired" in www_authenticate
+    if response.request.url.path.endswith("/mcp"):
+        assert f'resource_metadata="{ORDERS_METADATA_URL}"' in www_authenticate
 
 
 def test_expired_token_call_is_401(gateway, make_token):
@@ -452,14 +457,18 @@ def test_raw_expiry_of_other_shape_is_not_401(gateway, make_token, issuer_key_pa
 
 # token verification and issuer trust
 
-def test_missing_token_is_401(gateway):
+def test_missing_token_is_401_without_error_code(gateway):
     response = mcp_post(gateway, "tools/list", {}, None)
     assert response.status_code == 401
-    assert response.headers["www-authenticate"].startswith("Bearer ")
+    assert (response.headers["www-authenticate"]
+            == f'Bearer resource_metadata="{ORDERS_METADATA_URL}"')
 
 
 def test_malformed_token_is_401(gateway):
-    assert mcp_post(gateway, "tools/list", {}, "not-a-token").status_code == 401
+    response = mcp_post(gateway, "tools/list", {}, "not-a-token")
+    assert response.status_code == 401
+    assert response.headers["www-authenticate"].startswith(
+        f'Bearer resource_metadata="{ORDERS_METADATA_URL}", error="invalid_token"')
 
 
 def test_unknown_root_key_id_is_401(gateway, make_token):
@@ -494,6 +503,29 @@ def test_two_authorization_headers_are_401(gateway, make_token):
         ("Authorization", f"Bearer {token}"), ("Authorization", f"Bearer {token}")])
     assert response.status_code == 401
     assert "exactly one Authorization header" in response.headers["www-authenticate"]
+
+
+# protected resource metadata (RFC 9728)
+
+def test_resource_metadata(gateway):
+    response = gateway.get("/.well-known/oauth-protected-resource/orders/mcp")
+    assert response.status_code == 200
+    assert response.json() == {
+        "resource": f"{PUBLIC_BASE_URL}/orders/mcp",
+        "authorization_servers": [AUTHORIZATION_SERVER],
+        "bearer_methods_supported": ["header"],
+    }
+
+
+def test_resource_metadata_of_unknown_server_is_404(gateway):
+    response = gateway.get("/.well-known/oauth-protected-resource/nope/mcp")
+    assert response.status_code == 404
+
+
+def test_server_list_401_names_no_resource_metadata(gateway):
+    response = get_servers(gateway, "not-a-token")
+    assert response.status_code == 401
+    assert "resource_metadata" not in response.headers["www-authenticate"]
 
 
 # protocol validation

@@ -8,15 +8,26 @@ Intention:
     (server, tool, arguments, date) and forwards authorized calls with its
     own credentials for that server. The token never reaches the servers.
     `GET /servers` lets an issuer discover the servers it is trusted for, to
-    list their tools with catalog tokens.
+    list their tools with catalog tokens. Each server publishes OAuth 2.0
+    protected resource metadata (RFC 9728) naming the authorization server
+    (ad_issuer), so standard MCP clients find where to get a token.
 
 Implementation details:
+    - `GET /.well-known/oauth-protected-resource/<server>/mcp`: `{"resource":
+      <canonical URI>, "authorization_servers": [<authorization_server>],
+      "bearer_methods_supported": ["header"]}`; no `scopes_supported` (no
+      scopes: rights and caveats are in the token); unknown server: 404.
+      Public, no token needed. With a path in `public_base_url`, the
+      reverse proxy must map `/.well-known/oauth-protected-resource<path>/
+      <server>/mcp` to this endpoint (see
+      `GatewayConfig.get_resource_metadata_url`).
     - `GET /servers`: `Origin` header: 403; token verified as below, without
       the per-server trust check (401); a token without `catalog_index(true)`
       in its authority block, or from an issuer without `catalog: true`: 403
       with `insufficient_scope`. Answers `{"servers": [...]}`, the
       configured servers the token's issuer is trusted for, in
-      configuration order.
+      configuration order. Not an MCP endpoint: its 401 names no resource
+      metadata.
     - protocol revision 2026-07-28 only (stateless: no sessions, no
       `initialize`, no GET stream); other revisions get
       `UnsupportedProtocolVersion`.
@@ -25,7 +36,9 @@ Implementation details:
       2. `Origin` header present: 403 (DNS rebinding protection; the spec
          requires validating it, and agents are not browsers);
       3. token (see `authorization`): 401 with `WWW-Authenticate: Bearer
-         error="invalid_token"`, also for an expired token (any method);
+         resource_metadata="<metadata URL>", error="invalid_token"`, also
+         for an expired token (any method); without `Authorization` header,
+         `resource_metadata` only (no error code, RFC 6750);
       4. body: one JSON-RPC request object; duplicate keys and NaN /
          Infinity are rejected, so the gateway and the server cannot read
          different values from the same bytes;
@@ -107,6 +120,7 @@ from starlette.routing import Route
 
 from agentdiet_gateway.authorization import (
     CallDeniedError,
+    MissingTokenError,
     TokenError,
     authorize_call,
     get_listed_tool_set,
@@ -148,11 +162,12 @@ def create_app(config):
             return Response(status_code=404)
         if "origin" in request.headers:
             return Response(status_code=403)
+        resource_metadata_url = config.get_resource_metadata_url(upstream.config.name)
         try:
             token, issuer = verify_token(request.headers.getlist("authorization"),
                                          config.issuer_by_key_id_dict, upstream.config.name)
         except TokenError as error:
-            return _unauthorized_response(error)
+            return _unauthorized_response(error, resource_metadata_url)
         resource_uri = config.get_resource_uri(upstream.config.name)
 
         body_dict = _parse_body(await request.body())
@@ -181,11 +196,21 @@ def create_app(config):
                                                 token, resource_uri)
         # the token expired since it was verified
         except TokenError as error:
-            return _unauthorized_response(error)
+            return _unauthorized_response(error, resource_metadata_url)
         if upstream.config.passthrough:
             return await _forward(request, body_dict, upstream)
         return _error_response(request_id, InboundLadderRejection(
             METHOD_NOT_FOUND, f"Method not found: {method}"))
+
+    async def handle_resource_metadata(request):
+        server_name = request.path_params["server_name"]
+        if server_name not in config.server_by_name_dict:
+            return Response(status_code=404)
+        return JSONResponse({
+            "resource": config.get_resource_uri(server_name),
+            "authorization_servers": [config.authorization_server],
+            "bearer_methods_supported": ["header"],
+        })
 
     async def handle_servers(request):
         if "origin" in request.headers:
@@ -206,6 +231,8 @@ def create_app(config):
 
     return Starlette(
         routes=[
+            Route("/.well-known/oauth-protected-resource/{server_name}/mcp",
+                  handle_resource_metadata, methods=["GET"]),
             Route("/servers", handle_servers, methods=["GET"]),
             Route("/{server_name}/mcp", handle_mcp, methods=["POST"]),
         ],
@@ -371,11 +398,16 @@ def _get_server_info_meta(upstream):
     return {"_meta": {SERVER_INFO_META_KEY: server_info}}
 
 
-def _unauthorized_response(error):
-    """Return the HTTP 401 response for a rejected token."""
-    return Response(status_code=401, headers={
-        "WWW-Authenticate": f'Bearer error="invalid_token", error_description="{error}"',
-    })
+def _unauthorized_response(error, resource_metadata_url=None):
+    """Return the HTTP 401 response for a missing or rejected token."""
+    parameter_list = []
+    if resource_metadata_url is not None:
+        parameter_list.append(f'resource_metadata="{resource_metadata_url}"')
+    # RFC 6750: no error code when the request has no credentials at all
+    if not isinstance(error, MissingTokenError):
+        parameter_list += ['error="invalid_token"', f'error_description="{error}"']
+    challenge = f"Bearer {', '.join(parameter_list)}" if parameter_list else "Bearer"
+    return Response(status_code=401, headers={"WWW-Authenticate": challenge})
 
 
 def _result_response(request_id, result_dict):

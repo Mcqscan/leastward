@@ -36,15 +36,6 @@
 - **Budgets.** Cumulative spending limits need server-side counters fed to
   the authorizer through `extra_fact_list`; no fact format yet.
 
-## Protocol
-
-- **OAuth discovery.** MCP servers MUST serve OAuth 2.0 Protected Resource
-  Metadata (RFC 9728) and send `WWW-Authenticate` with `resource_metadata`
-  on 401. The Biscuit issuer is not an OAuth authorization server, so
-  standard MCP clients cannot obtain a token by themselves; harnesses are
-  configured with the token. Decide whether the gateway publishes metadata
-  and how an issuer maps to an authorization server.
-
 ## Project
 
 - **License.** Open source; pick one (Apache-2.0 for its patent grant, or

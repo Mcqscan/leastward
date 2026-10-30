@@ -10,8 +10,10 @@ Implementation details:
       Its `root_key_id` selects the issuer, whose public key verifies the
       signature. A missing or malformed header, an unknown key id, a bad
       signature, an issuer not trusted for the called server, or an expired
-      token raise `TokenError` (HTTP 401 for the caller). Requests not aimed
-      at one server (the server list) skip the issuer trust check.
+      token raise `TokenError` (HTTP 401 for the caller); no `Authorization`
+      header at all raises its subclass `MissingTokenError`, answered
+      without an error code (RFC 6750, section 3.1). Requests not aimed at
+      one server (the server list) skip the issuer trust check.
     - expiry: a token is expired when an authorization fails on a check that
       `agentdiet.caveats.is_expiry_check` recognizes, in any block (a holder
       may shorten the lifetime of a delegated token). `verify_token` runs an
@@ -71,6 +73,10 @@ class TokenError(Exception):
     """The request carries no token the gateway accepts for this server."""
 
 
+class MissingTokenError(TokenError):
+    """The request carries no Authorization header."""
+
+
 class CallDeniedError(Exception):
     """The token does not allow this tool call."""
 
@@ -89,9 +95,12 @@ def verify_token(authorization_list, issuer_by_key_id_dict, server_name=None):
         tuple[Biscuit, IssuerConfig]: The verified token and its issuer.
 
     Raises:
-        TokenError: The token is missing, malformed, not signed by a trusted
-            issuer, expired, or its issuer is not trusted for `server_name`.
+        MissingTokenError: The request has no Authorization header.
+        TokenError: The token is malformed, not signed by a trusted issuer,
+            expired, or its issuer is not trusted for `server_name`.
     """
+    if not authorization_list:
+        raise MissingTokenError("no Authorization header")
     if len(authorization_list) != 1:
         raise TokenError("expected exactly one Authorization header")
     scheme, _, token_b64 = authorization_list[0].strip().partition(" ")

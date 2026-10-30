@@ -1,12 +1,13 @@
 """
 Intention:
     Tests for loading the gateway configuration: a valid file (including
-    the issuer `catalog` flag and the resource URIs built from
-    `public_base_url`), and the `ConfigError`s for shared root key ids,
+    the issuer `catalog` flag, and the resource URIs and resource metadata
+    URLs built from `public_base_url`), and the `ConfigError`s for shared
+    root key ids,
     issuers naming unknown servers, unknown keys, invalid root key ids,
     path-unsafe server names, invalid public keys, unset bearer token
     variables, a non-boolean `catalog`, and a missing or non-canonical
-    `public_base_url`.
+    `public_base_url` or `authorization_server`.
 
 Implementation details:
     - starts from the `config_dict` fixture of `tests/conftest.py` (which
@@ -30,20 +31,24 @@ def test_valid_config(config_dict, write_config):
     assert config.issuer_by_key_id_dict[1].catalog is True
     assert config.issuer_by_key_id_dict[2].catalog is False
     assert config.get_resource_uri("orders") == "https://gateway.example/orders/mcp"
+    assert config.authorization_server == "https://issuer.example"
     assert "upstream-secret" not in repr(config)
 
 
-@pytest.mark.parametrize("public_base_url", [
-    "http://127.0.0.1:8100",
-    "https://gateway.example/prefix",
+@pytest.mark.parametrize(("public_base_url", "metadata_url"), [
+    ("http://127.0.0.1:8100",
+     "http://127.0.0.1:8100/.well-known/oauth-protected-resource/orders/mcp"),
+    ("https://gateway.example/prefix",
+     "https://gateway.example/.well-known/oauth-protected-resource/prefix/orders/mcp"),
 ])
-def test_valid_public_base_url(config_dict, write_config, public_base_url):
+def test_valid_public_base_url(config_dict, write_config, public_base_url, metadata_url):
     config_dict["public_base_url"] = public_base_url
     config = load_config(write_config(config_dict))
     assert config.get_resource_uri("orders") == f"{public_base_url}/orders/mcp"
+    assert config.get_resource_metadata_url("orders") == metadata_url
 
 
-@pytest.mark.parametrize("public_base_url", [
+NON_CANONICAL_URL_LIST = [
     "https://gateway.example/",
     "HTTPS://gateway.example",
     "https://Gateway.example",
@@ -54,15 +59,20 @@ def test_valid_public_base_url(config_dict, write_config, public_base_url):
     "ftp://gateway.example",
     "https://",
     42,
-])
-def test_non_canonical_public_base_url(config_dict, write_config, public_base_url):
-    config_dict["public_base_url"] = public_base_url
-    with pytest.raises(ConfigError, match="'public_base_url' must be a canonical"):
+]
+
+
+@pytest.mark.parametrize("key", ["public_base_url", "authorization_server"])
+@pytest.mark.parametrize("value", NON_CANONICAL_URL_LIST)
+def test_non_canonical_url(config_dict, write_config, key, value):
+    config_dict[key] = value
+    with pytest.raises(ConfigError, match=f"'{key}' must be a canonical"):
         load_config(write_config(config_dict))
 
 
-def test_missing_public_base_url(config_dict, write_config):
-    del config_dict["public_base_url"]
+@pytest.mark.parametrize("key", ["public_base_url", "authorization_server"])
+def test_missing_url(config_dict, write_config, key):
+    del config_dict[key]
     with pytest.raises(ConfigError, match="missing keys"):
         load_config(write_config(config_dict))
 

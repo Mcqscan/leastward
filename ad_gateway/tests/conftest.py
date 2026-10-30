@@ -24,7 +24,8 @@ Implementation details:
     - token schemas (`schema_by_tool_dict`) are the upstream server's own
       `inputSchema`s, the ones the gateway checks calls against, for both
       `orders` and `billing`.
-    - gateway configuration: public base URL `PUBLIC_BASE_URL`; issuer
+    - gateway configuration: public base URL `PUBLIC_BASE_URL`,
+      authorization server `AUTHORIZATION_SERVER`; issuer
       `issuer` (root key id 1, `catalog: true`) trusted for servers `orders`
       and `billing`; issuer `other` (root key id 2, no catalog trust) trusted
       for `billing` only. Both servers point to the same upstream; `billing`
@@ -68,6 +69,7 @@ from agentdiet_gateway.config_loader import load_config
 PROTOCOL_VERSION = "2026-07-28"
 UPSTREAM_SECRET = "upstream-secret"
 PUBLIC_BASE_URL = "https://gateway.example"
+AUTHORIZATION_SERVER = "https://issuer.example"
 _STARTUP_TIMEOUT_S = 10
 
 
@@ -205,6 +207,7 @@ def config_dict(upstream, issuer_key_pair, other_key_pair, monkeypatch):
     monkeypatch.setenv("AD_GATEWAY_TEST_UPSTREAM_TOKEN", UPSTREAM_SECRET)
     return {
         "public_base_url": PUBLIC_BASE_URL,
+        "authorization_server": AUTHORIZATION_SERVER,
         "issuers": {
             "issuer": {"root_key_id": 1, "public_key": repr(issuer_key_pair.public_key),
                        "servers": ["orders", "billing"], "catalog": True},
