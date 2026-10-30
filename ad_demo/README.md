@@ -185,11 +185,21 @@ issuer's metadata advertises PKCE and client metadata documents (CIMD).
   registration. Others need an entry under `clients` in
   `issuer/issuer_config.json`. The issuer fetches metadata documents from
   public addresses only.
-- MCP Inspector: use its proxy connection mode. In direct mode the browser
-  sends an `Origin` header, which the gateway refuses (403, DNS rebinding
-  protection). Its OAuth flow runs in the browser either way: the issuer's
-  metadata, JWKS and token endpoints, and the gateway's metadata, allow any
-  origin.
+- MCP Inspector (`npx @modelcontextprotocol/inspector`, open the URL it
+  prints): add the server manually (Streamable HTTP,
+  `http://localhost:8100/notes/mcp`), then in its **Settings** set
+  **Protocol Era** to **Modern (2026-07-28, sessionless)** and the OAuth
+  **Client ID** to `inspector`. That client is pre-registered with
+  Inspector's callbacks (`http://127.0.0.1:6274/oauth/callback` and
+  `.../debug`): Inspector does not use client metadata documents, and the
+  issuer has no dynamic client registration. Inspector sends MCP requests
+  from its backend; its OAuth discovery and token requests come from the
+  browser, which is why the issuer's metadata, JWKS and token endpoints, and
+  the gateway's metadata, allow any origin. The gateway's MCP endpoint
+  refuses browser requests (`Origin` header: 403, DNS rebinding protection).
+- When the token expires, the gateway answers 401 (`invalid_token`) and the
+  client runs the flow again: Keycloak may skip the login (single sign-on
+  session), the consent page is shown each time.
 
 ## How it is wired
 

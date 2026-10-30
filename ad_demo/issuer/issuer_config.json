@@ -21,6 +21,12 @@
       "client_id": "demo-cli",
       "name": "Demo command line",
       "redirect_uris": ["http://127.0.0.1:8765/callback"]
+    },
+    {
+      "client_id": "inspector",
+      "name": "MCP Inspector",
+      "redirect_uris": ["http://127.0.0.1:6274/oauth/callback",
+                        "http://127.0.0.1:6274/oauth/callback/debug"]
     }
   ]
 }
