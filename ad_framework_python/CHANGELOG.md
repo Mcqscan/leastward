@@ -65,15 +65,19 @@ All notable changes to this project are documented here. The format follows
   shape, and `tool_schema.get_failed_check_list` extracts the failed checks
   from an `AuthorizationError` message, so an authorizer can report an
   expired token (HTTP 401) instead of a denied call.
-- **Optional arguments**: `tool_schema.normalize_schema` collapses nullable
-  unions, the way Pydantic renders `int | None`
-  (`{"anyOf": [{"type": "integer"}, {"type": "null"}]}`), into
-  `{"type": ["integer", "null"]}`, keeping the branch's `format` and the
-  parent's other keywords. The projection, the compiler and
-  `json_form.get_argument_list` all apply it, so such arguments can be
-  constrained and are offered to UIs. Real unions (`int | str`) and `$ref`
-  branches stay untyped. An explicit `null` for a constrained argument
-  denies the call.
+- **Optional arguments and nested models**: `tool_schema.normalize_schema`
+  rewrites the shapes Pydantic produces into typed schemas. The projection,
+  the compiler and `json_form.get_argument_list` all apply it, so such
+  arguments can be constrained and are offered to UIs.
+  - Local references (`{"$ref": "#/$defs/Filter"}`, nested models) are
+    inlined, with sibling annotations. A `$ref` with other siblings, external
+    or dangling references, the deeper levels of recursive models, and
+    references past 1000 expansions per schema stay untyped.
+  - Nullable unions (`int | None`:
+    `{"anyOf": [{"type": "integer"}, {"type": "null"}]}`) become
+    `{"type": ["integer", "null"]}`, keeping the branch's `format` and the
+    parent's other keywords. Real unions (`int | str`) stay untyped.
+  - An explicit `null` for a constrained argument denies the call.
 - **`user` fact**: `compile_grant_block(..., user=...)` adds `user(<user>)` to
   the authority block, the subject the token was issued to.
 - **Example**: `examples/tool_schema_demo.py` issues a token and authorizes an

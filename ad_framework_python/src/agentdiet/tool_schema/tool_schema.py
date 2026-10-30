@@ -7,18 +7,29 @@ Implementation details:
       `agentdiet.caveats`: `normalize_schema`, `convert_leaf_value`,
       `get_sub_schema`, `get_type_set`; `_`-prefixed functions below them
       are internal helpers of the JSON-to-facts projection.
-    - `normalize_schema()` rewrites nullable unions, the way Pydantic
-      renders optional arguments (`int | None` ->
-      `{"anyOf": [{"type": "integer"}, {"type": "null"}]}`), into the typed
-      form the projection reads (`{"type": ["integer", "null"]}`): an
-      `anyOf` / `oneOf` that leaves exactly one typed branch once its
-      `{"type": "null"}` branches are dropped, or a one-branch `allOf`, is
-      merged with the parent's other keywords (`description`, `default`,
-      ...). Other unions (`int | str`), untyped branches (`$ref`, not
-      resolved yet) and parents that also carry `type` / `format` are left
-      as they are, so they stay untyped (fail closed). `get_fact_list`
-      applies it, and so do the compiler and `json_form`: the projection
-      and the compiler must type every argument the same way.
+    - `normalize_schema()` rewrites the schema shapes Pydantic produces into
+      the typed form the projection reads, in two steps per node:
+      1. local references are inlined: `{"$ref": "#/$defs/Filter"}` (nested
+         models; any `#/...` JSON pointer, or `#`) is replaced by its target,
+         merged with sibling annotations (`title`, `description`,
+         `default`, ...). A `$ref` with other siblings, an external or
+         dangling reference, a reference already being expanded on the
+         current path (recursive models: the deeper levels), and every
+         reference past `_MAX_REF_EXPANSION_COUNT` expansions per schema
+         (against exponential blow-up) are left as they are.
+      2. nullable unions are collapsed, the way Pydantic renders optional
+         arguments (`int | None` ->
+         `{"anyOf": [{"type": "integer"}, {"type": "null"}]}` ->
+         `{"type": ["integer", "null"]}`): an `anyOf` / `oneOf` that leaves
+         exactly one typed branch once its `{"type": "null"}` branches are
+         dropped, or a one-branch `allOf`, is merged with the parent's
+         other keywords. Other unions (`int | str`), branches still untyped
+         after step 1, and parents that also carry `type` / `format` are
+         left as they are.
+      What is left as is stays untyped (fail closed: no numeric or date
+      constraint compiles on it). `get_fact_list` applies it, and so do the
+      compiler and `json_form`: the projection and the compiler must type
+      every argument the same way.
     - `authorize_listing()` asks whether a tool is allowed whatever its
       arguments (e.g. to filter `tools/list`): same context facts as a call,
       no `mcp:arg`, plus `mcp:listing(true)`, which argument checks compiled
@@ -91,6 +102,7 @@ Usage tips:
 import re
 from datetime import UTC, datetime
 from decimal import Decimal
+from urllib.parse import unquote
 
 from biscuit_auth import AuthorizerBuilder, Fact, Policy
 
@@ -103,6 +115,11 @@ _INT64_MAX = 2**63 - 1
 _UNION_KEY_LIST = ["anyOf", "oneOf", "allOf"]
 # keywords a merged union branch must not contradict in its parent
 _TYPING_KEY_SET = {"type", "format"}
+# keywords that may sit beside a $ref without changing what it types
+_ANNOTATION_KEY_SET = {"title", "description", "default", "examples", "deprecated",
+                       "readOnly", "writeOnly", "$comment"}
+# $ref expansions per normalized schema, against exponential blow-up
+_MAX_REF_EXPANSION_COUNT = 1000
 
 _FAILED_CHECK_INTRO = "the following checks failed: "
 # separates the failed checks in an AuthorizationError message
@@ -250,30 +267,20 @@ def build_authorizer_builder(fact_list, policy_list):
 
 
 def normalize_schema(schema_dict):
-    """Return a copy of a JSON Schema with nullable unions collapsed.
+    """Return a copy of a schema with local $refs inlined and unions collapsed.
 
     Args:
-        schema_dict (dict): A tool's `inputSchema`, or any sub-schema.
+        schema_dict (dict): A tool's `inputSchema`: the root its `$ref`s
+            point into.
 
     Returns:
-        dict: The schema, with every collapsible union (see the module
-        docstring) replaced by its typed branch, recursively through
-        `properties`, `additionalProperties` and `items`. Non-dict input is
-        returned unchanged.
+        dict: The schema, rewritten as described in the module docstring,
+        recursively through `properties`, `additionalProperties` and
+        `items`. Non-dict input is returned unchanged.
     """
     if not isinstance(schema_dict, dict):
         return schema_dict
-    schema_dict = _collapse_union(schema_dict)
-    result_dict = dict(schema_dict)
-    if isinstance(result_dict.get("properties"), dict):
-        result_dict["properties"] = {
-            key: normalize_schema(sub_schema_dict)
-            for key, sub_schema_dict in result_dict["properties"].items()
-        }
-    for key in ("additionalProperties", "items"):
-        if isinstance(result_dict.get(key), dict):
-            result_dict[key] = normalize_schema(result_dict[key])
-    return result_dict
+    return _normalize(schema_dict, _RefResolver(schema_dict), ())
 
 
 def convert_leaf_value(value, schema_dict):
@@ -358,7 +365,68 @@ def get_type_set(schema_dict):
     return set()
 
 
-def _collapse_union(schema_dict):
+class _RefResolver:
+    """Local `$ref` lookup in one root schema, with an expansion budget."""
+
+    def __init__(self, root_dict):
+        self.root_dict = root_dict
+        self.remaining_count = _MAX_REF_EXPANSION_COUNT
+
+    def resolve(self, ref):
+        """Return the target of a local reference, or None."""
+        if ref == "#":
+            return self.root_dict
+        if not ref.startswith("#/"):
+            return None
+        node = self.root_dict
+        for token in ref[2:].split("/"):
+            # a JSON pointer in a URI fragment: percent-decoded, then ~1 ~0
+            token = unquote(token).replace("~1", "/").replace("~0", "~")
+            if isinstance(node, dict) and token in node:
+                node = node[token]
+            elif isinstance(node, list) and token.isdigit() and int(token) < len(node):
+                node = node[int(token)]
+            else:
+                return None
+        return node
+
+
+def _normalize(schema_dict, resolver, ref_tuple):
+    """Normalize one node; ref_tuple holds the references being expanded."""
+    schema_dict, ref_tuple = _inline_ref(schema_dict, resolver, ref_tuple)
+    schema_dict = _collapse_union(schema_dict, resolver, ref_tuple)
+    result_dict = dict(schema_dict)
+    if isinstance(result_dict.get("properties"), dict):
+        result_dict["properties"] = {
+            key: _normalize(sub_schema_dict, resolver, ref_tuple)
+            if isinstance(sub_schema_dict, dict) else sub_schema_dict
+            for key, sub_schema_dict in result_dict["properties"].items()
+        }
+    for key in ("additionalProperties", "items"):
+        if isinstance(result_dict.get(key), dict):
+            result_dict[key] = _normalize(result_dict[key], resolver, ref_tuple)
+    return result_dict
+
+
+def _inline_ref(schema_dict, resolver, ref_tuple):
+    """Return (schema_dict with its local $ref inlined, extended ref_tuple)."""
+    # a target may itself be a reference
+    while True:
+        ref = schema_dict.get("$ref")
+        if not isinstance(ref, str) or ref in ref_tuple or resolver.remaining_count <= 0:
+            return schema_dict, ref_tuple
+        sibling_dict = {key: value for key, value in schema_dict.items() if key != "$ref"}
+        if sibling_dict.keys() - _ANNOTATION_KEY_SET:
+            return schema_dict, ref_tuple
+        target_dict = resolver.resolve(ref)
+        if not isinstance(target_dict, dict):
+            return schema_dict, ref_tuple
+        resolver.remaining_count -= 1
+        schema_dict = {**target_dict, **sibling_dict}
+        ref_tuple = ref_tuple + (ref,)
+
+
+def _collapse_union(schema_dict, resolver, ref_tuple):
     """Return schema_dict with its nullable union merged, or unchanged."""
     union_key_list = [key for key in _UNION_KEY_LIST if key in schema_dict]
     if len(union_key_list) != 1 or schema_dict.keys() & _TYPING_KEY_SET:
@@ -368,6 +436,8 @@ def _collapse_union(schema_dict):
     if not isinstance(branch_list, list) or not all(isinstance(branch, dict)
                                                     for branch in branch_list):
         return schema_dict
+    # normalized first: a branch may be a reference
+    branch_list = [_normalize(branch, resolver, ref_tuple) for branch in branch_list]
     if union_key == "allOf":
         typed_branch_list = branch_list
     else:
@@ -375,9 +445,9 @@ def _collapse_union(schema_dict):
                              if get_type_set(branch) != {"null"}]
     if len(typed_branch_list) != 1:
         return schema_dict
-    branch_dict = normalize_schema(typed_branch_list[0])
+    branch_dict = typed_branch_list[0]
     type_set = get_type_set(branch_dict)
-    # an untyped branch ($ref, {}) would become "null only"
+    # an untyped branch (unresolved $ref, {}) would become "null only"
     if not type_set:
         return schema_dict
 

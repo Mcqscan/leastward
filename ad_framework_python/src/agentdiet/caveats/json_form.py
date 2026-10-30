@@ -35,7 +35,8 @@ Implementation details:
       objects are walked; arrays of scalars are one `array` argument;
       arrays of objects and untyped arguments are skipped. The schema goes
       through `ts.normalize_schema` first, as for compiling, so optional
-      arguments rendered as nullable unions (`int | None`) are offered.
+      arguments rendered as nullable unions (`int | None`) and fields of
+      nested models (`$ref`) are offered.
 
 Usage tips:
     from agentdiet.caveats import caveats as cv, json_form

@@ -8,7 +8,9 @@ Intention:
     constraints (`required=False`), unit scaling taken from the schema,
     optional arguments rendered as nullable unions (`anyOf` with `null`,
     including an explicit `null`, which denies), real unions staying
-    untyped, expiry and its recognition in failed checks (`is_expiry_check`,
+    untyped, nested models behind `$ref` (plain, optional, recursive: only
+    the first level is typed), expiry and its recognition in failed checks
+    (`is_expiry_check`,
     `ts.get_failed_check_list`), listings (`ts.authorize_listing`: argument
     constraints pass, removed tools and expired tokens do not), the `user`
     fact, and compile-time validation errors (including numeric values on
@@ -65,6 +67,18 @@ QUERY_SCHEMA = {
         "opt_since":   {"anyOf": [{"type": "string", "format": "date-time"},
                                   {"type": "null"}]},
         "int_or_str":  {"anyOf": [{"type": "integer"}, {"type": "string"}]},
+        # nested models as Pydantic renders them (`$ref` into `$defs`)
+        "model":       {"$ref": "#/$defs/Filter"},
+        "opt_model":   {"anyOf": [{"$ref": "#/$defs/Filter"}, {"type": "null"}]},
+        "tree":        {"$ref": "#/$defs/Node"},
+    },
+    "$defs": {
+        "Filter": {"type": "object", "properties": {"region": {"type": "string"},
+                                                    "max_price": {"type": "number"}}},
+        "Node": {"type": "object", "properties": {
+            "label": {"type": "string"},
+            "children": {"type": "array", "items": {"$ref": "#/$defs/Node"}},
+        }},
     },
 }
 DELETE_SCHEMA = {
@@ -216,6 +230,19 @@ CONSTRAINT_CASE_LIST = [
                  True, id="nullable-date-allow"),
     pytest.param(cv.DateRange(["opt_since"], before=END), {"opt_since": "2026-07-01T00:00:00Z"},
                  False, id="nullable-date-deny"),
+    # nested models are typed through their reference
+    pytest.param(cv.AtMost(["model", "max_price"], Decimal("12.5")),
+                 {"model": {"region": "eu", "max_price": 12}}, True, id="model-number-allow"),
+    pytest.param(cv.AtMost(["model", "max_price"], Decimal("12.5")),
+                 {"model": {"region": "eu", "max_price": 13}}, False, id="model-number-deny"),
+    pytest.param(cv.Equals(["model", "region"], "eu"), {"model": {"region": "us"}}, False,
+                 id="model-string-deny"),
+    pytest.param(cv.AtMost(["opt_model", "max_price"], 10, required=False), {}, True,
+                 id="optional-model-absent-allow"),
+    pytest.param(cv.AtMost(["opt_model", "max_price"], 10, required=False),
+                 {"opt_model": {"max_price": 11}}, False, id="optional-model-deny"),
+    pytest.param(cv.Equals(["tree", "label"], "root"), {"tree": {"label": "root"}}, True,
+                 id="recursive-model-first-level-allow"),
 ]
 
 
@@ -415,6 +442,9 @@ def test_invalid_user_is_rejected(user):
         # a real union stays untyped
         pytest.param(cv.AtMost(["int_or_str"], 5), id="at-most-on-int-or-str"),
         pytest.param(cv.Equals(["int_or_str"], 5), id="equals-number-on-int-or-str"),
+        # deeper levels of a recursive model stay unresolved
+        pytest.param(cv.Equals(["tree", "children", 0, "label"], "leaf"),
+                     id="recursive-model-second-level"),
     ],
 )
 def test_invalid_constraint_is_rejected_at_compile_time(constraint):

@@ -32,6 +32,10 @@ SCHEMA = {
         "opt_limit": {"anyOf": [{"type": "integer"}, {"type": "null"}], "default": None,
                       "description": "page size"},
         "int_or_str": {"anyOf": [{"type": "integer"}, {"type": "string"}]},
+        "model": {"anyOf": [{"$ref": "#/$defs/Filter"}, {"type": "null"}]},
+    },
+    "$defs": {
+        "Filter": {"type": "object", "properties": {"max_price": {"type": "number"}}},
     },
 }
 
@@ -125,6 +129,8 @@ def test_get_argument_list():
         ("filter", "region"): "string",
         # nullable union: offered; real union (int_or_str): skipped
         ("opt_limit",): "integer",
+        # optional nested model, through its reference
+        ("model", "max_price"): "number",
     }
     assert argument_by_path[("status_list",)]["item_kind"] == "string"
     assert argument_by_path[("customer",)]["description"] == "customer id"

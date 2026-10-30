@@ -184,7 +184,8 @@ def test_normalize_schema_collapses_nullable_unions(schema_dict, expected):
     [
         pytest.param({"anyOf": [{"type": "integer"}, {"type": "string"}]}, id="real-union"),
         pytest.param({"anyOf": [{"$ref": "#/$defs/Filter"}, {"type": "null"}]},
-                     id="untyped-branch"),
+                     id="dangling-ref-branch"),
+        pytest.param({"anyOf": [{}, {"type": "null"}]}, id="untyped-branch"),
         pytest.param({"type": "integer", "anyOf": [{"type": "integer"}, {"type": "null"}]},
                      id="parent-has-type"),
         pytest.param({"anyOf": [{"type": "integer"}], "oneOf": [{"type": "string"}]},
@@ -195,6 +196,87 @@ def test_normalize_schema_collapses_nullable_unions(schema_dict, expected):
 )
 def test_normalize_schema_keeps_other_unions(schema_dict):
     assert ts.normalize_schema(schema_dict) == schema_dict
+
+
+# a tool with a nested model, as Pydantic renders
+# `search(filter: Filter, backup: Filter | None = None, tree: Node)`
+FILTER_DEF = {"type": "object", "properties": {"region": {"type": "string"},
+                                               "max_price": {"type": "number"}}}
+MODEL_SCHEMA = {
+    "type": "object",
+    "$defs": {
+        "Filter": FILTER_DEF,
+        "Node": {"type": "object", "properties": {
+            "label": {"type": "string"},
+            "children": {"type": "array", "items": {"$ref": "#/$defs/Node"}},
+        }},
+    },
+    "properties": {
+        "filter": {"$ref": "#/$defs/Filter", "description": "search filter"},
+        "backup": {"anyOf": [{"$ref": "#/$defs/Filter"}, {"type": "null"}], "default": None},
+        "tree": {"$ref": "#/$defs/Node"},
+    },
+}
+
+
+def test_normalize_schema_inlines_refs():
+    property_dict = ts.normalize_schema(MODEL_SCHEMA)["properties"]
+    assert property_dict["filter"] == {**FILTER_DEF, "description": "search filter"}
+    assert property_dict["backup"] == {**FILTER_DEF, "type": ["null", "object"],
+                                       "default": None}
+
+
+def test_normalize_schema_stops_at_recursion():
+    tree_dict = ts.normalize_schema(MODEL_SCHEMA)["properties"]["tree"]
+    assert tree_dict["properties"]["label"] == {"type": "string"}
+    # the deeper levels of a recursive model stay a reference (untyped)
+    assert tree_dict["properties"]["children"]["items"] == {"$ref": "#/$defs/Node"}
+
+
+@pytest.mark.parametrize(
+    ("schema_dict", "expected"),
+    [
+        pytest.param({"$defs": {"A": {"$ref": "#/$defs/B"}, "B": {"type": "integer"}},
+                      "properties": {"x": {"$ref": "#/$defs/A"}}},
+                     {"type": "integer"}, id="chained"),
+        pytest.param({"$defs": {"a/b": {"type": "integer"}},
+                      "properties": {"x": {"$ref": "#/$defs/a~1b"}}},
+                     {"type": "integer"}, id="escaped-pointer"),
+        pytest.param({"definitions": {"A": {"type": "integer"}},
+                      "properties": {"x": {"$ref": "#/definitions/A"}}},
+                     {"type": "integer"}, id="draft-07-definitions"),
+        pytest.param({"$defs": {"A": {"type": "integer"}},
+                      "properties": {"x": {"$ref": "#/$defs/A", "minimum": 3}}},
+                     {"$ref": "#/$defs/A", "minimum": 3}, id="non-annotation-sibling"),
+        pytest.param({"properties": {"x": {"$ref": "https://example.com/a.json"}}},
+                     {"$ref": "https://example.com/a.json"}, id="external"),
+        pytest.param({"properties": {"x": {"$ref": "#/$defs/Missing"}}},
+                     {"$ref": "#/$defs/Missing"}, id="dangling"),
+    ],
+)
+def test_normalize_schema_ref_cases(schema_dict, expected):
+    assert ts.normalize_schema(schema_dict)["properties"]["x"] == expected
+
+
+def test_normalize_schema_bounds_ref_expansion():
+    # each level references the next one 10 times: 10^6 leaves if unbounded
+    def_dict = {f"L{level}": {"type": "object", "properties": {
+        f"p{index}": {"$ref": f"#/$defs/L{level + 1}"} for index in range(10)}}
+        for level in range(6)}
+    def_dict["L6"] = {"type": "integer"}
+    schema_dict = {"$defs": def_dict, "properties": {"x": {"$ref": "#/$defs/L0"}}}
+    normalized_text = repr(ts.normalize_schema(schema_dict))
+    assert normalized_text.count("'integer'") <= 1000
+    assert "$ref" in normalized_text
+
+
+def test_nested_model_projection():
+    fact_list = ts.get_fact_list(SERVER_NAME, TOOL_NAME,
+                                 {"filter": {"region": "eu", "max_price": 12}}, MODEL_SCHEMA)
+    authorizer = ts.build_authorizer_builder(fact_list, []).build_unauthenticated()
+    rule = Rule("value($v) <- mcp:arg({path}, $v)", {"path": ["filter", "max_price"]})
+    # typed `number` through the reference: scaled
+    assert [fact.terms[0] for fact in authorizer.query(rule)] == [12 * ts.NUMBER_SCALE]
 
 
 def test_normalize_schema_does_not_mutate_input():

@@ -19,7 +19,8 @@ Implementation details:
       non-array, ...) and raise `ValueError` instead of producing a check
       that would deny every call at runtime. The schema first goes through
       `ts.normalize_schema`, as in the projection, so optional arguments
-      rendered as nullable unions (`int | None`) can be constrained. An
+      rendered as nullable unions (`int | None`) and fields of nested models
+      (`$ref`) can be constrained. An
       explicit `null` for a constrained argument denies the call (comparing
       `null` is a type error, and both `check if` and `reject if` fail
       closed on it); omitting the argument does not.

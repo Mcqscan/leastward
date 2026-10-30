@@ -1,14 +1,5 @@
 # TODO
 
-- **`$ref` is not resolved.** Pydantic renders nested models as
-  `{"$ref": "#/$defs/Filter"}` (and `Filter | None` as `anyOf` with a `$ref`
-  branch). The projection, the compiler and `json_form` follow only
-  `properties`, `additionalProperties` and `items`, so arguments inside such
-  models are untyped: numeric and date constraints on them are refused at
-  compile time, and `get_argument_list()` skips them (fails closed, but
-  unusable). Fix: inline local references (`#/...` JSON pointers, cycle
-  guard) in `tool_schema.normalize_schema`, before collapsing nullable
-  unions, so both sides keep typing arguments the same way.
 - **Type confusion bypasses `reject if` constraints.** Constraints with
   `required=False`, and `Forbid`, compile to `reject if mcp:arg(path, $v),
   ...`, which only matches a leaf at exactly `path`. An argument of another
