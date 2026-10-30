@@ -27,7 +27,8 @@ Implementation details:
     - runtime dependencies: `agentdiet`, installed editable from
       `../ad_framework_python`; `biscuit-python`; the `mcp` SDK (client for
       catalog reads); `starlette` and `uvicorn`; `authlib` with `httpx`
-      (OpenID Connect client); `itsdangerous` (signed session cookie).
+      (OpenID Connect client); `itsdangerous` (signed session cookie);
+      `httpcore` (client metadata document fetches, behind an SSRF guard).
 
 Usage tips:
     uv sync

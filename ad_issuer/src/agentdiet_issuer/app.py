@@ -11,7 +11,8 @@ Implementation details:
       as OKP JWKs (RFC 8037) with `kid` = root key id (see `keys.py`), for
       the gateway operator and for harnesses that attenuate tokens offline
       (biscuit-python 0.4.0 must verify a token before appending a block).
-    - OAuth metadata, `/authorize` and `/token`: see `oauth.py`; IdP login
+    - OAuth metadata, `/authorize` and `/token`: see `oauth.py`; clients
+      with a metadata document: see `client_metadata.py`; IdP login
       (`/login`, `/login/callback`): see `login.py`; consent API
       (`/consent/api/requests/<id>/...`): see `consent_api.py`.
     - consent page (`/consent?request=<id>`, where the login ends): the
@@ -50,6 +51,7 @@ from starlette.staticfiles import StaticFiles
 
 from agentdiet_issuer import consent_api, login, oauth
 from agentdiet_issuer.catalog import Catalog
+from agentdiet_issuer.client_metadata import ClientMetadataResolver
 from agentdiet_issuer.keys import get_jwks_dict
 
 
@@ -74,13 +76,16 @@ class FrameDenyMiddleware:
         await self.app(scope, receive, send_with_headers)
 
 
-def create_app(config, studio_dir=None):
+def create_app(config, studio_dir=None, client_resolver=None):
     """Return the issuer ASGI app.
 
     Args:
         config (IssuerConfig): The validated configuration.
         studio_dir (str | Path | None): Built consent page (`index.html`,
             `assets/`); None answers 503 on the page.
+        client_resolver (ClientMetadataResolver | None): Resolver of client
+            metadata documents; None makes one that fetches them from the
+            network (tests pass one with a mock connection pool).
 
     Raises:
         RuntimeError: `studio_dir` has no `index.html`.
@@ -88,6 +93,8 @@ def create_app(config, studio_dir=None):
     store = oauth.AuthorizationStore(config)
     catalog = Catalog(config.gateway.url, config.tools_file, config.get_active_signing_key())
     idp_client = login.create_idp_client(config)
+    if client_resolver is None:
+        client_resolver = ClientMetadataResolver()
 
     async def handle_jwks(_request):
         return JSONResponse(get_jwks_dict(config.signing_key_list))
@@ -95,7 +102,7 @@ def create_app(config, studio_dir=None):
     app = Starlette(
         routes=[
             Route("/jwks.json", handle_jwks, methods=["GET"]),
-            *oauth.get_route_list(config, store, catalog),
+            *oauth.get_route_list(config, store, catalog, client_resolver),
             *login.get_route_list(config, store, idp_client),
             *consent_api.get_route_list(config, store),
             *_get_consent_page_route_list(studio_dir),

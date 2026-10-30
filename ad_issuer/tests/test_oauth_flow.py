@@ -4,7 +4,9 @@ Intention:
     client and a fake identity provider (IdP): metadata, the full
     authorization code + PKCE flow (authorize, IdP login, consent decision,
     token), login session reuse, rights from IdP groups, and refusals at
-    each step: invalid client or redirect URI (no redirect), invalid
+    each step: invalid client or redirect URI (no redirect), clients
+    identified by a client metadata document (CIMD: full flow, refused
+    documents and redirect URIs, token endpoint), invalid
     authorization parameters (error redirect with `state` and `iss`), IdP
     login failures, consent refusal, expired requests and codes, and token
     endpoint errors. Also checks the session cookie flags and the framing
@@ -18,6 +20,8 @@ Implementation details:
       `AuthorizationStore` (`approve` / `deny`), as the consent API does;
       the HTTP consent API is tested in `tests/test_consent_api.py`.
     - expiry is simulated by replacing the store's `clock`.
+    - CIMD tests build their own app (`cimd_issuer`) whose resolver serves
+      a document through a mock network backend (`make_resolver`).
 
 Usage tips:
     uv run pytest tests/test_oauth_flow.py -v
@@ -29,12 +33,16 @@ import httpx
 import pytest
 from agentdiet.caveats import caveats as cv
 from conftest import (
+    CIMD_CLIENT_ID,
     ISSUER_URL,
     REDIRECT_URI,
     RESOURCE_URI,
     get_query_dict,
     log_in,
+    make_document_dict,
+    make_http_response,
     make_pkce_pair,
+    make_resolver,
     start_authorization,
     verify,
 )
@@ -98,6 +106,7 @@ def test_metadata(issuer):
     assert metadata["code_challenge_methods_supported"] == ["S256"]
     assert metadata["token_endpoint_auth_methods_supported"] == ["none"]
     assert metadata["authorization_response_iss_parameter_supported"] is True
+    assert metadata["client_id_metadata_document_supported"] is True
     assert "scopes_supported" not in metadata
 
 
@@ -222,6 +231,85 @@ def test_repeated_parameter_is_invalid_request(issuer):
         ("resource", RESOURCE_URI), ("resource", "https://gateway.example/billing/mcp"),
     ], follow_redirects=False)
     assert get_query_dict(response.headers["location"])["error"] == "invalid_request"
+
+
+# clients with a metadata document (CIMD)
+
+@pytest.fixture
+def make_cimd_issuer(config_dict, write_config, fake_idp):
+    """Return a builder of the issuer whose resolver serves a raw response."""
+    config_dict["idp"]["issuer"] = fake_idp.issuer
+    config = load_config(write_config(config_dict))
+    client_list = []
+
+    def make(response_buffer):
+        resolver, backend = make_resolver(response_buffer)
+        client = TestClient(create_app(config, client_resolver=resolver), base_url=ISSUER_URL)
+        client_list.append(client.__enter__())
+        return client, backend
+
+    yield make
+    for client in client_list:
+        client.__exit__(None, None, None)
+
+
+@pytest.fixture
+def cimd_issuer(make_cimd_issuer):
+    """The issuer, with a valid document for CIMD_CLIENT_ID."""
+    return make_cimd_issuer(make_http_response(make_document_dict()))[0]
+
+
+def test_metadata_document_client_full_flow(cimd_issuer, signing_key_pair):
+    code, code_verifier = run_flow_until_code(cimd_issuer, client_id=CIMD_CLIENT_ID)
+    response = exchange_code(cimd_issuer, code, code_verifier, client_id=CIMD_CLIENT_ID)
+    assert response.status_code == 200
+    _token, root_key_id = verify(response.json()["access_token"], signing_key_pair)
+    assert root_key_id == 1
+
+
+def test_metadata_document_client_is_named_by_its_document(cimd_issuer):
+    _code_verifier, code_challenge = make_pkce_pair()
+    request_id = log_in(cimd_issuer, start_authorization(cimd_issuer, code_challenge,
+                                                         client_id=CIMD_CLIENT_ID))
+    client = get_store(cimd_issuer).get_request(request_id).client
+    assert client.name == "Example MCP Client"
+    assert client.has_metadata_document is True
+
+
+def test_metadata_document_client_unlisted_redirect_gets_400(cimd_issuer):
+    _code_verifier, code_challenge = make_pkce_pair()
+    response = start_authorization(cimd_issuer, code_challenge, client_id=CIMD_CLIENT_ID,
+                                   redirect_uri="https://evil.example/callback")
+    assert response.status_code == 400
+    assert "location" not in response.headers
+
+
+@pytest.mark.parametrize(("response_buffer", "fragment"), [
+    (make_http_response({}, status=404), "HTTP 404"),
+    (make_http_response(make_document_dict(client_id="https://other.example/c.json")),
+     "is not its URL"),
+])
+def test_refused_metadata_document_gets_400(make_cimd_issuer, response_buffer, fragment):
+    issuer, _backend = make_cimd_issuer(response_buffer)
+    _code_verifier, code_challenge = make_pkce_pair()
+    response = start_authorization(issuer, code_challenge, client_id=CIMD_CLIENT_ID)
+    assert response.status_code == 400
+    assert "location" not in response.headers
+    assert "invalid client metadata document" in response.text
+    assert fragment in response.text
+
+
+def test_registered_client_id_is_not_fetched(make_cimd_issuer):
+    issuer, backend = make_cimd_issuer(make_http_response(make_document_dict()))
+    code, code_verifier = run_flow_until_code(issuer)
+    assert exchange_code(issuer, code, code_verifier).status_code == 200
+    assert backend.address_list == []
+
+
+def test_code_of_registered_client_is_invalid_grant_for_document_client(cimd_issuer):
+    code, code_verifier = run_flow_until_code(cimd_issuer)
+    response = exchange_code(cimd_issuer, code, code_verifier, client_id=CIMD_CLIENT_ID)
+    assert_token_error(response, "invalid_grant")
 
 
 # login

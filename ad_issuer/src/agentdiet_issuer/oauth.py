@@ -3,7 +3,9 @@ Intention:
     The issuer's OAuth 2.1 authorization server, as MCP (Model Context
     Protocol) clients expect it: authorization code + PKCE for public clients,
     one token per gateway server (RFC 8707 `resource`), `iss` in the
-    authorization response (RFC 9207), and server metadata (RFC 8414).
+    authorization response (RFC 9207), server metadata (RFC 8414), and
+    clients that are pre-registered or identified by a Client ID Metadata
+    Document (CIMD).
 
 Implementation details:
     - `GET /.well-known/oauth-authorization-server`: issuer, endpoints,
@@ -11,13 +13,18 @@ Implementation details:
       `grant_types_supported: ["authorization_code"]`,
       `code_challenge_methods_supported: ["S256"]`,
       `token_endpoint_auth_methods_supported: ["none"]`,
-      `authorization_response_iss_parameter_supported: true`. No scopes:
+      `authorization_response_iss_parameter_supported: true`,
+      `client_id_metadata_document_supported: true`. No scopes:
       rights and caveats are in the token. With a path in `public_url`, the
       reverse proxy must map `/.well-known/oauth-authorization-server/<path>`
       to this endpoint.
     - `GET /authorize`:
-      - unknown `client_id`, missing or unregistered `redirect_uri`, or one
-        of them repeated: HTTP 400, no redirect (the redirect target is not
+      - the client is the pre-registered one with that `client_id`, else,
+        for an `https://` client id, the client its metadata document
+        describes (`client_metadata.ClientMetadataResolver`).
+      - unknown `client_id`, a metadata document that cannot be fetched or
+        is invalid, missing or unregistered `redirect_uri`, or one of them
+        repeated: HTTP 400, no redirect (the redirect target is not
         trusted). Redirect URIs match exactly, except that the port of a
         loopback http URI may differ (RFC 8252).
       - other errors redirect to the client with `error`, `state` and `iss`:
@@ -45,19 +52,21 @@ Implementation details:
       (must match the authorization request when present). The code is
       consumed by the first attempt, failed or not. Errors: repeated or
       missing parameter, wrong content type (`invalid_request`), other
-      grant types (`unsupported_grant_type`), unknown client
-      (`invalid_client`, 401), unknown, expired, used or mismatched code or
+      grant types (`unsupported_grant_type`), unknown client: neither
+      pre-registered nor an `https://` client id (`invalid_client`, 401;
+      a metadata document client is not fetched again: its code was issued
+      to it after validation), unknown, expired, used or mismatched code or
       failed PKCE check (`invalid_grant`), other resource
       (`invalid_target`). Success: `{"access_token", "token_type":
       "Bearer", "expires_in"}`, the token issued now for the approved
       lifetime (`issuance.issue_token`). Responses carry `Cache-Control:
       no-store`.
     - not in v1: refresh tokens, revoking tokens issued with a reused code
-      (no revocation yet), Client ID Metadata Documents (Phase 4).
+      (no revocation yet), `private_key_jwt` for metadata document clients.
 
 Usage tips:
     store = AuthorizationStore(config)
-    route_list = get_route_list(config, store, catalog)
+    route_list = get_route_list(config, store, catalog, ClientMetadataResolver())
 
     # consent API side
     redirect_uri = store.approve(request_id, "alice", approved_policy_list, 3600)
@@ -79,6 +88,10 @@ from starlette.responses import JSONResponse, PlainTextResponse, RedirectRespons
 from starlette.routing import Route
 
 from agentdiet_issuer.catalog import get_schema_by_tool_dict
+from agentdiet_issuer.client_metadata import (
+    ClientMetadataError,
+    is_metadata_document_client_id,
+)
 from agentdiet_issuer.issuance import build_caveat_block, build_root_block, issue_token
 from agentdiet_issuer.policy import get_rights
 
@@ -269,7 +282,7 @@ class AuthorizationStore:
                 del self._grant_by_code_dict[code]
 
 
-def get_route_list(config, store, catalog):
+def get_route_list(config, store, catalog, client_resolver):
     """Return the routes of the authorization server."""
 
     async def handle_metadata(_request):
@@ -283,6 +296,7 @@ def get_route_list(config, store, catalog):
             "code_challenge_methods_supported": ["S256"],
             "token_endpoint_auth_methods_supported": ["none"],
             "authorization_response_iss_parameter_supported": True,
+            "client_id_metadata_document_supported": True,
         })
 
     async def handle_authorize(request):
@@ -290,7 +304,15 @@ def get_route_list(config, store, catalog):
         if any(len(query.getlist(name)) > 1 for name in ("client_id", "redirect_uri")):
             return PlainTextResponse("client_id and redirect_uri must appear once",
                                      status_code=400)
-        client = config.client_by_id_dict.get(query.get("client_id"))
+        client_id = query.get("client_id")
+        client = config.client_by_id_dict.get(client_id)
+        if client is None and client_id is not None and is_metadata_document_client_id(client_id):
+            try:
+                client = await client_resolver.get_client(client_id)
+            except ClientMetadataError as error:
+                logger.warning("client metadata document %r refused: %s", client_id, error)
+                return PlainTextResponse(f"invalid client metadata document: {error}",
+                                         status_code=400)
         if client is None:
             return PlainTextResponse("unknown client_id", status_code=400)
         redirect_uri = query.get("redirect_uri")
@@ -354,7 +376,8 @@ def get_route_list(config, store, catalog):
                         if not param_dict.get(name)]
         if missing_list:
             return _token_error("invalid_request", f"missing {', '.join(missing_list)}")
-        if param_dict["client_id"] not in config.client_by_id_dict:
+        if (param_dict["client_id"] not in config.client_by_id_dict
+                and not is_metadata_document_client_id(param_dict["client_id"])):
             return _token_error("invalid_client", "unknown client_id", status_code=401)
 
         grant = store.pop_code(param_dict["code"])

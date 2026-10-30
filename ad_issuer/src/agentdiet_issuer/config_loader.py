@@ -53,7 +53,9 @@ Implementation details:
     - `clients` (optional): public clients (no secret; PKCE is required at
       the authorization endpoint). Redirect URIs must be https, or http on a
       loopback host (`127.0.0.1`, `[::1]`, `localhost`, RFC 8252), without
-      fragment; client ids are unique.
+      fragment (`is_allowed_redirect_uri`, also used for clients with a
+      metadata document, see `client_metadata.py`); client ids are
+      unique.
     - errors raise `ConfigError` (a `ValueError`); invalid JSON raises
       `json.JSONDecodeError`; an unreadable configuration file raises
       `OSError`.
@@ -103,11 +105,12 @@ class IdpConfig:
 
 @dataclass(frozen=True)
 class ClientConfig:
-    """A pre-registered public OAuth client."""
+    """A public OAuth client, pre-registered or from a metadata document."""
 
     client_id: str
     name: str
     redirect_uri_list: list
+    has_metadata_document: bool = False
 
 
 @dataclass(frozen=True)
@@ -287,31 +290,28 @@ def _load_client_dict(value, where):
         if not isinstance(redirect_uri_list, list) or not redirect_uri_list:
             raise ConfigError(f"{entry_where}: 'redirect_uris' must be a non-empty list")
         for redirect_uri in redirect_uri_list:
-            _check_redirect_uri(redirect_uri, entry_where)
+            if not is_allowed_redirect_uri(redirect_uri):
+                raise ConfigError(f"{entry_where}: redirect URI {redirect_uri!r} must be "
+                                  "https, or http on a loopback host, without fragment")
         client_by_id_dict[client_id] = ClientConfig(
             client_id, _get_str(entry_dict, "name", entry_where), list(redirect_uri_list))
     return client_by_id_dict
 
 
-def _check_redirect_uri(value, where):
-    """Raise unless value is an https or loopback http URI without fragment."""
-    message = (f"{where}: redirect URI {value!r} must be https, or http on a loopback host, "
-               "without fragment")
+def is_allowed_redirect_uri(value):
+    """Return whether value is an https or loopback http URI without fragment."""
     if not isinstance(value, str) or "#" in value:
-        raise ConfigError(message)
+        return False
     parsed = urlsplit(value)
     try:
         hostname = parsed.hostname
         parsed.port
     except ValueError:
-        raise ConfigError(message) from None
+        return False
     if not hostname:
-        raise ConfigError(message)
-    if parsed.scheme == "https":
-        return
-    if parsed.scheme == "http" and hostname in _LOOPBACK_HOST_SET:
-        return
-    raise ConfigError(message)
+        return False
+    return parsed.scheme == "https" or (parsed.scheme == "http"
+                                        and hostname in _LOOPBACK_HOST_SET)
 
 
 def _load_canonical_url(value, key, where):

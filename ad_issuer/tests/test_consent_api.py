@@ -60,7 +60,8 @@ def post(client, request_id, action, body_dict, csrf_token, origin=ISSUER_URL):
 def test_request_details(issuer):
     request_id, _, detail_dict = open_consent(issuer)
     assert detail_dict["request_id"] == request_id
-    assert detail_dict["client"] == {"client_id": "inspector", "name": "MCP Inspector"}
+    assert detail_dict["client"] == {"client_id": "inspector", "name": "MCP Inspector",
+                                     "redirect_uri": REDIRECT_URI, "metadata_document": False}
     assert detail_dict["server"] == "orders"
     assert detail_dict["resource"] == "https://gateway.example/orders/mcp"
     assert detail_dict["user"] == "alice"

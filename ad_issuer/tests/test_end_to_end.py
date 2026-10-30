@@ -71,6 +71,7 @@ def gateway_url(tmp_path_factory, signing_key_pair):
         config_path = tmp_path_factory.mktemp("gateway") / "gateway.json"
         config_path.write_text(json.dumps({
             "public_base_url": url,
+            "authorization_server": ISSUER_URL,
             "issuers": {"issuer": {"root_key_id": 1,
                                    "public_key": repr(signing_key_pair.public_key),
                                    "servers": ["orders", "billing"], "catalog": True}},

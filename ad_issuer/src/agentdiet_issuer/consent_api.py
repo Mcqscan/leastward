@@ -8,11 +8,15 @@ Intention:
 
 Implementation details:
     - routes, all under `/consent/api/requests/{request_id}`:
-      - `GET`: `{"request_id", "client": {"client_id", "name"}, "server",
-        "resource", "user", "max_lifetime_seconds", "csrf_token", "tools":
-        [{"name", "description", "input_schema", "arguments"}]}`. Tools are
-        the user's rights on the server, `arguments` the constraint targets
-        of `json_form.get_argument_list`.
+      - `GET`: `{"request_id", "client": {"client_id", "name",
+        "redirect_uri", "metadata_document"}, "server", "resource", "user",
+        "max_lifetime_seconds", "csrf_token", "tools": [{"name",
+        "description", "input_schema", "arguments"}]}`. Tools are the user's
+        rights on the server, `arguments` the constraint targets of
+        `json_form.get_argument_list`. `redirect_uri` is where the code
+        goes, for the page to show its host (MCP requires it for metadata
+        document clients); `metadata_document` is true for a client the
+        operator did not register, identified by its metadata document.
       - `POST .../compile` `{"policies"}` -> `{"datalog"}`: the caveat block
         the policies (JSON form of `agentdiet.caveats.json_form`) compile
         to.
@@ -141,7 +145,9 @@ def get_route_list(config, store):
         right_name_set = {right.tool_name for right in pending.right_list}
         return {
             "request_id": pending.request_id,
-            "client": {"client_id": pending.client.client_id, "name": pending.client.name},
+            "client": {"client_id": pending.client.client_id, "name": pending.client.name,
+                       "redirect_uri": pending.redirect_uri,
+                       "metadata_document": pending.client.has_metadata_document},
             "server": pending.server_name,
             "resource": pending.resource_uri,
             "user": login_dict["user"],
