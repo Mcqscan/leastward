@@ -6,18 +6,33 @@ Intention:
     gateway's own credentials.
 
 Implementation details:
-    - one long-lived SDK `Client` per server, over an `httpx2` client that
-      carries the gateway's bearer token for that server (if configured).
-      The same HTTP client forwards agent requests.
-    - the server must speak protocol revision 2026-07-28: `start` fails when
-      the SDK's version negotiation falls back to the `initialize` handshake.
+    - `run` is one long-lived task per server (started with
+      `TaskGroup.start`). It owns an `httpx2` client that carries the
+      gateway's bearer token for that server (if configured) and forwards
+      agent requests, and an SDK `Client` over it, for discovery, the tool
+      list and change notifications.
+    - supervision: the SDK runs each request (the `subscriptions/listen`
+      stream included) in its transport task group without catching
+      transport errors, so a server that drops a connection crashes that
+      group and cancels the task holding the `Client`. Holding it in a task
+      per server keeps the crash away from the gateway's lifespan and the
+      other servers. After a crash, or a failed reconnection, `run` logs a
+      warning, waits `_RECONNECT_DELAY_S` and connects again (discovery and
+      tool list refetched); the previous discover result and tool list
+      stay in use meanwhile, and `forward` keeps its HTTP client.
+    - the first connection must succeed: before `task_status.started()`,
+      failures raise `UpstreamError` from `TaskGroup.start`, so the gateway
+      fails to start.
+    - the server must speak protocol revision 2026-07-28: connecting fails
+      when the SDK's version negotiation falls back to the `initialize`
+      handshake.
     - tools are fetched page by page at startup (SDK response cache off).
       Tools whose `inputSchema` is not a valid JSON Schema, or whose
       `x-mcp-header` annotations are invalid (the spec says clients MUST
       drop them), are left out, so they can be neither listed nor called.
       Each kept tool has a compiled validator; `$ref` resolves only within
       the schema (empty registry, no network fetch).
-    - when the server declares `tools.listChanged`, `watch_tools` keeps a
+    - when the server declares `tools.listChanged`, `run` keeps a
       `subscriptions/listen` stream open and refetches the list on each
       change notification; after a failure it waits `_RELISTEN_DELAY_S` and
       listens again. A failed refresh keeps the previous list.
@@ -26,14 +41,16 @@ Implementation details:
       errors raise `UpstreamError`.
 
 Usage tips:
-    async with AsyncExitStack() as exit_stack:
+    async with anyio.create_task_group() as task_group:
         upstream = Upstream(config.server_by_name_dict["orders"])
-        await upstream.start(exit_stack)
+        await task_group.start(upstream.run)
         upstream.tool_by_name_dict["query_orders"].tool_dict["inputSchema"]
+        task_group.cancel_scope.cancel()   # disconnect
 """
 
 import json
 import logging
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
 import anyio
@@ -50,6 +67,7 @@ from referencing import Registry
 logger = logging.getLogger(__name__)
 
 _RELISTEN_DELAY_S = 5
+_RECONNECT_DELAY_S = 5
 
 
 class UpstreamError(Exception):
@@ -81,38 +99,65 @@ class Upstream:
         tools_dict = self.discover_dict.get("capabilities", {}).get("tools") or {}
         return bool(tools_dict.get("listChanged"))
 
-    async def start(self, exit_stack):
-        """Connect, check the protocol revision and fetch the tool list.
+    async def run(self, *, task_status=anyio.TASK_STATUS_IGNORED):
+        """Connect, then keep the server's state up to date until cancelled.
 
-        Args:
-            exit_stack (AsyncExitStack): Owns the connections; closing it
-                disconnects.
+        Reports started once the first connection has the discover result
+        and the tool list; reconnects after later failures.
 
         Raises:
-            UpstreamError: The server cannot be reached, does not speak
-                2026-07-28, or its tools cannot be listed.
+            UpstreamError: The first connection fails: the server cannot be
+                reached, does not speak 2026-07-28, or its tools cannot be
+                listed.
         """
         header_dict = {}
         if self.config.bearer_token is not None:
             header_dict["Authorization"] = f"Bearer {self.config.bearer_token}"
-        self._http_client = await exit_stack.enter_async_context(
-            create_mcp_http_client(headers=header_dict))
-        try:
-            self._client = await exit_stack.enter_async_context(Client(
-                streamable_http_client(self.config.url, http_client=self._http_client),
-                cache=None,
-            ))
-        # broad on purpose: the SDK raises transport, protocol and HTTP errors
-        except Exception as error:
-            raise UpstreamError(f"server {self.config.name!r} at {self.config.url}: "
-                                f"cannot connect: {error}") from error
-        discover_result = self._client.session.discover_result
-        if discover_result is None or self._client.protocol_version not in MODERN_PROTOCOL_VERSIONS:
-            raise UpstreamError(f"server {self.config.name!r} does not speak protocol revision "
-                                f"{', '.join(MODERN_PROTOCOL_VERSIONS)}")
-        self.discover_dict = discover_result.model_dump(by_alias=True, exclude_none=True,
-                                                        mode="json")
-        await self.refresh_tools()
+        async with create_mcp_http_client(headers=header_dict) as http_client:
+            self._http_client = http_client
+            is_started = False
+            while True:
+                try:
+                    async with self._connect():
+                        if not is_started:
+                            task_status.started()
+                            is_started = True
+                        await self._watch_tools()
+                # broad on purpose: the SDK raises transport, protocol and HTTP
+                # errors, in exception groups when its task group crashed
+                except Exception as error:
+                    if not is_started:
+                        if isinstance(error, UpstreamError):
+                            raise
+                        raise UpstreamError(f"server {self.config.name!r} at "
+                                            f"{self.config.url}: cannot connect: "
+                                            f"{_describe_error(error)}") from error
+                    logger.warning("server %r: connection lost, reconnecting in %s s",
+                                   self.config.name, _RECONNECT_DELAY_S, exc_info=True)
+                finally:
+                    self._client = None
+                await anyio.sleep(_RECONNECT_DELAY_S)
+
+    @asynccontextmanager
+    async def _connect(self):
+        """Hold an SDK client with a fresh discover result and tool list.
+
+        Raises:
+            UpstreamError: The server does not speak 2026-07-28, or its
+                tools cannot be listed.
+        """
+        async with Client(streamable_http_client(self.config.url,
+                                                 http_client=self._http_client),
+                          cache=None) as client:
+            discover_result = client.session.discover_result
+            if discover_result is None or client.protocol_version not in MODERN_PROTOCOL_VERSIONS:
+                raise UpstreamError(f"server {self.config.name!r} does not speak protocol "
+                                    f"revision {', '.join(MODERN_PROTOCOL_VERSIONS)}")
+            self._client = client
+            self.discover_dict = discover_result.model_dump(by_alias=True, exclude_none=True,
+                                                            mode="json")
+            await self.refresh_tools()
+            yield
 
     async def refresh_tools(self):
         """Fetch the full tool list and replace the cached one.
@@ -157,8 +202,13 @@ class Upstream:
         self.tool_by_name_dict = tool_by_name_dict
         self.tool_list_ttl_ms = ttl_ms or 0
 
-    async def watch_tools(self):
-        """Refetch the tool list on each change notification, until cancelled."""
+    async def _watch_tools(self):
+        """Refetch the tool list on each change notification, until cancelled.
+
+        Without change notifications, just wait.
+        """
+        if not self.notifies_tool_changes:
+            await anyio.sleep_forever()
         while True:
             try:
                 async with self._client.listen(tools_list_changed=True) as subscription:
@@ -168,7 +218,7 @@ class Upstream:
                         await self.refresh_tools()
             except ListenNotSupportedError:
                 logger.warning("server %r: change notifications not supported", self.config.name)
-                return
+                await anyio.sleep_forever()
             # broad on purpose: keep watching whatever failed (stream, refresh)
             except Exception:
                 logger.warning("server %r: tool list watch failed, retrying in %s s",
@@ -200,3 +250,10 @@ class Upstream:
             return await self._http_client.send(request, stream=True)
         except httpx2.HTTPError as error:
             raise UpstreamError(f"server {self.config.name!r}: {error}") from error
+
+
+def _describe_error(error):
+    """Return a message naming the leaf exceptions of an exception group."""
+    if isinstance(error, BaseExceptionGroup):
+        return "; ".join(_describe_error(sub_error) for sub_error in error.exceptions)
+    return f"{type(error).__name__}: {error}" if str(error) else type(error).__name__

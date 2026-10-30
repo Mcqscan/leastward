@@ -10,7 +10,8 @@ Intention:
     user logging, token verification, expiry (401 on every method) and
     issuer trust, attenuation, protocol validation (including `Mcp-Param-*`
     headers), passthrough of non-tool methods, credential translation, and
-    upstream failures.
+    upstream failures (unreachable at startup, unreachable later, restarted:
+    the gateway reconnects and refetches the tools).
 
 Implementation details:
     - fixtures and helpers come from `tests/conftest.py`: the upstream server
@@ -27,17 +28,20 @@ Implementation details:
     - `_make_raw_token` signs raw Datalog with the `issuer` key (or another
       key pair and key id), to grant tools without a schema (broken or
       added at runtime) or to hold catalog facts.
-    - the unreachable-server test runs its own upstream and gateway, and
-      stops the upstream after the gateway started.
+    - the upstream failure tests run their own upstream and gateway, and
+      stop (and restart) the upstream after the gateway started. Reconnect
+      and relisten delays are shortened for the restart test.
 
 Usage tips:
     uv run pytest -v
 """
 
 import logging
+import socket
 import time
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from agentdiet.caveats import caveats as cv
 from biscuit_auth import Biscuit, BiscuitBuilder, BlockBuilder
 from conftest import (
@@ -51,10 +55,13 @@ from conftest import (
     mcp_post,
     read_message,
 )
+from mcp.server.subscriptions import InMemorySubscriptionBus
 from starlette.testclient import TestClient
 
+from agentdiet_gateway import upstream as upstream_module
 from agentdiet_gateway.app import create_app
 from agentdiet_gateway.config_loader import load_config
+from agentdiet_gateway.upstream import UpstreamError
 
 QUERY_POLICY = cv.ToolPolicy("orders", "query_orders", [cv.AtMost(["amount"], 100,
                                                                  required=False)])
@@ -659,6 +666,57 @@ def test_unreachable_server_is_502(config_dict, write_config, make_token):
         server_thread.stop()
     assert response.status_code == 502
     assert message["error"]["message"] == "server unavailable"
+
+
+def test_unreachable_server_at_startup_fails(config_dict, write_config):
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    port = sock.getsockname()[1]
+    sock.close()
+    config_dict["servers"]["orders"]["url"] = f"http://127.0.0.1:{port}/mcp"
+    app = create_app(load_config(write_config(config_dict)))
+    # raised from the lifespan's task group
+    with (pytest.RaisesGroup(pytest.RaisesExc(UpstreamError, match="cannot connect: .*Connect")),
+          TestClient(app)):
+        pass
+
+
+def test_gateway_reconnects_after_server_restart(config_dict, write_config, issuer_key_pair,
+                                                 monkeypatch):
+    monkeypatch.setattr(upstream_module, "_RECONNECT_DELAY_S", 0.1)
+    monkeypatch.setattr(upstream_module, "_RELISTEN_DELAY_S", 0.1)
+
+    def added_tool() -> str:
+        return "added"
+
+    # change notifications on: the gateway holds a listen stream, which breaks
+    server_thread = ServerThread(RequireBearer(make_upstream_server(
+        InMemorySubscriptionBus()).streamable_http_app(), []))
+    server_thread.start()
+    restarted_thread = None
+    token = _make_raw_token(issuer_key_pair, 'right("orders", "added_tool");')
+    try:
+        config_dict["servers"]["orders"]["url"] = server_thread.url
+        with TestClient(create_app(load_config(write_config(config_dict)))) as client:
+            server_thread.stop()
+            # down for a while: requests to it fail (listen again, reconnect)
+            time.sleep(0.5)
+            restarted_server = make_upstream_server(InMemorySubscriptionBus())
+            restarted_server.add_tool(added_tool)
+            restarted_thread = ServerThread(RequireBearer(
+                restarted_server.streamable_http_app(), []), port=server_thread.port)
+            restarted_thread.start()
+            deadline = time.monotonic() + _REFRESH_TIMEOUT_S
+            while not _get_tool_name_list(mcp_post(client, "tools/list", {}, token)):
+                assert time.monotonic() < deadline, "tool list not refetched after restart"
+                time.sleep(0.05)
+            response, message = call_tool(client, token, "added_tool", {})
+    finally:
+        server_thread.stop()
+        if restarted_thread is not None:
+            restarted_thread.stop()
+    assert response.status_code == 200
+    assert message["result"]["content"][0]["text"] == "added"
 
 
 def _get_tool_name_list(response):

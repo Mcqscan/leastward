@@ -12,7 +12,8 @@ Implementation details:
       valid JSON Schema; `broken_header`: `x-mcp-header` on an object
       property), and a resource `orders://all`. It runs under uvicorn on its
       own event loop in a background thread (`ServerThread`), on a free local
-      port, once per session.
+      port (or a given one, to restart a server at the same URL), once per
+      session.
     - the upstream server uses a shared `InMemorySubscriptionBus`;
       `upstream["publish_tools_changed"]()` publishes `ToolsListChanged` on
       the server's loop, to test the gateway's tool list refresh.
@@ -96,10 +97,13 @@ class RequireBearer:
 class ServerThread:
     """An ASGI app served by uvicorn on its own loop in a daemon thread."""
 
-    def __init__(self, app):
+    def __init__(self, app, port=0):
         sock = socket.socket()
-        sock.bind(("127.0.0.1", 0))
-        self.url = f"http://127.0.0.1:{sock.getsockname()[1]}/mcp"
+        # rebinding the port of a stopped server: no wait for TIME_WAIT
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        sock.bind(("127.0.0.1", port))
+        self.port = sock.getsockname()[1]
+        self.url = f"http://127.0.0.1:{self.port}/mcp"
         # short graceful shutdown: the gateway keeps a listen stream open
         self.server = uvicorn.Server(uvicorn.Config(app, log_level="warning",
                                                     timeout_graceful_shutdown=1))

@@ -43,7 +43,10 @@ AD_GATEWAY_CONFIG=gateway_config.json ORDERS_TOKEN=<token> uv run ad-gateway
 | `AD_GATEWAY_PORT`   | `8100`      | listen port                     |
 
 The gateway connects to every server at startup, fetches its tools and fails
-to start if a server is unreachable or speaks an older protocol revision.
+to start if a server is unreachable or speaks an older protocol revision. A
+server lost later (e.g. restarted) does not stop the gateway: it reconnects
+every 5 s and refetches the tools, keeping the last tool list meanwhile;
+calls during the outage get 502.
 
 ## Configuration
 Use [example config](gateway_config_example.json):

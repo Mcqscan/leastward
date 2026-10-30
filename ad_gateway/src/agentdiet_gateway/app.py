@@ -81,6 +81,10 @@ Implementation details:
       answering 401/403 rejected the gateway's credentials: 502. An
       unreachable server: 502.
     - JSON-RPC errors use the SDK's code to HTTP status table.
+    - lifespan: one `Upstream.run` task per server (see `upstream`), started
+      in configuration order; a server unreachable at startup fails the
+      startup. Later connection losses are handled by that task, which
+      reconnects.
 
 Usage tips:
     config = load_config("gateway.json")
@@ -89,7 +93,7 @@ Usage tips:
 
 import json
 import logging
-from contextlib import AsyncExitStack, asynccontextmanager
+from contextlib import asynccontextmanager
 
 import anyio
 from jsonschema.exceptions import best_match
@@ -146,15 +150,11 @@ def create_app(config):
 
     @asynccontextmanager
     async def lifespan(_app):
-        async with AsyncExitStack() as exit_stack:
+        async with anyio.create_task_group() as task_group:
             for upstream in upstream_by_name_dict.values():
-                await upstream.start(exit_stack)
-            async with anyio.create_task_group() as task_group:
-                for upstream in upstream_by_name_dict.values():
-                    if upstream.notifies_tool_changes:
-                        task_group.start_soon(upstream.watch_tools)
-                yield
-                task_group.cancel_scope.cancel()
+                await task_group.start(upstream.run)
+            yield
+            task_group.cancel_scope.cancel()
 
     async def handle_mcp(request):
         upstream = upstream_by_name_dict.get(request.path_params["server_name"])
