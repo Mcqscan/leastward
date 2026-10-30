@@ -28,8 +28,10 @@ Implementation details:
       restrict, so the model cannot grant a sub-agent more than the root
       token allows; whether it grants the least is up to its instruction.
       An empty policy list is refused by the framework.
-    - token handling (verification with `AD_ISSUER_PUBLIC_KEY`, schemas,
-      offline attenuation, filtered toolsets, one-shot runs) is in
+    - the root token comes from the MCP authorization flow
+      (`../gateway_login.py`), run on the first tool call; token handling
+      (verification with the issuer's JWKS keys, schemas, offline
+      attenuation, filtered toolsets, one-shot runs) is in
       `../gateway_tokens.py`. Nothing is fetched at import.
     - each appended block is logged (`logging`, INFO) as Datalog, to see
       what the model granted; the token itself never enters the models'
@@ -42,20 +44,19 @@ Implementation details:
 Usage tips:
     # .env in this folder or a parent (gitignored), loaded by the adk CLI:
     #   GOOGLE_API_KEY, AD_GATEWAY_URL (http://<gateway>/<server>/mcp),
-    #   AD_BISCUIT_TOKEN, AD_ISSUER_PUBLIC_KEY (ed25519/<hex>)
+    #   AD_OAUTH_CLIENT_ID, optionally AD_OAUTH_REDIRECT_URI
     uv run adk run src/agentdiet_adk/attenuating_agent
     tail -F /tmp/agents_log/agent.latest.log | grep -A20 "granted block"
 """
 
 import logging
-import os
 
 from agentdiet.caveats import json_form
 from agentdiet.caveats.policy_models import ToolConstraintsModel
-from biscuit_auth import PublicKey
 from google.adk.agents import LlmAgent
 from google.adk.tools import FunctionTool, ToolContext
 
+from agentdiet_adk.gateway_login import login_from_env
 from agentdiet_adk.gateway_tokens import POLICIES_HELP, TokenAttenuator, run_sub_agent
 
 MODEL = "gemini-3.5-flash"
@@ -106,7 +107,8 @@ class Spawner:
         """
         try:
             policy_list = self.attenuator.parse_policy_models(policies)
-            token = await self.attenuator.attenuate(self.attenuator.token, policy_list)
+            token = await self.attenuator.attenuate(await self.attenuator.get_root_token(),
+                                                    policy_list)
         except ValueError as error:
             return {"error": str(error)}
         tool_name_list = [policy.tool_name for policy in policy_list]
@@ -135,8 +137,7 @@ ROOT_INSTRUCTION = (
     "explain the reason; grant more only if the user's request needs it."
 )
 
-attenuator = TokenAttenuator(os.environ["AD_GATEWAY_URL"], os.environ["AD_BISCUIT_TOKEN"],
-                             PublicKey(os.environ["AD_ISSUER_PUBLIC_KEY"]))
+attenuator = TokenAttenuator(login_from_env())
 spawner = Spawner(attenuator)
 
 root_agent = LlmAgent(

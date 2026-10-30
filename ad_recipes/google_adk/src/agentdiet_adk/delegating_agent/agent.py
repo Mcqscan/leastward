@@ -17,10 +17,13 @@ Implementation details:
       (`gateway_tokens.run_sub_agent`) and returns its final answer.
       `policies` is optional and typed `list[ToolConstraintsModel]`
       (framework `policy_models`), validated again before compiling.
-    - token handling (verification with `AD_ISSUER_PUBLIC_KEY`, schemas
-      fetched through the gateway, offline attenuation, filtered toolsets)
-      is in `../gateway_tokens.py`. Sub-agent tokens are computed on the
-      first delegation and cached; nothing is fetched at import.
+    - the root token comes from the MCP authorization flow
+      (`../gateway_login.py`), run on the first delegation; token handling
+      (verification with the issuer's JWKS keys, schemas fetched through
+      the gateway, offline attenuation, filtered toolsets) is in
+      `../gateway_tokens.py`. Sub-agent tokens are computed on the first
+      delegation and cached until the root token is renewed; nothing is
+      fetched at import.
     - a caveat block denies every tool it does not list and can only
       restrict, so policies chosen by the model can never widen a
       sub-agent's rights. Task policies naming a tool outside the
@@ -35,21 +38,20 @@ Implementation details:
 Usage tips:
     # .env in this folder or a parent (gitignored), loaded by the adk CLI:
     #   GOOGLE_API_KEY, AD_GATEWAY_URL (http://<gateway>/<server>/mcp),
-    #   AD_BISCUIT_TOKEN, AD_ISSUER_PUBLIC_KEY (ed25519/<hex>)
+    #   AD_OAUTH_CLIENT_ID, optionally AD_OAUTH_REDIRECT_URI
     uv run adk run src/agentdiet_adk/delegating_agent
 """
 
 import json
-import os
 from dataclasses import dataclass
 from pathlib import Path
 
 from agentdiet.caveats import json_form
 from agentdiet.caveats.policy_models import ToolConstraintsModel
-from biscuit_auth import PublicKey
 from google.adk.agents import LlmAgent
 from google.adk.tools import FunctionTool, ToolContext
 
+from agentdiet_adk.gateway_login import login_from_env
 from agentdiet_adk.gateway_tokens import (
     POLICIES_HELP,
     TokenAttenuator,
@@ -95,13 +97,18 @@ class Delegator:
     def __init__(self, attenuator, spec_by_name):
         self.attenuator = attenuator
         self.spec_by_name = spec_by_name
+        self._root_token = None
         self._token_by_agent_dict = {}
 
     async def get_agent_token(self, spec):
         """Return the root token narrowed to the sub-agent's policies."""
+        root_token = await self.attenuator.get_root_token()
+        if root_token is not self._root_token:
+            self._root_token = root_token
+            self._token_by_agent_dict = {}
         token = self._token_by_agent_dict.get(spec.name)
         if token is None:
-            token = await self.attenuator.attenuate(self.attenuator.token, spec.policy_list)
+            token = await self.attenuator.attenuate(root_token, spec.policy_list)
             self._token_by_agent_dict[spec.name] = token
         return token
 
@@ -166,10 +173,9 @@ def get_root_instruction(spec_by_name, server_name):
     )
 
 
-gateway_url = os.environ["AD_GATEWAY_URL"]
-spec_by_name = load_subagent_specs(SUBAGENTS_PATH, get_server_name(gateway_url))
-attenuator = TokenAttenuator(gateway_url, os.environ["AD_BISCUIT_TOKEN"],
-                             PublicKey(os.environ["AD_ISSUER_PUBLIC_KEY"]))
+login = login_from_env()
+spec_by_name = load_subagent_specs(SUBAGENTS_PATH, get_server_name(login.gateway_url))
+attenuator = TokenAttenuator(login)
 delegator = Delegator(attenuator, spec_by_name)
 
 root_agent = LlmAgent(

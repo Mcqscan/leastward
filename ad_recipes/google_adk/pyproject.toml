@@ -10,6 +10,7 @@ requires-python = ">=3.11"
 dependencies = [
     "agentdiet[models]",
     "google-adk[mcp]>=2.13.0",
+    "httpx2>=2.16.0",
     "mcp>=2.3.0",
 ]
 

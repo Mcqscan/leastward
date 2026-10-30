@@ -9,15 +9,18 @@ Intention:
 Implementation details:
     - `make_toolset`: `McpToolset` over Streamable HTTP with the token in
       `Authorization: Bearer`, optionally filtered to some tools (the
-      gateway still lists tools removed by caveat blocks, ad_gateway
-      TODO.md; the filter hides them, the token forbids them).
-    - `TokenAttenuator` verifies the root token with the issuer's public key
+      gateway already lists only the tools the token's blocks allow; the
+      filter keeps the sub-agent's view to its set even so).
+    - `TokenAttenuator` gets the root token from a `GatewayLogin`
+      (`gateway_login.py`: MCP authorization flow, token kept until it
+      expires) and verifies it with the issuer's public keys from its JWKS
       (biscuit-python cannot serialize a token parsed without
-      verification). It fetches the server's tools through the gateway with
-      the root token on first use and caches them: their `inputSchema`s are
-      needed to compile policies. Attenuation is offline:
-      `compile_caveat_block` from the `agentdiet` framework, then
-      `Biscuit.append`.
+      verification). When the login hands out a new token (the previous
+      one expired), the keys are fetched again, so key rotation is
+      followed. The server's tools are fetched through the gateway with the
+      root token on first use and cached: their `inputSchema`s are needed
+      to compile policies. Attenuation is offline: `compile_caveat_block`
+      from the `agentdiet` framework, then `Biscuit.append`.
     - policies written by a model are typed tool parameters,
       `list[ToolConstraintsModel]` (framework `policy_models`, a policy
       without `server`): ADK puts their JSON schema in the function
@@ -37,9 +40,9 @@ Implementation details:
       connection.
 
 Usage tips:
-    attenuator = TokenAttenuator(url, token_b64, PublicKey("ed25519/<hex>"))
+    attenuator = TokenAttenuator(login_from_env())
     policy_list = attenuator.parse_policy_models([{"tool": "notes_get"}])
-    token = await attenuator.attenuate(attenuator.token, policy_list)
+    token = await attenuator.attenuate(await attenuator.get_root_token(), policy_list)
 """
 
 import os
@@ -89,18 +92,27 @@ def make_toolset(gateway_url, token_b64, tool_name_list=None):
 class TokenAttenuator:
     """Narrows the root token to tool policies on the gateway's server."""
 
-    def __init__(self, gateway_url, token_b64, issuer_public_key):
-        self.gateway_url = gateway_url
-        self.server_name = get_server_name(gateway_url)
-        self.token_b64 = token_b64
-        # verifies the signature: a wrong key or token fails at startup
-        self.token = Biscuit.from_base64(token_b64, issuer_public_key)
+    def __init__(self, login):
+        self.login = login
+        self.gateway_url = login.gateway_url
+        self.server_name = get_server_name(login.gateway_url)
+        self._root_token_b64 = None
+        self._root_token = None
         self._mcp_tool_list = None
+
+    async def get_root_token(self):
+        """Return the root token, verified; the same object until it is renewed."""
+        token_b64 = await self.login.get_access_token()
+        if token_b64 != self._root_token_b64:
+            key_provider = await self.login.get_issuer_key_provider()
+            self._root_token = Biscuit.from_base64(token_b64, key_provider)
+            self._root_token_b64 = token_b64
+        return self._root_token
 
     async def get_mcp_tool_list(self):
         """Return the server's tools the root token can list (MCP `Tool`s)."""
         if self._mcp_tool_list is None:
-            toolset = make_toolset(self.gateway_url, self.token_b64)
+            toolset = make_toolset(self.gateway_url, await self.login.get_access_token())
             try:
                 tool_list = await toolset.get_tools()
             finally:
