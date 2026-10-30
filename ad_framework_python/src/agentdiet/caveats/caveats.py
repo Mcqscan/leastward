@@ -17,7 +17,12 @@ Implementation details:
     - constraints are validated against the tool's `inputSchema` at compile
       time (unknown path, bound on a non-numeric argument, `AllItemsIn` on a
       non-array, ...) and raise `ValueError` instead of producing a check
-      that would deny every call at runtime.
+      that would deny every call at runtime. The schema first goes through
+      `ts.normalize_schema`, as in the projection, so optional arguments
+      rendered as nullable unions (`int | None`) can be constrained. An
+      explicit `null` for a constrained argument denies the call (comparing
+      `null` is a type error, and both `check if` and `reject if` fail
+      closed on it); omitting the argument does not.
     - bounds and values go through `ts.convert_leaf_value` with the
       argument's sub-schema, so they use exactly the units of the projected
       arguments: `AtMost(["amount"], Decimal("100"))` compiles to
@@ -497,8 +502,10 @@ def _get_check_list(tool_policy_list, schema_by_tool_dict, expires_at):
         key = (tool_policy.server_name, tool_policy.tool_name)
         if key not in schema_by_tool_dict:
             raise ValueError(f"no inputSchema for tool: {key!r}")
+        # typed as the projection types call arguments
+        schema_dict = ts.normalize_schema(schema_by_tool_dict[key])
         for constraint in tool_policy.constraint_list:
-            condition = constraint.compile(schema_by_tool_dict[key])
+            condition = constraint.compile(schema_dict)
             check_list.append(_make_guarded_check(condition, *key))
     if expires_at is not None:
         if not isinstance(expires_at, datetime) or expires_at.tzinfo is None:

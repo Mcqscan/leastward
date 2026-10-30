@@ -6,7 +6,8 @@ Intention:
     `mcp:arg` facts and the outcome of `authorize_call()` (allowed tool,
     tool without a right, custom policy list). Number projection is checked
     separately: scaled integers (`NUMBER_SCALE`), integer schemas, list
-    schema types, and rejection of values that cannot be scaled exactly.
+    schema types, nullable unions (`normalize_schema`), and rejection of
+    values that cannot be scaled exactly.
     Caveat enforcement is tested in `tests/test_caveats.py`; the readable
     usage example lives in `examples/tool_schema_demo.py`.
 
@@ -130,10 +131,76 @@ def project_single_value(value, schema_dict):
         # no schema type: ints stay ints, floats are scaled
         (3, {}, 3),
         (2.5, {}, 2_500_000),
+        # nullable unions (Pydantic's `float | None`, `int | None`) are typed
+        (3, {"anyOf": [{"type": "number"}, {"type": "null"}]}, 3 * ts.NUMBER_SCALE),
+        (5.0, {"anyOf": [{"type": "integer"}, {"type": "null"}]}, 5),
     ],
 )
 def test_number_projection(value, schema_dict, expected):
     assert project_single_value(value, schema_dict) == [expected]
+
+
+def test_nullable_date_time_projection():
+    schema_dict = {"anyOf": [{"type": "string", "format": "date-time"}, {"type": "null"}]}
+    assert project_single_value("2026-01-01T00:00:00Z", schema_dict) == [
+        datetime(2026, 1, 1, tzinfo=UTC)]
+
+
+INT_OR_NULL = {"anyOf": [{"type": "integer"}, {"type": "null"}], "default": None,
+               "title": "Limit"}
+
+
+@pytest.mark.parametrize(
+    ("schema_dict", "expected"),
+    [
+        pytest.param(INT_OR_NULL, {"type": ["integer", "null"], "default": None,
+                                   "title": "Limit"}, id="any-of-nullable"),
+        pytest.param({"oneOf": [{"type": "null"}, {"type": "number", "minimum": 0}]},
+                     {"type": ["null", "number"], "minimum": 0}, id="one-of-nullable"),
+        pytest.param({"anyOf": [{"type": "string", "format": "date-time"}, {"type": "null"}]},
+                     {"type": ["null", "string"], "format": "date-time"},
+                     id="nullable-date-time"),
+        pytest.param({"allOf": [{"type": "integer"}], "description": "d"},
+                     {"type": "integer", "description": "d"}, id="all-of-one-branch"),
+        pytest.param({"type": "object", "properties": {"limit": INT_OR_NULL},
+                      "additionalProperties": INT_OR_NULL,
+                      "items": INT_OR_NULL},
+                     {"type": "object",
+                      "properties": {"limit": {"type": ["integer", "null"], "default": None,
+                                               "title": "Limit"}},
+                      "additionalProperties": {"type": ["integer", "null"], "default": None,
+                                               "title": "Limit"},
+                      "items": {"type": ["integer", "null"], "default": None,
+                                "title": "Limit"}},
+                     id="nested"),
+    ],
+)
+def test_normalize_schema_collapses_nullable_unions(schema_dict, expected):
+    assert ts.normalize_schema(schema_dict) == expected
+
+
+@pytest.mark.parametrize(
+    "schema_dict",
+    [
+        pytest.param({"anyOf": [{"type": "integer"}, {"type": "string"}]}, id="real-union"),
+        pytest.param({"anyOf": [{"$ref": "#/$defs/Filter"}, {"type": "null"}]},
+                     id="untyped-branch"),
+        pytest.param({"type": "integer", "anyOf": [{"type": "integer"}, {"type": "null"}]},
+                     id="parent-has-type"),
+        pytest.param({"anyOf": [{"type": "integer"}], "oneOf": [{"type": "string"}]},
+                     id="two-unions"),
+        pytest.param({"allOf": [{"type": "integer"}, {"minimum": 0}]}, id="all-of-two"),
+        pytest.param({"anyOf": [{"type": "null"}]}, id="null-only"),
+    ],
+)
+def test_normalize_schema_keeps_other_unions(schema_dict):
+    assert ts.normalize_schema(schema_dict) == schema_dict
+
+
+def test_normalize_schema_does_not_mutate_input():
+    schema_dict = {"type": "object", "properties": {"limit": dict(INT_OR_NULL)}}
+    ts.normalize_schema(schema_dict)
+    assert schema_dict["properties"]["limit"] == INT_OR_NULL
 
 
 @pytest.mark.parametrize(

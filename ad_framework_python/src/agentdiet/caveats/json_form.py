@@ -33,7 +33,9 @@ Implementation details:
       argument paths a constraint can target, each with a `kind` and the
       constraint types offered for it (`CONSTRAINT_TYPES_BY_KIND`). Nested
       objects are walked; arrays of scalars are one `array` argument;
-      arrays of objects and untyped arguments are skipped.
+      arrays of objects and untyped arguments are skipped. The schema goes
+      through `ts.normalize_schema` first, as for compiling, so optional
+      arguments rendered as nullable unions (`int | None`) are offered.
 
 Usage tips:
     from agentdiet.caveats import caveats as cv, json_form
@@ -103,7 +105,7 @@ def constraint_from_json(json_dict):
 def get_argument_list(schema_dict):
     """Return the constraint targets of a tool's inputSchema."""
     argument_list = []
-    _collect_arguments(schema_dict, [], argument_list)
+    _collect_arguments(ts.normalize_schema(schema_dict), [], argument_list)
     return argument_list
 
 

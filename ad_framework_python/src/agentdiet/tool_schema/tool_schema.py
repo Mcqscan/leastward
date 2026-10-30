@@ -4,9 +4,21 @@ Implementation details:
       `authorize_call`, `authorize_listing`, `get_failed_check_list`,
       `get_fact_list`, `get_policy_list`, `get_authorizer_source`,
       `build_authorizer_builder`, then the schema helpers shared with
-      `agentdiet.caveats`: `convert_leaf_value`, `get_sub_schema`,
-      `get_type_set`; `_`-prefixed functions below them are internal
-      helpers of the JSON-to-facts projection.
+      `agentdiet.caveats`: `normalize_schema`, `convert_leaf_value`,
+      `get_sub_schema`, `get_type_set`; `_`-prefixed functions below them
+      are internal helpers of the JSON-to-facts projection.
+    - `normalize_schema()` rewrites nullable unions, the way Pydantic
+      renders optional arguments (`int | None` ->
+      `{"anyOf": [{"type": "integer"}, {"type": "null"}]}`), into the typed
+      form the projection reads (`{"type": ["integer", "null"]}`): an
+      `anyOf` / `oneOf` that leaves exactly one typed branch once its
+      `{"type": "null"}` branches are dropped, or a one-branch `allOf`, is
+      merged with the parent's other keywords (`description`, `default`,
+      ...). Other unions (`int | str`), untyped branches (`$ref`, not
+      resolved yet) and parents that also carry `type` / `format` are left
+      as they are, so they stay untyped (fail closed). `get_fact_list`
+      applies it, and so do the compiler and `json_form`: the projection
+      and the compiler must type every argument the same way.
     - `authorize_listing()` asks whether a tool is allowed whatever its
       arguments (e.g. to filter `tools/list`): same context facts as a call,
       no `mcp:arg`, plus `mcp:listing(true)`, which argument checks compiled
@@ -87,6 +99,10 @@ NUMBER_SCALE = 10**6
 
 _INT64_MIN = -(2**63)
 _INT64_MAX = 2**63 - 1
+
+_UNION_KEY_LIST = ["anyOf", "oneOf", "allOf"]
+# keywords a merged union branch must not contradict in its parent
+_TYPING_KEY_SET = {"type", "format"}
 
 _FAILED_CHECK_INTRO = "the following checks failed: "
 # separates the failed checks in an AuthorizationError message
@@ -200,6 +216,7 @@ def get_fact_list(server_name, tool_name, arguments_dict, schema_dict):
         ValueError: A leaf cannot be projected (see `convert_leaf_value`).
         TypeError: A leaf has an unsupported JSON type.
     """
+    schema_dict = normalize_schema(schema_dict)
     fact_list = _get_context_fact_list(server_name, tool_name)
     for key, value in arguments_dict.items():
         child_schema_dict = _get_property_schema(schema_dict, key)
@@ -230,6 +247,33 @@ def build_authorizer_builder(fact_list, policy_list):
     for policy in policy_list:
         builder.add_policy(policy)
     return builder
+
+
+def normalize_schema(schema_dict):
+    """Return a copy of a JSON Schema with nullable unions collapsed.
+
+    Args:
+        schema_dict (dict): A tool's `inputSchema`, or any sub-schema.
+
+    Returns:
+        dict: The schema, with every collapsible union (see the module
+        docstring) replaced by its typed branch, recursively through
+        `properties`, `additionalProperties` and `items`. Non-dict input is
+        returned unchanged.
+    """
+    if not isinstance(schema_dict, dict):
+        return schema_dict
+    schema_dict = _collapse_union(schema_dict)
+    result_dict = dict(schema_dict)
+    if isinstance(result_dict.get("properties"), dict):
+        result_dict["properties"] = {
+            key: normalize_schema(sub_schema_dict)
+            for key, sub_schema_dict in result_dict["properties"].items()
+        }
+    for key in ("additionalProperties", "items"):
+        if isinstance(result_dict.get(key), dict):
+            result_dict[key] = normalize_schema(result_dict[key])
+    return result_dict
 
 
 def convert_leaf_value(value, schema_dict):
@@ -312,6 +356,36 @@ def get_type_set(schema_dict):
     if isinstance(schema_type, list):
         return set(schema_type)
     return set()
+
+
+def _collapse_union(schema_dict):
+    """Return schema_dict with its nullable union merged, or unchanged."""
+    union_key_list = [key for key in _UNION_KEY_LIST if key in schema_dict]
+    if len(union_key_list) != 1 or schema_dict.keys() & _TYPING_KEY_SET:
+        return schema_dict
+    union_key = union_key_list[0]
+    branch_list = schema_dict[union_key]
+    if not isinstance(branch_list, list) or not all(isinstance(branch, dict)
+                                                    for branch in branch_list):
+        return schema_dict
+    if union_key == "allOf":
+        typed_branch_list = branch_list
+    else:
+        typed_branch_list = [branch for branch in branch_list
+                             if get_type_set(branch) != {"null"}]
+    if len(typed_branch_list) != 1:
+        return schema_dict
+    branch_dict = normalize_schema(typed_branch_list[0])
+    type_set = get_type_set(branch_dict)
+    # an untyped branch ($ref, {}) would become "null only"
+    if not type_set:
+        return schema_dict
+
+    merged_dict = {key: value for key, value in schema_dict.items() if key != union_key}
+    merged_dict.update(branch_dict)
+    if len(typed_branch_list) < len(branch_list):
+        merged_dict["type"] = sorted(type_set | {"null"})
+    return merged_dict
 
 
 def _get_context_fact_list(server_name, tool_name):

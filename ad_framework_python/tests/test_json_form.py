@@ -29,6 +29,9 @@ SCHEMA = {
         "line_list": {"type": "array", "items": {"type": "object"}},
         "filter": {"type": "object", "properties": {"region": {"type": "string"}}},
         "untyped": {},
+        "opt_limit": {"anyOf": [{"type": "integer"}, {"type": "null"}], "default": None,
+                      "description": "page size"},
+        "int_or_str": {"anyOf": [{"type": "integer"}, {"type": "string"}]},
     },
 }
 
@@ -120,9 +123,12 @@ def test_get_argument_list():
         ("since",): "date-time",
         ("status_list",): "array",
         ("filter", "region"): "string",
+        # nullable union: offered; real union (int_or_str): skipped
+        ("opt_limit",): "integer",
     }
     assert argument_by_path[("status_list",)]["item_kind"] == "string"
     assert argument_by_path[("customer",)]["description"] == "customer id"
+    assert argument_by_path[("opt_limit",)]["description"] == "page size"
     assert argument_by_path[("since",)]["constraint_types"] == ["date_range"]
 
 

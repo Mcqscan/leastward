@@ -6,7 +6,9 @@ Intention:
     as an authority block (`compile_grant_block`). Also covers tool guards
     (a constraint only applies to its tool), the tool allow-list, optional
     constraints (`required=False`), unit scaling taken from the schema,
-    expiry and its recognition in failed checks (`is_expiry_check`,
+    optional arguments rendered as nullable unions (`anyOf` with `null`,
+    including an explicit `null`, which denies), real unions staying
+    untyped, expiry and its recognition in failed checks (`is_expiry_check`,
     `ts.get_failed_check_list`), listings (`ts.authorize_listing`: argument
     constraints pass, removed tools and expired tokens do not), the `user`
     fact, and compile-time validation errors (including numeric values on
@@ -57,6 +59,12 @@ QUERY_SCHEMA = {
         "filter":      {"type": "object", "properties": {"region": {"type": "string"}}},
         "untyped":     {},
         "untyped_list": {"type": "array", "items": {}},
+        # optional arguments as Pydantic renders them (`int | None = None`)
+        "opt_limit":   {"anyOf": [{"type": "integer"}, {"type": "null"}], "default": None},
+        "opt_amount":  {"anyOf": [{"type": "number"}, {"type": "null"}], "default": None},
+        "opt_since":   {"anyOf": [{"type": "string", "format": "date-time"},
+                                  {"type": "null"}]},
+        "int_or_str":  {"anyOf": [{"type": "integer"}, {"type": "string"}]},
     },
 }
 DELETE_SCHEMA = {
@@ -188,6 +196,26 @@ CONSTRAINT_CASE_LIST = [
                  id="forbid-string-on-untyped-deny"),
     pytest.param(cv.Equals(["untyped"], True), {"untyped": True}, True,
                  id="equals-bool-on-untyped-allow"),
+    # nullable unions are typed like their non-null branch
+    pytest.param(cv.AtMost(["opt_limit"], 10), {"opt_limit": 10}, True,
+                 id="nullable-int-allow"),
+    pytest.param(cv.AtMost(["opt_limit"], 10), {"opt_limit": 11}, False,
+                 id="nullable-int-deny"),
+    pytest.param(cv.AtMost(["opt_limit"], 10, required=False), {}, True,
+                 id="nullable-int-absent-allow"),
+    # explicit null: comparing null is a type error, which fails closed
+    pytest.param(cv.AtMost(["opt_limit"], 10), {"opt_limit": None}, False,
+                 id="nullable-int-null-deny"),
+    pytest.param(cv.AtMost(["opt_limit"], 10, required=False), {"opt_limit": None}, False,
+                 id="nullable-int-optional-null-deny"),
+    pytest.param(cv.AtMost(["opt_amount"], Decimal("1.5")), {"opt_amount": 1.5}, True,
+                 id="nullable-number-allow"),
+    pytest.param(cv.AtMost(["opt_amount"], Decimal("1.5")), {"opt_amount": 1.6}, False,
+                 id="nullable-number-deny"),
+    pytest.param(cv.DateRange(["opt_since"], before=END), {"opt_since": "2026-03-01T00:00:00Z"},
+                 True, id="nullable-date-allow"),
+    pytest.param(cv.DateRange(["opt_since"], before=END), {"opt_since": "2026-07-01T00:00:00Z"},
+                 False, id="nullable-date-deny"),
 ]
 
 
@@ -384,6 +412,9 @@ def test_invalid_user_is_rejected(user):
         pytest.param(cv.Forbid(["untyped"], Decimal(5)), id="forbid-number-on-untyped"),
         pytest.param(cv.Forbid(["customer"], 5), id="forbid-number-on-string"),
         pytest.param(cv.AllItemsIn(["untyped_list"], {5}), id="all-items-number-on-untyped"),
+        # a real union stays untyped
+        pytest.param(cv.AtMost(["int_or_str"], 5), id="at-most-on-int-or-str"),
+        pytest.param(cv.Equals(["int_or_str"], 5), id="equals-number-on-int-or-str"),
     ],
 )
 def test_invalid_constraint_is_rejected_at_compile_time(constraint):
