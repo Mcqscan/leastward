@@ -164,7 +164,7 @@ and gets a token bound to that server.
 A token whose authority block holds `catalog("orders")` sees every tool of
 `orders` in `tools/list`, whatever it grants. It allows no call by itself:
 calls still need `right("orders", "<tool>")`. It lets an issuer such as
-AgentDiet Studio read the tools through the gateway (same schemas the gateway
+ad_issuer read the tools through the gateway (same schemas the gateway
 checks calls against) without holding a token that can call them. Like
 rights, the fact counts only in the authority block, so a holder cannot add
 it by attenuation. Its issuer must be trusted for the server and configured
@@ -176,8 +176,10 @@ authority block holds `catalog_index(true)` answers
 for. Other verified tokens, and tokens of issuers without `catalog`, get 403
 (`insufficient_scope`); bad tokens 401.
 
-AgentDiet Studio signs both kinds itself (`AD_STUDIO_GATEWAY_URL`, or
-tools-file entries with `"catalog": true`; see its README). By hand:
+ad_issuer signs both kinds itself, short-lived, to build the consent page,
+and never hands them out: the tokens it issues to clients carry no catalog
+facts, so tokens derived from them cannot list tools they cannot call (see
+`../ad_issuer/README.md`). By hand:
 
 ```python
 builder = BiscuitBuilder('catalog("orders");')
