@@ -11,6 +11,7 @@ Implementation details:
       as OKP JWKs (RFC 8037) with `kid` = root key id (see `keys.py`), for
       the gateway operator and for harnesses that attenuate tokens offline
       (biscuit-python 0.4.0 must verify a token before appending a block).
+      Any origin may read it (CORS, see `cors.py`).
     - OAuth metadata, `/authorize` and `/token`: see `oauth.py`; clients
       with a metadata document: see `client_metadata.py`; IdP login
       (`/login`, `/login/callback`): see `login.py`; consent API
@@ -52,6 +53,7 @@ from starlette.staticfiles import StaticFiles
 from agentdiet_issuer import consent_api, login, oauth
 from agentdiet_issuer.catalog import Catalog
 from agentdiet_issuer.client_metadata import ClientMetadataResolver
+from agentdiet_issuer.cors import allow_any_origin
 from agentdiet_issuer.keys import get_jwks_dict
 
 
@@ -101,7 +103,7 @@ def create_app(config, studio_dir=None, client_resolver=None):
 
     app = Starlette(
         routes=[
-            Route("/jwks.json", handle_jwks, methods=["GET"]),
+            Route("/jwks.json", allow_any_origin(handle_jwks, "GET"), methods=["GET", "OPTIONS"]),
             *oauth.get_route_list(config, store, catalog, client_resolver),
             *login.get_route_list(config, store, idp_client),
             *consent_api.get_route_list(config, store),

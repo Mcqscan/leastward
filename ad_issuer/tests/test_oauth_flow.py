@@ -9,8 +9,9 @@ Intention:
     documents and redirect URIs, token endpoint), invalid
     authorization parameters (error redirect with `state` and `iss`), IdP
     login failures, consent refusal, expired requests and codes, and token
-    endpoint errors. Also checks the session cookie flags and the framing
-    protection headers.
+    endpoint errors. Also checks the session cookie flags, the framing
+    protection headers, and CORS on the public endpoints (metadata, JWKS,
+    token).
 
 Implementation details:
     - fixtures and helpers come from `tests/conftest.py`: `issuer` (app in a
@@ -93,6 +94,8 @@ def assert_token_error(response, error, status_code=400):
     assert response.status_code == status_code
     assert response.json()["error"] == error
     assert response.headers["cache-control"] == "no-store"
+    # readable by browser-based clients
+    assert response.headers["access-control-allow-origin"] == "*"
 
 
 # metadata
@@ -108,6 +111,29 @@ def test_metadata(issuer):
     assert metadata["authorization_response_iss_parameter_supported"] is True
     assert metadata["client_id_metadata_document_supported"] is True
     assert "scopes_supported" not in metadata
+
+
+@pytest.mark.parametrize("path", ["/.well-known/oauth-authorization-server", "/jwks.json"])
+def test_public_documents_allow_any_origin(issuer, path):
+    response = issuer.get(path, headers={"Origin": "http://localhost:6274"})
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == "*"
+    assert "access-control-allow-credentials" not in response.headers
+
+
+@pytest.mark.parametrize(("path", "method"), [
+    ("/.well-known/oauth-authorization-server", "GET"),
+    ("/jwks.json", "GET"),
+    ("/token", "POST"),
+])
+def test_public_endpoint_preflight(issuer, path, method):
+    response = issuer.options(path, headers={
+        "Origin": "http://localhost:6274", "Access-Control-Request-Method": method,
+        "Access-Control-Request-Headers": "mcp-protocol-version"})
+    assert response.status_code == 204
+    assert response.headers["access-control-allow-origin"] == "*"
+    assert response.headers["access-control-allow-methods"] == method
+    assert response.headers["access-control-allow-headers"] == "mcp-protocol-version"
 
 
 # full flow
@@ -127,6 +153,7 @@ def test_full_flow_issues_token(issuer, signing_key_pair):
     response = exchange_code(issuer, query_dict["code"], code_verifier)
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
+    assert response.headers["access-control-allow-origin"] == "*"
     body = response.json()
     assert body["token_type"] == "Bearer"
     assert body["expires_in"] == 600

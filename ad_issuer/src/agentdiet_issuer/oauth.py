@@ -61,6 +61,9 @@ Implementation details:
       "Bearer", "expires_in"}`, the token issued now for the approved
       lifetime (`issuance.issue_token`). Responses carry `Cache-Control:
       no-store`.
+    - metadata and `/token` allow any origin (CORS, no credentials, see
+      `cors.py`), for browser-based clients; `/authorize` is a browser
+      navigation and needs none.
     - not in v1: refresh tokens, revoking tokens issued with a reused code
       (no revocation yet), `private_key_jwt` for metadata document clients.
 
@@ -92,6 +95,7 @@ from agentdiet_issuer.client_metadata import (
     ClientMetadataError,
     is_metadata_document_client_id,
 )
+from agentdiet_issuer.cors import allow_any_origin
 from agentdiet_issuer.issuance import build_caveat_block, build_root_block, issue_token
 from agentdiet_issuer.policy import get_rights
 
@@ -407,9 +411,10 @@ def get_route_list(config, store, catalog, client_resolver):
                             headers=_NO_STORE_HEADER_DICT)
 
     return [
-        Route("/.well-known/oauth-authorization-server", handle_metadata, methods=["GET"]),
+        Route("/.well-known/oauth-authorization-server", allow_any_origin(handle_metadata, "GET"),
+              methods=["GET", "OPTIONS"]),
         Route("/authorize", handle_authorize, methods=["GET"]),
-        Route("/token", handle_token, methods=["POST"]),
+        Route("/token", allow_any_origin(handle_token, "POST"), methods=["POST", "OPTIONS"]),
     ]
 
 
