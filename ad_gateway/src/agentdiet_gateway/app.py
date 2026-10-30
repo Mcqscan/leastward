@@ -17,10 +17,13 @@ Implementation details:
       <canonical URI>, "authorization_servers": [<authorization_server>],
       "bearer_methods_supported": ["header"]}`; no `scopes_supported` (no
       scopes: rights and caveats are in the token); unknown server: 404.
-      Public, no token needed. With a path in `public_base_url`, the
-      reverse proxy must map `/.well-known/oauth-protected-resource<path>/
-      <server>/mcp` to this endpoint (see
-      `GatewayConfig.get_resource_metadata_url`).
+      Public, no token needed. Any origin may read it, for browser-based
+      clients: `Access-Control-Allow-Origin: *` (no credentials), and an
+      `OPTIONS` preflight allowing GET and the requested headers (e.g.
+      `MCP-Protocol-Version`). The MCP endpoints send no CORS headers.
+      With a path in `public_base_url`, the reverse proxy must map
+      `/.well-known/oauth-protected-resource<path>/<server>/mcp` to this
+      endpoint (see `GatewayConfig.get_resource_metadata_url`).
     - `GET /servers`: `Origin` header: 403; token verified as below, without
       the per-server trust check (401); a token without `catalog_index(true)`
       in its authority block, or from an issuer without `catalog: true`: 403
@@ -141,6 +144,8 @@ logger = logging.getLogger(__name__)
 _UPSTREAM_ERROR = -32000
 _FORWARDED_HEADER_SET = {MCP_PROTOCOL_VERSION_HEADER, MCP_METHOD_HEADER, MCP_NAME_HEADER}
 _PARAM_HEADER_PREFIX = MCP_PARAM_HEADER_PREFIX.lower()
+_ANY_ORIGIN_HEADER_DICT = {"Access-Control-Allow-Origin": "*"}
+_PREFLIGHT_MAX_AGE_S = 600
 
 
 def create_app(config):
@@ -203,14 +208,22 @@ def create_app(config):
             METHOD_NOT_FOUND, f"Method not found: {method}"))
 
     async def handle_resource_metadata(request):
+        if request.method == "OPTIONS":
+            return Response(status_code=204, headers={
+                **_ANY_ORIGIN_HEADER_DICT,
+                "Access-Control-Allow-Methods": "GET",
+                "Access-Control-Allow-Headers":
+                    request.headers.get("access-control-request-headers", ""),
+                "Access-Control-Max-Age": str(_PREFLIGHT_MAX_AGE_S),
+            })
         server_name = request.path_params["server_name"]
         if server_name not in config.server_by_name_dict:
-            return Response(status_code=404)
+            return Response(status_code=404, headers=_ANY_ORIGIN_HEADER_DICT)
         return JSONResponse({
             "resource": config.get_resource_uri(server_name),
             "authorization_servers": [config.authorization_server],
             "bearer_methods_supported": ["header"],
-        })
+        }, headers=_ANY_ORIGIN_HEADER_DICT)
 
     async def handle_servers(request):
         if "origin" in request.headers:
@@ -232,7 +245,7 @@ def create_app(config):
     return Starlette(
         routes=[
             Route("/.well-known/oauth-protected-resource/{server_name}/mcp",
-                  handle_resource_metadata, methods=["GET"]),
+                  handle_resource_metadata, methods=["GET", "OPTIONS"]),
             Route("/servers", handle_servers, methods=["GET"]),
             Route("/{server_name}/mcp", handle_mcp, methods=["POST"]),
         ],

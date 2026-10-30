@@ -108,8 +108,11 @@ Use [example config](gateway_config_example.json):
 - **TLS.** The gateway serves plain HTTP. Put it behind a TLS-terminating
   reverse proxy; disable response buffering for `text/event-stream` (the
   gateway sends `X-Accel-Buffering: no` for nginx).
-- **Browsers.** Requests with an `Origin` header are refused (403), as DNS
-  rebinding protection; agents are not browsers.
+- **Browsers.** Requests to the MCP endpoints with an `Origin` header are
+  refused (403), as DNS rebinding protection; agents are not browsers.
+  Browser-based clients (e.g. MCP Inspector) must connect through a proxy
+  (Inspector's proxy mode). Only the protected resource metadata is readable
+  from any origin (CORS).
 - **Path prefix.** With a path in `public_base_url`
   (`https://host/prefix`), the metadata URL is
   `https://host/.well-known/oauth-protected-resource/prefix/<server>/mcp`
@@ -127,7 +130,9 @@ Use [example config](gateway_config_example.json):
 ```
 
 No `scopes_supported`: AgentDiet defines no scopes, rights and caveats are in
-the token. Every 401 of an MCP endpoint carries the metadata URL:
+the token. The document is public and readable from any origin
+(`Access-Control-Allow-Origin: *`, preflight supported), for browser-based
+clients. Every 401 of an MCP endpoint carries the metadata URL:
 `WWW-Authenticate: Bearer resource_metadata="<url>"`, plus
 `error="invalid_token"` when a token was sent. An MCP client then runs the
 authorization code flow at the issuer with `resource=<server endpoint URI>`

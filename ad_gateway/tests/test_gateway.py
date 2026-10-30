@@ -6,7 +6,8 @@ Intention:
     grants no call; only for issuers with `catalog: true`), the server list
     (`GET /servers`, `catalog_index(true)`, per issuer), tool list refresh,
     authorized and refused tool calls, the audience fact (`mcp:resource`),
-    protected resource metadata (RFC 9728) and its URL in 401 challenges,
+    protected resource metadata (RFC 9728, readable from any origin) and its
+    URL in 401 challenges,
     user logging, token verification, expiry (401 on every method) and
     issuer trust, attenuation, protocol validation (including `Mcp-Param-*`
     headers), passthrough of non-tool methods, credential translation, and
@@ -524,6 +525,24 @@ def test_resource_metadata(gateway):
     }
 
 
+def test_resource_metadata_allows_any_origin(gateway):
+    response = gateway.get("/.well-known/oauth-protected-resource/orders/mcp",
+                           headers={"Origin": "http://localhost:6274"})
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == "*"
+    assert "access-control-allow-credentials" not in response.headers
+
+
+def test_resource_metadata_preflight(gateway):
+    response = gateway.options("/.well-known/oauth-protected-resource/orders/mcp", headers={
+        "Origin": "http://localhost:6274", "Access-Control-Request-Method": "GET",
+        "Access-Control-Request-Headers": "mcp-protocol-version"})
+    assert response.status_code == 204
+    assert response.headers["access-control-allow-origin"] == "*"
+    assert response.headers["access-control-allow-methods"] == "GET"
+    assert response.headers["access-control-allow-headers"] == "mcp-protocol-version"
+
+
 def test_resource_metadata_of_unknown_server_is_404(gateway):
     response = gateway.get("/.well-known/oauth-protected-resource/nope/mcp")
     assert response.status_code == 404
@@ -605,6 +624,7 @@ def test_origin_header_is_403(gateway, make_token):
     response = mcp_post(gateway, "tools/list", {}, make_token([QUERY_POLICY]),
                         header_dict={"Origin": "http://evil.example"})
     assert response.status_code == 403
+    assert "access-control-allow-origin" not in response.headers
 
 
 def test_get_is_405(gateway):
