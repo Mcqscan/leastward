@@ -170,7 +170,7 @@ def _load_canonical_url(value, key, where):
         raise ConfigError(message)
     parsed = urlsplit(value)
     try:
-        parsed.port
+        _ = parsed.port  # ValueError on an invalid port
     except ValueError:
         raise ConfigError(message) from None
     if (not parsed.hostname or "@" in parsed.netloc or parsed.netloc != parsed.netloc.lower()

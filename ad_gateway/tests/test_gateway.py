@@ -406,8 +406,8 @@ def test_call_is_logged_with_user(gateway, make_token, caplog):
               {"customer": "alice", "amount": 500})
     message_list = [record.getMessage() for record in caplog.records
                     if record.name == "agentdiet_gateway.app"]
-    assert message_list == ["tools/call user='alice' server='orders' tool='query_orders': "
-                            "denied by token"]
+    assert message_list == [("tools/call user='alice' server='orders' tool='query_orders': "
+                             "denied by token")]
 
 
 # expiry

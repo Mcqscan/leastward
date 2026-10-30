@@ -66,7 +66,14 @@ from datetime import UTC, datetime
 
 from agentdiet.caveats import caveats as cv
 from agentdiet.tool_schema import tool_schema as ts
-from biscuit_auth import AuthorizationError, AuthorizerBuilder, Biscuit, Fact, Policy, Rule
+from biscuit_auth import (
+    AuthorizationError,
+    AuthorizerBuilder,
+    Biscuit,
+    Fact,
+    Policy,
+    Rule,
+)
 
 
 class TokenError(Exception):
@@ -119,7 +126,7 @@ def verify_token(authorization_list, issuer_by_key_id_dict, server_name=None):
     try:
         token = Biscuit.from_base64(token_b64, get_public_key)
     # broad on purpose: any decoding or verification failure is a rejection
-    except Exception:
+    except Exception:  # noqa: BLE001
         raise TokenError("token is malformed or not signed by a trusted issuer") from None
     issuer = selected_issuer_list[-1]
     if server_name is not None and server_name not in issuer.server_set:
