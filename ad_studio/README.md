@@ -23,8 +23,9 @@ pnpm build                    # dist/
 # then run ad_issuer with AD_ISSUER_STUDIO_DIR=<path to>/ad_studio/frontend/dist
 ```
 
-The [dev environment](../dev/README.md) (`docker compose -f dev/compose.yaml up
---build` from `src/`) builds the page into the issuer image.
+The [demo](../ad_demo/README.md) (`docker compose -f ad_demo/compose.yaml up
+--build` from the folder holding the repositories) builds the page into the
+issuer image.
 
 ### Develop with hot reload
 
@@ -48,6 +49,8 @@ pnpm lint
 ```
 
 The consent API itself is tested in `ad_issuer` (`tests/test_consent_api.py`).
-Manual check with the dev environment: sign in as `alice`, tick `notes_list`,
-add `limit` at most `5`, dry-run `{"limit": 9}` (denied) and `{"limit": 3}`
-(allowed), approve: the client's callback receives `code`, `state` and `iss`.
+Manual check with the demo: sign in as `alice`, tick `notes_list`, add `limit`
+at most `5`, dry-run `{"limit": 9}` (denied) and `{"limit": 3}` (allowed),
+approve: the client's callback receives `code`, `state` and `iss`. Type a value
+in a constraint form without adding it: Approve is disabled and the tool is
+named under it until the value is added or cleared.

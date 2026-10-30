@@ -12,12 +12,17 @@
  *     parse errors are shown inline and nothing is added.
  *   - `required` defaults to true (a missing argument denies); it is not
  *     offered for `all_items_in` and `forbid`, which pass when absent.
+ *   - pending values: whether a value input is filled but not added is
+ *     reported through `onPendingChange(tool name, bool)`, and reset to
+ *     false when the form unmounts, so the parent can refuse to approve
+ *     while a constraint the user typed is not in the policy. The callback
+ *     must keep its identity across renders (`useCallback`).
  *
  * Usage tips:
- *   <AddConstraintForm tool={tool} onAdd={(constraint) => ...} />
+ *   <AddConstraintForm tool={tool} onAdd={...} onPendingChange={...} />
  */
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { Constraint, ConstraintType, Tool } from '../api'
 import {
@@ -27,9 +32,10 @@ import {
 interface Props {
   tool: Tool
   onAdd: (constraint: Constraint) => void
+  onPendingChange: (toolName: string, isPending: boolean) => void
 }
 
-export function AddConstraintForm({ tool, onAdd }: Props) {
+export function AddConstraintForm({ tool, onAdd, onPendingChange }: Props) {
   const [argumentIndex, setArgumentIndex] = useState(0)
   const [type, setType] = useState<ConstraintType>(
     tool.arguments[0]?.constraint_types[0] ?? 'equals',
@@ -39,6 +45,12 @@ export function AddConstraintForm({ tool, onAdd }: Props) {
   const [maxText, setMaxText] = useState('')
   const [required, setRequired] = useState(true)
   const [error, setError] = useState<string | null>(null)
+
+  const isPending = [valueText, minText, maxText].some((text) => text.trim() !== '')
+  useEffect(() => {
+    onPendingChange(tool.name, isPending)
+    return () => onPendingChange(tool.name, false)
+  }, [tool.name, isPending, onPendingChange])
 
   if (tool.arguments.length === 0) {
     return <p className="muted">This tool has no arguments to constrain.</p>

@@ -8,9 +8,12 @@
  *   - stateless: the policy (or null when the tool is not allowed) lives in
  *     the parent and changes go through `onChange`.
  *   - disallowing a tool drops its constraints.
+ *   - `onPendingChange` is passed to the form: it tells the parent whether
+ *     the form holds values not added yet.
  *
  * Usage tips:
- *   <ToolPolicyCard tool={tool} constraints={list | null} onChange={...} />
+ *   <ToolPolicyCard tool={tool} constraints={list | null} onChange={...}
+ *                   onPendingChange={...} />
  */
 
 import type { Constraint, Tool } from '../api'
@@ -22,9 +25,10 @@ interface Props {
   // null: the tool is not allowed by the caveat block
   constraints: Constraint[] | null
   onChange: (constraints: Constraint[] | null) => void
+  onPendingChange: (toolName: string, isPending: boolean) => void
 }
 
-export function ToolPolicyCard({ tool, constraints, onChange }: Props) {
+export function ToolPolicyCard({ tool, constraints, onChange, onPendingChange }: Props) {
   const isAllowed = constraints !== null
 
   return (
@@ -62,6 +66,7 @@ export function ToolPolicyCard({ tool, constraints, onChange }: Props) {
           <AddConstraintForm
             tool={tool}
             onAdd={(constraint) => onChange([...constraints, constraint])}
+            onPendingChange={onPendingChange}
           />
         </>
       )}

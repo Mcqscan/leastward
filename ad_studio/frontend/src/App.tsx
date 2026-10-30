@@ -30,6 +30,10 @@
  *   - approve / deny: the issuer answers with the client's redirect URI
  *     (code or `access_denied`), which the page navigates to. Buttons stay
  *     disabled while a decision is in flight.
+ *   - Approve is also refused while a tool's constraint form holds values
+ *     not added with "Add constraint" (`pendingToolNameSet`): the user
+ *     likely meant to restrict that tool, and approving would issue the
+ *     token without the restriction. The tools are named under the button.
  *   - layout: tool cards on the left; decision, preview and dry run on the
  *     right; a single column on narrow screens.
  *
@@ -37,7 +41,7 @@
  *   pnpm dev   (with ad_issuer running, see the README)
  */
 
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ApiError, approve, compilePolicies, deny, fetchConsentRequest, getRequestId } from './api'
 import type { ConsentRequest, Constraint, ToolPolicy } from './api'
 import { DryRunPanel } from './components/DryRunPanel'
@@ -82,6 +86,7 @@ export default function App() {
     requestId ? null : `No authorization request in the address. ${RESTART_HINT}`,
   )
   const [constraintsByTool, setConstraintsByTool] = useState<Record<string, Constraint[]>>({})
+  const [pendingToolNameSet, setPendingToolNameSet] = useState<ReadonlySet<string>>(new Set())
   const [lifetimeSeconds, setLifetimeSeconds] = useState(DEFAULT_LIFETIME_S)
   const [datalog, setDatalog] = useState<string | null>(null)
   const [compileError, setCompileError] = useState<string | null>(null)
@@ -148,6 +153,22 @@ export default function App() {
     })
   }
 
+  // stable identity: the constraint forms call it from an effect
+  const setToolPending = useCallback((toolName: string, isPending: boolean) => {
+    setPendingToolNameSet((previous) => {
+      if (previous.has(toolName) === isPending) {
+        return previous
+      }
+      const next = new Set(previous)
+      if (isPending) {
+        next.add(toolName)
+      } else {
+        next.delete(toolName)
+      }
+      return next
+    })
+  }, [])
+
   async function decide(isApproved: boolean) {
     if (!consent) {
       return
@@ -174,6 +195,9 @@ export default function App() {
   }
 
   const redirectHost = new URL(consent.client.redirect_uri).hostname
+  const pendingToolNameList = consent.tools
+    .map((tool) => tool.name)
+    .filter((name) => pendingToolNameSet.has(name))
   return (
     <main className="page">
       <header>
@@ -214,6 +238,7 @@ export default function App() {
               tool={tool}
               constraints={constraintsByTool[tool.name] ?? null}
               onChange={(constraints) => setToolConstraints(tool.name, constraints)}
+              onPendingChange={setToolPending}
             />
           ))}
         </div>
@@ -236,7 +261,10 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => decide(true)}
-                disabled={isDeciding || policies.length === 0 || compileError !== null}
+                disabled={
+                  isDeciding || policies.length === 0 || compileError !== null
+                  || pendingToolNameList.length > 0
+                }
               >
                 Approve
               </button>
@@ -251,6 +279,15 @@ export default function App() {
             </div>
             {policies.length === 0 && (
               <p className="muted">Tick at least one tool to approve.</p>
+            )}
+            {pendingToolNameList.length > 0 && (
+              <p className="warning">
+                A constraint is filled in but not added for{' '}
+                {pendingToolNameList.map((name, index) => (
+                  <span key={name}>{index > 0 && ', '}<code>{name}</code></span>
+                ))}
+                : click &ldquo;Add constraint&rdquo; or clear the form before approving.
+              </p>
             )}
             {decisionError && <p className="error">{decisionError}</p>}
           </section>
