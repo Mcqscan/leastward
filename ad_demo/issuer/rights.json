@@ -1,0 +1,13 @@
+{
+  "default": [
+    {"server": "notes", "tool": "notes_list"},
+    {"server": "notes", "tool": "notes_get"}
+  ],
+  "groups": {
+    "writers": [
+      {"server": "notes", "tool": "notes_create"},
+      {"server": "notes", "tool": "notes_update"},
+      {"server": "notes", "tool": "notes_delete"}
+    ]
+  }
+}
