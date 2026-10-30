@@ -13,9 +13,14 @@ Implementation details:
       (biscuit-python 0.4.0 must verify a token before appending a block).
     - OAuth metadata, `/authorize` and `/token`: see `oauth.py`; IdP login
       (`/login`, `/login/callback`): see `login.py`; consent API
-      (`/consent/api/requests/<id>/...`): see `consent_api.py`. The consent
-      page itself (`/consent?request=<id>`, where the login ends) is served
-      in Phase 3 of the issuer shift plan.
+      (`/consent/api/requests/<id>/...`): see `consent_api.py`.
+    - consent page (`/consent?request=<id>`, where the login ends): the
+      built AgentDiet Studio (`ad_studio/frontend`, `pnpm build`), from
+      `studio_dir`: `index.html` at `/consent` and `/consent/` (with
+      `Cache-Control: no-store`, so a new build is picked up), its files
+      (`assets/...`) under `/consent/`. The API routes come first, so a
+      static file cannot shadow them. A `studio_dir` without `index.html`
+      fails at startup; without `studio_dir`, the page answers 503.
     - one `AuthorizationStore` per app, in memory (single process), exposed
       as `app.state.authorization_store`.
     - session: Starlette's `SessionMiddleware`, a cookie signed with the
@@ -28,16 +33,20 @@ Implementation details:
 
 Usage tips:
     config = load_config("issuer_config.json")
-    uvicorn.run(create_app(config), host="127.0.0.1", port=8200)
+    app = create_app(config, studio_dir=Path("../ad_studio/frontend/dist"))
+    uvicorn.run(app, host="127.0.0.1", port=8200)
     curl http://127.0.0.1:8200/.well-known/oauth-authorization-server
 """
+
+from pathlib import Path
 
 from starlette.applications import Starlette
 from starlette.datastructures import MutableHeaders
 from starlette.middleware import Middleware
 from starlette.middleware.sessions import SessionMiddleware
-from starlette.responses import JSONResponse
-from starlette.routing import Route
+from starlette.responses import FileResponse, JSONResponse, PlainTextResponse
+from starlette.routing import Mount, Route
+from starlette.staticfiles import StaticFiles
 
 from agentdiet_issuer import consent_api, login, oauth
 from agentdiet_issuer.catalog import Catalog
@@ -65,8 +74,17 @@ class FrameDenyMiddleware:
         await self.app(scope, receive, send_with_headers)
 
 
-def create_app(config):
-    """Return the issuer ASGI app for a validated IssuerConfig."""
+def create_app(config, studio_dir=None):
+    """Return the issuer ASGI app.
+
+    Args:
+        config (IssuerConfig): The validated configuration.
+        studio_dir (str | Path | None): Built consent page (`index.html`,
+            `assets/`); None answers 503 on the page.
+
+    Raises:
+        RuntimeError: `studio_dir` has no `index.html`.
+    """
     store = oauth.AuthorizationStore(config)
     catalog = Catalog(config.gateway.url, config.tools_file, config.get_active_signing_key())
     idp_client = login.create_idp_client(config)
@@ -80,6 +98,7 @@ def create_app(config):
             *oauth.get_route_list(config, store, catalog),
             *login.get_route_list(config, store, idp_client),
             *consent_api.get_route_list(config, store),
+            *_get_consent_page_route_list(studio_dir),
         ],
         middleware=[
             Middleware(FrameDenyMiddleware),
@@ -91,3 +110,24 @@ def create_app(config):
     )
     app.state.authorization_store = store
     return app
+
+
+def _get_consent_page_route_list(studio_dir):
+    """Return the routes serving the built consent page, or a 503 page."""
+    if studio_dir is None:
+        async def handle_missing_page(_request):
+            return PlainTextResponse("consent page not installed: set AD_ISSUER_STUDIO_DIR",
+                                     status_code=503)
+        return [Route("/consent", handle_missing_page, methods=["GET"]),
+                Route("/consent/", handle_missing_page, methods=["GET"])]
+
+    index_path = Path(studio_dir) / "index.html"
+    if not index_path.is_file():
+        raise RuntimeError(f"consent page: {index_path} not found (build ad_studio/frontend)")
+
+    async def handle_page(_request):
+        return FileResponse(index_path, headers={"Cache-Control": "no-store"})
+
+    return [Route("/consent", handle_page, methods=["GET"]),
+            Route("/consent/", handle_page, methods=["GET"]),
+            Mount("/consent", StaticFiles(directory=studio_dir))]
