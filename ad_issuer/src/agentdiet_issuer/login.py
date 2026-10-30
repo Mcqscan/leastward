@@ -86,7 +86,7 @@ def get_route_list(config, store, idp_client):
                                              config.idp.groups_claim)
         # broad on purpose: any IdP, state, ID token or transport failure
         # is a failed login
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001
             logger.warning("login failed: %s: %s", type(error).__name__, error)
             return RedirectResponse(store.reject(request_id, "access_denied", "login failed"),
                                     status_code=302)

@@ -194,7 +194,7 @@ def _check_client_id_url(client_id):
                "fragment or dot segments")
     parts = urlsplit(client_id)
     try:
-        parts.port
+        _ = parts.port  # ValueError on an invalid port
     except ValueError:
         raise ClientMetadataError(message) from None
     if (not client_id.startswith("https://") or not parts.hostname or "@" in parts.netloc

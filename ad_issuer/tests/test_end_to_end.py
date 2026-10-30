@@ -34,6 +34,8 @@ from pathlib import Path
 
 import httpx
 import pytest
+from agentdiet_gateway.app import create_app as create_gateway_app
+from agentdiet_gateway.config_loader import load_config as load_gateway_config
 from conftest import (
     ISSUER_URL,
     get_query_dict,
@@ -44,8 +46,6 @@ from conftest import (
 from fake_idp import ServerThread, bind_free_socket
 from starlette.testclient import TestClient
 
-from agentdiet_gateway.app import create_app as create_gateway_app
-from agentdiet_gateway.config_loader import load_config as load_gateway_config
 from agentdiet_issuer.app import create_app
 from agentdiet_issuer.config_loader import load_config
 

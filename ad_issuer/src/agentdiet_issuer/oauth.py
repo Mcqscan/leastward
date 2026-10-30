@@ -436,7 +436,7 @@ def _matches_redirect_uri(registered, presented):
     registered_parts = urlsplit(registered)
     presented_parts = urlsplit(presented)
     try:
-        presented_parts.port
+        _ = presented_parts.port  # ValueError on an invalid port
     except ValueError:
         return False
     return (registered_parts.scheme == presented_parts.scheme == "http"
