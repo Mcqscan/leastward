@@ -1,7 +1,7 @@
 """
 Intention:
-    JSON API of the consent page (AgentDiet Studio, served by the issuer in
-    the next phase): show the signed-in user what a client asks for and what
+    JSON API of the consent page (AgentDiet Studio, served by the issuer at
+    `/consent`): show the signed-in user what a client asks for and what
     the operator grants them, let them narrow it (tools, argument
     constraints, lifetime), preview the result, and approve or deny the
     authorization request.
