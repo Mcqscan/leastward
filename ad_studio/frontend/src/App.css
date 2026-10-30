@@ -1,7 +1,8 @@
 /*
  * Intention:
- *   Layout and component styles of the ad_studio page: two columns (tool
- *   cards | Datalog preview + dry run), cards, forms, verdict badges.
+ *   Layout and component styles of the consent page: two columns (tool
+ *   cards | decision + Datalog preview + dry run), cards, forms, verdict
+ *   badges.
  *
  * Implementation details:
  *   - colors come from the tokens in index.css (light + dark).
@@ -177,35 +178,14 @@ pre {
   word-break: break-word;
 }
 
-.mode-switch {
-  display: inline-flex;
-  margin: 8px 0 4px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  overflow: hidden;
-}
-
-.mode-switch button {
-  border: none;
-  border-radius: 0;
+button.secondary {
   background: var(--surface);
+  border-color: var(--border);
   color: var(--text);
-  padding: 6px 14px;
 }
 
-.mode-switch button.active {
-  background: var(--accent);
-  color: var(--on-accent);
-}
-
-.expiry input {
-  flex: 0 1 260px;
-}
-
-pre.token {
-  word-break: break-all;
-  max-height: 160px;
-  overflow-y: auto;
+.decision .row > select {
+  flex: 0 1 200px;
 }
 
 .verdict {

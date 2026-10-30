@@ -1,8 +1,8 @@
 /**
  * Intention:
- *   Card for one tool: allow or disallow the tool in the caveat block, and
- *   when allowed, list its constraints (removable) and offer the form to
- *   add more.
+ *   Card for one tool the user is granted: allow or disallow it for the
+ *   client (caveat block of the issued token), and when allowed, list its
+ *   constraints (removable) and offer the form to add more.
  *
  * Implementation details:
  *   - stateless: the policy (or null when the tool is not allowed) lives in

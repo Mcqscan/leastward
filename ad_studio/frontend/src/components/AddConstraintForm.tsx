@@ -5,7 +5,7 @@
  *   value(s), and choose whether the argument is required.
  *
  * Implementation details:
- *   - arguments and their allowed constraint types come from the backend
+ *   - arguments and their allowed constraint types come from the issuer
  *     (`Tool.arguments`), so the form never offers a constraint the
  *     compiler would reject for the argument's type.
  *   - inputs are plain text, parsed with the helpers of `constraints.ts`;

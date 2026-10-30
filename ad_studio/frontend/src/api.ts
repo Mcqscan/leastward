@@ -1,24 +1,28 @@
 /**
  * Intention:
- *   Typed client for the ad_studio backend API: list tools and
- *   capabilities, compile tool policies into a caveat block or a grant,
- *   dry-run a tool call against them, attenuate a token, issue a grant.
+ *   Typed client for the consent API of ad_issuer: load one authorization
+ *   request (client, server, signed-in user, the tools the operator grants
+ *   them), compile the user's choices into a caveat block, dry-run a tool
+ *   call against them, and approve or deny the request.
  *
  * Implementation details:
- *   - all calls go to `/api/*`, proxied to the backend by Vite in dev.
- *   - types mirror the backend responses and the JSON form of the caveat
- *     model (`agentdiet.caveats.json_form`).
- *   - non-2xx responses throw `ApiError` carrying FastAPI's `detail`: the
- *     framework's message, or pydantic's shape errors formatted one per
- *     line as `location: message`.
- *   - types are written by hand; they could be generated from the
- *     backend's `/openapi.json` (e.g. with openapi-typescript).
+ *   - all calls go to `/consent/api/requests/<request id>/...` on the page's
+ *     own origin, with the issuer's session cookie (same-origin fetch); the
+ *     request id comes from the page URL (`?request=<id>`).
+ *   - POSTs send the session's CSRF token (from the GET answer) in
+ *     `X-CSRF-Token`, with a JSON body; the browser adds `Origin`.
+ *   - types mirror the issuer's responses and the JSON form of the caveat
+ *     model (`agentdiet.caveats.json_form`). Policies keep their `server`,
+ *     which the issuer checks against the request's server.
+ *   - non-2xx responses throw `ApiError` with the issuer's `detail` and the
+ *     HTTP status.
  *
  * Usage tips:
- *   const { servers } = await fetchTools()
- *   const { datalog } = await compilePolicies('caveat', policyList)
- *   const result = await dryRun('grant', policyList, { server, tool, arguments: {} }, expiry)
- *   const { token } = await attenuateToken(policyList, tokenB64)
+ *   const requestId = getRequestId()
+ *   const consent = await fetchConsentRequest(requestId)
+ *   const { datalog } = await compilePolicies(consent, policyList)
+ *   const { redirect_uri } = await approve(consent, policyList, 3600)
+ *   window.location.assign(redirect_uri)
  */
 
 export type ArgumentKind =
@@ -46,8 +50,15 @@ export interface Tool {
   arguments: ToolArgument[]
 }
 
-export interface Server {
+export interface ConsentRequest {
+  request_id: string
+  client: { client_id: string, name: string }
   server: string
+  resource: string
+  user: string
+  max_lifetime_seconds: number
+  csrf_token: string
+  // the tools the operator grants the user on the server
   tools: Tool[]
 }
 
@@ -71,13 +82,9 @@ export interface ToolPolicy {
 }
 
 export interface ToolCall {
-  server: string
   tool: string
   arguments: Record<string, unknown>
 }
-
-// caveat: a block appended to an existing token; grant: a new token
-export type Mode = 'caveat' | 'grant'
 
 export interface DryRunResult {
   allowed: boolean
@@ -86,87 +93,65 @@ export interface DryRunResult {
   authorizer_datalog: string | null
 }
 
-export interface Capabilities {
-  issue: boolean
-  attenuate: boolean
-  root_public_key: string | null
+export class ApiError extends Error {
+  readonly status: number
+
+  constructor(message: string, status: number) {
+    super(message)
+    this.status = status
+  }
 }
 
-export interface TokenResult {
-  token: string
-  block_count: number
-  revocation_ids: string[]
+/** Return the authorization request id of the page URL, or null. */
+export function getRequestId(): string | null {
+  return new URLSearchParams(window.location.search).get('request')
 }
-
-export class ApiError extends Error {}
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`/api${path}`, {
-    headers: { 'content-type': 'application/json' },
-    ...init,
-  })
+  const response = await fetch(path, { credentials: 'same-origin', ...init })
   const body = await response.json().catch(() => null)
   if (!response.ok) {
-    throw new ApiError(formatErrorDetail(body?.detail) ?? `HTTP ${response.status}`)
+    const detail = typeof body?.detail === 'string' ? body.detail : `HTTP ${response.status}`
+    throw new ApiError(detail, response.status)
   }
   return body as T
 }
 
-interface ValidationIssue {
-  loc?: (string | number)[]
-  msg?: string
+function getPath(requestId: string, action?: string): string {
+  const path = `/consent/api/requests/${encodeURIComponent(requestId)}`
+  return action ? `${path}/${action}` : path
 }
 
-// FastAPI sends a string, or for shape errors a list of {loc, msg}
-function formatErrorDetail(detail: unknown): string | null {
-  if (typeof detail === 'string') {
-    return detail
-  }
-  if (Array.isArray(detail)) {
-    return detail
-      .map((issue: ValidationIssue) => {
-        // drop the leading "body" of the location
-        const location = (issue.loc ?? []).filter((step) => step !== 'body').join('.')
-        return location ? `${location}: ${issue.msg}` : String(issue.msg)
-      })
-      .join('\n')
-  }
-  return detail == null ? null : JSON.stringify(detail)
+function post<T>(consent: ConsentRequest, action: string, body: unknown): Promise<T> {
+  return request(getPath(consent.request_id, action), {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-csrf-token': consent.csrf_token },
+    body: JSON.stringify(body),
+  })
 }
 
-export function fetchTools(): Promise<{ servers: Server[] }> {
-  return request('/tools')
+export function fetchConsentRequest(requestId: string): Promise<ConsentRequest> {
+  return request(getPath(requestId))
 }
 
-export function fetchCapabilities(): Promise<Capabilities> {
-  return request('/capabilities')
-}
-
-function post<T>(path: string, body: unknown): Promise<T> {
-  return request(path, { method: 'POST', body: JSON.stringify(body) })
-}
-
-// expiresAt only applies to grants (RFC 3339 with timezone)
 export function compilePolicies(
-  mode: Mode, policies: ToolPolicy[], expiresAt?: string,
+  consent: ConsentRequest, policies: ToolPolicy[],
 ): Promise<{ datalog: string }> {
-  return mode === 'caveat'
-    ? post('/caveats/compile', { policies })
-    : post('/grants/compile', { policies, expires_at: expiresAt ?? null })
+  return post(consent, 'compile', { policies })
 }
 
 export function dryRun(
-  mode: Mode, policies: ToolPolicy[], call: ToolCall, expiresAt?: string,
+  consent: ConsentRequest, policies: ToolPolicy[], call: ToolCall,
 ): Promise<DryRunResult> {
-  return mode === 'caveat'
-    ? post('/caveats/dry-run', { policies, call })
-    : post('/grants/dry-run', { policies, call, expires_at: expiresAt ?? null })
+  return post(consent, 'dry-run', { policies, call })
 }
 
-export function attenuateToken(policies: ToolPolicy[], token: string): Promise<TokenResult> {
-  return post('/caveats/attenuate', { policies, token })
+export function approve(
+  consent: ConsentRequest, policies: ToolPolicy[], lifetimeSeconds: number,
+): Promise<{ redirect_uri: string }> {
+  return post(consent, 'approve', { policies, lifetime_seconds: lifetimeSeconds })
 }
 
-export function issueGrant(policies: ToolPolicy[], expiresAt: string): Promise<TokenResult> {
-  return post('/grants/issue', { policies, expires_at: expiresAt })
+export function deny(consent: ConsentRequest): Promise<{ redirect_uri: string }> {
+  return post(consent, 'deny', {})
 }

@@ -6,7 +6,7 @@
  *
  * Implementation details:
  *   - numeric bounds (`min`, `max`) are kept as decimal strings (validated
- *     here), so the backend parses them exactly; numeric `value(s)` are
+ *     here), so the issuer parses them exactly; numeric `value(s)` are
  *     sent as JSON numbers.
  *   - list inputs are comma-separated; empty items are dropped.
  *   - parse functions throw `Error` with a user-facing message.
@@ -104,7 +104,7 @@ export function parseDate(text: string, label: string): string | undefined {
   if (!trimmed) {
     return undefined
   }
-  // require an explicit timezone: the backend rejects naive datetimes
+  // require an explicit timezone: the issuer rejects naive datetimes
   if (!/(Z|[+-]\d{2}:\d{2})$/.test(trimmed) || Number.isNaN(Date.parse(trimmed))) {
     throw new Error(`${label}: enter an RFC 3339 date-time, e.g. 2026-01-01T00:00:00Z`)
   }

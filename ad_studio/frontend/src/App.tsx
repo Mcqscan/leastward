@@ -1,99 +1,117 @@
 /**
  * Intention:
- *   Single-page ad_studio UI: load the MCP (Model Context Protocol) tools
- *   from the backend, let the user choose which tools are allowed and with
- *   which argument constraints, show the compiled Biscuit Datalog live,
- *   dry-run tool calls against it, and produce the result. Two modes share
- *   the same editor: caveat (restrict an existing token by appending a
- *   block) and grant (issue a new token, with a required expiry).
+ *   Consent page of AgentDiet, served by ad_issuer at `/consent?request=<id>`
+ *   during the OAuth authorization of an MCP (Model Context Protocol)
+ *   client: show who asks for what (client, gateway server, signed-in
+ *   user), let the user choose which of the tools their organisation grants
+ *   them the client may call, with which argument constraints and for how
+ *   long, preview and dry-run the result, then approve or deny.
  *
  * Implementation details:
- *   - policy state: `(server, tool) key -> constraint list | absent`; a
- *     tool is allowed iff it has an entry. It is kept when switching mode.
- *     The request body is rebuilt in catalog order with `useMemo`, so
- *     children only see a new `policies` reference when it really changes.
- *   - grant expiry: an RFC 3339 text field, prefilled with now + 24h;
- *     `expiresAt` is undefined while the field is empty or invalid.
- *   - the Datalog preview recompiles on every change of mode, policies or
- *     expiry; the latest response wins (older in-flight responses are
- *     ignored). Backend 422 messages are shown in place of the preview.
- *   - capabilities (`GET /capabilities`) decide whether the token panel can
- *     attenuate / issue; a failed capability request just disables both.
- *   - layout: tool cards on the left, preview + dry run + token panel on
- *     the right; a single column on narrow screens.
+ *   - the request comes from the consent API (`fetchConsentRequest`); a
+ *     missing request id, an expired sign-in (401) or an unknown or expired
+ *     request (404) is shown instead of the page.
+ *   - policy state: `tool name -> constraint list | absent`; a tool is
+ *     allowed iff it has an entry. No tool is allowed at first (least
+ *     privilege): the user ticks what the client needs. The request body is
+ *     rebuilt in the tools' order with `useMemo`, so children only see a
+ *     new `policies` reference when it really changes.
+ *   - the caveat block preview recompiles on every change; the latest
+ *     response wins (older in-flight responses are ignored). Issuer 422
+ *     messages are shown in place of the preview.
+ *   - lifetime: presets up to the operator maximum, plus the maximum itself;
+ *     default one hour, or the maximum if shorter.
+ *   - approve / deny: the issuer answers with the client's redirect URI
+ *     (code or `access_denied`), which the page navigates to. Buttons stay
+ *     disabled while a decision is in flight.
+ *   - layout: tool cards on the left; decision, preview and dry run on the
+ *     right; a single column on narrow screens.
  *
  * Usage tips:
- *   pnpm dev   (with the backend running, see the root README)
+ *   pnpm dev   (with ad_issuer running, see the README)
  */
 
 import { useEffect, useMemo, useState } from 'react'
-import { compilePolicies, fetchCapabilities, fetchTools } from './api'
-import type { Capabilities, Constraint, Mode, Server, ToolPolicy } from './api'
-import { parseDate } from './constraints'
+import { ApiError, approve, compilePolicies, deny, fetchConsentRequest, getRequestId } from './api'
+import type { ConsentRequest, Constraint, ToolPolicy } from './api'
 import { DryRunPanel } from './components/DryRunPanel'
-import { TokenPanel } from './components/TokenPanel'
 import { ToolPolicyCard } from './components/ToolPolicyCard'
 import './App.css'
 
-const DAY_MS = 24 * 60 * 60 * 1000
+const MINUTE_S = 60
+const HOUR_S = 60 * MINUTE_S
+const DAY_S = 24 * HOUR_S
+const DEFAULT_LIFETIME_S = HOUR_S
+const LIFETIME_PRESET_LIST = [15 * MINUTE_S, HOUR_S, 8 * HOUR_S, DAY_S, 7 * DAY_S, 30 * DAY_S]
+const RESTART_HINT = 'Start again from the application that sent you here.'
 
-function getToolKey(server: string, tool: string): string {
-  return JSON.stringify([server, tool])
+function formatDuration(seconds: number): string {
+  const [count, unit] = seconds % DAY_S === 0 ? [seconds / DAY_S, 'day']
+    : seconds % HOUR_S === 0 ? [seconds / HOUR_S, 'hour']
+      : seconds % MINUTE_S === 0 ? [seconds / MINUTE_S, 'minute']
+        : [seconds, 'second']
+  return `${count} ${unit}${count === 1 ? '' : 's'}`
 }
 
-function parseExpiry(text: string): { value?: string, error?: string } {
-  try {
-    return { value: parseDate(text, 'expiry') }
-  } catch (caught) {
-    return { error: (caught as Error).message }
+function getLifetimeOptionList(maxSeconds: number): number[] {
+  const optionList = LIFETIME_PRESET_LIST.filter((seconds) => seconds < maxSeconds)
+  return [...optionList, maxSeconds]
+}
+
+function describeLoadError(error: Error): string {
+  if (error instanceof ApiError && error.status === 401) {
+    return `You are not signed in, or your sign-in expired. ${RESTART_HINT}`
   }
+  if (error instanceof ApiError && error.status === 404) {
+    return `This authorization request is unknown or has expired. ${RESTART_HINT}`
+  }
+  return `Could not load the authorization request: ${error.message}`
 }
 
 export default function App() {
-  const [serverList, setServerList] = useState<Server[] | null>(null)
-  const [loadError, setLoadError] = useState<string | null>(null)
-  const [capabilities, setCapabilities] = useState<Capabilities | null>(null)
-  const [mode, setMode] = useState<Mode>('caveat')
-  const [expiryText, setExpiryText] = useState(
-    () => new Date(Date.now() + DAY_MS).toISOString().replace(/\.\d{3}Z$/, 'Z'),
+  const requestId = useMemo(getRequestId, [])
+  const [consent, setConsent] = useState<ConsentRequest | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(
+    requestId ? null : `No authorization request in the address. ${RESTART_HINT}`,
   )
-  const [constraintsByKey, setConstraintsByKey] = useState<Record<string, Constraint[]>>({})
+  const [constraintsByTool, setConstraintsByTool] = useState<Record<string, Constraint[]>>({})
+  const [lifetimeSeconds, setLifetimeSeconds] = useState(DEFAULT_LIFETIME_S)
   const [datalog, setDatalog] = useState<string | null>(null)
   const [compileError, setCompileError] = useState<string | null>(null)
+  const [isDeciding, setIsDeciding] = useState(false)
+  const [decisionError, setDecisionError] = useState<string | null>(null)
 
   useEffect(() => {
-    fetchTools()
-      .then((response) => setServerList(response.servers))
-      .catch((error: Error) => setLoadError(error.message))
-    fetchCapabilities()
-      .then(setCapabilities)
-      .catch(() => setCapabilities({ issue: false, attenuate: false, root_public_key: null }))
-  }, [])
+    if (!requestId) {
+      return
+    }
+    fetchConsentRequest(requestId)
+      .then((response) => {
+        setConsent(response)
+        setLifetimeSeconds(Math.min(DEFAULT_LIFETIME_S, response.max_lifetime_seconds))
+      })
+      .catch((error: Error) => setLoadError(describeLoadError(error)))
+  }, [requestId])
 
   const policies = useMemo<ToolPolicy[]>(() => {
     const policyList: ToolPolicy[] = []
-    for (const server of serverList ?? []) {
-      for (const tool of server.tools) {
-        const constraints = constraintsByKey[getToolKey(server.server, tool.name)]
-        if (constraints) {
-          policyList.push({ server: server.server, tool: tool.name, constraints })
-        }
+    for (const tool of consent?.tools ?? []) {
+      const constraints = constraintsByTool[tool.name]
+      if (consent && constraints) {
+        policyList.push({ server: consent.server, tool: tool.name, constraints })
       }
     }
     return policyList
-  }, [serverList, constraintsByKey])
-
-  const expiry = useMemo(() => parseExpiry(expiryText), [expiryText])
-  const expiresAt = mode === 'grant' ? expiry.value : undefined
+  }, [consent, constraintsByTool])
 
   useEffect(() => {
-    if (policies.length === 0) {
+    if (!consent || policies.length === 0) {
       setDatalog(null)
       setCompileError(null)
       return
     }
     let isCurrent = true
-    compilePolicies(mode, policies, expiresAt)
+    compilePolicies(consent, policies)
       .then((response) => {
         if (isCurrent) {
           setDatalog(response.datalog)
@@ -109,105 +127,120 @@ export default function App() {
     return () => {
       isCurrent = false
     }
-  }, [mode, policies, expiresAt])
+  }, [consent, policies])
 
-  function setToolConstraints(key: string, constraints: Constraint[] | null) {
-    setConstraintsByKey((previous) => {
+  function setToolConstraints(toolName: string, constraints: Constraint[] | null) {
+    setConstraintsByTool((previous) => {
       const next = { ...previous }
       if (constraints === null) {
-        delete next[key]
+        delete next[toolName]
       } else {
-        next[key] = constraints
+        next[toolName] = constraints
       }
       return next
     })
   }
 
-  if (loadError) {
-    return <main className="page"><p className="error">Could not load tools: {loadError}</p></main>
+  async function decide(isApproved: boolean) {
+    if (!consent) {
+      return
+    }
+    setIsDeciding(true)
+    setDecisionError(null)
+    try {
+      const { redirect_uri: redirectUri } = isApproved
+        ? await approve(consent, policies, lifetimeSeconds)
+        : await deny(consent)
+      // the page is left: buttons stay disabled
+      window.location.assign(redirectUri)
+    } catch (caught) {
+      setDecisionError((caught as Error).message)
+      setIsDeciding(false)
+    }
   }
-  if (!serverList) {
-    return <main className="page"><p className="muted">Loading tools…</p></main>
+
+  if (loadError) {
+    return <main className="page"><p className="error">{loadError}</p></main>
+  }
+  if (!consent) {
+    return <main className="page"><p className="muted">Loading the authorization request…</p></main>
   }
 
   return (
     <main className="page">
       <header>
-        <h1>ad_studio</h1>
-        <div className="mode-switch" role="radiogroup" aria-label="mode">
-          {(['caveat', 'grant'] as const).map((item) => (
-            <button
-              key={item}
-              type="button"
-              role="radio"
-              aria-checked={mode === item}
-              className={mode === item ? 'active' : ''}
-              onClick={() => setMode(item)}
-            >
-              {item === 'caveat' ? 'Restrict a token' : 'Issue a grant'}
-            </button>
-          ))}
-        </div>
-        <p className="muted">
-          {mode === 'caveat'
-            ? 'Choose the tools an agent may call and restrict their arguments. The result is '
-              + 'a Biscuit caveat block appended to an existing token; it can only narrow it.'
-            : 'Choose the tools a new token grants and restrict their arguments. The token is '
-              + 'signed with the root key on the server and expires at the given time.'}
+        <h1>Authorize {consent.client.name}</h1>
+        <p>
+          <strong>{consent.client.name}</strong> (<code>{consent.client.client_id}</code>) asks
+          for a token to call the tools of <code>{consent.server}</code> on your behalf.
+          Signed in as <code>{consent.user}</code>.
         </p>
-        {mode === 'grant' && (
-          <div className="row expiry">
-            <label htmlFor="expiry">Expires at</label>
-            <input
-              id="expiry"
-              value={expiryText}
-              onChange={(event) => setExpiryText(event.target.value)}
-              placeholder="2026-12-31T23:59:59Z"
-            />
-            {expiry.error && <span className="error">{expiry.error}</span>}
-          </div>
-        )}
+        <p className="muted">
+          Tick the tools it may call and restrict their arguments: the token can only do what
+          you allow here, within what your organisation grants you.
+        </p>
       </header>
       <div className="columns">
         <div className="column">
-          {serverList.map((server) => (
-            <div key={server.server}>
-              <h2>{server.server}</h2>
-              {server.tools.map((tool) => {
-                const key = getToolKey(server.server, tool.name)
-                return (
-                  <ToolPolicyCard
-                    key={key}
-                    tool={tool}
-                    constraints={constraintsByKey[key] ?? null}
-                    onChange={(constraints) => setToolConstraints(key, constraints)}
-                  />
-                )
-              })}
-            </div>
+          <h2>Tools of {consent.server}</h2>
+          {consent.tools.length === 0 && (
+            <p className="muted">Your organisation grants you no tool on this server.</p>
+          )}
+          {consent.tools.map((tool) => (
+            <ToolPolicyCard
+              key={tool.name}
+              tool={tool}
+              constraints={constraintsByTool[tool.name] ?? null}
+              onChange={(constraints) => setToolConstraints(tool.name, constraints)}
+            />
           ))}
         </div>
         <div className="column">
+          <section className="card decision">
+            <h2>Decision</h2>
+            <div className="row">
+              <label htmlFor="lifetime">Valid for</label>
+              <select
+                id="lifetime"
+                value={lifetimeSeconds}
+                onChange={(event) => setLifetimeSeconds(Number(event.target.value))}
+              >
+                {getLifetimeOptionList(consent.max_lifetime_seconds).map((seconds) => (
+                  <option key={seconds} value={seconds}>{formatDuration(seconds)}</option>
+                ))}
+              </select>
+            </div>
+            <div className="row">
+              <button
+                type="button"
+                onClick={() => decide(true)}
+                disabled={isDeciding || policies.length === 0 || compileError !== null}
+              >
+                Approve
+              </button>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => decide(false)}
+                disabled={isDeciding}
+              >
+                Deny
+              </button>
+            </div>
+            {policies.length === 0 && (
+              <p className="muted">Tick at least one tool to approve.</p>
+            )}
+            {decisionError && <p className="error">{decisionError}</p>}
+          </section>
           <section className="card">
-            <h2>{mode === 'caveat' ? 'Caveat block' : 'Grant (authority block)'}</h2>
+            <h2>Restrictions (caveat block)</h2>
             {policies.length === 0 && (
               <p className="muted">No tool allowed yet: tick a tool on the left.</p>
             )}
             {compileError && <p className="error">{compileError}</p>}
             {datalog && <pre>{datalog}</pre>}
           </section>
-          <DryRunPanel
-            mode={mode}
-            serverList={serverList}
-            policies={policies}
-            expiresAt={expiresAt}
-          />
-          <TokenPanel
-            mode={mode}
-            policies={policies}
-            expiresAt={expiresAt}
-            capabilities={capabilities}
-          />
+          <DryRunPanel consent={consent} policies={policies} />
         </div>
       </div>
     </main>

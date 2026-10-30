@@ -1,42 +1,34 @@
 /**
  * Intention:
- *   Test the current tool policies against one tool call: pick any tool of
- *   the catalog (including tools the policies do not allow), enter
- *   its arguments as JSON, and see whether the call is allowed or denied,
+ *   Test the user's choices against one tool call before approving: pick
+ *   any tool the user is granted (including tools not ticked), enter its
+ *   arguments as JSON, and see whether the call would be allowed or denied,
  *   why, and which facts were projected from the call.
  *
  * Implementation details:
- *   - caveat mode: the backend signs a throwaway token granting every tool
- *     and appends the caveat block; grant mode: the backend signs the grant
- *     alone (with its expiry) using a throwaway key. Either way any deny
- *     comes from the policies being edited.
+ *   - the issuer authorizes the call as the gateway would, against the real
+ *     root block (the user's rights, bound to the server) plus the caveat
+ *     block of the current choices, signed by a throwaway key.
  *   - the argument list of the selected tool is shown as a reminder of
  *     what the call can contain.
- *   - the result is cleared whenever mode, policies, expiry, tool or
- *     arguments change, so a stale verdict is never shown.
+ *   - the result is cleared whenever policies, tool or arguments change,
+ *     so a stale verdict is never shown.
  *
  * Usage tips:
- *   <DryRunPanel mode={mode} serverList={servers} policies={policyList}
- *                expiresAt={expiresAt} />
+ *   <DryRunPanel consent={consent} policies={policyList} />
  */
 
 import { useEffect, useState } from 'react'
 import { dryRun } from '../api'
-import type { DryRunResult, Mode, Server, ToolPolicy } from '../api'
+import type { ConsentRequest, DryRunResult, ToolPolicy } from '../api'
 import { formatPath } from '../constraints'
 
 interface Props {
-  mode: Mode
-  serverList: Server[]
+  consent: ConsentRequest
   policies: ToolPolicy[]
-  // grant mode only; undefined when the expiry field is empty or invalid
-  expiresAt: string | undefined
 }
 
-export function DryRunPanel({ mode, serverList, policies, expiresAt }: Props) {
-  const toolKeyList = serverList.flatMap((server) =>
-    server.tools.map((tool) => ({ server: server.server, tool })),
-  )
+export function DryRunPanel({ consent, policies }: Props) {
   const [selectedIndex, setSelectedIndex] = useState(0)
   const [argumentsText, setArgumentsText] = useState('{}')
   const [result, setResult] = useState<DryRunResult | null>(null)
@@ -44,9 +36,9 @@ export function DryRunPanel({ mode, serverList, policies, expiresAt }: Props) {
 
   useEffect(() => {
     setResult(null)
-  }, [mode, policies, expiresAt, selectedIndex, argumentsText])
+  }, [policies, selectedIndex, argumentsText])
 
-  const selected = toolKeyList[selectedIndex]
+  const selected = consent.tools[selectedIndex]
   if (!selected) {
     return null
   }
@@ -67,9 +59,9 @@ export function DryRunPanel({ mode, serverList, policies, expiresAt }: Props) {
       return
     }
     try {
-      setResult(await dryRun(mode, policies, {
-        server: selected.server, tool: selected.tool.name, arguments: argumentsDict,
-      }, expiresAt))
+      setResult(await dryRun(consent, policies, {
+        tool: selected.name, arguments: argumentsDict,
+      }))
     } catch (caught) {
       setError((caught as Error).message)
     }
@@ -83,16 +75,14 @@ export function DryRunPanel({ mode, serverList, policies, expiresAt }: Props) {
         onChange={(event) => setSelectedIndex(Number(event.target.value))}
         aria-label="tool to call"
       >
-        {toolKeyList.map((item, index) => (
-          <option key={`${item.server}/${item.tool.name}`} value={index}>
-            {item.server} / {item.tool.name}
-          </option>
+        {consent.tools.map((tool, index) => (
+          <option key={tool.name} value={index}>{tool.name}</option>
         ))}
       </select>
-      {selected.tool.arguments.length > 0 && (
+      {selected.arguments.length > 0 && (
         <p className="muted">
           Arguments:{' '}
-          {selected.tool.arguments
+          {selected.arguments
             .map((argument) => `${formatPath(argument.path)}: ${argument.kind}`)
             .join(', ')}
         </p>

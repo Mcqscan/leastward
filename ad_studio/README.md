@@ -1,133 +1,53 @@
 # ad_studio
 
-Configure Biscuit grants and caveats for MCP (Model Context Protocol) tool
-calls. Built on the `agentdiet` framework (`../ad_framework_python`).
+AgentDiet Studio: the **consent page** of the AgentDiet issuer
+([ad_issuer](../ad_issuer)). When an MCP (Model Context Protocol) client asks
+for a token, the user signs in at their organisation's identity provider and
+lands here: they choose which of the tools the organisation grants them the
+client may call, restrict their arguments, pick a lifetime, preview and
+dry-run the result, then approve or deny. The issuer turns the choices into
+the token's caveat block. Studio holds no key and issues nothing itself.
 
-- `backend/`: HTTP API (FastAPI). The integration point for third parties;
-  OpenAPI spec at `/openapi.json`, interactive docs at `/docs`.
-- `frontend/`: web UI (React + TypeScript, Vite), one client of the API.
+- `frontend/`: React + TypeScript single-page app (Vite). It talks only to the
+  issuer's consent API (`/consent/api/requests/<id>/...`, same origin, session
+  cookie, CSRF token).
 
 ## Run
 
-```bash
-# backend, http://127.0.0.1:8000
-cd backend
-uv sync
-uv run ad-studio-backend
+The issuer serves the built page at `/consent`:
 
-# frontend, http://localhost:5173 (proxies /api/* to the backend)
+```bash
 cd frontend
 pnpm install
-pnpm dev
+pnpm build                    # dist/
+# then run ad_issuer with AD_ISSUER_STUDIO_DIR=<path to>/ad_studio/frontend/dist
 ```
 
-## Tools
+The [dev environment](../dev/README.md) (`docker compose -f dev/compose.yaml up
+--build` from `src/`) builds the page into the issuer image.
 
-Tools come from an [ad_gateway](../ad_gateway/README.md), a tools file, or
-both:
-
-| `AD_STUDIO_GATEWAY_URL` | `AD_STUDIO_TOOLS_FILE` | Tools from                         |
-| ----------------------- | ---------------------- | ---------------------------------- |
-| unset                   | unset                  | the sample file (see below)        |
-| set                     | unset                  | the gateway only, no file          |
-| unset                   | set                    | that file                          |
-| set                     | set                    | both; a server in both is an error |
-
-### From a gateway
+### Develop with hot reload
 
 ```bash
-cd backend
-AD_STUDIO_GATEWAY_URL=http://127.0.0.1:8100 \
-    uv run ad-studio-backend --config config.local.json
+cd frontend
+pnpm dev                      # proxies /consent/api to AD_ISSUER_URL (default http://localhost:8200)
 ```
 
-The studio asks the gateway which servers it may see (`GET /servers`), then
-lists each server's tools through the gateway (`/<server>/mcp`). It signs a
-5-minute token for each request with its root private key and `root_key_id`
-(see [Keys](#keys)), so both are required. The gateway shows only the
-servers whose issuer entry has the studio's key id and public key, and these
-tokens allow no tool call. Server names are the gateway's.
+Start an authorization at the issuer as usual. When the login lands on
+`http://localhost:8200/consent?request=<id>`, open the same request on the dev
+server instead: `http://localhost:5173/consent/?request=<id>`. The session
+cookie is shared (cookies ignore ports), and the proxy rewrites `Origin` to the
+issuer's, which the consent API requires on POSTs.
 
-### From a file
-
-The file maps each server name to a server endpoint read through a gateway,
-a live MCP server without authentication (Streamable HTTP), or that server's
-`tools/list` result inline:
-
-```json
-{"orders": {"url": "http://<gateway>/orders/mcp", "catalog": true},
- "notes": {"url": "http://127.0.0.1:8000/mcp"},
- "orders.b.com": {"tools": [{"name": "refund_order", "description": "...",
-                             "inputSchema": {"type": "object", "properties": {...}}}]}}
-```
-
-The server name is what grants and caveats use (`right("notes", "<tool>")`),
-so it must match what the enforcement side checks. For `"catalog": true` the
-token is signed as above; the name (`orders`) must be the gateway's server
-name, and the gateway must trust the studio's key for it.
-
-The studio holds no server credentials: a server that needs a token is read
-through a gateway (`bearer_token_env` entries are refused).
-[backend/examples/mcp_servers.json](backend/examples/mcp_servers.json) reads
-`notes` from a gateway on port 8100.
-
-The sample file is [backend/examples/mcp_tools.json](backend/examples/mcp_tools.json)
-(inline tools, no server needed). Use your own with
-`AD_STUDIO_TOOLS_FILE=/path/to/tools.json`. A page reload re-reads the file,
-re-asks the gateway and re-lists the live servers' tools.
-
-## Keys
-
-The page has two modes. **Restrict a token** appends a caveat block to an
-existing token and needs the root *public* key (to verify the token first).
-**Issue a grant** signs a new token and needs the root *private* key. Without
-keys, both modes still compile and dry-run; only the final step is disabled.
-
-The simplest setup is a local config file holding the root key pair
-(`config.local.json` is git-ignored; see
-[backend/config.local.example.json](backend/config.local.example.json)):
+## Check
 
 ```bash
-cd backend
-# create config.local.json with a fresh key pair
-uv run python -c "import json; from biscuit_auth import KeyPair; k = KeyPair(); \
-    print(json.dumps({'root_private_key': repr(k.private_key), \
-                      'root_public_key': repr(k.public_key)}, indent=2))" \
-    > config.local.json && chmod 600 config.local.json
-uv run ad-studio-backend --config config.local.json              # issue + attenuate
+cd frontend
+pnpm build                    # type check + build
+pnpm lint
 ```
 
-Either key may be omitted: with only `root_public_key` the server can attenuate
-but not issue. With both, they must match. When a config file is given, the
-environment variables below are ignored.
-
-`root_key_id` (optional, integer; `AD_STUDIO_ROOT_KEY_ID` without a config
-file) is put on every token the studio signs. `ad_gateway` picks the issuer's
-public key by it and refuses tokens without one, so set it to the
-`root_key_id` the gateway's config gives this studio. Reading tools through a
-gateway needs it.
-
-```bash
-cd backend
-# create a root key (keep it out of git; *.key is ignored)
-uv run python -c "from biscuit_auth import KeyPair; print(repr(KeyPair().private_key))" \
-    > root.key && chmod 600 root.key
-AD_STUDIO_ROOT_KEY_FILE=root.key uv run ad-studio-backend        # issue + attenuate
-AD_STUDIO_ROOT_KEY_FILE=root.key AD_STUDIO_ROOT_KEY_ID=1 uv run ad-studio-backend  # + key id
-AD_STUDIO_ROOT_PUBLIC_KEY=ed25519/<hex> uv run ad-studio-backend  # attenuate only
-```
-
-## Test
-
-```bash
-cd backend && uv run pytest        # API tests against the sample tools file
-```
-
-Manual check in the UI: allow `refund_order`, add `amount` at most `50`, then
-dry-run `{"order_id": "o1", "amount": 80}` (denied) and `{"order_id": "o1",
-"amount": 20}` (allowed). Calling a tool you did not allow is denied too.
-
-End to end, with a key file: in **Issue a grant**, allow `refund_order` and
-`delete_order`, click Issue and copy the token. Switch to **Restrict a token**,
-allow only `refund_order` with `amount` at most `50`, paste the token and
-append the block. The result has 2 blocks; `delete_order` is no longer usable.
+The consent API itself is tested in `ad_issuer` (`tests/test_consent_api.py`).
+Manual check with the dev environment: sign in as `alice`, tick `notes_list`,
+add `limit` at most `5`, dry-run `{"limit": 9}` (denied) and `{"limit": 3}`
+(allowed), approve: the client's callback receives `code`, `state` and `iss`.
