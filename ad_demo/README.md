@@ -120,6 +120,17 @@ docker compose -f ad_demo/compose.yaml down                     # stop (notes ar
 Keycloak takes about 20 s to start. The gateway restarts until the notes
 server answers.
 
+Check that everything works (needs [uv](https://docs.astral.sh/uv/)):
+
+```bash
+uv run ad_demo/scripts/smoke_test.py
+```
+
+It plays the client and the user: discovery at the gateway, sign-in as
+`alice`, consent (`notes_list` with `limit` at most 5, `notes_get`), token,
+then an allowed call, a refused call and an unapproved tool. It prints one
+line per check and exits 1 on the first failure.
+
 ## Get a token by hand
 
 The pre-registered client is `demo-cli`, with redirect URI
@@ -224,3 +235,4 @@ issuer's metadata advertises PKCE and client metadata documents (CIMD).
 | `issuer/rights.json`            | operator rights per Keycloak group               |
 | `keycloak/agentdiet-realm.json` | realm, users, groups and the issuer's client     |
 | `notes_server/`                 | the sample MCP server (uv project)               |
+| `scripts/smoke_test.py`         | end-to-end check of the running demo             |

@@ -1,0 +1,201 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["httpx>=0.28.1"]
+# ///
+"""
+Intention:
+    Check that a running AgentDiet demo works end to end, the way an MCP
+    (Model Context Protocol) client and a user would use it: discovery at
+    the gateway, sign-in at Keycloak, consent, token, then calls the token
+    allows and calls it refuses.
+
+Implementation details:
+    - steps and expected results:
+      1. MCP request without token: 401 with `resource_metadata`;
+      2. protected resource metadata names the issuer;
+      3. /authorize as `demo-cli` (PKCE S256, `resource` = notes endpoint),
+         redirects followed to the Keycloak login form, signed in as the
+         given user (default `alice`);
+      4. consent API: the request lists the user's tools; approves
+         `notes_list` with `limit` at most 5, and `notes_get`, for 10 min;
+      5. /token: a token for the code;
+      6. gateway: `tools/list` shows exactly the approved tools;
+         `notes_list(limit=3)` is allowed, `notes_list(limit=9)` is a tool
+         error, `notes_delete` gets JSON-RPC -32602 (unknown tool).
+    - Keycloak marks its cookies `Secure`. Browsers send them to
+      `http://localhost` (a secure context); `http.cookiejar` does not, so
+      the flag is cleared before the login form is posted.
+    - prints one line per check; exits 1 on the first failure, with the
+      reason.
+
+Usage tips:
+    # from the parent folder, with the demo running
+    uv run ad_demo/scripts/smoke_test.py
+    uv run ad_demo/scripts/smoke_test.py --user bob   # bob may also be granted
+                                                      # notes_list and notes_get
+"""
+
+import argparse
+import base64
+import hashlib
+import html
+import json
+import re
+import secrets
+import sys
+from urllib.parse import parse_qs, urlencode, urlsplit
+
+import httpx
+
+PROTOCOL_VERSION = "2026-07-28"
+CLIENT_ID = "demo-cli"
+REDIRECT_URI = "http://127.0.0.1:8765/callback"
+APPROVED_POLICY_LIST = [
+    {"server": "notes", "tool": "notes_list",
+     "constraints": [{"type": "at_most", "path": ["limit"], "max": "5"}]},
+    {"server": "notes", "tool": "notes_get", "constraints": []},
+]
+_MAX_REDIRECT_COUNT = 10
+
+
+class CheckError(Exception):
+    """A step of the demo did not give the expected result."""
+
+
+def check(condition, message):
+    """Print a passed check, or raise CheckError."""
+    if not condition:
+        raise CheckError(message)
+    print(f"ok   {message}")
+
+
+def follow_redirects(client, url, stop_prefix=None):
+    """GET url and follow redirects; return the last response and its URL.
+
+    Stops early, without requesting it, at a location starting with
+    stop_prefix.
+    """
+    for _ in range(_MAX_REDIRECT_COUNT):
+        if stop_prefix is not None and url.startswith(stop_prefix):
+            return None, url
+        response = client.get(url)
+        if response.status_code not in (301, 302, 303, 307, 308):
+            return response, url
+        url = response.headers["location"]
+    raise CheckError(f"too many redirects, last at {url}")
+
+
+def get_token(client, issuer_url, resource_uri, user, password):
+    """Run the authorization code flow with consent; return the token."""
+    code_verifier = secrets.token_urlsafe(48)
+    digest = hashlib.sha256(code_verifier.encode()).digest()
+    code_challenge = base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
+    authorize_url = f"{issuer_url}/authorize?" + urlencode({
+        "response_type": "code", "client_id": CLIENT_ID, "redirect_uri": REDIRECT_URI,
+        "state": "smoke-test", "code_challenge": code_challenge,
+        "code_challenge_method": "S256", "resource": resource_uri})
+
+    response, _url = follow_redirects(client, authorize_url)
+    match = re.search(r'action="([^"]+)"', response.text) if response is not None else None
+    check(match is not None, "authorize leads to the Keycloak login form")
+    # browsers send Secure cookies to http://localhost; http.cookiejar does not
+    for cookie in client.cookies.jar:
+        cookie.secure = False
+    response = client.post(html.unescape(match.group(1)),
+                           data={"username": user, "password": password})
+    check("location" in response.headers, f"Keycloak signs {user} in")
+    _response, url = follow_redirects(client, response.headers["location"],
+                                      stop_prefix=f"{issuer_url}/consent")
+    check(url.startswith(f"{issuer_url}/consent?request="), "login ends at the consent page")
+    request_id = parse_qs(urlsplit(url).query)["request"][0]
+
+    api_url = f"{issuer_url}/consent/api/requests/{request_id}"
+    detail_dict = client.get(api_url).json()
+    tool_name_list = [tool_dict["name"] for tool_dict in detail_dict.get("tools", [])]
+    check(bool(tool_name_list), f"consent lists the user's tools: {', '.join(tool_name_list)}")
+    response = client.post(f"{api_url}/approve",
+                           json={"policies": APPROVED_POLICY_LIST, "lifetime_seconds": 600},
+                           headers={"Origin": issuer_url,
+                                    "X-CSRF-Token": detail_dict["csrf_token"]})
+    check(response.status_code == 200, f"approval accepted ({response.text[:120]})")
+    code = parse_qs(urlsplit(response.json()["redirect_uri"]).query)["code"][0]
+
+    response = client.post(f"{issuer_url}/token", data={
+        "grant_type": "authorization_code", "client_id": CLIENT_ID, "code": code,
+        "code_verifier": code_verifier, "redirect_uri": REDIRECT_URI,
+        "resource": resource_uri})
+    check(response.status_code == 200 and "access_token" in response.json(),
+          "token endpoint issues a token")
+    return response.json()["access_token"]
+
+
+def call(client, resource_uri, token, method, params_dict):
+    """Send one MCP request to the gateway; return (status, JSON-RPC message)."""
+    body_dict = {"jsonrpc": "2.0", "id": 1, "method": method, "params": {
+        **params_dict, "_meta": {"io.modelcontextprotocol/protocolVersion": PROTOCOL_VERSION,
+                                 "io.modelcontextprotocol/clientCapabilities": {}}}}
+    header_dict = {"Authorization": f"Bearer {token}",
+                   "Accept": "application/json, text/event-stream",
+                   "MCP-Protocol-Version": PROTOCOL_VERSION, "Mcp-Method": method}
+    if "name" in params_dict:
+        header_dict["Mcp-Name"] = params_dict["name"]
+    response = client.post(resource_uri, json=body_dict, headers=header_dict)
+    text = response.text
+    if response.headers.get("content-type", "").startswith("text/event-stream"):
+        text = [line[len("data:"):] for line in text.splitlines()
+                if line.startswith("data:")][-1]
+    return response.status_code, json.loads(text)
+
+
+def run(gateway_url, issuer_url, user, password):
+    """Run every check against the running demo."""
+    resource_uri = f"{gateway_url}/notes/mcp"
+    client = httpx.Client(follow_redirects=False, timeout=20)
+
+    response = client.post(resource_uri, json={})
+    challenge = response.headers.get("www-authenticate", "")
+    check(response.status_code == 401 and "resource_metadata=" in challenge,
+          "gateway answers 401 with resource_metadata")
+    metadata_dict = client.get(
+        f"{gateway_url}/.well-known/oauth-protected-resource/notes/mcp").json()
+    check(metadata_dict.get("authorization_servers") == [issuer_url],
+          f"resource metadata names the issuer {issuer_url}")
+
+    token = get_token(client, issuer_url, resource_uri, user, password)
+
+    _status, message = call(client, resource_uri, token, "tools/list", {})
+    listed_list = sorted(tool_dict["name"] for tool_dict in message["result"]["tools"])
+    check(listed_list == ["notes_get", "notes_list"],
+          f"tools/list shows the approved tools only: {', '.join(listed_list)}")
+    _status, message = call(client, resource_uri, token, "tools/call",
+                            {"name": "notes_list", "arguments": {"limit": 3}})
+    check(not message["result"].get("isError"), "notes_list(limit=3) is allowed")
+    _status, message = call(client, resource_uri, token, "tools/call",
+                            {"name": "notes_list", "arguments": {"limit": 9}})
+    check(message["result"].get("isError") is True, "notes_list(limit=9) is refused")
+    _status, message = call(client, resource_uri, token, "tools/call",
+                            {"name": "notes_delete", "arguments": {"note_id": 1}})
+    check(message.get("error", {}).get("code") == -32602,
+          "notes_delete (not approved) is an unknown tool")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="End-to-end check of the AgentDiet demo.")
+    parser.add_argument("--gateway-url", default="http://localhost:8100")
+    parser.add_argument("--issuer-url", default="http://localhost:8200")
+    parser.add_argument("--user", default="alice", help="Keycloak user (default: alice)")
+    parser.add_argument("--password", help="password (default: the user name)")
+    args = parser.parse_args()
+    try:
+        run(args.gateway_url, args.issuer_url, args.user, args.password or args.user)
+    except CheckError as error:
+        print(f"FAIL {error}")
+        sys.exit(1)
+    except httpx.HTTPError as error:
+        print(f"FAIL cannot reach the demo: {error}")
+        sys.exit(1)
+    print("all checks passed")
+
+
+if __name__ == "__main__":
+    main()
