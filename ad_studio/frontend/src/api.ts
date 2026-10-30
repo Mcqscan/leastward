@@ -52,7 +52,9 @@ export interface Tool {
 
 export interface ConsentRequest {
   request_id: string
-  client: { client_id: string, name: string }
+  // redirect_uri: where the code goes; metadata_document: a client the
+  // operator did not register, identified by its client metadata document
+  client: { client_id: string, name: string, redirect_uri: string, metadata_document: boolean }
   server: string
   resource: string
   user: string

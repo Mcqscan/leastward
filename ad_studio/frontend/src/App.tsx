@@ -19,6 +19,12 @@
  *   - the caveat block preview recompiles on every change; the latest
  *     response wins (older in-flight responses are ignored). Issuer 422
  *     messages are shown in place of the preview.
+ *   - the header names the host the authorization goes back to (the redirect
+ *     URI's). For a client the operator did not register (identified by its
+ *     client metadata document), it also names the document's host, and
+ *     warns when the redirect URI is on a loopback host: any local program
+ *     can claim such a client (MCP authorization, security
+ *     considerations).
  *   - lifetime: presets up to the operator maximum, plus the maximum itself;
  *     default one hour, or the maximum if shorter.
  *   - approve / deny: the issuer answers with the client's redirect URI
@@ -44,6 +50,7 @@ const DAY_S = 24 * HOUR_S
 const DEFAULT_LIFETIME_S = HOUR_S
 const LIFETIME_PRESET_LIST = [15 * MINUTE_S, HOUR_S, 8 * HOUR_S, DAY_S, 7 * DAY_S, 30 * DAY_S]
 const RESTART_HINT = 'Start again from the application that sent you here.'
+const LOOPBACK_HOST_SET = new Set(['127.0.0.1', '[::1]', 'localhost'])
 
 function formatDuration(seconds: number): string {
   const [count, unit] = seconds % DAY_S === 0 ? [seconds / DAY_S, 'day']
@@ -166,6 +173,7 @@ export default function App() {
     return <main className="page"><p className="muted">Loading the authorization request…</p></main>
   }
 
+  const redirectHost = new URL(consent.client.redirect_uri).hostname
   return (
     <main className="page">
       <header>
@@ -175,6 +183,20 @@ export default function App() {
           for a token to call the tools of <code>{consent.server}</code> on your behalf.
           Signed in as <code>{consent.user}</code>.
         </p>
+        <p>
+          The authorization goes back to <code>{redirectHost}</code>.
+          {consent.client.metadata_document && (
+            <> Your organisation did not register this client: it is identified by its
+              metadata document at <code>{new URL(consent.client.client_id).hostname}</code>.</>
+          )}
+        </p>
+        {consent.client.metadata_document && LOOPBACK_HOST_SET.has(redirectHost) && (
+          <p className="warning">
+            The authorization goes to a program on this computer (<code>{redirectHost}</code>),
+            and any local program can claim this client's name. Approve only if you have just
+            started this sign-in from {consent.client.name}.
+          </p>
+        )}
         <p className="muted">
           Tick the tools it may call and restrict their arguments: the token can only do what
           you allow here, within what your organisation grants you.

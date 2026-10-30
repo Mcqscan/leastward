@@ -78,6 +78,12 @@ h2 {
   margin: 4px 0 8px;
 }
 
+.warning {
+  border-left: 3px solid var(--danger);
+  padding: 4px 10px;
+  margin: 8px 0;
+}
+
 .error {
   color: var(--danger);
   font-size: 0.9rem;
