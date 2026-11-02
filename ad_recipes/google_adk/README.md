@@ -46,9 +46,19 @@ registered loopback redirect URI. With the demo (`../../ad_demo`), use
 `demo-cli`:
 
 ```bash
+AD_GATEWAY_URL=http://localhost:8100/notes/mcp
 AD_OAUTH_CLIENT_ID=demo-cli
 AD_OAUTH_REDIRECT_URI=http://127.0.0.1:8765/callback   # the default
 ```
+
+`AD_GATEWAY_URL` must be exactly the server's resource URI, i.e. the
+gateway's `public_base_url` followed by `/<server>/mcp`
+(`http://localhost:8100/notes/mcp` in the demo; `127.0.0.1` does not
+match). The MCP SDK compares it with the `resource` of the gateway's
+protected resource metadata and stops the flow on a mismatch, before the
+browser opens; the agent then runs without the gateway's tools (see
+Limitations below), and the log has `Protected resource ... does not match
+expected ...`.
 
 The agents that attenuate the token (below) need the issuer's public key to
 parse it: they read it from the issuer's `jwks_uri` (`/jwks.json`), found
@@ -71,7 +81,7 @@ override it):
 ```bash
 GOOGLE_GENAI_USE_VERTEXAI=FALSE
 GOOGLE_API_KEY=<gemini api key>
-AD_GATEWAY_URL=http://<gateway host>:<port>/<server>/mcp
+AD_GATEWAY_URL=<gateway public_base_url>/<server>/mcp
 AD_OAUTH_CLIENT_ID=<client id pre-registered at the issuer>
 ```
 
@@ -133,8 +143,10 @@ Limitations of this example:
   turn; the next turn signs in again.
 - No attenuation before delegating to sub-agents: see the delegating agent
   below.
-- A failed connection does not stop the agent: with a wrong URL or a
-  refused token it still answers, but without the gateway's tools. Check
+- A failed connection or authorization does not stop the agent: with a
+  wrong URL, an `AD_GATEWAY_URL` that is not the exact resource URI, or a
+  refused token, it still answers, but without the gateway's tools, and
+  nothing is printed in the terminal. Check
   `/tmp/agents_log/agent.latest.log`.
 
 ## Delegating agent
@@ -158,7 +170,7 @@ all agents, provided no agent folder has its own.
 ```bash
 GOOGLE_GENAI_USE_VERTEXAI=FALSE
 GOOGLE_API_KEY=<gemini api key>
-AD_GATEWAY_URL=http://<gateway host>:<port>/notes/mcp
+AD_GATEWAY_URL=<gateway public_base_url>/notes/mcp
 AD_OAUTH_CLIENT_ID=<client id pre-registered at the issuer>
 ```
 
@@ -197,6 +209,8 @@ root token from the issuer (authority block: operator rights; block 1: the user'
    ["note_id"], "value": 42}]}]`. The root agent is told to restrict each
    delegation to what the task needs. `policies` is a typed parameter, as
    in the attenuating agent (see "How the model writes policies" below).
+   Each task block is logged as Datalog, to review what the model chose:
+   `grep -A10 "task block" /tmp/agents_log/agent.latest.log`.
 
 Why the model choosing the restrictions is safe: a caveat block denies
 every tool it does not list and can only add checks, so no block can widen

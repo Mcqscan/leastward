@@ -31,7 +31,9 @@ Implementation details:
     - the server name for policies is taken from `AD_GATEWAY_URL`
       (`.../<server>/mcp`); `subagents.json` policies must use it.
     - tokens travel only in the `Authorization` header, never in the
-      models' context.
+      models' context. Each task block (from `policies`) is logged
+      (`logging`, INFO) as Datalog, to see what the model chose; the token
+      itself is not logged.
     - errors the model can fix (unknown agent, malformed or ill-fitting
       policies) are returned as `{"error": ...}`; connection errors raise.
 
@@ -40,9 +42,11 @@ Usage tips:
     #   GOOGLE_API_KEY, AD_GATEWAY_URL (http://<gateway>/<server>/mcp),
     #   AD_OAUTH_CLIENT_ID, optionally AD_OAUTH_REDIRECT_URI
     uv run adk run src/agentdiet_adk/delegating_agent
+    tail -F /tmp/agents_log/agent.latest.log | grep -A20 "task block"
 """
 
 import json
+import logging
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -61,6 +65,8 @@ from agentdiet_adk.gateway_tokens import (
 
 MODEL = "gemini-3.5-flash"
 SUBAGENTS_PATH = Path(__file__).with_name("subagents.json")
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -145,6 +151,8 @@ class Delegator:
                                      f"{spec.tool_name_list}"}
                 token = await self.attenuator.attenuate(token, task_policy_list)
                 tool_name_list = [policy.tool_name for policy in task_policy_list]
+                logger.info("task block for %s, task %r:\n%s", agent_name, task,
+                            token.block_source(token.block_count() - 1))
         except ValueError as error:
             return {"error": str(error)}
         answer = await run_sub_agent(spec.name, MODEL, spec.instruction,
