@@ -2,7 +2,7 @@
 Intention:
     A small sample MCP (Model Context Protocol) server for the AgentDiet
     demo: in-memory notes behind ad_gateway, with the tool names the
-    ad_practices examples use (`notes_list`, `notes_get`, `notes_create`,
+    ad_recipes examples use (`notes_list`, `notes_get`, `notes_create`,
     `notes_update`, `notes_delete`).
 
 Implementation details:
