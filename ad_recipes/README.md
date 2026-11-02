@@ -1,4 +1,4 @@
-# ad_practices
+# ad_recipes
 
 Integrations of the `agentdiet` framework (`../ad_framework_python`) with
 third-party agent frameworks.
