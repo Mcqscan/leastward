@@ -51,7 +51,7 @@ from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
 from agentdiet_issuer import consent_api, login, oauth
-from agentdiet_issuer.catalog import Catalog
+from agentdiet_issuer.catalog import GATEWAY_CACHE_SECONDS, Catalog
 from agentdiet_issuer.client_metadata import ClientMetadataResolver
 from agentdiet_issuer.cors import allow_any_origin
 from agentdiet_issuer.keys import get_jwks_dict
@@ -93,7 +93,8 @@ def create_app(config, studio_dir=None, client_resolver=None):
         RuntimeError: `studio_dir` has no `index.html`.
     """
     store = oauth.AuthorizationStore(config)
-    catalog = Catalog(config.gateway.url, config.tools_file, config.get_active_signing_key())
+    catalog = Catalog(config.gateway.url, config.tools_file, config.get_active_signing_key(),
+                      cache_seconds=GATEWAY_CACHE_SECONDS)
     idp_client = login.create_idp_client(config)
     if client_resolver is None:
         client_resolver = ClientMetadataResolver()

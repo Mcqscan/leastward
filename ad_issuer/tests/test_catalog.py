@@ -1,13 +1,17 @@
 """
 Intention:
-    Tests for the catalog's tools file source and for the internal catalog
-    tokens: server and tool lists from the file, unknown servers, malformed
-    entries, and the content of `catalog(server)` / `catalog_index(true)`
-    tokens (active key, root key id, short expiry).
+    Tests for the catalog's tools file source, its cache of gateway answers,
+    and the internal catalog tokens: server and tool lists from the file,
+    unknown servers, malformed entries, gateway answers kept for
+    `cache_seconds` (failures not kept), and the content of
+    `catalog(server)` / `catalog_index(true)` tokens (active key, root key
+    id, short expiry).
 
 Implementation details:
     - reads through the gateway are tested end to end, with a live gateway,
-      in a later step of the issuer shift plan.
+      in `tests/test_end_to_end.py`. The cache tests replace the gateway
+      queries of a catalog instance with counting stubs and its clock with
+      a settable one.
     - async methods run with `anyio.run`.
 
 Usage tips:
@@ -24,6 +28,7 @@ from conftest import SCHEMA_BY_TOOL_DICT, verify
 from agentdiet_issuer.catalog import (
     Catalog,
     CatalogError,
+    CatalogServerError,
     get_schema_by_tool_dict,
     make_catalog_index_token,
     make_catalog_token,
@@ -60,6 +65,51 @@ def test_malformed_tools_file(config, data):
     config.tools_file.write_text(json.dumps(data))
     with pytest.raises(CatalogError):
         anyio.run(make_catalog(config).get_tool_list, "orders")
+
+
+def make_counting_gateway_catalog(config, clock):
+    """Return a gateway-only catalog whose gateway answers count their calls."""
+    catalog = Catalog("http://gateway.invalid", None, config.get_active_signing_key(),
+                      cache_seconds=60, clock=clock)
+    call_list = []
+
+    async def fetch_server_list():
+        call_list.append("servers")
+        return ["orders"]
+
+    async def fetch_tool_list(server_name):
+        call_list.append(server_name)
+        return [{"name": "query_orders", "inputSchema": {"type": "object"}}]
+
+    catalog._fetch_gateway_server_list = fetch_server_list
+    catalog._fetch_tool_list = fetch_tool_list
+    return catalog, call_list
+
+
+def test_gateway_answers_are_cached(config):
+    now = [0.0]
+    catalog, call_list = make_counting_gateway_catalog(config, lambda: now[0])
+    for _ in range(3):
+        assert anyio.run(catalog.get_tool_list, "orders")[0]["name"] == "query_orders"
+        assert anyio.run(catalog.get_tool_list, "billing") is None
+    assert call_list == ["servers", "orders"]
+    now[0] = 61.0
+    anyio.run(catalog.get_tool_list, "orders")
+    assert call_list == ["servers", "orders", "servers", "orders"]
+
+
+def test_gateway_failures_are_not_cached(config):
+    catalog, call_list = make_counting_gateway_catalog(config, lambda: 0.0)
+
+    async def fail(server_name):
+        call_list.append(server_name)
+        raise CatalogServerError("down")
+
+    catalog._fetch_tool_list = fail
+    for _ in range(2):
+        with pytest.raises(CatalogServerError):
+            anyio.run(catalog.get_tool_list, "orders")
+    assert call_list == ["servers", "orders", "orders"]
 
 
 def test_catalog_tokens(config, signing_key_pair):

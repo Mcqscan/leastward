@@ -26,8 +26,13 @@ Implementation details:
       following pagination cursors); the server list with the SDK's HTTP
       client. Tools are dumped back to the wire shape (`inputSchema`, ...),
       so both sources give the same shape.
-    - every call re-reads the file and re-queries the gateway; caching is up
-      to the caller.
+    - every call re-reads the file. Gateway answers (the server list, each
+      server's tools) are kept `cache_seconds` (0: not kept; the issuer
+      uses `GATEWAY_CACHE_SECONDS`), so unauthenticated `/authorize`
+      requests cannot make the issuer query the gateway at their own rate.
+      Failures are not kept. Tool lists are kept only for servers the
+      gateway lists, so the cache stays as small as the gateway. Concurrent
+      misses may query the gateway more than once.
     - errors are `ValueError`s: bad data raises `CatalogError`; a gateway
       that cannot be queried, or answers garbage, raises
       `CatalogServerError` (a `CatalogError`), with a hint when it rejected
@@ -37,13 +42,15 @@ Implementation details:
 
 Usage tips:
     catalog = Catalog(config.gateway.url, config.tools_file,
-                      config.get_active_signing_key())
+                      config.get_active_signing_key(),
+                      cache_seconds=GATEWAY_CACHE_SECONDS)
     await catalog.get_server_name_list()     # ["orders", ...]
     tool_list = await catalog.get_tool_list("orders")   # None if unknown
     get_schema_by_tool_dict("orders", tool_list)
 """
 
 import json
+import time
 from datetime import UTC, datetime, timedelta
 from urllib.parse import quote
 
@@ -52,6 +59,7 @@ from mcp import Client
 from mcp.client.streamable_http import create_mcp_http_client, streamable_http_client
 
 CATALOG_TOKEN_LIFETIME = timedelta(minutes=5)
+GATEWAY_CACHE_SECONDS = 60
 _GATEWAY_AUTH_HINT = ("check that the gateway lists this issuer's key with \"catalog\": true "
                       "and the server")
 
@@ -67,24 +75,32 @@ class CatalogServerError(CatalogError):
 class Catalog:
     """Tool descriptions of the gateway servers, from the gateway and/or a file."""
 
-    def __init__(self, gateway_url, tools_file, signing_key):
+    def __init__(self, gateway_url, tools_file, signing_key, cache_seconds=0,
+                 clock=time.monotonic):
         """Configure the sources.
 
         Args:
             gateway_url (str | None): Gateway base URL to read through.
             tools_file (Path | None): File of inline tools/list results.
             signing_key (SigningKey): Key signing the catalog tokens.
+            cache_seconds (float): How long gateway answers are kept; 0
+                queries the gateway on every call.
+            clock (Callable[[], float]): Monotonic seconds, replaceable in
+                tests.
         """
         self.gateway_url = gateway_url
         self.tools_file = tools_file
         self.signing_key = signing_key
+        self.cache_seconds = cache_seconds
+        self.clock = clock
+        self._entry_by_key_dict = {}
 
     async def get_server_name_list(self):
         """Return the server names of both sources, file first."""
         file_server_list = list(self._read_tools_file()) if self.tools_file else []
         if self.gateway_url is None:
             return file_server_list
-        gateway_server_list = await self._fetch_gateway_server_list()
+        gateway_server_list = await self._get_cached("servers", self._fetch_gateway_server_list)
         for server_name in gateway_server_list:
             if server_name in file_server_list:
                 raise CatalogError(f"server {server_name!r} is both in {self.tools_file} and "
@@ -105,9 +121,21 @@ class Catalog:
                                              entry_by_server_dict[server_name])
         if self.gateway_url is None:
             return None
-        if server_name not in await self._fetch_gateway_server_list():
+        if server_name not in await self._get_cached("servers",
+                                                     self._fetch_gateway_server_list):
             return None
-        return await self._fetch_tool_list(server_name)
+        return await self._get_cached(("tools", server_name),
+                                      lambda: self._fetch_tool_list(server_name))
+
+    async def _get_cached(self, key, fetch):
+        """Return the kept answer for key, or fetch and keep a new one."""
+        entry = self._entry_by_key_dict.get(key)
+        if entry is not None and self.clock() - entry[0] < self.cache_seconds:
+            return entry[1]
+        value = await fetch()
+        if self.cache_seconds > 0:
+            self._entry_by_key_dict[key] = (self.clock(), value)
+        return value
 
     def _read_tools_file(self):
         """Return the tools file's server entries by server name."""

@@ -162,6 +162,14 @@ session's CSRF token. No page can be framed (`frame-ancestors 'none'`).
 
 Pending requests and codes are kept in memory: run one issuer process.
 
+`/authorize` is open to anyone before login, so its cost is bounded: at
+most 1000 requests may wait for a login at once (beyond, HTTP 503 until
+some are signed in or expire, after 10 minutes), and the servers' tool
+lists read through the gateway are kept 60 s. A flood can hold off new
+authorizations for a while, but cannot exhaust the issuer's memory or load
+the gateway; issued tokens keep working, since the gateway verifies them
+offline.
+
 ## Tokens
 
 The root block holds the operator's rights for the user on the server, the
@@ -233,6 +241,8 @@ it issues to clients carry no catalog facts.
 - No refresh tokens, no device authorization grant, no revocation.
 - Operator rights are tool-level: no argument constraints from the operator.
 - One process: pending requests and codes are in memory.
+- A flood of `/authorize` requests can hold off new authorizations for up
+  to 10 minutes (the cap above is global, not per client or address).
 - A client with a metadata document and a loopback redirect URI can be
   impersonated by any local program: the consent page warns, nothing more.
 

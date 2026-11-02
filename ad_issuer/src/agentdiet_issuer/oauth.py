@@ -19,6 +19,13 @@ Implementation details:
       reverse proxy must map `/.well-known/oauth-authorization-server/<path>`
       to this endpoint.
     - `GET /authorize`:
+      - anyone can send it, before any login, so it is bounded: at most
+        `MAX_UNBOUND_REQUESTS` pending requests not yet bound to a signed-in
+        user; beyond, HTTP 503 before any other work (no metadata document
+        fetch, no catalog read). Server tool lists come from the catalog's
+        cache (`catalog.GATEWAY_CACHE_SECONDS`). A flood can thus hold off
+        new authorizations for up to `REQUEST_LIFETIME_SECONDS`, but not
+        exhaust memory nor load the gateway.
       - the client is the pre-registered one with that `client_id`, else,
         for an `https://` client id, the client its metadata document
         describes (`client_metadata.ClientMetadataResolver`).
@@ -40,7 +47,8 @@ Implementation details:
     - `AuthorizationStore` keeps, in memory (one issuer process):
       pending requests (`REQUEST_LIFETIME_SECONDS`), bound to the user once
       signed in, with the user's rights (`policy.get_rights`); and codes
-      (`CODE_LIFETIME_SECONDS`, single use). `approve` and `deny` (called by
+      (`CODE_LIFETIME_SECONDS`, single use). `add_request` raises
+      `TooManyRequestsError` at the cap above. `approve` and `deny` (called by
       the consent API) end a request and return the client redirect URI;
       `approve` validates the choices (rights, lifetime up to
       `max_lifetime_seconds`, constraints compile) before issuing a code.
@@ -103,6 +111,7 @@ logger = logging.getLogger(__name__)
 
 REQUEST_LIFETIME_SECONDS = 600
 CODE_LIFETIME_SECONDS = 60
+MAX_UNBOUND_REQUESTS = 1000
 
 # S256 challenges are base64url SHA-256 digests, without padding
 _CODE_CHALLENGE_PATTERN = re.compile(r"[A-Za-z0-9_-]{43}")
@@ -115,6 +124,10 @@ _NO_STORE_HEADER_DICT = {"Cache-Control": "no-store", "Pragma": "no-cache"}
 
 class RequestNotFoundError(Exception):
     """The authorization request is unknown, expired or not the user's."""
+
+
+class TooManyRequestsError(Exception):
+    """Too many authorization requests wait for a login."""
 
 
 @dataclass
@@ -161,10 +174,23 @@ class AuthorizationStore:
         self._request_by_id_dict = {}
         self._grant_by_code_dict = {}
 
+    def has_room(self):
+        """Return whether a new request may wait for a login."""
+        self._drop_expired()
+        unbound_count = sum(pending.user is None
+                            for pending in self._request_by_id_dict.values())
+        return unbound_count < MAX_UNBOUND_REQUESTS
+
     def add_request(self, client, redirect_uri, state, code_challenge, resource_uri,
                     server_name, tool_list):
-        """Store a validated authorization request and return it."""
-        self._drop_expired()
+        """Store a validated authorization request and return it.
+
+        Raises:
+            TooManyRequestsError: `MAX_UNBOUND_REQUESTS` requests already
+                wait for a login.
+        """
+        if not self.has_room():
+            raise TooManyRequestsError()
         pending = PendingRequest(secrets.token_urlsafe(32), client, redirect_uri, state,
                                  code_challenge, resource_uri, server_name, tool_list,
                                  self.clock())
@@ -303,7 +329,15 @@ def get_route_list(config, store, catalog, client_resolver):
             "client_id_metadata_document_supported": True,
         })
 
+    def too_many_requests():
+        logger.warning("authorization refused: %d requests wait for a login",
+                       MAX_UNBOUND_REQUESTS)
+        return PlainTextResponse("too many pending authorization requests, try again later",
+                                 status_code=503)
+
     async def handle_authorize(request):
+        if not store.has_room():
+            return too_many_requests()
         query = request.query_params
         if any(len(query.getlist(name)) > 1 for name in ("client_id", "redirect_uri")):
             return PlainTextResponse("client_id and redirect_uri must appear once",
@@ -355,8 +389,12 @@ def get_route_list(config, store, catalog, client_resolver):
         if tool_list is None:
             return redirect_error("invalid_target", "resource is not a server of the gateway")
 
-        pending = store.add_request(client, redirect_uri, state, code_challenge, resource_uri,
-                                    server_name, tool_list)
+        try:
+            pending = store.add_request(client, redirect_uri, state, code_challenge,
+                                        resource_uri, server_name, tool_list)
+        # filled up while this request awaited the metadata document or catalog
+        except TooManyRequestsError:
+            return too_many_requests()
         return RedirectResponse(f"{config.public_url}/login?request={pending.request_id}",
                                 status_code=302)
 

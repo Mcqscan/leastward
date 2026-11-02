@@ -8,8 +8,8 @@ Intention:
     identified by a client metadata document (CIMD: full flow, refused
     documents and redirect URIs, token endpoint), invalid
     authorization parameters (error redirect with `state` and `iss`), IdP
-    login failures, consent refusal, expired requests and codes, and token
-    endpoint errors. Also checks the session cookie flags, the framing
+    login failures, consent refusal, expired requests and codes, the cap on
+    requests waiting for a login (503), and token endpoint errors. Also checks the session cookie flags, the framing
     protection headers, and CORS on the public endpoints (metadata, JWKS,
     token).
 
@@ -49,6 +49,7 @@ from conftest import (
 )
 from starlette.testclient import TestClient
 
+from agentdiet_issuer import oauth
 from agentdiet_issuer.app import create_app
 from agentdiet_issuer.config_loader import ClientConfig, load_config
 from agentdiet_issuer.oauth import (
@@ -409,6 +410,27 @@ def test_expired_request_is_dropped(issuer):
     now = store.clock()
     store.clock = lambda: now + REQUEST_LIFETIME_SECONDS + 1
     assert store.get_request(request_id) is None
+
+
+def test_requests_waiting_for_login_are_capped(issuer, monkeypatch):
+    monkeypatch.setattr(oauth, "MAX_UNBOUND_REQUESTS", 2)
+    _, code_challenge = make_pkce_pair()
+    first_response = start_authorization(issuer, code_challenge)
+    assert start_authorization(issuer, code_challenge).status_code == 302
+    response = start_authorization(issuer, code_challenge)
+    assert response.status_code == 503
+    assert "too many pending authorization requests" in response.text
+
+    # a request bound to a signed-in user no longer counts
+    log_in(issuer, first_response)
+    assert start_authorization(issuer, code_challenge).status_code == 302
+    assert start_authorization(issuer, code_challenge).status_code == 503
+
+    # expired requests free their place
+    store = get_store(issuer)
+    now = store.clock()
+    store.clock = lambda: now + REQUEST_LIFETIME_SECONDS + 1
+    assert start_authorization(issuer, code_challenge).status_code == 302
 
 
 # token endpoint
