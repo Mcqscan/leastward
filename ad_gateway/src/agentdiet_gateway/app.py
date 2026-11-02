@@ -75,8 +75,12 @@ Implementation details:
         endpoint's canonical URI (`<public_base_url>/<server>/mcp`).
       - each `tools/call` decision is logged (INFO) with the token's `user`
         fact, server, tool and outcome; the arguments are not logged.
-      - any other method: forwarded when the server has `passthrough`,
-        else 404 with -32601 (method not found).
+      - any other method: forwarded when the server has `passthrough` and
+        the token lists at least one of its tools
+        (`authorization.may_use_passthrough`: audience, rights, caveat
+        blocks; catalog facts do not count), else 404 with -32601 (method
+        not found, or not allowed by the token). The token cannot restrict
+        the forwarded methods themselves.
     - forwarding sends the parsed body re-serialized, the MCP routing
       headers and `Mcp-Param-*` headers, and the gateway's credentials. The
       response (JSON or SSE) is streamed back; when the agent closes its
@@ -134,6 +138,7 @@ from agentdiet_gateway.authorization import (
     get_user,
     has_catalog_access,
     has_catalog_index_access,
+    may_use_passthrough,
     verify_token,
 )
 from agentdiet_gateway.upstream import Upstream, UpstreamError
@@ -199,11 +204,16 @@ def create_app(config):
             if method == "tools/call":
                 return await _handle_tools_call(request, request_id, body_dict, upstream,
                                                 token, resource_uri)
+            is_forwarded = upstream.config.passthrough and may_use_passthrough(
+                token, upstream.config.name, upstream.tool_by_name_dict, resource_uri)
         # the token expired since it was verified
         except TokenError as error:
             return _unauthorized_response(error, resource_metadata_url)
-        if upstream.config.passthrough:
+        if is_forwarded:
             return await _forward(request, body_dict, upstream)
+        if upstream.config.passthrough:
+            return _error_response(request_id, InboundLadderRejection(
+                METHOD_NOT_FOUND, f"Method not allowed by the token: {method}"))
         return _error_response(request_id, InboundLadderRejection(
             METHOD_NOT_FOUND, f"Method not found: {method}"))
 

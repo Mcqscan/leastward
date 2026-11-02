@@ -4,10 +4,10 @@
 
 - **Authorization model for resources, prompts, completion and
   subscriptions.** v1 refuses them unless the server's config opts in to
-  passthrough, in which case any verified token can use them unrestricted:
-  the token only describes tools, so attenuation cannot narrow them (a
-  sub-agent limited to `query_orders(customer="alice")` could still read
-  `orders://all`). Needs facts such as `mcp:method(...)`, a fact for the
+  passthrough, in which case any token listing at least one tool of the
+  server can use them unrestricted: the token only describes tools, so
+  attenuation cannot narrow them (a sub-agent limited to
+  `query_orders(customer="alice")` could still read `orders://all`). Needs facts such as `mcp:method(...)`, a fact for the
   MCP resource URI, `mcp:prompt(name)` and matching rights and caveats in
   the framework. The resource fact needs a name other than `mcp:resource`,
   which is the audience fact (the called endpoint's canonical URI).

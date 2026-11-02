@@ -96,10 +96,12 @@ Use [example config](gateway_config_example.json):
 - `bearer_token_env` (optional): environment variable holding the gateway's
   bearer token for that server. It must be set when the gateway starts.
 - `passthrough` (optional, default `false`): also forward resources, prompts,
-  completion and subscriptions. **The token cannot restrict these**: any
-  verified token for this server can use them in full, even one attenuated
-  to a single tool. Leave it off unless the server's non-tool surface is
-  harmless.
+  completion and subscriptions, to tokens that list at least one tool of
+  the server (bound to this server, granting one of its tools, not
+  removed by attenuation; catalog tokens do not count). **The token cannot
+  restrict these methods themselves**: such a token uses them in full, even
+  one attenuated to a single tool. Leave it off unless the server's
+  non-tool surface is harmless.
 
 ## Deployment
 
@@ -196,7 +198,7 @@ Responses:
 | tool not granted by the token's first block, removed by attenuation, or unknown | JSON-RPC error `-32602` (unknown tool) |
 | arguments do not match the tool's `inputSchema`              | tool result, `isError: true`           |
 | arguments or date fail the token's checks                    | tool result, `isError: true`           |
-| non-tool method without `passthrough`                        | HTTP 404, JSON-RPC error `-32601`      |
+| non-tool method without `passthrough`, or with a token listing no tool of the server | HTTP 404, JSON-RPC error `-32601` |
 | server unreachable or rejecting the gateway's credentials    | HTTP 502                               |
 
 `isError` results carry the reason, including the failed checks, so the model

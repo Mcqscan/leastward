@@ -10,7 +10,9 @@ Intention:
     URL in 401 challenges,
     user logging, token verification, expiry (401 on every method) and
     issuer trust, attenuation, protocol validation (including `Mcp-Param-*`
-    headers), passthrough of non-tool methods, credential translation, and
+    headers), passthrough of non-tool methods (only for tokens listing a
+    tool of the server: audience, rights, caveats; not catalog tokens),
+    credential translation, and
     upstream failures (unreachable at startup, unreachable later, restarted:
     the gateway reconnects and refetches the tools).
 
@@ -661,6 +663,28 @@ def test_non_tool_method_with_passthrough_is_forwarded(gateway, make_token, upst
                for value in header_dict.values())
 
 
+def test_passthrough_refuses_token_bound_to_other_server(gateway, make_token, upstream):
+    token = make_token([QUERY_POLICY, cv.ToolPolicy("billing", "query_orders", [])],
+                       resource=f"{PUBLIC_BASE_URL}/orders/mcp")
+    _assert_passthrough_refused(gateway, token, upstream)
+
+
+def test_passthrough_refuses_token_without_rights_on_server(gateway, make_token, upstream):
+    _assert_passthrough_refused(gateway, make_token([QUERY_POLICY]), upstream)
+
+
+def test_passthrough_refuses_token_whose_caveats_remove_every_tool(gateway, make_token,
+                                                                    upstream):
+    token = make_token([QUERY_POLICY, cv.ToolPolicy("billing", "query_orders", [])],
+                       caveat_policy_list=[QUERY_POLICY])
+    _assert_passthrough_refused(gateway, token, upstream)
+
+
+def test_passthrough_refuses_catalog_token(gateway, issuer_key_pair, upstream):
+    token = _make_raw_token(issuer_key_pair, 'catalog("billing");')
+    _assert_passthrough_refused(gateway, token, upstream)
+
+
 # upstream failures
 
 def test_server_rejecting_gateway_credentials_is_502(gateway, make_token, upstream,
@@ -742,6 +766,17 @@ def test_gateway_reconnects_after_server_restart(config_dict, write_config, issu
 def _get_tool_name_list(response):
     """Return the tool names of a tools/list response."""
     return [tool["name"] for tool in read_message(response)["result"]["tools"]]
+
+
+def _assert_passthrough_refused(gateway, token, upstream):
+    """Check a non-tool method on `billing` is refused and not forwarded."""
+    forwarded_count = len(upstream["header_log_list"])
+    response = mcp_post(gateway, "resources/read", {"uri": "orders://all"}, token,
+                        server="billing")
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == -32601
+    assert "not allowed by the token" in response.json()["error"]["message"]
+    assert len(upstream["header_log_list"]) == forwarded_count
 
 
 def _make_raw_token(key_pair, authority_source, root_key_id=1):

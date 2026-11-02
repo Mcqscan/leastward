@@ -32,6 +32,10 @@ Implementation details:
     - every listing and call authorization gets `mcp:resource(uri)`, the
       canonical URI of the called endpoint, so a token can be bound to one
       server with `check if mcp:resource("<uri>")`.
+    - non-tool methods (`may_use_passthrough`, for servers with
+      passthrough): the token cannot restrict them one by one, but must list
+      at least one tool of the server, so its audience binding, its rights
+      and its caveat blocks still decide whether it reaches the server.
     - catalog access is a `catalog(server)` fact of the authority block, for
       the same reason as rights. It lets the holder list every tool of the
       server (e.g. an issuer reading tool schemas through the gateway), but
@@ -55,6 +59,7 @@ Usage tips:
     resource_uri = config.get_resource_uri("orders")
     get_granted_tool_set(token, "orders")          # {"query_orders", ...}
     get_listed_tool_set(token, "orders", ["query_orders"], resource_uri)
+    may_use_passthrough(token, "orders", ["query_orders"], resource_uri)
     has_catalog_access(token, issuer, "orders")    # True if catalog("orders")
     has_catalog_index_access(token, issuer)        # True if catalog_index(true)
     get_user(token)                                # "alice" or None
@@ -173,6 +178,27 @@ def get_listed_tool_set(token, server_name, tool_name_iterable, resource_uri):
             continue
         listed_tool_set.add(tool_name)
     return listed_tool_set
+
+
+def may_use_passthrough(token, server_name, tool_name_iterable, resource_uri):
+    """Return whether the token may use the server's non-tool methods.
+
+    No fact describes non-tool methods yet, so the token cannot restrict
+    them one by one. It must at least list one tool of the server: this
+    enforces its audience (`mcp:resource`), its rights on the server, and
+    caveat blocks that remove every tool of the server. Catalog facts do
+    not count.
+
+    Args:
+        token (Biscuit): Verified token of the request.
+        server_name (str): Name of the called server.
+        tool_name_iterable (Iterable[str]): The server's tools.
+        resource_uri (str): Canonical URI of the called endpoint.
+
+    Raises:
+        TokenError: The token expired.
+    """
+    return bool(get_listed_tool_set(token, server_name, tool_name_iterable, resource_uri))
 
 
 def has_catalog_access(token, issuer, server_name):
