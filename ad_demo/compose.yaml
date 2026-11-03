@@ -1,7 +1,7 @@
 # AgentDiet demo: Keycloak (IdP), notes MCP server, ad_gateway, ad_issuer.
 # DEMO ONLY: every secret below is a public, made-up value (demo-only-...,
 # a deadbeef signing key). Never reuse them. See README.md.
-#   docker compose -f ad_demo/compose.yaml up --build      (from the parent folder)
+#   docker compose -f ad_demo/compose.yaml up --build      (from the repository root)
 
 name: agentdiet-demo
 

@@ -29,7 +29,7 @@ Implementation details:
       reason.
 
 Usage tips:
-    # from the parent folder, with the demo running
+    # from the repository root, with the demo running
     uv run ad_demo/scripts/smoke_test.py
     uv run ad_demo/scripts/smoke_test.py --user bob   # bob may also be granted
                                                       # notes_list and notes_get

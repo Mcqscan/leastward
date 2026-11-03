@@ -92,24 +92,13 @@ before handing it to a sub-agent, with the agentdiet framework
 ## Requirements
 
 - Docker with Compose v2.
-- The AgentDiet repositories cloned side by side in one folder. The images
-  are built from that folder, from sources:
-
-  ```text
-  agentdiet/
-  ├── ad_demo/              this repository
-  ├── ad_framework_python/
-  ├── ad_gateway/
-  ├── ad_issuer/
-  └── ad_studio/
-  ```
-
-  This demo follows the issuer work: `ad_framework_python`, `ad_gateway`
-  and `ad_studio` on branch `issuer_shift`, `ad_issuer` on `main`.
+- A clone of the AgentDiet repository. The images are built from its root,
+  from sources (`ad_framework_python`, `ad_gateway`, `ad_issuer`,
+  `ad_studio`).
 
 ## Run
 
-From the parent folder (`agentdiet/` above):
+From the repository root:
 
 ```bash
 docker compose -f ad_demo/compose.yaml up --build -d
@@ -222,9 +211,10 @@ issuer's metadata advertises PKCE and client metadata documents (CIMD).
 - **Gateway credential.** The gateway calls the notes server with its own
   bearer token (`NOTES_TOKEN`, `demo-only-notes-token`); the notes server
   refuses any other caller.
-- **Images.** Build context: the parent folder. `python.Dockerfile` serves the
-  gateway and the notes server: the framework is copied beside the project,
-  which is installed with `uv sync --frozen --no-dev`. `issuer.Dockerfile`
+- **Images.** Build context: the repository root, a uv workspace.
+  `python.Dockerfile` serves the gateway and the notes server: the workspace
+  files, the framework and the project are copied, and the project is
+  installed with `uv sync --frozen --no-dev` from its folder. `issuer.Dockerfile`
   does the same for the issuer and first builds the consent page
   (`ad_studio/frontend`) in a Node stage, served from
   `AD_ISSUER_STUDIO_DIR=/studio`.

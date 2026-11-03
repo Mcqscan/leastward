@@ -24,7 +24,7 @@ pnpm build                    # dist/
 ```
 
 The [demo](../ad_demo/README.md) (`docker compose -f ad_demo/compose.yaml up
---build` from the folder holding the repositories) builds the page into the
+--build` from the repository root) builds the page into the
 issuer image.
 
 ### Develop with hot reload

@@ -19,5 +19,9 @@ htmlcov/
 # environment variables
 .env
 
-# misc
+# root keys
+*.key
+
+# local Claude Code instructions and settings
 CLAUDE.md
+.claude/

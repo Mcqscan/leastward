@@ -25,10 +25,6 @@ ad-issuer = "agentdiet_issuer:main"
 requires = ["uv_build>=0.8.13,<0.9.0"]
 build-backend = "uv_build"
 
-[tool.uv.sources]
-agentdiet = { path = "../ad_framework_python", editable = true }
-agentdiet-gateway = { path = "../ad_gateway", editable = true }
-
 [dependency-groups]
 dev = [
     "agentdiet-gateway",

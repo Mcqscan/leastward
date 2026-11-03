@@ -1,8 +1,7 @@
 # Image of ad_issuer with the built consent page (ad_studio/frontend), for
 # the demo (compose.yaml).
-# Build context: the parent folder of ad_demo, where the AgentDiet
-# repositories are cloned side by side.
-#   docker build -f ad_demo/issuer.Dockerfile ..
+# Build context: the repository root, a uv workspace (pyproject.toml there).
+#   docker build -f ad_demo/issuer.Dockerfile .
 
 FROM node:22-bookworm-slim AS studio
 
@@ -21,6 +20,11 @@ ENV UV_LINK_MODE=copy \
     UV_PYTHON_DOWNLOADS=never
 
 WORKDIR /src
+COPY pyproject.toml uv.lock .python-version ./
+# every workspace member's pyproject.toml, so uv sees the whole workspace
+COPY ad_gateway/pyproject.toml ad_gateway/
+COPY ad_issuer/pyproject.toml ad_issuer/
+COPY ad_demo/notes_server/pyproject.toml ad_demo/notes_server/
 COPY ad_framework_python ad_framework_python
 COPY ad_issuer ad_issuer
 
@@ -28,5 +32,5 @@ WORKDIR /src/ad_issuer
 RUN uv sync --frozen --no-dev
 
 COPY --from=studio /studio/dist /studio
-ENV PATH="/src/ad_issuer/.venv/bin:${PATH}" \
+ENV PATH="/src/.venv/bin:${PATH}" \
     AD_ISSUER_STUDIO_DIR=/studio
