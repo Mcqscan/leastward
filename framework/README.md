@@ -22,8 +22,13 @@ checks each `tools/call` against the token before running it.
    mcp:arg(["since"], 2026-01-01T00:00:00Z);
    mcp:arg(["min_total"], 12500000);          // 12.5, see "Numbers"
    mcp:arg(["status_list", 0], "open");
+   mcp:arg_container(["status_list"], "array");
    mcp:arg(["note"], null);
    ```
+
+   Every object or array below the root also gets an `mcp:arg_container`
+   fact, so a caveat can tell that a container was sent where a scalar is
+   expected (e.g. `{"amount": [20]}`), even an empty one.
 
 2. **Caveats.** Constraints are written in Python (or JSON) and compiled into
    Biscuit checks over these facts, either in the token's first block (issuer)
@@ -138,12 +143,17 @@ are combined with AND.
 - **Missing arguments.** By default (`required=True`) a missing argument
   denies. With `required=False`, the constraint only applies when the argument
   is present. `AllItemsIn` and `Forbid` always pass on a missing argument.
+- **Containers.** An object or array sent where a scalar is expected denies,
+  even an empty one and with `required=False`. `AllItemsIn` denies an object
+  in place of the array, and arrays or objects as items.
 - **Units.** Values are given in real units and converted with the
   argument's schema. Use `Decimal`, not `float`, for fractional values.
 - **Validation.** Compiling raises `ValueError` when a constraint can't be
   enforced as written: unknown path, numeric bound on a string, `AllItemsIn` on
   a non-array, a numeric value on an argument whose schema has no `integer` or
-  `number` type, a missing tool schema, or a naive datetime.
+  `number` type, a scalar constraint (or `AllItemsIn` items) on an untyped
+  path or one that also allows `object` / `array` (e.g. `string | string[]`),
+  a missing tool schema, or a naive datetime.
 - **Expiry.** `expires_at` (aware `datetime`) adds an expiry check to the
   block.
 

@@ -15,9 +15,13 @@ Intention:
     (`is_expiry_check`,
     `ts.get_failed_check_list`), listings (`ts.authorize_listing`: argument
     constraints pass, removed tools and expired tokens do not), the `user`
-    fact, and compile-time validation errors (including numeric values on
-    arguments without an `integer` / `number` type and sub-second
-    `DateRange` bounds).
+    fact, containers sent where a scalar (or an array of scalars) is
+    expected (non-empty and empty arrays and objects deny `reject if`
+    constraints; an object or nested arrays deny `AllItemsIn`; nested
+    objects on the way to a constrained leaf still pass), and compile-time
+    validation errors (including numeric values on arguments without an
+    `integer` / `number` type, untyped or "one or many" paths, and
+    sub-second `DateRange` bounds).
 
 Implementation details:
     - one throwaway `KeyPair()`; the base token grants both tools with no
@@ -63,6 +67,10 @@ QUERY_SCHEMA = {
         "filter":      {"type": "object", "properties": {"region": {"type": "string"}}},
         "untyped":     {},
         "untyped_list": {"type": "array", "items": {}},
+        # "one or many": a scalar or an array of them
+        "one_or_many": {"type": ["string", "array"], "items": {"type": "string"}},
+        "nested_list": {"type": "array", "items": {"type": "array",
+                                                   "items": {"type": "string"}}},
         # optional arguments as Pydantic renders them (`int | None = None`)
         "opt_limit":   {"anyOf": [{"type": "integer"}, {"type": "null"}], "default": None},
         "opt_amount":  {"anyOf": [{"type": "number"}, {"type": "null"}], "default": None},
@@ -222,11 +230,51 @@ CONSTRAINT_CASE_LIST = [
     pytest.param(cv.Forbid(["customer"], "bob"), {"customer": "bob"}, False,
                  id="forbid-deny"),
     pytest.param(cv.Forbid(["customer"], "bob"), {}, True, id="forbid-absent-allow"),
-    # non-numeric values stay allowed on untyped arguments
-    pytest.param(cv.Forbid(["untyped"], "x"), {"untyped": "x"}, False,
-                 id="forbid-string-on-untyped-deny"),
-    pytest.param(cv.Equals(["untyped"], True), {"untyped": True}, True,
-                 id="equals-bool-on-untyped-allow"),
+    # a container where a scalar is expected: no leaf at the path, so the
+    # `reject if` on its value cannot fire; the container rule does
+    pytest.param(cv.AtMost(["amount"], 10, required=False), {"amount": [20]}, False,
+                 id="optional-at-most-array-deny"),
+    pytest.param(cv.AtMost(["amount"], 10, required=False), {"amount": {"x": 20}}, False,
+                 id="optional-at-most-object-deny"),
+    pytest.param(cv.AtMost(["amount"], 10, required=False), {"amount": [5]}, False,
+                 id="optional-at-most-conforming-array-deny"),
+    # empty containers project no leaf at all; a lenient tool may read 0
+    pytest.param(cv.AtLeast(["limit"], 5, required=False), {"limit": []}, False,
+                 id="optional-at-least-empty-array-deny"),
+    pytest.param(cv.AtLeast(["limit"], 5, required=False), {"limit": {}}, False,
+                 id="optional-at-least-empty-object-deny"),
+    pytest.param(cv.Equals(["customer"], "alice", required=False), {"customer": ["bob"]},
+                 False, id="optional-equals-array-deny"),
+    pytest.param(cv.OneOf(["status"], {"open"}, required=False), {"status": ["lost"]}, False,
+                 id="optional-one-of-array-deny"),
+    pytest.param(cv.DateRange(["since"], before=END, required=False),
+                 {"since": ["2026-07-01T00:00:00Z"]}, False, id="optional-date-range-array-deny"),
+    pytest.param(cv.Forbid(["status"], "closed"), {"status": ["closed"]}, False,
+                 id="forbid-array-deny"),
+    pytest.param(cv.Forbid(["status"], "closed"), {"status": []}, False,
+                 id="forbid-empty-array-deny"),
+    # required constraints already deny: no leaf at the path
+    pytest.param(cv.AtMost(["amount"], 10), {"amount": [5]}, False,
+                 id="required-at-most-array-deny"),
+    # containers elsewhere, or on the way to the constrained leaf, pass
+    pytest.param(cv.Forbid(["customer"], "bob"),
+                 {"customer": "alice", "status_list": [], "filter": {}}, True,
+                 id="forbid-unrelated-containers-allow"),
+    pytest.param(cv.Equals(["filter", "region"], "eu", required=False),
+                 {"filter": {"region": "eu"}}, True, id="optional-nested-leaf-allow"),
+    pytest.param(cv.Equals(["filter", "region"], "eu", required=False),
+                 {"filter": {"region": ["us"]}}, False, id="optional-nested-array-deny"),
+    # AllItemsIn: only the array itself may be a container
+    pytest.param(cv.AllItemsIn(["status_list"], {"open"}), {"status_list": []}, True,
+                 id="all-items-empty-allow"),
+    pytest.param(cv.AllItemsIn(["status_list"], {"open"}), {"status_list": {"lost": "open"}},
+                 False, id="all-items-object-deny"),
+    pytest.param(cv.AllItemsIn(["status_list"], {"open"}), {"status_list": {}}, False,
+                 id="all-items-empty-object-deny"),
+    pytest.param(cv.AllItemsIn(["status_list"], {"open"}), {"status_list": [["open"]]},
+                 False, id="all-items-nested-array-deny"),
+    pytest.param(cv.AllItemsIn(["status_list"], {"open"}), {"status_list": [{"x": "open"}]},
+                 False, id="all-items-object-item-deny"),
     # nullable unions are typed like their non-null branch
     pytest.param(cv.AtMost(["opt_limit"], 10), {"opt_limit": 10}, True,
                  id="nullable-int-allow"),
@@ -458,6 +506,15 @@ def test_invalid_user_is_rejected(user):
         pytest.param(cv.Forbid(["untyped"], Decimal(5)), id="forbid-number-on-untyped"),
         pytest.param(cv.Forbid(["customer"], 5), id="forbid-number-on-string"),
         pytest.param(cv.AllItemsIn(["untyped_list"], {5}), id="all-items-number-on-untyped"),
+        # untyped or "one or many" paths: a scalar constraint has no meaning
+        # for a container there
+        pytest.param(cv.Forbid(["untyped"], "x"), id="forbid-string-on-untyped"),
+        pytest.param(cv.Equals(["untyped"], True), id="equals-bool-on-untyped"),
+        pytest.param(cv.AllItemsIn(["untyped_list"], {"x"}), id="all-items-on-untyped-items"),
+        pytest.param(cv.Forbid(["one_or_many"], "x"), id="forbid-on-one-or-many"),
+        pytest.param(cv.Equals(["one_or_many"], "x", required=False),
+                     id="optional-equals-on-one-or-many"),
+        pytest.param(cv.AllItemsIn(["nested_list"], {"x"}), id="all-items-on-nested-list"),
         # a real union stays untyped
         pytest.param(cv.AtMost(["int_or_str"], 5), id="at-most-on-int-or-str"),
         pytest.param(cv.Equals(["int_or_str"], 5), id="equals-number-on-int-or-str"),

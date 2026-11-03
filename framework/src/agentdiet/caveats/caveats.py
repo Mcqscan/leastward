@@ -17,7 +17,13 @@ Implementation details:
     - constraints are validated against the tool's `inputSchema` at compile
       time (unknown path, bound on a non-numeric argument, `AllItemsIn` on a
       non-array, ...) and raise `ValueError` instead of producing a check
-      that would deny every call at runtime. The schema first goes through
+      that would deny every call at runtime, or one whose meaning is
+      unclear: every constraint except `AllItemsIn` compares one scalar,
+      so it needs a path typed with scalar types only (`null` aside). An
+      untyped path, or one that also allows `object` / `array` (e.g. a
+      "one or many" `string | string[]`), is refused, as are the items of
+      `AllItemsIn`. `json_form.get_argument_list` already leaves such
+      paths out, so Studio never offers them. The schema first goes through
       `ts.normalize_schema`, as in the projection, so optional arguments
       rendered as nullable unions (`int | None`) and fields of nested models
       (`$ref`) can be constrained. An
@@ -45,6 +51,14 @@ Implementation details:
       absent or empty list passes. `reject if` stays fail-closed: a type
       error in its expression aborts authorization (deny), and a set
       membership type mismatch counts as a violation.
+    - a `reject if mcp:arg(path, ...)` only matches a leaf at exactly
+      `path`; a container sent there instead (`{"amount": [20]}`, or `[]`,
+      which a lenient tool may read as 0) leaves no such fact. So every
+      `reject if` constraint (`required=False`, `Forbid`) also compiles
+      `reject if mcp:arg_container(path, $k)`, and `AllItemsIn` rejects any
+      container under `path` other than the array itself (an object there,
+      or nested arrays as items). `check if` constraints need no such rule:
+      without a leaf at `path` they already deny.
     - `check if` constraints are guarded by their tool: `check if
       mcp:server($s), mcp:tool($t), ($s != S || $t != T) or <constraint>
       or mcp:listing(true)`, because a block applies to every call made with
@@ -294,12 +308,22 @@ class AllItemsIn:
         item_schema_dict = _get_scalar_schema(schema_dict, self.path_list + [0])
         value_set = _convert_value_set(self.value_set, item_schema_dict, self.path_list)
         # variables cannot appear inside array terms: select items by prefix
-        return _Condition(
-            _REJECT,
-            "mcp:arg($p, $v)",
-            "$p.starts_with({prefix}), !{value_set}.contains($v)",
-            {"prefix": list(self.path_list), "value_set": value_set},
-        )
+        return [
+            _Condition(
+                _REJECT,
+                "mcp:arg($p, $v)",
+                "$p.starts_with({prefix}), !{value_set}.contains($v)",
+                {"prefix": list(self.path_list), "value_set": value_set},
+            ),
+            # only the array itself may be a container: an object would
+            # hide its keys, a nested array would be one item
+            _Condition(
+                _REJECT,
+                "mcp:arg_container($p, $k)",
+                "$p.starts_with({prefix}), $p != {prefix} || $k != {array_kind}",
+                {"prefix": list(self.path_list), "array_kind": "array"},
+            ),
+        ]
 
 
 @dataclass(frozen=True)
@@ -319,8 +343,9 @@ class Forbid:
     def compile(self, schema_dict):
         sub_schema_dict = _get_scalar_schema(schema_dict, self.path_list)
         value = _convert_value(self.value, sub_schema_dict, self.path_list)
-        return _Condition(_REJECT, "mcp:arg({path}, {value})", "",
-                          {"path": list(self.path_list), "value": value})
+        return [_Condition(_REJECT, "mcp:arg({path}, {value})", "",
+                           {"path": list(self.path_list), "value": value}),
+                _make_container_condition(self.path_list)]
 
 
 def compile_caveat_block(tool_policy_list, schema_by_tool_dict, expires_at=None):
@@ -408,7 +433,10 @@ def is_expiry_check(check_source):
 
 @dataclass(frozen=True)
 class _Condition:
-    """One compiled constraint, before its tool guard is added."""
+    """One compiled check, before its tool guard is added.
+
+    A constraint compiles to one or more conditions (see `compile`).
+    """
 
     # _EXISTS: the expression must hold for a match (`check if`);
     # _REJECT: a match satisfying the expression denies (`reject if`)
@@ -427,11 +455,16 @@ def _get_argument_schema(schema_dict, path_list):
 
 
 def _get_scalar_schema(schema_dict, path_list):
-    """Return the sub-schema at path_list; raise if it is object/array only."""
+    """Return the sub-schema at path_list; raise unless it is scalar-typed.
+
+    Scalar-typed: at least one type besides `null`, none of them `object` or
+    `array`. An untyped or "one or many" path could hold a container, for
+    which a scalar constraint has no defined meaning.
+    """
     sub_schema_dict = _get_argument_schema(schema_dict, path_list)
     type_set = ts.get_type_set(sub_schema_dict)
-    if type_set and type_set <= {"object", "array", "null"}:
-        raise ValueError(f"constraint needs a scalar argument: {path_list!r}")
+    if not type_set - {"null"} or type_set & {"object", "array"}:
+        raise ValueError(f"constraint needs a scalar-typed argument: {path_list!r}")
     return sub_schema_dict
 
 
@@ -453,17 +486,24 @@ def _convert_value_set(value_set, schema_dict, path_list):
 
 
 def _make_value_condition(path_list, expression_code, parameter_dict, required):
-    """Return a condition on the single argument at path_list (as $v).
+    """Return the conditions on the single argument at path_list (as $v).
 
     required: the argument must exist and satisfy the expression; otherwise
-    only a present argument violating it denies.
+    only a present argument violating it, or a container in its place,
+    denies.
     """
-    return _Condition(
-        _EXISTS if required else _REJECT,
-        "mcp:arg({path}, $v)",
-        expression_code if required else f"!({expression_code})",
-        {"path": list(path_list), **parameter_dict},
-    )
+    if required:
+        return [_Condition(_EXISTS, "mcp:arg({path}, $v)", expression_code,
+                           {"path": list(path_list), **parameter_dict})]
+    return [_Condition(_REJECT, "mcp:arg({path}, $v)", f"!({expression_code})",
+                       {"path": list(path_list), **parameter_dict}),
+            _make_container_condition(path_list)]
+
+
+def _make_container_condition(path_list):
+    """Return a condition denying an object or array at path_list."""
+    return _Condition(_REJECT, "mcp:arg_container({path}, $k)", "",
+                      {"path": list(path_list)})
 
 
 def _make_bound_condition(schema_dict, path_list, min_value, max_value, required, is_date):
@@ -517,8 +557,8 @@ def _get_check_list(tool_policy_list, schema_by_tool_dict, expires_at):
         # typed as the projection types call arguments
         schema_dict = ts.normalize_schema(schema_by_tool_dict[key])
         for constraint in tool_policy.constraint_list:
-            condition = constraint.compile(schema_dict)
-            check_list.append(_make_guarded_check(condition, *key))
+            for condition in constraint.compile(schema_dict):
+                check_list.append(_make_guarded_check(condition, *key))
     if expires_at is not None:
         if not isinstance(expires_at, datetime) or expires_at.tzinfo is None:
             raise ValueError(f"expires_at must be an aware datetime: {expires_at!r}")
