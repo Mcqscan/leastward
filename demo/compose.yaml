@@ -1,0 +1,77 @@
+# AgentDiet demo: Keycloak (IdP), notes MCP server, gateway, issuer.
+# DEMO ONLY: every secret below is a public, made-up value (demo-only-...,
+# a deadbeef signing key). Never reuse them. See README.md.
+#   docker compose -f demo/compose.yaml up --build      (from the repository root)
+
+name: agentdiet-demo
+
+x-python-build: &python-build
+  context: ..
+  dockerfile: demo/python.Dockerfile
+
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.4.0
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: demo-only-admin-password
+      # the browser reaches Keycloak at localhost:8080, the issuer at
+      # keycloak:8080: token and JWKS endpoints follow the request's host
+      KC_HOSTNAME: http://localhost:8080
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+    volumes:
+      - ./keycloak/agentdiet-realm.json:/opt/keycloak/data/import/agentdiet-realm.json:ro
+    ports:
+      - "127.0.0.1:8080:8080"
+
+  notes:
+    build:
+      <<: *python-build
+      args:
+        PROJECT: demo/notes_server
+    command: ["python", "server.py"]
+    environment:
+      NOTES_TOKEN: demo-only-notes-token
+
+  gateway:
+    build:
+      <<: *python-build
+      args:
+        PROJECT: gateway
+    command: ["ad-gateway"]
+    environment:
+      AD_GATEWAY_CONFIG: /config/gateway_config.json
+      AD_GATEWAY_HOST: 0.0.0.0
+      AD_GATEWAY_PORT: "8100"
+      NOTES_TOKEN: demo-only-notes-token
+    volumes:
+      - ./gateway:/config:ro
+    ports:
+      - "127.0.0.1:8100:8100"
+    depends_on:
+      - notes
+    # the gateway fails to start while the notes server is not up yet
+    restart: on-failure
+
+  issuer:
+    # with the consent page (studio/frontend) built in
+    build:
+      context: ..
+      dockerfile: demo/issuer.Dockerfile
+    command: ["ad-issuer"]
+    environment:
+      AD_ISSUER_CONFIG: /config/issuer_config.json
+      AD_ISSUER_HOST: 0.0.0.0
+      AD_ISSUER_PORT: "8200"
+      # made-up key (deadbeef x 8); its public key is in gateway/gateway_config.json
+      AD_ISSUER_SIGNING_KEY: ed25519-private/deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef
+      AD_ISSUER_SESSION_SECRET: demo-only-session-secret-not-secret
+      AD_ISSUER_IDP_CLIENT_SECRET: demo-only-keycloak-client-secret
+    volumes:
+      - ./issuer:/config:ro
+    ports:
+      - "127.0.0.1:8200:8200"
+    depends_on:
+      - keycloak
+      - gateway

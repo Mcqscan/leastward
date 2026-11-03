@@ -1,0 +1,27 @@
+# Image of one AgentDiet Python project for the demo (compose.yaml).
+# Build context: the repository root, a uv workspace (pyproject.toml there).
+#   docker build -f demo/python.Dockerfile --build-arg PROJECT=gateway .
+# PROJECT: directory of a workspace member, e.g. gateway, issuer,
+# demo/notes_server. Only it and its dependencies are installed, into the
+# workspace's .venv; its console scripts end up on PATH.
+
+FROM ghcr.io/astral-sh/uv:0.8.13-python3.11-bookworm-slim
+
+ARG PROJECT
+ENV UV_LINK_MODE=copy \
+    UV_COMPILE_BYTECODE=1 \
+    UV_PYTHON_DOWNLOADS=never
+
+WORKDIR /src
+COPY pyproject.toml uv.lock .python-version ./
+# every workspace member's pyproject.toml, so uv sees the whole workspace
+COPY gateway/pyproject.toml gateway/
+COPY issuer/pyproject.toml issuer/
+COPY demo/notes_server/pyproject.toml demo/notes_server/
+COPY framework framework
+COPY ${PROJECT} ${PROJECT}
+
+WORKDIR /src/${PROJECT}
+RUN uv sync --frozen --no-dev
+
+ENV PATH="/src/.venv/bin:${PATH}"
