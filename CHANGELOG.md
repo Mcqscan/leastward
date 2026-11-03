@@ -1,0 +1,331 @@
+# Changelog
+
+All notable changes to this repository are documented here, loosely
+following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). There is
+one section per day with changes, newest first, instead of one per version:
+nothing has been released yet and every package is at 0.1.0. Within a day,
+changes are grouped by subproject, then by type (Added, Changed, Removed,
+Fixed, Security). Each entry says what now behaves differently and why it
+matters; the commits hold the implementation details.
+
+## 2026-11-03
+
+### Repository
+
+#### Added
+
+- The six repositories (framework, gateway, issuer, studio, recipes, demo)
+  now live in this one, each imported with its history; the former
+  repositories are archived.
+- The Python projects (framework, gateway, issuer, demo notes server) now
+  form one uv workspace with one `uv.lock` and one virtual environment, so
+  they always run against the same dependency versions. Recipes stay
+  outside it.
+- Pull requests now start from a template (`.github/pull_request_template.md`)
+  that asks for changes per subproject, breaking changes and new
+  dependencies.
+- pre-commit hooks now catch formatting slips, syntax errors in YAML / TOML /
+  JSON, merge markers, large files, private keys and secrets (gitleaks), ruff
+  findings and stale lockfiles before a commit; the framework, gateway and
+  issuer tests and the Studio checks run before a push.
+- `git blame` now skips the folder rename and the bulk import sorting.
+
+#### Changed
+
+- Subproject folders no longer carry the `ad_` prefix (`ad_gateway` →
+  `gateway`, …).
+
+### recipes
+
+#### Added
+
+- The three ADK agents now have live tests against the running demo with a
+  real Gemini model. They check that the gateway enforces each token and that
+  every sub-agent token is the root token plus the blocks due. They are
+  marked `live` and deselected by default.
+
+## 2026-11-02
+
+### gateway
+
+#### Security
+
+- Non-tool methods of a passthrough server (resources, prompts, …) are now
+  forwarded only for tokens that list at least one tool of that server; other
+  tokens get 404 with -32601. Before, a valid signature was enough, so a token
+  issued for another server, a token whose caveats removed every tool, or a
+  catalog token could read the server's resources and prompts.
+
+### issuer
+
+#### Security
+
+- Anonymous visitors can no longer exhaust the issuer's memory or load the
+  gateway through `/authorize`: at most 1000 requests may wait for a login
+  (503 beyond), and the gateway's answers are cached for 60 s. A flood can
+  still hold off new authorizations for up to 10 minutes.
+
+### recipes
+
+#### Changed
+
+- The project is renamed from practices to recipes.
+
+## 2026-10-30
+
+### framework
+
+#### Added
+
+- Arguments typed by Pydantic as optional (`int | None`) or as nested models
+  (`$ref` into `$defs`) can now be constrained and are offered to UIs;
+  before, they counted as untyped. `tool_schema.normalize_schema` inlines
+  local references and turns nullable unions into nullable types; real
+  unions (`int | str`), external and recursive references stay untyped.
+- An explicit `null` for a constrained argument now denies the call.
+
+### gateway
+
+#### Added
+
+- Standard MCP clients now find the issuer by themselves: each server
+  publishes OAuth protected resource metadata (RFC 9728) at
+  `/.well-known/oauth-protected-resource/<server>/mcp`, and every 401 of an
+  MCP endpoint points to it in `WWW-Authenticate`.
+- Browser-based clients such as MCP Inspector can now read that metadata:
+  it allows any origin (CORS, no credentials). MCP endpoints still refuse
+  requests with an `Origin` header.
+
+#### Changed
+
+- **Breaking**: configs must now set `authorization_server`, the issuer
+  identifier named in the metadata.
+
+#### Fixed
+
+- The gateway now reconnects to a server that dropped its connection, after
+  5 s, and keeps serving the last known tools meanwhile. Before, one server
+  restarting closed the connections to every server, and calls got 502 until
+  the gateway was restarted.
+
+### issuer
+
+#### Added
+
+- The issuer now serves the consent page (the built Studio) at `/consent`,
+  from `AD_ISSUER_STUDIO_DIR`.
+- MCP clients with an https client id no longer need to be registered: the
+  issuer fetches, validates and caches their Client ID Metadata Document
+  (CIMD). The fetch only reaches public addresses, with size and time limits,
+  so client ids can't be used to probe the internal network. Pre-registered
+  clients take precedence. New dependency: `httpcore`.
+- Browser-based clients such as MCP Inspector can now run the OAuth flow:
+  the metadata, `/jwks.json` and `/token` allow any origin (CORS, no
+  credentials). The consent API and the login stay same-origin.
+- `README.md`.
+
+### studio
+
+#### Changed
+
+- Studio is now the issuer's consent page: the user sees which client asks
+  for a token on which server, narrows the tools, constraints and lifetime
+  (up to the operator's maximum), previews and dry-runs the result, then
+  approves or denies.
+- The consent header now names the host the authorization goes back to. For
+  a client the operator did not register, it also names the metadata
+  document's host and warns when the redirect goes to a local address, which
+  any local program can claim.
+- Approval is now refused while a constraint form holds values that were
+  not added, so the user can't approve less than they think.
+
+#### Removed
+
+- Studio no longer signs or attenuates tokens: its backend, token tab and
+  grant mode are gone. Their features moved to the issuer or were dropped.
+
+### recipes
+
+#### Changed
+
+- The ADK agents now get their gateway token through the standard MCP
+  authorization flow (sign-in and consent in the browser) and the issuer key
+  from its JWKS. **Breaking**: `AD_BISCUIT_TOKEN` and `AD_ISSUER_PUBLIC_KEY`
+  are no longer read.
+
+### demo
+
+#### Added
+
+- The whole flow now runs with one `docker compose up`: Keycloak as identity
+  provider (users alice and bob), the issuer with its consent page, the
+  gateway, and a small notes MCP server that only accepts the gateway. Every
+  secret is a made-up public value.
+- `README.md` with component and token flow diagrams, and how to get a token
+  by hand or with standard MCP clients.
+- `scripts/smoke_test.py` now checks the running demo end to end, from
+  discovery to allowed, refused and unapproved calls.
+- MCP Inspector can now connect with the pre-registered client id
+  `inspector`.
+
+## 2026-10-29
+
+### framework
+
+#### Added
+
+- Authorizers can now ask whether a tool is allowed whatever its arguments,
+  to filter `tools/list`: `tool_schema.authorize_listing`. Caveat blocks hide
+  the tools they remove; argument constraints don't hide a tool.
+- Authorizers can now tell an expired token from a denied call, to answer
+  401 instead of 403: `caveats.is_expiry_check` and
+  `tool_schema.get_failed_check_list`. The result only chooses the error
+  reported and never allows a call.
+- Tokens can now name who they were issued to:
+  `compile_grant_block(..., user=...)` adds `user(<user>)` to the authority
+  block.
+
+### gateway
+
+#### Added
+
+- Expired tokens now get 401 `invalid_token` on every method, also when the
+  expiry comes from a delegated block, so clients know to get a new token.
+- `tools/list` now shows only the tools the token allows, and a call to a
+  hidden tool gets JSON-RPC -32602.
+- Tokens can now be bound to one server: authorizations include the server's
+  URI, `mcp:resource("<public_base_url>/<server>/mcp")`.
+- Each `tools/call` decision is now logged with the user, server, tool and
+  outcome.
+
+#### Changed
+
+- **Breaking**: configs must now set `public_base_url`, and only issuers
+  flagged `"catalog": true` can sign catalog tokens; others get 403 on
+  `GET /servers`.
+- The `config` module is renamed `config_loader`.
+
+### issuer
+
+#### Added
+
+- The issuer is the new root of authority, deployed beside the gateway. It
+  holds the Ed25519 signing keys and publishes them at `/jwks.json`, reads
+  tool schemas through the gateway, grants rights by IdP group, and issues
+  tokens made of the user's rights (bound to one server, with an expiry) plus
+  a caveat block with the user's choices. Each issued token is logged.
+- MCP clients can now get a token through OAuth 2.1: authorization code with
+  PKCE, `resource` naming the gateway server, loopback redirects for local
+  clients.
+- Users now sign in at the operator's identity provider (OpenID Connect);
+  their groups decide their rights. New required config key
+  `session_secret_env`.
+- The consent page now has an API to show the request, compile, dry-run,
+  approve or deny. It accepts only same-origin requests of the signed-in
+  user with a CSRF token.
+
+## 2026-10-26
+
+### framework
+
+#### Added
+
+- Typed policy models (`agentdiet.caveats.policy_models`, `models` extra)
+  let APIs and LLM agents validate policies they receive and expose them as
+  a JSON schema; moved from Studio.
+- `README.md`.
+
+### gateway
+
+#### Added
+
+- The MCP gateway: the only entry point of one or several MCP servers. It
+  verifies Biscuit tokens against the configured issuers' keys, authorizes
+  each `tools/call` against the token's rights and caveats, and forwards
+  allowed calls with its own credentials; tokens never reach the servers,
+  which need no change. Example config included.
+- Token bearers can now list the servers and their tools through
+  `GET /servers` and `server/discover`.
+
+### studio
+
+#### Added
+
+- Studio now reads its signing key from a local config file, and the tools
+  through the gateway.
+
+#### Removed
+
+- The static bearer token for MCP servers: Studio now goes through the
+  gateway.
+- The policy models, moved to the framework.
+
+### recipes
+
+#### Added
+
+- Google ADK recipe with three agents:
+  - an agent calling the gateway's tools, with the Biscuit token only on the
+    HTTP transport;
+  - an agent delegating to sub-agents with pre-configured attenuation;
+  - an agent where the model writes the policies that narrow its
+    sub-agents' tokens.
+
+## 2026-10-23
+
+### studio
+
+#### Added
+
+- Tools can now come from live MCP servers, not only from a JSON file.
+
+## 2026-10-22
+
+### framework
+
+#### Security
+
+- A numeric constraint on an argument whose schema has no `integer` or
+  `number` type now fails to compile. Before, `Forbid(["x"], 5)` on an
+  untyped argument let `5.0` through.
+
+## 2026-10-16
+
+### framework
+
+#### Added
+
+- Authorizers can now check an MCP `tools/call` against a Biscuit token:
+  `tool_schema` turns the call into facts (server, tool, time, one fact per
+  argument value, typed by the tool's `inputSchema`) and `authorize_call`
+  allows it only when the token grants the tool and every check passes.
+  Numbers become integers in millionths, since Biscuit has no floats; values
+  that can't be converted exactly are refused instead of rounded.
+- Caveats can now be written as typed constraints instead of Datalog:
+  `Equals`, `OneOf`, `AtMost`, `AtLeast`, `Between`, `DateRange`,
+  `AllItemsIn`, `Forbid`, scoped to one tool by `ToolPolicy`, with an
+  optional expiry. `compile_caveat_block` turns them into an attenuation
+  block (no private key needed), `compile_grant_block` into a token's
+  authority block. Bounds are written in real units, and constraints that
+  can't apply to the tool's schema fail to compile.
+- Clients in any language can now send policies as JSON
+  (`caveats.json_form`), and UIs can ask which constraints make sense for
+  each argument (`get_argument_list`).
+- An example script and tests.
+
+#### Notes
+
+- The caveat model works around Datalog behaviours found while testing:
+  variables can't appear inside array terms, `check if` passes when one list
+  item matches, and `check all` fails when nothing matches (optional
+  constraints and `AllItemsIn` compile to `reject if`, which stays
+  fail-closed).
+- Not yet supported: path arguments (`starts_with` alone can be bypassed
+  with `..`), OR across arguments, cumulative budgets.
+
+### studio
+
+#### Added
+
+- Studio, a web app to issue Biscuit tokens: pick tools from a catalog, add
+  constraints, dry-run a call, then sign a token or an attenuation block.
