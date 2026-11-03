@@ -1,0 +1,213 @@
+/*
+ * Intention:
+ *   Layout and component styles of the consent page: two columns (tool
+ *   cards | decision + Datalog preview + dry run), cards, forms, verdict
+ *   badges.
+ *
+ * Implementation details:
+ *   - colors come from the tokens in index.css (light + dark).
+ *   - columns collapse to one below 900px.
+ */
+
+.page {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 24px 16px 48px;
+}
+
+header h1 {
+  margin: 0 0 4px;
+  font-size: 1.6rem;
+}
+
+h2 {
+  font-size: 1.05rem;
+  margin: 20px 0 8px;
+}
+
+.card h2 {
+  margin-top: 0;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.column > .card,
+.column .card {
+  margin-bottom: 12px;
+}
+
+.column:last-child {
+  position: sticky;
+  top: 16px;
+}
+
+@media (max-width: 900px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .column:last-child {
+    position: static;
+  }
+}
+
+.card {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  padding: 12px 14px;
+}
+
+.card-allowed {
+  border-color: var(--accent);
+}
+
+.tool-title code {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.muted {
+  color: var(--muted);
+  font-size: 0.9rem;
+  margin: 4px 0 8px;
+}
+
+.warning {
+  border-left: 3px solid var(--danger);
+  padding: 4px 10px;
+  margin: 8px 0;
+}
+
+.error {
+  color: var(--danger);
+  font-size: 0.9rem;
+  margin: 6px 0;
+  white-space: pre-wrap;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 6px 0;
+}
+
+.row > input,
+.row > select {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+.checkbox {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 0.9rem;
+}
+
+.add-constraint {
+  border-top: 1px dashed var(--border);
+  margin-top: 8px;
+  padding-top: 6px;
+}
+
+.constraint-list {
+  list-style: none;
+  padding: 0;
+  margin: 6px 0;
+}
+
+.constraint-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 3px 0;
+}
+
+input,
+select,
+textarea,
+button {
+  font: inherit;
+  color: inherit;
+  background: var(--input);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 8px;
+}
+
+textarea {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.85rem;
+  margin: 6px 0;
+}
+
+.card > select {
+  width: 100%;
+}
+
+button {
+  cursor: pointer;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+button.link {
+  background: none;
+  border: none;
+  color: var(--accent);
+  padding: 0;
+}
+
+pre {
+  background: var(--code);
+  border-radius: 6px;
+  padding: 10px;
+  overflow-x: auto;
+  font-size: 0.8rem;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+button.secondary {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.decision .row > select {
+  flex: 0 1 200px;
+}
+
+.verdict {
+  display: inline-block;
+  font-weight: 600;
+  padding: 2px 10px;
+  border-radius: 999px;
+  margin: 8px 0 4px;
+}
+
+.verdict.allowed {
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+.verdict.denied {
+  background: var(--danger-bg);
+  color: var(--danger);
+}

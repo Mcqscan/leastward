@@ -1,0 +1,53 @@
+/*
+ * Intention:
+ *   Global styles and color tokens of the consent page, with light and
+ *   dark variants following the system preference.
+ */
+
+:root {
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  line-height: 1.45;
+  color-scheme: light dark;
+
+  --text: #1d2125;
+  --muted: #5f6b76;
+  --background: #f5f6f8;
+  --surface: #ffffff;
+  --input: #ffffff;
+  --code: #eef0f3;
+  --border: #d5dae0;
+  --accent: #2f5bd3;
+  --on-accent: #ffffff;
+  --success: #1c6b3a;
+  --success-bg: #dcf3e4;
+  --danger: #b42318;
+  --danger-bg: #fde4e1;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --text: #e6e8eb;
+    --muted: #9aa5b1;
+    --background: #15181c;
+    --surface: #1d2126;
+    --input: #252a30;
+    --code: #252a30;
+    --border: #353c44;
+    --accent: #7c9bff;
+    --on-accent: #0f1320;
+    --success: #7fdca0;
+    --success-bg: #1d3a28;
+    --danger: #ff8a7f;
+    --danger-bg: #432220;
+  }
+}
+
+body {
+  margin: 0;
+  color: var(--text);
+  background: var(--background);
+}
+
+code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
