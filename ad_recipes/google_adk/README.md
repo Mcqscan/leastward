@@ -9,6 +9,21 @@ with Google ADK (Agent Development Kit, `google-adk`).
 uv sync
 ```
 
+## Live tests
+
+`tests/test_agents_live.py` runs the three agents in-process against the
+running demo (`../../ad_demo`), with a real Gemini model and no browser:
+the tests sign in and approve over HTTP, as the demo's smoke test does.
+They check that the gateway enforces the token, and that every sub-agent's
+token is the root token plus the blocks due (the sub-agent's, the task's),
+listing and allowing only its tools; per-task narrowing chosen by the model
+(a note id pinned) is checked the same way. They read `.env`, use a
+temporary token cache, and clean up the notes they create.
+
+```bash
+uv run pytest -m live -v     # deselected by default: needs the demo, costs Gemini calls
+```
+
 ## Getting the token: MCP authorization
 
 The agents get their Biscuit token the way other MCP clients do: from the
