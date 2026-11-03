@@ -16,7 +16,8 @@ Intention:
     `ts.get_failed_check_list`), listings (`ts.authorize_listing`: argument
     constraints pass, removed tools and expired tokens do not), the `user`
     fact, and compile-time validation errors (including numeric values on
-    arguments without an `integer` / `number` type).
+    arguments without an `integer` / `number` type and sub-second
+    `DateRange` bounds).
 
 Implementation details:
     - one throwaway `KeyPair()`; the base token grants both tools with no
@@ -448,6 +449,8 @@ def test_invalid_user_is_rejected(user):
         # naive on purpose: the compiler must reject it
         pytest.param(cv.DateRange(["since"], after=datetime(2026, 1, 1)),  # noqa: DTZ001
                      id="naive-bound"),
+        pytest.param(cv.DateRange(["since"], after="2026-01-01T00:00:00.9Z"),
+                     id="sub-second-bound"),
         pytest.param(cv.AllItemsIn(["customer"], {"x"}), id="all-items-on-string"),
         # numbers on non-numeric arguments: `5` and `5.0` project differently
         pytest.param(cv.Equals(["untyped"], 5), id="equals-number-on-untyped"),

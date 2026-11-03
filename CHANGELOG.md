@@ -35,6 +35,19 @@ matters; the commits hold the implementation details.
 - Subproject folders no longer carry the `ad_` prefix (`ad_gateway` →
   `gateway`, …).
 
+### framework
+
+#### Fixed
+
+- Date-times with a non-UTC offset now work, as call arguments and as
+  `DateRange` bounds. They are converted to the same instant in UTC; before,
+  biscuit_auth rejected them, so such calls were denied and such caveats
+  could not be compiled.
+- `DateRange` bounds with sub-second precision are now rejected when the
+  caveat is compiled, instead of being truncated to whole seconds, which
+  loosened `after` bounds. This follows the "no silent rounding" rule of
+  numeric bounds.
+
 ### recipes
 
 #### Added
