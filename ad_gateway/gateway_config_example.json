@@ -1,0 +1,19 @@
+{
+  "public_base_url": "https://gateway.example.com",
+  "authorization_server": "https://issuer.example.com",
+  "issuers": {
+    "issuer": {
+      "root_key_id": 1,
+      "public_key": "ed25519/<hex>",
+      "servers": ["orders"],
+      "catalog": true
+    }
+  },
+  "servers": {
+    "orders": {
+      "url": "http://10.0.0.5:9000/mcp",
+      "bearer_token_env": "ORDERS_TOKEN",
+      "passthrough": false
+    }
+  }
+}
