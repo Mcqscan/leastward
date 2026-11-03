@@ -1,5 +1,15 @@
 # TODO
 
+Known issues and open design questions of the current code, by subproject.
+Planned work lives in the roadmap of the docs repository.
+
+## Repository
+
+- **License.** Open source; pick one (Apache-2.0 for its patent grant, or
+  MIT) and add `LICENSE`.
+
+## framework
+
 - **Type confusion bypasses `reject if` constraints.** Constraints with
   `required=False`, and `Forbid`, compile to `reject if mcp:arg(path, $v),
   ...`, which only matches a leaf at exactly `path`. An argument of another
@@ -32,7 +42,7 @@
   rounding" rule used for numbers. Reject sub-second bounds, or round `after`
   up.
 
-## Schema drift
+### Schema drift
 
 Today a token is not bound to the schema it was compiled against:
 `AtMost(amount, 100)` on a `number` compiles to `<= 100000000`; if `amount`
@@ -55,7 +65,7 @@ later becomes `integer`, `150` passes. Affects every token, attenuated or not.
    calls to that tool deny; any summary change requires reissuing tokens for
    that tool.
 
-## Attenuation without the tool schema (necessity to be reviewed)
+### Attenuation without the tool schema (necessity to be reviewed)
 
 Goal: an intermediate holder can add valid caveats knowing only the token, not
 the tool's `inputSchema`. The checks in a token can't provide this: they omit
@@ -95,3 +105,42 @@ recompile with the summary and compare to `block_source()`; on a mismatch, show
 the block as opaque Datalog. Biscuit can't make holders use the compiler (raw
 Datalog can still be appended), which is acceptable: a bad caveat only weakens
 the holder's own restriction, never the issuer's grant.
+
+## gateway
+
+### Non-tool methods
+
+- **Authorization model for resources, prompts, completion and
+  subscriptions.** v1 refuses them unless the server's config opts in to
+  passthrough, in which case any token listing at least one tool of the
+  server can use them unrestricted: the token only describes tools, so
+  attenuation cannot narrow them (a sub-agent limited to
+  `query_orders(customer="alice")` could still read `orders://all`). Needs
+  facts such as `mcp:method(...)`, a fact for the MCP resource URI,
+  `mcp:prompt(name)` and matching rights and caveats in the framework. The
+  resource fact needs a name other than `mcp:resource`, which is the
+  audience fact (the called endpoint's canonical URI).
+
+### Refusals
+
+- **Refusal format.** Decided for v1:
+  - token missing, malformed, not from a registered issuer, bad signature,
+    issuer not trusted for the called server, or expired: HTTP 401;
+  - tool not granted by the authority block or removed by a caveat block:
+    JSON-RPC error `-32602` (unknown tool), consistent with the tool
+    missing from `tools/list`;
+  - call denied by the token's checks (caveats): tool result with
+    `isError: true` and a short reason, so the model can adjust its call.
+    The reason may quote the failed checks: any holder can read the token's
+    checks anyway.
+- **403 vs `isError`.** MCP maps "insufficient permissions" to HTTP 403
+  (`insufficient_scope`). Caveat failures are closer to argument
+  validation errors (tool execution errors in MCP terms), hence `isError`;
+  revisit if harnesses expect 403.
+
+### Token lifecycle
+
+- **Revocation.** No revocation check in v1. Option: a file of revoked
+  revocation ids (`token.revocation_ids`), re-read on change.
+- **Budgets.** Cumulative spending limits need server-side counters fed to
+  the authorizer through `extra_fact_list`; no fact format yet.

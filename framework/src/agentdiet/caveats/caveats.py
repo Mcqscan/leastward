@@ -66,7 +66,7 @@ Implementation details:
     - Datalog structure is assembled from fixed fragments and placeholder
       names; every value goes through biscuit_auth parameters.
     - not in v1: OR across arguments, cumulative budgets, path arguments
-      (see TODO.md), JSON serialization and text rendering of constraints.
+      (see the root TODO.md), JSON serialization and text rendering of constraints.
 
 Usage tips:
     from decimal import Decimal

@@ -206,7 +206,7 @@ can correct its call.
 
 ## Limitations
 
-See [TODO.md](TODO.md). In short: no revocation; no budgets.
+See [TODO.md](../TODO.md#gateway). In short: no revocation; no budgets.
 
 ## Development
 

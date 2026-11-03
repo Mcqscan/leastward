@@ -243,7 +243,7 @@ for each, for building policy editors.
   existing bounds may no longer mean the same thing. Reissue tokens after
   schema changes.
 
-See [TODO.md](TODO.md) for planned work.
+See [TODO.md](../TODO.md#framework) for planned work.
 
 ## Development
 

@@ -51,7 +51,7 @@ Implementation details:
       into facts, raises `CallDeniedError` with a reason for the agent. The
       reason may quote failed checks, which any holder can read in the
       token anyway.
-    - no revocation check yet (see TODO.md).
+    - no revocation check yet (see the root TODO.md).
 
 Usage tips:
     token, issuer = verify_token(request.headers.getlist("authorization"),
