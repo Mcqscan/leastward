@@ -3,7 +3,8 @@ Intention:
     Tests for `agentdiet.tool_schema.tool_schema`: issue a Biscuit token
     granting one MCP (Model Context Protocol) tool, project an example
     `tools/call` into authorizer facts, and check both the projected
-    `mcp:arg` facts and the outcome of `authorize_call()` (allowed tool,
+    `mcp:arg` and `mcp:arg_container` facts (empty and nested containers
+    included) and the outcome of `authorize_call()` (allowed tool,
     tool without a right, custom policy list). Number projection is checked
     separately: scaled integers (`NUMBER_SCALE`), integer schemas, list
     schema types, nullable unions (`normalize_schema`), and rejection of
@@ -307,6 +308,28 @@ def test_null_projection():
     authorizer = ts.build_authorizer_builder(fact_list, []).build_unauthenticated()
     rule = Rule("is_null(true) <- mcp:arg({path}, null)", {"path": ["note"]})
     assert len(authorizer.query(rule)) == 1
+
+
+@pytest.mark.parametrize(
+    ("arguments_dict", "path_list", "expected"),
+    [
+        ({"status_list": ["open"]}, ["status_list"], ["array"]),
+        ({"filter": {"region": "eu"}}, ["filter"], ["object"]),
+        # empty containers have no leaf: the container fact is all there is
+        ({"status_list": []}, ["status_list"], ["array"]),
+        ({"filter": {}}, ["filter"], ["object"]),
+        ({"x": [{"y": []}]}, ["x", 0], ["object"]),
+        ({"x": [{"y": []}]}, ["x", 0, "y"], ["array"]),
+        # leaves get no container fact
+        ({"customer": "alice"}, ["customer"], []),
+        ({"note": None}, ["note"], []),
+    ],
+)
+def test_container_projection(arguments_dict, path_list, expected):
+    fact_list = ts.get_fact_list(SERVER_NAME, TOOL_NAME, arguments_dict, TOOL_INPUT_SCHEMA_DICT)
+    authorizer = ts.build_authorizer_builder(fact_list, []).build_unauthenticated()
+    rule = Rule("kind($k) <- mcp:arg_container({path}, $k)", {"path": path_list})
+    assert [fact.terms[0] for fact in authorizer.query(rule)] == expected
 
 
 def test_authorizer_source():

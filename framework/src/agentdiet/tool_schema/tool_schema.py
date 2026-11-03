@@ -46,6 +46,14 @@ Implementation details:
       how to report a denial, never to allow.
     - `mcp:arg` paths are arrays of keys / indexes (e.g. `["items", 0]`);
       JSON `null` is written as a literal `null` (biscuit_auth rejects None).
+    - every object or array below the root also gets an
+      `mcp:arg_container(path, kind)` fact, `kind` being `"object"` or
+      `"array"`, empty ones included. Without it, a container where a
+      scalar is expected leaves no fact at `path` (its leaves sit under
+      longer paths, an empty one has none), so a `reject if
+      mcp:arg(path, ...)` never fires: `{"amount": [20]}` would pass
+      "amount, if present, is at most 10". Compiled caveats reject such
+      containers explicitly.
     - biscuit has no float type, so JSON numbers typed `number` (and python
       floats outside an `integer`-only schema) become integers scaled by
       `NUMBER_SCALE` (10^6): `12.5` -> `12500000`. Caveats compare against
@@ -230,7 +238,9 @@ def get_fact_list(server_name, tool_name, arguments_dict, schema_dict):
 
     Returns:
         list[Fact]: `mcp:server`, `mcp:tool` and `time` (now, UTC), followed
-        by one `mcp:arg(path, value)` fact per JSON leaf of the arguments.
+        by one `mcp:arg(path, value)` fact per JSON leaf of the arguments
+        and one `mcp:arg_container(path, kind)` fact per object or array
+        below the root (see the module docstring).
 
     Raises:
         ValueError: A leaf cannot be projected (see `convert_leaf_value`).
@@ -518,13 +528,15 @@ def _to_integral(value):
 
 
 def _collect_arg_facts(value, schema_dict, path_list, fact_list):
-    """Append one mcp:arg fact per leaf of value to fact_list."""
+    """Append the mcp:arg and mcp:arg_container facts of value to fact_list."""
     if isinstance(value, dict):
+        fact_list.append(_make_container_fact(path_list, "object"))
         for key, child in value.items():
             child_schema_dict = _get_property_schema(schema_dict, key)
             _collect_arg_facts(child, child_schema_dict, path_list + [key], fact_list)
         return
     if isinstance(value, list):
+        fact_list.append(_make_container_fact(path_list, "array"))
         item_schema_dict = _get_item_schema(schema_dict)
         for index, child in enumerate(value):
             _collect_arg_facts(child, item_schema_dict, path_list + [index], fact_list)
@@ -534,3 +546,8 @@ def _collect_arg_facts(value, schema_dict, path_list, fact_list):
         return
     leaf = convert_leaf_value(value, schema_dict)
     fact_list.append(Fact("mcp:arg({path}, {value})", {"path": path_list, "value": leaf}))
+
+
+def _make_container_fact(path_list, kind):
+    """Return the mcp:arg_container fact of an object or array at path_list."""
+    return Fact("mcp:arg_container({path}, {kind})", {"path": path_list, "kind": kind})
