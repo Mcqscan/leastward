@@ -770,13 +770,18 @@ def _get_tool_name_list(response):
 
 def _assert_passthrough_refused(gateway, token, upstream):
     """Check a non-tool method on `billing` is refused and not forwarded."""
-    forwarded_count = len(upstream["header_log_list"])
+    # count only this method: the control connection may reconnect meanwhile
+    def count_forwarded():
+        return sum(header_dict.get("mcp-method") == "resources/read"
+                   for header_dict in upstream["header_log_list"])
+
+    forwarded_count = count_forwarded()
     response = mcp_post(gateway, "resources/read", {"uri": "orders://all"}, token,
                         server="billing")
     assert response.status_code == 404
     assert response.json()["error"]["code"] == -32601
     assert "not allowed by the token" in response.json()["error"]["message"]
-    assert len(upstream["header_log_list"]) == forwarded_count
+    assert count_forwarded() == forwarded_count
 
 
 def _make_raw_token(key_pair, authority_source, root_key_id=1):
