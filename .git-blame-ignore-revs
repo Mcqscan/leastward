@@ -1,0 +1,17 @@
+# .git-blame-ignore-revs
+# commits that `git blame` skips (formatting, renames, bulk refactors).
+# git does not read this file by default. enable it once per clone:
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+# the github web blame view reads this file automatically from the repo root.
+#
+# rules:
+#   - one full 40-char commit hash per line (short hashes do not work);
+#   - add a comment above each hash with the reason (date and author: git show <hash>);
+#   - get hashes with: git log --format='%H %s'
+#
+# example entry (replace with a real hash):
+# apply black formatting to the whole repo
+# 0000000000000000000000000000000000000000
+
+# references to the renamed subproject folders (paths, prose, lockfiles)
+5454b5b3deb8e936414e43742c0bfa8b8deff0e2
