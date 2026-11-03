@@ -24,4 +24,9 @@ agentdiet = { path = "../../ad_framework_python", editable = true }
 [dependency-groups]
 dev = [
     "pytest>=9.1.1",
+    "python-dotenv>=1.2.4",
 ]
+
+[tool.pytest.ini_options]
+markers = ["live: needs the running ad_demo and a Gemini API key; run with -m live"]
+addopts = "-m 'not live'"
