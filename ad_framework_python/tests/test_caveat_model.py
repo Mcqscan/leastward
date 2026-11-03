@@ -1,0 +1,464 @@
+"""
+Intention:
+    Tests for the caveat model `agentdiet.caveats.caveats`: every constraint
+    type compiles into Datalog that allows a conforming call and denies a
+    violating one, both as an attenuation block (`compile_caveat_block`) and
+    as an authority block (`compile_grant_block`). Also covers tool guards
+    (a constraint only applies to its tool), the tool allow-list, optional
+    constraints (`required=False`), unit scaling taken from the schema,
+    optional arguments rendered as nullable unions (`anyOf` with `null`,
+    including an explicit `null`, which denies), real unions staying
+    untyped, nested models behind `$ref` (plain, optional, recursive: only
+    the first level is typed), expiry and its recognition in failed checks
+    (`is_expiry_check`,
+    `ts.get_failed_check_list`), listings (`ts.authorize_listing`: argument
+    constraints pass, removed tools and expired tokens do not), the `user`
+    fact, and compile-time validation errors (including numeric values on
+    arguments without an `integer` / `number` type).
+
+Implementation details:
+    - one throwaway `KeyPair()`; the base token grants both tools with no
+      caveats, so any deny comes from the compiled block under test.
+    - `is_allowed()` maps `AuthorizationError` to False and lets other
+      exceptions propagate.
+    - Datalog-level patterns the compiler relies on are tested separately
+      in `tests/test_caveats.py`.
+
+Usage tips:
+    uv run pytest tests/test_caveat_model.py -v
+"""
+
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+
+import pytest
+from biscuit_auth import (
+    AuthorizationError,
+    Biscuit,
+    BiscuitBuilder,
+    BlockBuilder,
+    KeyPair,
+    Rule,
+)
+
+from agentdiet.caveats import caveats as cv
+from agentdiet.tool_schema import tool_schema as ts
+
+SERVER_NAME = "orders.b.com"
+QUERY_TOOL_NAME = "query_orders"
+DELETE_TOOL_NAME = "delete_orders"
+UNLISTED_TOOL_NAME = "export_orders"
+
+QUERY_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "customer":    {"type": "string"},
+        "status":      {"type": "string"},
+        "limit":       {"type": "integer"},
+        "amount":      {"type": "number"},
+        "since":       {"type": "string", "format": "date-time"},
+        "status_list": {"type": "array", "items": {"type": "string"}},
+        "filter":      {"type": "object", "properties": {"region": {"type": "string"}}},
+        "untyped":     {},
+        "untyped_list": {"type": "array", "items": {}},
+        # optional arguments as Pydantic renders them (`int | None = None`)
+        "opt_limit":   {"anyOf": [{"type": "integer"}, {"type": "null"}], "default": None},
+        "opt_amount":  {"anyOf": [{"type": "number"}, {"type": "null"}], "default": None},
+        "opt_since":   {"anyOf": [{"type": "string", "format": "date-time"},
+                                  {"type": "null"}]},
+        "int_or_str":  {"anyOf": [{"type": "integer"}, {"type": "string"}]},
+        # nested models as Pydantic renders them (`$ref` into `$defs`)
+        "model":       {"$ref": "#/$defs/Filter"},
+        "opt_model":   {"anyOf": [{"$ref": "#/$defs/Filter"}, {"type": "null"}]},
+        "tree":        {"$ref": "#/$defs/Node"},
+    },
+    "$defs": {
+        "Filter": {"type": "object", "properties": {"region": {"type": "string"},
+                                                    "max_price": {"type": "number"}}},
+        "Node": {"type": "object", "properties": {
+            "label": {"type": "string"},
+            "children": {"type": "array", "items": {"$ref": "#/$defs/Node"}},
+        }},
+    },
+}
+DELETE_SCHEMA = {
+    "type": "object",
+    "properties": {"customer": {"type": "string"}},
+}
+SCHEMA_BY_TOOL_DICT = {
+    (SERVER_NAME, QUERY_TOOL_NAME): QUERY_SCHEMA,
+    (SERVER_NAME, DELETE_TOOL_NAME): DELETE_SCHEMA,
+    (SERVER_NAME, UNLISTED_TOOL_NAME): {"type": "object", "properties": {}},
+}
+
+
+@pytest.fixture(scope="module")
+def root_key_pair():
+    return KeyPair()
+
+
+def verify(builder, root_key_pair):
+    """Sign an authority block and return the verified token."""
+    token_b64 = builder.build(root_key_pair.private_key).to_base64()
+    return Biscuit.from_base64(token_b64, root_key_pair.public_key)
+
+
+@pytest.fixture(scope="module")
+def token(root_key_pair):
+    """Verified token granting all three tools, no caveats."""
+    builder = BiscuitBuilder(
+        "right({s}, {q}); right({s}, {d}); right({s}, {u});",
+        {"s": SERVER_NAME, "q": QUERY_TOOL_NAME, "d": DELETE_TOOL_NAME,
+         "u": UNLISTED_TOOL_NAME},
+    )
+    return verify(builder, root_key_pair)
+
+
+def is_allowed(token, arguments_dict, tool_name=QUERY_TOOL_NAME):
+    """Authorize one call; False on AuthorizationError only."""
+    schema_dict = SCHEMA_BY_TOOL_DICT[(SERVER_NAME, tool_name)]
+    try:
+        ts.authorize_call(token, SERVER_NAME, tool_name, arguments_dict, schema_dict)
+    except AuthorizationError:
+        return False
+    return True
+
+
+def is_listed(token, tool_name=QUERY_TOOL_NAME):
+    """Authorize a listing of one tool; False on AuthorizationError only."""
+    try:
+        ts.authorize_listing(token, SERVER_NAME, tool_name)
+    except AuthorizationError:
+        return False
+    return True
+
+
+def get_call_error(token, arguments_dict, tool_name=QUERY_TOOL_NAME):
+    """Authorize one call that must be denied; return the error."""
+    schema_dict = SCHEMA_BY_TOOL_DICT[(SERVER_NAME, tool_name)]
+    with pytest.raises(AuthorizationError) as error_info:
+        ts.authorize_call(token, SERVER_NAME, tool_name, arguments_dict, schema_dict)
+    return error_info.value
+
+
+def restrict(token, constraint_list, expires_at=None):
+    """Append a caveat block: query tool with constraint_list, delete tool free."""
+    policy_list = [
+        cv.ToolPolicy(SERVER_NAME, QUERY_TOOL_NAME, constraint_list),
+        cv.ToolPolicy(SERVER_NAME, DELETE_TOOL_NAME),
+    ]
+    return token.append(
+        cv.compile_caveat_block(policy_list, SCHEMA_BY_TOOL_DICT, expires_at=expires_at)
+    )
+
+
+START = datetime(2026, 1, 1, tzinfo=UTC)
+END = datetime(2026, 6, 30, tzinfo=UTC)
+
+# (constraint, call arguments, expected allow)
+CONSTRAINT_CASE_LIST = [
+    pytest.param(cv.Equals(["customer"], "alice"), {"customer": "alice"}, True,
+                 id="equals-allow"),
+    pytest.param(cv.Equals(["customer"], "alice"), {"customer": "bob"}, False,
+                 id="equals-deny"),
+    pytest.param(cv.Equals(["customer"], "alice"), {}, False, id="equals-missing-deny"),
+    pytest.param(cv.Equals(["filter", "region"], "eu"), {"filter": {"region": "eu"}}, True,
+                 id="equals-nested-allow"),
+    pytest.param(cv.Equals(["filter", "region"], "eu"), {"filter": {"region": "us"}}, False,
+                 id="equals-nested-deny"),
+    pytest.param(cv.OneOf(["status"], {"open", "shipped"}), {"status": "open"}, True,
+                 id="one-of-allow"),
+    pytest.param(cv.OneOf(["status"], {"open", "shipped"}), {"status": "lost"}, False,
+                 id="one-of-deny"),
+    # integer argument: bound used as is
+    pytest.param(cv.AtMost(["limit"], 100), {"limit": 100}, True, id="at-most-int-boundary"),
+    pytest.param(cv.AtMost(["limit"], 100), {"limit": 101}, False, id="at-most-int-deny"),
+    pytest.param(cv.AtMost(["limit"], 100), {}, False, id="at-most-missing-deny"),
+    # number argument: bound scaled by the schema type
+    pytest.param(cv.AtMost(["amount"], Decimal(100)), {"amount": 99.99}, True,
+                 id="at-most-number-allow"),
+    pytest.param(cv.AtMost(["amount"], Decimal(100)), {"amount": 100.000001}, False,
+                 id="at-most-number-deny"),
+    pytest.param(cv.AtMost(["amount"], 100), {"amount": 100}, True,
+                 id="at-most-number-int-bound"),
+    pytest.param(cv.AtLeast(["limit"], 10), {"limit": 10}, True, id="at-least-allow"),
+    pytest.param(cv.AtLeast(["limit"], 10), {"limit": 9}, False, id="at-least-deny"),
+    pytest.param(cv.Between(["amount"], Decimal("1.5"), Decimal("2.5")), {"amount": 2}, True,
+                 id="between-allow"),
+    pytest.param(cv.Between(["amount"], Decimal("1.5"), Decimal("2.5")), {"amount": 1.4},
+                 False, id="between-deny"),
+    pytest.param(cv.DateRange(["since"], after=START, before=END),
+                 {"since": "2026-03-01T00:00:00Z"}, True, id="date-range-allow"),
+    pytest.param(cv.DateRange(["since"], after=START, before=END),
+                 {"since": "2026-07-01T00:00:00Z"}, False, id="date-range-deny"),
+    pytest.param(cv.DateRange(["since"], after="2026-01-01T00:00:00Z"),
+                 {"since": "2025-12-31T00:00:00Z"}, False, id="date-range-string-bound"),
+    pytest.param(cv.AllItemsIn(["status_list"], {"open", "shipped"}),
+                 {"status_list": ["open", "shipped"], "customer": "alice"}, True,
+                 id="all-items-allow"),
+    pytest.param(cv.AllItemsIn(["status_list"], {"open", "shipped"}),
+                 {"status_list": ["open", "lost"]}, False, id="all-items-deny"),
+    pytest.param(cv.AllItemsIn(["status_list"], {"open"}), {}, True,
+                 id="all-items-absent-allow"),
+    pytest.param(cv.Forbid(["customer"], "bob"), {"customer": "alice"}, True,
+                 id="forbid-allow"),
+    pytest.param(cv.Forbid(["customer"], "bob"), {"customer": "bob"}, False,
+                 id="forbid-deny"),
+    pytest.param(cv.Forbid(["customer"], "bob"), {}, True, id="forbid-absent-allow"),
+    # non-numeric values stay allowed on untyped arguments
+    pytest.param(cv.Forbid(["untyped"], "x"), {"untyped": "x"}, False,
+                 id="forbid-string-on-untyped-deny"),
+    pytest.param(cv.Equals(["untyped"], True), {"untyped": True}, True,
+                 id="equals-bool-on-untyped-allow"),
+    # nullable unions are typed like their non-null branch
+    pytest.param(cv.AtMost(["opt_limit"], 10), {"opt_limit": 10}, True,
+                 id="nullable-int-allow"),
+    pytest.param(cv.AtMost(["opt_limit"], 10), {"opt_limit": 11}, False,
+                 id="nullable-int-deny"),
+    pytest.param(cv.AtMost(["opt_limit"], 10, required=False), {}, True,
+                 id="nullable-int-absent-allow"),
+    # explicit null: comparing null is a type error, which fails closed
+    pytest.param(cv.AtMost(["opt_limit"], 10), {"opt_limit": None}, False,
+                 id="nullable-int-null-deny"),
+    pytest.param(cv.AtMost(["opt_limit"], 10, required=False), {"opt_limit": None}, False,
+                 id="nullable-int-optional-null-deny"),
+    pytest.param(cv.AtMost(["opt_amount"], Decimal("1.5")), {"opt_amount": 1.5}, True,
+                 id="nullable-number-allow"),
+    pytest.param(cv.AtMost(["opt_amount"], Decimal("1.5")), {"opt_amount": 1.6}, False,
+                 id="nullable-number-deny"),
+    pytest.param(cv.DateRange(["opt_since"], before=END), {"opt_since": "2026-03-01T00:00:00Z"},
+                 True, id="nullable-date-allow"),
+    pytest.param(cv.DateRange(["opt_since"], before=END), {"opt_since": "2026-07-01T00:00:00Z"},
+                 False, id="nullable-date-deny"),
+    # nested models are typed through their reference
+    pytest.param(cv.AtMost(["model", "max_price"], Decimal("12.5")),
+                 {"model": {"region": "eu", "max_price": 12}}, True, id="model-number-allow"),
+    pytest.param(cv.AtMost(["model", "max_price"], Decimal("12.5")),
+                 {"model": {"region": "eu", "max_price": 13}}, False, id="model-number-deny"),
+    pytest.param(cv.Equals(["model", "region"], "eu"), {"model": {"region": "us"}}, False,
+                 id="model-string-deny"),
+    pytest.param(cv.AtMost(["opt_model", "max_price"], 10, required=False), {}, True,
+                 id="optional-model-absent-allow"),
+    pytest.param(cv.AtMost(["opt_model", "max_price"], 10, required=False),
+                 {"opt_model": {"max_price": 11}}, False, id="optional-model-deny"),
+    pytest.param(cv.Equals(["tree", "label"], "root"), {"tree": {"label": "root"}}, True,
+                 id="recursive-model-first-level-allow"),
+]
+
+
+@pytest.mark.parametrize(("constraint", "arguments_dict", "expected"), CONSTRAINT_CASE_LIST)
+def test_caveat_constraint(token, constraint, arguments_dict, expected):
+    assert is_allowed(restrict(token, [constraint]), arguments_dict) is expected
+
+
+@pytest.mark.parametrize(("constraint", "arguments_dict", "expected"), CONSTRAINT_CASE_LIST)
+def test_grant_constraint(root_key_pair, constraint, arguments_dict, expected):
+    policy_list = [cv.ToolPolicy(SERVER_NAME, QUERY_TOOL_NAME, [constraint])]
+    grant_token = verify(cv.compile_grant_block(policy_list, SCHEMA_BY_TOOL_DICT),
+                         root_key_pair)
+    assert is_allowed(grant_token, arguments_dict) is expected
+
+
+@pytest.mark.parametrize(
+    ("arguments_dict", "expected"),
+    [({}, True), ({"limit": 100}, True), ({"limit": 101}, False)],
+)
+def test_optional_constraint(token, arguments_dict, expected):
+    # required=False: "if present, then at most 100"
+    caveat_token = restrict(token, [cv.AtMost(["limit"], 100, required=False)])
+    assert is_allowed(caveat_token, arguments_dict) is expected
+
+
+def test_constraint_only_applies_to_its_tool(token):
+    caveat_token = restrict(token, [cv.Equals(["customer"], "alice")])
+    assert not is_allowed(caveat_token, {"customer": "bob"})
+    assert is_allowed(caveat_token, {"customer": "bob"}, tool_name=DELETE_TOOL_NAME)
+
+
+def test_unlisted_tool_is_denied_by_caveat_block(token):
+    assert is_allowed(token, {}, tool_name=UNLISTED_TOOL_NAME)
+    assert not is_allowed(restrict(token, []), {}, tool_name=UNLISTED_TOOL_NAME)
+
+
+def test_grant_block_grants_only_listed_tools(root_key_pair):
+    policy_list = [cv.ToolPolicy(SERVER_NAME, QUERY_TOOL_NAME)]
+    grant_token = verify(cv.compile_grant_block(policy_list, SCHEMA_BY_TOOL_DICT),
+                         root_key_pair)
+    assert is_allowed(grant_token, {})
+    assert not is_allowed(grant_token, {}, tool_name=DELETE_TOOL_NAME)
+
+
+def test_constraints_combine_with_and(token):
+    caveat_token = restrict(token, [cv.Equals(["customer"], "alice"),
+                                    cv.AtMost(["limit"], 100)])
+    assert is_allowed(caveat_token, {"customer": "alice", "limit": 50})
+    assert not is_allowed(caveat_token, {"customer": "bob", "limit": 50})
+    assert not is_allowed(caveat_token, {"customer": "alice", "limit": 150})
+
+
+@pytest.mark.parametrize(("offset", "expected"), [(timedelta(hours=1), True),
+                                                  (timedelta(hours=-1), False)])
+def test_expiry(token, offset, expected):
+    caveat_token = restrict(token, [], expires_at=datetime.now(tz=UTC) + offset)
+    assert is_allowed(caveat_token, {}) is expected
+
+
+def test_expired_token_failure_is_expiry_check(token, root_key_pair):
+    expired_at = datetime.now(tz=UTC) - timedelta(hours=1)
+    policy_list = [cv.ToolPolicy(SERVER_NAME, QUERY_TOOL_NAME)]
+    grant_token = verify(cv.compile_grant_block(policy_list, SCHEMA_BY_TOOL_DICT,
+                                                expires_at=expired_at), root_key_pair)
+    for expired_token in (restrict(token, [], expires_at=expired_at), grant_token):
+        failed_check_list = ts.get_failed_check_list(get_call_error(expired_token, {}))
+        assert any(cv.is_expiry_check(check) for check in failed_check_list)
+
+
+def test_constraint_failure_is_not_expiry_check(token):
+    caveat_token = restrict(token, [cv.Equals(["customer"], "alice")],
+                            expires_at=datetime.now(tz=UTC) + timedelta(hours=1))
+    failed_check_list = ts.get_failed_check_list(get_call_error(caveat_token,
+                                                                {"customer": "bob"}))
+    assert len(failed_check_list) == 1
+    assert not cv.is_expiry_check(failed_check_list[0])
+
+
+def test_failed_check_list_splits_checks(token):
+    # sources containing ", " must not be split
+    caveat_token = token.append(BlockBuilder(
+        'check if mcp:arg(["customer"], $v), ["a, b"].contains($v); check if false;'))
+    failed_check_list = ts.get_failed_check_list(get_call_error(caveat_token,
+                                                                {"customer": "bob"}))
+    assert failed_check_list == ['check if mcp:arg(["customer"], $v), ["a, b"].contains($v)',
+                                 "check if false"]
+
+
+@pytest.mark.parametrize("check_source", [
+    "check if time($t), $t <= 2026-01-01T00:00:00Z",
+])
+def test_is_expiry_check_accepts_compiled_shape(check_source):
+    assert cv.is_expiry_check(check_source)
+
+
+@pytest.mark.parametrize("check_source", [
+    "check if time($x), $x <= 2026-01-01T00:00:00Z",
+    "check if time($t), $t < 2026-01-01T00:00:00Z",
+    "check if time($t), $t <= 2026-01-01T00:00:00Z, false",
+    "check if false or time($t), $t <= 2026-01-01T00:00:00Z",
+])
+def test_is_expiry_check_rejects_other_shapes(check_source):
+    assert not cv.is_expiry_check(check_source)
+
+
+LISTING_CONSTRAINT_LIST = [
+    cv.Equals(["customer"], "alice"),
+    cv.OneOf(["status"], {"open"}),
+    cv.AtMost(["limit"], 100),
+    cv.AtMost(["limit"], 100, required=False),
+    cv.DateRange(["since"], after=START),
+    cv.AllItemsIn(["status_list"], {"open"}),
+    cv.Forbid(["customer"], "bob"),
+]
+
+
+@pytest.mark.parametrize("constraint", LISTING_CONSTRAINT_LIST)
+def test_listing_passes_argument_constraints(token, root_key_pair, constraint):
+    assert is_listed(restrict(token, [constraint]))
+    policy_list = [cv.ToolPolicy(SERVER_NAME, QUERY_TOOL_NAME, [constraint])]
+    assert is_listed(verify(cv.compile_grant_block(policy_list, SCHEMA_BY_TOOL_DICT),
+                            root_key_pair))
+
+
+def test_listing_hides_tool_removed_by_caveat_block(token):
+    caveat_token = restrict(token, [cv.Equals(["customer"], "alice")])
+    assert is_listed(caveat_token, tool_name=DELETE_TOOL_NAME)
+    assert not is_listed(caveat_token, tool_name=UNLISTED_TOOL_NAME)
+
+
+def test_listing_hides_ungranted_tool(root_key_pair):
+    policy_list = [cv.ToolPolicy(SERVER_NAME, QUERY_TOOL_NAME)]
+    grant_token = verify(cv.compile_grant_block(policy_list, SCHEMA_BY_TOOL_DICT),
+                         root_key_pair)
+    assert not is_listed(grant_token, tool_name=DELETE_TOOL_NAME)
+
+
+def test_listing_hides_tools_of_expired_token(token):
+    caveat_token = restrict(token, [], expires_at=datetime.now(tz=UTC) - timedelta(hours=1))
+    assert not is_listed(caveat_token)
+
+
+def test_listing_hides_tool_with_raw_argument_check(token):
+    # raw Datalog without the listing alternative fails closed
+    caveat_token = token.append(BlockBuilder('check if mcp:arg(["customer"], "alice");'))
+    assert not is_listed(caveat_token)
+    assert is_allowed(caveat_token, {"customer": "alice"})
+
+
+def test_listing_fact_in_appended_block_does_not_pass_grant_checks(root_key_pair):
+    policy_list = [cv.ToolPolicy(SERVER_NAME, QUERY_TOOL_NAME, [cv.Equals(["customer"],
+                                                                          "alice")])]
+    grant_token = verify(cv.compile_grant_block(policy_list, SCHEMA_BY_TOOL_DICT),
+                         root_key_pair)
+    forged_token = grant_token.append(BlockBuilder("mcp:listing(true);"))
+    assert not is_allowed(forged_token, {"customer": "bob"})
+
+
+def test_grant_block_user_fact(root_key_pair):
+    policy_list = [cv.ToolPolicy(SERVER_NAME, QUERY_TOOL_NAME)]
+    grant_token = verify(cv.compile_grant_block(policy_list, SCHEMA_BY_TOOL_DICT,
+                                                user="alice"), root_key_pair)
+    authorizer = ts.authorize_call(grant_token, SERVER_NAME, QUERY_TOOL_NAME, {},
+                                   QUERY_SCHEMA)
+    fact_list = authorizer.query(Rule("subject($u) <- user($u)"))
+    assert [fact.terms[0] for fact in fact_list] == ["alice"]
+
+
+@pytest.mark.parametrize("user", ["", 5])
+def test_invalid_user_is_rejected(user):
+    policy_list = [cv.ToolPolicy(SERVER_NAME, QUERY_TOOL_NAME)]
+    with pytest.raises(ValueError):
+        cv.compile_grant_block(policy_list, SCHEMA_BY_TOOL_DICT, user=user)
+
+
+@pytest.mark.parametrize(
+    "constraint",
+    [
+        pytest.param(cv.Equals(["no_such_argument"], "x"), id="unknown-path"),
+        pytest.param(cv.Equals(["filter"], "x"), id="equals-on-object"),
+        pytest.param(cv.AtMost(["customer"], 10), id="at-most-on-string"),
+        pytest.param(cv.AtMost(["limit"], Decimal("1.5")), id="non-integral-int-bound"),
+        pytest.param(cv.AtMost(["amount"], Decimal("0.0000001")), id="unscalable-bound"),
+        pytest.param(cv.DateRange(["customer"], after=START), id="date-range-on-string"),
+        pytest.param(cv.DateRange(["since"]), id="date-range-without-bounds"),
+        # naive on purpose: the compiler must reject it
+        pytest.param(cv.DateRange(["since"], after=datetime(2026, 1, 1)),  # noqa: DTZ001
+                     id="naive-bound"),
+        pytest.param(cv.AllItemsIn(["customer"], {"x"}), id="all-items-on-string"),
+        # numbers on non-numeric arguments: `5` and `5.0` project differently
+        pytest.param(cv.Equals(["untyped"], 5), id="equals-number-on-untyped"),
+        pytest.param(cv.OneOf(["untyped"], {5, "x"}), id="one-of-number-on-untyped"),
+        pytest.param(cv.Forbid(["untyped"], Decimal(5)), id="forbid-number-on-untyped"),
+        pytest.param(cv.Forbid(["customer"], 5), id="forbid-number-on-string"),
+        pytest.param(cv.AllItemsIn(["untyped_list"], {5}), id="all-items-number-on-untyped"),
+        # a real union stays untyped
+        pytest.param(cv.AtMost(["int_or_str"], 5), id="at-most-on-int-or-str"),
+        pytest.param(cv.Equals(["int_or_str"], 5), id="equals-number-on-int-or-str"),
+        # deeper levels of a recursive model stay unresolved
+        pytest.param(cv.Equals(["tree", "children", 0, "label"], "leaf"),
+                     id="recursive-model-second-level"),
+    ],
+)
+def test_invalid_constraint_is_rejected_at_compile_time(constraint):
+    policy_list = [cv.ToolPolicy(SERVER_NAME, QUERY_TOOL_NAME, [constraint])]
+    with pytest.raises(ValueError):
+        cv.compile_caveat_block(policy_list, SCHEMA_BY_TOOL_DICT)
+
+
+def test_missing_schema_is_rejected():
+    policy_list = [cv.ToolPolicy(SERVER_NAME, "unknown_tool", [cv.Equals(["x"], 1)])]
+    with pytest.raises(ValueError):
+        cv.compile_caveat_block(policy_list, SCHEMA_BY_TOOL_DICT)
+
+
+def test_empty_caveat_block_is_rejected():
+    with pytest.raises(ValueError):
+        cv.compile_caveat_block([], SCHEMA_BY_TOOL_DICT)

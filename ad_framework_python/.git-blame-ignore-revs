@@ -1,0 +1,6 @@
+# Commits ignored by `git blame` (formatting-only changes).
+# Enable locally with:
+# git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# Capitalize first letter of docstrings
+e8340c2e3817ddd2c4f02e64a8110bc20aa124ca

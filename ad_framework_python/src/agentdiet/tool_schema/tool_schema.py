@@ -1,0 +1,533 @@
+"""
+Implementation details:
+    - public API, defined first in decreasing order of expected use:
+      `authorize_call`, `authorize_listing`, `get_failed_check_list`,
+      `get_fact_list`, `get_policy_list`, `get_authorizer_source`,
+      `build_authorizer_builder`, then the schema helpers shared with
+      `agentdiet.caveats`: `normalize_schema`, `convert_leaf_value`,
+      `get_sub_schema`, `get_type_set`; `_`-prefixed functions below them
+      are internal helpers of the JSON-to-facts projection.
+    - `normalize_schema()` rewrites the schema shapes Pydantic produces into
+      the typed form the projection reads, in two steps per node:
+      1. local references are inlined: `{"$ref": "#/$defs/Filter"}` (nested
+         models; any `#/...` JSON pointer, or `#`) is replaced by its target,
+         merged with sibling annotations (`title`, `description`,
+         `default`, ...). A `$ref` with other siblings, an external or
+         dangling reference, a reference already being expanded on the
+         current path (recursive models: the deeper levels), and every
+         reference past `_MAX_REF_EXPANSION_COUNT` expansions per schema
+         (against exponential blow-up) are left as they are.
+      2. nullable unions are collapsed, the way Pydantic renders optional
+         arguments (`int | None` ->
+         `{"anyOf": [{"type": "integer"}, {"type": "null"}]}` ->
+         `{"type": ["integer", "null"]}`): an `anyOf` / `oneOf` that leaves
+         exactly one typed branch once its `{"type": "null"}` branches are
+         dropped, or a one-branch `allOf`, is merged with the parent's
+         other keywords. Other unions (`int | str`), branches still untyped
+         after step 1, and parents that also carry `type` / `format` are
+         left as they are.
+      What is left as is stays untyped (fail closed: no numeric or date
+      constraint compiles on it). `get_fact_list` applies it, and so do the
+      compiler and `json_form`: the projection and the compiler must type
+      every argument the same way.
+    - `authorize_listing()` asks whether a tool is allowed whatever its
+      arguments (e.g. to filter `tools/list`): same context facts as a call,
+      no `mcp:arg`, plus `mcp:listing(true)`, which argument checks compiled
+      by `agentdiet.caveats` accept as an alternative. Server, tool and
+      expiry checks still apply, so attenuation hides tools; raw Datalog
+      argument checks without the alternative hide the tool (fail closed).
+      A holder can only add `mcp:listing(true)` to their own block, which
+      does not affect the checks of other blocks. Never add the fact when
+      authorizing a call.
+    - `get_failed_check_list()` parses the message of an
+      `AuthorizationError`, since biscuit-python 0.4.0 exposes failed checks
+      only there. A holder can forge entries with string literals in their
+      own checks (e.g. a fake expiry check); use the result only to choose
+      how to report a denial, never to allow.
+    - `mcp:arg` paths are arrays of keys / indexes (e.g. `["items", 0]`);
+      JSON `null` is written as a literal `null` (biscuit_auth rejects None).
+    - biscuit has no float type, so JSON numbers typed `number` (and python
+      floats outside an `integer`-only schema) become integers scaled by
+      `NUMBER_SCALE` (10^6): `12.5` -> `12500000`. Caveats compare against
+      scaled literals, e.g. `$a <= {cap}` with `cap = 100 * NUMBER_SCALE`.
+      Values with more than 6 decimals or outside the signed 64-bit range
+      raise `ValueError` (no silent rounding, which could pass a cap). Under
+      an `integer`-only schema, integral floats (`5.0`) become plain ints and
+      non-integral ones raise `ValueError`. `Decimal` values follow the same
+      rules as floats.
+    - schema `type` may be a string or a list (e.g. `["number", "null"]`).
+    - strings with `format: date-time` become aware datetimes (Datalog dates).
+    - sub-schemas come from `properties`, then `additionalProperties`, then
+      `items`; a missing sub-schema is an empty dict.
+    - default policies: allow when the token grants `right(server, tool)`,
+      otherwise deny.
+    - all dynamic values go through biscuit_auth parameters (no string
+      formatting of Datalog).
+    - `authorize_call()` takes an already verified `Biscuit`: key selection
+      (root key id) and revocation checks belong to the request layer. It
+      raises on deny, like `Authorizer.authorize()`, and returns the
+      `Authorizer`; `policy_list` defaults to `get_policy_list()`.
+    - `extra_fact_list` carries server-side facts (e.g. `spent(...)` from a
+      ledger, for cumulative budgets: tokens are stateless). Authorizer
+      facts are visible to the checks of every token block.
+    - public constant: `NUMBER_SCALE`.
+
+Usage tips:
+    from biscuit_auth import Biscuit
+    from agentdiet.tool_schema import tool_schema as ts
+
+    token = Biscuit.from_base64(token_b64, root_public_key)
+    # raises on deny; treat any error as deny
+    ts.authorize_call(token, "orders.b.com", "query_orders",
+                      arguments_dict, input_schema_dict)
+
+    # is the tool allowed at all (e.g. to filter tools/list)?
+    ts.authorize_listing(token, "orders.b.com", "query_orders")
+
+    # with server-side state for a cumulative budget caveat
+    ts.authorize_call(token, "orders.b.com", "query_orders",
+                      arguments_dict, input_schema_dict,
+                      extra_fact_list=[Fact("spent({s})", {"s": spent})])
+
+    # inspect the projected Datalog without authorizing
+    fact_list = ts.get_fact_list("orders.b.com", "query_orders",
+                                 arguments_dict, input_schema_dict)
+    print(ts.get_authorizer_source(fact_list, ts.get_policy_list()))
+
+    `arguments_dict` is `params.arguments` of the JSON-RPC request;
+    `input_schema_dict` is the tool's `inputSchema` from `tools/list`.
+    Runnable end-to-end example: `uv run python examples/tool_schema_demo.py`.
+"""
+
+import re
+from datetime import UTC, datetime
+from decimal import Decimal
+from urllib.parse import unquote
+
+from biscuit_auth import AuthorizerBuilder, Fact, Policy
+
+# JSON `number` values are projected as integers in millionths
+NUMBER_SCALE = 10**6
+
+_INT64_MIN = -(2**63)
+_INT64_MAX = 2**63 - 1
+
+_UNION_KEY_LIST = ["anyOf", "oneOf", "allOf"]
+# keywords a merged union branch must not contradict in its parent
+_TYPING_KEY_SET = {"type", "format"}
+# keywords that may sit beside a $ref without changing what it types
+_ANNOTATION_KEY_SET = {"title", "description", "default", "examples", "deprecated",
+                       "readOnly", "writeOnly", "$comment"}
+# $ref expansions per normalized schema, against exponential blow-up
+_MAX_REF_EXPANSION_COUNT = 1000
+
+_FAILED_CHECK_INTRO = "the following checks failed: "
+# separates the failed checks in an AuthorizationError message
+_FAILED_CHECK_SEPARATOR_PATTERN = re.compile(
+    r"(?:, )?Check n°\d+ in (?:block n°\d+|authorizer): ")
+
+
+def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict,
+                   policy_list=None, extra_fact_list=None):
+    """Authorize one tools/call against a verified token.
+
+    Args:
+        token (Biscuit): Verified token presented with the call; signature
+            and revocation checks are the caller's job.
+        server_name (str): Name of the called MCP server (`mcp:server`).
+        tool_name (str): Name of the called tool (`mcp:tool`).
+        arguments_dict (dict): `params.arguments` of the JSON-RPC request.
+        schema_dict (dict): The tool's `inputSchema` from `tools/list`.
+        policy_list (list[Policy] | None): Authorizer policies, tried in
+            order. Defaults to `get_policy_list()`.
+        extra_fact_list (list[Fact] | None): Server-side facts added to the
+            authorizer, e.g. `spent(...)` for a cumulative budget.
+
+    Returns:
+        Authorizer: The authorizer after a successful authorization, for
+        queries or audit snapshots.
+
+    Raises:
+        AuthorizationError: A check failed, a deny policy matched or no
+            policy matched.
+        ValueError: An argument cannot be projected (see
+            `convert_leaf_value`).
+        TypeError: An argument has an unsupported JSON type.
+
+    Note:
+        This module is likely to become a class, with `server_name` and
+        `tool_name` as its attributes.
+    """
+    if policy_list is None:
+        policy_list = get_policy_list()
+    fact_list = get_fact_list(server_name, tool_name, arguments_dict, schema_dict)
+    fact_list += extra_fact_list or []
+    authorizer = build_authorizer_builder(fact_list, policy_list).build(token)
+    authorizer.authorize()
+    return authorizer
+
+
+def authorize_listing(token, server_name, tool_name, policy_list=None, extra_fact_list=None):
+    """Authorize a tool whatever its arguments, e.g. to list it.
+
+    Args:
+        token (Biscuit): Verified token; signature and revocation checks are
+            the caller's job.
+        server_name (str): Name of the MCP server (`mcp:server`).
+        tool_name (str): Name of the tool (`mcp:tool`).
+        policy_list (list[Policy] | None): Authorizer policies, tried in
+            order. Defaults to `get_policy_list()`.
+        extra_fact_list (list[Fact] | None): Server-side facts added to the
+            authorizer, as for `authorize_call`.
+
+    Returns:
+        Authorizer: The authorizer after a successful authorization.
+
+    Raises:
+        AuthorizationError: A check failed, a deny policy matched or no
+            policy matched.
+    """
+    if policy_list is None:
+        policy_list = get_policy_list()
+    fact_list = _get_context_fact_list(server_name, tool_name)
+    fact_list.append(Fact("mcp:listing(true)"))
+    fact_list += extra_fact_list or []
+    authorizer = build_authorizer_builder(fact_list, policy_list).build(token)
+    authorizer.authorize()
+    return authorizer
+
+
+def get_failed_check_list(error):
+    """Return the sources of the failed checks of an AuthorizationError.
+
+    Args:
+        error (AuthorizationError): Error raised by `authorize_call`,
+            `authorize_listing` or `Authorizer.authorize()`.
+
+    Returns:
+        list[str]: One check source per failed check, e.g.
+        `check if time($t), $t <= 2026-01-01T00:00:00Z`, in the error's
+        order; empty if the error lists no failed check. Holders can forge
+        entries (see the module docstring).
+    """
+    _, intro, check_text = str(error).partition(_FAILED_CHECK_INTRO)
+    if not intro:
+        return []
+    return [source for source in _FAILED_CHECK_SEPARATOR_PATTERN.split(check_text) if source]
+
+
+def get_fact_list(server_name, tool_name, arguments_dict, schema_dict):
+    """Project one tools/call into authorizer facts.
+
+    Args:
+        server_name (str): Name of the called MCP server.
+        tool_name (str): Name of the called tool.
+        arguments_dict (dict): `params.arguments` of the JSON-RPC request.
+        schema_dict (dict): The tool's `inputSchema`, used to type leaves.
+
+    Returns:
+        list[Fact]: `mcp:server`, `mcp:tool` and `time` (now, UTC), followed
+        by one `mcp:arg(path, value)` fact per JSON leaf of the arguments.
+
+    Raises:
+        ValueError: A leaf cannot be projected (see `convert_leaf_value`).
+        TypeError: A leaf has an unsupported JSON type.
+    """
+    schema_dict = normalize_schema(schema_dict)
+    fact_list = _get_context_fact_list(server_name, tool_name)
+    for key, value in arguments_dict.items():
+        child_schema_dict = _get_property_schema(schema_dict, key)
+        _collect_arg_facts(value, child_schema_dict, [key], fact_list)
+    return fact_list
+
+
+def get_policy_list():
+    """Return the authorizer policies, most specific first."""
+    return [
+        Policy("allow if mcp:server($s), mcp:tool($t), right($s, $t)"),
+        Policy("deny if true"),
+    ]
+
+
+def get_authorizer_source(fact_list, policy_list):
+    """Render facts and policies as Datalog source, for inspection only."""
+    statement_list = [str(fact) for fact in fact_list]
+    statement_list += [str(policy) for policy in policy_list]
+    return "".join(statement + ";\n" for statement in statement_list)
+
+
+def build_authorizer_builder(fact_list, policy_list):
+    """Return an AuthorizerBuilder holding the given facts and policies."""
+    builder = AuthorizerBuilder()
+    for fact in fact_list:
+        builder.add_fact(fact)
+    for policy in policy_list:
+        builder.add_policy(policy)
+    return builder
+
+
+def normalize_schema(schema_dict):
+    """Return a copy of a schema with local $refs inlined and unions collapsed.
+
+    Args:
+        schema_dict (dict): A tool's `inputSchema`: the root its `$ref`s
+            point into.
+
+    Returns:
+        dict: The schema, rewritten as described in the module docstring,
+        recursively through `properties`, `additionalProperties` and
+        `items`. Non-dict input is returned unchanged.
+    """
+    if not isinstance(schema_dict, dict):
+        return schema_dict
+    return _normalize(schema_dict, _RefResolver(schema_dict), ())
+
+
+def convert_leaf_value(value, schema_dict):
+    """Convert a JSON leaf into the Python value sent to biscuit_auth.
+
+    Also accepts `Decimal` and aware `datetime`, so constraint bounds (see
+    `agentdiet.caveats`) are projected by exactly the same rules as call
+    arguments.
+
+    Args:
+        value (bool | int | float | Decimal | str | datetime): The leaf.
+        schema_dict (dict): The leaf's sub-schema; may be empty.
+
+    Returns:
+        bool | int | str | datetime: `bool` and `str` unchanged; numbers as
+        plain ints for `integer` schemas (and ints without `number` type),
+        otherwise scaled by `NUMBER_SCALE`; `format: date-time` strings as
+        aware datetimes.
+
+    Raises:
+        ValueError: A number has more than 6 decimals or overflows int64
+            once scaled, an `integer` schema gets a non-integral value, or
+            a date-time has no timezone.
+        TypeError: The value has an unsupported type.
+    """
+    # bool must be tested before int: bool is a subclass of int
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float, Decimal)):
+        type_set = get_type_set(schema_dict)
+        if "number" not in type_set:
+            if isinstance(value, int):
+                return value
+            if "integer" in type_set:
+                # JSON parsers may decode an integer-typed `5.0` as a float
+                return _to_integral(value)
+        # biscuit has no float type: fixed-point integer in millionths
+        return _scale_number(value)
+    if isinstance(value, datetime):
+        if value.tzinfo is None:
+            raise ValueError(f"datetime without timezone: {value!r}")
+        return value
+    if isinstance(value, str):
+        if schema_dict.get("format") == "date-time":
+            return _parse_date_time(value)
+        return value
+    raise TypeError(f"unsupported JSON leaf type: {type(value).__name__}")
+
+
+def get_sub_schema(schema_dict, path_list):
+    """Return the sub-schema at an `mcp:arg` path.
+
+    Args:
+        schema_dict (dict): The tool's `inputSchema`.
+        path_list (list[str | int]): Path as in `mcp:arg`, e.g.
+            `["items", 0, "sku"]`. String steps follow `properties`, then
+            `additionalProperties`; integer steps follow `items`.
+
+    Returns:
+        dict | None: The sub-schema, or None if the path leaves the schema.
+    """
+    for step in path_list:
+        if isinstance(step, int):
+            next_schema_dict = schema_dict.get("items")
+        elif step in schema_dict.get("properties", {}):
+            next_schema_dict = schema_dict["properties"][step]
+        else:
+            next_schema_dict = schema_dict.get("additionalProperties")
+        if not isinstance(next_schema_dict, dict):
+            return None
+        schema_dict = next_schema_dict
+    return schema_dict
+
+
+def get_type_set(schema_dict):
+    """Return the schema `type` as a set (it may be a string or a list)."""
+    schema_type = schema_dict.get("type")
+    if isinstance(schema_type, str):
+        return {schema_type}
+    if isinstance(schema_type, list):
+        return set(schema_type)
+    return set()
+
+
+class _RefResolver:
+    """Local `$ref` lookup in one root schema, with an expansion budget."""
+
+    def __init__(self, root_dict):
+        self.root_dict = root_dict
+        self.remaining_count = _MAX_REF_EXPANSION_COUNT
+
+    def resolve(self, ref):
+        """Return the target of a local reference, or None."""
+        if ref == "#":
+            return self.root_dict
+        if not ref.startswith("#/"):
+            return None
+        node = self.root_dict
+        for token in ref[2:].split("/"):
+            # a JSON pointer in a URI fragment: percent-decoded, then ~1 ~0
+            token = unquote(token).replace("~1", "/").replace("~0", "~")
+            if isinstance(node, dict) and token in node:
+                node = node[token]
+            elif isinstance(node, list) and token.isdigit() and int(token) < len(node):
+                node = node[int(token)]
+            else:
+                return None
+        return node
+
+
+def _normalize(schema_dict, resolver, ref_tuple):
+    """Normalize one node; ref_tuple holds the references being expanded."""
+    schema_dict, ref_tuple = _inline_ref(schema_dict, resolver, ref_tuple)
+    schema_dict = _collapse_union(schema_dict, resolver, ref_tuple)
+    result_dict = dict(schema_dict)
+    if isinstance(result_dict.get("properties"), dict):
+        result_dict["properties"] = {
+            key: _normalize(sub_schema_dict, resolver, ref_tuple)
+            if isinstance(sub_schema_dict, dict) else sub_schema_dict
+            for key, sub_schema_dict in result_dict["properties"].items()
+        }
+    for key in ("additionalProperties", "items"):
+        if isinstance(result_dict.get(key), dict):
+            result_dict[key] = _normalize(result_dict[key], resolver, ref_tuple)
+    return result_dict
+
+
+def _inline_ref(schema_dict, resolver, ref_tuple):
+    """Return (schema_dict with its local $ref inlined, extended ref_tuple)."""
+    # a target may itself be a reference
+    while True:
+        ref = schema_dict.get("$ref")
+        if not isinstance(ref, str) or ref in ref_tuple or resolver.remaining_count <= 0:
+            return schema_dict, ref_tuple
+        sibling_dict = {key: value for key, value in schema_dict.items() if key != "$ref"}
+        if sibling_dict.keys() - _ANNOTATION_KEY_SET:
+            return schema_dict, ref_tuple
+        target_dict = resolver.resolve(ref)
+        if not isinstance(target_dict, dict):
+            return schema_dict, ref_tuple
+        resolver.remaining_count -= 1
+        schema_dict = {**target_dict, **sibling_dict}
+        ref_tuple = ref_tuple + (ref,)
+
+
+def _collapse_union(schema_dict, resolver, ref_tuple):
+    """Return schema_dict with its nullable union merged, or unchanged."""
+    union_key_list = [key for key in _UNION_KEY_LIST if key in schema_dict]
+    if len(union_key_list) != 1 or schema_dict.keys() & _TYPING_KEY_SET:
+        return schema_dict
+    union_key = union_key_list[0]
+    branch_list = schema_dict[union_key]
+    if not isinstance(branch_list, list) or not all(isinstance(branch, dict)
+                                                    for branch in branch_list):
+        return schema_dict
+    # normalized first: a branch may be a reference
+    branch_list = [_normalize(branch, resolver, ref_tuple) for branch in branch_list]
+    if union_key == "allOf":
+        typed_branch_list = branch_list
+    else:
+        typed_branch_list = [branch for branch in branch_list
+                             if get_type_set(branch) != {"null"}]
+    if len(typed_branch_list) != 1:
+        return schema_dict
+    branch_dict = typed_branch_list[0]
+    type_set = get_type_set(branch_dict)
+    # an untyped branch (unresolved $ref, {}) would become "null only"
+    if not type_set:
+        return schema_dict
+
+    merged_dict = {key: value for key, value in schema_dict.items() if key != union_key}
+    merged_dict.update(branch_dict)
+    if len(typed_branch_list) < len(branch_list):
+        merged_dict["type"] = sorted(type_set | {"null"})
+    return merged_dict
+
+
+def _get_context_fact_list(server_name, tool_name):
+    """Return the `mcp:server`, `mcp:tool` and `time` (now, UTC) facts."""
+    return [
+        Fact("mcp:server({name})", {"name": server_name}),
+        Fact("mcp:tool({name})", {"name": tool_name}),
+        Fact("time({now})", {"now": datetime.now(tz=UTC)}),
+    ]
+
+
+def _get_property_schema(schema_dict, key):
+    """Return the sub-schema of an object property, or an empty dict."""
+    property_dict = schema_dict.get("properties", {})
+    if key in property_dict:
+        return property_dict[key]
+    additional = schema_dict.get("additionalProperties")
+    if isinstance(additional, dict):
+        return additional
+    return {}
+
+
+def _get_item_schema(schema_dict):
+    """Return the sub-schema of array items, or an empty dict."""
+    items = schema_dict.get("items")
+    if isinstance(items, dict):
+        return items
+    return {}
+
+
+def _scale_number(value):
+    """Return value * NUMBER_SCALE as an exact int64, or raise ValueError."""
+    # str() gives the shortest repr of a float, so Decimal is exact here
+    scaled = Decimal(str(value)) * NUMBER_SCALE
+    if not scaled.is_finite() or scaled != scaled.to_integral_value():
+        raise ValueError(f"number not representable in millionths: {value!r}")
+    result = int(scaled)
+    if not _INT64_MIN <= result <= _INT64_MAX:
+        raise ValueError(f"scaled number out of int64 range: {value!r}")
+    return result
+
+
+def _parse_date_time(value):
+    """Parse an RFC 3339 string into an aware datetime."""
+    parsed = datetime.fromisoformat(value)
+    if parsed.tzinfo is None:
+        raise ValueError(f"date-time without timezone: {value!r}")
+    return parsed
+
+
+def _to_integral(value):
+    """Return a float / Decimal with an integral value as int, or raise."""
+    decimal_value = Decimal(str(value))
+    if not decimal_value.is_finite() or decimal_value != decimal_value.to_integral_value():
+        raise ValueError(f"non-integral value for integer schema: {value!r}")
+    return int(decimal_value)
+
+
+def _collect_arg_facts(value, schema_dict, path_list, fact_list):
+    """Append one mcp:arg fact per leaf of value to fact_list."""
+    if isinstance(value, dict):
+        for key, child in value.items():
+            child_schema_dict = _get_property_schema(schema_dict, key)
+            _collect_arg_facts(child, child_schema_dict, path_list + [key], fact_list)
+        return
+    if isinstance(value, list):
+        item_schema_dict = _get_item_schema(schema_dict)
+        for index, child in enumerate(value):
+            _collect_arg_facts(child, item_schema_dict, path_list + [index], fact_list)
+        return
+    if value is None:
+        fact_list.append(Fact("mcp:arg({path}, null)", {"path": path_list}))
+        return
+    leaf = convert_leaf_value(value, schema_dict)
+    fact_list.append(Fact("mcp:arg({path}, {value})", {"path": path_list, "value": leaf}))
