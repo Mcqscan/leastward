@@ -1,0 +1,160 @@
+"""
+Intention:
+    Shared helpers for ADK (Agent Development Kit) agents that delegate to
+    sub-agents holding Biscuit tokens narrowed (attenuated) from a root
+    token, for one server behind an AgentDiet MCP (Model Context Protocol)
+    gateway: gateway toolsets, the server's tool schemas, policy parsing,
+    attenuation, and running a one-shot sub-agent with a given token.
+
+Implementation details:
+    - `make_toolset`: `McpToolset` over Streamable HTTP with the token in
+      `Authorization: Bearer`, optionally filtered to some tools (the
+      gateway already lists only the tools the token's blocks allow; the
+      filter keeps the sub-agent's view to its set even so).
+    - `TokenAttenuator` gets the root token from a `GatewayLogin`
+      (`gateway_login.py`: MCP authorization flow, token kept until it
+      expires) and verifies it with the issuer's public keys from its JWKS
+      (biscuit-python cannot serialize a token parsed without
+      verification). When the login hands out a new token (the previous
+      one expired), the keys are fetched again, so key rotation is
+      followed. The server's tools are fetched through the gateway with the
+      root token on first use and cached: their `inputSchema`s are needed
+      to compile policies. Attenuation is offline: `compile_caveat_block`
+      from the `agentdiet` framework, then `Biscuit.append`.
+    - policies written by a model are typed tool parameters,
+      `list[ToolConstraintsModel]` (framework `policy_models`, a policy
+      without `server`): ADK puts their JSON schema in the function
+      declaration, so the model sees each constraint type and its fields.
+      The server is the one in the gateway URL (`.../<server>/mcp`).
+    - `parse_policy_models` validates the models again: when ADK cannot
+      convert an argument to the model (e.g. a misspelled field), it logs
+      a warning and passes the raw dict through, which `json_form` would
+      read with the unknown field ignored. Validation, parsing and
+      compiling errors are `ValueError`s with a short message, so callers
+      can return them to the model.
+    - `run_sub_agent` runs a fresh `LlmAgent` through ADK's `AgentTool`
+      (new runner and session, toolsets closed afterwards) and returns its
+      final answer.
+    - MCP revision 2026-07-28 needs ADK's experimental
+      `ADK_ENABLE_MCP_MODERN_PROTOCOL`, set on import, before any
+      connection.
+
+Usage tips:
+    attenuator = TokenAttenuator(login_from_env())
+    policy_list = attenuator.parse_policy_models([{"tool": "notes_get"}])
+    token = await attenuator.attenuate(await attenuator.get_root_token(), policy_list)
+"""
+
+import os
+import urllib.parse
+
+from agentdiet.caveats import caveats as cv
+from agentdiet.caveats import json_form
+from agentdiet.caveats.policy_models import ToolConstraintsModel, policy_list_to_json
+from biscuit_auth import Biscuit
+from google.adk.agents import LlmAgent
+from google.adk.tools import AgentTool, ToolContext
+from google.adk.tools.mcp_tool import McpToolset, StreamableHTTPConnectionParams
+from pydantic import TypeAdapter, ValidationError
+
+# read by ADK at connection time, so setting it on import is early enough
+os.environ.setdefault("ADK_ENABLE_MCP_MODERN_PROTOCOL", "1")
+
+POLICIES_HELP = (
+    "Only the listed tools are allowed; the constraints of a tool are "
+    "combined with AND, and `path` names the argument, e.g. [\"note_id\"]. "
+    "A constraint denies calls missing its argument, unless `required` is "
+    "false."
+)
+
+_POLICY_MODEL_LIST_ADAPTER = TypeAdapter(list[ToolConstraintsModel])
+
+
+def get_server_name(gateway_url):
+    """Return the gateway server name, the `<server>` of `.../<server>/mcp`."""
+    segment_list = urllib.parse.urlparse(gateway_url).path.strip("/").split("/")
+    if len(segment_list) < 2 or segment_list[-1] != "mcp":
+        raise ValueError(f"gateway URL must end with /<server>/mcp: {gateway_url}")
+    return segment_list[-2]
+
+
+def make_toolset(gateway_url, token_b64, tool_name_list=None):
+    """Return a gateway toolset authenticated with `token_b64`."""
+    return McpToolset(
+        connection_params=StreamableHTTPConnectionParams(
+            url=gateway_url,
+            headers={"Authorization": f"Bearer {token_b64}"},
+        ),
+        tool_filter=tool_name_list,
+    )
+
+
+class TokenAttenuator:
+    """Narrows the root token to tool policies on the gateway's server."""
+
+    def __init__(self, login):
+        self.login = login
+        self.gateway_url = login.gateway_url
+        self.server_name = get_server_name(login.gateway_url)
+        self._root_token_b64 = None
+        self._root_token = None
+        self._mcp_tool_list = None
+
+    async def get_root_token(self):
+        """Return the root token, verified; the same object until it is renewed."""
+        token_b64 = await self.login.get_access_token()
+        if token_b64 != self._root_token_b64:
+            key_provider = await self.login.get_issuer_key_provider()
+            self._root_token = Biscuit.from_base64(token_b64, key_provider)
+            self._root_token_b64 = token_b64
+        return self._root_token
+
+    async def get_mcp_tool_list(self):
+        """Return the server's tools the root token can list (MCP `Tool`s)."""
+        if self._mcp_tool_list is None:
+            toolset = make_toolset(self.gateway_url, await self.login.get_access_token())
+            try:
+                tool_list = await toolset.get_tools()
+            finally:
+                await toolset.close()
+            self._mcp_tool_list = [tool.raw_mcp_tool for tool in tool_list]
+        return self._mcp_tool_list
+
+    async def get_schema_by_tool_dict(self):
+        """Return the tools' inputSchemas by (server, tool)."""
+        return {(self.server_name, tool.name): tool.input_schema
+                for tool in await self.get_mcp_tool_list()}
+
+    def parse_policy_models(self, policy_list):
+        """Return ToolPolicy objects on this server from ToolConstraintsModels.
+
+        Items may also be dicts: ADK passes those through when it fails to
+        convert them, so they are validated here.
+        """
+        try:
+            model_list = _POLICY_MODEL_LIST_ADAPTER.validate_python(policy_list)
+        except ValidationError as error:
+            message = "; ".join(f"{'.'.join(map(str, detail['loc']))}: {detail['msg']}"
+                                for detail in error.errors())
+            raise json_form.PolicyFormatError(f"invalid policies: {message}") from None
+        return json_form.tool_policy_list_from_json(
+            [{**entry, "server": self.server_name}
+             for entry in policy_list_to_json(model_list)])
+
+    async def attenuate(self, token, policy_list):
+        """Return `token` with a caveat block allowing only `policy_list`."""
+        block = cv.compile_caveat_block(policy_list, await self.get_schema_by_tool_dict())
+        return token.append(block)
+
+
+async def run_sub_agent(name, model, instruction, gateway_url, token, tool_name_list, task,
+                        tool_context: ToolContext):
+    """Run a one-shot sub-agent holding `token` and return its answer."""
+    sub_agent = LlmAgent(
+        name=name,
+        model=model,
+        instruction=instruction,
+        tools=[make_toolset(gateway_url, token.to_base64(), tool_name_list)],
+    )
+    return await AgentTool(agent=sub_agent).run_async(args={"request": task},
+                                                      tool_context=tool_context)
