@@ -18,7 +18,7 @@
 ## How to test
 <!-- the commands to run and what to look at; usually some of:
      uv sync --all-packages
-     cd ad_<project> && uv run pytest                      (one run per subproject)
+     cd <project> && uv run pytest                         (one run per subproject)
      docker compose -f demo/compose.yaml up --build -d && uv run demo/scripts/smoke_test.py
      cd recipes/google_adk && uv run pytest -m live -v  (demo running, Gemini key)
      plus the plan's manual checks with demo -->
