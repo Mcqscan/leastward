@@ -1,0 +1,26 @@
+{
+  "public_url": "https://issuer.example.com",
+  "signing_keys": [
+    {"root_key_id": 1, "private_key_file": "issuer-1.key", "active": true}
+  ],
+  "gateway": {
+    "public_base_url": "https://gateway.example.com",
+    "url": "http://10.0.0.4:8100"
+  },
+  "policy_file": "rights.json",
+  "max_lifetime_seconds": 86400,
+  "session_secret_env": "AD_ISSUER_SESSION_SECRET",
+  "idp": {
+    "issuer": "https://idp.example.com/realms/agentdiet",
+    "client_id": "ad-issuer",
+    "client_secret_env": "AD_ISSUER_IDP_CLIENT_SECRET",
+    "groups_claim": "groups"
+  },
+  "clients": [
+    {
+      "client_id": "inspector",
+      "name": "MCP Inspector",
+      "redirect_uris": ["http://127.0.0.1:6274/oauth/callback"]
+    }
+  ]
+}
