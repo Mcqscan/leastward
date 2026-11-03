@@ -1,0 +1,18 @@
+{
+  "public_base_url": "http://localhost:8100",
+  "authorization_server": "http://localhost:8200",
+  "issuers": {
+    "issuer": {
+      "root_key_id": 1,
+      "public_key": "ed25519/ff57575dc7af8bfc4d0837cc1ce2017b686a88145dc5579a958e3462fe9a908e",
+      "servers": ["notes"],
+      "catalog": true
+    }
+  },
+  "servers": {
+    "notes": {
+      "url": "http://notes:8012/mcp",
+      "bearer_token_env": "NOTES_TOKEN"
+    }
+  }
+}
