@@ -10,22 +10,26 @@ Planned work lives in the roadmap of the docs repository.
 
 ## framework
 
-- **Type confusion bypasses `reject if` constraints.** Constraints with
-  `required=False`, and `Forbid`, compile to `reject if mcp:arg(path, $v),
-  ...`, which only matches a leaf at exactly `path`. An argument of another
-  JSON type is projected under longer paths and the check never fires:
-  `AtMost(["amount"], 10, required=False)` allows `{"amount": [20]}` and
-  `{"amount": {"x": 20}}`; `Forbid(["status"], "closed")` allows
-  `{"status": ["closed"]}`; `OneOf(..., required=False)` likewise. A lenient
-  tool (e.g. JS `Number(args.amount)`, `String(args.status)`) then acts on
-  the forbidden value. `required=True` constraints and `AllItemsIn` are not
-  affected (verified). Mitigation in place: the gateway validates arguments
-  against `inputSchema` before authorizing, but other authorizers using
-  `authorize_call` are exposed, and a schema allowing several types
-  (`["number", "array"]`) still lets it through. Fix options: also reject
-  any `mcp:arg` whose path extends `path` (e.g. a `mcp:arg_prefix` fact per
-  intermediate path, emitted by `get_fact_list`), or have `authorize_call`
-  reject arguments whose JSON type is not allowed by the schema.
+- **"One or many" arguments can't be constrained.** Scalar constraints are
+  refused on paths that also allow `object` / `array` (e.g. `id: string |
+  string[]`, Pydantic `Union[str, list[str]]`), and Studio doesn't offer
+  them. Uncommon in tool schemas, but real. Possible support: a constraint
+  meaning "the scalar, or each item, satisfies it", compiled like
+  `AllItemsIn` for the array branch.
+- **Version handshake between tokens and authorizers (before the first
+  release).** Nothing tells a token and an authorizer that they disagree on
+  the projection or the compiler, so a change in either fails silently in
+  one direction. Both directions:
+  - token newer than the authorizer: the authorizer emits
+    `mcp:projection(N)`; blocks relying on facts added in projection `N`
+    (e.g. `mcp:arg_container`) carry `check if mcp:projection($v), $v >=
+    N`, so an older authorizer denies instead of skipping the rule;
+  - token older than the authorizer: the issuer writes `ad:compiler(N)` in
+    the authority block; the authorizer checks `ad:compiler($v), $v >= MIN`
+    and raises `MIN` after a compiler security fix, so tokens compiled with
+    the flaw deny until reissued. Covers issuer-compiled blocks only:
+    caveat blocks appended by holders stay as compiled (short expiry
+    bounds that).
 - **Path caveats.** `starts_with("/dir/")` alone is unsafe: `/dir/../etc/passwd`
   passes. Path arguments must be normalised before projection, and the tool must
   use the same normalised value. Still open: how to tell which arguments are

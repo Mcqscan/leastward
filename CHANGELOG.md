@@ -48,6 +48,21 @@ matters; the commits hold the implementation details.
   loosened `after` bounds. This follows the "no silent rounding" rule of
   numeric bounds.
 
+#### Security
+
+- An object or array sent where a constraint expects a scalar now denies.
+  Before, optional constraints (`required=False`) and `Forbid` only looked
+  at a value at exactly the constrained path, so `{"amount": [20]}` passed
+  "amount, if present, is at most 10", and `{"limit": []}` passed a lower
+  bound that a lenient tool may read as 0. The projection now adds an
+  `mcp:arg_container(path, kind)` fact per object or array, and compiled
+  caveats reject containers at their path. `AllItemsIn` likewise denies an
+  object in place of its array, and arrays or objects as items.
+- Constraints on untyped paths, or on paths that also allow `object` /
+  `array` (e.g. `string | string[]`), are now refused at compile time.
+  What such a constraint means for a container there was undefined; Studio
+  already left these paths out.
+
 ### recipes
 
 #### Added
