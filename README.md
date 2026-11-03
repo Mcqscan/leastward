@@ -1,8 +1,12 @@
 # AgentDiet
 
 Fine-grained authorization for AI agent tool calls over MCP (Model Context
-Protocol), with Biscuit tokens that agents can only narrow. Each subproject
-has its own README.
+Protocol), with bearer tokens that can only be narrowed.
+Based on Biscuit token, part of HyperOpen X project.
+
+## Structure
+Consists of several logically split subprojects, each having their own documentation.
+Here is the summary of each:
 
 | Directory | Contents |
 | --------- | -------- |
@@ -15,24 +19,20 @@ has its own README.
 
 ## Install
 
-The Python projects (`ad_framework_python`, `ad_gateway`, `ad_issuer`,
-`ad_demo/notes_server`) form one [uv](https://docs.astral.sh/uv/) workspace:
+The Python subprojects (`ad_framework_python`, `ad_gateway`, `ad_issuer`,
+`ad_demo/notes_server`) form one `uv` workspace:
 one `uv.lock`, one `.venv` at the root. Each stays a separate package.
 
 | Command | Installs |
 | ------- | -------- |
-| `uv sync --all-packages` | every workspace project, with dev tools |
+| `uv sync --all-packages` | every workspace subproject, with dev tools |
 | `uv sync --package agentdiet-gateway` | the gateway and what it needs |
-| `cd ad_gateway && uv run pytest` | same, for one project, then runs its tests |
+| `cd ad_gateway && uv run pytest` | same, for one subproject, then runs its tests |
 | `cd ad_recipes/google_adk && uv sync` | the framework and the ADK recipe, in the recipe's own `.venv` |
 
-`uv sync` is exact: a narrower sync removes the other projects' dependencies
-from `.venv` (`--inexact` keeps them). Run tests per project: the
-`tests/conftest.py` files collide in a single run.
-
-The recipes stay outside the workspace, so their frameworks never constrain
-the gateway or the issuer. The consent page is a pnpm project
-(`ad_studio/frontend`).
+The `ad_recipes` stay outside the workspace, so their frameworks never constrain
+core packages.
+The consent page is a pnpm project (`ad_studio/frontend`).
 
 ## Demo
 
