@@ -29,6 +29,10 @@ Implementation details:
       arguments: `AtMost(["amount"], Decimal("100"))` compiles to
       `100000000` for a `number` argument and `AtMost(["limit"], 100)` to
       `100` for an `integer` one. Pass `Decimal`, not float, for decimals.
+    - `DateRange` bounds must be whole seconds (biscuit dates have no
+      sub-second part); a bound with microseconds raises `ValueError`
+      instead of being truncated, which would loosen `after`. Call
+      arguments are not checked: their sub-seconds are truncated.
     - numeric values and bounds need an `integer` / `number` argument:
       without that type, the projection of a call's number depends on its
       JSON form (`5` -> 5, `5.0` -> 5000000), so `Forbid(["x"], 5)` would be
@@ -480,6 +484,13 @@ def _make_bound_condition(schema_dict, path_list, min_value, max_value, required
     if max_value is not None:
         expression_list.append("$v <= {max_value}")
         parameter_dict["max_value"] = ts.convert_leaf_value(max_value, sub_schema_dict)
+
+    # biscuit dates are whole seconds: it would truncate, loosening `after`
+    if is_date:
+        for bound in parameter_dict.values():
+            if bound.microsecond:
+                raise ValueError(f"sub-second DateRange bound: {bound.isoformat()!r}")
+
     return _make_value_condition(path_list, " && ".join(expression_list), parameter_dict,
                                  required)
 

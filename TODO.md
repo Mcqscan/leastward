@@ -30,17 +30,6 @@ Planned work lives in the roadmap of the docs repository.
   passes. Path arguments must be normalised before projection, and the tool must
   use the same normalised value. Still open: how to tell which arguments are
   paths (custom schema `format` vs. per-tool config).
-- **Non-UTC date-times are rejected.** biscuit_auth only accepts datetimes in
-  `timezone.utc`, but `_parse_date_time` keeps the original offset. A call
-  argument like `"2026-06-01T00:00:00+02:00"` raises
-  `ValueError: expected datetime.timezone.utc` (deny), and a `DateRange` bound
-  with an offset fails at compile time. Fix: convert to UTC
-  (`.astimezone(UTC)`) in `convert_leaf_value` / `_parse_date_time`.
-- **Sub-second date bounds are silently truncated.** Biscuit dates are whole
-  seconds: `DateRange(after="...00.750Z")` compiles to `...00Z`, so an argument
-  at `.500` passes. Widens by under a second, but contradicts the "no silent
-  rounding" rule used for numbers. Reject sub-second bounds, or round `after`
-  up.
 
 ### Schema drift
 

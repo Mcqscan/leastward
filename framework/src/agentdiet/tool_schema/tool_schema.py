@@ -56,7 +56,10 @@ Implementation details:
       non-integral ones raise `ValueError`. `Decimal` values follow the same
       rules as floats.
     - schema `type` may be a string or a list (e.g. `["number", "null"]`).
-    - strings with `format: date-time` become aware datetimes (Datalog dates).
+    - strings with `format: date-time` become UTC datetimes (Datalog dates):
+      biscuit_auth accepts only `timezone.utc`, so other offsets (and other
+      zero-offset tzinfo objects) are converted to the same instant in UTC.
+      Aware `datetime` values (constraint bounds) are converted the same way.
     - sub-schemas come from `properties`, then `additionalProperties`, then
       `items`; a missing sub-schema is an empty dict.
     - default policies: allow when the token grants `right(server, tool)`,
@@ -297,8 +300,8 @@ def convert_leaf_value(value, schema_dict):
     Returns:
         bool | int | str | datetime: `bool` and `str` unchanged; numbers as
         plain ints for `integer` schemas (and ints without `number` type),
-        otherwise scaled by `NUMBER_SCALE`; `format: date-time` strings as
-        aware datetimes.
+        otherwise scaled by `NUMBER_SCALE`; `format: date-time` strings and
+        aware datetimes as UTC datetimes (same instant).
 
     Raises:
         ValueError: A number has more than 6 decimals or overflows int64
@@ -322,7 +325,7 @@ def convert_leaf_value(value, schema_dict):
     if isinstance(value, datetime):
         if value.tzinfo is None:
             raise ValueError(f"datetime without timezone: {value!r}")
-        return value
+        return value.astimezone(UTC)
     if isinstance(value, str):
         if schema_dict.get("format") == "date-time":
             return _parse_date_time(value)
@@ -499,11 +502,11 @@ def _scale_number(value):
 
 
 def _parse_date_time(value):
-    """Parse an RFC 3339 string into an aware datetime."""
+    """Parse an RFC 3339 string into a UTC datetime (same instant)."""
     parsed = datetime.fromisoformat(value)
     if parsed.tzinfo is None:
         raise ValueError(f"date-time without timezone: {value!r}")
-    return parsed
+    return parsed.astimezone(UTC)
 
 
 def _to_integral(value):
