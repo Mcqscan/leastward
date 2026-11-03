@@ -9,3 +9,12 @@ exclude = ["recipes/*"]
 [tool.uv.sources]
 agentdiet = { workspace = true }
 agentdiet-gateway = { workspace = true }
+
+# Lint settings for every Python project of the repository, recipes included
+# (none has its own [tool.ruff]). Run by the pre-commit hook; no formatter.
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+extend-select = ["I"]

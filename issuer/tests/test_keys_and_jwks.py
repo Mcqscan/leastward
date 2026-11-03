@@ -15,11 +15,10 @@ Usage tips:
 
 import base64
 
-from biscuit_auth import Algorithm, KeyPair, PublicKey
-from starlette.testclient import TestClient
-
 from agentdiet_issuer.app import create_app
 from agentdiet_issuer.config_loader import load_config
+from biscuit_auth import Algorithm, KeyPair, PublicKey
+from starlette.testclient import TestClient
 
 
 def test_jwks_lists_every_key(config_dict, write_config, signing_key_pair, monkeypatch):

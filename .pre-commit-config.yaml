@@ -1,0 +1,82 @@
+# Git hooks of the monorepo, run by pre-commit (https://pre-commit.com).
+# Install once per clone:
+#   pre-commit install --hook-type pre-commit --hook-type pre-push
+# Run by hand:
+#   pre-commit run --all-files                      (commit-stage hooks)
+#   pre-commit run --hook-stage pre-push --all-files
+# Commit stage: fast checks on the staged files. Push stage: the tests and
+# the consent page's type check and lint, only for the subprojects touched by
+# the pushed commits.
+
+default_install_hook_types: [pre-commit, pre-push]
+default_stages: [pre-commit]
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+        args: [--markdown-linebreak-ext=md]
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-toml
+      - id: check-json
+        exclude: (^|/)tsconfig[^/]*\.json$   # JSON with comments
+      - id: check-merge-conflict
+      - id: check-added-large-files
+      - id: detect-private-key
+
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.16.10
+    hooks:
+      - id: ruff-check
+
+  - repo: local
+    hooks:
+      - id: uv-lock-check
+        name: uv.lock in sync with the workspace
+        entry: uv lock --check
+        language: system
+        files: (^|/)(pyproject\.toml|uv\.lock)$
+        exclude: ^recipes/
+        pass_filenames: false
+      - id: uv-lock-check-adk
+        name: uv.lock of the ADK recipe in sync
+        entry: uv lock --check --project recipes/google_adk
+        language: system
+        files: ^(framework/pyproject\.toml|recipes/google_adk/(pyproject\.toml|uv\.lock))$
+        pass_filenames: false
+
+      - id: pytest-framework
+        name: framework tests
+        entry: bash -c 'cd framework && uv run pytest -q'
+        language: system
+        files: ^(framework/|pyproject\.toml$|uv\.lock$)
+        pass_filenames: false
+        stages: [pre-push]
+      - id: pytest-gateway
+        name: gateway tests
+        entry: bash -c 'cd gateway && uv run pytest -q'
+        language: system
+        files: ^(framework/|gateway/|pyproject\.toml$|uv\.lock$)
+        pass_filenames: false
+        stages: [pre-push]
+      - id: pytest-issuer
+        name: issuer tests
+        entry: bash -c 'cd issuer && uv run pytest -q'
+        language: system
+        files: ^(framework/|gateway/|issuer/|pyproject\.toml$|uv\.lock$)
+        pass_filenames: false
+        stages: [pre-push]
+      - id: studio-check
+        name: consent page type check and lint
+        entry: bash -c 'cd studio/frontend && pnpm exec tsc -b && pnpm lint'
+        language: system
+        files: ^studio/frontend/
+        pass_filenames: false
+        stages: [pre-push]

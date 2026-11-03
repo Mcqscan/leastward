@@ -23,8 +23,6 @@ from datetime import UTC, datetime
 
 import anyio
 import pytest
-from conftest import SCHEMA_BY_TOOL_DICT, verify
-
 from agentdiet_issuer.catalog import (
     Catalog,
     CatalogError,
@@ -34,6 +32,7 @@ from agentdiet_issuer.catalog import (
     make_catalog_token,
 )
 from agentdiet_issuer.config_loader import load_config
+from conftest import SCHEMA_BY_TOOL_DICT, verify
 
 
 @pytest.fixture

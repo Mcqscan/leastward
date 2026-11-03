@@ -36,13 +36,12 @@ import time
 from urllib.parse import parse_qs
 
 import uvicorn
+from agentdiet_issuer.oauth import build_redirect_uri
 from joserfc import jwt
 from joserfc.jwk import RSAKey
 from starlette.applications import Starlette
 from starlette.responses import JSONResponse, RedirectResponse
 from starlette.routing import Route
-
-from agentdiet_issuer.oauth import build_redirect_uri
 
 _STARTUP_TIMEOUT_S = 10
 _ID_TOKEN_LIFETIME_S = 300

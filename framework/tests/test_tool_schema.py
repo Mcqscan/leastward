@@ -30,6 +30,7 @@ Usage tips:
 from datetime import UTC, datetime
 
 import pytest
+from agentdiet.tool_schema import tool_schema as ts
 from biscuit_auth import (
     AuthorizationError,
     Biscuit,
@@ -38,8 +39,6 @@ from biscuit_auth import (
     Policy,
     Rule,
 )
-
-from agentdiet.tool_schema import tool_schema as ts
 
 SERVER_NAME = "orders.b.com"
 TOOL_NAME = "query_orders"

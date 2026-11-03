@@ -13,7 +13,6 @@ Usage tips:
 from decimal import Decimal
 
 import pytest
-
 from agentdiet.caveats import caveats as cv
 from agentdiet.caveats import json_form
 

@@ -40,6 +40,7 @@ Usage tips:
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from agentdiet.tool_schema import tool_schema as ts
 from biscuit_auth import (
     AuthorizationError,
     Biscuit,
@@ -48,8 +49,6 @@ from biscuit_auth import (
     Fact,
     KeyPair,
 )
-
-from agentdiet.tool_schema import tool_schema as ts
 
 SERVER_NAME = "orders.b.com"
 TOOL_NAME = "query_orders"

@@ -15,7 +15,6 @@ Usage tips:
 import json
 
 import pytest
-
 from agentdiet_issuer.policy import RightsPolicyError, get_rights, load_rights_policy
 
 TOOL_NAME_LIST = ["query_orders", "refund_order", "delete_orders"]

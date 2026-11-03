@@ -26,15 +26,6 @@ import socket
 import anyio
 import httpcore
 import pytest
-from conftest import (
-    CIMD_CLIENT_ID,
-    REDIRECT_URI,
-    RecordingBackend,
-    make_document_dict,
-    make_http_response,
-    make_resolver,
-)
-
 from agentdiet_issuer import client_metadata
 from agentdiet_issuer.client_metadata import (
     DEFAULT_CACHE_SECONDS,
@@ -44,6 +35,14 @@ from agentdiet_issuer.client_metadata import (
     ClientMetadataResolver,
     GuardedNetworkBackend,
     is_metadata_document_client_id,
+)
+from conftest import (
+    CIMD_CLIENT_ID,
+    REDIRECT_URI,
+    RecordingBackend,
+    make_document_dict,
+    make_http_response,
+    make_resolver,
 )
 
 

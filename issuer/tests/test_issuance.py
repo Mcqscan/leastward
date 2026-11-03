@@ -22,12 +22,11 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from agentdiet.caveats import caveats as cv
 from agentdiet.tool_schema import tool_schema as ts
-from biscuit_auth import AuthorizationError, AuthorizerBuilder, Fact, Rule
-from conftest import SCHEMA_BY_TOOL_DICT, verify
-
 from agentdiet_issuer.config_loader import load_config
 from agentdiet_issuer.issuance import issue_token
 from agentdiet_issuer.policy import get_rights
+from biscuit_auth import AuthorizationError, AuthorizerBuilder, Fact, Rule
+from conftest import SCHEMA_BY_TOOL_DICT, verify
 
 RESOURCE_URI = "https://gateway.example/orders/mcp"
 RIGHT_LIST = get_rights(None, [], "orders", ["query_orders", "refund_order"])

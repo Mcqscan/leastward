@@ -32,6 +32,8 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
+from agentdiet.caveats import caveats as cv
+from agentdiet.tool_schema import tool_schema as ts
 from biscuit_auth import (
     AuthorizationError,
     Biscuit,
@@ -40,9 +42,6 @@ from biscuit_auth import (
     KeyPair,
     Rule,
 )
-
-from agentdiet.caveats import caveats as cv
-from agentdiet.tool_schema import tool_schema as ts
 
 SERVER_NAME = "orders.b.com"
 QUERY_TOOL_NAME = "query_orders"
