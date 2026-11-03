@@ -9,7 +9,9 @@ Intention:
     optional arguments rendered as nullable unions (`anyOf` with `null`,
     including an explicit `null`, which denies), real unions staying
     untyped, nested models behind `$ref` (plain, optional, recursive: only
-    the first level is typed), expiry and its recognition in failed checks
+    the first level is typed), date-times with a non-UTC offset (call
+    arguments and `DateRange` bounds compare as instants), expiry and its
+    recognition in failed checks
     (`is_expiry_check`,
     `ts.get_failed_check_list`), listings (`ts.authorize_listing`: argument
     constraints pass, removed tools and expired tokens do not), the `user`
@@ -28,7 +30,7 @@ Usage tips:
     uv run pytest tests/test_caveat_model.py -v
 """
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 from decimal import Decimal
 
 import pytest
@@ -153,6 +155,8 @@ def restrict(token, constraint_list, expires_at=None):
 
 START = datetime(2026, 1, 1, tzinfo=UTC)
 END = datetime(2026, 6, 30, tzinfo=UTC)
+# START written with a +02:00 offset
+START_PLUS_TWO = datetime(2026, 1, 1, 2, 0, tzinfo=timezone(timedelta(hours=2)))
 
 # (constraint, call arguments, expected allow)
 CONSTRAINT_CASE_LIST = [
@@ -186,6 +190,19 @@ CONSTRAINT_CASE_LIST = [
                  id="between-allow"),
     pytest.param(cv.Between(["amount"], Decimal("1.5"), Decimal("2.5")), {"amount": 1.4},
                  False, id="between-deny"),
+    # non-UTC call arguments compare as instants: 02:00+02:00 is START
+    pytest.param(cv.DateRange(["since"], after=START, before=END),
+                 {"since": "2026-01-01T02:00:00+02:00"}, True, id="date-range-non-utc-arg-allow"),
+    pytest.param(cv.DateRange(["since"], after=START, before=END),
+                 {"since": "2026-01-01T01:59:59+02:00"}, False, id="date-range-non-utc-arg-deny"),
+    # non-UTC bounds, as datetime or string, compare as instants too
+    pytest.param(cv.DateRange(["since"], after=START_PLUS_TWO),
+                 {"since": "2026-01-01T00:00:00Z"}, True, id="date-range-non-utc-bound-allow"),
+    pytest.param(cv.DateRange(["since"], after=START_PLUS_TWO),
+                 {"since": "2025-12-31T23:59:59Z"}, False, id="date-range-non-utc-bound-deny"),
+    pytest.param(cv.DateRange(["since"], after="2026-01-01T02:00:00+02:00"),
+                 {"since": "2026-01-01T00:00:00Z"}, True,
+                 id="date-range-non-utc-string-bound-allow"),
     pytest.param(cv.DateRange(["since"], after=START, before=END),
                  {"since": "2026-03-01T00:00:00Z"}, True, id="date-range-allow"),
     pytest.param(cv.DateRange(["since"], after=START, before=END),
