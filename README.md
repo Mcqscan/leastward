@@ -34,6 +34,24 @@ The `recipes` stay outside the workspace, so their frameworks never constrain
 core packages.
 The consent page is a pnpm project (`studio/frontend`).
 
+## Git hooks
+
+[pre-commit](https://pre-commit.com) runs the checks of `.pre-commit-config.yaml`.
+Install once per clone (needs `pre-commit`, e.g. `uv tool install pre-commit`):
+
+```bash
+pre-commit install
+git config blame.ignoreRevsFile .git-blame-ignore-revs   # optional: blame skips bulk commits
+```
+
+| Stage | Checks |
+| ----- | ------ |
+| commit (staged files) | whitespace and final newline, YAML/TOML/JSON syntax, merge markers, large files, private keys, secrets (`gitleaks`), `ruff check` (settings in the root `pyproject.toml`), `uv.lock` in sync |
+| push (touched subprojects) | `pytest` in `framework`, `gateway`, `issuer`; `tsc` and `eslint` in `studio/frontend` |
+
+`pre-commit run --all-files` runs the commit checks on everything;
+`git commit --no-verify` / `git push --no-verify` skip them.
+
 ## Demo
 
 ```bash
