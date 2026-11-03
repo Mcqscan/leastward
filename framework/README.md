@@ -193,7 +193,7 @@ from error-prone writers (API clients, LLMs) with the typed models first.
 `agentdiet.caveats.policy_models` describes the JSON form with pydantic
 models: one model per constraint type, discriminated by `type`, strict
 scalar types, and unknown fields rejected. Their JSON schema can document an
-API (ad_studio's OpenAPI spec) or type an LLM tool parameter. Needs the
+API (Studio's OpenAPI spec) or type an LLM tool parameter. Needs the
 `models` extra:
 
 ```bash

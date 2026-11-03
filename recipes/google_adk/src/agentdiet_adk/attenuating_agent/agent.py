@@ -3,7 +3,7 @@ Intention:
     A Google ADK (Agent Development Kit) root agent that decides, per task,
     what each sub-agent may do: agent-driven attenuation, with no
     pre-configured sub-agents. For one server behind an AgentDiet MCP
-    (Model Context Protocol) gateway (`../../../../../ad_gateway`), the root
+    (Model Context Protocol) gateway (`../../../../../gateway`), the root
     agent reads the server's tools, splits the user's request into tasks
     and spawns a one-shot sub-agent per task, with the root Biscuit token
     narrowed to the tools and argument constraints the root agent chose for

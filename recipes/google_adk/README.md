@@ -1,6 +1,6 @@
 # google_adk
 
-Integration tests of the `agentdiet` framework (`../../ad_framework_python`)
+Integration tests of the `agentdiet` framework (`../../framework`)
 with Google ADK (Agent Development Kit, `google-adk`).
 
 ## Setup
@@ -12,7 +12,7 @@ uv sync
 ## Live tests
 
 `tests/test_agents_live.py` runs the three agents in-process against the
-running demo (`../../ad_demo`), with a real Gemini model and no browser:
+running demo (`../../demo`), with a real Gemini model and no browser:
 the tests sign in and approve over HTTP, as the demo's smoke test does.
 They check that the gateway enforces the token, and that every sub-agent's
 token is the root token plus the blocks due (the sub-agent's, the task's),
@@ -27,7 +27,7 @@ uv run pytest -m live -v     # deselected by default: needs the demo, costs Gemi
 ## Getting the token: MCP authorization
 
 The agents get their Biscuit token the way other MCP clients do: from the
-issuer the gateway names (`../../ad_issuer`), through the MCP authorization
+issuer the gateway names (`../../issuer`), through the MCP authorization
 flow, after the user signs in and approves the agent's access on the
 consent page. Nothing is pasted in `.env`. The code is in
 `src/agentdiet_adk/gateway_login.py`.
@@ -57,7 +57,7 @@ connects, in an async `header_provider` that returns the
 The client must be pre-registered at the issuer (`clients` in its config):
 the issuer has no dynamic client registration, and a client metadata
 document needs an `https://` address. The issuer accepts any port on a
-registered loopback redirect URI. With the demo (`../../ad_demo`), use
+registered loopback redirect URI. With the demo (`../../demo`), use
 `demo-cli`:
 
 ```bash
@@ -86,7 +86,7 @@ same machine.
 ## Gateway agent
 
 `src/agentdiet_adk/gateway_agent`: an ADK agent whose tools come from one
-server behind an AgentDiet MCP gateway (`../../ad_gateway`). The Biscuit
+server behind an AgentDiet MCP gateway (`../../gateway`). The Biscuit
 token is sent as `Authorization: Bearer <token>` on every MCP request; the
 agent sees only the tools the token grants.
 
@@ -208,7 +208,7 @@ root token from the issuer (authority block: operator rights; block 1: the user'
 
 1. **Static narrowing.** `subagents.json` defines each sub-agent: `name`,
    `description`, `instruction` and `policies` in the framework's JSON form
-   (`../../ad_framework_python`, "JSON form"). The policies' `server` must
+   (`../../framework`, "JSON form"). The policies' `server` must
    be the server in `AD_GATEWAY_URL`. On the first delegation the agent
    fetches the tools' `inputSchema`s through the gateway with the root
    token, compiles each sub-agent's policies with
@@ -308,7 +308,7 @@ What is enforced and what is not:
 
 `policies` is a typed parameter, `list[ToolConstraintsModel]`, from the
 framework's typed models (`agentdiet.caveats.policy_models`, the same
-models ad_studio uses for its API; needs the `agentdiet[models]` extra). A
+models Studio uses for its API; needs the `agentdiet[models]` extra). A
 `ToolConstraintsModel` is a policy without `server`, since the server is
 the one in `AD_GATEWAY_URL`. ADK puts the models' JSON schema in the
 function declaration, so the model sees every constraint type with its

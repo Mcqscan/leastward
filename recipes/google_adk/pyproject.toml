@@ -19,7 +19,7 @@ requires = ["uv_build>=0.8.13,<0.9.0"]
 build-backend = "uv_build"
 
 [tool.uv.sources]
-agentdiet = { path = "../../ad_framework_python", editable = true }
+agentdiet = { path = "../../framework", editable = true }
 
 [dependency-groups]
 dev = [
@@ -28,5 +28,5 @@ dev = [
 ]
 
 [tool.pytest.ini_options]
-markers = ["live: needs the running ad_demo and a Gemini API key; run with -m live"]
+markers = ["live: needs the running demo and a Gemini API key; run with -m live"]
 addopts = "-m 'not live'"

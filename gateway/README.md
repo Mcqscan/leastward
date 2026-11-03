@@ -1,8 +1,8 @@
-# ad_gateway
+# gateway
 
 MCP (Model Context Protocol) gateway that authorizes tool calls with
 [Biscuit](https://www.biscuitsec.org/) tokens, built on the `agentdiet`
-framework (`../ad_framework_python`).
+framework (`../framework`).
 
 The gateway is deployed by the operator of one or several MCP servers, in
 front of them, as their only entry point. For each request it:
@@ -16,8 +16,8 @@ front of them, as their only entry point. For each request it:
   for that server. The token never reaches the servers.
 
 The servers need no change and no Biscuit library. The gateway does not
-issue tokens: issuers (ad_issuer) do, and the gateway trusts those whose
-public keys it is configured with. Each server publishes OAuth protected
+issue tokens: issuers (such as the AgentDiet issuer) do, and the gateway
+trusts those whose public keys it is configured with. Each server publishes OAuth protected
 resource metadata (RFC 9728) naming the authorization server, so standard
 MCP clients find where to get a token (see [OAuth discovery](#oauth-discovery)).
 
@@ -80,7 +80,7 @@ Use [example config](gateway_config_example.json):
   it byte for byte: http(s), lowercase scheme and host, no user info, query,
   fragment or trailing slash.
 - **Authorization server.** `authorization_server` is the issuer identifier
-  of the OAuth authorization server (ad_issuer's `public_url`) that MCP
+  of the OAuth authorization server (the issuer's `public_url`) that MCP
   clients get tokens from. Clients compare it byte for byte with that
   server's metadata, so it must be canonical too. Its signing keys still
   need an entry in `issuers`.
@@ -166,7 +166,7 @@ and gets a token bound to that server.
 A token whose authority block holds `catalog("orders")` sees every tool of
 `orders` in `tools/list`, whatever it grants. It allows no call by itself:
 calls still need `right("orders", "<tool>")`. It lets an issuer such as
-ad_issuer read the tools through the gateway (same schemas the gateway
+the AgentDiet issuer read the tools through the gateway (same schemas the gateway
 checks calls against) without holding a token that can call them. Like
 rights, the fact counts only in the authority block, so a holder cannot add
 it by attenuation. Its issuer must be trusted for the server and configured
@@ -178,10 +178,10 @@ authority block holds `catalog_index(true)` answers
 for. Other verified tokens, and tokens of issuers without `catalog`, get 403
 (`insufficient_scope`); bad tokens 401.
 
-ad_issuer signs both kinds itself, short-lived, to build the consent page,
+The issuer signs both kinds itself, short-lived, to build the consent page,
 and never hands them out: the tokens it issues to clients carry no catalog
 facts, so tokens derived from them cannot list tools they cannot call (see
-`../ad_issuer/README.md`). By hand:
+`../issuer/README.md`). By hand:
 
 ```python
 builder = BiscuitBuilder('catalog("orders");')

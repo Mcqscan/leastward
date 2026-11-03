@@ -18,7 +18,7 @@ members = [
 [[package]]
 name = "agentdiet"
 version = "0.1.0"
-source = { editable = "ad_framework_python" }
+source = { editable = "framework" }
 dependencies = [
     { name = "biscuit-python" },
 ]
@@ -50,7 +50,7 @@ dev = [
 [[package]]
 name = "agentdiet-demo-notes-server"
 version = "0.1.0"
-source = { virtual = "ad_demo/notes_server" }
+source = { virtual = "demo/notes_server" }
 dependencies = [
     { name = "mcp" },
     { name = "uvicorn", extra = ["standard"] },
@@ -65,7 +65,7 @@ requires-dist = [
 [[package]]
 name = "agentdiet-gateway"
 version = "0.1.0"
-source = { editable = "ad_gateway" }
+source = { editable = "gateway" }
 dependencies = [
     { name = "agentdiet" },
     { name = "anyio" },
@@ -84,7 +84,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "agentdiet", editable = "ad_framework_python" },
+    { name = "agentdiet", editable = "framework" },
     { name = "anyio", specifier = ">=4.15.1" },
     { name = "biscuit-python", specifier = ">=0.4.0" },
     { name = "httpx2", specifier = ">=2.13.1" },
@@ -100,7 +100,7 @@ dev = [{ name = "pytest", specifier = ">=9.1.1" }]
 [[package]]
 name = "agentdiet-issuer"
 version = "0.1.0"
-source = { editable = "ad_issuer" }
+source = { editable = "issuer" }
 dependencies = [
     { name = "agentdiet" },
     { name = "authlib" },
@@ -122,7 +122,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "agentdiet", editable = "ad_framework_python" },
+    { name = "agentdiet", editable = "framework" },
     { name = "authlib", specifier = ">=1.9.1" },
     { name = "biscuit-python", specifier = ">=0.4.0" },
     { name = "httpcore", specifier = ">=1.0.9" },
@@ -135,7 +135,7 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "agentdiet-gateway", editable = "ad_gateway" },
+    { name = "agentdiet-gateway", editable = "gateway" },
     { name = "httpx2", specifier = ">=2.13.1" },
     { name = "pytest", specifier = ">=9.1.1" },
 ]

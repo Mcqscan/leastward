@@ -1,7 +1,7 @@
-# ad_studio
+# studio
 
 AgentDiet Studio: the **consent page** of the AgentDiet issuer
-([ad_issuer](../ad_issuer)). When an MCP (Model Context Protocol) client asks
+([issuer](../issuer)). When an MCP (Model Context Protocol) client asks
 for a token, the user signs in at their organisation's identity provider and
 lands here: they choose which of the tools the organisation grants them the
 client may call, restrict their arguments, pick a lifetime, preview and
@@ -20,10 +20,10 @@ The issuer serves the built page at `/consent`:
 cd frontend
 pnpm install
 pnpm build                    # dist/
-# then run ad_issuer with AD_ISSUER_STUDIO_DIR=<path to>/ad_studio/frontend/dist
+# then run the issuer with AD_ISSUER_STUDIO_DIR=<path to>/studio/frontend/dist
 ```
 
-The [demo](../ad_demo/README.md) (`docker compose -f ad_demo/compose.yaml up
+The [demo](../demo/README.md) (`docker compose -f demo/compose.yaml up
 --build` from the repository root) builds the page into the
 issuer image.
 
@@ -48,7 +48,7 @@ pnpm build                    # type check + build
 pnpm lint
 ```
 
-The consent API itself is tested in `ad_issuer` (`tests/test_consent_api.py`).
+The consent API itself is tested in `issuer` (`tests/test_consent_api.py`).
 Manual check with the demo: sign in as `alice`, tick `notes_list`, add `limit`
 at most `5`, dry-run `{"limit": 9}` (denied) and `{"limit": 3}` (allowed),
 approve: the client's callback receives `code`, `state` and `iss`. Type a value

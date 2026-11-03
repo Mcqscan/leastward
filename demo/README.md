@@ -1,10 +1,10 @@
-# ad_demo
+# demo
 
 A local demo of AgentDiet, run with Docker Compose. An MCP (Model Context
 Protocol) client gets a [Biscuit](https://www.biscuitsec.org/) token from
-**ad_issuer**, after the user signs in at **Keycloak** and narrows the token on
+**the issuer**, after the user signs in at **Keycloak** and narrows the token on
 the consent page. It then calls a sample **notes** MCP server through
-**ad_gateway**, which checks every call against the token.
+**the gateway**, which checks every call against the token.
 
 Use it to try AgentDiet in a few minutes, to see how the parts are wired, and
 to check MCP clients (MCP Inspector, Claude Code, VS Code) against the real
@@ -23,8 +23,8 @@ flowchart LR
     client["MCP client<br/>(agent, MCP Inspector, curl)"]
     subgraph compose["docker compose: agentdiet-demo"]
         keycloak["Keycloak<br/>localhost:8080<br/>identity provider"]
-        issuer["ad_issuer<br/>localhost:8200<br/>OAuth server + consent page"]
-        gateway["ad_gateway<br/>localhost:8100<br/>/notes/mcp"]
+        issuer["issuer<br/>localhost:8200<br/>OAuth server + consent page"]
+        gateway["gateway<br/>localhost:8100<br/>/notes/mcp"]
         notes["notes MCP server<br/>(compose network only)"]
     end
     user -- "sign in" --> keycloak
@@ -57,15 +57,15 @@ only narrow them on the consent page.
 sequenceDiagram
     autonumber
     participant C as MCP client
-    participant G as ad_gateway
-    participant I as ad_issuer
+    participant G as gateway
+    participant I as issuer
     participant B as Browser (user)
     participant K as Keycloak
     participant N as notes server
     C->>G: MCP request without token
     G-->>C: 401, resource_metadata URL
     C->>G: GET protected resource metadata
-    G-->>C: authorization server: ad_issuer
+    G-->>C: authorization server: issuer
     C->>I: GET authorization server metadata
     C->>B: open /authorize (PKCE, resource = notes endpoint)
     B->>I: /authorize
@@ -87,23 +87,23 @@ sequenceDiagram
 The token never reaches the notes server, and the client never holds the
 gateway's credential for it. The client can narrow the token further, offline,
 before handing it to a sub-agent, with the agentdiet framework
-(`ad_framework_python`).
+(`framework`).
 
 ## Requirements
 
 - Docker with Compose v2.
 - A clone of the AgentDiet repository. The images are built from its root,
-  from sources (`ad_framework_python`, `ad_gateway`, `ad_issuer`,
-  `ad_studio`).
+  from sources (`framework`, `gateway`, `issuer`,
+  `studio`).
 
 ## Run
 
 From the repository root:
 
 ```bash
-docker compose -f ad_demo/compose.yaml up --build -d
-docker compose -f ad_demo/compose.yaml logs -f gateway issuer   # call and issuance logs
-docker compose -f ad_demo/compose.yaml down                     # stop (notes are lost)
+docker compose -f demo/compose.yaml up --build -d
+docker compose -f demo/compose.yaml logs -f gateway issuer   # call and issuance logs
+docker compose -f demo/compose.yaml down                     # stop (notes are lost)
 ```
 
 Keycloak takes about 20 s to start. The gateway restarts until the notes
@@ -112,7 +112,7 @@ server answers.
 Check that everything works (needs [uv](https://docs.astral.sh/uv/)):
 
 ```bash
-uv run ad_demo/scripts/smoke_test.py
+uv run demo/scripts/smoke_test.py
 ```
 
 It plays the client and the user: discovery at the gateway, sign-in as
@@ -216,7 +216,7 @@ issuer's metadata advertises PKCE and client metadata documents (CIMD).
   files, the framework and the project are copied, and the project is
   installed with `uv sync --frozen --no-dev` from its folder. `issuer.Dockerfile`
   does the same for the issuer and first builds the consent page
-  (`ad_studio/frontend`) in a Node stage, served from
+  (`studio/frontend`) in a Node stage, served from
   `AD_ISSUER_STUDIO_DIR=/studio`.
 - **Notes server** (`notes_server/server.py`): optional arguments are
   `int | None` / `str | None` (`anyOf` with `null` in the schema), which the

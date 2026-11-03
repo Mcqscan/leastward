@@ -3,7 +3,7 @@ Intention:
     A Google ADK (Agent Development Kit) root agent that delegates work to
     pre-configured sub-agents, each holding a Biscuit token narrowed
     (attenuated) from the root's token, for one server behind an AgentDiet
-    MCP (Model Context Protocol) gateway (`../../../../../ad_gateway`).
+    MCP (Model Context Protocol) gateway (`../../../../../gateway`).
     - static narrowing: the sub-agents and their tool policies are defined
       in `subagents.json` (reader / writer for the `notes` server); each gets
       the root token with one caveat block appended.

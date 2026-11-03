@@ -1,11 +1,11 @@
 /**
  * Intention:
  *   Vite config of the AgentDiet consent page (React + TypeScript), served
- *   by ad_issuer at `/consent` and talking to its consent API.
+ *   by the issuer at `/consent` and talking to its consent API.
  *
  * Implementation details:
  *   - `base: '/consent/'`: the build (`dist/`) references its assets under
- *     `/consent/`, where ad_issuer serves them (`AD_ISSUER_STUDIO_DIR`).
+ *     `/consent/`, where the issuer serves them (`AD_ISSUER_STUDIO_DIR`).
  *   - in dev, `/consent/api/*` is proxied to the issuer, so the page and
  *     the API share one origin. Cookies ignore ports, so the issuer's
  *     session cookie (set on `localhost` during login) reaches the dev

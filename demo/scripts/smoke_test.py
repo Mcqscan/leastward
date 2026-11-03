@@ -30,8 +30,8 @@ Implementation details:
 
 Usage tips:
     # from the repository root, with the demo running
-    uv run ad_demo/scripts/smoke_test.py
-    uv run ad_demo/scripts/smoke_test.py --user bob   # bob may also be granted
+    uv run demo/scripts/smoke_test.py
+    uv run demo/scripts/smoke_test.py --user bob   # bob may also be granted
                                                       # notes_list and notes_get
 """
 

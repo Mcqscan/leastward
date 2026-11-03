@@ -1,13 +1,13 @@
-# AgentDiet demo: Keycloak (IdP), notes MCP server, ad_gateway, ad_issuer.
+# AgentDiet demo: Keycloak (IdP), notes MCP server, gateway, issuer.
 # DEMO ONLY: every secret below is a public, made-up value (demo-only-...,
 # a deadbeef signing key). Never reuse them. See README.md.
-#   docker compose -f ad_demo/compose.yaml up --build      (from the repository root)
+#   docker compose -f demo/compose.yaml up --build      (from the repository root)
 
 name: agentdiet-demo
 
 x-python-build: &python-build
   context: ..
-  dockerfile: ad_demo/python.Dockerfile
+  dockerfile: demo/python.Dockerfile
 
 services:
   keycloak:
@@ -29,7 +29,7 @@ services:
     build:
       <<: *python-build
       args:
-        PROJECT: ad_demo/notes_server
+        PROJECT: demo/notes_server
     command: ["python", "server.py"]
     environment:
       NOTES_TOKEN: demo-only-notes-token
@@ -38,7 +38,7 @@ services:
     build:
       <<: *python-build
       args:
-        PROJECT: ad_gateway
+        PROJECT: gateway
     command: ["ad-gateway"]
     environment:
       AD_GATEWAY_CONFIG: /config/gateway_config.json
@@ -55,10 +55,10 @@ services:
     restart: on-failure
 
   issuer:
-    # with the consent page (ad_studio/frontend) built in
+    # with the consent page (studio/frontend) built in
     build:
       context: ..
-      dockerfile: ad_demo/issuer.Dockerfile
+      dockerfile: demo/issuer.Dockerfile
     command: ["ad-issuer"]
     environment:
       AD_ISSUER_CONFIG: /config/issuer_config.json

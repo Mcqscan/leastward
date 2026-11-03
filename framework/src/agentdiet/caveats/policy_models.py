@@ -3,7 +3,7 @@ Intention:
     Typed pydantic models for tool policies (the JSON form of
     `agentdiet.caveats.json_form`), shared by every service or agent that
     receives policies from an untrusted or error-prone writer: the
-    ad_studio API (its OpenAPI spec documents each constraint), and LLM
+    Studio API (its OpenAPI spec documents each constraint), and LLM
     agents that write policies themselves (the JSON schema becomes a typed
     tool parameter, and validation rejects typos).
 

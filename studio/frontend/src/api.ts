@@ -1,6 +1,6 @@
 /**
  * Intention:
- *   Typed client for the consent API of ad_issuer: load one authorization
+ *   Typed client for the consent API of the issuer: load one authorization
  *   request (client, server, signed-in user, the tools the operator grants
  *   them), compile the user's choices into a caveat block, dry-run a tool
  *   call against them, and approve or deny the request.

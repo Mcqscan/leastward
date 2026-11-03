@@ -2,8 +2,8 @@
 
 Intention:
     Root package of the `agentdiet-issuer` Python project, managed with uv:
-    the issuer of AgentDiet Biscuit tokens, deployed by the operator of an
-    ad_gateway beside it. Users sign in at the operator's identity provider
+    the issuer of AgentDiet Biscuit tokens, deployed by the operator of a
+    gateway beside it. Users sign in at the operator's identity provider
     (IdP) and narrow their token on a consent page; MCP (Model Context
     Protocol) clients obtain it through the MCP authorization flow (OAuth
     2.1, authorization code + PKCE). The root token never leaves the issuer.
@@ -19,13 +19,13 @@ Implementation details:
       session, framing protection).
     - `main` is the `ad-issuer` console script: it loads the configuration
       from `AD_ISSUER_CONFIG`, serves the built consent page from
-      `AD_ISSUER_STUDIO_DIR` (`ad_studio/frontend/dist`; without it, the
+      `AD_ISSUER_STUDIO_DIR` (`studio/frontend/dist`; without it, the
       page answers 503) and runs uvicorn, host and port from
       `AD_ISSUER_HOST` / `AD_ISSUER_PORT` (defaults 127.0.0.1:8200). It
       sends the issuer's own logs (issued tokens, failed logins) to stderr
       at INFO level.
     - runtime dependencies: `agentdiet`, installed editable from
-      `../ad_framework_python`; `biscuit-python`; the `mcp` SDK (client for
+      `../framework`; `biscuit-python`; the `mcp` SDK (client for
       catalog reads); `starlette` and `uvicorn`; `authlib` with `httpx`
       (OpenID Connect client); `itsdangerous` (signed session cookie);
       `httpcore` (client metadata document fetches, behind an SSRF guard).
@@ -33,7 +33,7 @@ Implementation details:
 Usage tips:
     uv sync
     AD_ISSUER_CONFIG=issuer_config.json \\
-        AD_ISSUER_STUDIO_DIR=../ad_studio/frontend/dist uv run ad-issuer
+        AD_ISSUER_STUDIO_DIR=../studio/frontend/dist uv run ad-issuer
 """
 
 import logging

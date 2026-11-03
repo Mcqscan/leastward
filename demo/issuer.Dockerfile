@@ -1,16 +1,16 @@
-# Image of ad_issuer with the built consent page (ad_studio/frontend), for
+# Image of the issuer with the built consent page (studio/frontend), for
 # the demo (compose.yaml).
 # Build context: the repository root, a uv workspace (pyproject.toml there).
-#   docker build -f ad_demo/issuer.Dockerfile .
+#   docker build -f demo/issuer.Dockerfile .
 
 FROM node:22-bookworm-slim AS studio
 
 RUN npm install --global pnpm@11.1.1
 WORKDIR /studio
-COPY ad_studio/frontend/package.json ad_studio/frontend/pnpm-lock.yaml \
-     ad_studio/frontend/pnpm-workspace.yaml ./
+COPY studio/frontend/package.json studio/frontend/pnpm-lock.yaml \
+     studio/frontend/pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
-COPY ad_studio/frontend ./
+COPY studio/frontend ./
 RUN pnpm build
 
 FROM ghcr.io/astral-sh/uv:0.8.13-python3.11-bookworm-slim
@@ -22,13 +22,13 @@ ENV UV_LINK_MODE=copy \
 WORKDIR /src
 COPY pyproject.toml uv.lock .python-version ./
 # every workspace member's pyproject.toml, so uv sees the whole workspace
-COPY ad_gateway/pyproject.toml ad_gateway/
-COPY ad_issuer/pyproject.toml ad_issuer/
-COPY ad_demo/notes_server/pyproject.toml ad_demo/notes_server/
-COPY ad_framework_python ad_framework_python
-COPY ad_issuer ad_issuer
+COPY gateway/pyproject.toml gateway/
+COPY issuer/pyproject.toml issuer/
+COPY demo/notes_server/pyproject.toml demo/notes_server/
+COPY framework framework
+COPY issuer issuer
 
-WORKDIR /src/ad_issuer
+WORKDIR /src/issuer
 RUN uv sync --frozen --no-dev
 
 COPY --from=studio /studio/dist /studio

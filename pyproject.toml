@@ -1,10 +1,10 @@
 # uv workspace of the AgentDiet Python projects: one lockfile, one .venv.
 # Virtual root (no [project]): nothing here is installed itself.
-# ad_recipes/* stay outside, each with its own lockfile and environment.
+# recipes/* stay outside, each with its own lockfile and environment.
 
 [tool.uv.workspace]
-members = ["ad_framework_python", "ad_gateway", "ad_issuer", "ad_demo/notes_server"]
-exclude = ["ad_recipes/*"]
+members = ["framework", "gateway", "issuer", "demo/notes_server"]
+exclude = ["recipes/*"]
 
 [tool.uv.sources]
 agentdiet = { workspace = true }

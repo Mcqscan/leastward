@@ -1,7 +1,7 @@
 [project]
 name = "agentdiet-issuer"
 version = "0.1.0"
-description = "Issuer of agentdiet Biscuit tokens for MCP (Model Context Protocol) clients, beside ad_gateway"
+description = "Issuer of agentdiet Biscuit tokens for MCP (Model Context Protocol) clients, beside the gateway"
 authors = [
     { name = "Konstantin Akhmadeev", email = "k.akhmadeev@mcq-scan.com" }
 ]

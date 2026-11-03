@@ -10,7 +10,7 @@ Intention:
     `GET /servers` lets an issuer discover the servers it is trusted for, to
     list their tools with catalog tokens. Each server publishes OAuth 2.0
     protected resource metadata (RFC 9728) naming the authorization server
-    (ad_issuer), so standard MCP clients find where to get a token.
+    (the issuer), so standard MCP clients find where to get a token.
 
 Implementation details:
     - `GET /.well-known/oauth-protected-resource/<server>/mcp`: `{"resource":

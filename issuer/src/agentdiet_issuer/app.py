@@ -1,7 +1,7 @@
 """
 Intention:
     HTTP entry point of the AgentDiet issuer, deployed by the gateway operator
-    beside ad_gateway. It issues Biscuit tokens to MCP (Model Context
+    beside the gateway. It issues Biscuit tokens to MCP (Model Context
     Protocol) clients through the MCP authorization flow (OAuth 2.1), signs
     users in at the operator's identity provider (IdP), and publishes its
     public keys.
@@ -17,7 +17,7 @@ Implementation details:
       (`/login`, `/login/callback`): see `login.py`; consent API
       (`/consent/api/requests/<id>/...`): see `consent_api.py`.
     - consent page (`/consent?request=<id>`, where the login ends): the
-      built AgentDiet Studio (`ad_studio/frontend`, `pnpm build`), from
+      built AgentDiet Studio (`studio/frontend`, `pnpm build`), from
       `studio_dir`: `index.html` at `/consent` and `/consent/` (with
       `Cache-Control: no-store`, so a new build is picked up), its files
       (`assets/...`) under `/consent/`. The API routes come first, so a
@@ -35,7 +35,7 @@ Implementation details:
 
 Usage tips:
     config = load_config("issuer_config.json")
-    app = create_app(config, studio_dir=Path("../ad_studio/frontend/dist"))
+    app = create_app(config, studio_dir=Path("../studio/frontend/dist"))
     uvicorn.run(app, host="127.0.0.1", port=8200)
     curl http://127.0.0.1:8200/.well-known/oauth-authorization-server
 """
@@ -133,7 +133,7 @@ def _get_consent_page_route_list(studio_dir):
 
     index_path = Path(studio_dir) / "index.html"
     if not index_path.is_file():
-        raise RuntimeError(f"consent page: {index_path} not found (build ad_studio/frontend)")
+        raise RuntimeError(f"consent page: {index_path} not found (build studio/frontend)")
 
     async def handle_page(_request):
         return FileResponse(index_path, headers={"Cache-Control": "no-store"})

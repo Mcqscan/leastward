@@ -2,7 +2,7 @@
 Intention:
     Fixtures for the live tests of the ADK (Agent Development Kit) agents
     (`test_agents_live.py`): they run the real agents, with a real Gemini
-    model, against the running AgentDiet demo (`../../../ad_demo`), and
+    model, against the running AgentDiet demo (`../../../demo`), and
     check that every sub-agent gets a token narrowed (attenuated) from the
     root token, as due.
 
@@ -15,7 +15,7 @@ Implementation details:
       the agents' token cache (`gateway_login.py`) never touches the user's.
     - `Demo.get_token_response` replaces the browser: it runs the
       authorization code flow with PKCE (Proof Key for Code Exchange) as the
-      demo smoke test does (`ad_demo/scripts/smoke_test.py`): Keycloak's
+      demo smoke test does (`demo/scripts/smoke_test.py`): Keycloak's
       login form, then the consent API with the given policies. Installing
       the response in an agent's token storage makes the agent use it
       without opening a browser.
@@ -26,7 +26,7 @@ Implementation details:
       (`GatewayLogin.get_issuer_key_provider`).
 
 Usage tips:
-    # with the demo running (docker compose -f ad_demo/compose.yaml up -d)
+    # with the demo running (docker compose -f demo/compose.yaml up -d)
     uv run pytest -m live -v
 """
 

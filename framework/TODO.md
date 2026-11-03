@@ -9,7 +9,7 @@
   `{"status": ["closed"]}`; `OneOf(..., required=False)` likewise. A lenient
   tool (e.g. JS `Number(args.amount)`, `String(args.status)`) then acts on
   the forbidden value. `required=True` constraints and `AllItemsIn` are not
-  affected (verified). Mitigation in place: ad_gateway validates arguments
+  affected (verified). Mitigation in place: the gateway validates arguments
   against `inputSchema` before authorizing, but other authorizers using
   `authorize_call` are exposed, and a schema allowing several types
   (`["number", "array"]`) still lets it through. Fix options: also reject

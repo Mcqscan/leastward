@@ -25,7 +25,7 @@ Implementation details:
       the URI the issuer writes in tokens: http(s), lowercase scheme and
       host, no user info, query, fragment or trailing slash.
     - `authorization_server` is the issuer identifier (RFC 8414 `issuer`) of
-      the OAuth authorization server (ad_issuer) MCP clients get tokens
+      the OAuth authorization server (the issuer) MCP clients get tokens
       from, published in each server's protected resource metadata (RFC
       9728). Clients compare it byte for byte with the authorization
       server's metadata, so the same canonical form is required. Its

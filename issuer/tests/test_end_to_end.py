@@ -1,6 +1,6 @@
 """
 Intention:
-    End-to-end test of the issuer with a live ad_gateway and a live upstream
+    End-to-end test of the issuer with a live gateway and a live upstream
     MCP (Model Context Protocol) server: the issuer reads the server's tools
     through the gateway with its internal catalog tokens, a fake MCP client
     obtains a token through the authorization flow (fake IdP login, consent
@@ -10,7 +10,7 @@ Intention:
     gateway.
 
 Implementation details:
-    - the upstream server and its helpers come from ad_gateway's
+    - the upstream server and its helpers come from the gateway's
       `tests/conftest.py`, loaded under the module name
       `gateway_test_support` (the name `conftest` is taken): tools
       `query_orders(customer, amount)`, `delete_orders(customer)`,
@@ -49,7 +49,7 @@ from starlette.testclient import TestClient
 from agentdiet_issuer.app import create_app
 from agentdiet_issuer.config_loader import load_config
 
-_GATEWAY_CONFTEST = Path(__file__).resolve().parents[2] / "ad_gateway" / "tests" / "conftest.py"
+_GATEWAY_CONFTEST = Path(__file__).resolve().parents[2] / "gateway" / "tests" / "conftest.py"
 _spec = importlib.util.spec_from_file_location("gateway_test_support", _GATEWAY_CONFTEST)
 gateway_test_support = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(gateway_test_support)

@@ -8,7 +8,7 @@ Intention:
 Implementation details:
     - src layout (`src/agentdiet_adk`), built with the `uv_build` backend.
     - runtime dependencies: `google-adk` (imported as `google.adk`) and
-      `agentdiet`, installed editable from `../ad_framework_python`.
+      `agentdiet`, installed editable from `../framework`.
 
 Usage tips:
     uv sync                 # create .venv and install the package

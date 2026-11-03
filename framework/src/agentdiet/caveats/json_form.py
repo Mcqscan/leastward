@@ -2,7 +2,7 @@
 
 Intention:
     Define a JSON format for tool policies, so clients in any language can
-    send them to a Python service (e.g. the ad_studio API), which parses
+    send them to a Python service (e.g. the Studio API), which parses
     them here; and tell those clients which constraints make sense for each
     argument of a tool's `inputSchema`.
 

@@ -1,6 +1,6 @@
-# ad_recipes
+# recipes
 
-Integrations of the `agentdiet` framework (`../ad_framework_python`) with
+Integrations of the `agentdiet` framework (`../framework`) with
 third-party agent frameworks.
 
 Each subfolder is an independent uv project with its own `pyproject.toml`,

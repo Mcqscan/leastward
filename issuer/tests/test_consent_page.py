@@ -8,7 +8,7 @@ Intention:
 
 Implementation details:
     - a fake build (`index.html`, `assets/app.js`) is written to the pytest
-      `tmp_path`; the real one comes from `ad_studio/frontend` (`pnpm
+      `tmp_path`; the real one comes from `studio/frontend` (`pnpm
       build`).
 
 Usage tips:

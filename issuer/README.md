@@ -1,8 +1,8 @@
-# ad_issuer
+# issuer
 
 Issuer of AgentDiet [Biscuit](https://www.biscuitsec.org/) tokens: the OAuth
 2.1 authorization server that MCP (Model Context Protocol) clients get their
-tokens from, deployed by the operator of an [ad_gateway](../ad_gateway)
+tokens from, deployed by the operator of a [gateway](../gateway)
 beside it. It is the root of authority: it holds the signing keys the
 gateway trusts.
 
@@ -12,7 +12,7 @@ When a client asks for a token for one gateway server:
    Connect);
 2. the issuer computes what the operator grants this user on that server
    (rights policy by IdP group);
-3. on the consent page ([ad_studio](../ad_studio)), the user chooses which of
+3. on the consent page ([studio](../studio)), the user chooses which of
    those tools the client may call, with which argument constraints and for
    how long, then approves or denies;
 4. the client receives a token made of two blocks: the operator's rights for
@@ -20,28 +20,28 @@ When a client asks for a token for one gateway server:
 
 The token without the user's choices never leaves the issuer. Clients can
 narrow the token further, offline, with the `agentdiet` framework
-([ad_framework_python](../ad_framework_python)); nothing can widen it.
+([framework](../framework)); nothing can widen it.
 
 Standard MCP clients need no adaptation: they find the issuer through the
 gateway's protected resource metadata (RFC 9728) and run the usual
-authorization code flow with PKCE. See [ad_demo](../ad_demo) for the whole
+authorization code flow with PKCE. See [demo](../demo) for the whole
 flow running in Docker Compose, with Keycloak as IdP.
 
 ## Requirements
 
 - Python 3.11+, [uv](https://docs.astral.sh/uv/).
-- An ad_gateway that trusts the issuer's public key, with `"catalog": true`
+- A gateway that trusts the issuer's public key, with `"catalog": true`
   and every server the issuer grants (see [Gateway](#gateway)).
 - An OpenID Connect IdP where the issuer is a confidential client, with the
   user's groups in the ID token.
-- The consent page, built: `cd ../ad_studio/frontend && pnpm install && pnpm build`.
+- The consent page, built: `cd ../studio/frontend && pnpm install && pnpm build`.
 
 ## Run
 
 ```bash
 uv sync
 AD_ISSUER_CONFIG=issuer_config.json \
-AD_ISSUER_STUDIO_DIR=../ad_studio/frontend/dist \
+AD_ISSUER_STUDIO_DIR=../studio/frontend/dist \
 AD_ISSUER_SESSION_SECRET=<32+ random characters> \
 AD_ISSUER_IDP_CLIENT_SECRET=<secret> \
     uv run ad-issuer
@@ -254,4 +254,4 @@ uv run pytest
 
 The tests run an in-process fake IdP (discovery, JWKS, token endpoint), a
 client running the code flow with PKCE, and an end-to-end flow through a real
-ad_gateway in front of an MCP server.
+gateway in front of an MCP server.

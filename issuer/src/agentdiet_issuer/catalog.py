@@ -6,7 +6,7 @@ Intention:
     development and tests, from a file of inline `tools/list` results.
 
 Implementation details:
-    - moved from ad_studio's `tool_catalog.py`, without the
+    - moved from Studio's `tool_catalog.py`, without the
       `bearer_token_env` and plain-URL sources: the issuer holds no
       credential able to call tools, and reads servers only through the
       gateway.

@@ -15,7 +15,7 @@ Implementation details:
     - behaviour is set through attributes: `user`, `group_list`, `deny`,
       `nonce_override` (to forge a bad nonce).
     - `ServerThread` runs an ASGI app under uvicorn on its own loop in a
-      daemon thread, on a free local port (as in ad_gateway's tests), or on
+      daemon thread, on a free local port (as in the gateway's tests), or on
       a socket bound beforehand (`bind_free_socket`) when the app needs its
       own URL in its configuration.
 

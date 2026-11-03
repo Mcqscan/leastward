@@ -1,6 +1,6 @@
 /**
  * Intention:
- *   Consent page of AgentDiet, served by ad_issuer at `/consent?request=<id>`
+ *   Consent page of AgentDiet, served by the issuer at `/consent?request=<id>`
  *   during the OAuth authorization of an MCP (Model Context Protocol)
  *   client: show who asks for what (client, gateway server, signed-in
  *   user), let the user choose which of the tools their organisation grants
@@ -38,7 +38,7 @@
  *     right; a single column on narrow screens.
  *
  * Usage tips:
- *   pnpm dev   (with ad_issuer running, see the README)
+ *   pnpm dev   (with the issuer running, see the README)
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'

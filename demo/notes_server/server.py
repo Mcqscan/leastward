@@ -1,13 +1,13 @@
 """
 Intention:
     A small sample MCP (Model Context Protocol) server for the AgentDiet
-    demo: in-memory notes behind ad_gateway, with the tool names the
-    ad_recipes examples use (`notes_list`, `notes_get`, `notes_create`,
+    demo: in-memory notes behind the gateway, with the tool names the
+    recipes use (`notes_list`, `notes_get`, `notes_create`,
     `notes_update`, `notes_delete`).
 
 Implementation details:
     - MCP SDK `MCPServer`, Streamable HTTP at `/mcp`, protocol revision
-      2026-07-28 (what ad_gateway speaks).
+      2026-07-28 (what the gateway speaks).
     - notes live in a dict, lost on restart; ids are increasing integers.
       Two notes are created at startup so listing shows something.
     - optional arguments are `int | None` / `str | None`, which Pydantic

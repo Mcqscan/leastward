@@ -2,7 +2,7 @@
 Intention:
     A minimal Google ADK (Agent Development Kit) agent whose only tools come
     from one server behind an AgentDiet MCP (Model Context Protocol)
-    gateway (`../../../../../ad_gateway`). The gateway endpoint is given by
+    gateway (`../../../../../gateway`). The gateway endpoint is given by
     the environment; the Biscuit token comes from the MCP authorization
     flow (sign-in and consent in the browser) and is sent as
     `Authorization: Bearer <token>` with every MCP request, so the agent

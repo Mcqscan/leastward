@@ -10,7 +10,7 @@ resolution-markers = [
 [[package]]
 name = "agentdiet"
 version = "0.1.0"
-source = { editable = "../../ad_framework_python" }
+source = { editable = "../../framework" }
 dependencies = [
     { name = "biscuit-python" },
 ]
@@ -52,7 +52,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "agentdiet", extras = ["models"], editable = "../../ad_framework_python" },
+    { name = "agentdiet", extras = ["models"], editable = "../../framework" },
     { name = "google-adk", extras = ["mcp"], specifier = ">=2.13.0" },
     { name = "httpx2", specifier = ">=2.16.0" },
     { name = "mcp", specifier = ">=2.3.0" },
