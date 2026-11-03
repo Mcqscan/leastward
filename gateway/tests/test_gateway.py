@@ -46,6 +46,10 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from agentdiet.caveats import caveats as cv
+from agentdiet_gateway import upstream as upstream_module
+from agentdiet_gateway.app import create_app
+from agentdiet_gateway.config_loader import load_config
+from agentdiet_gateway.upstream import UpstreamError
 from biscuit_auth import Biscuit, BiscuitBuilder, BlockBuilder
 from conftest import (
     AUTHORIZATION_SERVER,
@@ -60,11 +64,6 @@ from conftest import (
 )
 from mcp.server.subscriptions import InMemorySubscriptionBus
 from starlette.testclient import TestClient
-
-from agentdiet_gateway import upstream as upstream_module
-from agentdiet_gateway.app import create_app
-from agentdiet_gateway.config_loader import load_config
-from agentdiet_gateway.upstream import UpstreamError
 
 QUERY_POLICY = cv.ToolPolicy("orders", "query_orders", [cv.AtMost(["amount"], 100,
                                                                  required=False)])

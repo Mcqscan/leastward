@@ -196,8 +196,10 @@ def test_delegating_agent_narrows_every_delegation(demo, monkeypatch):
 
     try:
         create_event_list, delete_event_list = asyncio.run(run_prompts(module.root_agent, [
-            'Create a note titled "Call Bob" saying "about the demo", then show me all '
-            'my notes.',
+            (
+                'Create a note titled "Call Bob" saying "about the demo", then show me all '
+                'my notes.'
+            ),
             'Delete the note "Call Bob".',
         ]))
         title_list = [note["title"] for note in demo.list_notes(root_b64)]

@@ -19,8 +19,6 @@ import typing
 from decimal import Decimal
 
 import pytest
-from pydantic import ValidationError
-
 from agentdiet.caveats import caveats as cv
 from agentdiet.caveats import json_form
 from agentdiet.caveats.policy_models import (
@@ -29,6 +27,7 @@ from agentdiet.caveats.policy_models import (
     ToolPolicyModel,
     policy_list_to_json,
 )
+from pydantic import ValidationError
 
 
 def make_policy(constraint):

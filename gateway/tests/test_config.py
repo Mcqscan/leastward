@@ -19,7 +19,6 @@ Usage tips:
 """
 
 import pytest
-
 from agentdiet_gateway.config_loader import ConfigError, load_config
 
 

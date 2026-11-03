@@ -33,6 +33,14 @@ import json
 import httpx
 import pytest
 from agentdiet.caveats import caveats as cv
+from agentdiet_issuer import oauth
+from agentdiet_issuer.app import create_app
+from agentdiet_issuer.config_loader import ClientConfig, load_config
+from agentdiet_issuer.oauth import (
+    CODE_LIFETIME_SECONDS,
+    REQUEST_LIFETIME_SECONDS,
+    RequestNotFoundError,
+)
 from conftest import (
     CIMD_CLIENT_ID,
     ISSUER_URL,
@@ -48,15 +56,6 @@ from conftest import (
     verify,
 )
 from starlette.testclient import TestClient
-
-from agentdiet_issuer import oauth
-from agentdiet_issuer.app import create_app
-from agentdiet_issuer.config_loader import ClientConfig, load_config
-from agentdiet_issuer.oauth import (
-    CODE_LIFETIME_SECONDS,
-    REQUEST_LIFETIME_SECONDS,
-    RequestNotFoundError,
-)
 
 QUERY_POLICY = cv.ToolPolicy("orders", "query_orders", [cv.Equals(["customer"], "alice")])
 

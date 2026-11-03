@@ -18,9 +18,8 @@ Usage tips:
 """
 
 import pytest
-from biscuit_auth import KeyPair
-
 from agentdiet_issuer.config_loader import ConfigError, load_config
+from biscuit_auth import KeyPair
 
 
 def test_valid_config(config_dict, write_config, signing_key_pair, tmp_path):

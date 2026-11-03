@@ -25,9 +25,8 @@ Usage tips:
     uv run python examples/tool_schema_demo.py
 """
 
-from biscuit_auth import AuthorizationError, Biscuit, BiscuitBuilder, KeyPair
-
 from agentdiet.tool_schema import tool_schema as ts
+from biscuit_auth import AuthorizationError, Biscuit, BiscuitBuilder, KeyPair
 
 SERVER_NAME = "orders.b.com"
 

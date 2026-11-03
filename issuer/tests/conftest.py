@@ -51,13 +51,12 @@ from urllib.parse import parse_qs, urlsplit
 import httpcore
 import httpx
 import pytest
-from biscuit_auth import Biscuit, KeyPair
-from fake_idp import FakeIdp, ServerThread
-from starlette.testclient import TestClient
-
 from agentdiet_issuer.app import create_app
 from agentdiet_issuer.client_metadata import ClientMetadataResolver
 from agentdiet_issuer.config_loader import load_config
+from biscuit_auth import Biscuit, KeyPair
+from fake_idp import FakeIdp, ServerThread
+from starlette.testclient import TestClient
 
 GATEWAY_PUBLIC_BASE_URL = "https://gateway.example"
 ISSUER_URL = "https://issuer.example"
