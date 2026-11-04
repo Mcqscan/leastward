@@ -56,8 +56,9 @@ Implementation details:
         every `_REAP_INTERVAL_S` while the control connection is up; or on
         eviction; or at shutdown. Calls in flight finish first: a closed
         session takes no new request, and is deleted when its last one
-        ends. Each opening and closing is logged (INFO) with the token's
-        `user` and the reason.
+        ends. A session without an id (stateless server) is only forgotten:
+        no DELETE. Each opening and closing is logged (INFO) with the
+        token's `user` and the reason.
       - limits, for sessions with an id under `"per_token"`: a user (the
         token's `user` fact; tokens without one count as one user) at
         `max_sessions_per_user` gets their least recently used session
