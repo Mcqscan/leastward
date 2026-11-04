@@ -40,17 +40,26 @@ Implementation details:
       `subscriptions/listen` stream open and refetches the list on each
       change notification; after a failure it waits `_RELISTEN_DELAY_S` and
       listens again. A failed refresh keeps the previous list.
-    - `forward` posts an already-parsed JSON-RPC request and returns the
-      streamed `httpx2.Response`; the caller must close it. Connection
-      errors raise `UpstreamError`.
+    - `forward` posts an authorized request (the parsed body re-serialized,
+      so the server receives exactly what was authorized) with the MCP
+      routing headers and `Mcp-Param-*` headers of the agent's request, and
+      the gateway's credentials, and returns a Starlette response streaming
+      the server's answer (JSON or SSE) back. When the agent closes its
+      stream, the server's stream is closed too (cancellation). It raises
+      `ForwardError` (JSON-RPC error code, message for the agent, HTTP
+      status) when the request cannot be forwarded: an unreachable server,
+      or one answering 401/403 (it rejected the gateway's credentials),
+      gives 502. `forward` is revision-specific, so the HTTP layer
+      (`app`) is not.
     - extension points for `upstream_handshake.HandshakeUpstream`, each
       with the 2026-07-28 behavior here: `_get_client_options` (SDK
       `Client` options), `_get_discover_dict` (from the connected client),
       `_describe_connection` (connection log), `_prepare_tool` (checks and
-      wire shape of one tool), `_watch` (what runs while connected), and
-      `_control_http_client` (the HTTP client of the control connection,
-      the forwarding one here). Removing handshake support leaves them as
-      plain methods.
+      wire shape of one tool), `_watch` (what runs while connected),
+      `_close` (run once when `run` ends, the HTTP client still open),
+      `forward`, and `_control_http_client` (the HTTP client of the control
+      connection, the forwarding one here). Removing handshake support
+      leaves them as plain methods.
 
 Usage tips:
     async with anyio.create_task_group() as task_group:
@@ -73,19 +82,48 @@ from jsonschema.validators import validator_for
 from mcp import Client
 from mcp.client.streamable_http import create_mcp_http_client, streamable_http_client
 from mcp.client.subscriptions import ListenNotSupportedError
-from mcp.shared.inbound import find_invalid_x_mcp_header
+from mcp.shared.inbound import (
+    MCP_METHOD_HEADER,
+    MCP_NAME_HEADER,
+    MCP_PARAM_HEADER_PREFIX,
+    MCP_PROTOCOL_VERSION_HEADER,
+    find_invalid_x_mcp_header,
+)
 from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 from referencing import Registry
+from starlette.responses import StreamingResponse
 
 logger = logging.getLogger(__name__)
 
 _RELISTEN_DELAY_S = 5
 _RECONNECT_DELAY_S = 5
 _MAX_TOOL_PAGES = 64
+# implementation-defined JSON-RPC error code for server failures
+UPSTREAM_ERROR_CODE = -32000
+_FORWARDED_HEADER_SET = {MCP_PROTOCOL_VERSION_HEADER.lower(), MCP_METHOD_HEADER.lower(),
+                         MCP_NAME_HEADER.lower()}
+_PARAM_HEADER_PREFIX = MCP_PARAM_HEADER_PREFIX.lower()
 
 
 class UpstreamError(Exception):
     """A server behind the gateway cannot be reached or is not usable."""
+
+
+class ForwardError(Exception):
+    """A request is not forwarded, or the server failed it.
+
+    Attributes:
+        code (int): JSON-RPC error code for the agent.
+        message (str): Error message for the agent.
+        status_code (int | None): HTTP status; None for the SDK's code to
+            status table.
+    """
+
+    def __init__(self, message, code=UPSTREAM_ERROR_CODE, status_code=502):
+        super().__init__(message)
+        self.code = code
+        self.message = message
+        self.status_code = status_code
 
 
 @dataclass(frozen=True)
@@ -128,30 +166,40 @@ class Upstream:
         async with self._make_http_client() as http_client:
             self._http_client = http_client
             self._control_http_client = http_client
-            is_started = False
-            while True:
-                try:
-                    async with self._connect():
-                        logger.info("server %r: connected, %s", self.config.name,
-                                    self._describe_connection())
-                        if not is_started:
-                            task_status.started()
-                            is_started = True
-                        await self._watch()
-                # broad on purpose: the SDK raises transport, protocol and HTTP
-                # errors, in exception groups when its task group crashed
-                except Exception as error:
+            try:
+                await self._connect_forever(task_status)
+            finally:
+                await self._close()
+
+    async def _connect_forever(self, task_status):
+        """Hold the control connection, reconnecting after failures."""
+        is_started = False
+        while True:
+            try:
+                async with self._connect():
+                    logger.info("server %r: connected, %s", self.config.name,
+                                self._describe_connection())
                     if not is_started:
-                        if isinstance(error, UpstreamError):
-                            raise
-                        raise UpstreamError(f"server {self.config.name!r} at "
-                                            f"{self.config.url}: cannot connect: "
-                                            f"{describe_error(error)}") from error
-                    logger.warning("server %r: connection lost, reconnecting in %s s",
-                                   self.config.name, _RECONNECT_DELAY_S, exc_info=True)
-                finally:
-                    self._client = None
-                await anyio.sleep(_RECONNECT_DELAY_S)
+                        task_status.started()
+                        is_started = True
+                    await self._watch()
+            # broad on purpose: the SDK raises transport, protocol and HTTP
+            # errors, in exception groups when its task group crashed
+            except Exception as error:
+                if not is_started:
+                    if isinstance(error, UpstreamError):
+                        raise
+                    raise UpstreamError(f"server {self.config.name!r} at "
+                                        f"{self.config.url}: cannot connect: "
+                                        f"{describe_error(error)}") from error
+                logger.warning("server %r: connection lost, reconnecting in %s s",
+                               self.config.name, _RECONNECT_DELAY_S, exc_info=True)
+            finally:
+                self._client = None
+            await anyio.sleep(_RECONNECT_DELAY_S)
+
+    async def _close(self):
+        """Release what forwarding holds, once `run` ends (nothing here)."""
 
     def _make_http_client(self):
         """Return an HTTP client carrying the gateway's credentials for the server."""
@@ -287,20 +335,62 @@ class Upstream:
                                self.config.name, _RELISTEN_DELAY_S, exc_info=True)
             await anyio.sleep(_RELISTEN_DELAY_S)
 
-    async def forward(self, body_dict, header_list):
-        """Post a JSON-RPC request to the server and return the streamed response.
+    async def forward(self, request, body_dict, token):
+        """Forward an authorized request and stream the server's answer back.
 
         Args:
-            body_dict (dict): The parsed JSON-RPC request; re-serialized, so
-                the server receives exactly what was authorized.
-            header_list (list[tuple[str, str]]): MCP request headers to send;
-                the gateway's credentials are added by the HTTP client.
+            request (starlette.requests.Request): The agent's request, for
+                its headers.
+            body_dict (dict): Its parsed JSON-RPC body; re-serialized, so the
+                server receives exactly what was authorized.
+            token (Biscuit): Its verified token (unused here).
+
+        Returns:
+            starlette.responses.Response: The response for the agent.
+
+        Raises:
+            ForwardError: The server cannot be reached, or rejected the
+                gateway's credentials.
+        """
+        header_list = [(key, value) for key, value in request.headers.items()
+                       if key.lower() in _FORWARDED_HEADER_SET
+                       or key.lower().startswith(_PARAM_HEADER_PREFIX)]
+        response = await self._post(body_dict, header_list)
+        if response.status_code in (401, 403):
+            await response.aclose()
+            raise ForwardError("server rejected the gateway's credentials")
+
+        header_dict = {}
+        content_type = response.headers.get("content-type")
+        if content_type is not None:
+            header_dict["Content-Type"] = content_type
+            if content_type.startswith("text/event-stream"):
+                header_dict["X-Accel-Buffering"] = "no"
+
+        async def iterate_body():
+            try:
+                async for chunk in response.aiter_bytes():
+                    yield chunk
+            finally:
+                await response.aclose()
+
+        return StreamingResponse(iterate_body(), status_code=response.status_code,
+                                 headers=header_dict)
+
+    async def _post(self, body_dict, header_list):
+        """Post a JSON-RPC message to the server and return the streamed response.
+
+        Args:
+            body_dict (dict): The JSON-RPC message.
+            header_list (list[tuple[str, str]]): Headers to send besides the
+                content negotiation ones; the gateway's credentials are added
+                by the HTTP client.
 
         Returns:
             httpx2.Response: The open response; close it with `aclose()`.
 
         Raises:
-            UpstreamError: The server cannot be reached.
+            ForwardError: The server cannot be reached.
         """
         request = self._http_client.build_request(
             "POST", self.config.url,
@@ -311,7 +401,7 @@ class Upstream:
         try:
             return await self._http_client.send(request, stream=True)
         except httpx2.HTTPError as error:
-            raise UpstreamError(f"server {self.config.name!r}: {error}") from error
+            raise ForwardError("server unavailable") from error
 
 
 def describe_error(error):
