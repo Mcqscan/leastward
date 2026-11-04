@@ -25,3 +25,7 @@ htmlcov/
 # local Claude Code instructions and settings
 CLAUDE.md
 .claude/
+
+# IDEs
+*.code-workspace
+*.vscode
