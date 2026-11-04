@@ -114,23 +114,6 @@ the holder's own restriction, never the issuer's grant.
   resource fact needs a name other than `mcp:resource`, which is the
   audience fact (the called endpoint's canonical URI).
 
-### Refusals
-
-- **Refusal format.** Decided for v1:
-  - token missing, malformed, not from a registered issuer, bad signature,
-    issuer not trusted for the called server, or expired: HTTP 401;
-  - tool not granted by the authority block or removed by a caveat block:
-    JSON-RPC error `-32602` (unknown tool), consistent with the tool
-    missing from `tools/list`;
-  - call denied by the token's checks (caveats): tool result with
-    `isError: true` and a short reason, so the model can adjust its call.
-    The reason may quote the failed checks: any holder can read the token's
-    checks anyway.
-- **403 vs `isError`.** MCP maps "insufficient permissions" to HTTP 403
-  (`insufficient_scope`). Caveat failures are closer to argument
-  validation errors (tool execution errors in MCP terms), hence `isError`;
-  revisit if harnesses expect 403.
-
 ### Token lifecycle
 
 - **Revocation.** No revocation check in v1. Option: a file of revoked

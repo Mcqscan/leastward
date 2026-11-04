@@ -202,7 +202,14 @@ Responses:
 | server unreachable or rejecting the gateway's credentials    | HTTP 502                               |
 
 `isError` results carry the reason, including the failed checks, so the model
-can correct its call.
+can correct its call; any holder can read the token's checks anyway. A tool
+the token does not grant gets `-32602`, as it is also missing from
+`tools/list`.
+
+Note on 403 vs `isError`: MCP maps "insufficient permissions" to HTTP 403
+(`insufficient_scope`). Failed checks are closer to argument validation
+errors (tool execution errors in MCP terms), hence `isError`; to revisit if
+harnesses expect 403.
 
 ## Limitations
 
