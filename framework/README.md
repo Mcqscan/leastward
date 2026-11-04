@@ -123,6 +123,20 @@ print(ts.get_authorizer_source(fact_list, ts.get_policy_list()))
 
 Runnable end-to-end example: `uv run python examples/tool_schema_demo.py`.
 
+### Gateway: server sessions
+
+A token checks tool names and arguments, not the state a stateful server keeps
+in its session. A gateway that holds server sessions for agents keeps one per
+session key, so tokens with different rights never share state:
+
+```python
+from agentdiet.sessions import sessions
+
+key = sessions.get_session_key(token)   # the token's revocation ids
+```
+
+An attenuated token has another key, hence its own session.
+
 ## Constraints
 
 Each constraint targets one argument by its path (keys and array indexes, as in
