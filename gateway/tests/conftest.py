@@ -11,7 +11,7 @@ Implementation details:
       tools whose `inputSchema` the gateway must drop (`broken_schema`: not a
       valid JSON Schema; `broken_header`: `x-mcp-header` on an object
       property), a resource `orders://all`, and optional `instructions`
-      (`make_upstream_server`, also used by the back compatibility tests).
+      (`make_upstream_server`, also used by the handshake revision tests).
       It runs under uvicorn on its
       own event loop in a background thread (`ServerThread`), on a free local
       port (or a given one, to restart a server at the same URL), once per

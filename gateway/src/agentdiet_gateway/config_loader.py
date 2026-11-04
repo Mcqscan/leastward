@@ -57,8 +57,8 @@ Implementation details:
     - `passthrough` (optional, default false) forwards non-tool methods
       (resources, prompts, completion, subscriptions) to the server for any
       verified token, unrestricted by the token's checks.
-    - back compatibility with servers on revisions before 2026-07-28 (the
-      code in the sections marked "back compatibility"; removing it means
+    - handshake revisions: servers on revisions before 2026-07-28 (the
+      code in the sections marked "handshake revisions"; removing it means
       deleting those sections, `_HANDSHAKE_KEY_SET` in `_load_server` and
       the `ServerConfig.handshake` field). Its keys go to
       `ServerConfig.handshake` (`HandshakeConfig`), None for a 2026-07-28
@@ -112,7 +112,7 @@ from mcp_types.version import (
 _SERVER_NAME_PATTERN = re.compile(r"^[A-Za-z0-9._~-]+$")
 _ROOT_KEY_ID_MAX = 2**32 - 1
 
-# back compatibility (servers before 2026-07-28)
+# handshake revisions (servers before 2026-07-28)
 # 2024-11-05 is a handshake revision, but its transport is HTTP+SSE
 _HTTP_SSE_PROTOCOL_VERSION = "2024-11-05"
 ACCEPTED_HANDSHAKE_VERSIONS = tuple(version for version in HANDSHAKE_PROTOCOL_VERSIONS
@@ -140,7 +140,7 @@ class IssuerConfig:
 
 @dataclass(frozen=True)
 class HandshakeConfig:
-    """How the gateway reaches a server on handshake revisions (back compat)."""
+    """How the gateway reaches a server on handshake revisions."""
 
     protocol_versions: tuple
     session: str
@@ -157,7 +157,7 @@ class ServerConfig:
     url: str
     bearer_token: str | None = field(repr=False)
     passthrough: bool
-    # back compat: None for a 2026-07-28 server
+    # handshake revisions: None for a 2026-07-28 server
     handshake: HandshakeConfig | None = None
 
     @property
@@ -268,10 +268,10 @@ def _load_server(name, entry_dict, where):
     return ServerConfig(name, url, bearer_token, passthrough, handshake)
 
 
-# back compatibility (servers before 2026-07-28)
+# handshake revisions (servers before 2026-07-28)
 
 def _load_handshake_config(entry_dict, where):
-    """Validate the back compatibility keys of a server entry.
+    """Validate the handshake revision keys of a server entry.
 
     Returns:
         HandshakeConfig | None: None for a 2026-07-28 server.

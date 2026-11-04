@@ -1,7 +1,7 @@
 """
 Intention:
-    Back compatibility with MCP (Model Context Protocol) servers on revisions
-    before 2026-07-28 (2025-03-26 to 2025-11-25, Streamable HTTP), when the
+    Support for MCP (Model Context Protocol) servers on revisions before
+    2026-07-28 (2025-03-26 to 2025-11-25, Streamable HTTP), when the
     operator lists those revisions for the server (`protocol_versions`):
     the gateway reaches them through the `initialize` handshake and keeps
     clients on 2026-07-28. Kept apart from `upstream`, so the support can be

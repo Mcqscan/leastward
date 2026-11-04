@@ -1,9 +1,9 @@
 """
 Intention:
-    Tests of the gateway's back compatibility with MCP (Model Context
-    Protocol) servers on revisions before 2026-07-28, reached through the
+    Tests of the gateway in front of MCP (Model Context Protocol)
+    servers on revisions before 2026-07-28, reached through the
     `initialize` handshake when their `protocol_versions` list handshake
-    revisions (`upstream_back_compat`): startup checks (an older server with
+    revisions (`upstream_handshake`): startup checks (an older server with
     the default `protocol_versions`, a handshake list against a
     2026-07-28-only server, a server answering an unlisted revision), the
     discover result built from `initialize`, the tool list (2026-07-28
@@ -28,7 +28,7 @@ Implementation details:
       applies them to every server.
 
 Usage tips:
-    uv run pytest tests/test_upstream_back_compat.py -v
+    uv run pytest tests/test_upstream_handshake.py -v
 """
 
 import asyncio
@@ -39,7 +39,7 @@ import time
 import pytest
 from agentdiet.caveats import caveats as cv
 from agentdiet_gateway import upstream as upstream_module
-from agentdiet_gateway import upstream_back_compat
+from agentdiet_gateway import upstream_handshake
 from agentdiet_gateway.app import create_app
 from agentdiet_gateway.config_loader import load_config
 from agentdiet_gateway.upstream import UpstreamError
@@ -352,7 +352,7 @@ def test_paging_limits_fail_the_refresh(older_config_dict, write_config, older_u
 def test_dead_control_connection_is_found_by_ping(config_dict, write_config, own_older_upstream,
                                                   make_token, monkeypatch, caplog,
                                                   dropped_status):
-    monkeypatch.setattr(upstream_back_compat, "_PING_INTERVAL_S", 0.2)
+    monkeypatch.setattr(upstream_handshake, "_PING_INTERVAL_S", 0.2)
     monkeypatch.setattr(upstream_module, "_RECONNECT_DELAY_S", 0.1)
     own_older_upstream["older"].dropped_status = dropped_status
     session_list = own_older_upstream["session_list"]

@@ -4,7 +4,7 @@ Intention:
     its discover result and tool list (with the input schemas used for
     authorization) up to date, and forward authorized requests to it with the
     gateway's own credentials. This module handles servers on protocol
-    revision 2026-07-28; `upstream_back_compat` extends it for older ones.
+    revision 2026-07-28; `upstream_handshake` extends it for older ones.
 
 Implementation details:
     - `run` is one long-lived task per server (started with
@@ -43,13 +43,13 @@ Implementation details:
     - `forward` posts an already-parsed JSON-RPC request and returns the
       streamed `httpx2.Response`; the caller must close it. Connection
       errors raise `UpstreamError`.
-    - extension points for `upstream_back_compat.HandshakeUpstream`, each
+    - extension points for `upstream_handshake.HandshakeUpstream`, each
       with the 2026-07-28 behavior here: `_get_client_options` (SDK
       `Client` options), `_get_discover_dict` (from the connected client),
       `_describe_connection` (connection log), `_prepare_tool` (checks and
       wire shape of one tool), `_watch` (what runs while connected), and
       `_control_http_client` (the HTTP client of the control connection,
-      the forwarding one here). Removing back compatibility leaves them as
+      the forwarding one here). Removing handshake support leaves them as
       plain methods.
 
 Usage tips:

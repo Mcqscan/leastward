@@ -1,6 +1,6 @@
 """
 Intention:
-    Tests for loading the back compatibility settings of a server (servers
+    Tests for loading the handshake revision settings of a server (servers
     on revisions before 2026-07-28): the accepted protocol revisions
     (`protocol_versions`: default 2026-07-28, so no `handshake` settings;
     handshake revisions kept newest first; refused when mixed, 2024-11-05,
@@ -13,7 +13,7 @@ Implementation details:
       changes server `orders` only.
 
 Usage tips:
-    uv run pytest tests/test_config_back_compat.py -v
+    uv run pytest tests/test_config_handshake.py -v
 """
 
 import pytest

@@ -124,8 +124,8 @@ The gateway can front MCP servers on revisions before 2026-07-28 (2025-03-26,
 2025-06-18, 2025-11-25; Streamable HTTP only), with no change to them, when
 the operator lists those revisions for the server. Agents keep speaking
 2026-07-28 to the gateway, and authorization does not change: same tokens,
-checks and tool lists. The code is kept apart (`upstream_back_compat.py`,
-the sections marked "back compatibility" in `config_loader.py`), to be
+checks and tool lists. The code is kept apart (`upstream_handshake.py`,
+the sections marked "handshake revisions" in `config_loader.py`), to be
 removed once older servers are gone.
 
 - **`protocol_versions`**: the revisions the gateway accepts from the server,
@@ -285,6 +285,6 @@ uv run pytest
 
 The tests start a real MCP server (SDK `MCPServer`) on a free local port and
 run the gateway in front of it. For older servers
-(`tests/test_upstream_back_compat.py`), the same server answers like one:
+(`tests/test_upstream_handshake.py`), the same server answers like one:
 an ASGI wrapper refuses 2026-07-28 requests (the SDK server routes on
 `MCP-Protocol-Version` alone) and can drop its sessions.
