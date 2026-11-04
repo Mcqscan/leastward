@@ -137,13 +137,49 @@ removed once older servers are gone.
   the configuration: 2026-07-28 mixed with handshake revisions, `2024-11-05`
   (HTTP+SSE transport), unknown values, an empty list. A server upgraded
   later keeps being used through `initialize` until the list changes.
-- **Agent sessions** (`session`, `max_sessions`, `max_sessions_per_user`,
-  `session_idle_seconds`): how the gateway will keep server sessions for
-  agents, one per token by default (`"per_token"`), or one for every token
-  (`"shared"`, only for servers known to keep no per-session state). Limits
-  are positive integers, `max_sessions_per_user` at most `max_sessions`.
-  Validated, but not used yet: forwarding calls to older servers is work
-  in progress.
+- **Agent sessions.** Calls run in server sessions the gateway opens
+  itself (`initialize`, under its credentials), never seen by agents.
+  - `session`: `"per_token"` (default) gives each token its own session, keyed
+    by its revocation ids: two users, or an agent and the sub-agent it
+    delegated to with an attenuated token, never act on each other's
+    server-side state, which the token's checks do not cover. `"shared"`:
+    one session for every token, only for servers known to keep no
+    per-session state.
+  - A session closes (DELETE) once its token has expired, after
+    `session_idle_seconds` (default 600) without use, on eviction, or when
+    the gateway stops; calls in flight finish first.
+  - `max_sessions_per_user` (default 10, per token `user` fact; tokens
+    without one count as one user): beyond it, that user's least recently
+    used session is closed. `max_sessions` (default 100): beyond it, a new
+    session is refused (503) rather than evicting another user's. Positive
+    integers, `max_sessions_per_user` at most `max_sessions`; not used with
+    `"shared"`.
+  - A session the server dropped (404, or 400 as TS servers built on the
+    SDK examples up to 1.31 answer) is opened again and the call sent once
+    more; the lost state is what a direct client loses when the server
+    expires its session. A second loss gives 502. A session answering an
+    unlisted revision is refused (502).
+  - A stateless server (no `Mcp-Session-Id`) keeps nothing either way.
+  - Sessions are kept in memory: a restart gives agents fresh server-side
+    state. With per-token sessions on a stateful server, the requests of one
+    token must reach the same gateway instance (one instance, or routing by
+    token).
+- **Translation.** The gateway checks the agent's 2026-07-28 request as for
+  any server, then sends the older server: a gateway id (clients may reuse
+  ids, older revisions forbid it within a session), `params._meta` without
+  the `io.modelcontextprotocol/*` envelope and `progressToken`, the
+  session's `MCP-Protocol-Version` and `Mcp-Session-Id`, and no `Mcp-Method`,
+  `Mcp-Name` or `Mcp-Param-*` headers. Only the response with that id is
+  relayed, with the agent's id and `resultType: "complete"`; progress and
+  log messages are dropped. JSON in, JSON out; SSE in, SSE out with the
+  response as the only event.
+- **Cancellation.** An agent closing its request sends
+  `notifications/cancelled` to the server (before 2026-07-28 a disconnect
+  is not a cancellation); the session stays open.
+- **Refused for older servers**, passthrough or not: `initialize`, `ping`,
+  `logging/setLevel`, `resources/subscribe`, `resources/unsubscribe`,
+  `subscriptions/listen` (-32601), and multi round-trip retries
+  (`inputResponses`, `requestState`: -32602).
 - **Control connection.** Discovery, the tool list and change notifications
   go through one connection per server, under the gateway's credentials.
   `server/discover` is answered from the server's `initialize` result
