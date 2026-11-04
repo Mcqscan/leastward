@@ -31,9 +31,11 @@ Implementation details:
       configured servers the token's issuer is trusted for, in
       configuration order. Not an MCP endpoint: its 401 names no resource
       metadata.
-    - protocol revision 2026-07-28 only (stateless: no sessions, no
-      `initialize`, no GET stream); other revisions get
-      `UnsupportedProtocolVersion`.
+    - protocol revision 2026-07-28 only towards clients (stateless: no
+      sessions, no `initialize`, no GET stream); other revisions get
+      `UnsupportedProtocolVersion`. The server behind may speak an older
+      revision when its `protocol_versions` allow it: it is then a
+      `HandshakeUpstream` (`upstream_back_compat`), else an `Upstream`.
     - request pipeline, first failure wins:
       1. unknown server: 404; methods other than POST: 405;
       2. `Origin` header present: 403 (DNS rebinding protection; the spec
@@ -50,8 +52,9 @@ Implementation details:
          validation ladder;
       6. dispatch on the method.
     - methods:
-      - `server/discover`: answered from the server's discover result,
-        versions limited to the ones the gateway accepts. Without
+      - `server/discover`: answered from the server's discover result (for
+        an older server, the one `upstream_back_compat` builds from its
+        `initialize` result), versions limited to the ones the gateway accepts. Without
         passthrough, capabilities are reduced to `tools`, without
         `listChanged` (`subscriptions/listen` is not forwarded then).
       - `tools/list`: answered from the cached list, so the schemas the
@@ -142,6 +145,7 @@ from agentdiet_gateway.authorization import (
     verify_token,
 )
 from agentdiet_gateway.upstream import Upstream, UpstreamError
+from agentdiet_gateway.upstream_back_compat import HandshakeUpstream
 
 logger = logging.getLogger(__name__)
 
@@ -155,8 +159,11 @@ _PREFLIGHT_MAX_AGE_S = 600
 
 def create_app(config):
     """Return the gateway ASGI app for a validated GatewayConfig."""
-    upstream_by_name_dict = {name: Upstream(server_config)
-                             for name, server_config in config.server_by_name_dict.items()}
+    upstream_by_name_dict = {
+        # back compat: older servers through the initialize handshake
+        name: (HandshakeUpstream if server_config.uses_handshake else Upstream)(server_config)
+        for name, server_config in config.server_by_name_dict.items()
+    }
 
     @asynccontextmanager
     async def lifespan(_app):

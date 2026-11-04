@@ -3,14 +3,15 @@ Intention:
     Represent one MCP (Model Context Protocol) server behind the gateway: keep
     its discover result and tool list (with the input schemas used for
     authorization) up to date, and forward authorized requests to it with the
-    gateway's own credentials.
+    gateway's own credentials. This module handles servers on protocol
+    revision 2026-07-28; `upstream_back_compat` extends it for older ones.
 
 Implementation details:
     - `run` is one long-lived task per server (started with
       `TaskGroup.start`). It owns an `httpx2` client that carries the
       gateway's bearer token for that server (if configured) and forwards
-      agent requests, and an SDK `Client` over it, for discovery, the tool
-      list and change notifications.
+      agent requests, and an SDK `Client` over it (the control connection),
+      for discovery, the tool list and change notifications.
     - supervision: the SDK runs each request (the `subscriptions/listen`
       stream included) in its transport task group without catching
       transport errors, so a server that drops a connection crashes that
@@ -22,12 +23,15 @@ Implementation details:
       stay in use meanwhile, and `forward` keeps its HTTP client.
     - the first connection must succeed: before `task_status.started()`,
       failures raise `UpstreamError` from `TaskGroup.start`, so the gateway
-      fails to start.
+      fails to start. Each connection is logged (INFO).
     - the server must speak protocol revision 2026-07-28: connecting fails
       when the SDK's version negotiation falls back to the `initialize`
-      handshake.
-    - tools are fetched page by page at startup (SDK response cache off).
-      Tools whose `inputSchema` is not a valid JSON Schema, or whose
+      handshake, so an older server is never used silently.
+    - tools are fetched page by page (SDK response cache off), at most
+      `_MAX_TOOL_PAGES` pages; more pages, or a cursor returned twice, fail
+      the refresh. A tool name listed twice leaves that tool out, so the
+      schema calls are checked against is the one the server runs. Tools
+      whose `inputSchema` is not a valid JSON Schema, or whose
       `x-mcp-header` annotations are invalid (the spec says clients MUST
       drop them), are left out, so they can be neither listed nor called.
       Each kept tool has a compiled validator; `$ref` resolves only within
@@ -39,6 +43,14 @@ Implementation details:
     - `forward` posts an already-parsed JSON-RPC request and returns the
       streamed `httpx2.Response`; the caller must close it. Connection
       errors raise `UpstreamError`.
+    - extension points for `upstream_back_compat.HandshakeUpstream`, each
+      with the 2026-07-28 behavior here: `_get_client_options` (SDK
+      `Client` options), `_get_discover_dict` (from the connected client),
+      `_describe_connection` (connection log), `_prepare_tool` (checks and
+      wire shape of one tool), `_watch` (what runs while connected), and
+      `_control_http_client` (the HTTP client of the control connection,
+      the forwarding one here). Removing back compatibility leaves them as
+      plain methods.
 
 Usage tips:
     async with anyio.create_task_group() as task_group:
@@ -50,6 +62,7 @@ Usage tips:
 
 import json
 import logging
+from collections import Counter
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
@@ -68,6 +81,7 @@ logger = logging.getLogger(__name__)
 
 _RELISTEN_DELAY_S = 5
 _RECONNECT_DELAY_S = 5
+_MAX_TOOL_PAGES = 64
 
 
 class UpstreamError(Exception):
@@ -91,6 +105,7 @@ class Upstream:
         self.tool_by_name_dict = {}
         self.tool_list_ttl_ms = 0
         self._http_client = None
+        self._control_http_client = None
         self._client = None
 
     @property
@@ -107,22 +122,22 @@ class Upstream:
 
         Raises:
             UpstreamError: The first connection fails: the server cannot be
-                reached, does not speak 2026-07-28, or its tools cannot be
-                listed.
+                reached, does not speak an accepted revision, or its tools
+                cannot be listed.
         """
-        header_dict = {}
-        if self.config.bearer_token is not None:
-            header_dict["Authorization"] = f"Bearer {self.config.bearer_token}"
-        async with create_mcp_http_client(headers=header_dict) as http_client:
+        async with self._make_http_client() as http_client:
             self._http_client = http_client
+            self._control_http_client = http_client
             is_started = False
             while True:
                 try:
                     async with self._connect():
+                        logger.info("server %r: connected, %s", self.config.name,
+                                    self._describe_connection())
                         if not is_started:
                             task_status.started()
                             is_started = True
-                        await self._watch_tools()
+                        await self._watch()
                 # broad on purpose: the SDK raises transport, protocol and HTTP
                 # errors, in exception groups when its task group crashed
                 except Exception as error:
@@ -131,78 +146,125 @@ class Upstream:
                             raise
                         raise UpstreamError(f"server {self.config.name!r} at "
                                             f"{self.config.url}: cannot connect: "
-                                            f"{_describe_error(error)}") from error
+                                            f"{describe_error(error)}") from error
                     logger.warning("server %r: connection lost, reconnecting in %s s",
                                    self.config.name, _RECONNECT_DELAY_S, exc_info=True)
                 finally:
                     self._client = None
                 await anyio.sleep(_RECONNECT_DELAY_S)
 
+    def _make_http_client(self):
+        """Return an HTTP client carrying the gateway's credentials for the server."""
+        header_dict = {}
+        if self.config.bearer_token is not None:
+            header_dict["Authorization"] = f"Bearer {self.config.bearer_token}"
+        return create_mcp_http_client(headers=header_dict)
+
     @asynccontextmanager
     async def _connect(self):
         """Hold an SDK client with a fresh discover result and tool list.
 
         Raises:
-            UpstreamError: The server does not speak 2026-07-28, or its
-                tools cannot be listed.
+            UpstreamError: The server does not speak an accepted revision,
+                or its tools cannot be listed.
         """
         async with Client(streamable_http_client(self.config.url,
-                                                 http_client=self._http_client),
-                          cache=None) as client:
-            discover_result = client.session.discover_result
-            if discover_result is None or client.protocol_version not in MODERN_PROTOCOL_VERSIONS:
-                raise UpstreamError(f"server {self.config.name!r} does not speak protocol "
-                                    f"revision {', '.join(MODERN_PROTOCOL_VERSIONS)}")
+                                                 http_client=self._control_http_client),
+                          cache=None, **self._get_client_options()) as client:
+            discover_dict = self._get_discover_dict(client)
             self._client = client
-            self.discover_dict = discover_result.model_dump(by_alias=True, exclude_none=True,
-                                                            mode="json")
+            self.discover_dict = discover_dict
             await self.refresh_tools()
             yield
+
+    def _get_client_options(self):
+        """Return the SDK `Client` options of the control connection."""
+        return {}
+
+    def _get_discover_dict(self, client):
+        """Return the server's discover result, checking its revision.
+
+        Raises:
+            UpstreamError: The server does not speak 2026-07-28.
+        """
+        discover_result = client.session.discover_result
+        if discover_result is None or client.protocol_version not in MODERN_PROTOCOL_VERSIONS:
+            raise UpstreamError(f"server {self.config.name!r} does not speak protocol "
+                                f"revision {', '.join(MODERN_PROTOCOL_VERSIONS)}")
+        return discover_result.model_dump(by_alias=True, exclude_none=True, mode="json")
+
+    def _describe_connection(self):
+        """Return how the control connection is established, for the log."""
+        return f"protocol revision {self._client.protocol_version}"
 
     async def refresh_tools(self):
         """Fetch the full tool list and replace the cached one.
 
         Raises:
-            UpstreamError: The tools cannot be listed.
+            UpstreamError: The tools cannot be listed: the server failed, or
+                returned more than `_MAX_TOOL_PAGES` pages or a cursor twice.
         """
         tool_list = []
         ttl_ms = None
         cursor = None
-        try:
-            while True:
+        seen_cursor_set = set()
+        for _ in range(_MAX_TOOL_PAGES):
+            try:
                 result = await self._client.list_tools(cursor=cursor)
-                tool_list.extend(result.tools)
-                if ttl_ms is None:
-                    ttl_ms = result.ttl_ms
-                cursor = result.next_cursor
-                if cursor is None:
-                    break
-        # broad on purpose: the SDK raises transport, protocol and HTTP errors
-        except Exception as error:
-            raise UpstreamError(f"server {self.config.name!r}: cannot list tools: "
-                                f"{error}") from error
+            # broad on purpose: the SDK raises transport, protocol and HTTP errors
+            except Exception as error:
+                raise UpstreamError(f"server {self.config.name!r}: cannot list tools: "
+                                    f"{error}") from error
+            tool_list.extend(result.tools)
+            if ttl_ms is None:
+                ttl_ms = result.ttl_ms
+            cursor = result.next_cursor
+            if cursor is None:
+                break
+            if cursor in seen_cursor_set:
+                raise UpstreamError(f"server {self.config.name!r}: cannot list tools: "
+                                    f"cursor {cursor!r} returned twice")
+            seen_cursor_set.add(cursor)
+        else:
+            raise UpstreamError(f"server {self.config.name!r}: cannot list tools: more than "
+                                f"{_MAX_TOOL_PAGES} pages")
 
+        name_count = Counter(tool.name for tool in tool_list)
         tool_by_name_dict = {}
         for tool in tool_list:
-            tool_dict = tool.model_dump(by_alias=True, exclude_none=True, mode="json")
-            schema_dict = tool_dict["inputSchema"]
-            reason = find_invalid_x_mcp_header(schema_dict)
-            if reason is None:
-                try:
-                    validator_class = validator_for(schema_dict)
-                    validator_class.check_schema(schema_dict)
-                    validator = validator_class(schema_dict, registry=Registry())
-                except SchemaError as error:
-                    reason = f"invalid inputSchema: {error.message}"
+            if name_count[tool.name] > 1:
+                tool_dict, reason = None, "name listed more than once"
+            else:
+                tool_dict, reason = self._prepare_tool(tool)
             if reason is not None:
                 logger.warning("server %r: tool %r left out: %s", self.config.name, tool.name,
                                reason)
                 continue
+            schema_dict = tool_dict["inputSchema"]
+            validator = validator_for(schema_dict)(schema_dict, registry=Registry())
             tool_by_name_dict[tool.name] = ToolEntry(tool_dict, validator)
         self.tool_by_name_dict = tool_by_name_dict
         self.tool_list_ttl_ms = ttl_ms or 0
 
-    async def _watch_tools(self):
+    def _prepare_tool(self, tool):
+        """Check one listed tool and return its wire dict.
+
+        Returns:
+            tuple[dict | None, str | None]: The tool in `tools/list` wire
+            shape and None, or None and why the tool is left out.
+        """
+        tool_dict = tool.model_dump(by_alias=True, exclude_none=True, mode="json")
+        schema_dict = tool_dict["inputSchema"]
+        reason = find_invalid_x_mcp_header(schema_dict)
+        if reason is not None:
+            return None, reason
+        try:
+            validator_for(schema_dict).check_schema(schema_dict)
+        except SchemaError as error:
+            return None, f"invalid inputSchema: {error.message}"
+        return tool_dict, None
+
+    async def _watch(self):
         """Refetch the tool list on each change notification, until cancelled.
 
         Without change notifications, just wait.
@@ -252,8 +314,8 @@ class Upstream:
             raise UpstreamError(f"server {self.config.name!r}: {error}") from error
 
 
-def _describe_error(error):
+def describe_error(error):
     """Return a message naming the leaf exceptions of an exception group."""
     if isinstance(error, BaseExceptionGroup):
-        return "; ".join(_describe_error(sub_error) for sub_error in error.exceptions)
+        return "; ".join(describe_error(sub_error) for sub_error in error.exceptions)
     return f"{type(error).__name__}: {error}" if str(error) else type(error).__name__

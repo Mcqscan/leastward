@@ -24,8 +24,10 @@ MCP clients find where to get a token (see [OAuth discovery](#oauth-discovery)).
 ## Requirements
 
 - Python 3.11+, [uv](https://docs.astral.sh/uv/).
-- MCP servers speaking protocol revision **2026-07-28** over Streamable HTTP.
-  Agents must use the same revision; older revisions are refused.
+- MCP servers speaking protocol revision **2026-07-28** over Streamable HTTP,
+  or, when the operator allows it per server, an older revision (2025-03-26
+  to 2025-11-25, see [Older servers](#older-servers)). Agents must use
+  2026-07-28 in either case; older revisions are refused.
 - Tokens built with a `root_key_id` (`BiscuitBuilder.set_root_key_id`): the
   gateway uses it to pick the issuer's public key.
 
@@ -43,7 +45,8 @@ AD_GATEWAY_CONFIG=gateway_config.json ORDERS_TOKEN=<token> uv run ad-gateway
 | `AD_GATEWAY_PORT`   | `8100`      | listen port                     |
 
 The gateway connects to every server at startup, fetches its tools and fails
-to start if a server is unreachable or speaks an older protocol revision. A
+to start if a server is unreachable or does not speak a revision accepted
+for it (2026-07-28 by default). A
 server lost later (e.g. restarted) does not stop the gateway: it reconnects
 every 5 s and refetches the tools, keeping the last tool list meanwhile;
 calls during the outage get 502.
@@ -58,7 +61,7 @@ Use [example config](gateway_config_example.json):
     "issuer": {
       "root_key_id": 1,
       "public_key": "ed25519/<hex>",
-      "servers": ["orders"],
+      "servers": ["orders", "inventory"],
       "catalog": true
     }
   },
@@ -67,6 +70,15 @@ Use [example config](gateway_config_example.json):
       "url": "http://10.0.0.5:9000/mcp",
       "bearer_token_env": "ORDERS_TOKEN",
       "passthrough": false
+    },
+    "inventory": {
+      "url": "http://10.0.0.6:9000/mcp",
+      "bearer_token_env": "INVENTORY_TOKEN",
+      "protocol_versions": ["2025-06-18", "2025-11-25"],
+      "session": "per_token",
+      "max_sessions": 100,
+      "max_sessions_per_user": 10,
+      "session_idle_seconds": 600
     }
   }
 }
@@ -102,6 +114,56 @@ Use [example config](gateway_config_example.json):
   restrict these methods themselves**: such a token uses them in full, even
   one attenuated to a single tool. Leave it off unless the server's
   non-tool surface is harmless.
+- `protocol_versions` (optional, default `["2026-07-28"]`), `session`,
+  `max_sessions`, `max_sessions_per_user`, `session_idle_seconds`: for
+  servers on older revisions, see [Older servers](#older-servers).
+
+## Older servers
+
+The gateway can front MCP servers on revisions before 2026-07-28 (2025-03-26,
+2025-06-18, 2025-11-25; Streamable HTTP only), with no change to them, when
+the operator lists those revisions for the server. Agents keep speaking
+2026-07-28 to the gateway, and authorization does not change: same tokens,
+checks and tool lists. The code is kept apart (`upstream_back_compat.py`,
+the sections marked "back compatibility" in `config_loader.py`), to be
+removed once older servers are gone.
+
+- **`protocol_versions`**: the revisions the gateway accepts from the server,
+  named as in `MCP-Protocol-Version`. `["2026-07-28"]` (default): an older
+  server fails the startup, it is never used silently. Handshake revisions
+  only (e.g. `["2025-11-25"]`): the gateway connects with `initialize`, and
+  the revision the server answers must be listed, otherwise the startup
+  fails (so does a server that only speaks 2026-07-28). Refused when loading
+  the configuration: 2026-07-28 mixed with handshake revisions, `2024-11-05`
+  (HTTP+SSE transport), unknown values, an empty list. A server upgraded
+  later keeps being used through `initialize` until the list changes.
+- **Agent sessions** (`session`, `max_sessions`, `max_sessions_per_user`,
+  `session_idle_seconds`): how the gateway will keep server sessions for
+  agents, one per token by default (`"per_token"`), or one for every token
+  (`"shared"`, only for servers known to keep no per-session state). Limits
+  are positive integers, `max_sessions_per_user` at most `max_sessions`.
+  Validated, but not used yet: forwarding calls to older servers is work
+  in progress.
+- **Control connection.** Discovery, the tool list and change notifications
+  go through one connection per server, under the gateway's credentials.
+  `server/discover` is answered from the server's `initialize` result
+  (`supportedVersions` the gateway's, no `listChanged`, `subscribe` or
+  `logging` capabilities). A ping every 60 s detects a lost session; the
+  gateway then reconnects and refetches the tools.
+- **Tool list.** Refetched on `notifications/tools/list_changed`, whatever
+  the server declares in `tools.listChanged`. A **stateless** server opens
+  no notification stream: its tool changes are seen only when the gateway
+  reconnects. Tools requiring tasks (`execution.taskSupport: "required"`)
+  are left out (the gateway runs no tasks); `execution` is dropped from the
+  others.
+- **Input requests** (sampling, elicitation, roots). With a 2026-07-28
+  server they are multi round-trip results, which reach the client; its
+  retry is authorized like any call and forwarded, so a tool that elicits
+  works behind the gateway. An older server sends them as server-to-client
+  requests: the gateway declares none of sampling, elicitation or roots,
+  answers such requests itself (`ping` with an empty result, anything else
+  with `-32601`) and never relays them, so a tool that needs one fails with
+  the server's own error.
 
 ## Deployment
 
@@ -222,4 +284,7 @@ uv run pytest
 ```
 
 The tests start a real MCP server (SDK `MCPServer`) on a free local port and
-run the gateway in front of it.
+run the gateway in front of it. For older servers
+(`tests/test_upstream_back_compat.py`), the same server answers like one:
+an ASGI wrapper refuses 2026-07-28 requests (the SDK server routes on
+`MCP-Protocol-Version` alone) and can drop its sessions.

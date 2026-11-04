@@ -15,7 +15,12 @@ Implementation details:
                                   "catalog": false}},
          "servers": {"<server>": {"url": "<Streamable HTTP endpoint>",
                                   "bearer_token_env": "<VAR>",
-                                  "passthrough": false}}}
+                                  "passthrough": false,
+                                  "protocol_versions": ["2026-07-28"],
+                                  "session": "per_token",
+                                  "max_sessions": 100,
+                                  "max_sessions_per_user": 10,
+                                  "session_idle_seconds": 600}}}
       Unknown keys are rejected, so a typo cannot silently drop a setting.
     - `public_base_url` is the URL agents reach the gateway at (behind any
       reverse proxy). Each server's canonical resource URI (RFC 8707) is
@@ -52,6 +57,32 @@ Implementation details:
     - `passthrough` (optional, default false) forwards non-tool methods
       (resources, prompts, completion, subscriptions) to the server for any
       verified token, unrestricted by the token's checks.
+    - back compatibility with servers on revisions before 2026-07-28 (the
+      code in the sections marked "back compatibility"; removing it means
+      deleting those sections, `_HANDSHAKE_KEY_SET` in `_load_server` and
+      the `ServerConfig.handshake` field). Its keys go to
+      `ServerConfig.handshake` (`HandshakeConfig`), None for a 2026-07-28
+      server; `ServerConfig.uses_handshake` tells which kind a server is:
+      - `protocol_versions` (optional, default `["2026-07-28"]`): the
+        revisions the gateway accepts from the server, named as in
+        `MCP-Protocol-Version`. Either 2026-07-28 alone, or handshake
+        revisions only (any of 2025-03-26, 2025-06-18, 2025-11-25): the
+        server is then reached through `initialize`, and the revision it
+        answers must be listed. Mixing both kinds is refused (a failed
+        `server/discover` probe would downgrade silently), so are 2024-11-05
+        (HTTP+SSE transport), unknown values and an empty list. Kept newest
+        first, without duplicates.
+      - `session` (optional, default `"per_token"`): one server session per
+        token, or `"shared"`: one session for every token, for servers
+        known to keep no per-session state.
+      - `max_sessions` (optional, default 100): open agent sessions for the
+        server; `max_sessions_per_user` (optional, default 10): per token
+        `user`, at most `max_sessions`; `session_idle_seconds` (optional,
+        default 600): idle timeout of an agent session. Positive integers;
+        ignored with `"shared"`.
+      - the session keys are validated for 2026-07-28 servers too, where
+        they have no effect, so a mistake is caught before the revision
+        changes.
     - errors raise `ConfigError` (a `ValueError`); invalid JSON raises
       `json.JSONDecodeError`; an unreadable file raises `OSError`.
 
@@ -72,9 +103,24 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from biscuit_auth import PublicKey
+from mcp_types.version import (
+    HANDSHAKE_PROTOCOL_VERSIONS,
+    KNOWN_PROTOCOL_VERSIONS,
+    MODERN_PROTOCOL_VERSIONS,
+)
 
 _SERVER_NAME_PATTERN = re.compile(r"^[A-Za-z0-9._~-]+$")
 _ROOT_KEY_ID_MAX = 2**32 - 1
+
+# back compatibility (servers before 2026-07-28)
+# 2024-11-05 is a handshake revision, but its transport is HTTP+SSE
+_HTTP_SSE_PROTOCOL_VERSION = "2024-11-05"
+ACCEPTED_HANDSHAKE_VERSIONS = tuple(version for version in HANDSHAKE_PROTOCOL_VERSIONS
+                                    if version != _HTTP_SSE_PROTOCOL_VERSION)
+SESSION_MODES = ("per_token", "shared")
+_SESSION_LIMIT_DEFAULT_DICT = {"max_sessions": 100, "max_sessions_per_user": 10,
+                               "session_idle_seconds": 600}
+_HANDSHAKE_KEY_SET = {"protocol_versions", "session", *_SESSION_LIMIT_DEFAULT_DICT}
 
 
 class ConfigError(ValueError):
@@ -93,6 +139,17 @@ class IssuerConfig:
 
 
 @dataclass(frozen=True)
+class HandshakeConfig:
+    """How the gateway reaches a server on handshake revisions (back compat)."""
+
+    protocol_versions: tuple
+    session: str
+    max_sessions: int
+    max_sessions_per_user: int
+    session_idle_seconds: int
+
+
+@dataclass(frozen=True)
 class ServerConfig:
     """An MCP server behind the gateway."""
 
@@ -100,6 +157,13 @@ class ServerConfig:
     url: str
     bearer_token: str | None = field(repr=False)
     passthrough: bool
+    # back compat: None for a 2026-07-28 server
+    handshake: HandshakeConfig | None = None
+
+    @property
+    def uses_handshake(self):
+        """Whether the server is reached through `initialize` (older revisions)."""
+        return self.handshake is not None
 
 
 @dataclass(frozen=True)
@@ -183,13 +247,15 @@ def _load_server(name, entry_dict, where):
     """Validate one server entry and read its bearer token."""
     if not _SERVER_NAME_PATTERN.fullmatch(name):
         raise ConfigError(f"{where}: name must only use letters, digits and . _ ~ -")
-    _check_object(entry_dict, {"url"}, {"bearer_token_env", "passthrough"}, where)
+    _check_object(entry_dict, {"url"},
+                  {"bearer_token_env", "passthrough", *_HANDSHAKE_KEY_SET}, where)
     url = entry_dict["url"]
     if not isinstance(url, str) or not url.startswith(("http://", "https://")):
         raise ConfigError(f"{where}: 'url' must be an http(s) URL")
     passthrough = entry_dict.get("passthrough", False)
     if not isinstance(passthrough, bool):
         raise ConfigError(f"{where}: 'passthrough' must be a boolean")
+    handshake = _load_handshake_config(entry_dict, where)
 
     bearer_token = None
     token_env = entry_dict.get("bearer_token_env")
@@ -199,7 +265,53 @@ def _load_server(name, entry_dict, where):
         bearer_token = os.environ.get(token_env)
         if not bearer_token:
             raise ConfigError(f"{where}: environment variable {token_env} is not set")
-    return ServerConfig(name, url, bearer_token, passthrough)
+    return ServerConfig(name, url, bearer_token, passthrough, handshake)
+
+
+# back compatibility (servers before 2026-07-28)
+
+def _load_handshake_config(entry_dict, where):
+    """Validate the back compatibility keys of a server entry.
+
+    Returns:
+        HandshakeConfig | None: None for a 2026-07-28 server.
+    """
+    protocol_versions = _load_protocol_versions(
+        entry_dict.get("protocol_versions", list(MODERN_PROTOCOL_VERSIONS)), where)
+    session = entry_dict.get("session", "per_token")
+    if session not in SESSION_MODES:
+        raise ConfigError(f"{where}: 'session' must be one of {list(SESSION_MODES)!r}")
+    limit_dict = {}
+    for key, default in _SESSION_LIMIT_DEFAULT_DICT.items():
+        value = entry_dict.get(key, default)
+        # bool is an int subclass: reject it explicitly
+        if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+            raise ConfigError(f"{where}: '{key}' must be a positive integer")
+        limit_dict[key] = value
+    if limit_dict["max_sessions_per_user"] > limit_dict["max_sessions"]:
+        raise ConfigError(f"{where}: 'max_sessions_per_user' must be at most 'max_sessions'")
+    if protocol_versions[0] in MODERN_PROTOCOL_VERSIONS:
+        return None
+    return HandshakeConfig(protocol_versions, session, **limit_dict)
+
+
+def _load_protocol_versions(value, where):
+    """Validate the revisions accepted from a server: modern or handshake ones."""
+    if not isinstance(value, list) or not value or not all(isinstance(v, str) for v in value):
+        raise ConfigError(f"{where}: 'protocol_versions' must be a non-empty list of strings")
+    if _HTTP_SSE_PROTOCOL_VERSION in value:
+        raise ConfigError(f"{where}: protocol revision {_HTTP_SSE_PROTOCOL_VERSION} is not "
+                          "supported (HTTP+SSE transport)")
+    unknown_list = [version for version in value
+                    if version not in MODERN_PROTOCOL_VERSIONS + ACCEPTED_HANDSHAKE_VERSIONS]
+    if unknown_list:
+        raise ConfigError(f"{where}: unknown protocol revisions {unknown_list!r}")
+    modern_set = set(value) & set(MODERN_PROTOCOL_VERSIONS)
+    if modern_set and len(modern_set) < len(set(value)):
+        raise ConfigError(f"{where}: 'protocol_versions' cannot mix "
+                          f"{', '.join(sorted(modern_set))} with handshake revisions")
+    # newest first, without duplicates
+    return tuple(version for version in reversed(KNOWN_PROTOCOL_VERSIONS) if version in value)
 
 
 def _load_issuer(name, entry_dict, server_by_name_dict, where):
