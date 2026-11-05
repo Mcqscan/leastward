@@ -18,7 +18,8 @@ Implementation details:
       group and cancels the task holding the `Client`. Holding it in a task
       per server keeps the crash away from the gateway's lifespan and the
       other servers. After a crash, or a failed reconnection, `run` logs a
-      warning, waits `_RECONNECT_DELAY_S` and connects again (discovery and
+      one-line warning with the reason (the traceback at DEBUG), waits
+      `_RECONNECT_DELAY_S` and connects again (discovery and
       tool list refetched); the previous discover result and tool list
       stay in use meanwhile, and `forward` keeps its HTTP client.
     - the first connection must succeed: before `task_status.started()`,
@@ -192,8 +193,11 @@ class Upstream:
                     raise UpstreamError(f"server {self.config.name!r} at "
                                         f"{self.config.url}: cannot connect: "
                                         f"{describe_error(error)}") from error
-                logger.warning("server %r: connection lost, reconnecting in %s s",
-                               self.config.name, _RECONNECT_DELAY_S, exc_info=True)
+                # an expected event (server restarted, session expired): the
+                # reason on one line, the traceback for debugging only
+                logger.warning("server %r: connection lost (%s), reconnecting in %s s",
+                               self.config.name, describe_error(error), _RECONNECT_DELAY_S)
+                logger.debug("server %r: connection lost", self.config.name, exc_info=True)
             finally:
                 self._client = None
             await anyio.sleep(_RECONNECT_DELAY_S)

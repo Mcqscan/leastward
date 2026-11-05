@@ -505,8 +505,12 @@ def test_dead_control_connection_is_found_by_ping(config_dict, write_config, own
         _wait_for(lambda: len(session_list) > connected_count, "control connection not renewed")
         response = mcp_post(client, "tools/list", {}, make_token([QUERY_POLICY]))
     assert _get_tool_name_list(response) == ["query_orders"]
-    assert any("ping failed" in record.getMessage() or "connection lost" in record.getMessage()
-               for record in caplog.records)
+    # one line with the reason, no traceback at WARNING
+    warning_list = [record for record in caplog.records if record.levelno == logging.WARNING
+                    and "connection lost (" in record.getMessage()]
+    assert warning_list
+    assert "ping failed" in warning_list[0].getMessage()
+    assert warning_list[0].exc_info is None
 
 
 # agent sessions

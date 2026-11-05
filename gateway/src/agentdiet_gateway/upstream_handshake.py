@@ -291,8 +291,8 @@ class HandshakeUpstream(Upstream):
                     await self._client.session.send_ping()
             # broad on purpose: timeout, transport, protocol and HTTP errors
             except Exception as error:
-                raise UpstreamError(f"server {self.config.name!r}: ping failed: "
-                                    f"{describe_error(error)}") from error
+                # only logged by the reconnection loop, which names the server
+                raise UpstreamError(f"ping failed: {describe_error(error)}") from error
 
     async def _record_session_id(self, response):
         """Response hook of the control HTTP client: note a server session."""
