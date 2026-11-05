@@ -31,7 +31,8 @@ one `uv.lock`, one `.venv` at the root. Each stays a separate package.
 | `cd recipes/google_adk && uv sync` | the framework and the ADK recipe, in the recipe's own `.venv` |
 
 The `recipes` stay outside the workspace, so their frameworks never constrain
-core packages.
+core packages. So does `demo/notes_server_2025`, the demo's server on `mcp` 1.x
+(own `uv.lock`).
 The consent page is a pnpm project (`studio/frontend`).
 
 ## Git hooks
@@ -56,7 +57,8 @@ git config blame.ignoreRevsFile .git-blame-ignore-revs   # optional: blame skips
 
 ```bash
 docker compose -f demo/compose.yaml up --build -d
-uv run demo/scripts/smoke_test.py
+uv run demo/scripts/smoke_test.py                       # server on 2026-07-28
+uv run demo/scripts/smoke_test.py --server notes_2025   # server on 2025-11-25
 ```
 
 See [demo/README.md](demo/README.md).

@@ -7,13 +7,16 @@ Intention:
     Check that a running AgentDiet demo works end to end, the way an MCP
     (Model Context Protocol) client and a user would use it: discovery at
     the gateway, sign-in at Keycloak, consent, token, then calls the token
-    allows and calls it refuses.
+    allows and calls it refuses, against one notes server of the demo:
+    `notes` (2026-07-28) or `notes_2025` (2025-11-25, behind the gateway's
+    translation).
 
 Implementation details:
     - steps and expected results:
       1. MCP request without token: 401 with `resource_metadata`;
       2. protected resource metadata names the issuer;
-      3. /authorize as `demo-cli` (PKCE S256, `resource` = notes endpoint),
+      3. /authorize as `demo-cli` (PKCE S256, `resource` = the server's
+         endpoint),
          redirects followed to the Keycloak login form, signed in as the
          given user (default `alice`);
       4. consent API: the request lists the user's tools; approves
@@ -25,6 +28,8 @@ Implementation details:
     - Keycloak marks its cookies `Secure`. Browsers send them to
       `http://localhost` (a secure context); `http.cookiejar` does not, so
       the flag is cleared before the login form is posted.
+    - the client side always speaks 2026-07-28, whichever server is chosen:
+      the same checks pass against both.
     - prints one line per check; exits 1 on the first failure, with the
       reason.
 
@@ -33,6 +38,7 @@ Usage tips:
     uv run demo/scripts/smoke_test.py
     uv run demo/scripts/smoke_test.py --user bob   # bob may also be granted
                                                       # notes_list and notes_get
+    uv run demo/scripts/smoke_test.py --server notes_2025   # the older server
 """
 
 import argparse
@@ -50,11 +56,7 @@ import httpx
 PROTOCOL_VERSION = "2026-07-28"
 CLIENT_ID = "demo-cli"
 REDIRECT_URI = "http://127.0.0.1:8765/callback"
-APPROVED_POLICY_LIST = [
-    {"server": "notes", "tool": "notes_list",
-     "constraints": [{"type": "at_most", "path": ["limit"], "max": "5"}]},
-    {"server": "notes", "tool": "notes_get", "constraints": []},
-]
+SERVER_NAME_LIST = ["notes", "notes_2025"]
 _MAX_REDIRECT_COUNT = 10
 
 
@@ -85,7 +87,16 @@ def follow_redirects(client, url, stop_prefix=None):
     raise CheckError(f"too many redirects, last at {url}")
 
 
-def get_token(client, issuer_url, resource_uri, user, password):
+def get_approved_policy_list(server_name):
+    """Return the policies the smoke test approves on server_name."""
+    return [
+        {"server": server_name, "tool": "notes_list",
+         "constraints": [{"type": "at_most", "path": ["limit"], "max": "5"}]},
+        {"server": server_name, "tool": "notes_get", "constraints": []},
+    ]
+
+
+def get_token(client, issuer_url, server_name, resource_uri, user, password):
     """Run the authorization code flow with consent; return the token."""
     code_verifier = secrets.token_urlsafe(48)
     digest = hashlib.sha256(code_verifier.encode()).digest()
@@ -114,7 +125,8 @@ def get_token(client, issuer_url, resource_uri, user, password):
     tool_name_list = [tool_dict["name"] for tool_dict in detail_dict.get("tools", [])]
     check(bool(tool_name_list), f"consent lists the user's tools: {', '.join(tool_name_list)}")
     response = client.post(f"{api_url}/approve",
-                           json={"policies": APPROVED_POLICY_LIST, "lifetime_seconds": 600},
+                           json={"policies": get_approved_policy_list(server_name),
+                                 "lifetime_seconds": 600},
                            headers={"Origin": issuer_url,
                                     "X-CSRF-Token": detail_dict["csrf_token"]})
     check(response.status_code == 200, f"approval accepted ({response.text[:120]})")
@@ -147,9 +159,9 @@ def call(client, resource_uri, token, method, params_dict):
     return response.status_code, json.loads(text)
 
 
-def run(gateway_url, issuer_url, user, password):
-    """Run every check against the running demo."""
-    resource_uri = f"{gateway_url}/notes/mcp"
+def run(gateway_url, issuer_url, server_name, user, password):
+    """Run every check against server_name of the running demo."""
+    resource_uri = f"{gateway_url}/{server_name}/mcp"
     client = httpx.Client(follow_redirects=False, timeout=20)
 
     response = client.post(resource_uri, json={})
@@ -157,11 +169,11 @@ def run(gateway_url, issuer_url, user, password):
     check(response.status_code == 401 and "resource_metadata=" in challenge,
           "gateway answers 401 with resource_metadata")
     metadata_dict = client.get(
-        f"{gateway_url}/.well-known/oauth-protected-resource/notes/mcp").json()
+        f"{gateway_url}/.well-known/oauth-protected-resource/{server_name}/mcp").json()
     check(metadata_dict.get("authorization_servers") == [issuer_url],
           f"resource metadata names the issuer {issuer_url}")
 
-    token = get_token(client, issuer_url, resource_uri, user, password)
+    token = get_token(client, issuer_url, server_name, resource_uri, user, password)
 
     _status, message = call(client, resource_uri, token, "tools/list", {})
     listed_list = sorted(tool_dict["name"] for tool_dict in message["result"]["tools"])
@@ -183,11 +195,14 @@ def main():
     parser = argparse.ArgumentParser(description="End-to-end check of the AgentDiet demo.")
     parser.add_argument("--gateway-url", default="http://localhost:8100")
     parser.add_argument("--issuer-url", default="http://localhost:8200")
+    parser.add_argument("--server", choices=SERVER_NAME_LIST, default="notes",
+                        help="gateway server to check (default: notes)")
     parser.add_argument("--user", default="alice", help="Keycloak user (default: alice)")
     parser.add_argument("--password", help="password (default: the user name)")
     args = parser.parse_args()
     try:
-        run(args.gateway_url, args.issuer_url, args.user, args.password or args.user)
+        run(args.gateway_url, args.issuer_url, args.server, args.user,
+            args.password or args.user)
     except CheckError as error:
         print(f"FAIL {error}")
         sys.exit(1)

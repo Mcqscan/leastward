@@ -126,7 +126,8 @@ the operator lists those revisions for the server. Agents keep speaking
 2026-07-28 to the gateway, and authorization does not change: same tokens,
 checks and tool lists. The code is kept apart (`upstream_handshake.py`,
 the sections marked "handshake revisions" in `config_loader.py`), to be
-removed once older servers are gone.
+removed once older servers are gone. The demo runs one, `notes_2025` on
+`mcp` 1.30 ([demo/README.md](../demo/README.md), "The older server").
 
 - **`protocol_versions`**: the revisions the gateway accepts from the server,
   named as in `MCP-Protocol-Version`. `["2026-07-28"]` (default): an older
