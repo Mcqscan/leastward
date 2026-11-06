@@ -1,5 +1,6 @@
 # AgentDiet demo: Keycloak (IdP), notes MCP servers (2026-07-28 and
-# 2025-11-25), gateway, issuer.
+# 2025-11-25) behind the gateway, a notes server in embedded mode (no
+# gateway, notes per user), gateway, issuer.
 # DEMO ONLY: every secret below is a public, made-up value (demo-only-...,
 # a deadbeef signing key). Never reuse them. See README.md.
 #   docker compose -f demo/compose.yaml up --build      (from the repository root)
@@ -44,6 +45,21 @@ services:
     environment:
       NOTES_TOKEN: demo-only-notes-token
 
+  # embedded mode: verifies the issuer's tokens itself, notes per user
+  notes_embedded:
+    build:
+      <<: *python-build
+      args:
+        PROJECT: demo/notes_embedded
+    command: ["python", "server.py"]
+    environment:
+      # public key of the issuer's made-up signing key (deadbeef x 8)
+      NOTES_ISSUER_PUBLIC_KEY: ed25519/ff57575dc7af8bfc4d0837cc1ce2017b686a88145dc5579a958e3462fe9a908e
+      NOTES_RESOURCE_URI: http://localhost:8300/mcp
+      NOTES_AUTHORIZATION_SERVER: http://localhost:8200
+    ports:
+      - "127.0.0.1:8300:8300"
+
   gateway:
     build:
       <<: *python-build
@@ -86,3 +102,4 @@ services:
     depends_on:
       - keycloak
       - gateway
+      - notes_embedded

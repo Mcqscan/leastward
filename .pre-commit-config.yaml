@@ -51,6 +51,12 @@ repos:
         language: system
         files: ^(framework/pyproject\.toml|recipes/google_adk/(pyproject\.toml|uv\.lock))$
         pass_filenames: false
+      - id: uv-lock-check-mcp-server
+        name: uv.lock of the MCP server recipe in sync
+        entry: uv lock --check --project recipes/mcp_server
+        language: system
+        files: ^(framework/pyproject\.toml|recipes/mcp_server/(pyproject\.toml|uv\.lock))$
+        pass_filenames: false
 
       - id: pytest-framework
         name: framework tests

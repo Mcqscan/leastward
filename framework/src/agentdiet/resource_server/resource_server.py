@@ -1,22 +1,27 @@
 """
 Intention:
-    Verify the Biscuit token presented with a request to an MCP (Model Context
-    Protocol) server behind the gateway, list the tools it allows, tell
-    whether it may read the server's whole tool catalog or the gateway's
-    server list, and authorize tool calls against it.
+    Resource server side of AgentDiet, shared by the gateway and by MCP (Model
+    Context Protocol) servers that authorize their own calls (embedded mode):
+    verify the Biscuit token presented with a request, list the tools it
+    allows, tell whether it may read a server's whole tool catalog or a
+    gateway's server list, and authorize tool calls against it. No web
+    framework: callers parse HTTP and shape responses themselves.
 
 Implementation details:
-    - the token comes from a single `Authorization: Bearer <base64>` header.
-      Its `root_key_id` selects the issuer, whose public key verifies the
-      signature. A missing or malformed header, an unknown key id, a bad
-      signature, an issuer not trusted for the called server, or an expired
-      token raise `TokenError` (HTTP 401 for the caller); no `Authorization`
-      header at all raises its subclass `MissingTokenError`, answered
-      without an error code (RFC 6750, section 3.1). Requests not aimed at
-      one server (the server list) skip the issuer trust check.
+    - trusted issuers are `TrustedIssuer`s keyed by root key id: the token's
+      `root_key_id` selects the issuer, whose public key verifies the
+      signature. `verify_token` takes the base64 token itself (e.g. from the
+      MCP SDK's `TokenVerifier`); `verify_authorization` first reads it from
+      the request's `Authorization` headers (exactly one, `Bearer <base64>`).
+      A missing or malformed header, an unknown key id, a bad signature, an
+      issuer not trusted for the called server, or an expired token raise
+      `TokenError` (HTTP 401 for the caller); no `Authorization` header at
+      all raises its subclass `MissingTokenError`, answered without an error
+      code (RFC 6750, section 3.1). Requests not aimed at one server (a
+      gateway's server list) skip the issuer trust check.
     - expiry: a token is expired when an authorization fails on a check that
       `agentdiet.caveats.is_expiry_check` recognizes, in any block (a holder
-      may shorten the lifetime of a delegated token). `verify_token` runs an
+      may shorten the lifetime of a delegated token). Verification runs an
       authorizer with only `time(now)` and `allow if true` to find them, so
       every method gets 401; listings and calls check again, for tokens that
       expire in between. Expiry written as raw Datalog in another shape is
@@ -33,31 +38,37 @@ Implementation details:
     - every listing and call authorization gets `mcp:resource(uri)`, the
       canonical URI of the called endpoint, so a token can be bound to one
       server with `check if mcp:resource("<uri>")`.
-    - non-tool methods (`may_use_passthrough`, for servers with
+    - non-tool methods (`may_use_passthrough`, for gateway servers with
       passthrough): the token cannot restrict them one by one, but must list
       at least one tool of the server, so its audience binding, its rights
       and its caveat blocks still decide whether it reaches the server.
     - catalog access is a `catalog(server)` fact of the authority block, for
       the same reason as rights. It lets the holder list every tool of the
-      server (e.g. an issuer reading tool schemas through the gateway), but
-      grants no call: calls still need `right(server, tool)`.
+      server (e.g. an issuer reading tool schemas), but grants no call:
+      calls still need `right(server, tool)`.
     - server list access is a `catalog_index(true)` fact of the authority
       block, also for the same reason. It lets the holder see the names of
       the servers its issuer is trusted for.
-    - catalog facts count only for issuers configured with `catalog: true`.
-    - `get_user` reads the `user(<user>)` fact of the authority block, for
-      logs.
+    - catalog facts count only for issuers trusted with `catalog=True`.
+    - `get_user` reads the `user(<user>)` fact of the authority block, which
+      only the issuer can write: attenuated tokens keep it, appended blocks
+      cannot change it.
     - `authorize_call` runs `agentdiet.tool_schema.authorize_call` with the
       default policies. A denial, or an argument that cannot be projected
       into facts, raises `CallDeniedError` with a reason for the agent. The
       reason may quote failed checks, which any holder can read in the
-      token anyway.
+      token anyway. Validate the arguments against the tool's `inputSchema`
+      first: facts are projected by path, so `{"amount": [20]}` would not
+      match an optional `amount` limit.
     - no revocation check yet (see the root TODO.md).
 
 Usage tips:
-    token, issuer = verify_token(request.headers.getlist("authorization"),
-                                 config.issuer_by_key_id_dict, "orders")
-    resource_uri = config.get_resource_uri("orders")
+    issuer_by_key_id_dict = {1: TrustedIssuer("issuer", 1, public_key,
+                                              frozenset({"orders"}), catalog=True)}
+    token, issuer = verify_authorization(request.headers.getlist("authorization"),
+                                         issuer_by_key_id_dict, "orders")
+    token, issuer = verify_token(token_b64, issuer_by_key_id_dict, "orders")
+    resource_uri = "https://mcp.example/orders/mcp"
     get_granted_tool_set(token, "orders")          # {"query_orders", ...}
     get_listed_tool_set(token, "orders", ["query_orders"], resource_uri)
     may_use_passthrough(token, "orders", ["query_orders"], resource_uri)
@@ -69,22 +80,45 @@ Usage tips:
                    resource_uri)
 """
 
+from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from agentdiet.caveats import caveats as cv
-from agentdiet.tool_schema import tool_schema as ts
 from biscuit_auth import (
     AuthorizationError,
     AuthorizerBuilder,
     Biscuit,
     Fact,
     Policy,
+    PublicKey,
     Rule,
 )
 
+from agentdiet.caveats import caveats as cv
+from agentdiet.tool_schema import tool_schema as ts
+
+
+@dataclass(frozen=True)
+class TrustedIssuer:
+    """A token issuer the resource server trusts, and the servers it may grant.
+
+    Attributes:
+        name (str): Name of the issuer, for logs and errors.
+        root_key_id (int): `root_key_id` of the tokens it signs.
+        public_key (PublicKey): Key verifying their signature.
+        server_set (frozenset[str]): Servers it may grant tools of.
+        catalog (bool): Whether its catalog facts (`catalog(server)`,
+            `catalog_index(true)`) count.
+    """
+
+    name: str
+    root_key_id: int
+    public_key: PublicKey
+    server_set: frozenset
+    catalog: bool = False
+
 
 class TokenError(Exception):
-    """The request carries no token the gateway accepts for this server."""
+    """The request carries no token the resource server accepts for this server."""
 
 
 class MissingTokenError(TokenError):
@@ -95,33 +129,52 @@ class CallDeniedError(Exception):
     """The token does not allow this tool call."""
 
 
-def verify_token(authorization_list, issuer_by_key_id_dict, server_name=None):
-    """Verify the request's token and check its issuer may grant the server.
+def verify_authorization(authorization_list, issuer_by_key_id_dict, server_name=None):
+    """Verify the token of a request's Authorization headers.
 
     Args:
         authorization_list (list[str]): Values of the `Authorization`
             headers of the request.
-        issuer_by_key_id_dict (dict): Trusted issuers by root key id.
+        issuer_by_key_id_dict (dict[int, TrustedIssuer]): Trusted issuers by
+            root key id.
         server_name (str | None): Name of the called server; None skips the
             issuer trust check, for requests not aimed at one server.
 
     Returns:
-        tuple[Biscuit, IssuerConfig]: The verified token and its issuer.
+        tuple[Biscuit, TrustedIssuer]: The verified token and its issuer.
 
     Raises:
         MissingTokenError: The request has no Authorization header.
-        TokenError: The token is malformed, not signed by a trusted issuer,
-            expired, or its issuer is not trusted for `server_name`.
+        TokenError: The header is not one Bearer token, or `verify_token`
+            rejects the token.
     """
     if not authorization_list:
         raise MissingTokenError("no Authorization header")
     if len(authorization_list) != 1:
         raise TokenError("expected exactly one Authorization header")
     scheme, _, token_b64 = authorization_list[0].strip().partition(" ")
-    token_b64 = token_b64.strip()
-    if scheme.lower() != "bearer" or not token_b64:
+    if scheme.lower() != "bearer" or not token_b64.strip():
         raise TokenError("expected a Bearer token")
+    return verify_token(token_b64, issuer_by_key_id_dict, server_name)
 
+
+def verify_token(token_b64, issuer_by_key_id_dict, server_name=None):
+    """Verify a base64 token and check its issuer may grant the server.
+
+    Args:
+        token_b64 (str): The token, base64 (URL-safe) as in a Bearer header.
+        issuer_by_key_id_dict (dict[int, TrustedIssuer]): Trusted issuers by
+            root key id.
+        server_name (str | None): Name of the called server; None skips the
+            issuer trust check, for requests not aimed at one server.
+
+    Returns:
+        tuple[Biscuit, TrustedIssuer]: The verified token and its issuer.
+
+    Raises:
+        TokenError: The token is malformed, not signed by a trusted issuer,
+            expired, or its issuer is not trusted for `server_name`.
+    """
     selected_issuer_list = []
 
     def get_public_key(root_key_id):
@@ -131,13 +184,14 @@ def verify_token(authorization_list, issuer_by_key_id_dict, server_name=None):
         return issuer.public_key if issuer is not None else None
 
     try:
-        token = Biscuit.from_base64(token_b64, get_public_key)
+        token = Biscuit.from_base64(token_b64.strip(), get_public_key)
     # broad on purpose: any decoding or verification failure is a rejection
     except Exception:  # noqa: BLE001
         raise TokenError("token is malformed or not signed by a trusted issuer") from None
     issuer = selected_issuer_list[-1]
     if server_name is not None and server_name not in issuer.server_set:
         raise TokenError("token issuer is not trusted for this server")
+
     _check_expiry(token)
     return token, issuer
 
@@ -179,6 +233,7 @@ def get_listed_tool_set(token, server_name, tool_name_iterable, resource_uri):
             _raise_if_expired(error)
             continue
         listed_tool_set.add(tool_name)
+
     return listed_tool_set
 
 
@@ -206,7 +261,7 @@ def may_use_passthrough(token, server_name, tool_name_iterable, resource_uri):
 def has_catalog_access(token, issuer, server_name):
     """Return whether the token may list every tool of server_name.
 
-    True when the issuer is configured with `catalog: true` and the token's
+    True when the issuer is trusted with `catalog=True` and the token's
     authority block holds `catalog(server_name)`.
     """
     if not issuer.catalog:
@@ -219,7 +274,7 @@ def has_catalog_access(token, issuer, server_name):
 def has_catalog_index_access(token, issuer):
     """Return whether the token may list the servers of its issuer.
 
-    True when the issuer is configured with `catalog: true` and the token's
+    True when the issuer is trusted with `catalog=True` and the token's
     authority block holds `catalog_index(true)`.
     """
     if not issuer.catalog:

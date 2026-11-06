@@ -93,8 +93,13 @@ def create_app(config, studio_dir=None, client_resolver=None):
         RuntimeError: `studio_dir` has no `index.html`.
     """
     store = oauth.AuthorizationStore(config)
-    catalog = Catalog(config.gateway.url, config.tools_file, config.get_active_signing_key(),
-                      cache_seconds=GATEWAY_CACHE_SECONDS)
+    catalog = Catalog(
+        config.gateway.url if config.gateway is not None else None, config.tools_file,
+        config.get_active_signing_key(), cache_seconds=GATEWAY_CACHE_SECONDS,
+        resource_server_url_by_name_dict={
+            name: resource_server.url
+            for name, resource_server in config.resource_server_by_name_dict.items()
+            if resource_server.url is not None})
     idp_client = login.create_idp_client(config)
     if client_resolver is None:
         client_resolver = ClientMetadataResolver()

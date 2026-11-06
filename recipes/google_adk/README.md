@@ -66,10 +66,11 @@ AD_OAUTH_CLIENT_ID=demo-cli
 AD_OAUTH_REDIRECT_URI=http://127.0.0.1:8765/callback   # the default
 ```
 
-`AD_GATEWAY_URL` must be exactly the server's resource URI, i.e. the
-gateway's `public_base_url` followed by `/<server>/mcp`
+`AD_GATEWAY_URL` must be exactly the server's resource URI: behind a
+gateway, its `public_base_url` followed by `/<server>/mcp`
 (`http://localhost:8100/notes/mcp` in the demo; `127.0.0.1` does not
-match). The MCP SDK compares it with the `resource` of the gateway's
+match); for a server in embedded mode (no gateway), its own endpoint
+(`http://localhost:8300/mcp`, the demo's `notes_embedded`). The MCP SDK compares it with the `resource` of the gateway's
 protected resource metadata and stops the flow on a mismatch, before the
 browser opens; the agent then runs without the gateway's tools (see
 Limitations below), and the log has `Protected resource ... does not match
@@ -82,6 +83,19 @@ through the same metadata, and match its `kid` to the token's
 
 `adk web` runs the flow in the server process, so the browser must be on the
 same machine.
+
+## Server name
+
+The attenuating agents compile checks such as `mcp:server("notes")`, so they
+need the name the issuer grants the server's tools under. A URL does not
+carry it (an embedded server is at `.../mcp`): they read it from the root
+token, in the `right(server, tool)` facts of its authority block, which the
+issuer writes for the one server the token is for. It is read again with
+each new root token. A token with rights on no server, or on several, is
+refused. Policies the model writes leave the server out; the harness adds
+this one. The delegating agent's `subagents.json` names its server itself,
+and is checked against the token's on the first delegation: the file
+shipped here names `notes`, the demo's gateway server.
 
 ## Gateway agent
 
@@ -208,8 +222,9 @@ root token from the issuer (authority block: operator rights; block 1: the user'
 
 1. **Static narrowing.** `subagents.json` defines each sub-agent: `name`,
    `description`, `instruction` and `policies` in the framework's JSON form
-   (`../../framework`, "JSON form"). The policies' `server` must
-   be the server in `AD_GATEWAY_URL`. On the first delegation the agent
+   (`../../framework`, "JSON form"). The policies all name one server.
+   On the first delegation the agent checks it against the server of the
+   root token (see "Server name" below) and stops on a mismatch. The agent
    fetches the tools' `inputSchema`s through the gateway with the root
    token, compiles each sub-agent's policies with
    `agentdiet.caveats.compile_caveat_block` and appends the block to the
@@ -309,8 +324,8 @@ What is enforced and what is not:
 `policies` is a typed parameter, `list[ToolConstraintsModel]`, from the
 framework's typed models (`agentdiet.caveats.policy_models`, the same
 models Studio uses for its API; needs the `agentdiet[models]` extra). A
-`ToolConstraintsModel` is a policy without `server`, since the server is
-the one in `AD_GATEWAY_URL`. ADK puts the models' JSON schema in the
+`ToolConstraintsModel` is a policy without `server`: the harness adds the
+server of the root token (see "Server name" below). ADK puts the models' JSON schema in the
 function declaration, so the model sees every constraint type with its
 fields (`max`, `values`, ...) instead of a prose description.
 

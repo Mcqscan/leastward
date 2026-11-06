@@ -25,6 +25,7 @@ COPY pyproject.toml uv.lock .python-version ./
 COPY gateway/pyproject.toml gateway/
 COPY issuer/pyproject.toml issuer/
 COPY demo/notes_server/pyproject.toml demo/notes_server/
+COPY demo/notes_embedded/pyproject.toml demo/notes_embedded/
 COPY framework framework
 COPY issuer issuer
 

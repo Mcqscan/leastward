@@ -6,7 +6,9 @@ Protocol) client gets a [Biscuit](https://www.biscuitsec.org/) token from
 the consent page. It then calls a sample **notes** MCP server through
 **the gateway**, which checks every call against the token. A second notes
 server, **notes_2025**, has the same tools on an older protocol revision
-(2025-11-25), which the gateway translates to.
+(2025-11-25), which the gateway translates to. A third, **notes_embedded**,
+runs without a gateway: it checks the tokens itself (embedded mode) and keeps
+notes per user.
 
 Use it to try AgentDiet in a few minutes, to see how the parts are wired, and
 to check MCP clients (MCP Inspector, Claude Code, VS Code) against the real
@@ -29,6 +31,7 @@ flowchart LR
         gateway["gateway<br/>localhost:8100<br/>/notes/mcp"]
         notes["notes MCP server<br/>2026-07-28<br/>(compose network only)"]
         notes_2025["notes_2025 MCP server<br/>2025-11-25<br/>(compose network only)"]
+        notes_embedded["notes_embedded MCP server<br/>localhost:8300/mcp<br/>embedded mode, notes per user"]
     end
     user -- "sign in" --> keycloak
     user -- "consent" --> issuer
@@ -38,6 +41,8 @@ flowchart LR
     client -- "MCP calls + Biscuit token" --> gateway
     gateway -- "allowed calls,<br/>gateway's own credential" --> notes
     gateway -- "allowed calls, translated,<br/>one session per token" --> notes_2025
+    issuer -- "catalog token: read tool schemas" --> notes_embedded
+    client -- "MCP calls + Biscuit token" --> notes_embedded
 ```
 
 | Service  | From the host           | Role                                                      |
@@ -47,6 +52,7 @@ flowchart LR
 | gateway  | http://localhost:8100   | MCP endpoints `http://localhost:8100/notes/mcp` and `http://localhost:8100/notes_2025/mcp`, enforces tokens |
 | notes    | (compose network only)  | sample MCP server on revision 2026-07-28 (SDK 2.3): `notes_list`, `notes_get`, `notes_create`, `notes_update`, `notes_delete` |
 | notes_2025 | (compose network only) | the same tools on revision 2025-11-25 (`mcp` 1.30, stateful) |
+| notes_embedded | http://localhost:8300/mcp | the same tools in embedded mode: checks tokens itself, notes per user |
 
 Users (password = user name):
 
@@ -54,7 +60,7 @@ Users (password = user name):
 - `bob`, no group: may be granted `notes_list` and `notes_get` only.
 
 A token is for one server (its `resource`): a token for `notes` does not
-work at `notes_2025`, and the other way round.
+work at `notes_2025` or `notes_embedded`, and the other way round.
 
 The operator's rights per group are in `issuer/rights.json`. The user can
 only narrow them on the consent page.
@@ -122,6 +128,7 @@ Check that everything works (needs [uv](https://docs.astral.sh/uv/)):
 ```bash
 uv run demo/scripts/smoke_test.py                       # against notes
 uv run demo/scripts/smoke_test.py --server notes_2025   # against notes_2025
+uv run demo/scripts/smoke_test.py --server notes_embedded   # against notes_embedded
 ```
 
 It plays the client and the user: discovery at the gateway, sign-in as
@@ -196,10 +203,28 @@ Restart the server while the gateway runs
 the two samples, and the next call with the same token works on a new
 session (`agent session ... lost (HTTP 404), opening a new one`).
 
+## Embedded mode
+
+`notes_embedded` (`notes_embedded/server.py`) has no gateway in front of it:
+it is an SDK `MCPServer` protected by the framework's `ServerAuthorization`
+(see `framework/README.md`, "Embedded mode"). It publishes its own protected
+resource metadata naming the issuer, verifies tokens (the issuer's public key
+is in `compose.yaml`), lists and allows only what the token allows, and its
+tools read the token's `user` (the Keycloak user id) to serve that user's
+notes. The issuer lists it under `resource_servers` in
+`issuer/issuer_config.json` and reads its tools from
+`http://notes_embedded:8300/mcp` with a catalog token.
+
+Each user starts with one note, `Welcome`; what alice creates, bob does not
+see. Same clients, same consent and checks as through the gateway; the 401
+for a rejected token does not give the reason (the SDK answers them all
+alike), and clients on revisions before 2026-07-28 are refused.
+
 ## Standard MCP clients
 
 Point an MCP client at `http://localhost:8100/notes/mcp` (or
-`http://localhost:8100/notes_2025/mcp`); it finds the issuer
+`http://localhost:8100/notes_2025/mcp`, or `http://localhost:8300/mcp`); it
+finds the issuer
 by itself (steps 1 to 5 of the flow above). The gateway answers 401 with
 `resource_metadata`, the metadata names `http://localhost:8200`, and the
 issuer's metadata advertises PKCE and client metadata documents (CIMD).
@@ -241,12 +266,14 @@ issuer's metadata advertises PKCE and client metadata documents (CIMD).
   `compose.yaml`, `ed25519-private/deadbeef...`).
   `gateway/gateway_config.json` trusts the matching public key with
   `"catalog": true`, so the issuer can read the notes tools through the
-  gateway. To use another key, change both.
+  gateway; `notes_embedded` trusts it the same way
+  (`NOTES_ISSUER_PUBLIC_KEY` in `compose.yaml`). To use another key, change
+  all three.
 - **Gateway credential.** The gateway calls both notes servers with its own
   bearer token (`NOTES_TOKEN`, `demo-only-notes-token`); they refuse any
   other caller.
 - **Images.** Build context: the repository root, a uv workspace.
-  `python.Dockerfile` serves the gateway and the notes server: the workspace
+  `python.Dockerfile` serves the gateway and the notes servers: the workspace
   files, the framework and the project are copied, and the project is
   installed with `uv sync --frozen --no-dev` from its folder. `issuer.Dockerfile`
   does the same for the issuer and first builds the consent page
@@ -263,15 +290,16 @@ issuer's metadata advertises PKCE and client metadata documents (CIMD).
 
 | Path                            | What it is                                       |
 | ------------------------------- | ------------------------------------------------ |
-| `compose.yaml`                  | the five services and their demo secrets         |
-| `python.Dockerfile`             | image of a Python project (gateway, notes server) |
+| `compose.yaml`                  | the six services and their demo secrets          |
+| `python.Dockerfile`             | image of a Python project (gateway, notes servers) |
 | `notes_2025.Dockerfile`         | image of the notes server on 2025-11-25          |
 | `issuer.Dockerfile`             | image of the issuer with the consent page        |
 | `*.Dockerfile.dockerignore`     | what the builds leave out (venvs, keys, ...)      |
 | `gateway/gateway_config.json`   | gateway: public URL, authorization server, trusted issuer, notes servers |
-| `issuer/issuer_config.json`     | issuer: public URL, signing key, gateway, Keycloak, `demo-cli` client |
+| `issuer/issuer_config.json`     | issuer: public URL, signing key, gateway, `notes_embedded`, Keycloak, `demo-cli` client |
 | `issuer/rights.json`            | operator rights per Keycloak group               |
 | `keycloak/agentdiet-realm.json` | realm, users, groups and the issuer's client     |
 | `notes_server/`                 | the sample MCP server (uv project)               |
 | `notes_server_2025/`            | the same server on `mcp` 1.30 (uv project, own lockfile) |
+| `notes_embedded/`               | the same tools in embedded mode, notes per user (uv project) |
 | `scripts/smoke_test.py`         | end-to-end check of the running demo             |

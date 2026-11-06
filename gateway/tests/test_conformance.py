@@ -1,0 +1,214 @@
+"""
+Intention:
+    Conformance of the two deployment shapes of AgentDiet: the same requests
+    and tokens sent to the gateway (fronting an MCP (Model Context Protocol)
+    server) and to the same server in embedded mode
+    (`agentdiet.mcp_server.ServerAuthorization`) must get the same answers:
+    status codes, error codes, listed tools, refusal reasons, expiry,
+    audience and catalog tokens. A token that works through one works
+    through the other.
+
+Implementation details:
+    - lives with the gateway's tests because the gateway depends on the
+      framework: only here can both targets be built.
+    - the `target` fixture is parametrized: `gateway` is the `gateway`
+      fixture of `conftest.py` (server `orders`); `embedded` is the
+      upstream server's tools (without the two broken-schema tools, which
+      the gateway drops from its catalog) in an `MCPServer` protected by
+      `ServerAuthorization`, served at the same path (`/orders/mcp`) and
+      with the same resource URI and metadata URL as the gateway's
+      `orders`, trusting the same issuers.
+    - known differences, not checked here: the 401's `error_description`
+      (the gateway gives the reason; the SDK says "Authentication
+      required") and its error code without `Authorization` header (the
+      SDK sends `invalid_token`); a token expiring between verification and
+      a call (gateway: 401; embedded: refusal).
+
+Usage tips:
+    uv run pytest tests/test_conformance.py
+"""
+
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from agentdiet.caveats import caveats as cv
+from agentdiet.mcp_server.mcp_server import ServerAuthorization
+from agentdiet.resource_server.resource_server import TrustedIssuer
+from biscuit_auth import BiscuitBuilder
+from conftest import (
+    AUTHORIZATION_SERVER,
+    PROTOCOL_VERSION,
+    PUBLIC_BASE_URL,
+    make_upstream_server,
+    mcp_post,
+    read_message,
+)
+from mcp.server.transport_security import TransportSecuritySettings
+from starlette.testclient import TestClient
+
+RESOURCE_URI = f"{PUBLIC_BASE_URL}/orders/mcp"
+METADATA_URL = f"{PUBLIC_BASE_URL}/.well-known/oauth-protected-resource/orders/mcp"
+QUERY_POLICY = cv.ToolPolicy("orders", "query_orders", [cv.AtMost(["amount"], 100,
+                                                                 required=False)])
+DELETE_POLICY = cv.ToolPolicy("orders", "delete_orders", [cv.Equals(["customer"], "alice")])
+
+
+@pytest.fixture
+def embedded(issuer_key_pair, other_key_pair):
+    authorization = ServerAuthorization("orders", RESOURCE_URI, AUTHORIZATION_SERVER, {
+        1: TrustedIssuer("issuer", 1, issuer_key_pair.public_key,
+                         frozenset({"orders", "billing"}), catalog=True),
+        2: TrustedIssuer("other", 2, other_key_pair.public_key, frozenset({"billing"})),
+    })
+    server = make_upstream_server(with_broken_tools=False, server_kwargs={
+        "token_verifier": authorization.token_verifier, "auth": authorization.auth_settings})
+    authorization.protect(server)
+    app = server.streamable_http_app(
+        streamable_http_path="/orders/mcp",
+        transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False))
+    with TestClient(app) as client:
+        yield client
+
+
+@pytest.fixture(params=["gateway", "embedded"])
+def target(request):
+    return request.getfixturevalue(request.param)
+
+
+def _list_tool_names(client, token):
+    message = read_message(mcp_post(client, "tools/list", {}, token))
+    return {tool["name"] for tool in message["result"]["tools"]}
+
+
+def _call(client, token, name, arguments_dict):
+    return mcp_post(client, "tools/call", {"name": name, "arguments": arguments_dict}, token)
+
+
+def _past():
+    return datetime.now(tz=UTC) - timedelta(minutes=1)
+
+
+def test_metadata_names_the_issuer(target):
+    response = target.get("/.well-known/oauth-protected-resource/orders/mcp")
+
+    assert response.status_code == 200
+    assert response.json()["resource"] == RESOURCE_URI
+    assert response.json()["authorization_servers"] == [AUTHORIZATION_SERVER]
+
+
+def test_missing_token_is_401(target):
+    response = mcp_post(target, "tools/list", {}, None)
+
+    assert response.status_code == 401
+    assert f'resource_metadata="{METADATA_URL}"' in response.headers["www-authenticate"]
+
+
+@pytest.mark.parametrize("token_kind", ["garbage", "untrusted issuer", "expired",
+                                        "expired caveat block"])
+def test_rejected_token_is_401(target, make_token, other_key_pair, token_kind):
+    token = {
+        "garbage": lambda: "not-a-token",
+        "untrusted issuer": lambda: make_token([QUERY_POLICY], key_pair=other_key_pair,
+                                               root_key_id=2),
+        "expired": lambda: make_token([QUERY_POLICY], expires_at=_past()),
+        "expired caveat block": lambda: make_token([QUERY_POLICY],
+                                                   caveat_policy_list=[QUERY_POLICY],
+                                                   caveat_expires_at=_past()),
+    }[token_kind]()
+    response = mcp_post(target, "tools/call",
+                        {"name": "query_orders", "arguments": {"customer": "alice"}}, token)
+
+    assert response.status_code == 401
+    assert 'error="invalid_token"' in response.headers["www-authenticate"]
+    assert f'resource_metadata="{METADATA_URL}"' in response.headers["www-authenticate"]
+
+
+def test_discover_shows_tools_only(target, make_token):
+    result = read_message(mcp_post(target, "server/discover", {},
+                                   make_token([QUERY_POLICY])))["result"]
+
+    assert result["capabilities"] == {"tools": {}}
+    assert result["supportedVersions"] == [PROTOCOL_VERSION]
+
+
+def test_tools_list_shows_listed_tools(target, make_token):
+    response = mcp_post(target, "tools/list", {}, make_token([QUERY_POLICY, DELETE_POLICY],
+                                                             caveat_policy_list=[DELETE_POLICY]))
+    result = read_message(response)["result"]
+
+    assert [tool["name"] for tool in result["tools"]] == ["delete_orders"]
+    assert result["cacheScope"] == "private"
+
+
+def test_audience(target, make_token):
+    assert _list_tool_names(target, make_token([QUERY_POLICY],
+                                               resource=RESOURCE_URI)) == {"query_orders"}
+
+    token = make_token([QUERY_POLICY], resource=f"{PUBLIC_BASE_URL}/billing/mcp")
+    assert _list_tool_names(target, token) == set()
+    assert read_message(_call(target, token, "query_orders",
+                              {"customer": "alice"}))["error"]["code"] == -32602
+
+
+def test_catalog_token_lists_every_tool_but_grants_no_call(target, issuer_key_pair):
+    builder = BiscuitBuilder('catalog("orders");')
+    builder.set_root_key_id(1)
+    token = builder.build(issuer_key_pair.private_key).to_base64()
+
+    assert _list_tool_names(target, token) == {"query_orders", "delete_orders", "count_orders"}
+    assert read_message(_call(target, token, "query_orders",
+                              {"customer": "alice"}))["error"]["code"] == -32602
+
+
+def test_allowed_call(target, make_token):
+    response = _call(target, make_token([QUERY_POLICY]), "query_orders",
+                     {"customer": "alice", "amount": 50})
+    result = read_message(response)["result"]
+
+    assert response.status_code == 200
+    assert result["isError"] is False
+    assert result["content"][0]["text"] == "orders of alice up to 50.0"
+
+
+def test_denied_call(target, make_token):
+    result = read_message(_call(target, make_token([QUERY_POLICY, DELETE_POLICY]),
+                                "delete_orders", {"customer": "bob"}))["result"]
+
+    assert result["isError"] is True
+    assert result["content"][0]["text"].startswith("call denied by token: ")
+
+
+def test_caveat_block_narrows_calls(target, make_token):
+    caveat_policy = cv.ToolPolicy("orders", "query_orders",
+                                  [cv.AtMost(["amount"], 20, required=False)])
+    token = make_token([QUERY_POLICY], caveat_policy_list=[caveat_policy])
+
+    assert read_message(_call(target, token, "query_orders",
+                              {"customer": "alice", "amount": 20}))["result"]["isError"] is False
+    assert read_message(_call(target, token, "query_orders",
+                              {"customer": "alice", "amount": 50}))["result"]["isError"] is True
+
+
+def test_invalid_arguments(target, make_token):
+    result = read_message(_call(target, make_token([QUERY_POLICY]), "query_orders",
+                                {"customer": "alice", "amount": "lots"}))["result"]
+
+    assert result["isError"] is True
+    assert result["content"][0]["text"].startswith("invalid arguments: ")
+
+
+@pytest.mark.parametrize("tool_name", ["delete_orders", "no_such_tool"])
+def test_unlisted_tool_is_unknown(target, make_token, tool_name):
+    response = _call(target, make_token([QUERY_POLICY]), tool_name, {"customer": "alice"})
+    error_dict = read_message(response)["error"]
+
+    assert response.status_code == 400
+    assert error_dict["code"] == -32602
+    assert error_dict["message"] == f"Unknown tool: {tool_name}"
+
+
+def test_non_tool_method_is_refused(target, make_token):
+    response = mcp_post(target, "resources/list", {}, make_token([QUERY_POLICY]))
+
+    assert response.status_code == 404
+    assert read_message(response)["error"]["code"] == -32601

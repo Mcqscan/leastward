@@ -8,9 +8,10 @@ Intention:
 
 Implementation details:
     - src layout (`src/agentdiet_gateway`), built with the `uv_build` backend.
-    - modules: `config_loader` (configuration file), `authorization` (token
-      verification and call authorization), `upstream` (servers behind the
-      gateway), `app` (HTTP endpoints and request pipeline).
+    - modules: `config_loader` (configuration file), `upstream` (servers
+      behind the gateway), `app` (HTTP endpoints and request pipeline).
+      Token verification and call authorization come from the framework
+      (`agentdiet.resource_server`), shared with embedded servers.
     - `main` is the `ad-gateway` console script: it loads the configuration
       from `AD_GATEWAY_CONFIG` and runs uvicorn, host and port from
       `AD_GATEWAY_HOST` / `AD_GATEWAY_PORT` (defaults 127.0.0.1:8100). It

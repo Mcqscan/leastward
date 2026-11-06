@@ -6,15 +6,19 @@
 Intention:
     Check that a running AgentDiet demo works end to end, the way an MCP
     (Model Context Protocol) client and a user would use it: discovery at
-    the gateway, sign-in at Keycloak, consent, token, then calls the token
-    allows and calls it refuses, against one notes server of the demo:
-    `notes` (2026-07-28) or `notes_2025` (2025-11-25, behind the gateway's
-    translation).
+    the server's endpoint, sign-in at Keycloak, consent, token, then calls
+    the token allows and calls it refuses, against one notes server of the
+    demo: `notes` (2026-07-28) or `notes_2025` (2025-11-25, behind the
+    gateway's translation), both through the gateway, or `notes_embedded`
+    (embedded mode, no gateway).
 
 Implementation details:
     - steps and expected results:
       1. MCP request without token: 401 with `resource_metadata`;
       2. protected resource metadata names the issuer;
+      the endpoint is `<gateway>/<server>/mcp`, or `<embedded>/mcp` for
+      `notes_embedded`, and its metadata URL inserts
+      `/.well-known/oauth-protected-resource` before the path (RFC 9728);
       3. /authorize as `demo-cli` (PKCE S256, `resource` = the server's
          endpoint),
          redirects followed to the Keycloak login form, signed in as the
@@ -22,7 +26,7 @@ Implementation details:
       4. consent API: the request lists the user's tools; approves
          `notes_list` with `limit` at most 5, and `notes_get`, for 10 min;
       5. /token: a token for the code;
-      6. gateway: `tools/list` shows exactly the approved tools;
+      6. server: `tools/list` shows exactly the approved tools;
          `notes_list(limit=3)` is allowed, `notes_list(limit=9)` is a tool
          error, `notes_delete` gets JSON-RPC -32602 (unknown tool).
     - Keycloak marks its cookies `Secure`. Browsers send them to
@@ -39,6 +43,7 @@ Usage tips:
     uv run demo/scripts/smoke_test.py --user bob   # bob may also be granted
                                                       # notes_list and notes_get
     uv run demo/scripts/smoke_test.py --server notes_2025   # the older server
+    uv run demo/scripts/smoke_test.py --server notes_embedded   # no gateway
 """
 
 import argparse
@@ -56,7 +61,8 @@ import httpx
 PROTOCOL_VERSION = "2026-07-28"
 CLIENT_ID = "demo-cli"
 REDIRECT_URI = "http://127.0.0.1:8765/callback"
-SERVER_NAME_LIST = ["notes", "notes_2025"]
+SERVER_NAME_LIST = ["notes", "notes_2025", "notes_embedded"]
+EMBEDDED_SERVER_NAME = "notes_embedded"
 _MAX_REDIRECT_COUNT = 10
 
 
@@ -141,8 +147,14 @@ def get_token(client, issuer_url, server_name, resource_uri, user, password):
     return response.json()["access_token"]
 
 
+def get_metadata_url(resource_uri):
+    """Return the protected resource metadata URL of an endpoint (RFC 9728)."""
+    parts = urlsplit(resource_uri)
+    return f"{parts.scheme}://{parts.netloc}/.well-known/oauth-protected-resource{parts.path}"
+
+
 def call(client, resource_uri, token, method, params_dict):
-    """Send one MCP request to the gateway; return (status, JSON-RPC message)."""
+    """Send one MCP request to the server; return (status, JSON-RPC message)."""
     body_dict = {"jsonrpc": "2.0", "id": 1, "method": method, "params": {
         **params_dict, "_meta": {"io.modelcontextprotocol/protocolVersion": PROTOCOL_VERSION,
                                  "io.modelcontextprotocol/clientCapabilities": {}}}}
@@ -159,17 +171,19 @@ def call(client, resource_uri, token, method, params_dict):
     return response.status_code, json.loads(text)
 
 
-def run(gateway_url, issuer_url, server_name, user, password):
+def run(gateway_url, embedded_url, issuer_url, server_name, user, password):
     """Run every check against server_name of the running demo."""
-    resource_uri = f"{gateway_url}/{server_name}/mcp"
+    if server_name == EMBEDDED_SERVER_NAME:
+        resource_uri = f"{embedded_url}/mcp"
+    else:
+        resource_uri = f"{gateway_url}/{server_name}/mcp"
     client = httpx.Client(follow_redirects=False, timeout=20)
 
     response = client.post(resource_uri, json={})
     challenge = response.headers.get("www-authenticate", "")
     check(response.status_code == 401 and "resource_metadata=" in challenge,
-          "gateway answers 401 with resource_metadata")
-    metadata_dict = client.get(
-        f"{gateway_url}/.well-known/oauth-protected-resource/{server_name}/mcp").json()
+          f"{resource_uri} answers 401 with resource_metadata")
+    metadata_dict = client.get(get_metadata_url(resource_uri)).json()
     check(metadata_dict.get("authorization_servers") == [issuer_url],
           f"resource metadata names the issuer {issuer_url}")
 
@@ -194,14 +208,16 @@ def run(gateway_url, issuer_url, server_name, user, password):
 def main():
     parser = argparse.ArgumentParser(description="End-to-end check of the AgentDiet demo.")
     parser.add_argument("--gateway-url", default="http://localhost:8100")
+    parser.add_argument("--embedded-url", default="http://localhost:8300",
+                        help="base URL of notes_embedded (default: http://localhost:8300)")
     parser.add_argument("--issuer-url", default="http://localhost:8200")
     parser.add_argument("--server", choices=SERVER_NAME_LIST, default="notes",
-                        help="gateway server to check (default: notes)")
+                        help="server to check (default: notes)")
     parser.add_argument("--user", default="alice", help="Keycloak user (default: alice)")
     parser.add_argument("--password", help="password (default: the user name)")
     args = parser.parse_args()
     try:
-        run(args.gateway_url, args.issuer_url, args.server, args.user,
+        run(args.gateway_url, args.embedded_url, args.issuer_url, args.server, args.user,
             args.password or args.user)
     except CheckError as error:
         print(f"FAIL {error}")

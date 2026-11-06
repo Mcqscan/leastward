@@ -122,6 +122,7 @@ from importlib.metadata import version
 
 import anyio
 import httpx2
+from agentdiet.resource_server.resource_server import get_user, is_expired
 from agentdiet.sessions.sessions import get_session_key
 from mcp.client.streamable_http import MCP_SESSION_ID
 from mcp.shared.inbound import MCP_PROTOCOL_VERSION_HEADER
@@ -130,7 +131,6 @@ from mcp_types.jsonrpc import INVALID_PARAMS, METHOD_NOT_FOUND
 from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 from starlette.responses import StreamingResponse
 
-from agentdiet_gateway.authorization import get_user, is_expired
 from agentdiet_gateway.upstream import (
     UPSTREAM_ERROR_CODE,
     ForwardError,

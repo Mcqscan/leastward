@@ -2,8 +2,8 @@
 # Build context: the repository root, a uv workspace (pyproject.toml there).
 #   docker build -f demo/python.Dockerfile --build-arg PROJECT=gateway .
 # PROJECT: directory of a workspace member, e.g. gateway, issuer,
-# demo/notes_server. Only it and its dependencies are installed, into the
-# workspace's .venv; its console scripts end up on PATH.
+# demo/notes_server, demo/notes_embedded. Only it and its dependencies are
+# installed, into the workspace's .venv; its console scripts end up on PATH.
 
 FROM ghcr.io/astral-sh/uv:0.8.13-python3.11-bookworm-slim
 
@@ -18,6 +18,7 @@ COPY pyproject.toml uv.lock .python-version ./
 COPY gateway/pyproject.toml gateway/
 COPY issuer/pyproject.toml issuer/
 COPY demo/notes_server/pyproject.toml demo/notes_server/
+COPY demo/notes_embedded/pyproject.toml demo/notes_embedded/
 COPY framework framework
 COPY ${PROJECT} ${PROJECT}
 

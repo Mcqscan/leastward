@@ -2,9 +2,10 @@
 Intention:
     Shared helpers for ADK (Agent Development Kit) agents that delegate to
     sub-agents holding Biscuit tokens narrowed (attenuated) from a root
-    token, for one server behind an AgentDiet MCP (Model Context Protocol)
-    gateway: gateway toolsets, the server's tool schemas, policy parsing,
-    attenuation, and running a one-shot sub-agent with a given token.
+    token, for one MCP (Model Context Protocol) server, behind an AgentDiet
+    gateway or in embedded mode: toolsets, the server's tool schemas, policy
+    parsing, attenuation, and running a one-shot sub-agent with a given
+    token.
 
 Implementation details:
     - `make_toolset`: `McpToolset` over Streamable HTTP with the token in
@@ -25,7 +26,12 @@ Implementation details:
       `list[ToolConstraintsModel]` (framework `policy_models`, a policy
       without `server`): ADK puts their JSON schema in the function
       declaration, so the model sees each constraint type and its fields.
-      The server is the one in the gateway URL (`.../<server>/mcp`).
+    - the server name (the `mcp:server` value of the checks) comes from the
+      root token: the `right(server, tool)` facts of its authority block,
+      which the issuer writes for the one server the token is for
+      (`get_server_name`). A URL does not carry it (an embedded server is at
+      `.../mcp`). It is read again with each new root token; a token with
+      rights on no server or on several is refused (`ValueError`).
     - `parse_policy_models` validates the models again: when ADK cannot
       convert an argument to the model (e.g. a misspelled field), it logs
       a warning and passes the raw dict through, which `json_form` would
@@ -41,17 +47,16 @@ Implementation details:
 
 Usage tips:
     attenuator = TokenAttenuator(login_from_env())
-    policy_list = attenuator.parse_policy_models([{"tool": "notes_get"}])
+    policy_list = await attenuator.parse_policy_models([{"tool": "notes_get"}])
     token = await attenuator.attenuate(await attenuator.get_root_token(), policy_list)
 """
 
 import os
-import urllib.parse
 
 from agentdiet.caveats import caveats as cv
 from agentdiet.caveats import json_form
 from agentdiet.caveats.policy_models import ToolConstraintsModel, policy_list_to_json
-from biscuit_auth import Biscuit
+from biscuit_auth import AuthorizerBuilder, Biscuit, Rule
 from google.adk.agents import LlmAgent
 from google.adk.tools import AgentTool, ToolContext
 from google.adk.tools.mcp_tool import McpToolset, StreamableHTTPConnectionParams
@@ -70,12 +75,20 @@ POLICIES_HELP = (
 _POLICY_MODEL_LIST_ADAPTER = TypeAdapter(list[ToolConstraintsModel])
 
 
-def get_server_name(gateway_url):
-    """Return the gateway server name, the `<server>` of `.../<server>/mcp`."""
-    segment_list = urllib.parse.urlparse(gateway_url).path.strip("/").split("/")
-    if len(segment_list) < 2 or segment_list[-1] != "mcp":
-        raise ValueError(f"gateway URL must end with /<server>/mcp: {gateway_url}")
-    return segment_list[-2]
+def get_server_name(token):
+    """Return the server a verified token grants tools on.
+
+    Reads the `right(server, tool)` facts of the authority block (queries
+    see no facts of appended blocks).
+
+    Raises:
+        ValueError: The token grants tools on no server or on several.
+    """
+    fact_list = AuthorizerBuilder().build(token).query(Rule("server($s) <- right($s, $t)"))
+    server_set = {fact.terms[0] for fact in fact_list}
+    if len(server_set) != 1:
+        raise ValueError(f"expected rights on one server in the token, found {sorted(server_set)}")
+    return next(iter(server_set))
 
 
 def make_toolset(gateway_url, token_b64, tool_name_list=None):
@@ -95,9 +108,9 @@ class TokenAttenuator:
     def __init__(self, login):
         self.login = login
         self.gateway_url = login.gateway_url
-        self.server_name = get_server_name(login.gateway_url)
         self._root_token_b64 = None
         self._root_token = None
+        self._server_name = None
         self._mcp_tool_list = None
 
     async def get_root_token(self):
@@ -105,9 +118,16 @@ class TokenAttenuator:
         token_b64 = await self.login.get_access_token()
         if token_b64 != self._root_token_b64:
             key_provider = await self.login.get_issuer_key_provider()
-            self._root_token = Biscuit.from_base64(token_b64, key_provider)
+            token = Biscuit.from_base64(token_b64, key_provider)
+            self._server_name = get_server_name(token)
+            self._root_token = token
             self._root_token_b64 = token_b64
         return self._root_token
+
+    async def get_server_name(self):
+        """Return the server of the root token, getting the token if needed."""
+        await self.get_root_token()
+        return self._server_name
 
     async def get_mcp_tool_list(self):
         """Return the server's tools the root token can list (MCP `Tool`s)."""
@@ -122,10 +142,11 @@ class TokenAttenuator:
 
     async def get_schema_by_tool_dict(self):
         """Return the tools' inputSchemas by (server, tool)."""
-        return {(self.server_name, tool.name): tool.input_schema
+        server_name = await self.get_server_name()
+        return {(server_name, tool.name): tool.input_schema
                 for tool in await self.get_mcp_tool_list()}
 
-    def parse_policy_models(self, policy_list):
+    async def parse_policy_models(self, policy_list):
         """Return ToolPolicy objects on this server from ToolConstraintsModels.
 
         Items may also be dicts: ADK passes those through when it fails to
@@ -137,9 +158,9 @@ class TokenAttenuator:
             message = "; ".join(f"{'.'.join(map(str, detail['loc']))}: {detail['msg']}"
                                 for detail in error.errors())
             raise json_form.PolicyFormatError(f"invalid policies: {message}") from None
+        server_name = await self.get_server_name()
         return json_form.tool_policy_list_from_json(
-            [{**entry, "server": self.server_name}
-             for entry in policy_list_to_json(model_list)])
+            [{**entry, "server": server_name} for entry in policy_list_to_json(model_list)])
 
     async def attenuate(self, token, policy_list):
         """Return `token` with a caveat block allowing only `policy_list`."""

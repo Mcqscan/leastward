@@ -10,6 +10,7 @@ resolution-markers = [
 [manifest]
 members = [
     "agentdiet",
+    "agentdiet-demo-notes-embedded",
     "agentdiet-demo-notes-server",
     "agentdiet-gateway",
     "agentdiet-issuer",
@@ -27,9 +28,15 @@ dependencies = [
 models = [
     { name = "pydantic" },
 ]
+server = [
+    { name = "jsonschema" },
+    { name = "mcp" },
+]
 
 [package.dev-dependencies]
 dev = [
+    { name = "jsonschema" },
+    { name = "mcp" },
     { name = "pydantic" },
     { name = "pytest" },
 ]
@@ -37,14 +44,35 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "biscuit-python", specifier = ">=0.4.0" },
+    { name = "jsonschema", marker = "extra == 'server'", specifier = ">=4.26.0" },
+    { name = "mcp", marker = "extra == 'server'", specifier = ">=2.3.0" },
     { name = "pydantic", marker = "extra == 'models'", specifier = ">=2" },
 ]
-provides-extras = ["models"]
+provides-extras = ["models", "server"]
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "jsonschema", specifier = ">=4.26.0" },
+    { name = "mcp", specifier = ">=2.3.0" },
     { name = "pydantic", specifier = ">=2" },
     { name = "pytest", specifier = ">=8" },
+]
+
+[[package]]
+name = "agentdiet-demo-notes-embedded"
+version = "0.1.0"
+source = { virtual = "demo/notes_embedded" }
+dependencies = [
+    { name = "agentdiet", extra = ["server"] },
+    { name = "mcp" },
+    { name = "uvicorn", extra = ["standard"] },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "agentdiet", extras = ["server"], editable = "framework" },
+    { name = "mcp", specifier = ">=2.3.0" },
+    { name = "uvicorn", extras = ["standard"], specifier = ">=0.54.0" },
 ]
 
 [[package]]

@@ -1,0 +1,331 @@
+"""
+Intention:
+    Tests for `agentdiet.mcp_server.mcp_server` (embedded mode): an MCP (Model
+    Context Protocol) SDK `MCPServer` protected by `ServerAuthorization`,
+    reached over Streamable HTTP. Covers the protected resource metadata,
+    401s, `server/discover`, `tools/list` filtering (caveat blocks, audience,
+    catalog tokens), `tools/call` (allowed, denied, unknown, invalid
+    arguments), the verified token in tool handlers, refused non-tool
+    methods and older protocol revisions, and the fail-closed verifier
+    before `protect()`.
+
+Implementation details:
+    - the server `orders` has tools `query_orders(customer, amount)`,
+      `delete_orders(customer)` and `whoami()` (returns the token's `user`
+      through `get_verified_token`), and a prompt, to check that non-tool
+      methods are refused.
+    - token schemas are the server's own `inputSchema`s.
+    - issuers: `issuer` (root key id 1, trusted for `orders`, catalog trust)
+      and `other` (root key id 2, trusted for `billing` only).
+    - the app runs in a Starlette `TestClient` used as a context manager,
+      so the SDK's session manager runs; DNS rebinding protection is off
+      (the test client's host is `testserver`).
+
+Usage tips:
+    uv run pytest tests/test_mcp_server.py
+"""
+
+import json
+from datetime import UTC, datetime, timedelta
+
+import anyio
+import pytest
+from agentdiet.caveats import caveats as cv
+from agentdiet.mcp_server.mcp_server import ServerAuthorization, get_verified_token
+from agentdiet.resource_server.resource_server import TrustedIssuer
+from biscuit_auth import BiscuitBuilder, Check, KeyPair
+from mcp.server.mcpserver import MCPServer
+from mcp.server.transport_security import TransportSecuritySettings
+from starlette.testclient import TestClient
+
+PROTOCOL_VERSION = "2026-07-28"
+RESOURCE_URI = "https://orders.example/mcp"
+AUTHORIZATION_SERVER = "https://issuer.example"
+METADATA_URL = "https://orders.example/.well-known/oauth-protected-resource/mcp"
+QUERY_POLICY = cv.ToolPolicy("orders", "query_orders",
+                             [cv.AtMost(["amount"], 100, required=False)])
+DELETE_POLICY = cv.ToolPolicy("orders", "delete_orders", [cv.Equals(["customer"], "alice")])
+WHOAMI_POLICY = cv.ToolPolicy("orders", "whoami", [])
+_NO_REBINDING_PROTECTION = TransportSecuritySettings(enable_dns_rebinding_protection=False)
+
+
+def make_server(authorization, protect=True):
+    """Return an MCPServer `orders` protected by authorization."""
+    mcp = MCPServer("orders", token_verifier=authorization.token_verifier,
+                    auth=authorization.auth_settings)
+
+    @mcp.tool()
+    def query_orders(customer: str, amount: float = 0) -> str:
+        return f"orders of {customer} up to {amount}"
+
+    @mcp.tool()
+    def delete_orders(customer: str) -> str:
+        return f"deleted orders of {customer}"
+
+    @mcp.tool()
+    def whoami() -> str:
+        return str(get_verified_token().user)
+
+    @mcp.prompt()
+    def summary() -> str:
+        return "Summarize the orders."
+
+    if protect:
+        authorization.protect(mcp)
+    return mcp
+
+
+@pytest.fixture(scope="module")
+def issuer_key_pair():
+    return KeyPair()
+
+
+@pytest.fixture(scope="module")
+def other_key_pair():
+    return KeyPair()
+
+
+@pytest.fixture
+def authorization(issuer_key_pair, other_key_pair):
+    return ServerAuthorization("orders", RESOURCE_URI, AUTHORIZATION_SERVER, {
+        1: TrustedIssuer("issuer", 1, issuer_key_pair.public_key, frozenset({"orders"}),
+                         catalog=True),
+        2: TrustedIssuer("other", 2, other_key_pair.public_key, frozenset({"billing"})),
+    })
+
+
+@pytest.fixture
+def server(authorization):
+    return make_server(authorization)
+
+
+@pytest.fixture
+def client(server):
+    app = server.streamable_http_app(transport_security=_NO_REBINDING_PROTECTION)
+    with TestClient(app) as test_client:
+        yield test_client
+
+
+@pytest.fixture
+def schema_by_tool_dict(server):
+    return {("orders", tool.name): tool.input_schema
+            for tool in anyio.run(server.list_tools)}
+
+
+@pytest.fixture
+def make_token(issuer_key_pair, schema_by_tool_dict):
+    """Return a builder of base64 tokens granting tool policies."""
+    def make(tool_policy_list, key_pair=None, root_key_id=1, expires_at=None, user=None,
+             resource=None, caveat_policy_list=None):
+        builder = cv.compile_grant_block(tool_policy_list, schema_by_tool_dict,
+                                         expires_at=expires_at, user=user)
+        if resource is not None:
+            builder.add_check(Check("check if mcp:resource({resource})",
+                                    {"resource": resource}))
+        builder.set_root_key_id(root_key_id)
+        token = builder.build((key_pair or issuer_key_pair).private_key)
+        if caveat_policy_list is not None:
+            token = token.append(cv.compile_caveat_block(caveat_policy_list,
+                                                         schema_by_tool_dict))
+        return token.to_base64()
+    return make
+
+
+def mcp_post(client, method, params_dict, token, protocol_version=PROTOCOL_VERSION):
+    """Send one MCP request and return the HTTP response."""
+    request_dict = {
+        "jsonrpc": "2.0", "id": 1, "method": method,
+        "params": {**params_dict, "_meta": {
+            "io.modelcontextprotocol/protocolVersion": protocol_version,
+            "io.modelcontextprotocol/clientCapabilities": {},
+        }},
+    }
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json, text/event-stream",
+        "MCP-Protocol-Version": protocol_version,
+        "Mcp-Method": method,
+    }
+    if isinstance(params_dict.get("name"), str):
+        headers["Mcp-Name"] = params_dict["name"]
+    if token is not None:
+        headers["Authorization"] = f"Bearer {token}"
+    return client.post("/mcp", content=json.dumps(request_dict), headers=headers)
+
+
+def read_message(response):
+    """Return the JSON-RPC response carried by a JSON or SSE HTTP body."""
+    if response.headers.get("content-type", "").startswith("text/event-stream"):
+        data_list = [line[len("data:"):].strip() for line in response.text.splitlines()
+                     if line.startswith("data:")]
+        return next(message for message in map(json.loads, data_list) if "id" in message)
+    return response.json()
+
+
+def call_tool(client, token, name, arguments_dict):
+    """Send tools/call and return the JSON-RPC response."""
+    return read_message(mcp_post(client, "tools/call",
+                                 {"name": name, "arguments": arguments_dict}, token))
+
+
+def list_tool_names(client, token):
+    """Send tools/list and return the listed tool names."""
+    message = read_message(mcp_post(client, "tools/list", {}, token))
+    return {tool["name"] for tool in message["result"]["tools"]}
+
+
+def test_protected_resource_metadata_names_the_issuer(client):
+    response = client.get("/.well-known/oauth-protected-resource/mcp")
+
+    assert response.status_code == 200
+    assert response.json()["resource"] == RESOURCE_URI
+    assert response.json()["authorization_servers"] == [AUTHORIZATION_SERVER]
+
+
+def test_missing_token_is_401_with_metadata(client):
+    response = mcp_post(client, "tools/list", {}, None)
+
+    assert response.status_code == 401
+    assert f'resource_metadata="{METADATA_URL}"' in response.headers["www-authenticate"]
+
+
+@pytest.mark.parametrize("token_kind", ["garbage", "untrusted", "expired", "unknown key"])
+def test_rejected_token_is_401(client, make_token, other_key_pair, token_kind):
+    token = {
+        "garbage": lambda: "not-a-token",
+        "untrusted": lambda: make_token([QUERY_POLICY], key_pair=other_key_pair,
+                                        root_key_id=2),
+        "expired": lambda: make_token([QUERY_POLICY],
+                                      expires_at=datetime.now(tz=UTC) - timedelta(minutes=1)),
+        "unknown key": lambda: make_token([QUERY_POLICY], root_key_id=9),
+    }[token_kind]()
+    response = mcp_post(client, "tools/list", {}, token)
+
+    assert response.status_code == 401
+    assert 'error="invalid_token"' in response.headers["www-authenticate"]
+    assert f'resource_metadata="{METADATA_URL}"' in response.headers["www-authenticate"]
+
+
+def test_tokens_rejected_until_protect(issuer_key_pair):
+    # its own ServerAuthorization: the `server` fixture protects the shared one
+    authorization = ServerAuthorization("orders", RESOURCE_URI, AUTHORIZATION_SERVER, {
+        1: TrustedIssuer("issuer", 1, issuer_key_pair.public_key, frozenset({"orders"})),
+    })
+    mcp = make_server(authorization, protect=False)
+    builder = BiscuitBuilder('right("orders", "whoami");')
+    builder.set_root_key_id(1)
+    token = builder.build(issuer_key_pair.private_key).to_base64()
+    app = mcp.streamable_http_app(transport_security=_NO_REBINDING_PROTECTION)
+    with TestClient(app) as test_client:
+        assert mcp_post(test_client, "tools/list", {}, token).status_code == 401
+
+
+def test_protect_twice_is_an_error(authorization, server):
+    with pytest.raises(RuntimeError):
+        authorization.protect(server)
+
+
+def test_discover_shows_tools_only(client, make_token):
+    message = read_message(mcp_post(client, "server/discover", {}, make_token([QUERY_POLICY])))
+
+    assert message["result"]["capabilities"] == {"tools": {}}
+    assert message["result"]["supportedVersions"] == [PROTOCOL_VERSION]
+
+
+def test_tools_list_shows_granted_tools(client, make_token):
+    message = read_message(mcp_post(client, "tools/list", {}, make_token([QUERY_POLICY])))
+
+    assert [tool["name"] for tool in message["result"]["tools"]] == ["query_orders"]
+    assert message["result"]["cacheScope"] == "private"
+
+
+def test_tools_list_drops_tools_removed_by_caveat_block(client, make_token):
+    token = make_token([QUERY_POLICY, DELETE_POLICY], caveat_policy_list=[DELETE_POLICY])
+
+    assert list_tool_names(client, token) == {"delete_orders"}
+
+
+def test_tools_list_respects_audience(client, make_token):
+    assert list_tool_names(client, make_token([QUERY_POLICY],
+                                              resource=RESOURCE_URI)) == {"query_orders"}
+    assert list_tool_names(client, make_token(
+        [QUERY_POLICY], resource="https://other.example/mcp")) == set()
+
+
+def test_catalog_token_lists_all_tools(client, issuer_key_pair):
+    builder = BiscuitBuilder('catalog("orders");')
+    builder.set_root_key_id(1)
+    token = builder.build(issuer_key_pair.private_key).to_base64()
+
+    assert list_tool_names(client, token) == {"query_orders", "delete_orders", "whoami"}
+    # a catalog grants no call
+    assert call_tool(client, token, "whoami", {})["error"]["code"] == -32602
+
+
+def test_allowed_call_runs_the_tool(client, make_token):
+    message = call_tool(client, make_token([QUERY_POLICY]), "query_orders",
+                        {"customer": "alice", "amount": 50})
+
+    assert message["result"]["isError"] is False
+    assert message["result"]["content"][0]["text"] == "orders of alice up to 50.0"
+
+
+def test_denied_call_is_a_tool_error(client, make_token):
+    message = call_tool(client, make_token([QUERY_POLICY]), "query_orders",
+                        {"customer": "alice", "amount": 500})
+
+    assert message["result"]["isError"] is True
+    assert message["result"]["content"][0]["text"].startswith("call denied by token")
+
+
+def test_caveat_block_narrows_calls(client, make_token):
+    caveat_policy = cv.ToolPolicy("orders", "delete_orders", [cv.Equals(["customer"], "bob")])
+    token = make_token([cv.ToolPolicy("orders", "delete_orders", [])],
+                       caveat_policy_list=[caveat_policy])
+
+    assert call_tool(client, token, "delete_orders",
+                     {"customer": "bob"})["result"]["isError"] is False
+    assert call_tool(client, token, "delete_orders",
+                     {"customer": "alice"})["result"]["isError"] is True
+
+
+def test_invalid_arguments_are_a_tool_error(client, make_token):
+    message = call_tool(client, make_token([QUERY_POLICY]), "query_orders",
+                        {"customer": "alice", "amount": "lots"})
+
+    assert message["result"]["isError"] is True
+    assert message["result"]["content"][0]["text"].startswith("invalid arguments")
+
+
+@pytest.mark.parametrize("tool_name", ["delete_orders", "no_such_tool"])
+def test_unlisted_tool_is_unknown(client, make_token, tool_name):
+    message = call_tool(client, make_token([QUERY_POLICY]), tool_name, {"customer": "alice"})
+
+    assert message["error"]["code"] == -32602
+    assert message["error"]["message"] == f"Unknown tool: {tool_name}"
+
+
+def test_handler_gets_the_token_user(client, make_token):
+    message = call_tool(client, make_token([WHOAMI_POLICY], user="alice"), "whoami", {})
+
+    assert message["result"]["content"][0]["text"] == "alice"
+
+
+def test_non_tool_methods_are_refused(client, make_token):
+    message = read_message(mcp_post(client, "prompts/list", {}, make_token([QUERY_POLICY])))
+
+    assert message["error"]["code"] == -32601
+
+
+def test_older_revision_is_refused(client, make_token):
+    request_dict = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+        "protocolVersion": "2025-11-25", "capabilities": {},
+        "clientInfo": {"name": "old-client", "version": "1.0"},
+    }}
+    response = client.post("/mcp", content=json.dumps(request_dict), headers={
+        "Content-Type": "application/json",
+        "Accept": "application/json, text/event-stream",
+        "Authorization": f"Bearer {make_token([QUERY_POLICY])}",
+    })
+
+    assert read_message(response)["error"]["code"] == -32022

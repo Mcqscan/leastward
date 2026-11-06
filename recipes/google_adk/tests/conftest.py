@@ -59,12 +59,10 @@ class Demo:
 
     def __init__(self, gateway_url, client_id, redirect_uri):
         from agentdiet_adk.gateway_login import GatewayLogin
-        from agentdiet_adk.gateway_tokens import get_server_name
 
         self.gateway_url = gateway_url
         self.client_id = client_id
         self.redirect_uri = redirect_uri
-        self.server_name = get_server_name(gateway_url)
         self.client = httpx2.Client(follow_redirects=False, timeout=30)
         login = GatewayLogin(gateway_url, client_id, redirect_uri)
         self.key_provider = asyncio.run(login.get_issuer_key_provider())
@@ -76,9 +74,6 @@ class Demo:
 
     def get_token_response(self, policy_list, user="alice", password=None):
         """Sign in and approve `policy_list` (tool names or policy dicts); return /token's JSON."""
-        policy_list = [{"server": self.server_name, "tool": policy, "constraints": []}
-                       if isinstance(policy, str) else {"server": self.server_name, **policy}
-                       for policy in policy_list]
         code_verifier = secrets.token_urlsafe(48)
         digest = hashlib.sha256(code_verifier.encode()).digest()
         code_challenge = base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
@@ -101,6 +96,11 @@ class Demo:
 
         api_url = f"{self.issuer_url}/consent/api/requests/{request_id}"
         detail_dict = self.client.get(api_url).json()
+        # the server's name, as the issuer grants tools under it
+        server_name = detail_dict["server"]
+        policy_list = [{"server": server_name, "tool": policy, "constraints": []}
+                       if isinstance(policy, str) else {"server": server_name, **policy}
+                       for policy in policy_list]
         response = self.client.post(f"{api_url}/approve",
                                     json={"policies": policy_list,
                                           "lifetime_seconds": TOKEN_LIFETIME_SECONDS},

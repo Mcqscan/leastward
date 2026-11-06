@@ -7,6 +7,12 @@
     "public_base_url": "http://localhost:8100",
     "url": "http://gateway:8100"
   },
+  "resource_servers": {
+    "notes_embedded": {
+      "resource": "http://localhost:8300/mcp",
+      "url": "http://notes_embedded:8300/mcp"
+    }
+  },
   "policy_file": "rights.json",
   "max_lifetime_seconds": 28800,
   "session_secret_env": "AD_ISSUER_SESSION_SECRET",

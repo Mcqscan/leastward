@@ -3,10 +3,11 @@
 Issuer of AgentDiet [Biscuit](https://www.biscuitsec.org/) tokens: the OAuth
 2.1 authorization server that MCP (Model Context Protocol) clients get their
 tokens from, deployed by the operator of a [gateway](../gateway)
-beside it. It is the root of authority: it holds the signing keys the
-gateway trusts.
+beside it, or of embedded MCP servers that verify tokens themselves
+(framework's embedded mode). It is the root of authority: it holds the
+signing keys the gateway and embedded servers trust.
 
-When a client asks for a token for one gateway server:
+When a client asks for a token for one server:
 
 1. the user signs in at the operator's identity provider (IdP, OpenID
    Connect);
@@ -23,7 +24,8 @@ narrow the token further, offline, with the `agentdiet` framework
 ([framework](../framework)); nothing can widen it.
 
 Standard MCP clients need no adaptation: they find the issuer through the
-gateway's protected resource metadata (RFC 9728) and run the usual
+gateway's (or embedded server's) protected resource metadata (RFC 9728) and
+run the usual
 authorization code flow with PKCE. See [demo](../demo) for the whole
 flow running in Docker Compose, with Keycloak as IdP.
 
@@ -31,7 +33,8 @@ flow running in Docker Compose, with Keycloak as IdP.
 
 - Python 3.11+, [uv](https://docs.astral.sh/uv/).
 - A gateway that trusts the issuer's public key, with `"catalog": true`
-  and every server the issuer grants (see [Gateway](#gateway)).
+  and every server the issuer grants (see [Gateway](#gateway)), and/or
+  embedded servers that trust it with catalog access.
 - An OpenID Connect IdP where the issuer is a confidential client, with the
   user's groups in the ID token.
 - The consent page, built: `cd ../studio/frontend && pnpm install && pnpm build`.
@@ -118,6 +121,23 @@ configuration file's folder.
   issuer reaches the gateway to read tool schemas (it can be an internal
   address). `tools_file` (inline `tools/list` results per server) replaces
   or completes it, for development and tests.
+- **Resource servers.** `resource_servers` (optional) lists embedded MCP
+  servers, which verify tokens themselves (framework's `agentdiet.mcp_server`),
+  by server name:
+
+  ```json
+  "resource_servers": {
+    "notes": {"resource": "https://notes.example.com/mcp",
+              "url": "http://10.0.0.5:8300/mcp"}
+  }
+  ```
+
+  `resource` is the canonical URI clients ask a token for, and the
+  `mcp:resource` the server checks; it must not be a gateway server's URI.
+  `url` is where the issuer reads the server's tools with a catalog token (it
+  can be an internal address); without it, the tools come from `tools_file`.
+  At least one of `gateway` and `resource_servers` is required. A gateway
+  server with a resource server's name gets no tokens.
 - **Rights policy.** `policy_file` (optional) maps IdP groups to tools, in the
   framework's JSON form. A user gets the union of `default` and the entries
   of their groups:
@@ -149,7 +169,7 @@ configuration file's folder.
 | -------- | ------- |
 | `GET /.well-known/oauth-authorization-server` | server metadata (RFC 8414): endpoints, `jwks_uri`, PKCE `S256`, `iss` in responses, metadata documents supported |
 | `GET /jwks.json` | public keys as OKP JWKs (RFC 8037), `kid` = `root_key_id` |
-| `GET /authorize` | authorization request: client, redirect URI, PKCE, `resource` (a server of the gateway); leads to the IdP login, then the consent page |
+| `GET /authorize` | authorization request: client, redirect URI, PKCE, `resource` (a gateway server or a configured resource server); leads to the IdP login, then the consent page |
 | `POST /token` | `authorization_code` grant: code (60 s, single use), PKCE verifier; returns `access_token`, `token_type`, `expires_in` |
 | `GET /login`, `GET /login/callback` | OpenID Connect login at the IdP |
 | `GET /consent?request=<id>` | the consent page (static files from `AD_ISSUER_STUDIO_DIR`) |
@@ -236,6 +256,11 @@ To read the tools, the issuer signs short-lived catalog tokens
 `tools/list`). They allow no call, and it never hands them out: the tokens
 it issues to clients carry no catalog facts.
 
+An embedded server trusts the issuer the same way, with catalog access so
+the issuer can read its tools:
+`TrustedIssuer("ad_issuer", 1, public_key, frozenset({"notes"}), catalog=True)`
+(see the framework's README, "Embedded mode").
+
 ## Limitations
 
 - No refresh tokens, no device authorization grant, no revocation.
@@ -253,5 +278,5 @@ uv run pytest
 ```
 
 The tests run an in-process fake IdP (discovery, JWKS, token endpoint), a
-client running the code flow with PKCE, and an end-to-end flow through a real
-gateway in front of an MCP server.
+client running the code flow with PKCE, and end-to-end flows through a real
+gateway in front of an MCP server and with a real embedded server.

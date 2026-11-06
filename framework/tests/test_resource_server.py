@@ -1,0 +1,328 @@
+"""
+Intention:
+    Unit tests for `agentdiet.resource_server.resource_server`, the token side
+    shared by the gateway and embedded MCP (Model Context Protocol) servers:
+    reading the Bearer token from `Authorization` headers, verification
+    (signature, root key id, issuer trusted for the server, expiry), granted
+    and listed tools (caveat blocks, audience binding), catalog access, the
+    token's `user`, and call authorization. The gateway's own tests check the
+    same behaviour end to end, through HTTP.
+
+Implementation details:
+    - throwaway `KeyPair()`s sign the tokens: `issuer` (root key id 1,
+      trusted for `orders`, catalog trust) and `other` (root key id 2,
+      trusted for `billing`, no catalog trust).
+    - tokens are built as the issuer builds them (`cv.compile_grant_block`,
+      optional audience check, optional caveat block); raw Datalog blocks
+      stand for what any holder can append.
+    - schemas are written by hand, in the shape `tools/list` gives.
+
+Usage tips:
+    uv run pytest tests/test_resource_server.py
+"""
+
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from agentdiet.caveats import caveats as cv
+from agentdiet.resource_server import resource_server as rs
+from biscuit_auth import Biscuit, BiscuitBuilder, BlockBuilder, Check, KeyPair
+
+RESOURCE_URI = "https://mcp.example/orders/mcp"
+QUERY_SCHEMA = {
+    "type": "object",
+    "properties": {"customer": {"type": "string"}, "amount": {"type": "number"}},
+    "required": ["customer"],
+}
+DELETE_SCHEMA = {
+    "type": "object",
+    "properties": {"customer": {"type": "string"}},
+    "required": ["customer"],
+}
+SCHEMA_BY_TOOL_DICT = {
+    ("orders", "query_orders"): QUERY_SCHEMA,
+    ("orders", "delete_orders"): DELETE_SCHEMA,
+    ("billing", "query_orders"): QUERY_SCHEMA,
+}
+QUERY_POLICY = cv.ToolPolicy("orders", "query_orders",
+                             [cv.AtMost(["amount"], 100, required=False)])
+DELETE_POLICY = cv.ToolPolicy("orders", "delete_orders", [])
+ORDERS_TOOL_LIST = ["query_orders", "delete_orders", "count_orders"]
+
+
+@pytest.fixture(scope="module")
+def issuer_key_pair():
+    return KeyPair()
+
+
+@pytest.fixture(scope="module")
+def other_key_pair():
+    return KeyPair()
+
+
+@pytest.fixture(scope="module")
+def issuer_by_key_id_dict(issuer_key_pair, other_key_pair):
+    return {
+        1: rs.TrustedIssuer("issuer", 1, issuer_key_pair.public_key, frozenset({"orders"}),
+                            catalog=True),
+        2: rs.TrustedIssuer("other", 2, other_key_pair.public_key, frozenset({"billing"})),
+    }
+
+
+@pytest.fixture
+def make_token(issuer_key_pair):
+    """Return a builder of base64 tokens granting tool policies."""
+    def make(tool_policy_list, key_pair=None, root_key_id=1, expires_at=None, user=None,
+             resource=None, caveat_policy_list=None, caveat_expires_at=None):
+        builder = cv.compile_grant_block(tool_policy_list, SCHEMA_BY_TOOL_DICT,
+                                         expires_at=expires_at, user=user)
+        if resource is not None:
+            builder.add_check(Check("check if mcp:resource({resource})",
+                                    {"resource": resource}))
+        builder.set_root_key_id(root_key_id)
+        token = builder.build((key_pair or issuer_key_pair).private_key)
+        if caveat_policy_list is not None:
+            token = token.append(cv.compile_caveat_block(caveat_policy_list,
+                                                         SCHEMA_BY_TOOL_DICT,
+                                                         expires_at=caveat_expires_at))
+        return token.to_base64()
+    return make
+
+
+def _make_raw_token(key_pair, source, root_key_id=1):
+    """Return a base64 token whose authority block is raw Datalog."""
+    builder = BiscuitBuilder(source)
+    builder.set_root_key_id(root_key_id)
+    return builder.build(key_pair.private_key).to_base64()
+
+
+def _append_raw_block(token_b64, public_key, block_source):
+    """Append a raw Datalog block to a token, as any holder can."""
+    token = Biscuit.from_base64(token_b64, public_key)
+    return token.append(BlockBuilder(block_source)).to_base64()
+
+
+def _past():
+    return datetime.now(tz=UTC) - timedelta(minutes=1)
+
+
+def _future():
+    return datetime.now(tz=UTC) + timedelta(hours=1)
+
+
+def test_verify_authorization_returns_token_and_issuer(make_token, issuer_by_key_id_dict):
+    token, issuer = rs.verify_authorization([f"Bearer {make_token([QUERY_POLICY])}"],
+                                            issuer_by_key_id_dict, "orders")
+
+    assert isinstance(token, Biscuit)
+    assert issuer.name == "issuer"
+
+
+def test_verify_authorization_accepts_lowercase_scheme(make_token, issuer_by_key_id_dict):
+    rs.verify_authorization([f"bearer  {make_token([QUERY_POLICY])} "],
+                            issuer_by_key_id_dict, "orders")
+
+
+def test_verify_authorization_without_header_is_missing_token(issuer_by_key_id_dict):
+    with pytest.raises(rs.MissingTokenError):
+        rs.verify_authorization([], issuer_by_key_id_dict, "orders")
+
+
+@pytest.mark.parametrize("header_list", [
+    ["Bearer a", "Bearer b"],
+    ["Basic dXNlcjpwYXNz"],
+    ["Bearer "],
+    ["Bearer"],
+])
+def test_verify_authorization_rejects_malformed_headers(header_list, issuer_by_key_id_dict):
+    with pytest.raises(rs.TokenError) as error_info:
+        rs.verify_authorization(header_list, issuer_by_key_id_dict, "orders")
+
+    assert not isinstance(error_info.value, rs.MissingTokenError)
+
+
+def test_verify_token_rejects_garbage(issuer_by_key_id_dict):
+    with pytest.raises(rs.TokenError, match="malformed"):
+        rs.verify_token("not-a-token", issuer_by_key_id_dict, "orders")
+
+
+def test_verify_token_rejects_unknown_root_key_id(make_token, issuer_by_key_id_dict):
+    with pytest.raises(rs.TokenError, match="malformed or not signed"):
+        rs.verify_token(make_token([QUERY_POLICY], root_key_id=7), issuer_by_key_id_dict,
+                        "orders")
+
+
+def test_verify_token_rejects_wrong_key(make_token, issuer_by_key_id_dict, other_key_pair):
+    # signed by `other`, but claims the root key id of `issuer`
+    token_b64 = make_token([QUERY_POLICY], key_pair=other_key_pair, root_key_id=1)
+
+    with pytest.raises(rs.TokenError, match="malformed or not signed"):
+        rs.verify_token(token_b64, issuer_by_key_id_dict, "orders")
+
+
+def test_verify_token_rejects_issuer_not_trusted_for_server(make_token, issuer_by_key_id_dict,
+                                                            other_key_pair):
+    token_b64 = make_token([cv.ToolPolicy("billing", "query_orders", [])],
+                           key_pair=other_key_pair, root_key_id=2)
+
+    with pytest.raises(rs.TokenError, match="not trusted for this server"):
+        rs.verify_token(token_b64, issuer_by_key_id_dict, "orders")
+    # no server: no trust check
+    _, issuer = rs.verify_token(token_b64, issuer_by_key_id_dict)
+    assert issuer.name == "other"
+
+
+def test_verify_token_rejects_expired_token(make_token, issuer_by_key_id_dict):
+    with pytest.raises(rs.TokenError, match="expired"):
+        rs.verify_token(make_token([QUERY_POLICY], expires_at=_past()), issuer_by_key_id_dict,
+                        "orders")
+
+
+def test_verify_token_rejects_expired_caveat_block(make_token, issuer_by_key_id_dict):
+    token_b64 = make_token([QUERY_POLICY], expires_at=_future(),
+                           caveat_policy_list=[QUERY_POLICY], caveat_expires_at=_past())
+
+    with pytest.raises(rs.TokenError, match="expired"):
+        rs.verify_token(token_b64, issuer_by_key_id_dict, "orders")
+
+
+def test_is_expired(make_token, issuer_by_key_id_dict, issuer_key_pair):
+    token, _ = rs.verify_token(make_token([QUERY_POLICY], expires_at=_future()),
+                               issuer_by_key_id_dict, "orders")
+    assert not rs.is_expired(token)
+
+    expired_token = Biscuit.from_base64(make_token([QUERY_POLICY], expires_at=_past()),
+                                        issuer_key_pair.public_key)
+    assert rs.is_expired(expired_token)
+
+
+def test_granted_tools_come_from_authority_block_only(make_token, issuer_key_pair,
+                                                      issuer_by_key_id_dict):
+    token_b64 = _append_raw_block(make_token([QUERY_POLICY]), issuer_key_pair.public_key,
+                                  'right("orders", "delete_orders");')
+    token, _ = rs.verify_token(token_b64, issuer_by_key_id_dict, "orders")
+
+    assert rs.get_granted_tool_set(token, "orders") == {"query_orders"}
+    assert rs.get_granted_tool_set(token, "billing") == set()
+
+
+def test_listed_tools_drop_tools_removed_by_caveat_block(make_token, issuer_by_key_id_dict):
+    token, _ = rs.verify_token(make_token([QUERY_POLICY, DELETE_POLICY],
+                                          caveat_policy_list=[QUERY_POLICY]),
+                               issuer_by_key_id_dict, "orders")
+
+    assert rs.get_listed_tool_set(token, "orders", ORDERS_TOOL_LIST,
+                                  RESOURCE_URI) == {"query_orders"}
+    assert rs.may_use_passthrough(token, "orders", ORDERS_TOOL_LIST, RESOURCE_URI)
+
+
+def test_listed_tools_respect_audience(make_token, issuer_by_key_id_dict):
+    token, _ = rs.verify_token(make_token([QUERY_POLICY], resource=RESOURCE_URI),
+                               issuer_by_key_id_dict, "orders")
+
+    assert rs.get_listed_tool_set(token, "orders", ORDERS_TOOL_LIST,
+                                  RESOURCE_URI) == {"query_orders"}
+    other_uri = "https://mcp.example/other/mcp"
+    assert rs.get_listed_tool_set(token, "orders", ORDERS_TOOL_LIST, other_uri) == set()
+    assert not rs.may_use_passthrough(token, "orders", ORDERS_TOOL_LIST, other_uri)
+
+
+def test_catalog_access_needs_fact_and_issuer_trust(issuer_key_pair, other_key_pair,
+                                                    issuer_by_key_id_dict):
+    source = 'catalog("orders"); catalog("billing"); catalog_index(true);'
+    token, issuer = rs.verify_token(_make_raw_token(issuer_key_pair, source),
+                                    issuer_by_key_id_dict)
+    assert rs.has_catalog_access(token, issuer, "orders")
+    assert not rs.has_catalog_access(token, issuer, "inventory")
+    assert rs.has_catalog_index_access(token, issuer)
+    # catalog facts grant no call
+    assert rs.get_listed_tool_set(token, "orders", ORDERS_TOOL_LIST, RESOURCE_URI) == set()
+
+    token, issuer = rs.verify_token(_make_raw_token(other_key_pair, source, root_key_id=2),
+                                    issuer_by_key_id_dict)
+    assert not rs.has_catalog_access(token, issuer, "billing")
+    assert not rs.has_catalog_index_access(token, issuer)
+
+
+def test_catalog_facts_of_appended_blocks_do_not_count(make_token, issuer_key_pair,
+                                                       issuer_by_key_id_dict):
+    token_b64 = _append_raw_block(make_token([QUERY_POLICY]), issuer_key_pair.public_key,
+                                  'catalog("orders"); catalog_index(true);')
+    token, issuer = rs.verify_token(token_b64, issuer_by_key_id_dict, "orders")
+
+    assert not rs.has_catalog_access(token, issuer, "orders")
+    assert not rs.has_catalog_index_access(token, issuer)
+
+
+def test_get_user_reads_authority_block_only(make_token, issuer_key_pair,
+                                             issuer_by_key_id_dict):
+    token, _ = rs.verify_token(make_token([QUERY_POLICY], user="alice"),
+                               issuer_by_key_id_dict, "orders")
+    assert rs.get_user(token) == "alice"
+
+    token_b64 = _append_raw_block(make_token([QUERY_POLICY]), issuer_key_pair.public_key,
+                                  'user("mallory");')
+    token, _ = rs.verify_token(token_b64, issuer_by_key_id_dict, "orders")
+    assert rs.get_user(token) is None
+
+
+def test_get_user_with_two_users_is_none(issuer_key_pair, issuer_by_key_id_dict):
+    token, _ = rs.verify_token(_make_raw_token(issuer_key_pair, 'user("a"); user("b");'),
+                               issuer_by_key_id_dict)
+
+    assert rs.get_user(token) is None
+
+
+def test_authorize_call_allows_and_denies(make_token, issuer_by_key_id_dict):
+    token, _ = rs.verify_token(make_token([QUERY_POLICY]), issuer_by_key_id_dict, "orders")
+
+    rs.authorize_call(token, "orders", "query_orders", {"customer": "alice", "amount": 50},
+                      QUERY_SCHEMA, RESOURCE_URI)
+    with pytest.raises(rs.CallDeniedError):
+        rs.authorize_call(token, "orders", "query_orders",
+                          {"customer": "alice", "amount": 500}, QUERY_SCHEMA, RESOURCE_URI)
+    with pytest.raises(rs.CallDeniedError):
+        rs.authorize_call(token, "orders", "delete_orders", {"customer": "alice"},
+                          DELETE_SCHEMA, RESOURCE_URI)
+
+
+def test_authorize_call_respects_caveat_block(make_token, issuer_by_key_id_dict):
+    caveat_policy = cv.ToolPolicy("orders", "query_orders",
+                                  [cv.AtMost(["amount"], 20, required=False)])
+    token, _ = rs.verify_token(make_token([QUERY_POLICY], caveat_policy_list=[caveat_policy]),
+                               issuer_by_key_id_dict, "orders")
+
+    rs.authorize_call(token, "orders", "query_orders", {"customer": "alice", "amount": 20},
+                      QUERY_SCHEMA, RESOURCE_URI)
+    with pytest.raises(rs.CallDeniedError):
+        rs.authorize_call(token, "orders", "query_orders",
+                          {"customer": "alice", "amount": 50}, QUERY_SCHEMA, RESOURCE_URI)
+
+
+def test_authorize_call_respects_audience(make_token, issuer_by_key_id_dict):
+    token, _ = rs.verify_token(make_token([QUERY_POLICY], resource=RESOURCE_URI),
+                               issuer_by_key_id_dict, "orders")
+
+    with pytest.raises(rs.CallDeniedError):
+        rs.authorize_call(token, "orders", "query_orders", {"customer": "alice"},
+                          QUERY_SCHEMA, "https://mcp.example/other/mcp")
+
+
+def test_authorize_call_rejects_unprojectable_argument(make_token, issuer_by_key_id_dict):
+    token, _ = rs.verify_token(make_token([QUERY_POLICY]), issuer_by_key_id_dict, "orders")
+
+    # 1e-9 cannot be scaled exactly to an integer
+    with pytest.raises(rs.CallDeniedError, match="argument rejected"):
+        rs.authorize_call(token, "orders", "query_orders",
+                          {"customer": "alice", "amount": 1e-9}, QUERY_SCHEMA, RESOURCE_URI)
+
+
+def test_authorize_call_on_expired_token_is_token_error(make_token, issuer_key_pair):
+    token = Biscuit.from_base64(make_token([QUERY_POLICY], expires_at=_past()),
+                                issuer_key_pair.public_key)
+
+    with pytest.raises(rs.TokenError, match="expired"):
+        rs.authorize_call(token, "orders", "query_orders", {"customer": "alice"},
+                          QUERY_SCHEMA, RESOURCE_URI)
+    with pytest.raises(rs.TokenError, match="expired"):
+        rs.get_listed_tool_set(token, "orders", ORDERS_TOOL_LIST, RESOURCE_URI)
