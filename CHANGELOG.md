@@ -8,6 +8,74 @@ changes are grouped by subproject, then by type (Added, Changed, Removed,
 Fixed, Security). Each entry says what now behaves differently and why it
 matters; the commits hold the implementation details.
 
+## 2026-11-06
+
+### framework
+
+#### Added
+
+- Embedded mode (`agentdiet.mcp_server`, extra `agentdiet[server]`): an MCP
+  server built with the MCP Python SDK can now verify AgentDiet tokens and
+  authorize its own calls, without a gateway, with the same answers as the
+  gateway. `ServerAuthorization` gives `MCPServer` its token verifier and
+  auth settings (protected resource metadata naming the issuer, 401 for
+  rejected tokens), and `protect(server)` lists only the tools a token
+  allows, checks each call before the tool runs (refusals come back to the
+  model with the reason), and refuses other methods and clients on older
+  revisions. Tool handlers read the verified token with
+  `get_verified_token()`, hence its `user`, so a server can serve each user
+  their own data, which a gateway with one service credential cannot.
+  Tokens are refused until `protect()` ran, so a server that forgets it
+  fails closed. Differences from the gateway: a 401 does not give its
+  reason, and a token expiring between verification and a call is refused
+  as a call.
+- `agentdiet.resource_server`: the verification of a presented token and the
+  authorization of its calls, shared by the gateway and embedded servers
+  (`TrustedIssuer`, `verify_token`, `verify_authorization`, listed tools,
+  catalog access, `get_user`, `authorize_call`).
+
+### gateway
+
+#### Changed
+
+- Token verification and call authorization now come from the framework
+  (`agentdiet.resource_server`); `agentdiet_gateway.authorization` and
+  `IssuerConfig` are gone (`TrustedIssuer` has the same fields). Behaviour
+  is unchanged: a conformance suite now sends the same requests and tokens
+  to the gateway and to an embedded server and expects the same answers.
+
+### issuer
+
+#### Added
+
+- `resource_servers` in the configuration: embedded servers, by server
+  name, with their `resource` URI and an optional `url` where the issuer
+  reads their tools with a catalog token (else `tools_file`). Clients get
+  tokens for them as for gateway servers.
+
+#### Changed
+
+- `gateway` is now optional: at least one of `gateway` and
+  `resource_servers` is required. A resource URI under the gateway's
+  pattern is refused, and a gateway server named like a resource server
+  gets no tokens, so a URI or name never means two servers.
+
+### demo
+
+#### Added
+
+- `notes_embedded` at `http://localhost:8300/mcp`: the notes tools in
+  embedded mode, with notes per user, listed by the issuer under
+  `resource_servers`; `smoke_test.py --server notes_embedded` checks it end
+  to end.
+
+### recipes
+
+#### Added
+
+- `mcp_server`: a to-do MCP server with one list per user, in embedded
+  mode, with its tests.
+
 ## 2026-11-05
 
 ### gateway
