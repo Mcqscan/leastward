@@ -277,7 +277,7 @@ def make_token(issuer_key_pair, schema_by_tool_dict):
 
 def mcp_post(client, method, params_dict, token, server="orders", header_dict=None,
              body=None):
-    """Send one MCP request to the gateway and return the HTTP response."""
+    """Send one MCP request to /<server>/mcp (None: /mcp) and return the HTTP response."""
     request_dict = {
         "jsonrpc": "2.0", "id": 1, "method": method,
         "params": {**params_dict, "_meta": {
@@ -299,7 +299,8 @@ def mcp_post(client, method, params_dict, token, server="orders", header_dict=No
     headers.update(header_dict or {})
     if body is None:
         body = json.dumps(request_dict)
-    return client.post(f"/{server}/mcp", content=body, headers=headers)
+    path = "/mcp" if server is None else f"/{server}/mcp"
+    return client.post(path, content=body, headers=headers)
 
 
 def read_message(response):

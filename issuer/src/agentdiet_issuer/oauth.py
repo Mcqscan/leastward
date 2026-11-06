@@ -2,7 +2,8 @@
 Intention:
     The issuer's OAuth 2.1 authorization server, as MCP (Model Context
     Protocol) clients expect it: authorization code + PKCE for public clients,
-    one token per gateway server (RFC 8707 `resource`), `iss` in the
+    one token per server, behind the gateway or embedded (RFC 8707
+    `resource`), `iss` in the
     authorization response (RFC 9207), server metadata (RFC 8414), and
     clients that are pre-registered or identified by a Client ID Metadata
     Document (CIMD).
@@ -38,8 +39,9 @@ Implementation details:
         repeated parameter, missing `code_challenge` or a method other than
         `S256` (`invalid_request`); `response_type` other than `code`
         (`unsupported_response_type`); missing `resource`
-        (`invalid_request`), or one that is not `<gateway public base
-        URL>/<server>/mcp` of a server the catalog has (`invalid_target`);
+        (`invalid_request`), or one that names no server the catalog has
+        (`invalid_target`): neither a configured resource server's
+        `resource` nor `<gateway public base URL>/<server>/mcp`;
         catalog failure (`server_error`). `scope` is ignored.
       - the request is stored with the server's current tool list (the
         schemas consent and issuance use), then the user goes to
@@ -379,7 +381,7 @@ def get_route_list(config, store, catalog, client_resolver):
             return redirect_error("invalid_request", "resource is required")
         server_name = config.get_server_name(resource_uri)
         if server_name is None:
-            return redirect_error("invalid_target", "resource is not a server of the gateway")
+            return redirect_error("invalid_target", "resource names no known server")
         try:
             tool_list = await catalog.get_tool_list(server_name)
         # ValueError: CatalogError, or invalid JSON in the tools file
@@ -387,7 +389,7 @@ def get_route_list(config, store, catalog, client_resolver):
             logger.warning("cannot list the tools of server %r: %s", server_name, error)
             return redirect_error("server_error", "cannot list the server's tools")
         if tool_list is None:
-            return redirect_error("invalid_target", "resource is not a server of the gateway")
+            return redirect_error("invalid_target", "resource names no known server")
 
         try:
             pending = store.add_request(client, redirect_uri, state, code_challenge,

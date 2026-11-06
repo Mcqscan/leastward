@@ -7,7 +7,9 @@ Intention:
     API), and the gateway enforces it: only the approved tools are listed,
     calls within the approved constraints reach the upstream server, others
     are refused, and the token does not work on another server of the
-    gateway.
+    gateway. The same flow with an embedded server (resource server without
+    gateway, `agentdiet.mcp_server`): the issuer reads its tools from it
+    directly with a catalog token, and the server enforces the token.
 
 Implementation details:
     - the upstream server and its helpers come from the gateway's
@@ -23,6 +25,11 @@ Implementation details:
       `billing`, both in front of the same upstream.
     - the issuer reads tools from the gateway only (no tools file); the
       upstream and gateway run once per module.
+    - the embedded server is the same upstream server (without the broken
+      tools) protected by `ServerAuthorization` as server `shop`, trusting
+      the issuer's key with catalog access; it runs under uvicorn on a
+      socket bound first, its resource URI being its real `/mcp` URL. The
+      issuer's config lists it in `resource_servers` next to the gateway.
 
 Usage tips:
     uv run pytest tests/test_end_to_end.py -v
@@ -34,6 +41,8 @@ from pathlib import Path
 
 import httpx
 import pytest
+from agentdiet.mcp_server.mcp_server import ServerAuthorization
+from agentdiet.resource_server.resource_server import TrustedIssuer
 from agentdiet_gateway.app import create_app as create_gateway_app
 from agentdiet_gateway.config_loader import load_config as load_gateway_config
 from agentdiet_issuer.app import create_app
@@ -85,11 +94,32 @@ def gateway_url(tmp_path_factory, signing_key_pair):
             upstream_thread.stop()
 
 
+@pytest.fixture(scope="module")
+def embedded_url(signing_key_pair):
+    """Run the upstream server's tools as embedded server `shop`; yield its URL."""
+    sock, url = bind_free_socket()
+    resource_uri = f"{url}/mcp"
+    authorization = ServerAuthorization("shop", resource_uri, ISSUER_URL, {
+        1: TrustedIssuer("issuer", 1, signing_key_pair.public_key, frozenset({"shop"}),
+                         catalog=True)})
+    server = gateway_test_support.make_upstream_server(with_broken_tools=False, server_kwargs={
+        "token_verifier": authorization.token_verifier, "auth": authorization.auth_settings})
+    authorization.protect(server)
+    server_thread = ServerThread(server.streamable_http_app(), sock)
+    server_thread.start()
+    try:
+        yield url
+    finally:
+        server_thread.stop()
+
+
 @pytest.fixture
-def issuer(config_dict, write_config, fake_idp, gateway_url):
-    """The issuer, reading tools through the gateway."""
+def issuer(config_dict, write_config, fake_idp, gateway_url, embedded_url):
+    """The issuer, reading tools through the gateway and from the embedded server."""
     del config_dict["tools_file"]
     config_dict["gateway"] = {"public_base_url": gateway_url, "url": gateway_url}
+    config_dict["resource_servers"] = {"shop": {"resource": f"{embedded_url}/mcp",
+                                                "url": f"{embedded_url}/mcp"}}
     config_dict["idp"]["issuer"] = fake_idp.issuer
     with TestClient(create_app(load_config(write_config(config_dict))),
                     base_url=ISSUER_URL) as client:
@@ -118,6 +148,7 @@ def get_token(issuer, resource_uri, policy_list, lifetime_seconds=600):
 
 
 def call_tool(gateway, token, tool, arguments_dict, server="orders"):
+    """Send tools/call to /<server>/mcp (None: /mcp, an embedded server)."""
     response = gateway_test_support.mcp_post(gateway, "tools/call",
                                              {"name": tool, "arguments": arguments_dict},
                                              token, server=server)
@@ -125,6 +156,7 @@ def call_tool(gateway, token, tool, arguments_dict, server="orders"):
 
 
 def list_tools(gateway, token, server="orders"):
+    """Send tools/list to /<server>/mcp (None: /mcp, an embedded server)."""
     response = gateway_test_support.mcp_post(gateway, "tools/list", {}, token, server=server)
     return [tool["name"] for tool in gateway_test_support.read_message(response)["result"]
             ["tools"]]
@@ -176,5 +208,40 @@ def test_token_does_not_work_on_other_server(issuer, gateway_url):
         assert list_tools(gateway, token, server="billing") == []
         response, message = call_tool(gateway, token, "count_orders", {"region": "eu"},
                                       server="billing")
+        assert response.status_code == 400
+        assert message["error"]["code"] == -32602
+
+
+def test_consent_shows_tools_read_from_embedded_server(issuer, embedded_url):
+    _, code_challenge = make_pkce_pair()
+    request_id = log_in(issuer, start_authorization(issuer, code_challenge,
+                                                    resource=f"{embedded_url}/mcp"))
+    detail_dict = issuer.get(f"/consent/api/requests/{request_id}").json()
+    assert detail_dict["server"] == "shop"
+    assert sorted(tool["name"] for tool in detail_dict["tools"]) == [
+        "count_orders", "delete_orders", "query_orders"]
+
+
+def test_issued_token_is_enforced_by_embedded_server(issuer, embedded_url, gateway_url):
+    token = get_token(issuer, f"{embedded_url}/mcp", [
+        {"server": "shop", "tool": "query_orders", "constraints": [
+            {"type": "equals", "path": ["customer"], "value": "alice"}]},
+    ])
+    with httpx.Client(base_url=embedded_url) as embedded:
+        assert list_tools(embedded, token, server=None) == ["query_orders"]
+
+        _, message = call_tool(embedded, token, "query_orders", {"customer": "alice"},
+                               server=None)
+        assert message["result"]["isError"] is False
+        assert "orders of alice" in message["result"]["content"][0]["text"]
+
+        _, message = call_tool(embedded, token, "query_orders", {"customer": "bob"},
+                               server=None)
+        assert message["result"]["isError"] is True
+        assert "call denied by token" in message["result"]["content"][0]["text"]
+
+    # no right on the gateway's `orders`: the tool is unknown there
+    with httpx.Client(base_url=gateway_url) as gateway:
+        response, message = call_tool(gateway, token, "query_orders", {"customer": "alice"})
         assert response.status_code == 400
         assert message["error"]["code"] == -32602

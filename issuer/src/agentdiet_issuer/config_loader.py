@@ -1,9 +1,10 @@
 """
 Intention:
     Load and validate the issuer configuration: its public URL, its signing
-    keys, the gateway it issues tokens for, the tool and rights sources, the
-    maximum token lifetime, the operator's identity provider (IdP) and the
-    pre-registered OAuth clients.
+    keys, the servers it issues tokens for (behind a gateway, and/or
+    embedded MCP (Model Context Protocol) servers that authorize their own
+    calls), the tool and rights sources, the maximum token lifetime, the
+    operator's identity provider (IdP) and the pre-registered OAuth clients.
 
 Implementation details:
     - JSON file:
@@ -13,6 +14,8 @@ Implementation details:
                            "active": true}],
          "gateway": {"public_base_url": "https://gateway.example.com",
                      "url": "http://10.0.0.4:8100"},
+         "resource_servers": {"notes": {"resource": "https://notes.example.com/mcp",
+                                        "url": "http://10.0.0.5:8300/mcp"}},
          "tools_file": "tools.json",
          "policy_file": "rights.json",
          "max_lifetime_seconds": 86400,
@@ -37,11 +40,25 @@ Implementation details:
       `private_key_file` / `private_key_env`; exactly one key has
       `"active": true` (see `keys.py`). Keys are read here, so a missing key
       fails at startup.
+    - `gateway` and `resource_servers` are both optional, but at least one
+      is required.
     - `gateway.url` (optional): where the issuer reads tool schemas through
       the gateway, with catalog tokens; defaults to nothing, so tools come
-      from `tools_file` only. At least one of `gateway.url` and
-      `tools_file` is required. `tools_file` (inline `tools/list` results,
-      see `catalog.py`) is for development and tests.
+      from `tools_file` only. With a gateway, at least one of `gateway.url`
+      and `tools_file` is required. `tools_file` (inline `tools/list`
+      results, see `catalog.py`) is for development and tests.
+    - `resource_servers` (optional): embedded servers, by server name (the
+      `mcp:server` value of their tokens). `resource` is the canonical URI
+      of the server's MCP endpoint (same rules as `public_url`), the
+      resource clients request and the `mcp:resource` the server
+      authorizes with; unique across resource servers, and never a gateway
+      server's URI (`<gateway.public_base_url>/<name>/mcp`), so a URI names
+      one server. `url` (optional, http(s)): where the issuer reads the
+      server's tools with a catalog token (`tools/list`, as through the
+      gateway), e.g. an internal address; without it, tools come from
+      `tools_file`, which is then required. A gateway server named like a
+      resource server is not issued for (`get_server_name` returns None);
+      the catalog reports the conflict.
     - `policy_file` (optional): operator rights by IdP group (see
       `policy.py`); without it, every signed-in user gets every tool of the
       requested server. It is loaded here.
@@ -65,6 +82,7 @@ Usage tips:
     config.get_active_signing_key()          # SigningKey that signs tokens
     config.get_resource_uri("orders")        # "https://gateway.example.com/orders/mcp"
     config.get_server_name("https://gateway.example.com/orders/mcp")   # "orders"
+    config.get_server_name("https://notes.example.com/mcp")            # "notes"
 """
 
 import json
@@ -94,6 +112,15 @@ class GatewayConfig:
 
 
 @dataclass(frozen=True)
+class ResourceServerConfig:
+    """An embedded MCP server tokens are issued for, without a gateway."""
+
+    name: str
+    resource_uri: str
+    url: str | None
+
+
+@dataclass(frozen=True)
 class IdpConfig:
     """The operator's identity provider, which the issuer is a client of."""
 
@@ -119,7 +146,8 @@ class IssuerConfig:
 
     public_url: str
     signing_key_list: list
-    gateway: GatewayConfig
+    gateway: GatewayConfig | None
+    resource_server_by_name_dict: dict
     tools_file: Path | None
     rights_policy: object
     max_lifetime_seconds: int
@@ -133,16 +161,22 @@ class IssuerConfig:
                     if signing_key.is_active)
 
     def get_resource_uri(self, server_name):
-        """Return the canonical resource URI of a gateway server."""
+        """Return the canonical resource URI of a server, or None without a gateway."""
+        resource_server = self.resource_server_by_name_dict.get(server_name)
+        if resource_server is not None:
+            return resource_server.resource_uri
+        if self.gateway is None:
+            return None
         return f"{self.gateway.public_base_url}/{server_name}/mcp"
 
     def get_server_name(self, resource_uri):
         """Return the server named by a resource URI, or None if it names none."""
-        prefix = f"{self.gateway.public_base_url}/"
-        if not resource_uri.startswith(prefix) or not resource_uri.endswith("/mcp"):
-            return None
-        server_name = resource_uri[len(prefix):-len("/mcp")]
-        if not server_name or "/" in server_name:
+        for resource_server in self.resource_server_by_name_dict.values():
+            if resource_server.resource_uri == resource_uri:
+                return resource_server.name
+        server_name = _get_gateway_server_name(self.gateway, resource_uri)
+        # the name belongs to a resource server: refused, not confused
+        if server_name in self.resource_server_by_name_dict:
             return None
         return server_name
 
@@ -164,17 +198,23 @@ def load_config(path):
     with path.open(encoding="utf-8") as config_file:
         data_dict = json.load(config_file)
     where = f"{path}"
-    _check_object(data_dict, {"public_url", "signing_keys", "gateway", "max_lifetime_seconds",
+    _check_object(data_dict, {"public_url", "signing_keys", "max_lifetime_seconds",
                               "session_secret_env", "idp"},
-                  {"tools_file", "policy_file", "clients"}, where)
+                  {"gateway", "resource_servers", "tools_file", "policy_file", "clients"}, where)
     base_dir = path.parent
 
     public_url = _load_canonical_url(data_dict["public_url"], "public_url", where)
     signing_key_list = _load_signing_key_list(data_dict["signing_keys"], base_dir, where)
-    gateway = _load_gateway(data_dict["gateway"], f"{where}: gateway")
+    if "gateway" not in data_dict and "resource_servers" not in data_dict:
+        raise ConfigError(f"{where}: needs 'gateway' or 'resource_servers'")
+    gateway = None
+    if "gateway" in data_dict:
+        gateway = _load_gateway(data_dict["gateway"], f"{where}: gateway")
     tools_file = _load_path(data_dict.get("tools_file"), "tools_file", base_dir, where)
-    if gateway.url is None and tools_file is None:
+    if gateway is not None and gateway.url is None and tools_file is None:
         raise ConfigError(f"{where}: needs 'gateway.url' or 'tools_file' to read tools from")
+    resource_server_by_name_dict = _load_resource_server_dict(
+        data_dict.get("resource_servers", {}), gateway, tools_file, where)
 
     rights_policy = None
     policy_file = _load_path(data_dict.get("policy_file"), "policy_file", base_dir, where)
@@ -196,8 +236,9 @@ def load_config(path):
                           f"{_SESSION_SECRET_MIN_LENGTH} characters")
     idp = _load_idp(data_dict["idp"], f"{where}: idp")
     client_by_id_dict = _load_client_dict(data_dict.get("clients", []), where)
-    return IssuerConfig(public_url, signing_key_list, gateway, tools_file, rights_policy,
-                        max_lifetime_seconds, session_secret, idp, client_by_id_dict)
+    return IssuerConfig(public_url, signing_key_list, gateway, resource_server_by_name_dict,
+                        tools_file, rights_policy, max_lifetime_seconds, session_secret, idp,
+                        client_by_id_dict)
 
 
 def _load_signing_key_list(value, base_dir, where):
@@ -246,10 +287,54 @@ def _load_gateway(entry_dict, where):
                                           where)
     url = entry_dict.get("url")
     if url is not None:
-        if not isinstance(url, str) or not url.startswith(("http://", "https://")):
-            raise ConfigError(f"{where}: 'url' must be an http(s) URL")
-        url = url.rstrip("/")
+        url = _load_http_url(url, "url", where).rstrip("/")
     return GatewayConfig(public_base_url, url)
+
+
+def _load_resource_server_dict(value, gateway, tools_file, where):
+    """Validate the resource server entries; return them by server name."""
+    if not isinstance(value, dict):
+        raise ConfigError(f"{where}: 'resource_servers' must map server names to entries")
+    resource_server_by_name_dict = {}
+    for name, entry_dict in value.items():
+        entry_where = f"{where}: resource_servers.{name}"
+        if not name:
+            raise ConfigError(f"{where}: resource server names must be non-empty")
+        _check_object(entry_dict, {"resource"}, {"url"}, entry_where)
+        resource_uri = _load_canonical_url(entry_dict["resource"], "resource", entry_where)
+        if _get_gateway_server_name(gateway, resource_uri) is not None:
+            raise ConfigError(f"{entry_where}: 'resource' is a gateway server's URI")
+        if any(other.resource_uri == resource_uri
+               for other in resource_server_by_name_dict.values()):
+            raise ConfigError(f"{entry_where}: resource {resource_uri!r} is used twice")
+        url = entry_dict.get("url")
+        if url is not None:
+            url = _load_http_url(url, "url", entry_where)
+        elif tools_file is None:
+            raise ConfigError(f"{entry_where}: needs 'url' or a 'tools_file' to read tools from")
+        resource_server_by_name_dict[name] = ResourceServerConfig(name, resource_uri, url)
+
+    return resource_server_by_name_dict
+
+
+def _get_gateway_server_name(gateway, resource_uri):
+    """Return the gateway server named by a resource URI, or None."""
+    if gateway is None:
+        return None
+    prefix = f"{gateway.public_base_url}/"
+    if not resource_uri.startswith(prefix) or not resource_uri.endswith("/mcp"):
+        return None
+    server_name = resource_uri[len(prefix):-len("/mcp")]
+    if not server_name or "/" in server_name:
+        return None
+    return server_name
+
+
+def _load_http_url(value, key, where):
+    """Validate an http(s) URL the issuer connects to."""
+    if not isinstance(value, str) or not value.startswith(("http://", "https://")):
+        raise ConfigError(f"{where}: '{key}' must be an http(s) URL")
+    return value
 
 
 def _load_idp(entry_dict, where):

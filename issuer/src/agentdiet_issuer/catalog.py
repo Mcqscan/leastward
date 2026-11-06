@@ -1,9 +1,10 @@
 """
 Intention:
-    Provide the MCP (Model Context Protocol) tool descriptions of the gateway
-    servers the issuer grants: read through the gateway with short-lived
-    catalog tokens the issuer signs and never hands out, or, for
-    development and tests, from a file of inline `tools/list` results.
+    Provide the MCP (Model Context Protocol) tool descriptions of the servers
+    the issuer grants: read through the gateway, or from embedded servers
+    directly, with short-lived catalog tokens the issuer signs and never
+    hands out, or, for development and tests, from a file of inline
+    `tools/list` results.
 
 Implementation details:
     - moved from Studio's `tool_catalog.py`, without the
@@ -18,10 +19,17 @@ Implementation details:
       tokens are signed with the active signing key, carry its root key id,
       and expire after `CATALOG_TOKEN_LIFETIME`. The gateway must list the
       issuer with `"catalog": true` and the servers.
+    - resource server source (`resource_server_url_by_name_dict`, embedded
+      servers with a `url`): `tools/list` on that URL with a fresh
+      `catalog(server)` token, as through the gateway. The server must
+      trust the issuer with catalog access (`TrustedIssuer(...,
+      catalog=True)`).
     - tools file source: an object mapping each server name to
       `{"tools": [{"name", "description", "inputSchema"}, ...]}`, the result
       that server's `tools/list` would return.
-    - a server name found in both sources is an error.
+    - a server name found in two sources is an error
+      (`get_server_name_list`). `get_tool_list` looks in the file, then the
+      resource servers, then the gateway.
     - live servers are queried with the `mcp` SDK client (`tools/list`
       following pagination cursors); the server list with the SDK's HTTP
       client. Tools are dumped back to the wire shape (`inputSchema`, ...),
@@ -30,9 +38,11 @@ Implementation details:
       server's tools) are kept `cache_seconds` (0: not kept; the issuer
       uses `GATEWAY_CACHE_SECONDS`), so unauthenticated `/authorize`
       requests cannot make the issuer query the gateway at their own rate.
-      Failures are not kept. Tool lists are kept only for servers the
-      gateway lists, so the cache stays as small as the gateway. Concurrent
-      misses may query the gateway more than once.
+      Failures are not kept. Tool lists are kept only for configured
+      resource servers and servers the gateway lists, so the cache stays as
+      small as the configuration and the gateway. Concurrent misses may
+      query a server more than once. Resource server answers are kept the
+      same way.
     - errors are `ValueError`s: bad data raises `CatalogError`; a gateway
       that cannot be queried, or answers garbage, raises
       `CatalogServerError` (a `CatalogError`), with a hint when it rejected
@@ -43,7 +53,8 @@ Implementation details:
 Usage tips:
     catalog = Catalog(config.gateway.url, config.tools_file,
                       config.get_active_signing_key(),
-                      cache_seconds=GATEWAY_CACHE_SECONDS)
+                      cache_seconds=GATEWAY_CACHE_SECONDS,
+                      resource_server_url_by_name_dict={"notes": "http://10.0.0.5:8300/mcp"})
     await catalog.get_server_name_list()     # ["orders", ...]
     tool_list = await catalog.get_tool_list("orders")   # None if unknown
     get_schema_by_tool_dict("orders", tool_list)
@@ -62,6 +73,8 @@ CATALOG_TOKEN_LIFETIME = timedelta(minutes=5)
 GATEWAY_CACHE_SECONDS = 60
 _GATEWAY_AUTH_HINT = ("check that the gateway lists this issuer's key with \"catalog\": true "
                       "and the server")
+_RESOURCE_SERVER_AUTH_HINT = ("check that the server trusts this issuer's key, with catalog "
+                              "access")
 
 
 class CatalogError(ValueError):
@@ -73,22 +86,26 @@ class CatalogServerError(CatalogError):
 
 
 class Catalog:
-    """Tool descriptions of the gateway servers, from the gateway and/or a file."""
+    """Tool descriptions of the servers, from the gateway, the servers and/or a file."""
 
     def __init__(self, gateway_url, tools_file, signing_key, cache_seconds=0,
-                 clock=time.monotonic):
+                 clock=time.monotonic, resource_server_url_by_name_dict=None):
         """Configure the sources.
 
         Args:
             gateway_url (str | None): Gateway base URL to read through.
             tools_file (Path | None): File of inline tools/list results.
             signing_key (SigningKey): Key signing the catalog tokens.
-            cache_seconds (float): How long gateway answers are kept; 0
-                queries the gateway on every call.
+            cache_seconds (float): How long server answers are kept; 0
+                queries the servers on every call.
             clock (Callable[[], float]): Monotonic seconds, replaceable in
                 tests.
+            resource_server_url_by_name_dict (dict[str, str] | None): MCP
+                endpoints of embedded servers to read tools from, by server
+                name.
         """
         self.gateway_url = gateway_url
+        self.resource_server_url_by_name_dict = resource_server_url_by_name_dict or {}
         self.tools_file = tools_file
         self.signing_key = signing_key
         self.cache_seconds = cache_seconds
@@ -96,16 +113,23 @@ class Catalog:
         self._entry_by_key_dict = {}
 
     async def get_server_name_list(self):
-        """Return the server names of both sources, file first."""
+        """Return the server names of every source: file, resource servers, gateway."""
         file_server_list = list(self._read_tools_file()) if self.tools_file else []
-        if self.gateway_url is None:
-            return file_server_list
-        gateway_server_list = await self._get_cached("servers", self._fetch_gateway_server_list)
-        for server_name in gateway_server_list:
+        server_list = list(file_server_list)
+        for server_name in self.resource_server_url_by_name_dict:
             if server_name in file_server_list:
                 raise CatalogError(f"server {server_name!r} is both in {self.tools_file} and "
-                                   f"on the gateway at {self.gateway_url}")
-        return file_server_list + gateway_server_list
+                                   "a resource server with a url")
+            server_list.append(server_name)
+        if self.gateway_url is None:
+            return server_list
+
+        gateway_server_list = await self._get_cached("servers", self._fetch_gateway_server_list)
+        for server_name in gateway_server_list:
+            if server_name in server_list:
+                raise CatalogError(f"server {server_name!r} is on the gateway at "
+                                   f"{self.gateway_url} and in another source")
+        return server_list + gateway_server_list
 
     async def get_tool_list(self, server_name):
         """Return the tools of one server in the tools/list wire shape.
@@ -119,13 +143,18 @@ class Catalog:
             if server_name in entry_by_server_dict:
                 return _get_inline_tool_list(str(self.tools_file), server_name,
                                              entry_by_server_dict[server_name])
+        url = self.resource_server_url_by_name_dict.get(server_name)
+        if url is not None:
+            return await self._get_cached(("tools", server_name), lambda: self._fetch_tool_list(
+                server_name, url, _RESOURCE_SERVER_AUTH_HINT))
         if self.gateway_url is None:
             return None
         if server_name not in await self._get_cached("servers",
                                                      self._fetch_gateway_server_list):
             return None
-        return await self._get_cached(("tools", server_name),
-                                      lambda: self._fetch_tool_list(server_name))
+        url = f"{self.gateway_url}/{quote(server_name, safe='')}/mcp"
+        return await self._get_cached(("tools", server_name), lambda: self._fetch_tool_list(
+            server_name, url, _GATEWAY_AUTH_HINT))
 
     async def _get_cached(self, key, fetch):
         """Return the kept answer for key, or fetch and keep a new one."""
@@ -171,9 +200,8 @@ class Catalog:
             raise CatalogServerError(f"{where}: expected {{\"servers\": [<name>, ...]}}")
         return server_list
 
-    async def _fetch_tool_list(self, server_name):
-        """List every tool of a gateway server with a catalog token."""
-        url = f"{self.gateway_url}/{quote(server_name, safe='')}/mcp"
+    async def _fetch_tool_list(self, server_name, url, auth_hint):
+        """List every tool of a server at url with a catalog token."""
         token = make_catalog_token(server_name, self.signing_key)
 
         # the SDK reports an HTTP 401 as a generic error, so record it here
@@ -205,8 +233,7 @@ class Catalog:
             message = (f"server {server_name!r} at {url}: cannot list tools: "
                        f"{_describe_error(error)}")
             if auth_status_list:
-                message += (f" (HTTP {auth_status_list[-1]}: token rejected, "
-                            f"{_GATEWAY_AUTH_HINT})")
+                message += f" (HTTP {auth_status_list[-1]}: token rejected, {auth_hint})"
             raise CatalogServerError(message) from error
         _check_tool_list(url, server_name, tool_list)
         return tool_list
@@ -219,10 +246,10 @@ def get_schema_by_tool_dict(server_name, tool_list):
 
 
 def make_catalog_token(server_name, signing_key, now=None):
-    """Return a base64 token that lets the gateway list every tool of a server.
+    """Return a base64 token that lets the holder list every tool of a server.
 
     Args:
-        server_name (str): Gateway name of the server.
+        server_name (str): Name of the server (gateway or embedded).
         signing_key (SigningKey): Key signing the token.
         now (datetime | None): Aware current time, for the expiry check.
 

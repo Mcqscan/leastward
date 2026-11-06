@@ -3,7 +3,8 @@ Intention:
     Tests for the catalog's tools file source, its cache of gateway answers,
     and the internal catalog tokens: server and tool lists from the file,
     unknown servers, malformed entries, gateway answers kept for
-    `cache_seconds` (failures not kept), and the content of
+    `cache_seconds` (failures not kept), resource servers read at their own
+    URL (cached too), a server name in two sources, and the content of
     `catalog(server)` / `catalog_index(true)` tokens (active key, root key
     id, short expiry).
 
@@ -76,7 +77,7 @@ def make_counting_gateway_catalog(config, clock):
         call_list.append("servers")
         return ["orders"]
 
-    async def fetch_tool_list(server_name):
+    async def fetch_tool_list(server_name, url, auth_hint):
         call_list.append(server_name)
         return [{"name": "query_orders", "inputSchema": {"type": "object"}}]
 
@@ -100,7 +101,7 @@ def test_gateway_answers_are_cached(config):
 def test_gateway_failures_are_not_cached(config):
     catalog, call_list = make_counting_gateway_catalog(config, lambda: 0.0)
 
-    async def fail(server_name):
+    async def fail(server_name, url, auth_hint):
         call_list.append(server_name)
         raise CatalogServerError("down")
 
@@ -109,6 +110,46 @@ def test_gateway_failures_are_not_cached(config):
         with pytest.raises(CatalogServerError):
             anyio.run(catalog.get_tool_list, "orders")
     assert call_list == ["servers", "orders", "orders"]
+
+
+def test_resource_server_source(config):
+    catalog = Catalog("http://gateway.invalid", None, config.get_active_signing_key(),
+                      cache_seconds=60, resource_server_url_by_name_dict={
+                          "notes": "http://notes.invalid/mcp"})
+    fetch_list = []
+
+    async def fetch_server_list():
+        return ["orders"]
+
+    async def fetch_tool_list(server_name, url, auth_hint):
+        fetch_list.append((server_name, url))
+        return [{"name": "list_notes", "inputSchema": {"type": "object"}}]
+
+    catalog._fetch_gateway_server_list = fetch_server_list
+    catalog._fetch_tool_list = fetch_tool_list
+    assert anyio.run(catalog.get_server_name_list) == ["notes", "orders"]
+    for _ in range(2):
+        assert anyio.run(catalog.get_tool_list, "notes")[0]["name"] == "list_notes"
+    anyio.run(catalog.get_tool_list, "orders")
+    assert fetch_list == [("notes", "http://notes.invalid/mcp"),
+                          ("orders", "http://gateway.invalid/orders/mcp")]
+
+
+def test_server_in_two_sources_is_an_error(config):
+    catalog = Catalog("http://gateway.invalid", config.tools_file,
+                      config.get_active_signing_key(),
+                      resource_server_url_by_name_dict={"notes": "http://notes.invalid/mcp"})
+
+    async def fetch_server_list():
+        return ["notes"]
+
+    catalog._fetch_gateway_server_list = fetch_server_list
+    with pytest.raises(CatalogError, match="'notes'"):
+        anyio.run(catalog.get_server_name_list)
+
+    catalog.resource_server_url_by_name_dict = {"orders": "http://orders.invalid/mcp"}
+    with pytest.raises(CatalogError, match="'orders'"):
+        anyio.run(catalog.get_server_name_list)
 
 
 def test_catalog_tokens(config, signing_key_pair):

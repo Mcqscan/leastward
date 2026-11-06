@@ -129,6 +129,66 @@ def test_gateway_url_is_a_tool_source(config_dict, write_config):
     assert load_config(write_config(config_dict)).gateway.url == "http://127.0.0.1:8100"
 
 
+def test_resource_servers(config_dict, write_config):
+    config_dict["resource_servers"] = {
+        "notes": {"resource": "https://notes.example/mcp", "url": "http://10.0.0.5:8300/mcp"},
+        "wiki": {"resource": "https://wiki.example/api/mcp"},
+    }
+    config = load_config(write_config(config_dict))
+
+    assert config.resource_server_by_name_dict["notes"].url == "http://10.0.0.5:8300/mcp"
+    assert config.resource_server_by_name_dict["wiki"].url is None
+    assert config.get_resource_uri("notes") == "https://notes.example/mcp"
+    assert config.get_server_name("https://notes.example/mcp") == "notes"
+    assert config.get_server_name("https://wiki.example/api/mcp") == "wiki"
+    # gateway servers still map, unless a resource server has the name
+    assert config.get_server_name("https://gateway.example/orders/mcp") == "orders"
+    assert config.get_server_name("https://gateway.example/notes/mcp") is None
+
+
+def test_resource_servers_without_gateway(config_dict, write_config):
+    del config_dict["gateway"]
+    del config_dict["tools_file"]
+    config_dict["resource_servers"] = {
+        "notes": {"resource": "https://notes.example/mcp", "url": "http://10.0.0.5:8300/mcp"}}
+    config = load_config(write_config(config_dict))
+
+    assert config.gateway is None
+    assert config.get_server_name("https://notes.example/mcp") == "notes"
+    assert config.get_server_name("https://gateway.example/orders/mcp") is None
+    assert config.get_resource_uri("orders") is None
+
+
+def test_needs_gateway_or_resource_servers(config_dict, write_config):
+    del config_dict["gateway"]
+    with pytest.raises(ConfigError, match="needs 'gateway' or 'resource_servers'"):
+        load_config(write_config(config_dict))
+
+
+@pytest.mark.parametrize(("resource_server_dict", "message"), [
+    ({"notes": {"resource": "https://notes.example/mcp/"}}, "canonical"),
+    ({"notes": {"resource": "https://gateway.example/notes/mcp"}}, "gateway server's URI"),
+    ({"notes": {"resource": "https://notes.example/mcp"},
+      "notes2": {"resource": "https://notes.example/mcp"}}, "used twice"),
+    ({"notes": {"resource": "https://notes.example/mcp", "url": "ftp://notes"}}, "http"),
+    ({"notes": {"resource": "https://notes.example/mcp", "token": "x"}}, "unknown keys"),
+    ({"": {"resource": "https://notes.example/mcp"}}, "non-empty"),
+    ([], "must map"),
+])
+def test_invalid_resource_servers(config_dict, write_config, resource_server_dict, message):
+    config_dict["resource_servers"] = resource_server_dict
+    with pytest.raises(ConfigError, match=message):
+        load_config(write_config(config_dict))
+
+
+def test_resource_server_needs_a_tool_source(config_dict, write_config):
+    del config_dict["tools_file"]
+    config_dict["gateway"]["url"] = "http://127.0.0.1:8100"
+    config_dict["resource_servers"] = {"notes": {"resource": "https://notes.example/mcp"}}
+    with pytest.raises(ConfigError, match="needs 'url' or a 'tools_file'"):
+        load_config(write_config(config_dict))
+
+
 @pytest.mark.parametrize("value", [0, -5, True, "3600"])
 def test_invalid_max_lifetime(config_dict, write_config, value):
     config_dict["max_lifetime_seconds"] = value
