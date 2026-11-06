@@ -43,6 +43,8 @@ Implementation details:
     - a token selects its issuer by its `root_key_id` (a u32 set by the issuer
       when building the token), so ids are unique across issuers. An issuer
       may only grant the servers it lists, which must all be configured.
+      Issuers load as `agentdiet.resource_server.TrustedIssuer`, the type
+      the framework's token verification reads.
     - `catalog` (optional, default false) lets the issuer's tokens use
       `catalog(server)` and `catalog_index(true)` facts (full tool lists,
       server list). Only issuers that need them to read tool schemas should
@@ -102,6 +104,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from agentdiet.resource_server.resource_server import TrustedIssuer
 from biscuit_auth import PublicKey
 from mcp_types.version import (
     HANDSHAKE_PROTOCOL_VERSIONS,
@@ -125,17 +128,6 @@ _HANDSHAKE_KEY_SET = {"protocol_versions", "session", *_SESSION_LIMIT_DEFAULT_DI
 
 class ConfigError(ValueError):
     """The configuration file does not have the expected structure."""
-
-
-@dataclass(frozen=True)
-class IssuerConfig:
-    """A trusted token issuer and the servers it may grant."""
-
-    name: str
-    root_key_id: int
-    public_key: PublicKey
-    server_set: frozenset
-    catalog: bool
 
 
 @dataclass(frozen=True)
@@ -336,7 +328,7 @@ def _load_issuer(name, entry_dict, server_by_name_dict, where):
     unknown_list = [server for server in server_list if server not in server_by_name_dict]
     if unknown_list:
         raise ConfigError(f"{where}: unknown servers {unknown_list!r}")
-    return IssuerConfig(name, root_key_id, public_key, frozenset(server_list), catalog)
+    return TrustedIssuer(name, root_key_id, public_key, frozenset(server_list), catalog)
 
 
 def _get_object(parent_dict, key, where):

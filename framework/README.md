@@ -123,6 +123,31 @@ print(ts.get_authorizer_source(fact_list, ts.get_policy_list()))
 
 Runnable end-to-end example: `uv run python examples/tool_schema_demo.py`.
 
+### Resource server: verify a presented token
+
+`agentdiet.resource_server` does what the gateway and embedded MCP servers do
+with the token of a request, on top of `tool_schema`: key selection by
+`root_key_id`, issuer trusted for the server, expiry, listed tools, catalog
+access, the token's `user`, and call authorization bound to the endpoint's URI.
+
+```python
+from agentdiet.resource_server import resource_server as rs
+
+issuer_by_key_id_dict = {1: rs.TrustedIssuer("issuer", 1, root_public_key,
+                                             frozenset({"orders"}))}
+token, issuer = rs.verify_token(token_b64, issuer_by_key_id_dict, "orders")
+uri = "https://mcp.example/orders/mcp"
+rs.get_listed_tool_set(token, "orders", tool_name_list, uri)   # for tools/list
+rs.authorize_call(token, "orders", "query_orders", arguments_dict,
+                  input_schema_dict, uri)                       # CallDeniedError
+rs.get_user(token)                                              # "alice"
+```
+
+`verify_token` raises `TokenError` (answer 401), and so do listings and calls
+once the token expired. `verify_authorization` reads the token from the
+request's `Authorization` headers first (`MissingTokenError` without one).
+Validate arguments against the `inputSchema` before `authorize_call`.
+
 ### Gateway: server sessions
 
 A token checks tool names and arguments, not the state a stateful server keeps

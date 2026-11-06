@@ -40,7 +40,7 @@ Implementation details:
       1. unknown server: 404; methods other than POST: 405;
       2. `Origin` header present: 403 (DNS rebinding protection; the spec
          requires validating it, and agents are not browsers);
-      3. token (see `authorization`): 401 with `WWW-Authenticate: Bearer
+      3. token (see `agentdiet.resource_server`): 401 with `WWW-Authenticate: Bearer
          resource_metadata="<metadata URL>", error="invalid_token"`, also
          for an expired token (any method); without `Authorization` header,
          `resource_metadata` only (no error code, RFC 6750);
@@ -61,7 +61,7 @@ Implementation details:
         agent sees are the ones calls are checked against. Only tools the
         token allows whatever their arguments are listed (granted by the
         authority block and not removed by a caveat block, see
-        `authorization.get_listed_tool_set`), or all of them if it grants
+        `resource_server.get_listed_tool_set`), or all of them if it grants
         `catalog(server)` and its issuer has `catalog: true`, in one page,
         with `cacheScope: "private"` since the list depends on the token.
       - `tools/call`: an unknown tool, or one `tools/list` would not show
@@ -80,7 +80,7 @@ Implementation details:
         fact, server, tool and outcome; the arguments are not logged.
       - any other method: forwarded when the server has `passthrough` and
         the token lists at least one of its tools
-        (`authorization.may_use_passthrough`: audience, rights, caveat
+        (`resource_server.may_use_passthrough`: audience, rights, caveat
         blocks; catalog facts do not count), else 404 with -32601 (method
         not found, or not allowed by the token). The token cannot restrict
         the forwarded methods themselves.
@@ -105,6 +105,18 @@ import logging
 from contextlib import asynccontextmanager
 
 import anyio
+from agentdiet.resource_server.resource_server import (
+    CallDeniedError,
+    MissingTokenError,
+    TokenError,
+    authorize_call,
+    get_listed_tool_set,
+    get_user,
+    has_catalog_access,
+    has_catalog_index_access,
+    may_use_passthrough,
+    verify_authorization,
+)
 from jsonschema.exceptions import best_match
 from mcp.shared.inbound import (
     ERROR_CODE_HTTP_STATUS,
@@ -127,18 +139,6 @@ from starlette.applications import Starlette
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
-from agentdiet_gateway.authorization import (
-    CallDeniedError,
-    MissingTokenError,
-    TokenError,
-    authorize_call,
-    get_listed_tool_set,
-    get_user,
-    has_catalog_access,
-    has_catalog_index_access,
-    may_use_passthrough,
-    verify_token,
-)
 from agentdiet_gateway.upstream import ForwardError, Upstream
 from agentdiet_gateway.upstream_handshake import HandshakeUpstream
 
@@ -172,8 +172,9 @@ def create_app(config):
             return Response(status_code=403)
         resource_metadata_url = config.get_resource_metadata_url(upstream.config.name)
         try:
-            token, issuer = verify_token(request.headers.getlist("authorization"),
-                                         config.issuer_by_key_id_dict, upstream.config.name)
+            token, issuer = verify_authorization(request.headers.getlist("authorization"),
+                                                 config.issuer_by_key_id_dict,
+                                                 upstream.config.name)
         except TokenError as error:
             return _unauthorized_response(error, resource_metadata_url)
         resource_uri = config.get_resource_uri(upstream.config.name)
@@ -237,8 +238,8 @@ def create_app(config):
         if "origin" in request.headers:
             return Response(status_code=403)
         try:
-            token, issuer = verify_token(request.headers.getlist("authorization"),
-                                         config.issuer_by_key_id_dict)
+            token, issuer = verify_authorization(request.headers.getlist("authorization"),
+                                                 config.issuer_by_key_id_dict)
         except TokenError as error:
             return _unauthorized_response(error)
         if not has_catalog_index_access(token, issuer):
