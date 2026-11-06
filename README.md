@@ -10,17 +10,17 @@ Here is the summary of each:
 
 | Directory | Contents |
 | --------- | -------- |
-| [framework](framework) | core library `agentdiet`: caveat compiler, tool schemas, authorization helpers |
+| [framework](framework) | core library `agentdiet`: caveat compiler, tool schemas, token verification and call authorization, embedded mode for MCP SDK servers |
 | [issuer](issuer) | OAuth 2.1 authorization server that issues the tokens |
 | [studio](studio) | consent page (React) served by the issuer |
 | [gateway](gateway) | MCP gateway: verifies and authorizes tokens, proxies to MCP servers |
-| [recipes](recipes) | integrations with agent frameworks (Google ADK) |
+| [recipes](recipes) | integrations with agent frameworks (Google ADK) and an MCP server in embedded mode |
 | [demo](demo) | Docker Compose demo of the whole flow |
 
 ## Install
 
 The Python subprojects (`framework`, `gateway`, `issuer`,
-`demo/notes_server`) form one `uv` workspace:
+`demo/notes_server`, `demo/notes_embedded`) form one `uv` workspace:
 one `uv.lock`, one `.venv` at the root. Each stays a separate package.
 
 | Command | Installs |
@@ -59,6 +59,7 @@ git config blame.ignoreRevsFile .git-blame-ignore-revs   # optional: blame skips
 docker compose -f demo/compose.yaml up --build -d
 uv run demo/scripts/smoke_test.py                       # server on 2026-07-28
 uv run demo/scripts/smoke_test.py --server notes_2025   # server on 2025-11-25
+uv run demo/scripts/smoke_test.py --server notes_embedded   # embedded mode, no gateway
 ```
 
 See [demo/README.md](demo/README.md).
