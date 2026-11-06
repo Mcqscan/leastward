@@ -1,13 +1,18 @@
 {
   "default": [
     {"server": "notes", "tool": "notes_list"},
-    {"server": "notes", "tool": "notes_get"}
+    {"server": "notes", "tool": "notes_get"},
+    {"server": "notes_2025", "tool": "notes_list"},
+    {"server": "notes_2025", "tool": "notes_get"}
   ],
   "groups": {
     "writers": [
       {"server": "notes", "tool": "notes_create"},
       {"server": "notes", "tool": "notes_update"},
-      {"server": "notes", "tool": "notes_delete"}
+      {"server": "notes", "tool": "notes_delete"},
+      {"server": "notes_2025", "tool": "notes_create"},
+      {"server": "notes_2025", "tool": "notes_update"},
+      {"server": "notes_2025", "tool": "notes_delete"}
     ]
   }
 }

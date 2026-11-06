@@ -22,7 +22,8 @@ Implementation details:
       expire in between. Expiry written as raw Datalog in another shape is
       a plain denial. A holder can forge an expiry failure in their own
       block (see `ts.get_failed_check_list`), which only gets their own
-      token a 401.
+      token a 401. `is_expired` runs the same check on a verified token
+      (e.g. to close server sessions of expired tokens).
     - granted tools are the `right(server, tool)` facts of the authority
       block: authorizer queries only see the authority block and the
       authorizer, so facts of appended blocks cannot widen the list.
@@ -63,6 +64,7 @@ Usage tips:
     has_catalog_access(token, issuer, "orders")    # True if catalog("orders")
     has_catalog_index_access(token, issuer)        # True if catalog_index(true)
     get_user(token)                                # "alice" or None
+    is_expired(token)                              # True once expired
     authorize_call(token, "orders", "query_orders", arguments_dict, schema_dict,
                    resource_uri)
 """
@@ -262,6 +264,15 @@ def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict, r
         raise CallDeniedError(str(error)) from None
     except (ValueError, TypeError) as error:
         raise CallDeniedError(f"argument rejected: {error}") from None
+
+
+def is_expired(token):
+    """Return whether an expiry check of a verified token fails now."""
+    try:
+        _check_expiry(token)
+    except TokenError:
+        return True
+    return False
 
 
 def _check_expiry(token):

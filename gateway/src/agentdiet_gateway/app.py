@@ -31,9 +31,11 @@ Implementation details:
       configured servers the token's issuer is trusted for, in
       configuration order. Not an MCP endpoint: its 401 names no resource
       metadata.
-    - protocol revision 2026-07-28 only (stateless: no sessions, no
-      `initialize`, no GET stream); other revisions get
-      `UnsupportedProtocolVersion`.
+    - protocol revision 2026-07-28 only towards clients (stateless: no
+      sessions, no `initialize`, no GET stream); other revisions get
+      `UnsupportedProtocolVersion`. The server behind may speak an older
+      revision when its `protocol_versions` allow it: it is then a
+      `HandshakeUpstream` (`upstream_handshake`), else an `Upstream`.
     - request pipeline, first failure wins:
       1. unknown server: 404; methods other than POST: 405;
       2. `Origin` header present: 403 (DNS rebinding protection; the spec
@@ -50,8 +52,9 @@ Implementation details:
          validation ladder;
       6. dispatch on the method.
     - methods:
-      - `server/discover`: answered from the server's discover result,
-        versions limited to the ones the gateway accepts. Without
+      - `server/discover`: answered from the server's discover result (for
+        an older server, the one `upstream_handshake` builds from its
+        `initialize` result), versions limited to the ones the gateway accepts. Without
         passthrough, capabilities are reduced to `tools`, without
         `listChanged` (`subscriptions/listen` is not forwarded then).
       - `tools/list`: answered from the cached list, so the schemas the
@@ -81,12 +84,11 @@ Implementation details:
         blocks; catalog facts do not count), else 404 with -32601 (method
         not found, or not allowed by the token). The token cannot restrict
         the forwarded methods themselves.
-    - forwarding sends the parsed body re-serialized, the MCP routing
-      headers and `Mcp-Param-*` headers, and the gateway's credentials. The
-      response (JSON or SSE) is streamed back; when the agent closes its
-      stream, the server's stream is closed too (cancellation). A server
-      answering 401/403 rejected the gateway's credentials: 502. An
-      unreachable server: 502.
+    - forwarding is the upstream's (`Upstream.forward`, overridden for
+      older servers): this module stays revision-agnostic. A request the
+      upstream does not forward, or the server failed (`ForwardError`),
+      gets a JSON-RPC error with the status it names (502 for an
+      unreachable server or rejected credentials).
     - JSON-RPC errors use the SDK's code to HTTP status table.
     - lifespan: one `Upstream.run` task per server (see `upstream`), started
       in configuration order; a server unreachable at startup fails the
@@ -106,10 +108,6 @@ import anyio
 from jsonschema.exceptions import best_match
 from mcp.shared.inbound import (
     ERROR_CODE_HTTP_STATUS,
-    MCP_METHOD_HEADER,
-    MCP_NAME_HEADER,
-    MCP_PARAM_HEADER_PREFIX,
-    MCP_PROTOCOL_VERSION_HEADER,
     InboundLadderRejection,
     classify_inbound_request,
     find_duplicated_routing_header,
@@ -126,7 +124,7 @@ from mcp_types.jsonrpc import (
 from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 from referencing.exceptions import Unresolvable
 from starlette.applications import Starlette
-from starlette.responses import JSONResponse, Response, StreamingResponse
+from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
 from agentdiet_gateway.authorization import (
@@ -141,22 +139,22 @@ from agentdiet_gateway.authorization import (
     may_use_passthrough,
     verify_token,
 )
-from agentdiet_gateway.upstream import Upstream, UpstreamError
+from agentdiet_gateway.upstream import ForwardError, Upstream
+from agentdiet_gateway.upstream_handshake import HandshakeUpstream
 
 logger = logging.getLogger(__name__)
 
-# implementation-defined JSON-RPC error code for server failures
-_UPSTREAM_ERROR = -32000
-_FORWARDED_HEADER_SET = {MCP_PROTOCOL_VERSION_HEADER, MCP_METHOD_HEADER, MCP_NAME_HEADER}
-_PARAM_HEADER_PREFIX = MCP_PARAM_HEADER_PREFIX.lower()
 _ANY_ORIGIN_HEADER_DICT = {"Access-Control-Allow-Origin": "*"}
 _PREFLIGHT_MAX_AGE_S = 600
 
 
 def create_app(config):
     """Return the gateway ASGI app for a validated GatewayConfig."""
-    upstream_by_name_dict = {name: Upstream(server_config)
-                             for name, server_config in config.server_by_name_dict.items()}
+    upstream_by_name_dict = {
+        # handshake revisions: older servers through initialize
+        name: (HandshakeUpstream if server_config.uses_handshake else Upstream)(server_config)
+        for name, server_config in config.server_by_name_dict.items()
+    }
 
     @asynccontextmanager
     async def lifespan(_app):
@@ -210,7 +208,7 @@ def create_app(config):
         except TokenError as error:
             return _unauthorized_response(error, resource_metadata_url)
         if is_forwarded:
-            return await _forward(request, body_dict, upstream)
+            return await _forward(request, body_dict, upstream, token)
         if upstream.config.passthrough:
             return _error_response(request_id, InboundLadderRejection(
                 METHOD_NOT_FOUND, f"Method not allowed by the token: {method}"))
@@ -337,7 +335,7 @@ async def _handle_tools_call(request, request_id, body_dict, upstream, token, re
         _log_call(token, upstream, tool_name, "denied by token")
         return _tool_error_response(request_id, f"call denied by token: {denied}")
     _log_call(token, upstream, tool_name, "allowed")
-    return await _forward(request, body_dict, upstream)
+    return await _forward(request, body_dict, upstream, token)
 
 
 def _log_call(token, upstream, tool_name, outcome):
@@ -346,37 +344,13 @@ def _log_call(token, upstream, tool_name, outcome):
                 upstream.config.name, tool_name, outcome)
 
 
-async def _forward(request, body_dict, upstream):
-    """Forward the request and stream the server's response back."""
-    header_list = [(key, value) for key, value in request.headers.items()
-                   if key.lower() in _FORWARDED_HEADER_SET
-                   or key.lower().startswith(_PARAM_HEADER_PREFIX)]
+async def _forward(request, body_dict, upstream, token):
+    """Forward the request through its upstream, or answer its refusal."""
     try:
-        response = await upstream.forward(body_dict, header_list)
-    except UpstreamError:
-        return _error_response(body_dict["id"], InboundLadderRejection(
-            _UPSTREAM_ERROR, "server unavailable"), status_code=502)
-    if response.status_code in (401, 403):
-        await response.aclose()
-        return _error_response(body_dict["id"], InboundLadderRejection(
-            _UPSTREAM_ERROR, "server rejected the gateway's credentials"), status_code=502)
-
-    header_dict = {}
-    content_type = response.headers.get("content-type")
-    if content_type is not None:
-        header_dict["Content-Type"] = content_type
-        if content_type.startswith("text/event-stream"):
-            header_dict["X-Accel-Buffering"] = "no"
-
-    async def iterate_body():
-        try:
-            async for chunk in response.aiter_bytes():
-                yield chunk
-        finally:
-            await response.aclose()
-
-    return StreamingResponse(iterate_body(), status_code=response.status_code,
-                             headers=header_dict)
+        return await upstream.forward(request, body_dict, token)
+    except ForwardError as error:
+        return _error_response(body_dict["id"], InboundLadderRejection(error.code, error.message),
+                               status_code=error.status_code)
 
 
 def _parse_body(raw_body):

@@ -10,7 +10,9 @@ Implementation details:
       `count_orders(region)` (`region` carries `x-mcp-header: Region`), two
       tools whose `inputSchema` the gateway must drop (`broken_schema`: not a
       valid JSON Schema; `broken_header`: `x-mcp-header` on an object
-      property), and a resource `orders://all`. It runs under uvicorn on its
+      property), a resource `orders://all`, and optional `instructions`
+      (`make_upstream_server`, also used by the handshake revision tests).
+      It runs under uvicorn on its
       own event loop in a background thread (`ServerThread`), on a free local
       port (or a given one, to restart a server at the same URL), once per
       session.
@@ -134,9 +136,9 @@ def _make_broken_tool(name, schema_dict):
         update={"parameters": schema_dict})
 
 
-def make_upstream_server(bus=None):
+def make_upstream_server(bus=None, instructions=None):
     """Return the MCP server the gateway protects in the tests."""
-    server = MCPServer("orders", subscriptions=bus, tools=[
+    server = MCPServer("orders", subscriptions=bus, instructions=instructions, tools=[
         _make_broken_tool("broken_schema", {"type": "object",
                                             "properties": {"n": {"type": "nope"}}}),
         _make_broken_tool("broken_header", {"type": "object",

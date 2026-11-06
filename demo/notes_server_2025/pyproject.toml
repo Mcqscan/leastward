@@ -1,0 +1,13 @@
+[project]
+name = "agentdiet-demo-notes-server-2025"
+version = "0.1.0"
+description = "Sample notes MCP server on protocol revision 2025-11-25 for the AgentDiet demo"
+requires-python = ">=3.11"
+# the last mcp 1.x, which offers at most 2025-11-25; outside the uv workspace
+dependencies = [
+    "mcp==1.30.0",
+    "uvicorn[standard]>=0.54.0",
+]
+
+[tool.uv]
+package = false

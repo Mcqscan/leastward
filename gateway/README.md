@@ -24,8 +24,10 @@ MCP clients find where to get a token (see [OAuth discovery](#oauth-discovery)).
 ## Requirements
 
 - Python 3.11+, [uv](https://docs.astral.sh/uv/).
-- MCP servers speaking protocol revision **2026-07-28** over Streamable HTTP.
-  Agents must use the same revision; older revisions are refused.
+- MCP servers speaking protocol revision **2026-07-28** over Streamable HTTP,
+  or, when the operator allows it per server, an older revision (2025-03-26
+  to 2025-11-25, see [Older servers](#older-servers)). Agents must use
+  2026-07-28 in either case; older revisions are refused.
 - Tokens built with a `root_key_id` (`BiscuitBuilder.set_root_key_id`): the
   gateway uses it to pick the issuer's public key.
 
@@ -43,7 +45,8 @@ AD_GATEWAY_CONFIG=gateway_config.json ORDERS_TOKEN=<token> uv run ad-gateway
 | `AD_GATEWAY_PORT`   | `8100`      | listen port                     |
 
 The gateway connects to every server at startup, fetches its tools and fails
-to start if a server is unreachable or speaks an older protocol revision. A
+to start if a server is unreachable or does not speak a revision accepted
+for it (2026-07-28 by default). A
 server lost later (e.g. restarted) does not stop the gateway: it reconnects
 every 5 s and refetches the tools, keeping the last tool list meanwhile;
 calls during the outage get 502.
@@ -58,7 +61,7 @@ Use [example config](gateway_config_example.json):
     "issuer": {
       "root_key_id": 1,
       "public_key": "ed25519/<hex>",
-      "servers": ["orders"],
+      "servers": ["orders", "inventory"],
       "catalog": true
     }
   },
@@ -67,6 +70,15 @@ Use [example config](gateway_config_example.json):
       "url": "http://10.0.0.5:9000/mcp",
       "bearer_token_env": "ORDERS_TOKEN",
       "passthrough": false
+    },
+    "inventory": {
+      "url": "http://10.0.0.6:9000/mcp",
+      "bearer_token_env": "INVENTORY_TOKEN",
+      "protocol_versions": ["2025-06-18", "2025-11-25"],
+      "session": "per_token",
+      "max_sessions": 100,
+      "max_sessions_per_user": 10,
+      "session_idle_seconds": 600
     }
   }
 }
@@ -102,6 +114,93 @@ Use [example config](gateway_config_example.json):
   restrict these methods themselves**: such a token uses them in full, even
   one attenuated to a single tool. Leave it off unless the server's
   non-tool surface is harmless.
+- `protocol_versions` (optional, default `["2026-07-28"]`), `session`,
+  `max_sessions`, `max_sessions_per_user`, `session_idle_seconds`: for
+  servers on older revisions, see [Older servers](#older-servers).
+
+## Older servers
+
+The gateway can front MCP servers on revisions before 2026-07-28 (2025-03-26,
+2025-06-18, 2025-11-25; Streamable HTTP only), with no change to them, when
+the operator lists those revisions for the server. Agents keep speaking
+2026-07-28 to the gateway, and authorization does not change: same tokens,
+checks and tool lists. The code is kept apart (`upstream_handshake.py`,
+the sections marked "handshake revisions" in `config_loader.py`), to be
+removed once older servers are gone. The demo runs one, `notes_2025` on
+`mcp` 1.30 ([demo/README.md](../demo/README.md), "The older server").
+
+- **`protocol_versions`**: the revisions the gateway accepts from the server,
+  named as in `MCP-Protocol-Version`. `["2026-07-28"]` (default): an older
+  server fails the startup, it is never used silently. Handshake revisions
+  only (e.g. `["2025-11-25"]`): the gateway connects with `initialize`, and
+  the revision the server answers must be listed, otherwise the startup
+  fails (so does a server that only speaks 2026-07-28). Refused when loading
+  the configuration: 2026-07-28 mixed with handshake revisions, `2024-11-05`
+  (HTTP+SSE transport), unknown values, an empty list. A server upgraded
+  later keeps being used through `initialize` until the list changes.
+- **Agent sessions.** Calls run in server sessions the gateway opens
+  itself (`initialize`, under its credentials), never seen by agents.
+  - `session`: `"per_token"` (default) gives each token its own session, keyed
+    by its revocation ids: two users, or an agent and the sub-agent it
+    delegated to with an attenuated token, never act on each other's
+    server-side state, which the token's checks do not cover. `"shared"`:
+    one session for every token, only for servers known to keep no
+    per-session state.
+  - A session closes (DELETE) once its token has expired, after
+    `session_idle_seconds` (default 600) without use, on eviction, or when
+    the gateway stops; calls in flight finish first.
+  - `max_sessions_per_user` (default 10, per token `user` fact; tokens
+    without one count as one user): beyond it, that user's least recently
+    used session is closed. `max_sessions` (default 100): beyond it, a new
+    session is refused (503) rather than evicting another user's. Positive
+    integers, `max_sessions_per_user` at most `max_sessions`; not used with
+    `"shared"`.
+  - A session the server dropped (404, or 400 as TS servers built on the
+    SDK examples up to 1.31 answer) is opened again and the call sent once
+    more; the lost state is what a direct client loses when the server
+    expires its session. A second loss gives 502. A session answering an
+    unlisted revision is refused (502).
+  - A stateless server (no `Mcp-Session-Id`) keeps nothing either way.
+  - Sessions are kept in memory: a restart gives agents fresh server-side
+    state. With per-token sessions on a stateful server, the requests of one
+    token must reach the same gateway instance (one instance, or routing by
+    token).
+- **Translation.** The gateway checks the agent's 2026-07-28 request as for
+  any server, then sends the older server: a gateway id (clients may reuse
+  ids, older revisions forbid it within a session), `params._meta` without
+  the `io.modelcontextprotocol/*` envelope and `progressToken`, the
+  session's `MCP-Protocol-Version` and `Mcp-Session-Id`, and no `Mcp-Method`,
+  `Mcp-Name` or `Mcp-Param-*` headers. Only the response with that id is
+  relayed, with the agent's id and `resultType: "complete"`; progress and
+  log messages are dropped. JSON in, JSON out; SSE in, SSE out with the
+  response as the only event.
+- **Cancellation.** An agent closing its request sends
+  `notifications/cancelled` to the server (before 2026-07-28 a disconnect
+  is not a cancellation); the session stays open.
+- **Refused for older servers**, passthrough or not: `initialize`, `ping`,
+  `logging/setLevel`, `resources/subscribe`, `resources/unsubscribe`,
+  `subscriptions/listen` (-32601), and multi round-trip retries
+  (`inputResponses`, `requestState`: -32602).
+- **Control connection.** Discovery, the tool list and change notifications
+  go through one connection per server, under the gateway's credentials.
+  `server/discover` is answered from the server's `initialize` result
+  (`supportedVersions` the gateway's, no `listChanged`, `subscribe` or
+  `logging` capabilities). A ping every 60 s detects a lost session; the
+  gateway then reconnects and refetches the tools.
+- **Tool list.** Refetched on `notifications/tools/list_changed`, whatever
+  the server declares in `tools.listChanged`. A **stateless** server opens
+  no notification stream: its tool changes are seen only when the gateway
+  reconnects. Tools requiring tasks (`execution.taskSupport: "required"`)
+  are left out (the gateway runs no tasks); `execution` is dropped from the
+  others.
+- **Input requests** (sampling, elicitation, roots). With a 2026-07-28
+  server they are multi round-trip results, which reach the client; its
+  retry is authorized like any call and forwarded, so a tool that elicits
+  works behind the gateway. An older server sends them as server-to-client
+  requests: the gateway declares none of sampling, elicitation or roots,
+  answers such requests itself (`ping` with an empty result, anything else
+  with `-32601`) and never relays them, so a tool that needs one fails with
+  the server's own error.
 
 ## Deployment
 
@@ -222,4 +321,7 @@ uv run pytest
 ```
 
 The tests start a real MCP server (SDK `MCPServer`) on a free local port and
-run the gateway in front of it.
+run the gateway in front of it. For older servers
+(`tests/test_upstream_handshake.py`), the same server answers like one:
+an ASGI wrapper refuses 2026-07-28 requests (the SDK server routes on
+`MCP-Protocol-Version` alone) and can drop its sessions.

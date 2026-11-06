@@ -1,4 +1,5 @@
-# AgentDiet demo: Keycloak (IdP), notes MCP server, gateway, issuer.
+# AgentDiet demo: Keycloak (IdP), notes MCP servers (2026-07-28 and
+# 2025-11-25), gateway, issuer.
 # DEMO ONLY: every secret below is a public, made-up value (demo-only-...,
 # a deadbeef signing key). Never reuse them. See README.md.
 #   docker compose -f demo/compose.yaml up --build      (from the repository root)
@@ -34,6 +35,15 @@ services:
     environment:
       NOTES_TOKEN: demo-only-notes-token
 
+  # the same tools on mcp 1.x, protocol revision 2025-11-25
+  notes_2025:
+    build:
+      context: ..
+      dockerfile: demo/notes_2025.Dockerfile
+    command: ["python", "server.py"]
+    environment:
+      NOTES_TOKEN: demo-only-notes-token
+
   gateway:
     build:
       <<: *python-build
@@ -51,7 +61,8 @@ services:
       - "127.0.0.1:8100:8100"
     depends_on:
       - notes
-    # the gateway fails to start while the notes server is not up yet
+      - notes_2025
+    # the gateway fails to start while a notes server is not up yet
     restart: on-failure
 
   issuer:

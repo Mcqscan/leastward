@@ -5,7 +5,7 @@
     "issuer": {
       "root_key_id": 1,
       "public_key": "ed25519/ff57575dc7af8bfc4d0837cc1ce2017b686a88145dc5579a958e3462fe9a908e",
-      "servers": ["notes"],
+      "servers": ["notes", "notes_2025"],
       "catalog": true
     }
   },
@@ -13,6 +13,11 @@
     "notes": {
       "url": "http://notes:8012/mcp",
       "bearer_token_env": "NOTES_TOKEN"
+    },
+    "notes_2025": {
+      "url": "http://notes_2025:8013/mcp",
+      "bearer_token_env": "NOTES_TOKEN",
+      "protocol_versions": ["2025-11-25"]
     }
   }
 }

@@ -5,7 +5,10 @@
     "issuer": {
       "root_key_id": 1,
       "public_key": "ed25519/<hex>",
-      "servers": ["orders"],
+      "servers": [
+        "orders",
+        "inventory"
+      ],
       "catalog": true
     }
   },
@@ -14,6 +17,18 @@
       "url": "http://10.0.0.5:9000/mcp",
       "bearer_token_env": "ORDERS_TOKEN",
       "passthrough": false
+    },
+    "inventory": {
+      "url": "http://10.0.0.6:9000/mcp",
+      "bearer_token_env": "INVENTORY_TOKEN",
+      "protocol_versions": [
+        "2025-06-18",
+        "2025-11-25"
+      ],
+      "session": "per_token",
+      "max_sessions": 100,
+      "max_sessions_per_user": 10,
+      "session_idle_seconds": 600
     }
   }
 }
