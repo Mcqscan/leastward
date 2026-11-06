@@ -76,6 +76,14 @@ matters; the commits hold the implementation details.
 - `mcp_server`: a to-do MCP server with one list per user, in embedded
   mode, with its tests.
 
+#### Changed
+
+- The ADK agents now read the server's name from their root token (the
+  `right(server, tool)` facts of its authority block) instead of the URL's
+  `<server>` segment, so they also work with a server in embedded mode,
+  whose URL carries no name. The delegating agent checks `subagents.json`
+  against that name on its first delegation instead of at import.
+
 ## 2026-11-05
 
 ### gateway

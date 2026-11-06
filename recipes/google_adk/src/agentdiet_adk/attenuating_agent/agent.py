@@ -2,9 +2,9 @@
 Intention:
     A Google ADK (Agent Development Kit) root agent that decides, per task,
     what each sub-agent may do: agent-driven attenuation, with no
-    pre-configured sub-agents. For one server behind an AgentDiet MCP
-    (Model Context Protocol) gateway (`../../../../../gateway`), the root
-    agent reads the server's tools, splits the user's request into tasks
+    pre-configured sub-agents. For one MCP (Model Context Protocol) server,
+    behind an AgentDiet gateway (`../../../../../gateway`) or in embedded
+    mode, the root agent reads the server's tools, splits the user's request into tasks
     and spawns a one-shot sub-agent per task, with the root Biscuit token
     narrowed to the tools and argument constraints the root agent chose for
     that task.
@@ -13,8 +13,8 @@ Implementation details:
     - the root agent has no MCP tools. Its tools:
       - `list_server_tools()`: the server's tools with their descriptions and
         the arguments a constraint can target (`json_form.get_argument_list`:
-        path, kind, allowed constraint types), from the gateway with the
-        root token;
+        path, kind, allowed constraint types), from the server with the
+        root token, and the server's name, read from the root token;
       - `spawn_sub_agent(task, instruction, policies)`: appends one caveat
         block compiled from `policies` to the root token and runs a fresh
         sub-agent holding it, whose toolset lists only the granted tools.
@@ -43,7 +43,8 @@ Implementation details:
 
 Usage tips:
     # .env in this folder or a parent (gitignored), loaded by the adk CLI:
-    #   GOOGLE_API_KEY, AD_GATEWAY_URL (http://<gateway>/<server>/mcp),
+    #   GOOGLE_API_KEY, AD_GATEWAY_URL (the server's MCP URL:
+    #   http://<gateway>/<server>/mcp, or an embedded server's),
     #   AD_OAUTH_CLIENT_ID, optionally AD_OAUTH_REDIRECT_URI
     uv run adk run src/agentdiet_adk/attenuating_agent
     tail -F /tmp/agents_log/agent.latest.log | grep -A20 "granted block"
@@ -80,7 +81,7 @@ class Spawner:
         """
         tool_list = await self.attenuator.get_mcp_tool_list()
         return {
-            "server": self.attenuator.server_name,
+            "server": await self.attenuator.get_server_name(),
             "tools": [{"name": tool.name, "description": tool.description or "",
                        "arguments": json_form.get_argument_list(tool.input_schema)}
                       for tool in tool_list],
@@ -106,7 +107,7 @@ class Spawner:
             {{"error": <reason>}} if nothing was run.
         """
         try:
-            policy_list = self.attenuator.parse_policy_models(policies)
+            policy_list = await self.attenuator.parse_policy_models(policies)
             token = await self.attenuator.attenuate(await self.attenuator.get_root_token(),
                                                     policy_list)
         except ValueError as error:
