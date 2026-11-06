@@ -1,0 +1,25 @@
+[project]
+name = "agentdiet-mcp-server-recipe"
+version = "0.1.0"
+description = "Recipe: an MCP SDK server that verifies AgentDiet tokens itself (embedded mode)"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "agentdiet[server]",
+    "mcp>=2.3.0",
+    "uvicorn>=0.54.0",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+agentdiet = { path = "../../framework", editable = true }
+
+[dependency-groups]
+dev = [
+    "pytest>=9.1.1",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]

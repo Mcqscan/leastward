@@ -11,3 +11,4 @@ from inside the subfolder.
 | Folder        | Framework                              |
 |---------------|----------------------------------------|
 | `google_adk/` | Google ADK (Agent Development Kit)     |
+| `mcp_server/` | MCP Python SDK server, embedded mode (no gateway) |

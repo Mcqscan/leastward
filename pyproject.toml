@@ -4,7 +4,7 @@
 # own lockfile and environment.
 
 [tool.uv.workspace]
-members = ["framework", "gateway", "issuer", "demo/notes_server"]
+members = ["framework", "gateway", "issuer", "demo/notes_server", "demo/notes_embedded"]
 exclude = ["recipes/*", "demo/notes_server_2025"]
 
 [tool.uv.sources]
