@@ -27,9 +27,15 @@ dependencies = [
 models = [
     { name = "pydantic" },
 ]
+server = [
+    { name = "jsonschema" },
+    { name = "mcp" },
+]
 
 [package.dev-dependencies]
 dev = [
+    { name = "jsonschema" },
+    { name = "mcp" },
     { name = "pydantic" },
     { name = "pytest" },
 ]
@@ -37,12 +43,16 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "biscuit-python", specifier = ">=0.4.0" },
+    { name = "jsonschema", marker = "extra == 'server'", specifier = ">=4.26.0" },
+    { name = "mcp", marker = "extra == 'server'", specifier = ">=2.3.0" },
     { name = "pydantic", marker = "extra == 'models'", specifier = ">=2" },
 ]
-provides-extras = ["models"]
+provides-extras = ["models", "server"]
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "jsonschema", specifier = ">=4.26.0" },
+    { name = "mcp", specifier = ">=2.3.0" },
     { name = "pydantic", specifier = ">=2" },
     { name = "pytest", specifier = ">=8" },
 ]

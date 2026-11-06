@@ -16,9 +16,15 @@ dependencies = [
 models = [
     "pydantic>=2",
 ]
+server = [
+    "jsonschema>=4.26.0",
+    "mcp>=2.3.0",
+]
 
 [dependency-groups]
 dev = [
+    "jsonschema>=4.26.0",
+    "mcp>=2.3.0",
     "pydantic>=2",
     "pytest>=8",
 ]

@@ -11,7 +11,9 @@ Implementation details:
       tools whose `inputSchema` the gateway must drop (`broken_schema`: not a
       valid JSON Schema; `broken_header`: `x-mcp-header` on an object
       property), a resource `orders://all`, and optional `instructions`
-      (`make_upstream_server`, also used by the handshake revision tests).
+      (`make_upstream_server`, also used by the handshake revision tests,
+      and, without the broken tools, as the embedded server of the
+      conformance tests).
       It runs under uvicorn on its
       own event loop in a background thread (`ServerThread`), on a free local
       port (or a given one, to restart a server at the same URL), once per
@@ -136,15 +138,22 @@ def _make_broken_tool(name, schema_dict):
         update={"parameters": schema_dict})
 
 
-def make_upstream_server(bus=None, instructions=None):
-    """Return the MCP server the gateway protects in the tests."""
-    server = MCPServer("orders", subscriptions=bus, instructions=instructions, tools=[
+def make_upstream_server(bus=None, instructions=None, with_broken_tools=True,
+                         server_kwargs=None):
+    """Return the MCP server the gateway protects in the tests.
+
+    Without broken tools and with `server_kwargs` (token verifier, auth
+    settings), the same server stands as an embedded server.
+    """
+    tool_list = [
         _make_broken_tool("broken_schema", {"type": "object",
                                             "properties": {"n": {"type": "nope"}}}),
         _make_broken_tool("broken_header", {"type": "object",
                                             "properties": {"n": {"type": "object",
                                                                  "x-mcp-header": "N"}}}),
-    ])
+    ] if with_broken_tools else []
+    server = MCPServer("orders", subscriptions=bus, instructions=instructions, tools=tool_list,
+                       **(server_kwargs or {}))
 
     @server.tool()
     def query_orders(customer: str, amount: float = 0) -> str:

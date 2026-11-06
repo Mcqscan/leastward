@@ -50,6 +50,9 @@ Requires Python 3.11+.
 uv sync
 ```
 
+Extras: `agentdiet[models]` (pydantic models of policies), `agentdiet[server]`
+(embedded mode for MCP SDK servers: `mcp`, `jsonschema`).
+
 ## Usage
 
 ### Issuer: grant tools
@@ -147,6 +150,40 @@ rs.get_user(token)                                              # "alice"
 once the token expired. `verify_authorization` reads the token from the
 request's `Authorization` headers first (`MissingTokenError` without one).
 Validate arguments against the `inputSchema` before `authorize_call`.
+
+### Embedded mode: an MCP SDK server without a gateway
+
+`agentdiet.mcp_server` (extra `agentdiet[server]`) makes an `MCPServer` of the
+MCP Python SDK its own resource server, with the gateway's behaviour: protected
+resource metadata naming the issuer, 401 for rejected tokens, `tools/list`
+limited to the tools the token allows, calls checked before the tool runs
+(refusals as `isError` results with the reason), other methods refused. Tool
+handlers get the verified token, hence the user to serve data for.
+
+```python
+from agentdiet.mcp_server.mcp_server import ServerAuthorization, get_verified_token
+from agentdiet.resource_server.resource_server import TrustedIssuer
+from mcp.server.mcpserver import MCPServer
+
+authorization = ServerAuthorization(
+    "notes",                       # server name the issuer grants tools under
+    "https://notes.example/mcp",   # canonical URI of the endpoint
+    "https://issuer.example",      # authorization server, in the metadata
+    {1: TrustedIssuer("issuer", 1, issuer_public_key, frozenset({"notes"}))})
+mcp = MCPServer("notes", token_verifier=authorization.token_verifier,
+                auth=authorization.auth_settings)
+authorization.protect(mcp)         # tokens are rejected until then
+
+@mcp.tool()
+def list_notes() -> list[str]:
+    return notes_of(get_verified_token().user)
+
+app = mcp.streamable_http_app()    # endpoint path must match the URI's: /mcp
+```
+
+Clients on protocol revisions before 2026-07-28 are refused, as by the
+gateway. Unlike the gateway, a rejected token's 401 does not say why (the SDK
+answers them all alike).
 
 ### Gateway: server sessions
 
