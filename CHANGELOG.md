@@ -10,6 +10,14 @@ matters; the commits hold the implementation details.
 
 ## 2026-11-06
 
+### Repository
+
+#### Added
+
+- `demo/notes_embedded` joins the uv workspace, and pre-commit checks that
+  the lockfile of `recipes/mcp_server` (outside the workspace) is in sync
+  with the framework, as for the ADK recipe.
+
 ### framework
 
 #### Added
@@ -59,6 +67,10 @@ matters; the commits hold the implementation details.
   `resource_servers` is required. A resource URI under the gateway's
   pattern is refused, and a gateway server named like a resource server
   gets no tokens, so a URI or name never means two servers.
+- `/authorize` now answers a `resource` that names no server with
+  `invalid_target` and "resource names no known server" (was "resource is
+  not a server of the gateway"), since a resource can be an embedded
+  server.
 
 ### demo
 
