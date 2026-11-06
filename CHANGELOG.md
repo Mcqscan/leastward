@@ -8,6 +8,66 @@ changes are grouped by subproject, then by type (Added, Changed, Removed,
 Fixed, Security). Each entry says what now behaves differently and why it
 matters; the commits hold the implementation details.
 
+## 2026-11-05
+
+### gateway
+
+#### Changed
+
+- A lost connection to a server is now logged as one warning line, with
+  the traceback at DEBUG only, so reconnections no longer flood the logs.
+
+### demo
+
+#### Added
+
+- `notes_2025`: the notes server on protocol revision 2025-11-25 (`mcp`
+  1.30, stateful), behind the gateway at `/notes_2025/mcp`, to try the
+  gateway with an older server; `smoke_test.py --server notes_2025` checks
+  it end to end. It stays outside the uv workspace (its `mcp` 1.x pin
+  conflicts with the gateway's 2.x) and has its own lockfile.
+
+## 2026-11-04
+
+### gateway
+
+#### Added
+
+- The gateway now fronts MCP servers on revisions before 2026-07-28
+  (2025-03-26, 2025-06-18, 2025-11-25, Streamable HTTP), with no change to
+  them, so the many servers that have not moved yet can be used. Agents
+  keep speaking 2026-07-28 to the gateway, and authorization does not
+  change: same tokens, checks and tool lists.
+  - `protocol_versions` per server lists the revisions accepted from it.
+    The default (`["2026-07-28"]`) makes an older server fail the startup:
+    a server is never downgraded silently. Mixing 2026-07-28 with older
+    revisions, `2024-11-05` (HTTP+SSE) and unknown values are refused.
+  - a control connection per older server (`initialize`, tool list, change
+    notifications, ping) carries no agent request.
+  - calls run in agent sessions that the gateway opens itself. By default
+    each token has its own session (`session: "per_token"`), keyed by its
+    revocation ids, so two users, or an agent and its attenuated sub-agent,
+    never act on each other's server-side state, which the checks of a
+    token do not cover; `"shared"` is an opt-in for servers that keep no
+    state per session. Sessions close when their token expires or after
+    `session_idle_seconds` idle, and are bounded per server
+    (`max_sessions`, 503 beyond) and per user (`max_sessions_per_user`,
+    the user's least recently used one is closed). A session the server
+    dropped is opened again once.
+  - each request is translated (gateway request id, no 2026-07-28 envelope
+    or `Mcp-*` headers) and only its own response is relayed. Requests that
+    the server sends to the client (sampling, elicitation, roots) are
+    answered by the gateway, never relayed; a closed agent request sends
+    `notifications/cancelled`.
+
+### framework
+
+#### Added
+
+- `agentdiet.sessions.get_session_key(token)`: a key from the revocation
+  ids of a token's blocks, so that a gateway can keep one server session
+  per token, and an attenuated token gets its own.
+
 ## 2026-11-03
 
 ### Repository
