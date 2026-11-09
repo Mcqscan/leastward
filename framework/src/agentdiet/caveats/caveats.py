@@ -137,6 +137,9 @@ Implementation details:
       holders stay as compiled, which short expiry bounds.
     - `user` (grant block only) adds a `user(<user>)` fact, the subject the
       token was issued to, for audit logs.
+    - `get_resource_check(uri)` is the audience check the issuer adds to an
+      authority block (`check if mcp:resource(<uri>)`), one fixed shape so
+      that `is_resource_check` (and the decompiler) recognize it.
     - `expires_at` adds `check if time($t), $t <= {expires_at}` to the block,
       the only shape the compiler uses for expiry: `is_expiry_check` tells
       it apart in the failed checks of an `AuthorizationError` (see
@@ -261,6 +264,8 @@ _EXPIRY_CHECK_PATTERN = re.compile(
 _COMPILER_FACT_CODE = "ad:compiler({version})"
 _COMPILER_CHECK_CODE = "check if ad:compiler($v), $v >= {min_version}"
 _COMPILER_CHECK_PATTERN = re.compile(r"check if ad:compiler\(\$v\), \$v >= -?\d+")
+_RESOURCE_CHECK_CODE = "check if mcp:resource({resource})"
+_RESOURCE_CHECK_PATTERN = re.compile(r'check if mcp:resource\("[^"]*"\)')
 
 
 class _Missing:
@@ -1063,6 +1068,24 @@ def get_compiler_check(min_version=MIN_COMPILER_VERSION):
         without `ad:compiler` in their authority block fail it too.
     """
     return Check(_COMPILER_CHECK_CODE, {"min_version": min_version})
+
+
+def get_resource_check(resource_uri):
+    """Return the audience check binding a token to one server endpoint.
+
+    Args:
+        resource_uri (str): Canonical URI of the endpoint (RFC 8707), the
+            `mcp:resource` value its authorizer adds.
+
+    Returns:
+        Check: `check if mcp:resource(<resource_uri>)`.
+    """
+    return Check(_RESOURCE_CHECK_CODE, {"resource": resource_uri})
+
+
+def is_resource_check(check_source):
+    """Return whether a check is an audience check of `get_resource_check`."""
+    return _RESOURCE_CHECK_PATTERN.fullmatch(check_source) is not None
 
 
 def is_expiry_check(check_source):
