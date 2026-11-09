@@ -137,6 +137,16 @@ then an allowed call, a refused call and an unapproved tool. It prints one
 line per check and exits 1 on the first failure. The client side is the same
 for both servers (revision 2026-07-28).
 
+The consent page itself, a standard MCP client and Claude Code are checked by
+the browser tests (Playwright, opt-in: not installed by `uv sync`), see
+`browser_tests/README.md`:
+
+```bash
+cd demo/browser_tests && uv sync && uv run playwright install chromium   # once
+uv run pytest            # consent page and MCP SDK client
+uv run pytest -m live    # Claude Code, real model
+```
+
 ## Get a token by hand
 
 The pre-registered client is `demo-cli`, with redirect URI
@@ -303,3 +313,4 @@ issuer's metadata advertises PKCE and client metadata documents (CIMD).
 | `notes_server_2025/`            | the same server on `mcp` 1.30 (uv project, own lockfile) |
 | `notes_embedded/`               | the same tools in embedded mode, notes per user (uv project) |
 | `scripts/smoke_test.py`         | end-to-end check of the running demo             |
+| `browser_tests/`                | browser tests of the running demo (uv project, own lockfile, opt-in) |

@@ -1,11 +1,11 @@
 # uv workspace of the AgentDiet Python projects: one lockfile, one .venv.
 # Virtual root (no [project]): nothing here is installed itself.
-# recipes/* and demo/notes_server_2025 (mcp 1.x) stay outside, each with its
-# own lockfile and environment.
+# recipes/*, demo/notes_server_2025 (mcp 1.x) and demo/browser_tests (Playwright,
+# opt-in) stay outside, each with its own lockfile and environment.
 
 [tool.uv.workspace]
 members = ["framework", "gateway", "issuer", "demo/notes_server", "demo/notes_embedded"]
-exclude = ["recipes/*", "demo/notes_server_2025"]
+exclude = ["recipes/*", "demo/notes_server_2025", "demo/browser_tests"]
 
 [tool.uv.sources]
 agentdiet = { workspace = true }
