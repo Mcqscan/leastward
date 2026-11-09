@@ -19,6 +19,10 @@
  *   - the caveat block preview recompiles on every change; the latest
  *     response wins (older in-flight responses are ignored). Issuer 422
  *     messages are shown in place of the preview.
+ *   - each compile answer also lists the arguments of the allowed tools
+ *     that look sensitive (a recipient, a URL, a path, a branch) and are
+ *     left unconstrained; they are named next to the Approve button, with
+ *     the suggested constraint. A notice does not block approval.
  *   - the header names the host the authorization goes back to (the redirect
  *     URI's). For a client the operator did not register (identified by its
  *     client metadata document), it also names the document's host, and
@@ -43,7 +47,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ApiError, approve, compilePolicies, deny, fetchConsentRequest, getRequestId } from './api'
-import type { ConsentRequest, Constraint, ToolPolicy } from './api'
+import type { ConsentRequest, Constraint, Notice, ToolPolicy } from './api'
+import { CONSTRAINT_LABELS, describeSensitiveKind, formatPath } from './constraints'
 import { DryRunPanel } from './components/DryRunPanel'
 import { ToolPolicyCard } from './components/ToolPolicyCard'
 import './App.css'
@@ -90,6 +95,7 @@ export default function App() {
   const [lifetimeSeconds, setLifetimeSeconds] = useState(DEFAULT_LIFETIME_S)
   const [datalog, setDatalog] = useState<string | null>(null)
   const [compileError, setCompileError] = useState<string | null>(null)
+  const [noticeList, setNoticeList] = useState<Notice[]>([])
   const [isDeciding, setIsDeciding] = useState(false)
   const [decisionError, setDecisionError] = useState<string | null>(null)
 
@@ -120,6 +126,7 @@ export default function App() {
     if (!consent || policies.length === 0) {
       setDatalog(null)
       setCompileError(null)
+      setNoticeList([])
       return
     }
     let isCurrent = true
@@ -127,12 +134,14 @@ export default function App() {
       .then((response) => {
         if (isCurrent) {
           setDatalog(response.datalog)
+          setNoticeList(response.notices)
           setCompileError(null)
         }
       })
       .catch((error: Error) => {
         if (isCurrent) {
           setDatalog(null)
+          setNoticeList([])
           setCompileError(error.message)
         }
       })
@@ -288,6 +297,20 @@ export default function App() {
                 ))}
                 : click &ldquo;Add constraint&rdquo; or clear the form before approving.
               </p>
+            )}
+            {noticeList.length > 0 && (
+              <div className="warning">
+                <p>These arguments look sensitive and are not limited:</p>
+                <ul>
+                  {noticeList.map((notice) => (
+                    <li key={`${notice.tool} ${formatPath(notice.path)}`}>
+                      <code>{formatPath(notice.path)}</code> of <code>{notice.tool}</code>{' '}
+                      looks like {describeSensitiveKind(notice.suggested_types)}; consider
+                      &ldquo;{CONSTRAINT_LABELS[notice.suggested_types[0].type]}&rdquo;.
+                    </li>
+                  ))}
+                </ul>
+              </div>
             )}
             {decisionError && <p className="error">{decisionError}</p>}
           </section>

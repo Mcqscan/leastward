@@ -14,13 +14,17 @@
  *   - types mirror the issuer's responses and the JSON form of the caveat
  *     model (`agentdiet.caveats.json_form`). Policies keep their `server`,
  *     which the issuer checks against the request's server.
+ *   - arguments come with their schema `format` and the constraint types
+ *     the framework suggests for them (by format, name, then kind); compile
+ *     answers also list the arguments that look sensitive but are left
+ *     unconstrained (`notices`).
  *   - non-2xx responses throw `ApiError` with the issuer's `detail` and the
  *     HTTP status.
  *
  * Usage tips:
  *   const requestId = getRequestId()
  *   const consent = await fetchConsentRequest(requestId)
- *   const { datalog } = await compilePolicies(consent, policyList)
+ *   const { datalog, notices } = await compilePolicies(consent, policyList)
  *   const { redirect_uri } = await approve(consent, policyList, 3600)
  *   window.location.assign(redirect_uri)
  */
@@ -31,6 +35,14 @@ export type ArgumentKind =
 export type ConstraintType =
   | 'equals' | 'one_of' | 'at_most' | 'at_least' | 'between'
   | 'date_range' | 'all_items_in' | 'forbid'
+  | 'email_in_domain' | 'email_list_in_domain' | 'url_host_in' | 'path_beneath'
+  | 'name_prefix' | 'max_length' | 'max_items'
+
+export interface SuggestedType {
+  type: ConstraintType
+  // what suggested it: the schema `format`, the argument's name, or its kind
+  reason: 'format' | 'name' | 'kind'
+}
 
 export type PathStep = string | number
 export type Scalar = string | number | boolean
@@ -39,7 +51,10 @@ export interface ToolArgument {
   path: PathStep[]
   kind: ArgumentKind
   constraint_types: ConstraintType[]
+  suggested_types: SuggestedType[]
   item_kind?: 'string' | 'integer' | 'number' | 'boolean'
+  format?: string
+  item_format?: string
   description?: string
 }
 
@@ -69,12 +84,28 @@ export interface Constraint {
   path: PathStep[]
   value?: Scalar
   values?: Scalar[]
-  // numeric bounds as decimal strings, so they stay exact
+  // numeric bounds as decimal strings, so they stay exact; the max of
+  // max_length (UTF-8 bytes) and max_items is an integer
   min?: string
-  max?: string
+  max?: string | number
   after?: string
   before?: string
+  domains?: string[]
+  hosts?: string[]
+  include_subdomains?: boolean
+  schemes?: string[]
+  ports?: number[]
+  root?: string
+  prefix?: string
   required?: boolean
+}
+
+// an argument that looks sensitive and is left unconstrained
+export interface Notice {
+  server: string
+  tool: string
+  path: PathStep[]
+  suggested_types: SuggestedType[]
 }
 
 export interface ToolPolicy {
@@ -138,7 +169,7 @@ export function fetchConsentRequest(requestId: string): Promise<ConsentRequest> 
 
 export function compilePolicies(
   consent: ConsentRequest, policies: ToolPolicy[],
-): Promise<{ datalog: string }> {
+): Promise<{ datalog: string, notices: Notice[] }> {
   return post(consent, 'compile', { policies })
 }
 
