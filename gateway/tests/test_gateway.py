@@ -784,8 +784,12 @@ def _assert_passthrough_refused(gateway, token, upstream):
 
 
 def _make_raw_token(key_pair, authority_source, root_key_id=1):
-    """Return a base64 token whose authority block is raw Datalog."""
-    builder = BiscuitBuilder(authority_source)
+    """Return a base64 token whose authority block is raw Datalog.
+
+    The block also gets the current `ad:compiler` version, without which
+    the gateway denies every call and listing.
+    """
+    builder = BiscuitBuilder(f"ad:compiler({cv.COMPILER_VERSION}); {authority_source}")
     builder.set_root_key_id(root_key_id)
     return builder.build(key_pair.private_key).to_base64()
 

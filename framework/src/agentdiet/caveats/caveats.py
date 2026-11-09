@@ -3,12 +3,20 @@ Intention:
     Caveat model: a typed Python vocabulary for restricting MCP (Model
     Context Protocol) tool calls, compiled into Biscuit Datalog blocks that
     work with the `mcp:*` facts projected by `agentdiet.tool_schema`.
-    Constraints (`Equals`, `OneOf`, `AtMost`, `AtLeast`, `Between`,
-    `DateRange`, `AllItemsIn`, `Forbid`) restrict one argument path; a
-    `ToolPolicy` scopes constraints to one server + tool. The same policies
-    compile either into an attenuation block (`compile_caveat_block`, no
-    private key needed) or into an authority block that grants the tools
-    (`compile_grant_block`, signed by the issuer).
+    Constraints restrict one argument path; a `ToolPolicy` scopes
+    constraints to one server + tool. The same policies compile either into
+    an attenuation block (`compile_caveat_block`, no private key needed) or
+    into an authority block that grants the tools (`compile_grant_block`,
+    signed by the issuer).
+    - value and bound constraints: `Equals`, `OneOf`, `AtMost`, `AtLeast`,
+      `Between`, `DateRange`, `AllItemsIn`, `Forbid`;
+    - typed string constraints, each accepting only a strict grammar that
+      common parsers read one way (typed_constraints_plan.md):
+      `EmailInDomain`, `EmailListInDomain`, `UrlHostIn`, `PathBeneath`,
+      `NamePrefix`, `MaxLength`; and `MaxItems` for arrays.
+    Every constraint also describes itself in plain words (`describe`) and
+    explains a refusal with a way to fix the call (`explain_violation`), for
+    the models and users that read refusals.
 
 Implementation details:
     - these classes are ours, not Biscuit's: only Datalog reaches the token,
@@ -18,18 +26,18 @@ Implementation details:
       time (unknown path, bound on a non-numeric argument, `AllItemsIn` on a
       non-array, ...) and raise `ValueError` instead of producing a check
       that would deny every call at runtime, or one whose meaning is
-      unclear: every constraint except `AllItemsIn` compares one scalar,
-      so it needs a path typed with scalar types only (`null` aside). An
-      untyped path, or one that also allows `object` / `array` (e.g. a
-      "one or many" `string | string[]`), is refused, as are the items of
-      `AllItemsIn`. `json_form.get_argument_list` already leaves such
-      paths out, so Studio never offers them. The schema first goes through
+      unclear: value and bound constraints compare one scalar, so they need
+      a path typed with scalar types only (`null` aside). An untyped path,
+      or one that also allows `object` / `array` (e.g. a "one or many"
+      `string | string[]`), is refused, as are the items of `AllItemsIn`.
+      `json_form.get_argument_list` already leaves such paths out, so Studio
+      never offers them. The schema first goes through
       `ts.normalize_schema`, as in the projection, so optional arguments
       rendered as nullable unions (`int | None`) and fields of nested models
-      (`$ref`) can be constrained. An
-      explicit `null` for a constrained argument denies the call (comparing
-      `null` is a type error, and both `check if` and `reject if` fail
-      closed on it); omitting the argument does not.
+      (`$ref`) can be constrained. An explicit `null` for a constrained
+      argument denies the call (comparing `null` is a type error, and both
+      `check if` and `reject if` fail closed on it); omitting the argument
+      does not.
     - bounds and values go through `ts.convert_leaf_value` with the
       argument's sub-schema, so they use exactly the units of the projected
       arguments: `AtMost(["amount"], Decimal("100"))` compiles to
@@ -51,6 +59,38 @@ Implementation details:
       absent or empty list passes. `reject if` stays fail-closed: a type
       error in its expression aborts authorization (deny), and a set
       membership type mismatch counts as a violation.
+    - typed string constraints (`grammars` builds their patterns):
+      - parameters are validated and normalized when the constraint is
+        created (domains to lower-case A-labels, schemes to lower case, a
+        root without its trailing slash), so a bad parameter raises
+        `ValueError` before any schema is read;
+      - they need a `string` argument (not `format: date-time`, which is
+        projected as a date), or, except `EmailListInDomain` and
+        `MaxLength`, an array of strings: then every item must match (a
+        `reject if` on any item that does not, with the container rule of
+        `AllItemsIn`), an empty array passes, and `required=True` makes the
+        array itself required (`check if mcp:arg_container(path,
+        "array")`);
+      - the accepting expression always uses `.matches()` positively and is
+        negated as a whole in `reject if`: Biscuit evaluates an invalid
+        pattern to false, which then denies (`check if` fails, `reject if
+        !(...)` fires) instead of letting every call through;
+      - each pattern is self-tested against a sample when it is built
+        (`grammars.check_pattern`);
+      - `NamePrefix` adds `!$v.contains("..")`, `!$v.contains("//")` and
+        `!$v.ends_with(".lock")` to its pattern, since Rust's regex has no
+        lookaround;
+      - `MaxLength` counts UTF-8 bytes: Biscuit's `.length()` does.
+      - `accepts(value)` gives the same decision in Python, used to find
+        the failing item of an array in refusal messages.
+    - `MaxItems` rejects an item or a container at index `max_count`;
+      indexes are contiguous, so that exists only with more items. Its
+      predicates use the variables `$item` and `$item_kind` so that its
+      checks never read like the container rule of another constraint.
+    - regex conditions cost about 0.1 ms each per evaluation (the pattern is
+      compiled each time): a block holds at most
+      `MAX_PATTERN_CONDITION_COUNT` of them, so that legitimate tokens stay
+      well under the authorizer's time limit (`ts.AUTHORIZER_MAX_TIME`).
     - a `reject if mcp:arg(path, ...)` only matches a leaf at exactly
       `path`; a container sent there instead (`{"amount": [20]}`, or `[]`,
       which a lenient tool may read as 0) leaves no such fact. So every
@@ -68,10 +108,20 @@ Implementation details:
       call. `reject if` constraints are scoped by matching `mcp:server(S),
       mcp:tool(T)`; they need `mcp:arg` facts, so they never fire for a
       listing.
+    - code fragments are module constants, shared with
+      `agentdiet.caveats.decompiler`, which recognizes the compiled checks
+      in refusals; a change of a fragment changes both.
     - a caveat block also gets a tool allow-list check: tools without a
       `ToolPolicy` are denied by that block, calls and listings alike. A
       grant block gets one `right(server, tool)` fact per policy instead,
       matching the default authorizer policy of `ts.get_policy_list()`.
+    - a grant block also gets `ad:compiler(COMPILER_VERSION)`, the version
+      of this compiler. Authorizers add `get_compiler_check()`, which denies
+      tokens compiled before `MIN_COMPILER_VERSION`: raise it after a
+      security fix of the compiler, so tokens compiled with the flaw deny
+      until reissued. Only the authority block counts (authorizer checks
+      do not see the facts of appended blocks); caveat blocks appended by
+      holders stay as compiled, which short expiry bounds.
     - `user` (grant block only) adds a `user(<user>)` fact, the subject the
       token was issued to, for audit logs.
     - `expires_at` adds `check if time($t), $t <= {expires_at}` to the block,
@@ -83,8 +133,11 @@ Implementation details:
       with `add_check(Check(...))`.
     - Datalog structure is assembled from fixed fragments and placeholder
       names; every value goes through biscuit_auth parameters.
-    - not in v1: OR across arguments, cumulative budgets, path arguments
-      (see the root TODO.md), JSON serialization and text rendering of constraints.
+    - messages quote values with `quote_value` (JSON, at most
+      `QUOTE_LENGTH` characters), so a parameter written by another holder
+      reaches the model as quoted data, never as free text.
+    - not in v1: OR across arguments, cumulative budgets, JSON serialization
+      of constraints.
 
 Usage tips:
     from decimal import Decimal
@@ -96,12 +149,13 @@ Usage tips:
             cv.AtMost(["amount"], Decimal("100")),
             cv.AtMost(["limit"], 100, required=False),
         ]),
-        cv.ToolPolicy("orders.b.com", "delete_orders", [
-            cv.Equals(["customer"], "alice"),
+        cv.ToolPolicy("mail.b.com", "send_email", [
+            cv.EmailInDomain(["to"], ["foo.com"]),
+            cv.EmailInDomain(["cc"], ["foo.com"], required=False),
         ]),
     ]
     schema_by_tool_dict = {("orders.b.com", "query_orders"): query_schema,
-                           ("orders.b.com", "delete_orders"): delete_schema}
+                           ("mail.b.com", "send_email"): send_schema}
 
     # holder side: restrict an existing token
     token = token.append(cv.compile_caveat_block(policy_list, schema_by_tool_dict))
@@ -111,12 +165,16 @@ Usage tips:
 
     # authorizer side: tell an expired token from a denied call
     try:
-        ts.authorize_call(token, ...)
+        ts.authorize_call(token, ..., extra_check_list=[cv.get_compiler_check()])
     except AuthorizationError as error:
         failed_check_list = ts.get_failed_check_list(error)
         expired = any(cv.is_expiry_check(check) for check in failed_check_list)
+
+    cv.EmailInDomain(["to"], ["foo.com"]).describe()
+    # '`to`: one bare email address in foo.com (for an array: every item) (required)'
 """
 
+import json
 import re
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -124,7 +182,14 @@ from decimal import Decimal
 
 from biscuit_auth import BiscuitBuilder, BlockBuilder, Check, Fact
 
+from agentdiet.caveats import grammars as gr
 from agentdiet.tool_schema import tool_schema as ts
+
+# version written in grant blocks, and the oldest version authorizers accept
+COMPILER_VERSION = 1
+MIN_COMPILER_VERSION = 1
+MAX_PATTERN_CONDITION_COUNT = 32
+QUOTE_LENGTH = 80
 
 _EXISTS = "exists"
 _REJECT = "reject"
@@ -132,11 +197,48 @@ _REJECT = "reject"
 _GUARD_PREDICATES = "mcp:server($s), mcp:tool($t)"
 _GUARD_EXPRESSION = "($s != {guard_server} || $t != {guard_tool})"
 _LISTING_ALTERNATIVE = "mcp:listing(true)"
+_REJECT_GUARD = "mcp:server({guard_server}), mcp:tool({guard_tool})"
+
+# predicates and expressions of the compiled conditions (see the decompiler)
+ARG_PREDICATE = "mcp:arg({path}, $v)"
+ITEM_PREDICATE = "mcp:arg($p, $v)"
+CONTAINER_PREDICATE = "mcp:arg_container({path}, $k)"
+ITEM_CONTAINER_PREDICATE = "mcp:arg_container($p, $k)"
+FORBID_PREDICATE = "mcp:arg({path}, {value})"
+MAX_ITEMS_LEAF_PREDICATE = "mcp:arg({path}, $item)"
+MAX_ITEMS_CONTAINER_PREDICATE = "mcp:arg_container({path}, $item_kind)"
+EQUALS_EXPRESSION = "$v == {value}"
+ONE_OF_EXPRESSION = "{value_set}.contains($v)"
+MIN_EXPRESSION = "$v >= {min_value}"
+MAX_EXPRESSION = "$v <= {max_value}"
+BOUND_SEPARATOR = " && "
+ALL_ITEMS_IN_EXPRESSION = "$p.starts_with({prefix}), !{value_set}.contains($v)"
+ITEM_PREFIX_EXPRESSION = "$p.starts_with({prefix}), "
+ITEM_CONTAINER_EXPRESSION = "$p.starts_with({prefix}), $p != {prefix} || $k != {array_kind}"
+ARRAY_PRESENT_EXPRESSION = "$k == {array_kind}"
+MATCHES_EXPRESSION = "$v.matches({pattern})"
+NAME_EXPRESSION = (MATCHES_EXPRESSION + ' && !$v.contains("..") && !$v.contains("//")'
+                   ' && !$v.ends_with(".lock")')
+LENGTH_EXPRESSION = "$v.length() <= {max_length}"
+ARRAY_KIND = "array"
 
 _EXPIRY_CHECK_CODE = "check if time($t), $t <= {expires_at}"
 # the expiry check as biscuit renders it: whole seconds, UTC
 _EXPIRY_CHECK_PATTERN = re.compile(
     r"check if time\(\$t\), \$t <= \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
+_COMPILER_FACT_CODE = "ad:compiler({version})"
+_COMPILER_CHECK_CODE = "check if ad:compiler($v), $v >= {min_version}"
+_COMPILER_CHECK_PATTERN = re.compile(r"check if ad:compiler\(\$v\), \$v >= -?\d+")
+
+
+class _Missing:
+    """Type of `MISSING`, the value of an argument absent from a call."""
+
+    def __repr__(self):
+        return "MISSING"
+
+
+MISSING = _Missing()
 
 
 @dataclass(frozen=True)
@@ -173,8 +275,17 @@ class Equals:
     def compile(self, schema_dict):
         sub_schema_dict = _get_scalar_schema(schema_dict, self.path_list)
         value = _convert_value(self.value, sub_schema_dict, self.path_list)
-        return _make_value_condition(self.path_list, "$v == {value}", {"value": value},
+        return _make_value_condition(self.path_list, EQUALS_EXPRESSION, {"value": value},
                                      self.required)
+
+    def describe(self):
+        return _describe(self.path_list, self._get_requirement(), self.required)
+
+    def explain_violation(self, value):
+        return _explain(self.path_list, value, self._get_requirement(), self.required)
+
+    def _get_requirement(self):
+        return f"equal to {quote_value(self.value)}"
 
 
 @dataclass(frozen=True)
@@ -194,8 +305,17 @@ class OneOf:
     def compile(self, schema_dict):
         sub_schema_dict = _get_scalar_schema(schema_dict, self.path_list)
         value_set = _convert_value_set(self.value_set, sub_schema_dict, self.path_list)
-        return _make_value_condition(self.path_list, "{value_set}.contains($v)",
+        return _make_value_condition(self.path_list, ONE_OF_EXPRESSION,
                                      {"value_set": value_set}, self.required)
+
+    def describe(self):
+        return _describe(self.path_list, self._get_requirement(), self.required)
+
+    def explain_violation(self, value):
+        return _explain(self.path_list, value, self._get_requirement(), self.required)
+
+    def _get_requirement(self):
+        return f"one of {quote_value(_sort_values(self.value_set))}"
 
 
 @dataclass(frozen=True)
@@ -219,6 +339,14 @@ class AtMost:
         return _make_bound_condition(schema_dict, self.path_list, None, self.max_value,
                                      self.required, is_date=False)
 
+    def describe(self):
+        return _describe(self.path_list, f"at most {quote_value(self.max_value)}",
+                         self.required)
+
+    def explain_violation(self, value):
+        return _explain(self.path_list, value, f"at most {quote_value(self.max_value)}",
+                        self.required)
+
 
 @dataclass(frozen=True)
 class AtLeast:
@@ -239,6 +367,14 @@ class AtLeast:
     def compile(self, schema_dict):
         return _make_bound_condition(schema_dict, self.path_list, self.min_value, None,
                                      self.required, is_date=False)
+
+    def describe(self):
+        return _describe(self.path_list, f"at least {quote_value(self.min_value)}",
+                         self.required)
+
+    def explain_violation(self, value):
+        return _explain(self.path_list, value, f"at least {quote_value(self.min_value)}",
+                        self.required)
 
 
 @dataclass(frozen=True)
@@ -262,6 +398,16 @@ class Between:
         return _make_bound_condition(schema_dict, self.path_list, self.min_value,
                                      self.max_value, self.required, is_date=False)
 
+    def describe(self):
+        return _describe(self.path_list, self._get_requirement(), self.required)
+
+    def explain_violation(self, value):
+        return _explain(self.path_list, value, self._get_requirement(), self.required)
+
+    def _get_requirement(self):
+        return (f"between {quote_value(self.min_value)} and "
+                f"{quote_value(self.max_value)}")
+
 
 @dataclass(frozen=True)
 class DateRange:
@@ -284,6 +430,20 @@ class DateRange:
     def compile(self, schema_dict):
         return _make_bound_condition(schema_dict, self.path_list, self.after, self.before,
                                      self.required, is_date=True)
+
+    def describe(self):
+        return _describe(self.path_list, self._get_requirement(), self.required)
+
+    def explain_violation(self, value):
+        return _explain(self.path_list, value, self._get_requirement(), self.required)
+
+    def _get_requirement(self):
+        if self.after is None:
+            return f"a date-time at or before {quote_value(self.before)}"
+        if self.before is None:
+            return f"a date-time at or after {quote_value(self.after)}"
+        return (f"a date-time between {quote_value(self.after)} and "
+                f"{quote_value(self.before)}")
 
 
 @dataclass(frozen=True)
@@ -309,21 +469,23 @@ class AllItemsIn:
         value_set = _convert_value_set(self.value_set, item_schema_dict, self.path_list)
         # variables cannot appear inside array terms: select items by prefix
         return [
-            _Condition(
-                _REJECT,
-                "mcp:arg($p, $v)",
-                "$p.starts_with({prefix}), !{value_set}.contains($v)",
-                {"prefix": list(self.path_list), "value_set": value_set},
-            ),
-            # only the array itself may be a container: an object would
-            # hide its keys, a nested array would be one item
-            _Condition(
-                _REJECT,
-                "mcp:arg_container($p, $k)",
-                "$p.starts_with({prefix}), $p != {prefix} || $k != {array_kind}",
-                {"prefix": list(self.path_list), "array_kind": "array"},
-            ),
+            _Condition(_REJECT, ITEM_PREDICATE, ALL_ITEMS_IN_EXPRESSION,
+                       {"prefix": list(self.path_list), "value_set": value_set}),
+            _make_item_container_condition(self.path_list),
         ]
+
+    def accepts(self, value):
+        return any(_is_same_value(value, allowed) for allowed in self.value_set)
+
+    def describe(self):
+        return f"`{format_path(self.path_list)}`: every item {self._get_requirement()}"
+
+    def explain_violation(self, value):
+        return _explain(self.path_list, value, self._get_requirement(), required=False,
+                        item_accepts=self.accepts)
+
+    def _get_requirement(self):
+        return f"one of {quote_value(_sort_values(self.value_set))}"
 
 
 @dataclass(frozen=True)
@@ -343,9 +505,392 @@ class Forbid:
     def compile(self, schema_dict):
         sub_schema_dict = _get_scalar_schema(schema_dict, self.path_list)
         value = _convert_value(self.value, sub_schema_dict, self.path_list)
-        return [_Condition(_REJECT, "mcp:arg({path}, {value})", "",
+        return [_Condition(_REJECT, FORBID_PREDICATE, "",
                            {"path": list(self.path_list), "value": value}),
                 _make_container_condition(self.path_list)]
+
+    def describe(self):
+        return f"`{format_path(self.path_list)}`: anything but {quote_value(self.value)}"
+
+    def explain_violation(self, value):
+        path = format_path(self.path_list)
+        if isinstance(value, (dict, list)):
+            return f"`{path}` must be a single value"
+        return f"`{path}` = {quote_value(value)} is forbidden"
+
+
+@dataclass(frozen=True)
+class EmailInDomain:
+    """The string at `path_list` is one bare email address in a domain.
+
+    Grammar: `local@domain`, the local part a dot-atom of
+    `[A-Za-z0-9_+-]`; the domain one of `domain_list` (any letter case),
+    or a subdomain of one with `include_subdomains`. Display names,
+    comments, quoted local parts, lists and IP literals are refused. On an
+    array of strings, every item must match.
+
+    Attributes:
+        path_list (list[str | int]): Path of a `string` argument, or of an
+            array of strings.
+        domain_list (list[str]): Allowed domains, ASCII (international
+            ones in A-labels, `xn--...`); stored in lower case.
+        include_subdomains (bool): Also allow subdomains of the domains.
+        required (bool): See `Equals`; on an array, the array itself is
+            required.
+    """
+
+    path_list: list
+    domain_list: list
+    include_subdomains: bool = False
+    required: bool = True
+    _pattern: str = field(init=False, repr=False, compare=False)
+
+    def __post_init__(self):
+        _require_bool(self.include_subdomains, "include_subdomains")
+        domain_list = gr.normalize_domain_list(self.domain_list)
+        pattern = gr.build_email_pattern(domain_list, self.include_subdomains)
+        gr.check_pattern(pattern, f"name@{domain_list[0]}")
+        object.__setattr__(self, "domain_list", domain_list)
+        object.__setattr__(self, "_pattern", pattern)
+
+    def compile(self, schema_dict):
+        return _make_string_conditions(schema_dict, self.path_list, MATCHES_EXPRESSION,
+                                       {"pattern": self._pattern}, self.required,
+                                       allow_array=True)
+
+    def accepts(self, value):
+        return gr.matches(self._pattern, value)
+
+    def describe(self):
+        return _describe(self.path_list, self._get_requirement(), self.required,
+                         allow_array=True)
+
+    def explain_violation(self, value):
+        return _explain(self.path_list, value, self._get_requirement(), self.required,
+                        hint=f"send one bare address per item or argument, "
+                             f"e.g. name@{self.domain_list[0]}",
+                        item_accepts=self.accepts, accepts=self.accepts)
+
+    def _get_requirement(self):
+        return (f"one bare email address in "
+                f"{_get_domain_text(self.domain_list, self.include_subdomains)}")
+
+
+@dataclass(frozen=True)
+class EmailListInDomain:
+    """The string at `path_list` is a list of bare addresses in a domain.
+
+    For tools that take several recipients as one comma-separated string:
+    addresses as in `EmailInDomain`, separated by `,` and at most one
+    space (`a@foo.com, b@foo.com`). Empty items, other separators and a
+    trailing comma are refused.
+
+    Attributes:
+        path_list (list[str | int]): Path of a `string` argument.
+        domain_list (list[str]): See `EmailInDomain`.
+        include_subdomains (bool): See `EmailInDomain`.
+        required (bool): See `Equals`.
+    """
+
+    path_list: list
+    domain_list: list
+    include_subdomains: bool = False
+    required: bool = True
+    _pattern: str = field(init=False, repr=False, compare=False)
+
+    def __post_init__(self):
+        _require_bool(self.include_subdomains, "include_subdomains")
+        domain_list = gr.normalize_domain_list(self.domain_list)
+        pattern = gr.build_email_list_pattern(domain_list, self.include_subdomains)
+        gr.check_pattern(pattern, f"name@{domain_list[0]}, other@{domain_list[0]}")
+        object.__setattr__(self, "domain_list", domain_list)
+        object.__setattr__(self, "_pattern", pattern)
+
+    def compile(self, schema_dict):
+        return _make_string_conditions(schema_dict, self.path_list, MATCHES_EXPRESSION,
+                                       {"pattern": self._pattern}, self.required,
+                                       allow_array=False)
+
+    def accepts(self, value):
+        return gr.matches(self._pattern, value)
+
+    def describe(self):
+        return _describe(self.path_list, self._get_requirement(), self.required)
+
+    def explain_violation(self, value):
+        domain = self.domain_list[0]
+        return _explain(self.path_list, value, self._get_requirement(), self.required,
+                        hint=f"e.g. name@{domain}, other@{domain}", accepts=self.accepts)
+
+    def _get_requirement(self):
+        return (f"bare email addresses in "
+                f"{_get_domain_text(self.domain_list, self.include_subdomains)}, "
+                f"separated by commas")
+
+
+@dataclass(frozen=True)
+class UrlHostIn:
+    """The string at `path_list` is a URL on an allowed host.
+
+    Grammar: `scheme://host[:port]`, then the end or `/`, `?` or `#` and
+    printable ASCII without spaces. Scheme and host in any letter case; no
+    user info, no IP literal, no `%` or `\\` before the path. On an array
+    of strings, every item must match.
+
+    Attributes:
+        path_list (list[str | int]): Path of a `string` argument, or of an
+            array of strings.
+        host_list (list[str]): Allowed hosts, normalized as domains (see
+            `EmailInDomain`).
+        include_subdomains (bool): Also allow subdomains of the hosts.
+        scheme_list (list[str] | tuple[str]): Allowed schemes, `https` by
+            default; stored in lower case.
+        port_list (list[int] | None): Allowed ports, or None for any. With
+            ports, a URL without one is allowed only when the default port
+            of every scheme (80 for http and ws, 443 for https and wss) is
+            listed.
+        required (bool): See `EmailInDomain`.
+    """
+
+    path_list: list
+    host_list: list
+    include_subdomains: bool = False
+    scheme_list: tuple = ("https",)
+    port_list: list | None = None
+    required: bool = True
+    _pattern: str = field(init=False, repr=False, compare=False)
+
+    def __post_init__(self):
+        _require_bool(self.include_subdomains, "include_subdomains")
+        host_list = gr.normalize_domain_list(self.host_list)
+        scheme_list = gr.normalize_scheme_list(self.scheme_list)
+        port_list = gr.normalize_port_list(self.port_list)
+        pattern = gr.build_url_pattern(host_list, self.include_subdomains, scheme_list,
+                                       port_list)
+        gr.check_pattern(pattern, self._get_example(host_list, scheme_list, port_list))
+        object.__setattr__(self, "host_list", host_list)
+        object.__setattr__(self, "scheme_list", scheme_list)
+        object.__setattr__(self, "port_list", port_list)
+        object.__setattr__(self, "_pattern", pattern)
+
+    def compile(self, schema_dict):
+        return _make_string_conditions(schema_dict, self.path_list, MATCHES_EXPRESSION,
+                                       {"pattern": self._pattern}, self.required,
+                                       allow_array=True)
+
+    def accepts(self, value):
+        return gr.matches(self._pattern, value)
+
+    def describe(self):
+        return _describe(self.path_list, self._get_requirement(), self.required,
+                         allow_array=True)
+
+    def explain_violation(self, value):
+        example = self._get_example(self.host_list, self.scheme_list, self.port_list)
+        return _explain(self.path_list, value, self._get_requirement(), self.required,
+                        hint=f"e.g. {example}", item_accepts=self.accepts,
+                        accepts=self.accepts)
+
+    def _get_requirement(self):
+        scheme_text = " or ".join(self.scheme_list)
+        host_text = _get_domain_text(self.host_list, self.include_subdomains)
+        port_text = ""
+        if self.port_list is not None:
+            port_text = f", port {' or '.join(str(port) for port in self.port_list)}"
+        return f"a URL ({scheme_text}) on {host_text}{port_text}, without user info"
+
+    @staticmethod
+    def _get_example(host_list, scheme_list, port_list):
+        """Return a URL the pattern accepts: a port only where one is needed."""
+        url = f"{scheme_list[0]}://{host_list[0]}"
+        pattern = gr.build_url_pattern(host_list, False, scheme_list, port_list)
+        if not gr.matches(pattern, url + "/"):
+            url += f":{port_list[0]}"
+        return url + "/"
+
+
+@dataclass(frozen=True)
+class PathBeneath:
+    """The string at `path_list` is `root` or an absolute path beneath it.
+
+    Grammar: `root/segment/...`, segments of `[A-Za-z0-9._ -]`, never `.`
+    or `..`; no empty segment (`//`), no trailing slash, no `\\`, no NUL.
+    A lexical check: it holds only if the executor does not follow symlinks
+    out of `root` (typed_constraints_plan.md, T11). On an array of
+    strings, every item must match.
+
+    Attributes:
+        path_list (list[str | int]): Path of a `string` argument, or of an
+            array of strings.
+        root (str): Absolute POSIX directory; stored without its trailing
+            slash.
+        required (bool): See `EmailInDomain`.
+    """
+
+    path_list: list
+    root: str
+    required: bool = True
+    _pattern: str = field(init=False, repr=False, compare=False)
+
+    def __post_init__(self):
+        root = gr.normalize_root(self.root)
+        pattern = gr.build_path_pattern(root)
+        gr.check_pattern(pattern, self._get_example(root))
+        object.__setattr__(self, "root", root)
+        object.__setattr__(self, "_pattern", pattern)
+
+    def compile(self, schema_dict):
+        return _make_string_conditions(schema_dict, self.path_list, MATCHES_EXPRESSION,
+                                       {"pattern": self._pattern}, self.required,
+                                       allow_array=True)
+
+    def accepts(self, value):
+        return gr.matches(self._pattern, value)
+
+    def describe(self):
+        return (_describe(self.path_list, self._get_requirement(), self.required,
+                          allow_array=True)
+                + f"; holds only if the server does not follow symlinks out of "
+                  f"{quote_value(self.root)}")
+
+    def explain_violation(self, value):
+        return _explain(self.path_list, value, self._get_requirement(), self.required,
+                        hint=f"e.g. {quote_value(self._get_example(self.root))}",
+                        item_accepts=self.accepts, accepts=self.accepts)
+
+    def _get_requirement(self):
+        return (f"{quote_value(self.root)} or an absolute path beneath it, "
+                f"without `.` or `..` segments, `//`, `\\` or a trailing slash")
+
+    @staticmethod
+    def _get_example(root):
+        return "/name" if root == "/" else f"{root}/name"
+
+
+@dataclass(frozen=True)
+class NamePrefix:
+    """The string at `path_list` is a name starting with `prefix`.
+
+    For git branches (`agent/`) and resource names (`projects/p1/`): the
+    prefix, then letters, digits, `.`, `_`, `/` and `-`; no `..`, no `//`
+    and no `.lock` suffix anywhere in the name. On an array of strings,
+    every item must match.
+
+    Attributes:
+        path_list (list[str | int]): Path of a `string` argument, or of an
+            array of strings.
+        prefix (str): Required start of the name, in the same charset.
+        required (bool): See `EmailInDomain`.
+    """
+
+    path_list: list
+    prefix: str
+    required: bool = True
+    _pattern: str = field(init=False, repr=False, compare=False)
+
+    def __post_init__(self):
+        prefix = gr.normalize_prefix(self.prefix)
+        pattern = gr.build_prefix_pattern(prefix)
+        gr.check_pattern(pattern, f"{prefix}name")
+        object.__setattr__(self, "_pattern", pattern)
+
+    def compile(self, schema_dict):
+        return _make_string_conditions(schema_dict, self.path_list, NAME_EXPRESSION,
+                                       {"pattern": self._pattern}, self.required,
+                                       allow_array=True)
+
+    def accepts(self, value):
+        return (gr.matches(self._pattern, value) and ".." not in value
+                and "//" not in value and not value.endswith(".lock"))
+
+    def describe(self):
+        return _describe(self.path_list, self._get_requirement(), self.required,
+                         allow_array=True)
+
+    def explain_violation(self, value):
+        return _explain(self.path_list, value, self._get_requirement(), self.required,
+                        hint=f"e.g. {quote_value(self.prefix + 'name')}",
+                        item_accepts=self.accepts, accepts=self.accepts)
+
+    def _get_requirement(self):
+        return (f"a name starting with {quote_value(self.prefix)}, made of letters, "
+                f"digits, `.`, `_`, `/` and `-`, without `..`, `//` or a `.lock` suffix")
+
+
+@dataclass(frozen=True)
+class MaxLength:
+    """The string at `path_list` is at most `max_length` bytes long (UTF-8).
+
+    Biscuit counts bytes, not characters: `é` counts 2.
+
+    Attributes:
+        path_list (list[str | int]): Path of a `string` argument.
+        max_length (int): Inclusive maximum, in UTF-8 bytes.
+        required (bool): See `Equals`.
+    """
+
+    path_list: list
+    max_length: int
+    required: bool = True
+
+    def __post_init__(self):
+        _require_count(self.max_length, "max_length")
+
+    def compile(self, schema_dict):
+        return _make_string_conditions(schema_dict, self.path_list, LENGTH_EXPRESSION,
+                                       {"max_length": self.max_length}, self.required,
+                                       allow_array=False)
+
+    def accepts(self, value):
+        return isinstance(value, str) and len(value.encode("utf-8")) <= self.max_length
+
+    def describe(self):
+        return _describe(self.path_list, self._get_requirement(), self.required)
+
+    def explain_violation(self, value):
+        return _explain(self.path_list, value, self._get_requirement(), self.required,
+                        hint="shorten it", accepts=self.accepts)
+
+    def _get_requirement(self):
+        return f"at most {self.max_length} bytes long (UTF-8)"
+
+
+@dataclass(frozen=True)
+class MaxItems:
+    """The array at `path_list` has at most `max_count` items.
+
+    An absent array passes.
+
+    Attributes:
+        path_list (list[str | int]): Path of an `array` argument.
+        max_count (int): Inclusive maximum number of items.
+    """
+
+    path_list: list
+    max_count: int
+
+    def __post_init__(self):
+        _require_count(self.max_count, "max_count")
+
+    def compile(self, schema_dict):
+        sub_schema_dict = _get_argument_schema(schema_dict, self.path_list)
+        if ts.get_type_set(sub_schema_dict) - {"null"} != {"array"}:
+            raise ValueError(f"MaxItems needs an array argument: {self.path_list!r}")
+        # indexes are contiguous: an item at max_count means one too many
+        item_path_list = list(self.path_list) + [self.max_count]
+        return [_Condition(_REJECT, MAX_ITEMS_LEAF_PREDICATE, "", {"path": item_path_list}),
+                _Condition(_REJECT, MAX_ITEMS_CONTAINER_PREDICATE, "",
+                           {"path": item_path_list})]
+
+    def describe(self):
+        return f"`{format_path(self.path_list)}`: at most {self.max_count} items"
+
+    def explain_violation(self, value):
+        path = format_path(self.path_list)
+        if isinstance(value, list):
+            return (f"`{path}` has {len(value)} items, more than {self.max_count}; "
+                    f"send at most {self.max_count}, in several calls if needed")
+        return f"`{path}` must have at most {self.max_count} items"
 
 
 def compile_caveat_block(tool_policy_list, schema_by_tool_dict, expires_at=None):
@@ -366,8 +911,9 @@ def compile_caveat_block(tool_policy_list, schema_by_tool_dict, expires_at=None)
 
     Raises:
         ValueError: `tool_policy_list` is empty, a tool has no schema, a
-            constraint does not fit its argument's schema, or `expires_at`
-            is not an aware datetime.
+            constraint does not fit its argument's schema, the block would
+            hold more than `MAX_PATTERN_CONDITION_COUNT` regex conditions,
+            or `expires_at` is not an aware datetime.
     """
     if not tool_policy_list:
         raise ValueError("a caveat block needs at least one ToolPolicy")
@@ -382,8 +928,8 @@ def compile_grant_block(tool_policy_list, schema_by_tool_dict, expires_at=None, 
     """Compile policies into an authority block that grants the tools.
 
     Adds one `right(server, tool)` fact per policy, matching the default
-    policy of `ts.get_policy_list()`, plus the same constraint checks as
-    `compile_caveat_block`.
+    policy of `ts.get_policy_list()`, `ad:compiler(COMPILER_VERSION)`, plus
+    the same constraint checks as `compile_caveat_block`.
 
     Args:
         tool_policy_list (list[ToolPolicy]): Granted tools and their
@@ -400,10 +946,12 @@ def compile_grant_block(tool_policy_list, schema_by_tool_dict, expires_at=None, 
 
     Raises:
         ValueError: A tool has no schema, a constraint does not fit its
-            argument's schema, `expires_at` is not an aware datetime, or
-            `user` is not a non-empty string.
+            argument's schema, the block would hold too many regex
+            conditions, `expires_at` is not an aware datetime, or `user`
+            is not a non-empty string.
     """
     builder = BiscuitBuilder()
+    builder.add_fact(Fact(_COMPILER_FACT_CODE, {"version": COMPILER_VERSION}))
     if user is not None:
         if not isinstance(user, str) or not user:
             raise ValueError(f"user must be a non-empty string: {user!r}")
@@ -415,6 +963,19 @@ def compile_grant_block(tool_policy_list, schema_by_tool_dict, expires_at=None, 
     for check in _get_check_list(tool_policy_list, schema_by_tool_dict, expires_at):
         builder.add_check(check)
     return builder
+
+
+def get_compiler_check(min_version=MIN_COMPILER_VERSION):
+    """Return the authorizer check denying tokens of an older compiler.
+
+    Args:
+        min_version (int): Oldest accepted `ad:compiler` version.
+
+    Returns:
+        Check: `check if ad:compiler($v), $v >= <min_version>`. Tokens
+        without `ad:compiler` in their authority block fail it too.
+    """
+    return Check(_COMPILER_CHECK_CODE, {"min_version": min_version})
 
 
 def is_expiry_check(check_source):
@@ -431,6 +992,70 @@ def is_expiry_check(check_source):
     return _EXPIRY_CHECK_PATTERN.fullmatch(check_source) is not None
 
 
+def is_compiler_check(check_source):
+    """Return whether a check is the check of `get_compiler_check`."""
+    return _COMPILER_CHECK_PATTERN.fullmatch(check_source) is not None
+
+
+def get_guarded_code(quantifier, predicate_code, expression_code):
+    """Return the code of a condition guarded by its tool, with placeholders.
+
+    Args:
+        quantifier (str): `"exists"` (`check if`) or `"reject"` (`reject if`).
+        predicate_code (str): Predicates of the condition.
+        expression_code (str): Expressions of the condition; may be empty
+            for `reject`.
+
+    Returns:
+        str: Datalog with `{guard_server}`, `{guard_tool}` and the
+        condition's own placeholders.
+    """
+    if quantifier == _REJECT:
+        # only calls of this tool can match
+        code = f"reject if {_REJECT_GUARD}, {predicate_code}"
+        if expression_code:
+            code += f", {expression_code}"
+        return code
+    # passes for other tools, when the constraint holds, or for a listing
+    return (f"check if {_GUARD_PREDICATES}, {_GUARD_EXPRESSION} "
+            f"or {predicate_code}, {expression_code} "
+            f"or {_LISTING_ALTERNATIVE}")
+
+
+def get_string_shape_list(expression_code):
+    """Return the (quantifier, predicate, expression) shapes of a string constraint.
+
+    One per variant of `_make_string_conditions`: required string,
+    optional string, items of an array. The decompiler matches them.
+    """
+    return [
+        (_EXISTS, ARG_PREDICATE, expression_code),
+        (_REJECT, ARG_PREDICATE, f"!({expression_code})"),
+        (_REJECT, ITEM_PREDICATE, f"{ITEM_PREFIX_EXPRESSION}!({expression_code})"),
+    ]
+
+
+def format_path(path_list):
+    """Return an argument path for messages: `to`, `filters.max_price`, `to[1]`."""
+    text = ""
+    for step in path_list:
+        if isinstance(step, int):
+            text += f"[{step}]"
+        elif text:
+            text += f".{step}"
+        else:
+            text += str(step)
+    return text
+
+
+def quote_value(value):
+    """Return a value as quoted data for messages, at most QUOTE_LENGTH characters."""
+    text = _render_value(value)
+    if len(text) > QUOTE_LENGTH:
+        text = text[:QUOTE_LENGTH - 3] + "..."
+    return text
+
+
 @dataclass(frozen=True)
 class _Condition:
     """One compiled check, before its tool guard is added.
@@ -444,6 +1069,7 @@ class _Condition:
     predicate_code: str
     expression_code: str
     parameter_dict: dict
+    pattern_count: int = 0
 
 
 def _get_argument_schema(schema_dict, path_list):
@@ -468,6 +1094,27 @@ def _get_scalar_schema(schema_dict, path_list):
     return sub_schema_dict
 
 
+def _is_string_schema(schema_dict):
+    """Return whether a sub-schema types a string that is projected as one."""
+    return (ts.get_type_set(schema_dict) - {"null"} == {"string"}
+            and schema_dict.get("format") != "date-time")
+
+
+def _get_string_kind(schema_dict, path_list, allow_array):
+    """Return "string" or "array" for a string constraint's path, or raise ValueError."""
+    sub_schema_dict = _get_argument_schema(schema_dict, path_list)
+    if _is_string_schema(sub_schema_dict):
+        return "string"
+    if allow_array and ts.get_type_set(sub_schema_dict) - {"null"} == {"array"}:
+        item_schema_dict = ts.get_sub_schema(sub_schema_dict, [0])
+        if item_schema_dict is not None and _is_string_schema(item_schema_dict):
+            return "array"
+
+    expected = "a string argument or an array of strings" if allow_array \
+        else "a string argument"
+    raise ValueError(f"constraint needs {expected} (not date-time): {path_list!r}")
+
+
 def _convert_value(value, schema_dict, path_list):
     """Convert value like a projected argument; numbers need a numeric type.
 
@@ -485,7 +1132,8 @@ def _convert_value_set(value_set, schema_dict, path_list):
     return {_convert_value(value, schema_dict, path_list) for value in value_set}
 
 
-def _make_value_condition(path_list, expression_code, parameter_dict, required):
+def _make_value_condition(path_list, expression_code, parameter_dict, required,
+                          pattern_count=0):
     """Return the conditions on the single argument at path_list (as $v).
 
     required: the argument must exist and satisfy the expression; otherwise
@@ -493,17 +1141,47 @@ def _make_value_condition(path_list, expression_code, parameter_dict, required):
     denies.
     """
     if required:
-        return [_Condition(_EXISTS, "mcp:arg({path}, $v)", expression_code,
-                           {"path": list(path_list), **parameter_dict})]
-    return [_Condition(_REJECT, "mcp:arg({path}, $v)", f"!({expression_code})",
-                       {"path": list(path_list), **parameter_dict}),
+        return [_Condition(_EXISTS, ARG_PREDICATE, expression_code,
+                           {"path": list(path_list), **parameter_dict}, pattern_count)]
+    return [_Condition(_REJECT, ARG_PREDICATE, f"!({expression_code})",
+                       {"path": list(path_list), **parameter_dict}, pattern_count),
             _make_container_condition(path_list)]
+
+
+def _make_string_conditions(schema_dict, path_list, expression_code, parameter_dict,
+                            required, allow_array):
+    """Return the conditions of a typed string constraint (see the module docstring)."""
+    pattern_count = 1 if "pattern" in parameter_dict else 0
+    if _get_string_kind(schema_dict, path_list, allow_array) == "string":
+        return _make_value_condition(path_list, expression_code, parameter_dict, required,
+                                     pattern_count)
+
+    # every item; a scalar sent in place of the array is checked too
+    condition_list = [
+        _Condition(_REJECT, ITEM_PREDICATE,
+                   f"{ITEM_PREFIX_EXPRESSION}!({expression_code})",
+                   {"prefix": list(path_list), **parameter_dict}, pattern_count),
+        _make_item_container_condition(path_list),
+    ]
+    if required:
+        condition_list.append(_Condition(_EXISTS, CONTAINER_PREDICATE,
+                                         ARRAY_PRESENT_EXPRESSION,
+                                         {"path": list(path_list), "array_kind": ARRAY_KIND}))
+    return condition_list
 
 
 def _make_container_condition(path_list):
     """Return a condition denying an object or array at path_list."""
-    return _Condition(_REJECT, "mcp:arg_container({path}, $k)", "",
-                      {"path": list(path_list)})
+    return _Condition(_REJECT, CONTAINER_PREDICATE, "", {"path": list(path_list)})
+
+
+def _make_item_container_condition(path_list):
+    """Return a condition denying any container under path_list but the array itself.
+
+    An object there would hide its keys, a nested array would be one item.
+    """
+    return _Condition(_REJECT, ITEM_CONTAINER_PREDICATE, ITEM_CONTAINER_EXPRESSION,
+                      {"prefix": list(path_list), "array_kind": ARRAY_KIND})
 
 
 def _make_bound_condition(schema_dict, path_list, min_value, max_value, required, is_date):
@@ -519,10 +1197,10 @@ def _make_bound_condition(schema_dict, path_list, min_value, max_value, required
     expression_list = []
     parameter_dict = {}
     if min_value is not None:
-        expression_list.append("$v >= {min_value}")
+        expression_list.append(MIN_EXPRESSION)
         parameter_dict["min_value"] = ts.convert_leaf_value(min_value, sub_schema_dict)
     if max_value is not None:
-        expression_list.append("$v <= {max_value}")
+        expression_list.append(MAX_EXPRESSION)
         parameter_dict["max_value"] = ts.convert_leaf_value(max_value, sub_schema_dict)
 
     # biscuit dates are whole seconds: it would truncate, loosening `after`
@@ -531,8 +1209,8 @@ def _make_bound_condition(schema_dict, path_list, min_value, max_value, required
             if bound.microsecond:
                 raise ValueError(f"sub-second DateRange bound: {bound.isoformat()!r}")
 
-    return _make_value_condition(path_list, " && ".join(expression_list), parameter_dict,
-                                 required)
+    return _make_value_condition(path_list, BOUND_SEPARATOR.join(expression_list),
+                                 parameter_dict, required)
 
 
 def _get_tool_allow_check(tool_policy_list):
@@ -550,6 +1228,7 @@ def _get_tool_allow_check(tool_policy_list):
 def _get_check_list(tool_policy_list, schema_by_tool_dict, expires_at):
     """Return the guarded constraint checks (and expiry) of all policies."""
     check_list = []
+    pattern_count = 0
     for tool_policy in tool_policy_list:
         key = (tool_policy.server_name, tool_policy.tool_name)
         if key not in schema_by_tool_dict:
@@ -558,7 +1237,12 @@ def _get_check_list(tool_policy_list, schema_by_tool_dict, expires_at):
         schema_dict = ts.normalize_schema(schema_by_tool_dict[key])
         for constraint in tool_policy.constraint_list:
             for condition in constraint.compile(schema_dict):
+                pattern_count += condition.pattern_count
                 check_list.append(_make_guarded_check(condition, *key))
+
+    if pattern_count > MAX_PATTERN_CONDITION_COUNT:
+        raise ValueError(f"too many regex conditions in one block: {pattern_count} > "
+                         f"{MAX_PATTERN_CONDITION_COUNT}")
     if expires_at is not None:
         if not isinstance(expires_at, datetime) or expires_at.tzinfo is None:
             raise ValueError(f"expires_at must be an aware datetime: {expires_at!r}")
@@ -570,15 +1254,91 @@ def _make_guarded_check(condition, server_name, tool_name):
     """Return condition as a Check that only applies to server/tool calls."""
     parameter_dict = {**condition.parameter_dict,
                       "guard_server": server_name, "guard_tool": tool_name}
-    if condition.quantifier == _REJECT:
-        # only calls of this tool can match
-        code = f"reject if mcp:server({{guard_server}}), mcp:tool({{guard_tool}}), " \
-               f"{condition.predicate_code}"
-        if condition.expression_code:
-            code += f", {condition.expression_code}"
-    else:
-        # passes for other tools, when the constraint holds, or for a listing
-        code = f"check if {_GUARD_PREDICATES}, {_GUARD_EXPRESSION} " \
-               f"or {condition.predicate_code}, {condition.expression_code} " \
-               f"or {_LISTING_ALTERNATIVE}"
+    code = get_guarded_code(condition.quantifier, condition.predicate_code,
+                            condition.expression_code)
     return Check(code, parameter_dict)
+
+
+def _require_bool(value, name):
+    # ValueError, as for other bad parameters: json_form reports them all
+    if not isinstance(value, bool):
+        raise ValueError(f"{name} must be a boolean: {value!r}")  # noqa: TRY004
+
+
+def _require_count(value, name):
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValueError(f"{name} must be a non-negative integer: {value!r}")
+
+
+def _sort_values(value_iterable):
+    """Return values in a stable order for messages (mixed types by their repr)."""
+    return sorted(value_iterable, key=lambda value: (type(value).__name__, repr(value)))
+
+
+def _render_value(value):
+    """Return value as JSON-like text: numbers bare, strings quoted and escaped."""
+    if isinstance(value, Decimal):
+        return str(value)
+    if isinstance(value, datetime):
+        return value.isoformat()
+    if isinstance(value, (set, frozenset)):
+        value = _sort_values(value)
+    if isinstance(value, (list, tuple)):
+        return "[" + ", ".join(_render_value(item) for item in value) + "]"
+    return json.dumps(value, ensure_ascii=True, default=str)
+
+
+def _is_same_value(value, allowed):
+    """Return whether a JSON value equals an allowed value in real units."""
+    if isinstance(value, bool) or isinstance(allowed, bool):
+        return value is allowed
+    if isinstance(value, (int, float)) and isinstance(allowed, (int, float, Decimal)):
+        return Decimal(str(value)) == Decimal(str(allowed))
+    return value == allowed
+
+
+def _get_domain_text(domain_list, include_subdomains):
+    text = " or ".join(domain_list)
+    if include_subdomains:
+        text += " (or a subdomain)"
+    return text
+
+
+def _describe(path_list, requirement, required, allow_array=False):
+    """Return `path`: requirement, with the array and required notes."""
+    text = f"`{format_path(path_list)}`: {requirement}"
+    if allow_array:
+        text += " (for an array: every item)"
+    return text + (" (required)" if required else " (when present)")
+
+
+def _explain(path_list, value, requirement, required, hint="", item_accepts=None,
+             accepts=None):
+    """Return why value (MISSING if absent) breaks a constraint, and how to fix it.
+
+    item_accepts: for constraints that check every item of an array, the
+    item predicate, to name the first failing item. accepts: the predicate
+    of a single value, to tell a passing value (the denial came from
+    another rule) from a failing one.
+    """
+    path = format_path(path_list)
+    suffix = f"; {hint}" if hint else ""
+    if value is MISSING:
+        if required:
+            return f"`{path}` is missing; this grant requires it: {requirement}"
+        return f"`{path}` must be {requirement}"
+    if value is None:
+        return f"`{path}` is null; it must be {requirement}"
+
+    if isinstance(value, list) and item_accepts is not None:
+        for index, item in enumerate(value):
+            if isinstance(item, (dict, list)) or not item_accepts(item):
+                return (f"`{path}[{index}]` = {quote_value(item)} is not "
+                        f"{requirement}{suffix}")
+        return f"`{path}`: every item must be {requirement}"
+
+    if isinstance(value, (dict, list)):
+        return f"`{path}` must be a single value: {requirement}"
+    if accepts is not None and accepts(value):
+        return f"`{path}` must be {requirement}"
+    return f"`{path}` = {quote_value(value)} is not {requirement}{suffix}"

@@ -38,6 +38,12 @@ Implementation details:
     - every listing and call authorization gets `mcp:resource(uri)`, the
       canonical URI of the called endpoint, so a token can be bound to one
       server with `check if mcp:resource("<uri>")`.
+    - every listing and call authorization also gets the compiler version
+      check (`agentdiet.caveats.get_compiler_check()`): tokens whose
+      authority block was compiled before `cv.MIN_COMPILER_VERSION`, or
+      without `ad:compiler`, are denied, so a compiler security fix can
+      retire the tokens compiled with the flaw. Catalog access does not
+      need it (it grants no call).
     - non-tool methods (`may_use_passthrough`, for gateway servers with
       passthrough): the token cannot restrict them one by one, but must list
       at least one tool of the server, so its audience binding, its rights
@@ -228,7 +234,8 @@ def get_listed_tool_set(token, server_name, tool_name_iterable, resource_uri):
             continue
         try:
             ts.authorize_listing(token, server_name, tool_name,
-                                 extra_fact_list=[_get_resource_fact(resource_uri)])
+                                 extra_fact_list=[_get_resource_fact(resource_uri)],
+                                 extra_check_list=[cv.get_compiler_check()])
         except AuthorizationError as error:
             _raise_if_expired(error)
             continue
@@ -313,7 +320,8 @@ def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict, r
     """
     try:
         ts.authorize_call(token, server_name, tool_name, arguments_dict, schema_dict,
-                          extra_fact_list=[_get_resource_fact(resource_uri)])
+                          extra_fact_list=[_get_resource_fact(resource_uri)],
+                          extra_check_list=[cv.get_compiler_check()])
     except AuthorizationError as error:
         _raise_if_expired(error)
         raise CallDeniedError(str(error)) from None
@@ -332,9 +340,8 @@ def is_expired(token):
 
 def _check_expiry(token):
     """Raise TokenError if an expiry check of the token fails now."""
-    builder = AuthorizerBuilder()
-    builder.add_fact(Fact("time({now})", {"now": datetime.now(tz=UTC)}))
-    builder.add_policy(Policy("allow if true"))
+    builder = ts.build_authorizer_builder([Fact("time({now})", {"now": datetime.now(tz=UTC)})],
+                                          [Policy("allow if true")])
     try:
         builder.build(token).authorize()
     # other checks fail without call facts: only expiry counts here

@@ -81,7 +81,16 @@ Implementation details:
     - `extra_fact_list` carries server-side facts (e.g. `spent(...)` from a
       ledger, for cumulative budgets: tokens are stateless). Authorizer
       facts are visible to the checks of every token block.
-    - public constant: `NUMBER_SCALE`.
+    - authorizers get explicit limits (`build_authorizer_builder`): biscuit's
+      default `max_time` is 1 ms, which a few regex checks exceed (each costs
+      about 0.1 ms, the pattern being compiled at every evaluation), so
+      denials would depend on the load of the host. `AUTHORIZER_MAX_TIME`
+      bounds the CPU time one authorization may take; `max_facts` and
+      `max_iterations` keep biscuit's defaults.
+    - `extra_check_list` carries authorizer checks, e.g. the compiler
+      version check of `agentdiet.caveats.get_compiler_check()`; they see
+      the authority block and the authorizer only.
+    - public constants: `NUMBER_SCALE`, `AUTHORIZER_MAX_TIME`.
 
 Usage tips:
     from biscuit_auth import Biscuit
@@ -111,7 +120,7 @@ Usage tips:
 """
 
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from urllib.parse import unquote
 
@@ -119,6 +128,8 @@ from biscuit_auth import AuthorizerBuilder, Fact, Policy
 
 # JSON `number` values are projected as integers in millionths
 NUMBER_SCALE = 10**6
+# CPU time one authorization may take (biscuit's default is 1 ms)
+AUTHORIZER_MAX_TIME = timedelta(milliseconds=20)
 
 _INT64_MIN = -(2**63)
 _INT64_MAX = 2**63 - 1
@@ -139,7 +150,7 @@ _FAILED_CHECK_SEPARATOR_PATTERN = re.compile(
 
 
 def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict,
-                   policy_list=None, extra_fact_list=None):
+                   policy_list=None, extra_fact_list=None, extra_check_list=None):
     """Authorize one tools/call against a verified token.
 
     Args:
@@ -153,6 +164,8 @@ def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict,
             order. Defaults to `get_policy_list()`.
         extra_fact_list (list[Fact] | None): Server-side facts added to the
             authorizer, e.g. `spent(...)` for a cumulative budget.
+        extra_check_list (list[Check] | None): Authorizer checks, e.g. the
+            compiler version check.
 
     Returns:
         Authorizer: The authorizer after a successful authorization, for
@@ -173,12 +186,14 @@ def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict,
         policy_list = get_policy_list()
     fact_list = get_fact_list(server_name, tool_name, arguments_dict, schema_dict)
     fact_list += extra_fact_list or []
-    authorizer = build_authorizer_builder(fact_list, policy_list).build(token)
+    authorizer = build_authorizer_builder(fact_list, policy_list,
+                                          extra_check_list).build(token)
     authorizer.authorize()
     return authorizer
 
 
-def authorize_listing(token, server_name, tool_name, policy_list=None, extra_fact_list=None):
+def authorize_listing(token, server_name, tool_name, policy_list=None, extra_fact_list=None,
+                      extra_check_list=None):
     """Authorize a tool whatever its arguments, e.g. to list it.
 
     Args:
@@ -190,6 +205,8 @@ def authorize_listing(token, server_name, tool_name, policy_list=None, extra_fac
             order. Defaults to `get_policy_list()`.
         extra_fact_list (list[Fact] | None): Server-side facts added to the
             authorizer, as for `authorize_call`.
+        extra_check_list (list[Check] | None): Authorizer checks, as for
+            `authorize_call`.
 
     Returns:
         Authorizer: The authorizer after a successful authorization.
@@ -203,7 +220,8 @@ def authorize_listing(token, server_name, tool_name, policy_list=None, extra_fac
     fact_list = _get_context_fact_list(server_name, tool_name)
     fact_list.append(Fact("mcp:listing(true)"))
     fact_list += extra_fact_list or []
-    authorizer = build_authorizer_builder(fact_list, policy_list).build(token)
+    authorizer = build_authorizer_builder(fact_list, policy_list,
+                                          extra_check_list).build(token)
     authorizer.authorize()
     return authorizer
 
@@ -269,11 +287,19 @@ def get_authorizer_source(fact_list, policy_list):
     return "".join(statement + ";\n" for statement in statement_list)
 
 
-def build_authorizer_builder(fact_list, policy_list):
-    """Return an AuthorizerBuilder holding the given facts and policies."""
+def build_authorizer_builder(fact_list, policy_list, check_list=None):
+    """Return an AuthorizerBuilder with the given facts, checks and policies.
+
+    Its time limit is `AUTHORIZER_MAX_TIME`.
+    """
     builder = AuthorizerBuilder()
+    limits = builder.limits()
+    limits.max_time = AUTHORIZER_MAX_TIME
+    builder.set_limits(limits)
     for fact in fact_list:
         builder.add_fact(fact)
+    for check in check_list or []:
+        builder.add_check(check)
     for policy in policy_list:
         builder.add_policy(policy)
     return builder
