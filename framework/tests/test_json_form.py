@@ -2,9 +2,14 @@
 
 Intention:
     Check that every constraint type parses from JSON into the matching
-    caveat object, that malformed JSON raises `ValueError`, that numeric
-    bounds stay exact, and that `get_argument_list()` flattens an
-    `inputSchema` into constraint targets with the right kinds.
+    caveat object, that malformed JSON raises `ValueError` (parameters the
+    typed string constraints refuse as `PolicyFormatError`), that numeric
+    bounds stay exact, that `get_argument_list()` flattens an `inputSchema`
+    into constraint targets with the right kinds, offered types (per kind,
+    item types for arrays of strings, no `forbid` on strings), `format` and
+    suggested types (by format, then name, then kind), and that
+    `get_unconstrained_argument_list()` reports the arguments with a format
+    or name suggestion and no constraint.
 
 Usage tips:
     uv run pytest tests/test_json_form.py -v
@@ -60,6 +65,26 @@ SCHEMA = {
          cv.AllItemsIn(["status_list"], {"open"})),
         ({"type": "forbid", "path": ["customer"], "value": "bob"},
          cv.Forbid(["customer"], "bob")),
+        ({"type": "email_in_domain", "path": ["to"], "domains": ["Foo.com"]},
+         cv.EmailInDomain(["to"], ["foo.com"])),
+        ({"type": "email_in_domain", "path": ["to"], "domains": ["foo.com"],
+          "include_subdomains": True, "required": False},
+         cv.EmailInDomain(["to"], ["foo.com"], True, False)),
+        ({"type": "email_list_in_domain", "path": ["to"], "domains": ["foo.com"]},
+         cv.EmailListInDomain(["to"], ["foo.com"])),
+        ({"type": "url_host_in", "path": ["url"], "hosts": ["foo.com"]},
+         cv.UrlHostIn(["url"], ["foo.com"])),
+        ({"type": "url_host_in", "path": ["url"], "hosts": ["foo.com"],
+          "schemes": ["https", "http"], "ports": [8443]},
+         cv.UrlHostIn(["url"], ["foo.com"], scheme_list=["https", "http"], port_list=[8443])),
+        ({"type": "path_beneath", "path": ["file"], "root": "/data/"},
+         cv.PathBeneath(["file"], "/data")),
+        ({"type": "name_prefix", "path": ["branch"], "prefix": "agent/"},
+         cv.NamePrefix(["branch"], "agent/")),
+        ({"type": "max_length", "path": ["body"], "max": 100, "required": False},
+         cv.MaxLength(["body"], 100, False)),
+        ({"type": "max_items", "path": ["to"], "max": 5},
+         cv.MaxItems(["to"], 5)),
     ],
 )
 def test_constraint_from_json(json_dict, expected):
@@ -82,10 +107,39 @@ def test_constraint_from_json(json_dict, expected):
         pytest.param({"type": "at_most", "path": ["x"], "max": 1, "required": "yes"},
                      id="bad-required"),
         pytest.param({"type": "date_range", "path": ["x"], "after": 5}, id="bad-date"),
+        pytest.param({"type": "email_in_domain", "path": ["x"]}, id="missing-domains"),
+        pytest.param({"type": "email_in_domain", "path": ["x"], "domains": "foo.com"},
+                     id="domains-not-a-list"),
+        pytest.param({"type": "email_in_domain", "path": ["x"], "domains": [""]},
+                     id="empty-domain"),
+        pytest.param({"type": "email_in_domain", "path": ["x"], "domains": ["foo.com"],
+                      "include_subdomains": 1}, id="bad-include-subdomains"),
+        pytest.param({"type": "url_host_in", "path": ["x"], "hosts": ["foo.com"],
+                      "ports": ["443"]}, id="port-as-string"),
+        pytest.param({"type": "url_host_in", "path": ["x"], "hosts": ["foo.com"],
+                      "schemes": []}, id="empty-schemes"),
+        pytest.param({"type": "path_beneath", "path": ["x"]}, id="missing-root"),
+        pytest.param({"type": "max_length", "path": ["x"], "max": "10"}, id="max-as-string"),
+        pytest.param({"type": "max_items", "path": ["x"], "max": -1}, id="negative-max"),
     ],
 )
 def test_constraint_from_json_rejects(json_dict):
     with pytest.raises(ValueError):
+        json_form.constraint_from_json(json_dict)
+
+
+@pytest.mark.parametrize(
+    "json_dict",
+    [
+        {"type": "email_in_domain", "path": ["x"], "domains": ["bücher.de"]},
+        {"type": "email_in_domain", "path": ["x"], "domains": ["127.0.0.1"]},
+        {"type": "url_host_in", "path": ["x"], "hosts": ["foo.com"], "ports": [70000]},
+        {"type": "path_beneath", "path": ["x"], "root": "relative/dir"},
+        {"type": "name_prefix", "path": ["x"], "prefix": "a..b"},
+    ],
+)
+def test_refused_parameter_is_a_policy_format_error(json_dict):
+    with pytest.raises(json_form.PolicyFormatError, match=json_dict["type"]):
         json_form.constraint_from_json(json_dict)
 
 
@@ -135,6 +189,96 @@ def test_get_argument_list():
     assert argument_by_path[("customer",)]["description"] == "customer id"
     assert argument_by_path[("opt_limit",)]["description"] == "page size"
     assert argument_by_path[("since",)]["constraint_types"] == ["date_range"]
+
+
+MAIL_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "to": {"type": "array", "items": {"type": "string", "format": "email"}},
+        "cc": {"type": "array", "items": {"type": "string"}},
+        "replyTo": {"type": "string", "format": "email"},
+        "recipientList": {"type": "string"},
+        "callback_url": {"type": "string"},
+        "webhookTarget": {"type": "string"},
+        "file_path": {"type": "string"},
+        "dir": {"type": "string"},
+        "branch": {"type": "string"},
+        "subject": {"type": "string"},
+        "direction": {"type": "string"},
+        "base_price": {"type": "number"},
+        "ids": {"type": "array", "items": {"type": "integer"}},
+    },
+}
+
+
+def get_argument_by_path(schema_dict):
+    return {tuple(argument["path"]): argument
+            for argument in json_form.get_argument_list(schema_dict)}
+
+
+def get_suggestion_list(argument):
+    return [(suggestion["type"], suggestion["reason"])
+            for suggestion in argument["suggested_types"]]
+
+
+def test_offered_types_by_kind():
+    argument_by_path = get_argument_by_path(MAIL_SCHEMA)
+    assert argument_by_path[("subject",)]["constraint_types"] == [
+        "equals", "one_of", "email_in_domain", "email_list_in_domain", "url_host_in",
+        "path_beneath", "name_prefix", "max_length"]
+    assert "forbid" not in argument_by_path[("subject",)]["constraint_types"]
+    assert argument_by_path[("cc",)]["constraint_types"] == [
+        "all_items_in", "max_items", "email_in_domain", "url_host_in", "path_beneath",
+        "name_prefix"]
+    assert argument_by_path[("ids",)]["constraint_types"] == ["all_items_in", "max_items"]
+    assert "forbid" in argument_by_path[("base_price",)]["constraint_types"]
+
+
+def test_format_is_reported():
+    argument_by_path = get_argument_by_path(MAIL_SCHEMA)
+    assert argument_by_path[("replyTo",)]["format"] == "email"
+    assert argument_by_path[("to",)]["item_format"] == "email"
+    assert "format" not in argument_by_path[("subject",)]
+
+
+@pytest.mark.parametrize(("path", "expected"), [
+    (("to",), [("email_in_domain", "format"), ("all_items_in", "kind"),
+               ("max_items", "kind")]),
+    (("cc",), [("email_in_domain", "name"), ("all_items_in", "kind"), ("max_items", "kind")]),
+    (("replyTo",), [("email_in_domain", "format"), ("email_list_in_domain", "format"),
+                    ("one_of", "kind")]),
+    (("recipientList",), [("email_in_domain", "name"), ("email_list_in_domain", "name"),
+                          ("one_of", "kind")]),
+    (("callback_url",), [("url_host_in", "name"), ("one_of", "kind")]),
+    (("webhookTarget",), [("url_host_in", "name"), ("one_of", "kind")]),
+    (("file_path",), [("path_beneath", "name"), ("one_of", "kind")]),
+    (("dir",), [("path_beneath", "name"), ("one_of", "kind")]),
+    (("branch",), [("name_prefix", "name"), ("one_of", "kind")]),
+    (("subject",), [("one_of", "kind")]),
+    (("direction",), [("one_of", "kind")]),
+    (("base_price",), [("at_most", "kind")]),
+    (("ids",), [("all_items_in", "kind"), ("max_items", "kind")]),
+])
+def test_suggested_types(path, expected):
+    assert get_suggestion_list(get_argument_by_path(MAIL_SCHEMA)[path]) == expected
+
+
+def test_unconstrained_argument_list():
+    policy_list = [cv.ToolPolicy("mail", "send", [cv.EmailInDomain(["to"], ["foo.com"]),
+                                                  cv.MaxItems(["cc"], 3)])]
+    result_list = json_form.get_unconstrained_argument_list(
+        policy_list, {("mail", "send"): MAIL_SCHEMA})
+    assert [tuple(result["path"]) for result in result_list] == [
+        ("cc",), ("replyTo",), ("recipientList",), ("callback_url",), ("webhookTarget",),
+        ("file_path",), ("dir",), ("branch",)]
+    assert result_list[0] == {"server": "mail", "tool": "send", "path": ["cc"],
+                              "suggested_types": [{"type": "email_in_domain",
+                                                   "reason": "name"}]}
+
+
+def test_unconstrained_argument_list_skips_tools_without_schema():
+    policy_list = [cv.ToolPolicy("mail", "other")]
+    assert json_form.get_unconstrained_argument_list(policy_list, {}) == []
 
 
 def test_parsed_policy_compiles():

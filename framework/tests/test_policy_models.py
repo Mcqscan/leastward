@@ -4,8 +4,9 @@ Intention:
     Check that the models cover exactly the framework's constraint types,
     reject malformed input (including unknown fields, which `json_form`
     ignores), keep exact decimal strings, dump to a JSON form that
-    `json_form` parses, and produce a JSON schema with a discriminated
-    union of constraints.
+    `json_form` parses (the typed string constraints included), and
+    produce a JSON schema with a discriminated union of constraints whose
+    models describe what they accept and refuse.
 
 Implementation details:
     - the drift test compares the models' `type` literals with the types
@@ -99,3 +100,46 @@ def test_json_schema_has_discriminated_constraints():
         "all_items_in", "forbid", "email_in_domain", "email_list_in_domain", "url_host_in",
         "path_beneath", "name_prefix", "max_length", "max_items",
     }
+
+
+@pytest.mark.parametrize(("constraint", "expected"), [
+    ({"type": "email_in_domain", "path": ["to"], "domains": ["foo.com"]},
+     cv.EmailInDomain(["to"], ["foo.com"])),
+    ({"type": "email_list_in_domain", "path": ["to"], "domains": ["foo.com"],
+      "include_subdomains": True},
+     cv.EmailListInDomain(["to"], ["foo.com"], True)),
+    ({"type": "url_host_in", "path": ["url"], "hosts": ["foo.com"], "ports": [8443]},
+     cv.UrlHostIn(["url"], ["foo.com"], port_list=[8443])),
+    ({"type": "path_beneath", "path": ["file"], "root": "/data"},
+     cv.PathBeneath(["file"], "/data")),
+    ({"type": "name_prefix", "path": ["branch"], "prefix": "agent/", "required": False},
+     cv.NamePrefix(["branch"], "agent/", False)),
+    ({"type": "max_length", "path": ["body"], "max": 10}, cv.MaxLength(["body"], 10)),
+    ({"type": "max_items", "path": ["to"], "max": 3}, cv.MaxItems(["to"], 3)),
+])
+def test_typed_constraint_dump_parses_with_json_form(constraint, expected):
+    policy = ToolPolicyModel.model_validate(make_policy(constraint))
+    (parsed,) = json_form.tool_policy_list_from_json(policy_list_to_json([policy]))
+    assert parsed.constraint_list == [expected]
+
+
+@pytest.mark.parametrize("constraint", [
+    {"type": "email_in_domain", "path": ["to"], "domains": []},
+    {"type": "email_in_domain", "path": ["to"], "domains": ["foo.com"],
+     "include_subdomains": "yes"},
+    {"type": "url_host_in", "path": ["url"], "hosts": ["foo.com"], "ports": ["443"]},
+    {"type": "path_beneath", "path": ["file"]},
+    {"type": "max_length", "path": ["body"], "max": -1},
+    {"type": "max_items", "path": ["to"], "max": 1.5},
+    {"type": "max_items", "path": ["to"], "max": 3, "required": True},
+])
+def test_malformed_typed_constraint_is_rejected(constraint):
+    with pytest.raises(ValidationError):
+        ToolPolicyModel.model_validate(make_policy(constraint))
+
+
+def test_typed_models_describe_themselves():
+    schema_dict = ToolPolicyModel.model_json_schema()
+    description = schema_dict["$defs"]["EmailInDomainConstraint"]["description"]
+    assert "display names" in description
+    assert "symlinks" in schema_dict["$defs"]["PathBeneathConstraint"]["description"]
