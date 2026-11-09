@@ -13,27 +13,26 @@ Planned work lives in the roadmap of the docs repository.
 - **"One or many" arguments can't be constrained.** Scalar constraints are
   refused on paths that also allow `object` / `array` (e.g. `id: string |
   string[]`, Pydantic `Union[str, list[str]]`), and Studio doesn't offer
-  them. Uncommon in tool schemas, but real. Possible support: a constraint
-  meaning "the scalar, or each item, satisfies it", compiled like
-  `AllItemsIn` for the array branch.
-- **Version handshake between tokens and authorizers (before the first
-  release).** Nothing tells a token and an authorizer that they disagree on
-  the projection or the compiler, so a change in either fails silently in
-  one direction. Both directions:
-  - token newer than the authorizer: the authorizer emits
-    `mcp:projection(N)`; blocks relying on facts added in projection `N`
-    (e.g. `mcp:arg_container`) carry `check if mcp:projection($v), $v >=
-    N`, so an older authorizer denies instead of skipping the rule;
-  - token older than the authorizer: the issuer writes `ad:compiler(N)` in
-    the authority block; the authorizer checks `ad:compiler($v), $v >= MIN`
-    and raises `MIN` after a compiler security fix, so tokens compiled with
-    the flaw deny until reissued. Covers issuer-compiled blocks only:
-    caveat blocks appended by holders stay as compiled (short expiry
-    bounds that).
-- **Path caveats.** `starts_with("/dir/")` alone is unsafe: `/dir/../etc/passwd`
-  passes. Path arguments must be normalised before projection, and the tool must
-  use the same normalised value. Still open: how to tell which arguments are
-  paths (custom schema `format` vs. per-tool config).
+  them. This holds for the typed string constraints too (`EmailInDomain`,
+  `UrlHostIn`, ...). Uncommon in tool schemas, but real. Possible support: a
+  constraint meaning "the scalar, or each item, satisfies it", compiled like
+  `AllItemsIn` for the array branch. Recipients sent as one comma-separated
+  string are covered by `EmailListInDomain`.
+- **Version handshake: the projection half (before the first release).**
+  The compiler half is done: the issuer writes `ad:compiler(N)` in its
+  blocks, and authorizers require `ad:compiler($v), $v >= MIN`
+  (`cv.MIN_COMPILER_VERSION`), to raise after a compiler security fix
+  (holder blocks stay as compiled; short expiry bounds that). Left: a token
+  newer than the authorizer. The authorizer emits `mcp:projection(N)`;
+  blocks relying on facts added in projection `N` (e.g.
+  `mcp:arg_container`) carry `check if mcp:projection($v), $v >= N`, so an
+  older authorizer denies instead of skipping the rule. Needed before any
+  constraint on a derived value (an IP in a range, a resolved path), since
+  a `reject if` on a fact an older authorizer does not emit fails open.
+- **Path caveats.** `PathBeneath` is a lexical check of the path as sent
+  (no `.` or `..` segments, no `//`): it holds only if the server does not
+  follow symlinks out of `root`. The authorizer cannot verify this; Studio
+  and the models' descriptions state it. POSIX only.
 
 ### Schema drift
 
@@ -92,8 +91,10 @@ Steps, in dependency order:
 Deferred: **reading existing constraints back** (studio display, detecting
 contradictions such as `AtLeast 200` over `AtMost 100`). biscuit-python 0.4.0
 gives no syntax tree, only `block_source()` strings, which are stable (equal to
-`str(BlockBuilder)`). Options: a decompiler matching the compiler's templates,
-or a holder-written `ad:policy(json, version)` descriptor per block. Either way,
+`str(BlockBuilder)`). Options: a decompiler matching the compiler's templates
+(`agentdiet.caveats.decompiler` now recognizes single checks, for refusal
+reasons), or a holder-written `ad:policy(json, version)` descriptor per
+block. Either way,
 recompile with the summary and compare to `block_source()`; on a mismatch, show
 the block as opaque Datalog. Biscuit can't make holders use the compiler (raw
 Datalog can still be appended), which is acceptable: a bad caveat only weakens
@@ -120,3 +121,11 @@ the holder's own restriction, never the issuer's grant.
   revocation ids (`token.revocation_ids`), re-read on change.
 - **Budgets.** Cumulative spending limits need server-side counters fed to
   the authorizer through `extra_fact_list`; no fact format yet.
+
+### Authorizer cost
+
+- **No rate limit per token or user.** Biscuit holds the GIL while it
+  evaluates, so each authorization pauses the process. The framework's
+  cost budget bounds the blocks it compiles (about 10 ms), but a holder can
+  append hand-written checks that use the whole `authorizer_max_time_ms`
+  (20 ms by default) on every call. Embedded servers have the same issue.

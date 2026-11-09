@@ -57,6 +57,7 @@ Use [example config](gateway_config_example.json):
 {
   "public_base_url": "https://gateway.example.com",
   "authorization_server": "https://issuer.example.com",
+  "authorizer_max_time_ms": 20,
   "issuers": {
     "issuer": {
       "root_key_id": 1,
@@ -96,6 +97,13 @@ Use [example config](gateway_config_example.json):
   clients get tokens from. Clients compare it byte for byte with that
   server's metadata, so it must be canonical too. Its signing keys still
   need an entry in `issuers`.
+- **Authorizer time limit.** `authorizer_max_time_ms` (optional, positive
+  integer, default 20) stops each token evaluation (listing, call,
+  passthrough) after this time and refuses. Biscuit holds the GIL while it
+  evaluates, so a slow evaluation pauses every request of the process:
+  blocks compiled by the framework stay within about 10 ms, but a holder's
+  hand-written block can use the whole limit on each call. Raise it only if
+  legitimate calls are refused with "time limit reached".
 - **Issuers.** `root_key_id` must be unique across issuers. An issuer is
   trusted only for the servers it lists: a token from `issuer` is refused
   (401) on any other server, whatever it grants. `catalog` (optional,
@@ -300,10 +308,18 @@ Responses:
 | non-tool method without `passthrough`, or with a token listing no tool of the server | HTTP 404, JSON-RPC error `-32601` |
 | server unreachable or rejecting the gateway's credentials    | HTTP 502                               |
 
-`isError` results carry the reason, including the failed checks, so the model
-can correct its call; any holder can read the token's checks anyway. A tool
-the token does not grant gets `-32602`, as it is also missing from
-`tools/list`.
+`isError` results carry the reason, so the model can correct its call: one
+line per failed check, naming its block and what the argument must be, e.g.
+``call denied by token: attenuation block 1: `email` = "x@evil.com" is not
+one bare email address in example.com; send one bare address per item or
+argument, e.g. name@example.com``. Checks the framework does not compile are
+quoted as Datalog; any holder can read the token's checks anyway. A call
+that reaches `authorizer_max_time_ms` is told to send fewer items. Embedded
+servers give the same reasons. A tool the token does not grant gets
+`-32602`, as it is also missing from `tools/list`.
+
+Tokens must carry the compiler version the issuer writes (`ad:compiler`);
+tokens issued before it was added are refused, so clients must get new ones.
 
 Note on 403 vs `isError`: MCP maps "insufficient permissions" to HTTP 403
 (`insufficient_scope`). Failed checks are closer to argument validation

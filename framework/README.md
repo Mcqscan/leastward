@@ -116,6 +116,10 @@ Optional arguments:
 - `policy_list`: replaces the default allow/deny policies.
 - `extra_fact_list`: server-side facts, e.g. a `spent(...)` total from a
   ledger, for checks that need state the token can't carry.
+- `extra_check_list`: server-side checks, e.g. `cv.get_compiler_check()`.
+- `max_time`: time limit of the authorization (`timedelta`), default
+  `ts.AUTHORIZER_MAX_TIME` (20 ms). Biscuit holds the GIL while it
+  evaluates, so a slow authorization pauses the whole process.
 
 To inspect the generated Datalog without authorizing:
 
@@ -151,6 +155,26 @@ once the token expired. `verify_authorization` reads the token from the
 request's `Authorization` headers first (`MissingTokenError` without one).
 Validate arguments against the `inputSchema` before `authorize_call`.
 
+Listings and calls also require the compiler version the issuer writes in
+its blocks (`ad:compiler`, checked by `cv.get_compiler_check()`): tokens
+without it, or older than `cv.MIN_COMPILER_VERSION`, are refused. Raising
+the minimum after a compiler fix retires the tokens compiled before it.
+`get_listed_tool_set`, `may_use_passthrough` and `authorize_call` take an
+optional `max_time`.
+
+`CallDeniedError` carries a reason for the model, one line per failed check,
+naming its block and what the argument must be:
+
+```text
+attenuation block 1: `email` = "x@evil.com" is not one bare email address in
+example.com; send one bare address per item or argument, e.g. name@example.com
+```
+
+Checks the framework compiles are recognized (`agentdiet.caveats.decompiler`);
+others are quoted as Datalog. Values are quoted (80 characters at most), the
+reason is capped at 300 characters, and the raw Biscuit error is logged at
+INFO. A call that reaches the time limit is told to send fewer items.
+
 ### Embedded mode: an MCP SDK server without a gateway
 
 `agentdiet.mcp_server` (extra `agentdiet[server]`) makes an `MCPServer` of the
@@ -170,6 +194,7 @@ authorization = ServerAuthorization(
     "https://notes.example/mcp",   # canonical URI of the endpoint
     "https://issuer.example",      # authorization server, in the metadata
     {1: TrustedIssuer("issuer", 1, issuer_public_key, frozenset({"notes"}))})
+    # authorizer_max_time=timedelta(...): optional, default 20 ms
 mcp = MCPServer("notes", token_verifier=authorization.token_verifier,
                 auth=authorization.auth_settings)
 authorization.protect(mcp)         # tokens are rejected until then
@@ -215,10 +240,49 @@ are combined with AND.
 | `DateRange(path, after, before)`   | `after` <= argument <= `before`          | `string`, `date-time`      |
 | `AllItemsIn(path, value_set)`      | every item is in `value_set`             | array of scalars           |
 | `Forbid(path, value)`              | argument is not `value`                  | scalar                     |
+| `EmailInDomain(path, domain_list, include_subdomains=False)` | one bare address in a domain | `string`, array of strings |
+| `EmailListInDomain(path, domain_list, include_subdomains=False)` | addresses in a domain, separated by `,` and at most one space | `string` |
+| `UrlHostIn(path, host_list, include_subdomains=False, scheme_list=("https",), port_list=None)` | URL on a host | `string`, array of strings |
+| `PathBeneath(path, root)`          | `root` or an absolute path under it      | `string`, array of strings |
+| `NamePrefix(path, prefix)`         | name starting with `prefix`              | `string`, array of strings |
+| `MaxLength(path, max_length)`      | at most `max_length` UTF-8 bytes         | `string`                   |
+| `MaxItems(path, max_count)`        | at most `max_count` items                | array                      |
 
 - **Missing arguments.** By default (`required=True`) a missing argument
   denies. With `required=False`, the constraint only applies when the argument
-  is present. `AllItemsIn` and `Forbid` always pass on a missing argument.
+  is present. `AllItemsIn`, `Forbid` and `MaxItems` always pass on a missing
+  argument.
+- **Typed strings.** `EmailInDomain`, `EmailListInDomain`, `UrlHostIn`,
+  `PathBeneath` and `NamePrefix` accept only a strict grammar that common
+  parsers read one way, and refuse the rest:
+  - email: `local@domain`, the local part a dot-atom of `[A-Za-z0-9_+-]`;
+    no display name (`Bob <b@foo.com>`), comment, quoted local part, IP
+    literal or second address;
+  - URL: `scheme://host[:port]`, then the end or `/`, `?` or `#` and
+    printable ASCII without spaces; no user info (`https://foo.com@evil.com`),
+    IP literal, `%` or `\` before the path. With `port_list`, a URL without
+    a port passes only if every scheme's default port is listed;
+  - path: segments of `[A-Za-z0-9._ -]`, never `.` or `..`, no `//`, no
+    trailing slash. POSIX only. **A lexical check: it holds only if the
+    server does not follow symlinks out of `root`** (no symlinks under
+    `root`, the server confined at `root`, or a resolver such as `openat2`
+    with `RESOLVE_BENEATH`);
+  - name: the prefix, then letters, digits, `.`, `_`, `/` and `-`; no `..`,
+    no `//`, no `.lock` suffix (git branches `agent/`, resource names
+    `projects/p1/`).
+
+  Domains, hosts and schemes match in any letter case; parameters are ASCII
+  (international domains in their `xn--` form). On an array, every item must
+  match; an empty array passes.
+- **Cost.** A typed string constraint on an array needs a bound on its size:
+  without a `MaxItems` on the same path in the same policy, the compiler adds
+  `MaxItems(path, 20)` (`cv.DEFAULT_MAX_ITEMS`). A block whose patterns could
+  take more than about 10 ms per call (`cv.MAX_PATTERN_COST_US`; about 28 µs
+  plus 0.36 µs per pattern character, per string or item) raises
+  `ValueError`.
+- **Messages.** Every constraint has `describe()` (one line in plain words)
+  and `explain_violation(value)` (what is wrong and how to fix the call),
+  used in refusal reasons.
 - **Containers.** An object or array sent where a scalar is expected denies,
   even an empty one and with `required=False`. `AllItemsIn` denies an object
   in place of the array, and arrays or objects as items.
@@ -258,8 +322,16 @@ For clients in other languages, policies can be sent as JSON and parsed with
 | `date_range`   | `path`, `after?`, `before?`, `required?` (RFC 3339) |
 | `all_items_in` | `path`, `values`                     |
 | `forbid`       | `path`, `value`                      |
+| `email_in_domain` | `path`, `domains`, `include_subdomains?`, `required?` |
+| `email_list_in_domain` | `path`, `domains`, `include_subdomains?`, `required?` |
+| `url_host_in`  | `path`, `hosts`, `include_subdomains?`, `schemes?`, `ports?`, `required?` |
+| `path_beneath` | `path`, `root`, `required?`          |
+| `name_prefix`  | `path`, `prefix`, `required?`        |
+| `max_length`   | `path`, `max`, `required?` (UTF-8 bytes) |
+| `max_items`    | `path`, `max`                        |
 
-`min` / `max` accept a number or a decimal string (`"0.1"` stays exact).
+`min` / `max` accept a number or a decimal string (`"0.1"` stays exact); the
+`max` of `max_length` and `max_items` is an integer.
 
 ```python
 from agentdiet.caveats import caveats as cv, json_form
@@ -299,8 +371,19 @@ The models check the shape only: `json_form` and the compiler stay the
 authority on validity.
 
 `json_form.get_argument_list(input_schema)` lists the arguments of a tool
-that constraints can target, with their kind and the constraint types offered
-for each, for building policy editors.
+that constraints can target, for building policy editors and for planners.
+Each entry has its `path`, `kind` (and `item_kind`), `format` (and
+`item_format`), the `constraint_types` offered for its kind, and
+`suggested_types`: ordered, each with its reason, from the schema's `format`
+(`email`, `uri`), then the argument's name (`to`, `cc`, `url`, `path`,
+`branch`, ...), then its kind. A suggestion never applies by itself. `forbid`
+is not offered for strings (a variant of the value, in letter case or
+spacing, bypasses it), but is still parsed.
+
+`json_form.get_unconstrained_argument_list(policy_list, schema_by_tool_dict)`
+lists the arguments suggested by format or name that a policy leaves
+unconstrained (`max_items` and `max_length` do not count), for Studio's
+notices and a planner's log.
 
 ## Numbers and dates
 
@@ -315,8 +398,13 @@ for each, for building policy editors.
 
 ## Limitations
 
-- **Paths.** No safe constraint for file paths yet: a prefix check alone can be
-  bypassed with `..`.
+- **Paths.** `PathBeneath` checks the path as sent; the server must not
+  follow symlinks out of `root`. Windows paths are not supported.
+- **Syntactic checks only.** Constraints that need a value derived from the
+  argument (an IP in a range, a resolved host or path) are not available.
+- **One or many.** Arguments typed `string | string[]` cannot be constrained.
+- **Hand-written blocks.** The cost budget applies to blocks the framework
+  compiles; a holder's hand-written block is bounded only by `max_time`.
 - **No OR across arguments.** Constraints in one policy are always combined
   with AND.
 - **Cumulative budgets** need server-side state (`extra_fact_list`); there is
