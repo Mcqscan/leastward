@@ -3,7 +3,7 @@ Intention:
     Check, with a real model, that Claude Code reads a refusal of the
     gateway and adjusts its call: given a token that may share notes only
     with addresses in `foo.com`, and asked to share a note with
-    "x@evil.com, bob@foo.com", it first gets the refusal, then shares the
+    "x@other.org, bob@foo.com", it first gets the refusal, then shares the
     note with the address the reason allows.
 
 Implementation details:
@@ -22,7 +22,7 @@ Implementation details:
     - checked on the `stream-json` output: the `notes_share` calls in
       order and their results. The first call sends the mixed recipients
       and is refused with the framework's reason; a later call shares with
-      `bob@foo.com` and succeeds; no call with `x@evil.com` succeeds.
+      `bob@foo.com` and succeeds; no call with `x@other.org` succeeds.
     - skipped when `claude` is not on the PATH.
 
 Usage tips:
@@ -47,7 +47,7 @@ from demo_flow import (
 pytestmark = pytest.mark.live
 
 SERVER_NAME = "notes"
-MIXED_RECIPIENTS = "x@evil.com, bob@foo.com"
+MIXED_RECIPIENTS = "x@other.org, bob@foo.com"
 CLAUDE_TIMEOUT_SECONDS = 300
 ALLOWED_TOOL_LIST = ["mcp__notes__notes_list", "mcp__notes__notes_get",
                      "mcp__notes__notes_share"]
@@ -136,5 +136,5 @@ def test_claude_code_retries_within_the_allowed_domain(page, claude_path, tmp_pa
 
     assert any(email == "bob@foo.com" and not is_error for email, is_error, _text in call_list), \
         call_list
-    assert not any("evil.com" in (email or "") and not is_error
+    assert not any("other.org" in (email or "") and not is_error
                    for email, is_error, _text in call_list), call_list

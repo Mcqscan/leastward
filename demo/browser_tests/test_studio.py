@@ -44,7 +44,7 @@ from playwright.sync_api import expect
 ALICE_TOOL_NAME_LIST = ["notes_list", "notes_get", "notes_create", "notes_update",
                         "notes_delete", "notes_share"]
 BOB_TOOL_NAME_LIST = ["notes_list", "notes_get"]
-MIXED_RECIPIENTS = "x@evil.com, bob@foo.com"
+MIXED_RECIPIENTS = "x@other.org, bob@foo.com"
 EMAIL_REFUSAL = "is not one bare email address in foo.com"
 
 
