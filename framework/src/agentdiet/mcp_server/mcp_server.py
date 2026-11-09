@@ -59,11 +59,12 @@ Implementation details:
         the arguments are validated against the tool's `inputSchema` with
         jsonschema (the SDK validates only in the handler, after the
         middleware, and facts are projected by path) and authorized; a
-        failure there is a tool result with `isError: true` and the reason,
-        so the model can adjust its call. A token that expired since it was
-        verified is such a refusal too (the middleware cannot answer HTTP).
-        Each decision is logged (INFO) with the token's `user`, never the
-        arguments.
+        failure there is a tool result with `isError: true` and the reason
+        (`resource_server.get_denial_reason`), so the model can adjust its
+        call. Authorizations use `authorizer_max_time`. A token that expired
+        since it was verified is such a refusal too (the middleware cannot
+        answer HTTP). Each decision is logged (INFO) with the token's
+        `user`, never the arguments.
       - any other request (prompts, resources, completion, subscriptions,
         ping): -32601, as the gateway answers without passthrough. A
         server that wants unchecked methods serves them outside this
@@ -154,12 +155,18 @@ class ServerAuthorization:
         issuer_by_key_id_dict (dict[int, TrustedIssuer]): Trusted issuers by
             root key id; an issuer must list `server_name` in its
             `server_set`.
+        authorizer_max_time (timedelta | None): Time limit of one
+            authorization (a call, or one tool of a listing); None means
+            `agentdiet.tool_schema.AUTHORIZER_MAX_TIME` (20 ms).
+            Authorization runs on the event loop, pausing other requests.
     """
 
-    def __init__(self, server_name, resource_uri, authorization_server, issuer_by_key_id_dict):
+    def __init__(self, server_name, resource_uri, authorization_server, issuer_by_key_id_dict,
+                 authorizer_max_time=None):
         self.server_name = server_name
         self.resource_uri = resource_uri
         self.issuer_by_key_id_dict = issuer_by_key_id_dict
+        self.authorizer_max_time = authorizer_max_time
         self.token_verifier = _TokenVerifier(self)
         self.auth_settings = AuthSettings(issuer_url=authorization_server,
                                           resource_server_url=resource_uri,
@@ -251,7 +258,8 @@ class _AuthorizationMiddleware:
             try:
                 listed_tool_set = rs.get_listed_tool_set(
                     verified.token, self.authorization.server_name,
-                    [tool["name"] for tool in tool_list], self.authorization.resource_uri)
+                    [tool["name"] for tool in tool_list], self.authorization.resource_uri,
+                    self.authorization.authorizer_max_time)
             except rs.TokenError as error:
                 raise MCPError(INVALID_REQUEST, f"token rejected: {error}") from None
             tool_list = [tool for tool in tool_list if tool["name"] in listed_tool_set]
@@ -267,7 +275,7 @@ class _AuthorizationMiddleware:
         try:
             is_listed = schema_dict is not None and bool(rs.get_listed_tool_set(
                 verified.token, self.authorization.server_name, [tool_name],
-                self.authorization.resource_uri))
+                self.authorization.resource_uri, self.authorization.authorizer_max_time))
         except rs.TokenError as error:
             self._log_call(verified, tool_name, "token expired")
             return _tool_error_result(f"token rejected: {error}")
@@ -292,7 +300,8 @@ class _AuthorizationMiddleware:
 
         try:
             rs.authorize_call(verified.token, self.authorization.server_name, tool_name,
-                              arguments_dict, schema_dict, self.authorization.resource_uri)
+                              arguments_dict, schema_dict, self.authorization.resource_uri,
+                              self.authorization.authorizer_max_time)
         except rs.TokenError as error:
             self._log_call(verified, tool_name, "token expired")
             return _tool_error_result(f"token rejected: {error}")

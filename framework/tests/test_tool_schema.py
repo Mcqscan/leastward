@@ -8,7 +8,9 @@ Intention:
     tool without a right, custom policy list). Number projection is checked
     separately: scaled integers (`NUMBER_SCALE`), integer schemas, list
     schema types, nullable unions (`normalize_schema`), and rejection of
-    values that cannot be scaled exactly.
+    values that cannot be scaled exactly. Failed checks are read back with
+    their origin (authorizer or block index), and the time limit passed as
+    `max_time` stops an authorization.
     Caveat enforcement is tested in `tests/test_caveats.py`; the readable
     usage example lives in `examples/tool_schema_demo.py`.
 
@@ -28,7 +30,7 @@ Usage tips:
     uv run pytest tests/test_tool_schema.py
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from agentdiet.tool_schema import tool_schema as ts
@@ -36,6 +38,8 @@ from biscuit_auth import (
     AuthorizationError,
     Biscuit,
     BiscuitBuilder,
+    BlockBuilder,
+    Check,
     KeyPair,
     Policy,
     Rule,
@@ -364,3 +368,35 @@ def test_custom_policy_list(token):
         token, SERVER_NAME, "delete_orders", TOOL_ARGUMENTS_DICT, TOOL_INPUT_SCHEMA_DICT,
         policy_list=[Policy("allow if true")],
     )
+
+
+def test_failed_check_detail_list_gives_origins():
+    key_pair = KeyPair()
+    token = BiscuitBuilder('right("s", "t"); check if false;').build(key_pair.private_key)
+    token = token.append(BlockBuilder('check if mcp:tool("x");'))
+    try:
+        ts.authorize_call(token, "s", "t", {}, {}, extra_check_list=[Check("check if false")])
+    except AuthorizationError as error:
+        assert ts.get_failed_check_detail_list(error) == [
+            (ts.AUTHORIZER, "check if false"),
+            (0, "check if false"),
+            (1, 'check if mcp:tool("x")'),
+        ]
+        assert ts.get_failed_check_list(error) == [
+            "check if false", "check if false", 'check if mcp:tool("x")']
+    else:
+        raise AssertionError("not denied")
+
+
+def test_max_time_is_applied():
+    key_pair = KeyPair()
+    token = BiscuitBuilder('right("s", "t");').build(key_pair.private_key)
+    ts.authorize_call(token, "s", "t", {}, {})
+    builder = ts.build_authorizer_builder([], [], max_time=timedelta(milliseconds=5))
+    assert builder.limits().max_time == timedelta(milliseconds=5)
+    try:
+        ts.authorize_listing(token, "s", "t", max_time=timedelta(microseconds=1))
+    except AuthorizationError as error:
+        assert ts.LIMIT_ERROR_TEXT in str(error)
+    else:
+        raise AssertionError("not stopped at the time limit")

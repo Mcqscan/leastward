@@ -5,7 +5,8 @@ Intention:
     caveat blocks), catalog access (`catalog(server)` lists every tool but
     grants no call; only for issuers with `catalog: true`), the server list
     (`GET /servers`, `catalog_index(true)`, per issuer), tool list refresh,
-    authorized and refused tool calls, the audience fact (`mcp:resource`),
+    authorized and refused tool calls (with the reason for the agent), the
+    configured authorizer time limit, the audience fact (`mcp:resource`),
     protected resource metadata (RFC 9728, readable from any origin) and its
     URL in 401 challenges,
     user logging, token verification, expiry (401 on every method) and
@@ -46,6 +47,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from agentdiet.caveats import caveats as cv
+from agentdiet_gateway import app as app_module
 from agentdiet_gateway import upstream as upstream_module
 from agentdiet_gateway.app import create_app
 from agentdiet_gateway.config_loader import load_config
@@ -337,8 +339,33 @@ def test_call_failing_caveat_is_tool_error(gateway, make_token, upstream):
     response, message = call_tool(gateway, make_token([QUERY_POLICY]), "query_orders",
                                   {"customer": "alice", "amount": 500})
     assert_tool_error(response, message, "call denied by token")
+    assert message["result"]["content"][0]["text"] == (
+        "call denied by token: issuer grant: `amount` = 500 is not at most 100")
     assert not any(header_dict.get("mcp-method") == "tools/call"
                    for header_dict in upstream["header_log_list"])
+
+
+def test_configured_time_limit_is_used(config_dict, write_config, make_token, upstream,
+                                       monkeypatch):
+    seen_list = []
+
+    # the app passes max_time as the last positional argument
+    def record(original):
+        def wrapper(*args):
+            seen_list.append(args[-1])
+            return original(*args)
+        return wrapper
+
+    monkeypatch.setattr(app_module, "authorize_call", record(app_module.authorize_call))
+    monkeypatch.setattr(app_module, "get_listed_tool_set",
+                        record(app_module.get_listed_tool_set))
+    config_dict["authorizer_max_time_ms"] = 50
+    with TestClient(create_app(load_config(write_config(config_dict)))) as client:
+        _, message = call_tool(client, make_token([QUERY_POLICY]), "query_orders",
+                               {"customer": "alice"})
+    assert message["result"]["isError"] is False
+    # listing check of the called tool, then the call itself
+    assert seen_list == [timedelta(milliseconds=50)] * 2
 
 
 def test_call_with_wrong_argument_type_is_tool_error(gateway, make_token):

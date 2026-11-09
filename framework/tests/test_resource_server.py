@@ -5,8 +5,12 @@ Intention:
     reading the Bearer token from `Authorization` headers, verification
     (signature, root key id, issuer trusted for the server, expiry), granted
     and listed tools (caveat blocks, audience binding), catalog access, the
-    token's `user`, and call authorization. The gateway's own tests check the
-    same behaviour end to end, through HTTP.
+    token's `user`, and call authorization with its reasons for the agent
+    (each failed check in plain words, named by block: issuer grant,
+    attenuation block, server; unrecognized checks quoted; deduplicated and
+    capped; time limit; tool not granted; raw error logged) and its time
+    limit. The gateway's own tests check the same behaviour end to end,
+    through HTTP.
 
 Implementation details:
     - throwaway `KeyPair()`s sign the tokens: `issuer` (root key id 1,
@@ -326,3 +330,112 @@ def test_authorize_call_on_expired_token_is_token_error(make_token, issuer_key_p
                           QUERY_SCHEMA, RESOURCE_URI)
     with pytest.raises(rs.TokenError, match="expired"):
         rs.get_listed_tool_set(token, "orders", ORDERS_TOOL_LIST, RESOURCE_URI)
+
+
+def _get_denial_reason(token, tool_name, arguments_dict, schema_dict=QUERY_SCHEMA,
+                       max_time=None):
+    with pytest.raises(rs.CallDeniedError) as error_info:
+        rs.authorize_call(token, "orders", tool_name, arguments_dict, schema_dict,
+                          RESOURCE_URI, max_time=max_time)
+    return str(error_info.value)
+
+
+def test_reason_names_the_block_and_explains(make_token, issuer_by_key_id_dict):
+    caveat_policy = cv.ToolPolicy("orders", "query_orders",
+                                  [cv.EmailInDomain(["customer"], ["foo.com"])])
+    token, _ = rs.verify_token(make_token([QUERY_POLICY], caveat_policy_list=[caveat_policy]),
+                               issuer_by_key_id_dict, "orders")
+
+    reason = _get_denial_reason(token, "query_orders",
+                                {"customer": "alice@evil.com", "amount": 500})
+    assert reason.split("\n") == [
+        "issuer grant: `amount` = 500 is not at most 100",
+        ('attenuation block 1: `customer` = "alice@evil.com" is not one bare email address '
+         "in foo.com; send one bare address per item or argument, e.g. name@foo.com"),
+    ]
+
+
+def test_reason_quotes_unrecognized_checks(make_token, issuer_by_key_id_dict,
+                                           issuer_key_pair):
+    token_b64 = _append_raw_block(make_token([QUERY_POLICY]), issuer_key_pair.public_key,
+                                  'check if mcp:arg(["customer"], "bob")')
+    token, _ = rs.verify_token(token_b64, issuer_by_key_id_dict, "orders")
+
+    assert _get_denial_reason(token, "query_orders", {"customer": "alice"}) == (
+        'attenuation block 1: this check failed: "check if mcp:arg([\\"customer\\"], '
+        '\\"bob\\")"')
+
+
+def test_reason_of_tool_allow_list_and_ungranted_tool(make_token, issuer_by_key_id_dict):
+    token, _ = rs.verify_token(make_token([QUERY_POLICY, DELETE_POLICY],
+                                          caveat_policy_list=[QUERY_POLICY]),
+                               issuer_by_key_id_dict, "orders")
+    assert _get_denial_reason(token, "delete_orders", {"customer": "alice"},
+                              DELETE_SCHEMA) == (
+        'attenuation block 1: only the tools ["query_orders"] are allowed')
+
+    token, _ = rs.verify_token(make_token([QUERY_POLICY]), issuer_by_key_id_dict, "orders")
+    assert _get_denial_reason(token, "delete_orders", {"customer": "alice"},
+                              DELETE_SCHEMA) == 'the token does not grant the tool "delete_orders"'
+
+
+def test_reason_of_server_check(issuer_key_pair, issuer_by_key_id_dict):
+    token_b64 = _make_raw_token(issuer_key_pair, 'right("orders", "query_orders");')
+    token, _ = rs.verify_token(token_b64, issuer_by_key_id_dict, "orders")
+    assert _get_denial_reason(token, "query_orders", {"customer": "alice"}) == (
+        "server: the token was compiled by an outdated issuer; get a new token")
+
+
+def test_reason_is_deduplicated_and_capped(make_token, issuer_by_key_id_dict):
+    schema_dict = {"type": "object", "properties": {
+        f"to_{index}": {"type": "array", "items": {"type": "string"}} for index in range(4)}}
+    schema_by_tool_dict = {**SCHEMA_BY_TOOL_DICT, ("orders", "send"): schema_dict}
+    policy = cv.ToolPolicy("orders", "send", [cv.EmailInDomain([f"to_{index}"], ["foo.com"])
+                                              for index in range(4)])
+    builder = cv.compile_grant_block([policy], schema_by_tool_dict)
+    builder.set_root_key_id(1)
+    token = builder.build(KeyPair().private_key)
+
+    # MaxItems fails twice per array (leaf and container): one message each
+    arguments_dict = {f"to_{index}": [f"user{item}@evil.com" for item in range(21)]
+                      for index in range(4)}
+    reason = _get_denial_reason(token, "send", arguments_dict, schema_dict)
+    assert len(reason) <= rs.REASON_LENGTH
+    line_list = reason.split("\n")
+    assert len(line_list) == len(set(line_list))
+    assert line_list[-1].startswith("(and ") and line_list[-1].endswith(" more)")
+
+
+def test_long_single_reason_is_cut(make_token, issuer_by_key_id_dict):
+    caveat_policy = cv.ToolPolicy("orders", "query_orders", [
+        cv.EmailInDomain(["customer"], [f"domain{index}.example.com" for index in range(20)])])
+    token, _ = rs.verify_token(make_token([QUERY_POLICY], caveat_policy_list=[caveat_policy]),
+                               issuer_by_key_id_dict, "orders")
+    reason = _get_denial_reason(token, "query_orders", {"customer": "x@evil.com"})
+    assert len(reason) == rs.REASON_LENGTH
+    assert reason.endswith("...")
+
+
+def test_reason_at_the_time_limit(make_token, issuer_by_key_id_dict):
+    token, _ = rs.verify_token(make_token([QUERY_POLICY]), issuer_by_key_id_dict, "orders")
+    reason = _get_denial_reason(token, "query_orders", {"customer": "alice"},
+                                max_time=timedelta(microseconds=1))
+    assert reason == ("the call is too large for the token's checks (time limit reached); "
+                      "send fewer items per call")
+
+
+def test_listing_uses_the_time_limit(make_token, issuer_by_key_id_dict):
+    token, _ = rs.verify_token(make_token([QUERY_POLICY]), issuer_by_key_id_dict, "orders")
+    assert rs.get_listed_tool_set(token, "orders", ORDERS_TOOL_LIST, RESOURCE_URI,
+                                  max_time=timedelta(microseconds=1)) == set()
+    assert rs.get_listed_tool_set(token, "orders", ORDERS_TOOL_LIST, RESOURCE_URI) == {
+        "query_orders"}
+
+
+def test_denial_logs_the_raw_error(make_token, issuer_by_key_id_dict, caplog):
+    token, _ = rs.verify_token(make_token([QUERY_POLICY]), issuer_by_key_id_dict, "orders")
+    with caplog.at_level("INFO", logger=rs.__name__):
+        _get_denial_reason(token, "query_orders", {"customer": "alice", "amount": 500})
+    (record,) = [record for record in caplog.records if record.name == rs.__name__]
+    assert "call denied: server='orders' tool='query_orders'" in record.getMessage()
+    assert "$v <= 100000000" in record.getMessage()

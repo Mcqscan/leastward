@@ -75,7 +75,8 @@ Implementation details:
         match an optional `amount` limit. Allowed calls are forwarded,
         including multi round-trip retries (re-authorized each time).
       - listing and call authorizations get `mcp:resource(<uri>)`, the
-        endpoint's canonical URI (`<public_base_url>/<server>/mcp`).
+        endpoint's canonical URI (`<public_base_url>/<server>/mcp`), and the
+        configured time limit (`authorizer_max_time_ms`).
       - each `tools/call` decision is logged (INFO) with the token's `user`
         fact, server, tool and outcome; the arguments are not logged.
       - any other method: forwarded when the server has `passthrough` and
@@ -197,14 +198,16 @@ def create_app(config):
         if method == "server/discover":
             return _result_response(request_id, _get_discover_result(upstream))
         try:
+            max_time = config.authorizer_max_time
             if method == "tools/list":
                 return _handle_tools_list(request_id, body_dict, upstream, token, issuer,
-                                          resource_uri)
+                                          resource_uri, max_time)
             if method == "tools/call":
                 return await _handle_tools_call(request, request_id, body_dict, upstream,
-                                                token, resource_uri)
+                                                token, resource_uri, max_time)
             is_forwarded = upstream.config.passthrough and may_use_passthrough(
-                token, upstream.config.name, upstream.tool_by_name_dict, resource_uri)
+                token, upstream.config.name, upstream.tool_by_name_dict, resource_uri,
+                max_time)
         # the token expired since it was verified
         except TokenError as error:
             return _unauthorized_response(error, resource_metadata_url)
@@ -273,7 +276,8 @@ def _get_discover_result(upstream):
     return result_dict
 
 
-def _handle_tools_list(request_id, body_dict, upstream, token, issuer, resource_uri):
+def _handle_tools_list(request_id, body_dict, upstream, token, issuer, resource_uri,
+                       max_time):
     """Answer tools/list with the cached tools the token allows or catalogs."""
     if body_dict["params"].get("cursor") is not None:
         return _error_response(request_id, InboundLadderRejection(INVALID_PARAMS,
@@ -282,7 +286,8 @@ def _handle_tools_list(request_id, body_dict, upstream, token, issuer, resource_
         tool_list = [entry.tool_dict for entry in upstream.tool_by_name_dict.values()]
     else:
         listed_tool_set = get_listed_tool_set(token, upstream.config.name,
-                                              upstream.tool_by_name_dict, resource_uri)
+                                              upstream.tool_by_name_dict, resource_uri,
+                                              max_time)
         tool_list = [entry.tool_dict for name, entry in upstream.tool_by_name_dict.items()
                      if name in listed_tool_set]
     return _result_response(request_id, {
@@ -293,7 +298,8 @@ def _handle_tools_list(request_id, body_dict, upstream, token, issuer, resource_
     })
 
 
-async def _handle_tools_call(request, request_id, body_dict, upstream, token, resource_uri):
+async def _handle_tools_call(request, request_id, body_dict, upstream, token, resource_uri,
+                             max_time):
     """Authorize a tools/call and forward it, or refuse it.
 
     Raises:
@@ -306,7 +312,7 @@ async def _handle_tools_call(request, request_id, body_dict, upstream, token, re
             INVALID_PARAMS, "params.name must be a string"))
     entry = upstream.tool_by_name_dict.get(tool_name)
     if entry is None or not get_listed_tool_set(token, upstream.config.name, [tool_name],
-                                                resource_uri):
+                                                resource_uri, max_time):
         _log_call(token, upstream, tool_name, "unknown tool")
         return _error_response(request_id, InboundLadderRejection(
             INVALID_PARAMS, f"Unknown tool: {tool_name}"))
@@ -331,7 +337,7 @@ async def _handle_tools_call(request, request_id, body_dict, upstream, token, re
         return _tool_error_response(request_id, f"invalid arguments: {error.message}")
     try:
         authorize_call(token, upstream.config.name, tool_name, arguments_dict, schema_dict,
-                       resource_uri)
+                       resource_uri, max_time)
     except CallDeniedError as denied:
         _log_call(token, upstream, tool_name, "denied by token")
         return _tool_error_response(request_id, f"call denied by token: {denied}")

@@ -213,7 +213,10 @@ def test_typed_constraint_refusal_is_the_same(gateway, embedded, make_token):
                                     {"customer": "alice@evil.com"}))["result"]["content"][0]
                  ["text"] for client in (gateway, embedded)]
     assert text_list[0] == text_list[1]
-    assert text_list[0].startswith("call denied by token: ")
+    assert text_list[0] == (
+        'call denied by token: issuer grant: `customer` = "alice@evil.com" is not one bare '
+        "email address in foo.com; send one bare address per item or argument, "
+        "e.g. name@foo.com")
 
 
 def test_invalid_arguments(target, make_token):

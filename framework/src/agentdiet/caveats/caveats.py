@@ -1338,8 +1338,9 @@ def _sort_values(value_iterable):
 
 def _render_value(value):
     """Return value as JSON-like text: numbers bare, strings quoted and escaped."""
+    # without an exponent: 1E+2 reads as 100
     if isinstance(value, Decimal):
-        return str(value)
+        return format(value, "f")
     if isinstance(value, datetime):
         return value.isoformat()
     if isinstance(value, (set, frozenset)):
