@@ -13,17 +13,25 @@ Implementation details:
     - the root agent has no MCP tools. Its tools:
       - `list_server_tools()`: the server's tools with their descriptions and
         the arguments a constraint can target (`json_form.get_argument_list`:
-        path, kind, allowed constraint types), from the server with the
-        root token, and the server's name, read from the root token;
+        path, kind, schema format, allowed and suggested constraint types),
+        from the server with the root token, and the server's name, read
+        from the root token;
       - `spawn_sub_agent(task, instruction, policies)`: appends one caveat
         block compiled from `policies` to the root token and runs a fresh
         sub-agent holding it, whose toolset lists only the granted tools.
-        Returns its answer and the granted tools.
+        Returns its answer, the granted tools, and the arguments of those
+        tools that look sensitive (a recipient, a URL, a path, a branch)
+        but were left unconstrained (`unconstrained`), also logged, so the
+        model can narrow its next grants. They do not stop the sub-agent.
     - `policies` is typed `list[ToolConstraintsModel]` (framework
       `policy_models`), so the function declaration carries the schema of
       every constraint type; it is validated again before compiling
       (`TokenAttenuator.parse_policy_models`), since ADK passes arguments it
       cannot convert through as raw dicts.
+    - a refused call reaches the sub-agent as a tool error naming the
+      failed constraint, its block and how to fix the call (the
+      authorizer's reason), and the sub-agent's answer usually carries it
+      back to the root agent.
     - a caveat block denies every tool it does not list and can only
       restrict, so the model cannot grant a sub-agent more than the root
       token allows; whether it grants the least is up to its instruction.
@@ -77,7 +85,8 @@ class Spawner:
 
         Returns:
             {"server": <name>, "tools": [{"name", "description", "arguments":
-            [{"path", "kind", "constraint_types", ...}]}]}.
+            [{"path", "kind", "format", "constraint_types",
+            "suggested_types", ...}]}]}.
         """
         tool_list = await self.attenuator.get_mcp_tool_list()
         return {
@@ -103,7 +112,9 @@ class Spawner:
                 "value": 42}}]}}]
 
         Returns:
-            {{"result": <answer>, "granted_tools": [...]}}, or
+            {{"result": <answer>, "granted_tools": [...], "unconstrained":
+            [{{"tool", "path", "suggested_types"}}]}}: unconstrained lists
+            arguments that look sensitive and were left free; or
             {{"error": <reason>}} if nothing was run.
         """
         try:
@@ -115,10 +126,18 @@ class Spawner:
         tool_name_list = [policy.tool_name for policy in policy_list]
         logger.info("granted block for task %r:\n%s", task,
                     token.block_source(token.block_count() - 1))
+        unconstrained_list = [
+            {"tool": notice["tool"], "path": notice["path"],
+             "suggested_types": [item["type"] for item in notice["suggested_types"]]}
+            for notice in await self.attenuator.get_unconstrained_argument_list(policy_list)]
+        if unconstrained_list:
+            logger.info("unconstrained arguments for task %r: %s", task, unconstrained_list)
+
         answer = await run_sub_agent(SUB_AGENT_NAME, MODEL, instruction,
                                      self.attenuator.gateway_url, token, tool_name_list,
                                      task, tool_context)
-        return {"result": answer, "granted_tools": tool_name_list}
+        return {"result": answer, "granted_tools": tool_name_list,
+                "unconstrained": unconstrained_list}
 
     spawn_sub_agent.__doc__ = spawn_sub_agent.__doc__.format(policies_help=POLICIES_HELP)
 
@@ -132,6 +151,13 @@ ROOT_INSTRUCTION = (
     "separate sub-agents when the task allows it;\n"
     "- constrain arguments to the values the task targets when you know them "
     "(e.g. `equals` on an id from an earlier answer, `at_most` on a limit);\n"
+    "- when the user limits a kind of value (\"only within example.com\", "
+    "\"only links to our wiki\", \"only under /data\"), use the type that "
+    "`list_server_tools` suggests for each argument it concerns "
+    "(`email_in_domain`, `url_host_in`, `path_beneath`, `name_prefix`);\n"
+    "- `spawn_sub_agent` reports arguments that look sensitive and were "
+    "left free (`unconstrained`): constrain them in later grants unless "
+    "the task needs them free;\n"
     "- give a self-contained task and a short instruction: sub-agents do not "
     "see this conversation.\n"
     "Combine the sub-agents' answers for the user. If a call is refused, "

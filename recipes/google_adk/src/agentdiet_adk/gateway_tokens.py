@@ -38,6 +38,11 @@ Implementation details:
       read with the unknown field ignored. Validation, parsing and
       compiling errors are `ValueError`s with a short message, so callers
       can return them to the model.
+    - `get_unconstrained_argument_list` reports the arguments of granted
+      tools that look sensitive (a recipient, a URL, a path, a branch, by
+      schema `format` or name) and have no constraint
+      (`json_form.get_unconstrained_argument_list`), for the harness to log
+      or give back to the model.
     - `run_sub_agent` runs a fresh `LlmAgent` through ADK's `AgentTool`
       (new runner and session, toolsets closed afterwards) and returns its
       final answer.
@@ -69,7 +74,12 @@ POLICIES_HELP = (
     "Only the listed tools are allowed; the constraints of a tool are "
     "combined with AND, and `path` names the argument, e.g. [\"note_id\"]. "
     "A constraint denies calls missing its argument, unless `required` is "
-    "false."
+    "false. For an argument holding a recipient, a URL, a file path or a "
+    "branch, use the typed constraints (`email_in_domain`, "
+    "`email_list_in_domain`, `url_host_in`, `path_beneath`, `name_prefix`) "
+    "when the task limits a domain, a host, a directory or a prefix rather "
+    "than exact values; `list_server_tools` gives each argument's "
+    "`suggested_types`."
 )
 
 _POLICY_MODEL_LIST_ADAPTER = TypeAdapter(list[ToolConstraintsModel])
@@ -161,6 +171,11 @@ class TokenAttenuator:
         server_name = await self.get_server_name()
         return json_form.tool_policy_list_from_json(
             [{**entry, "server": server_name} for entry in policy_list_to_json(model_list)])
+
+    async def get_unconstrained_argument_list(self, policy_list):
+        """Return the sensitive-looking arguments policy_list leaves unconstrained."""
+        return json_form.get_unconstrained_argument_list(policy_list,
+                                                         await self.get_schema_by_tool_dict())
 
     async def attenuate(self, token, policy_list):
         """Return `token` with a caveat block allowing only `policy_list`."""
