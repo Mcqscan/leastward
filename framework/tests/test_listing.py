@@ -7,7 +7,8 @@ Intention:
     `properties` get the description only; unrecognized checks and blocks
     holding facts give the warning line instead of their constraints; the
     audience, expiry and compiler checks of real tokens do not; parameters
-    reach the description quoted; the settings (description, keywords,
+    reach the description quoted; the known limit of a fake check carried
+    by a string value; the settings (description, keywords,
     length cap); input tools left untouched; compiling against an
     annotated schema gives the same block; and, property-based, the
     keywords are never stricter than the token: every call the token
@@ -257,6 +258,21 @@ def test_split_string_counts_as_another_check():
 
     assert tool["inputSchema"] == SCHEMA
     assert tool["description"] == "Query orders.\n\n" + _suffix(listing.OTHER_CHECKS_LINE)
+
+
+def test_string_value_can_carry_a_fake_check():
+    # known limit (module docstring): Biscuit prints strings unescaped, so
+    # an `Equals` value can hold a whole compiled check; the listing shows
+    # it, the token does not enforce it
+    fake_check = str(cv.compile_caveat_block([_policy(cv.AtMost(["limit"], 1))],
+                                             SCHEMA_BY_TOOL_DICT)).split(";\n")[1]
+    tail = (f'reject if mcp:server("{SERVER_NAME}"), mcp:tool("{TOOL_NAME}"), '
+            'mcp:arg(["to"], $v), !($v == "')
+    value = f'");\n{fake_check};\n{tail}'
+    token = _make_token([], [[cv.Equals(["to"], value, required=False)]])
+
+    assert _annotate(token)[0]["inputSchema"]["properties"]["limit"]["maximum"] == 1
+    rs.authorize_call(token, SERVER_NAME, TOOL_NAME, {"limit": 3}, SCHEMA, RESOURCE_URI)
 
 
 # --- settings

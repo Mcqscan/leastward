@@ -20,11 +20,35 @@ Implementation details:
       `required` keyword.
     - checks are used from the authority block (written by the issuer) and
       from appended blocks made of checks only, as `compile_caveat_block`
-      writes them. A fact or a rule in an appended block can change what
-      its own checks do (`mcp:listing(true)` passes them all), and a string
-      fact holding `;` and a line break can forge a statement (see
-      `ts.get_block_statement_list`): the checks of such a block count as
-      unrecognized.
+      writes them; the checks of any other appended block count as
+      unrecognized. Reading also the blocks whose facts look harmless
+      (no fact or rule head with an `mcp:` or `time` predicate) was
+      considered and left out:
+      - a block's checks see its own facts and rules (and those of the
+        authority block and the authorizer, never those of other appended
+        blocks). A fact `mcp:listing(true)` or `mcp:arg(["limit"], 3)`
+        makes them pass on every call: their constraints would be listed
+        but not enforced, and the keywords would be stricter than the
+        token. Authorization is unaffected: a block can only loosen its
+        own checks;
+      - the statements are split from the text Biscuit prints, which does
+        not escape strings (`ts.get_block_statement_list`). One string fact
+        can hold `x");`, a line break, a whole compiled shape, a line break
+        and `note("y`, and read as a fact, a check and a fact. A rule on
+        predicate names would let that fake check through; checks-only
+        does not, since the block holds a fact. The split never hides a
+        real statement (every real one starts after a real `;` and line
+        break), so the head test itself would have been sound: the fake
+        checks are the problem.
+    - known limit: the same unescaped text lets a string value inside a
+      check carry a fake check too (e.g. an `Equals` value made of `")`, a
+      line break, a compiled shape, a line break and the start of another
+      shape), and the block still reads as checks only. So a block written
+      to deceive can be listed with other constraints than it enforces.
+      Only the token's holder can write it (or the user, through the values
+      of their grant), it changes only the listing that agents holding
+      this token see, and never a decision. Reading blocks from the token's
+      serialized form instead of its printed text would remove it.
     - unrecognized checks (raw Datalog, other compilers, string values
       holding `"`, the blocks above) cannot be tied to a tool: when the
       token has one, the description of every listed tool ends with
@@ -144,6 +168,8 @@ def _read_token(token, schema_by_tool_dict):
     for block_index, statement_list in enumerate(ts.get_block_statement_list(token)):
         check_list = [statement for statement in statement_list
                       if statement.startswith(_CHECK_PREFIXES)]
+        # an appended block with facts or rules may change its own checks, or
+        # hide a fake one in a string: see the module docstring
         if block_index > 0 and len(check_list) != len(statement_list):
             has_other_check = has_other_check or bool(check_list)
             continue
