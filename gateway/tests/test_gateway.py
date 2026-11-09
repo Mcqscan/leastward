@@ -6,7 +6,8 @@ Intention:
     grants no call; only for issuers with `catalog: true`), the server list
     (`GET /servers`, `catalog_index(true)`, per issuer), tool list refresh,
     authorized and refused tool calls (with the reason for the agent), the
-    configured authorizer time limit, the audience fact (`mcp:resource`),
+    configured authorizer time limit, the listing settings (description
+    and keywords switched separately), the audience fact (`mcp:resource`),
     protected resource metadata (RFC 9728, readable from any origin) and its
     URL in 401 challenges,
     user logging, token verification, expiry (401 on every method) and
@@ -45,6 +46,7 @@ import socket
 import time
 from datetime import UTC, datetime, timedelta
 
+import anyio
 import pytest
 from agentdiet.caveats import caveats as cv
 from agentdiet_gateway import app as app_module
@@ -161,6 +163,24 @@ def test_server_list_shows_servers_of_issuer(config_dict, write_config, issuer_k
         assert sorted(response.json()["servers"]) == ["billing", "orders"]
         token = _make_raw_token(other_key_pair, "catalog_index(true);", root_key_id=2)
         assert get_servers(client, token).json() == {"servers": ["billing"]}
+
+
+@pytest.mark.parametrize(("description", "keywords"), [
+    (False, False), (True, False), (False, True)])
+def test_listing_settings(config_dict, write_config, upstream, make_token, description,
+                          keywords):
+    config_dict.update({"listing_constraint_description": description,
+                        "listing_constraint_keywords": keywords})
+    with TestClient(create_app(load_config(write_config(config_dict)))) as client:
+        tool_list = read_message(mcp_post(client, "tools/list", {},
+                                          make_token([QUERY_POLICY])))["result"]["tools"]
+    tool = next(tool for tool in anyio.run(upstream["server"].list_tools)
+                if tool.name == "query_orders")
+    original_dict = tool.model_dump(mode="json", by_alias=True, exclude_none=True)
+
+    assert [tool["name"] for tool in tool_list] == ["query_orders"]
+    assert (tool_list[0]["description"] != original_dict["description"]) is description
+    assert (tool_list[0]["inputSchema"] != original_dict["inputSchema"]) is keywords
 
 
 def test_server_list_of_issuer_without_catalog_trust_is_403(gateway, other_key_pair):

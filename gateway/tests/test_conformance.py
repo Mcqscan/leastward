@@ -6,8 +6,10 @@ Intention:
     (`agentdiet.mcp_server.ServerAuthorization`) must get the same answers:
     status codes, error codes, listed tools, refusal reasons, expiry,
     audience and catalog tokens, decisions and refusal texts of the typed
-    string constraints. A token that works through one works
-    through the other.
+    string constraints, and the constraint-aware listing (description
+    suffix and schema keywords, none for catalog tokens, calls still
+    decided by the token). A token that works through one works through
+    the other.
 
 Implementation details:
     - lives with the gateway's tests because the gateway depends on the
@@ -34,6 +36,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from agentdiet.caveats import caveats as cv
 from agentdiet.mcp_server.mcp_server import ServerAuthorization
+from agentdiet.resource_server.listing import DESCRIPTION_HEADER
 from agentdiet.resource_server.resource_server import TrustedIssuer
 from biscuit_auth import BiscuitBuilder
 from conftest import (
@@ -79,6 +82,11 @@ def target(request):
 def _list_tool_names(client, token):
     message = read_message(mcp_post(client, "tools/list", {}, token))
     return {tool["name"] for tool in message["result"]["tools"]}
+
+
+def _get_tool(client, token, name):
+    tool_list = read_message(mcp_post(client, "tools/list", {}, token))["result"]["tools"]
+    return next(tool for tool in tool_list if tool["name"] == name)
 
 
 def _call(client, token, name, arguments_dict):
@@ -139,6 +147,54 @@ def test_tools_list_shows_listed_tools(target, make_token):
 
     assert [tool["name"] for tool in result["tools"]] == ["delete_orders"]
     assert result["cacheScope"] == "private"
+
+
+def test_tools_list_shows_the_token_constraints(target, make_token):
+    token = make_token([QUERY_POLICY, DELETE_POLICY])
+    tool_by_name_dict = {tool["name"]: tool for tool in
+                         read_message(mcp_post(target, "tools/list", {}, token))["result"]["tools"]}
+
+    query_tool = tool_by_name_dict["query_orders"]
+    assert query_tool["description"] == (
+        "Query the orders of a customer.\n\n"
+        f"{DESCRIPTION_HEADER}\n- `amount`: at most 100 (when present)")
+    assert query_tool["inputSchema"]["properties"]["amount"]["maximum"] == 100
+    delete_tool = tool_by_name_dict["delete_orders"]
+    assert delete_tool["inputSchema"]["properties"]["customer"]["const"] == "alice"
+    assert delete_tool["inputSchema"]["required"] == ["customer"]
+
+
+def test_annotated_listing_is_the_same(gateway, embedded, make_token):
+    token = make_token([QUERY_POLICY, DELETE_POLICY, EMAIL_POLICY],
+                       caveat_policy_list=[DELETE_POLICY])
+    listing_list = []
+    for client in (gateway, embedded):
+        tool_list = read_message(mcp_post(client, "tools/list", {}, token))["result"]["tools"]
+        listing_list.append({tool["name"]: (tool["description"], tool["inputSchema"])
+                             for tool in tool_list})
+
+    assert listing_list[0] == listing_list[1]
+
+
+def test_catalog_listing_is_not_annotated(target, issuer_key_pair, make_token):
+    builder = BiscuitBuilder('catalog("orders");')
+    builder.set_root_key_id(1)
+    catalog_token = builder.build(issuer_key_pair.private_key).to_base64()
+    granted_token = make_token([QUERY_POLICY])
+    catalog_tool = _get_tool(target, catalog_token, "query_orders")
+
+    assert DESCRIPTION_HEADER not in catalog_tool["description"]
+    assert "maximum" not in catalog_tool["inputSchema"]["properties"]["amount"]
+    assert DESCRIPTION_HEADER in _get_tool(target, granted_token, "query_orders")["description"]
+
+
+def test_calls_are_checked_against_the_server_schema(target, make_token):
+    # the listed `maximum` informs the model; the token's check decides
+    result = read_message(_call(target, make_token([QUERY_POLICY]), "query_orders",
+                                {"customer": "alice", "amount": 150}))["result"]
+
+    assert result["isError"] is True
+    assert "`amount` = 150 is not at most 100" in result["content"][0]["text"]
 
 
 def test_audience(target, make_token):

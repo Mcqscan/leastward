@@ -7,8 +7,10 @@ Intention:
     catalog tokens), `tools/call` (allowed, denied, unknown, invalid
     arguments, with the reason for the agent), the time limit of
     authorizations, the verified token in tool handlers, refused non-tool
-    methods and older protocol revisions, and the fail-closed verifier
-    before `protect()`.
+    methods and older protocol revisions, the fail-closed verifier
+    before `protect()`, and the validation of the listing settings (the
+    annotated listing itself: tests/test_listing.py, and the gateway's
+    conformance tests).
 
 Implementation details:
     - the server `orders` has tools `query_orders(customer, amount)`,
@@ -224,6 +226,14 @@ def test_tokens_rejected_until_protect(issuer_key_pair):
 def test_protect_twice_is_an_error(authorization, server):
     with pytest.raises(RuntimeError):
         authorization.protect(server)
+
+
+@pytest.mark.parametrize("max_length", [0, -1, True, 1.5, "600"])
+def test_invalid_listing_description_length_is_refused(issuer_key_pair, max_length):
+    with pytest.raises(ValueError, match="listing_constraint_description_max_length"):
+        ServerAuthorization("orders", RESOURCE_URI, AUTHORIZATION_SERVER, {
+            1: TrustedIssuer("issuer", 1, issuer_key_pair.public_key, frozenset({"orders"})),
+        }, listing_constraint_description_max_length=max_length)
 
 
 def test_discover_shows_tools_only(client, make_token):

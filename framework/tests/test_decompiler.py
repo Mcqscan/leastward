@@ -5,7 +5,7 @@ Intention:
     type and variant (required, optional, every item of an array), is
     recognized from its Datalog source with its server, tool, path and
     parameters (values in real units with the tool's schema, projected
-    without); tool allow-list, expiry, compiler version and container rules
+    without); tool allow-list, expiry, compiler version, audience and container rules
     are recognized too; checks of other shapes (raw Datalog, a foreign
     pattern, a string containing `"`) are not; a recognized shape from a
     forged block renders its values as quoted data. Every violation of
@@ -157,6 +157,14 @@ def test_expiry_and_compiler_checks_are_recognized():
                  for source in str(block).split(";\n") if source]
     assert kind_list == [dc.TOOL_ALLOW, dc.EXPIRY]
     assert dc.recognize_check(str(cv.get_compiler_check())).kind == dc.COMPILER
+
+
+def test_resource_check_is_recognized():
+    source = str(cv.get_resource_check("https://gateway.example/orders/mcp"))
+
+    assert source == 'check if mcp:resource("https://gateway.example/orders/mcp")'
+    assert dc.recognize_check(source).kind == dc.RESOURCE
+    assert dc.recognize_check('check if mcp:resource($r)') is None
 
 
 def test_tool_allow_check_with_several_tools():
