@@ -149,6 +149,17 @@ Implementation details:
     - messages quote values with `quote_value` (JSON, at most
       `QUOTE_LENGTH` characters), so a parameter written by another holder
       reaches the model as quoted data, never as free text.
+    - `to_schema_fragment()` gives the JSON Schema keywords of a constraint
+      for a listing that shows the token's constraints
+      (`agentdiet.resource_server.listing`), never stricter than the
+      compiled check: `const`, `enum`, `minimum`, `maximum`, `items.enum`,
+      `maxItems`. Bounds and values are JSON numbers (an int when
+      integral). None for the types without such a keyword: `DateRange`
+      and date-time values (a string comparison would be stricter than the
+      instant), the string grammars (a `pattern` may be read differently by
+      the validator's regex engine), `MaxLength` (JSON Schema counts
+      characters, the check bytes) and `Forbid`. Whether the argument is
+      required is the constraint's `required`, not part of the fragment.
     - not in v1: OR across arguments, cumulative budgets, JSON serialization
       of constraints.
 
@@ -185,6 +196,8 @@ Usage tips:
 
     cv.EmailInDomain(["to"], ["foo.com"]).describe()
     # '`to`: one bare email address in foo.com (for an array: every item) (required)'
+    cv.AtMost(["limit"], 5).to_schema_fragment()
+    # {'maximum': 5}
 """
 
 import json
@@ -300,6 +313,16 @@ class Equals:
     def describe(self):
         return _describe(self.path_list, self._get_requirement(), self.required)
 
+    def to_schema_fragment(self):
+        """Return the JSON Schema keywords of the argument, or None.
+
+        Keywords never stricter than the compiled check, for a listing that
+        reflects the token (`agentdiet.resource_server.listing`); None when
+        no such keyword exists (dates, string grammars, byte lengths).
+        """
+        value_list = _to_schema_value_list([self.value])
+        return None if value_list is None else {"const": value_list[0]}
+
     def explain_violation(self, value):
         return _explain(self.path_list, value, self._get_requirement(), self.required)
 
@@ -329,6 +352,10 @@ class OneOf:
 
     def describe(self):
         return _describe(self.path_list, self._get_requirement(), self.required)
+
+    def to_schema_fragment(self):
+        value_list = _to_schema_value_list(_sort_values(self.value_set))
+        return None if value_list is None else {"enum": value_list}
 
     def explain_violation(self, value):
         return _explain(self.path_list, value, self._get_requirement(), self.required)
@@ -362,6 +389,9 @@ class AtMost:
         return _describe(self.path_list, f"at most {quote_value(self.max_value)}",
                          self.required)
 
+    def to_schema_fragment(self):
+        return {"maximum": _to_schema_number(self.max_value)}
+
     def explain_violation(self, value):
         return _explain(self.path_list, value, f"at most {quote_value(self.max_value)}",
                         self.required)
@@ -391,6 +421,9 @@ class AtLeast:
         return _describe(self.path_list, f"at least {quote_value(self.min_value)}",
                          self.required)
 
+    def to_schema_fragment(self):
+        return {"minimum": _to_schema_number(self.min_value)}
+
     def explain_violation(self, value):
         return _explain(self.path_list, value, f"at least {quote_value(self.min_value)}",
                         self.required)
@@ -419,6 +452,10 @@ class Between:
 
     def describe(self):
         return _describe(self.path_list, self._get_requirement(), self.required)
+
+    def to_schema_fragment(self):
+        return {"minimum": _to_schema_number(self.min_value),
+                "maximum": _to_schema_number(self.max_value)}
 
     def explain_violation(self, value):
         return _explain(self.path_list, value, self._get_requirement(), self.required)
@@ -452,6 +489,9 @@ class DateRange:
 
     def describe(self):
         return _describe(self.path_list, self._get_requirement(), self.required)
+
+    def to_schema_fragment(self):
+        return None
 
     def explain_violation(self, value):
         return _explain(self.path_list, value, self._get_requirement(), self.required)
@@ -499,6 +539,10 @@ class AllItemsIn:
     def describe(self):
         return f"`{format_path(self.path_list)}`: every item {self._get_requirement()}"
 
+    def to_schema_fragment(self):
+        value_list = _to_schema_value_list(_sort_values(self.value_set))
+        return None if value_list is None else {"items": {"enum": value_list}}
+
     def explain_violation(self, value):
         return _explain(self.path_list, value, self._get_requirement(), required=False,
                         item_accepts=self.accepts)
@@ -530,6 +574,9 @@ class Forbid:
 
     def describe(self):
         return f"`{format_path(self.path_list)}`: anything but {quote_value(self.value)}"
+
+    def to_schema_fragment(self):
+        return None
 
     def explain_violation(self, value):
         path = format_path(self.path_list)
@@ -584,6 +631,9 @@ class EmailInDomain:
         return _describe(self.path_list, self._get_requirement(), self.required,
                          allow_array=True)
 
+    def to_schema_fragment(self):
+        return None
+
     def explain_violation(self, value):
         return _explain(self.path_list, value, self._get_requirement(), self.required,
                         hint=f"send one bare address per item or argument, "
@@ -635,6 +685,9 @@ class EmailListInDomain:
 
     def describe(self):
         return _describe(self.path_list, self._get_requirement(), self.required)
+
+    def to_schema_fragment(self):
+        return None
 
     def explain_violation(self, value):
         domain = self.domain_list[0]
@@ -704,6 +757,9 @@ class UrlHostIn:
         return _describe(self.path_list, self._get_requirement(), self.required,
                          allow_array=True)
 
+    def to_schema_fragment(self):
+        return None
+
     def explain_violation(self, value):
         example = self._get_example(self.host_list, self.scheme_list, self.port_list)
         return _explain(self.path_list, value, self._get_requirement(), self.required,
@@ -772,6 +828,9 @@ class PathBeneath:
                 + f"; holds only if the server does not follow symlinks out of "
                   f"{quote_value(self.root)}")
 
+    def to_schema_fragment(self):
+        return None
+
     def explain_violation(self, value):
         return _explain(self.path_list, value, self._get_requirement(), self.required,
                         hint=f"e.g. {quote_value(self._get_example(self.root))}",
@@ -826,6 +885,9 @@ class NamePrefix:
         return _describe(self.path_list, self._get_requirement(), self.required,
                          allow_array=True)
 
+    def to_schema_fragment(self):
+        return None
+
     def explain_violation(self, value):
         return _explain(self.path_list, value, self._get_requirement(), self.required,
                         hint=f"e.g. {quote_value(self.prefix + 'name')}",
@@ -866,6 +928,9 @@ class MaxLength:
     def describe(self):
         return _describe(self.path_list, self._get_requirement(), self.required)
 
+    def to_schema_fragment(self):
+        return None
+
     def explain_violation(self, value):
         return _explain(self.path_list, value, self._get_requirement(), self.required,
                         hint="shorten it", accepts=self.accepts)
@@ -903,6 +968,9 @@ class MaxItems:
 
     def describe(self):
         return f"`{format_path(self.path_list)}`: at most {self.max_count} items"
+
+    def to_schema_fragment(self):
+        return {"maxItems": self.max_count}
 
     def explain_violation(self, value):
         path = format_path(self.path_list)
@@ -1329,6 +1397,32 @@ def _require_bool(value, name):
 def _require_count(value, name):
     if isinstance(value, bool) or not isinstance(value, int) or value < 0:
         raise ValueError(f"{name} must be a non-negative integer: {value!r}")
+
+
+def _to_schema_number(value):
+    """Return a bound as a JSON number: an int when integral, else a float.
+
+    Rounding a decimal of at most 6 places to the nearest float keeps its
+    order with the arguments, which validators also read as floats.
+    """
+    if isinstance(value, Decimal):
+        return int(value) if value == value.to_integral_value() else float(value)
+    return value
+
+
+def _to_schema_value_list(value_list):
+    """Return values as JSON values for `const` / `enum`, or None.
+
+    None when a value has no exact JSON form: a date-time would be compared
+    as a string, stricter than the instant the check compares.
+    """
+    schema_value_list = []
+    for value in value_list:
+        if isinstance(value, datetime) or not isinstance(value, (bool, int, str, Decimal)):
+            return None
+        schema_value_list.append(_to_schema_number(value))
+
+    return schema_value_list
 
 
 def _sort_values(value_iterable):
