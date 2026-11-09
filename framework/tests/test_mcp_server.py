@@ -5,7 +5,8 @@ Intention:
     reached over Streamable HTTP. Covers the protected resource metadata,
     401s, `server/discover`, `tools/list` filtering (caveat blocks, audience,
     catalog tokens), `tools/call` (allowed, denied, unknown, invalid
-    arguments), the verified token in tool handlers, refused non-tool
+    arguments, with the reason for the agent), the time limit of
+    authorizations, the verified token in tool handlers, refused non-tool
     methods and older protocol revisions, and the fail-closed verifier
     before `protect()`.
 
@@ -329,3 +330,25 @@ def test_older_revision_is_refused(client, make_token):
     })
 
     assert read_message(response)["error"]["code"] == -32022
+
+
+def test_denied_call_explains_itself(client, make_token):
+    message = read_message(mcp_post(client, "tools/call", {
+        "name": "query_orders", "arguments": {"customer": "alice", "amount": 500}},
+        make_token([QUERY_POLICY])))
+    assert message["result"]["isError"] is True
+    assert message["result"]["content"][0]["text"] == (
+        "call denied by token: issuer grant: `amount` = 500 is not at most 100")
+
+
+def test_authorizer_max_time_is_used(issuer_key_pair, other_key_pair, make_token):
+    authorization = ServerAuthorization("orders", RESOURCE_URI, AUTHORIZATION_SERVER, {
+        1: TrustedIssuer("issuer", 1, issuer_key_pair.public_key, frozenset({"orders"})),
+    }, authorizer_max_time=timedelta(microseconds=1))
+    app = make_server(authorization).streamable_http_app(
+        transport_security=_NO_REBINDING_PROTECTION)
+    with TestClient(app) as test_client:
+        message = read_message(mcp_post(test_client, "tools/list", {},
+                                        make_token([QUERY_POLICY])))
+    # every listing authorization stops at the limit: no tool listed
+    assert message["result"]["tools"] == []

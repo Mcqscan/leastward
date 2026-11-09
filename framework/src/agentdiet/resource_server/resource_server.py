@@ -38,6 +38,12 @@ Implementation details:
     - every listing and call authorization gets `mcp:resource(uri)`, the
       canonical URI of the called endpoint, so a token can be bound to one
       server with `check if mcp:resource("<uri>")`.
+    - every listing and call authorization also gets the compiler version
+      check (`agentdiet.caveats.get_compiler_check()`): tokens whose
+      authority block was compiled before `cv.MIN_COMPILER_VERSION`, or
+      without `ad:compiler`, are denied, so a compiler security fix can
+      retire the tokens compiled with the flaw. Catalog access does not
+      need it (it grants no call).
     - non-tool methods (`may_use_passthrough`, for gateway servers with
       passthrough): the token cannot restrict them one by one, but must list
       at least one tool of the server, so its audience binding, its rights
@@ -55,11 +61,27 @@ Implementation details:
       cannot change it.
     - `authorize_call` runs `agentdiet.tool_schema.authorize_call` with the
       default policies. A denial, or an argument that cannot be projected
-      into facts, raises `CallDeniedError` with a reason for the agent. The
-      reason may quote failed checks, which any holder can read in the
-      token anyway. Validate the arguments against the tool's `inputSchema`
-      first: facts are projected by path, so `{"amount": [20]}` would not
-      match an optional `amount` limit.
+      into facts, raises `CallDeniedError` with a reason for the agent, and
+      logs the raw Biscuit error (INFO, logger of this module). Validate
+      the arguments against the tool's `inputSchema` first: facts are
+      projected by path, so `{"amount": [20]}` would not match an optional
+      `amount` limit.
+    - the reason explains each failed check in plain words
+      (`agentdiet.caveats.decompiler`): what the argument must be, its
+      value, how to fix the call, and where the check comes from (`issuer
+      grant` for the authority block, `attenuation block N` for an
+      appended one, `server` for the authorizer's own checks), so the
+      model knows what it may change. Checks the decompiler does not
+      recognize are quoted. Messages are deduplicated and joined by
+      newlines, at most `REASON_LENGTH` characters (`(and N more)` for the
+      rest). A refusal at the authorizer's limits (the time limit of
+      `max_time`) says the call is too large for the token's checks; one
+      without failed checks says the token does not grant the tool. Values
+      and parameters are quoted (`cv.quote_value`): a block written by
+      another holder cannot turn the reason into instructions.
+    - `max_time` (calls, listings, passthrough) is the authorizer's time
+      limit; None means `ts.AUTHORIZER_MAX_TIME`. The expiry check keeps the
+      default: it runs no argument check.
     - no revocation check yet (see the root TODO.md).
 
 Usage tips:
@@ -77,9 +99,10 @@ Usage tips:
     get_user(token)                                # "alice" or None
     is_expired(token)                              # True once expired
     authorize_call(token, "orders", "query_orders", arguments_dict, schema_dict,
-                   resource_uri)
+                   resource_uri, max_time=timedelta(milliseconds=50))
 """
 
+import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -94,7 +117,13 @@ from biscuit_auth import (
 )
 
 from agentdiet.caveats import caveats as cv
+from agentdiet.caveats import decompiler as dc
 from agentdiet.tool_schema import tool_schema as ts
+
+logger = logging.getLogger(__name__)
+
+# the longest reason given to the agent
+REASON_LENGTH = 300
 
 
 @dataclass(frozen=True)
@@ -204,7 +233,7 @@ def get_granted_tool_set(token, server_name):
     return {fact.terms[0] for fact in fact_list if isinstance(fact.terms[0], str)}
 
 
-def get_listed_tool_set(token, server_name, tool_name_iterable, resource_uri):
+def get_listed_tool_set(token, server_name, tool_name_iterable, resource_uri, max_time=None):
     """Return the tools of tool_name_iterable the token allows, whatever arguments.
 
     Args:
@@ -213,6 +242,7 @@ def get_listed_tool_set(token, server_name, tool_name_iterable, resource_uri):
         tool_name_iterable (Iterable[str]): Candidate tools (e.g. the
             server's tools).
         resource_uri (str): Canonical URI of the called endpoint.
+        max_time (timedelta | None): Time limit of each authorization.
 
     Returns:
         set[str]: The candidates granted by the authority block and passing
@@ -228,7 +258,9 @@ def get_listed_tool_set(token, server_name, tool_name_iterable, resource_uri):
             continue
         try:
             ts.authorize_listing(token, server_name, tool_name,
-                                 extra_fact_list=[_get_resource_fact(resource_uri)])
+                                 extra_fact_list=[_get_resource_fact(resource_uri)],
+                                 extra_check_list=[cv.get_compiler_check()],
+                                 max_time=max_time)
         except AuthorizationError as error:
             _raise_if_expired(error)
             continue
@@ -237,7 +269,7 @@ def get_listed_tool_set(token, server_name, tool_name_iterable, resource_uri):
     return listed_tool_set
 
 
-def may_use_passthrough(token, server_name, tool_name_iterable, resource_uri):
+def may_use_passthrough(token, server_name, tool_name_iterable, resource_uri, max_time=None):
     """Return whether the token may use the server's non-tool methods.
 
     No fact describes non-tool methods yet, so the token cannot restrict
@@ -251,11 +283,13 @@ def may_use_passthrough(token, server_name, tool_name_iterable, resource_uri):
         server_name (str): Name of the called server.
         tool_name_iterable (Iterable[str]): The server's tools.
         resource_uri (str): Canonical URI of the called endpoint.
+        max_time (timedelta | None): Time limit of each authorization.
 
     Raises:
         TokenError: The token expired.
     """
-    return bool(get_listed_tool_set(token, server_name, tool_name_iterable, resource_uri))
+    return bool(get_listed_tool_set(token, server_name, tool_name_iterable, resource_uri,
+                                    max_time))
 
 
 def has_catalog_access(token, issuer, server_name):
@@ -294,7 +328,8 @@ def get_user(token):
     return str(next(iter(user_set)))
 
 
-def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict, resource_uri):
+def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict, resource_uri,
+                   max_time=None):
     """Authorize one tools/call against a verified token.
 
     Args:
@@ -305,20 +340,55 @@ def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict, r
             validated against `schema_dict`.
         schema_dict (dict): The tool's `inputSchema`.
         resource_uri (str): Canonical URI of the called endpoint.
+        max_time (timedelta | None): Time limit of the authorization.
 
     Raises:
         TokenError: The token expired.
         CallDeniedError: The token's checks or policies deny the call, or an
-            argument cannot be projected into facts.
+            argument cannot be projected into facts; its message is the
+            reason for the agent.
     """
     try:
         ts.authorize_call(token, server_name, tool_name, arguments_dict, schema_dict,
-                          extra_fact_list=[_get_resource_fact(resource_uri)])
+                          extra_fact_list=[_get_resource_fact(resource_uri)],
+                          extra_check_list=[cv.get_compiler_check()], max_time=max_time)
     except AuthorizationError as error:
         _raise_if_expired(error)
-        raise CallDeniedError(str(error)) from None
+        logger.info("call denied: server=%r tool=%r: %s", server_name, tool_name, error)
+        reason = get_denial_reason(error, server_name, tool_name, arguments_dict, schema_dict)
+        raise CallDeniedError(reason) from None
     except (ValueError, TypeError) as error:
         raise CallDeniedError(f"argument rejected: {error}") from None
+
+
+def get_denial_reason(error, server_name, tool_name, arguments_dict, schema_dict):
+    """Return the reason for the agent of a denied call.
+
+    Args:
+        error (AuthorizationError): The denial.
+        server_name (str): Name of the called server.
+        tool_name (str): Name of the called tool.
+        arguments_dict (dict): Arguments of the call.
+        schema_dict (dict): The tool's `inputSchema`.
+
+    Returns:
+        str: One message per failed check (see the module docstring), at
+        most `REASON_LENGTH` characters.
+    """
+    if ts.LIMIT_ERROR_TEXT in str(error):
+        return ("the call is too large for the token's checks (time limit reached); "
+                "send fewer items per call")
+    detail_list = ts.get_failed_check_detail_list(error)
+    if not detail_list:
+        return f"the token does not grant the tool {cv.quote_value(tool_name)}"
+
+    schema_by_tool_dict = {(server_name, tool_name): schema_dict}
+    message_list = []
+    for origin, source in detail_list:
+        message = _explain_failed_check(origin, source, schema_by_tool_dict, arguments_dict)
+        if message not in message_list:
+            message_list.append(message)
+    return _join_messages(message_list)
 
 
 def is_expired(token):
@@ -332,9 +402,8 @@ def is_expired(token):
 
 def _check_expiry(token):
     """Raise TokenError if an expiry check of the token fails now."""
-    builder = AuthorizerBuilder()
-    builder.add_fact(Fact("time({now})", {"now": datetime.now(tz=UTC)}))
-    builder.add_policy(Policy("allow if true"))
+    builder = ts.build_authorizer_builder([Fact("time({now})", {"now": datetime.now(tz=UTC)})],
+                                          [Policy("allow if true")])
     try:
         builder.build(token).authorize()
     # other checks fail without call facts: only expiry counts here
@@ -346,6 +415,55 @@ def _raise_if_expired(error):
     """Raise TokenError if an AuthorizationError lists a failed expiry check."""
     if any(cv.is_expiry_check(check) for check in ts.get_failed_check_list(error)):
         raise TokenError("token expired") from None
+
+
+def _explain_failed_check(origin, source, schema_by_tool_dict, arguments_dict):
+    """Return one failed check in plain words, prefixed with where it comes from."""
+    if origin == ts.AUTHORIZER:
+        where = "server"
+    elif origin == 0:
+        where = "issuer grant"
+    else:
+        where = f"attenuation block {origin}"
+
+    recognized = dc.recognize_check(source, schema_by_tool_dict)
+    if recognized is None:
+        return f"{where}: this check failed: {cv.quote_value(source)}"
+    if recognized.kind == dc.CONSTRAINT:
+        value = dc.get_argument_value(arguments_dict, recognized.path_list)
+        return f"{where}: {recognized.constraint.explain_violation(value)}"
+    if recognized.kind == dc.COMPILER:
+        return f"{where}: the token was compiled by an outdated issuer; get a new token"
+    if recognized.kind == dc.EXPIRY:
+        return f"{where}: the token expired"
+    if recognized.kind == dc.TOOL_ALLOW:
+        tool_list = [tool for _, tool in recognized.tool_pair_list]
+        return f"{where}: only the tools {cv.quote_value(tool_list)} are allowed"
+
+    path = cv.format_path(recognized.path_list)
+    if recognized.kind == dc.CONTAINER:
+        return f"{where}: `{path}` must be a single value, not an object or an array"
+    if recognized.kind == dc.ITEM_CONTAINER:
+        return f"{where}: `{path}` must be an array of single values"
+    return f"{where}: `{path}` is missing; this grant requires it"
+
+
+def _join_messages(message_list):
+    """Join messages by newlines within REASON_LENGTH, counting the ones left out."""
+    # room for "(and N more)" after the first message, when others follow
+    first_length = REASON_LENGTH
+    if len(message_list) > 1:
+        first_length -= len(f"\n(and {len(message_list) - 1} more)")
+    text = message_list[0]
+    if len(text) > first_length:
+        text = text[:first_length - 3] + "..."
+    for index, message in enumerate(message_list[1:], start=1):
+        remaining_count = len(message_list) - index
+        more = f"\n(and {remaining_count - 1} more)" if remaining_count > 1 else ""
+        if len(text) + 1 + len(message) + len(more) > REASON_LENGTH:
+            return f"{text}\n(and {remaining_count} more)"
+        text += "\n" + message
+    return text
 
 
 def _get_resource_fact(resource_uri):

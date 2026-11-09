@@ -10,7 +10,9 @@
  *     root block (the user's rights, bound to the server) plus the caveat
  *     block of the current choices, signed by a throwaway key.
  *   - the argument list of the selected tool is shown as a reminder of
- *     what the call can contain.
+ *     what the call can contain, with each argument's format.
+ *   - a denial shows the reason the agent would get, one line per failed
+ *     check.
  *   - the result is cleared whenever policies, tool or arguments change,
  *     so a stale verdict is never shown.
  *
@@ -83,7 +85,11 @@ export function DryRunPanel({ consent, policies }: Props) {
         <p className="muted">
           Arguments:{' '}
           {selected.arguments
-            .map((argument) => `${formatPath(argument.path)}: ${argument.kind}`)
+            .map((argument) => {
+              const format = argument.format ?? argument.item_format
+              return `${formatPath(argument.path)}: ${argument.kind}`
+                + (format ? ` (${format})` : '')
+            })
             .join(', ')}
         </p>
       )}

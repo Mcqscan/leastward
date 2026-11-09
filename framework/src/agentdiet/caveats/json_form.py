@@ -4,7 +4,8 @@ Intention:
     Define a JSON format for tool policies, so clients in any language can
     send them to a Python service (e.g. the Studio API), which parses
     them here; and tell those clients which constraints make sense for each
-    argument of a tool's `inputSchema`.
+    argument of a tool's `inputSchema`, which ones are suggested, and which
+    arguments look sensitive but are left unconstrained.
 
 Implementation details:
     - A tool policy is
@@ -12,31 +13,59 @@ Implementation details:
     - A constraint is an object with a `type` and type-specific fields;
       `path` is an `mcp:arg` path (list of keys / indexes) and `required`
       defaults to true where it applies:
-        equals        {path, value, required?}
-        one_of        {path, values, required?}
-        at_most       {path, max, required?}
-        at_least      {path, min, required?}
-        between       {path, min, max, required?}
-        date_range    {path, after?, before?, required?}   (RFC 3339)
-        all_items_in  {path, values}
-        forbid        {path, value}
+        equals                {path, value, required?}
+        one_of                {path, values, required?}
+        at_most               {path, max, required?}
+        at_least              {path, min, required?}
+        between               {path, min, max, required?}
+        date_range            {path, after?, before?, required?}   (RFC 3339)
+        all_items_in          {path, values}
+        forbid                {path, value}
+        email_in_domain       {path, domains, include_subdomains?, required?}
+        email_list_in_domain  {path, domains, include_subdomains?, required?}
+        url_host_in           {path, hosts, include_subdomains?, schemes?,
+                               ports?, required?}
+        path_beneath          {path, root, required?}
+        name_prefix           {path, prefix, required?}
+        max_length            {path, max, required?}   (UTF-8 bytes)
+        max_items             {path, max}
     - Numeric bounds (`min`, `max`) are parsed as `Decimal` from a JSON
-      number or a decimal string, so `"0.1"` stays exact. Other values are
-      passed as decoded; unit conversion against the schema happens when
-      the policy is compiled, as for Python-built constraints.
+      number or a decimal string, so `"0.1"` stays exact; the `max` of
+      `max_length` and `max_items` is an integer. Other values are passed
+      as decoded; unit conversion against the schema happens when the
+      policy is compiled, as for Python-built constraints.
     - Malformed input raises `PolicyFormatError` (a `ValueError`: it is bad
-      input data, not a programming error) with a message naming the field;
-      schema-level validation still happens at compile time. This module is
-      the authority on validity: services may describe the format with
-      their own typed models (e.g. for OpenAPI), but must still parse here.
+      input data, not a programming error) with a message naming the field,
+      also for parameters the typed string constraints refuse (a domain
+      that is not ASCII, a relative root); schema-level validation still
+      happens at compile time. This module is the authority on validity:
+      services may describe the format with their own typed models (e.g.
+      for OpenAPI), but must still parse here.
     - `get_argument_list()` flattens a tool's `inputSchema` into the
-      argument paths a constraint can target, each with a `kind` and the
-      constraint types offered for it (`CONSTRAINT_TYPES_BY_KIND`). Nested
+      argument paths a constraint can target, each with a `kind`, its
+      `format` (and `item_format` for arrays) when the schema declares one,
+      the constraint types offered for it, and the suggested ones. Nested
       objects are walked; arrays of scalars are one `array` argument;
       arrays of objects and untyped arguments are skipped. The schema goes
       through `ts.normalize_schema` first, as for compiling, so optional
       arguments rendered as nullable unions (`int | None`) and fields of
       nested models (`$ref`) are offered.
+    - offers depend on the kind only (`CONSTRAINT_TYPES_BY_KIND`; arrays of
+      strings also get `ITEM_CONSTRAINT_TYPES_BY_KIND["string"]`, checked on
+      every item). `forbid` is not offered for strings: it is bypassed by a
+      variant of the value (letter case, spaces); it is still parsed.
+    - `suggested_types` lists, in order and without duplicates, the types
+      suggested by the argument's `format` (`email`, `idn-email`; `uri`,
+      `iri`, `url`), by its name (`to`, `cc`, `bcc`, `recipient*`, `email`;
+      `url`, `uri`, `link`, `endpoint`, `webhook*`; `path`, `file*`, `dir`,
+      `directory`, `folder`; `branch`, `ref`, `head`, `base`), then by its
+      kind. Names are split into words (`snake_case`, `camelCase`). Each
+      entry is `{"type", "reason"}` with `reason` one of `format`, `name`,
+      `kind`. Suggestions never apply a constraint by themselves.
+    - `get_unconstrained_argument_list()` reports the arguments with a
+      `format` or `name` suggestion and no constraint on their path but a
+      size bound (`max_items`, `max_length`), for a notice before approval ("`cc` looks like a recipient and is not
+      limited") or a planner's grant check.
 
 Usage tips:
     from agentdiet.caveats import caveats as cv, json_form
@@ -45,14 +74,24 @@ Usage tips:
         {"server": "orders.b.com", "tool": "query_orders", "constraints": [
             {"type": "at_most", "path": ["amount"], "max": "100"},
         ]},
+        {"server": "mail.b.com", "tool": "send_email", "constraints": [
+            {"type": "email_in_domain", "path": ["to"], "domains": ["foo.com"]},
+        ]},
     ])
     block = cv.compile_caveat_block(policy_list, schema_by_tool_dict)
 
     json_form.get_argument_list(input_schema_dict)
-    # [{"path": ["amount"], "kind": "number",
-    #   "constraint_types": ["equals", "one_of", "at_most", ...]}, ...]
+    # [{"path": ["to"], "kind": "array", "item_kind": "string",
+    #   "constraint_types": ["all_items_in", "max_items", "email_in_domain", ...],
+    #   "suggested_types": [{"type": "email_in_domain", "reason": "name"},
+    #                       {"type": "all_items_in", "reason": "kind"}, ...]}, ...]
+
+    json_form.get_unconstrained_argument_list(policy_list, schema_by_tool_dict)
+    # [{"server": "mail.b.com", "tool": "send_email", "path": ["cc"],
+    #   "suggested_types": [{"type": "email_in_domain", "reason": "name"}]}]
 """
 
+import re
 from decimal import Decimal, InvalidOperation
 
 from agentdiet.caveats import caveats as cv
@@ -64,13 +103,38 @@ class PolicyFormatError(ValueError):
 
 
 CONSTRAINT_TYPES_BY_KIND = {
-    "string": ["equals", "one_of", "forbid"],
+    "string": ["equals", "one_of", "email_in_domain", "email_list_in_domain", "url_host_in",
+               "path_beneath", "name_prefix", "max_length"],
     "integer": ["equals", "one_of", "at_most", "at_least", "between", "forbid"],
     "number": ["equals", "one_of", "at_most", "at_least", "between", "forbid"],
     "boolean": ["equals"],
     "date-time": ["date_range"],
-    "array": ["all_items_in"],
+    "array": ["all_items_in", "max_items"],
 }
+# types an array also gets for its items, by item kind
+ITEM_CONSTRAINT_TYPES_BY_KIND = {
+    "string": ["email_in_domain", "url_host_in", "path_beneath", "name_prefix"],
+}
+
+_EMAIL_FORMAT_SET = {"email", "idn-email"}
+_URL_FORMAT_SET = {"uri", "iri", "url"}
+_RECIPIENT_NAME_SET = {"to", "cc", "bcc"}
+_EMAIL_WORD_SET = {"email", "emails"}
+_URL_WORD_SET = {"url", "urls", "uri", "uris", "link", "links", "endpoint", "endpoints",
+                 "href"}
+_PATH_WORD_SET = {"path", "paths", "dir", "dirs", "directory", "directories", "folder",
+                  "folders"}
+_BRANCH_NAME_SET = {"branch", "ref", "head", "base"}
+_BRANCH_WORD_SET = {"branch", "branches"}
+_KIND_SUGGESTION_BY_KIND = {
+    "string": ["one_of"],
+    "integer": ["at_most"],
+    "number": ["at_most"],
+    "boolean": ["equals"],
+    "date-time": ["date_range"],
+    "array": ["all_items_in", "max_items"],
+}
+_WORD_PATTERN = re.compile(r"[A-Z]?[a-z]+|[A-Z]+(?![a-z])|[0-9]+")
 
 
 def tool_policy_list_from_json(json_list):
@@ -100,7 +164,13 @@ def constraint_from_json(json_dict):
     if constraint_type not in _PARSER_BY_TYPE:
         raise PolicyFormatError(f"unknown constraint type: {constraint_type!r}")
     path_list = _get_path(json_dict)
-    return _PARSER_BY_TYPE[constraint_type](json_dict, path_list)
+    try:
+        return _PARSER_BY_TYPE[constraint_type](json_dict, path_list)
+    except PolicyFormatError:
+        raise
+    # parameters refused by a constraint's own validation
+    except ValueError as error:
+        raise PolicyFormatError(f"{constraint_type}: {error}") from None
 
 
 def get_argument_list(schema_dict):
@@ -108,6 +178,44 @@ def get_argument_list(schema_dict):
     argument_list = []
     _collect_arguments(ts.normalize_schema(schema_dict), [], argument_list)
     return argument_list
+
+
+def get_unconstrained_argument_list(tool_policy_list, schema_by_tool_dict):
+    """Return the arguments that look sensitive and have no constraint.
+
+    Args:
+        tool_policy_list (list[ToolPolicy]): Policies to check.
+        schema_by_tool_dict (dict): Maps `(server_name, tool_name)` to the
+            tool's `inputSchema`; tools without a schema are skipped.
+
+    Returns:
+        list[dict]: `{"server", "tool", "path", "suggested_types"}` per
+        argument with a `format` or `name` suggestion and no constraint on
+        exactly its path other than `MaxItems` or `MaxLength` (a size bound
+        does not limit what it holds); `suggested_types` keeps those
+        suggestions only.
+    """
+    result_list = []
+    for tool_policy in tool_policy_list:
+        key = (tool_policy.server_name, tool_policy.tool_name)
+        if key not in schema_by_tool_dict:
+            continue
+        # a size bound does not limit what the argument holds
+        constrained_path_set = {tuple(constraint.path_list)
+                                for constraint in tool_policy.constraint_list
+                                if not isinstance(constraint, (cv.MaxItems, cv.MaxLength))}
+        for argument in get_argument_list(schema_by_tool_dict[key]):
+            suggestion_list = [suggestion for suggestion in argument["suggested_types"]
+                               if suggestion["reason"] != "kind"]
+            if suggestion_list and tuple(argument["path"]) not in constrained_path_set:
+                result_list.append({
+                    "server": tool_policy.server_name,
+                    "tool": tool_policy.tool_name,
+                    "path": argument["path"],
+                    "suggested_types": suggestion_list,
+                })
+
+    return result_list
 
 
 def _collect_arguments(schema_dict, path_list, argument_list):
@@ -121,16 +229,28 @@ def _collect_arguments(schema_dict, path_list, argument_list):
             continue
         if kind is None:
             continue
-        argument = {
-            "path": sub_path_list,
-            "kind": kind,
-            "constraint_types": CONSTRAINT_TYPES_BY_KIND[kind],
-        }
+
+        argument = {"path": sub_path_list, "kind": kind}
+        constraint_type_list = list(CONSTRAINT_TYPES_BY_KIND[kind])
+        item_kind = None
+        item_format = None
         if kind == "array":
-            item_kind = _get_kind(ts.get_sub_schema(sub_schema_dict, [0]) or {})
+            item_schema_dict = ts.get_sub_schema(sub_schema_dict, [0]) or {}
+            item_kind = _get_kind(item_schema_dict)
             if item_kind not in ("string", "integer", "number", "boolean"):
                 continue
             argument["item_kind"] = item_kind
+            constraint_type_list += ITEM_CONSTRAINT_TYPES_BY_KIND.get(item_kind, [])
+            item_format = item_schema_dict.get("format")
+            if isinstance(item_format, str):
+                argument["item_format"] = item_format
+
+        argument_format = sub_schema_dict.get("format")
+        if isinstance(argument_format, str):
+            argument["format"] = argument_format
+        argument["constraint_types"] = constraint_type_list
+        argument["suggested_types"] = _get_suggestion_list(
+            key, kind, item_kind, argument_format if kind == "string" else item_format)
         if "description" in sub_schema_dict:
             argument["description"] = sub_schema_dict["description"]
         argument_list.append(argument)
@@ -150,6 +270,62 @@ def _get_kind(schema_dict):
     return None
 
 
+def _get_suggestion_list(name, kind, item_kind, string_format):
+    """Return the suggested types of an argument, by format, name, then kind.
+
+    string_format: the format of the string itself, or of the items of an
+    array of strings; None otherwise.
+    """
+    is_string_like = kind == "string" or item_kind == "string"
+    suggestion_list = []
+    if is_string_like:
+        for constraint_type in _get_format_type_list(string_format):
+            suggestion_list.append({"type": constraint_type, "reason": "format"})
+        for constraint_type in _get_name_type_list(name):
+            suggestion_list.append({"type": constraint_type, "reason": "name"})
+    for constraint_type in _KIND_SUGGESTION_BY_KIND[kind]:
+        suggestion_list.append({"type": constraint_type, "reason": "kind"})
+
+    # an array checks its items: only the item types it is offered
+    if kind == "array":
+        offered_set = set(CONSTRAINT_TYPES_BY_KIND["array"])
+        offered_set |= set(ITEM_CONSTRAINT_TYPES_BY_KIND.get(item_kind, []))
+        suggestion_list = [suggestion for suggestion in suggestion_list
+                           if suggestion["type"] in offered_set]
+
+    seen_set = set()
+    result_list = []
+    for suggestion in suggestion_list:
+        if suggestion["type"] not in seen_set:
+            seen_set.add(suggestion["type"])
+            result_list.append(suggestion)
+    return result_list
+
+
+def _get_format_type_list(string_format):
+    if string_format in _EMAIL_FORMAT_SET:
+        return ["email_in_domain", "email_list_in_domain"]
+    if string_format in _URL_FORMAT_SET:
+        return ["url_host_in"]
+    return []
+
+
+def _get_name_type_list(name):
+    word_list = [word.lower() for word in _WORD_PATTERN.findall(name)]
+    lower_name = name.lower()
+    type_list = []
+    if (lower_name in _RECIPIENT_NAME_SET or set(word_list) & _EMAIL_WORD_SET
+            or any(word.startswith("recipient") for word in word_list)):
+        type_list += ["email_in_domain", "email_list_in_domain"]
+    if set(word_list) & _URL_WORD_SET or any(word.startswith("webhook") for word in word_list):
+        type_list.append("url_host_in")
+    if set(word_list) & _PATH_WORD_SET or any(word.startswith("file") for word in word_list):
+        type_list.append("path_beneath")
+    if lower_name in _BRANCH_NAME_SET or set(word_list) & _BRANCH_WORD_SET:
+        type_list.append("name_prefix")
+    return type_list
+
+
 def _require_dict(value, label):
     if not isinstance(value, dict):
         raise PolicyFormatError(f"{label} must be an object")
@@ -160,6 +336,43 @@ def _get_str(json_dict, key):
     if not isinstance(value, str) or not value:
         raise PolicyFormatError(f"'{key}' must be a non-empty string")
     return value
+
+
+def _get_str_list(json_dict, key, default=None):
+    if key not in json_dict and default is not None:
+        return list(default)
+    value_list = json_dict.get(key)
+    is_valid = (isinstance(value_list, list) and value_list
+                and all(isinstance(value, str) and value for value in value_list))
+    if not is_valid:
+        raise PolicyFormatError(f"'{key}' must be a non-empty list of non-empty strings")
+    return value_list
+
+
+def _get_bool(json_dict, key, default):
+    value = json_dict.get(key, default)
+    if not isinstance(value, bool):
+        raise PolicyFormatError(f"'{key}' must be a boolean")
+    return value
+
+
+def _get_count(json_dict, key):
+    value = json_dict.get(key)
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise PolicyFormatError(f"'{key}' must be a non-negative integer")
+    return value
+
+
+def _get_port_list(json_dict, key):
+    if json_dict.get(key) is None:
+        return None
+    value_list = json_dict[key]
+    is_valid = (isinstance(value_list, list) and value_list
+                and all(isinstance(value, int) and not isinstance(value, bool)
+                        for value in value_list))
+    if not is_valid:
+        raise PolicyFormatError(f"'{key}' must be a non-empty list of integers")
+    return value_list
 
 
 def _get_path(json_dict):
@@ -175,10 +388,7 @@ def _get_path(json_dict):
 
 
 def _get_required(json_dict):
-    required = json_dict.get("required", True)
-    if not isinstance(required, bool):
-        raise PolicyFormatError("'required' must be a boolean")
-    return required
+    return _get_bool(json_dict, "required", True)
 
 
 def _get_value(json_dict, key):
@@ -233,4 +443,18 @@ _PARSER_BY_TYPE = {
                                             _get_date(d, "before"), _get_required(d)),
     "all_items_in": lambda d, p: cv.AllItemsIn(p, _get_value_set(d)),
     "forbid": lambda d, p: cv.Forbid(p, _get_value(d, "value")),
+    "email_in_domain": lambda d, p: cv.EmailInDomain(
+        p, _get_str_list(d, "domains"), _get_bool(d, "include_subdomains", False),
+        _get_required(d)),
+    "email_list_in_domain": lambda d, p: cv.EmailListInDomain(
+        p, _get_str_list(d, "domains"), _get_bool(d, "include_subdomains", False),
+        _get_required(d)),
+    "url_host_in": lambda d, p: cv.UrlHostIn(
+        p, _get_str_list(d, "hosts"), _get_bool(d, "include_subdomains", False),
+        tuple(_get_str_list(d, "schemes", default=["https"])), _get_port_list(d, "ports"),
+        _get_required(d)),
+    "path_beneath": lambda d, p: cv.PathBeneath(p, _get_str(d, "root"), _get_required(d)),
+    "name_prefix": lambda d, p: cv.NamePrefix(p, _get_str(d, "prefix"), _get_required(d)),
+    "max_length": lambda d, p: cv.MaxLength(p, _get_count(d, "max"), _get_required(d)),
+    "max_items": lambda d, p: cv.MaxItems(p, _get_count(d, "max")),
 }

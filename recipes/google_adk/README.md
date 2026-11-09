@@ -17,7 +17,9 @@ the tests sign in and approve over HTTP, as the demo's smoke test does.
 They check that the gateway enforces the token, and that every sub-agent's
 token is the root token plus the blocks due (the sub-agent's, the task's),
 listing and allowing only its tools; per-task narrowing chosen by the model
-(a note id pinned) is checked the same way. They read `.env`, use a
+(a note id pinned) is checked the same way, and so is a domain rule ("never
+share outside example.com"): every `notes_share` grant must constrain the
+recipient so that the token refuses an outside address. They read `.env`, use a
 temporary token cache, and clean up the notes they create.
 
 ```bash

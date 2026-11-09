@@ -8,6 +8,101 @@ changes are grouped by subproject, then by type (Added, Changed, Removed,
 Fixed, Security). Each entry says what now behaves differently and why it
 matters; the commits hold the implementation details.
 
+## 2026-11-09
+
+### framework
+
+#### Added
+
+- Typed string constraints: `EmailInDomain`, `EmailListInDomain` (several
+  recipients in one comma-separated value), `UrlHostIn`, `PathBeneath`,
+  `NamePrefix`, plus `MaxLength` (UTF-8 bytes) and `MaxItems`. A policy can
+  now say "recipients in example.com" or "URLs on api.example.com" instead
+  of listing every value. Each one compiles to a strict, anchored grammar
+  that refuses what parsers disagree on (display names, user info in URLs,
+  look-alike domains, `..` segments), and is tested against Python's
+  `email`, `urllib.parse`, `posixpath` and a WHATWG URL parser. Domains are
+  ASCII only (international ones in their `xn--` form). `PathBeneath`
+  protects only if the server does not follow symlinks out of the
+  directory.
+- Regex cost budget: a block whose patterns could take more than about
+  10 ms to check is refused at compile time, and arrays checked by a string
+  type get an implicit `MaxItems(20)`, so one call cannot stall the
+  authorizer (biscuit holds the GIL, so a slow check delays every request
+  of the process).
+- Refusal reasons: a denied call now says, per failed check, which block
+  refused it (`issuer grant`, `attenuation block N`, `server`), what the
+  argument must be and its value, e.g. `` `email` = "x@evil.com" is not one
+  bare email address in example.com ``, instead of the raw Biscuit error,
+  so the model knows what to change. A call that hits the time limit is
+  told to send fewer items, an ungranted tool is named.
+- JSON form: the new types, and per argument its `format`, `item_format`
+  and `suggested_types` (from the format, the name, then the kind, each
+  with its reason). `get_unconstrained_argument_list` names sensitive
+  arguments a policy leaves unconstrained.
+- `ServerAuthorization(authorizer_max_time=...)` for embedded servers
+  (default 20 ms, was biscuit's 1 ms).
+
+#### Changed
+
+- Grant blocks carry `ad:compiler(1)`, and listings and calls require it:
+  tokens issued before this change are refused, and a future fix to the
+  compiler can retire tokens compiled before it.
+- `forbid` is no longer offered for strings: a variant of the value
+  (letter case, spaces) bypasses it. It is still parsed.
+
+### gateway
+
+#### Added
+
+- `authorizer_max_time_ms` (optional, default 20): the time limit of one
+  authorization.
+
+#### Changed
+
+- Refusals carry the new reasons; embedded servers give the same text.
+
+### issuer
+
+#### Changed
+
+- The consent API's `compile` returns `{"datalog", "notices"}`: notices
+  name sensitive arguments (recipients, URLs, paths, names) left
+  unconstrained. The dry run authorizes as the resource servers do and
+  returns the reason the agent would get.
+
+### studio
+
+#### Added
+
+- The constraint editor offers the new types, suggested ones first and
+  marked with why, with one line of help per type (a warning for
+  `path_beneath`); notices are listed next to Approve; the dry run shows
+  each argument's format.
+
+### recipes
+
+#### Changed
+
+- ADK attenuating agent: the planner is told to use the typed constraints
+  when the user limits a domain, host, directory or prefix, and
+  `spawn_sub_agent` returns and logs sensitive arguments left
+  unconstrained. With Gemini, asked to share a note only within
+  example.com, it granted `email_in_domain` and the token refused the
+  outside address.
+
+#### Fixed
+
+- The delegating agent's live tests, broken since embedded mode (the agent
+  has no `module.login`).
+
+### demo
+
+#### Added
+
+- `notes_share(note_id, email)` on the three notes servers (a `writers`
+  right) and an optional `url` on notes, to try the typed constraints.
+
 ## 2026-11-06
 
 ### Repository

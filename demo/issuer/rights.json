@@ -12,12 +12,15 @@
       {"server": "notes", "tool": "notes_create"},
       {"server": "notes", "tool": "notes_update"},
       {"server": "notes", "tool": "notes_delete"},
+      {"server": "notes", "tool": "notes_share"},
       {"server": "notes_2025", "tool": "notes_create"},
       {"server": "notes_2025", "tool": "notes_update"},
       {"server": "notes_2025", "tool": "notes_delete"},
+      {"server": "notes_2025", "tool": "notes_share"},
       {"server": "notes_embedded", "tool": "notes_create"},
       {"server": "notes_embedded", "tool": "notes_update"},
-      {"server": "notes_embedded", "tool": "notes_delete"}
+      {"server": "notes_embedded", "tool": "notes_delete"},
+      {"server": "notes_embedded", "tool": "notes_share"}
     ]
   }
 }

@@ -23,6 +23,8 @@ server = [
 
 [dependency-groups]
 dev = [
+    "ada-url==4.0.0",
+    "hypothesis==6.170.10",
     "jsonschema>=4.26.0",
     "mcp>=2.3.0",
     "pydantic>=2",

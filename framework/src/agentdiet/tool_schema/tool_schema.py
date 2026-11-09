@@ -2,7 +2,7 @@
 Implementation details:
     - public API, defined first in decreasing order of expected use:
       `authorize_call`, `authorize_listing`, `get_failed_check_list`,
-      `get_fact_list`, `get_policy_list`, `get_authorizer_source`,
+      `get_failed_check_detail_list`, `get_fact_list`, `get_policy_list`, `get_authorizer_source`,
       `build_authorizer_builder`, then the schema helpers shared with
       `agentdiet.caveats`: `normalize_schema`, `convert_leaf_value`,
       `get_sub_schema`, `get_type_set`; `_`-prefixed functions below them
@@ -41,7 +41,8 @@ Implementation details:
       authorizing a call.
     - `get_failed_check_list()` parses the message of an
       `AuthorizationError`, since biscuit-python 0.4.0 exposes failed checks
-      only there. A holder can forge entries with string literals in their
+      only there; `get_failed_check_detail_list()` also gives the origin of
+      each check (`AUTHORIZER`, or the index of its block). A holder can forge entries with string literals in their
       own checks (e.g. a fake expiry check); use the result only to choose
       how to report a denial, never to allow.
     - `mcp:arg` paths are arrays of keys / indexes (e.g. `["items", 0]`);
@@ -81,7 +82,19 @@ Implementation details:
     - `extra_fact_list` carries server-side facts (e.g. `spent(...)` from a
       ledger, for cumulative budgets: tokens are stateless). Authorizer
       facts are visible to the checks of every token block.
-    - public constant: `NUMBER_SCALE`.
+    - authorizers get explicit limits (`build_authorizer_builder`): biscuit's
+      default `max_time` is 1 ms, which a few regex checks exceed (each costs
+      about 0.1 ms, the pattern being compiled at every evaluation), so
+      denials would depend on the load of the host. `AUTHORIZER_MAX_TIME`
+      bounds the CPU time one authorization may take by default (callers
+      may pass their own `max_time`); `max_facts` and `max_iterations` keep
+      biscuit's defaults. A refusal at a limit is an `AuthorizationError`
+      whose message holds `LIMIT_ERROR_TEXT`.
+    - `extra_check_list` carries authorizer checks, e.g. the compiler
+      version check of `agentdiet.caveats.get_compiler_check()`; they see
+      the authority block and the authorizer only.
+    - public constants: `NUMBER_SCALE`, `AUTHORIZER_MAX_TIME`, `AUTHORIZER`,
+      `LIMIT_ERROR_TEXT`.
 
 Usage tips:
     from biscuit_auth import Biscuit
@@ -111,7 +124,7 @@ Usage tips:
 """
 
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from urllib.parse import unquote
 
@@ -119,6 +132,12 @@ from biscuit_auth import AuthorizerBuilder, Fact, Policy
 
 # JSON `number` values are projected as integers in millionths
 NUMBER_SCALE = 10**6
+# CPU time one authorization may take (biscuit's default is 1 ms)
+AUTHORIZER_MAX_TIME = timedelta(milliseconds=20)
+# origin of a failed check written by the authorizer, not by a token block
+AUTHORIZER = "authorizer"
+# in the message of an AuthorizationError raised at a limit (time, facts)
+LIMIT_ERROR_TEXT = "Reached Datalog execution limits"
 
 _INT64_MIN = -(2**63)
 _INT64_MAX = 2**63 - 1
@@ -135,11 +154,12 @@ _MAX_REF_EXPANSION_COUNT = 1000
 _FAILED_CHECK_INTRO = "the following checks failed: "
 # separates the failed checks in an AuthorizationError message
 _FAILED_CHECK_SEPARATOR_PATTERN = re.compile(
-    r"(?:, )?Check n°\d+ in (?:block n°\d+|authorizer): ")
+    r"(?:, )?Check n°\d+ in (?:block n°(\d+)|(authorizer)): ")
 
 
 def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict,
-                   policy_list=None, extra_fact_list=None):
+                   policy_list=None, extra_fact_list=None, extra_check_list=None,
+                   max_time=None):
     """Authorize one tools/call against a verified token.
 
     Args:
@@ -153,6 +173,10 @@ def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict,
             order. Defaults to `get_policy_list()`.
         extra_fact_list (list[Fact] | None): Server-side facts added to the
             authorizer, e.g. `spent(...)` for a cumulative budget.
+        extra_check_list (list[Check] | None): Authorizer checks, e.g. the
+            compiler version check.
+        max_time (timedelta | None): Time limit of the authorization;
+            None means `AUTHORIZER_MAX_TIME`.
 
     Returns:
         Authorizer: The authorizer after a successful authorization, for
@@ -173,12 +197,14 @@ def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict,
         policy_list = get_policy_list()
     fact_list = get_fact_list(server_name, tool_name, arguments_dict, schema_dict)
     fact_list += extra_fact_list or []
-    authorizer = build_authorizer_builder(fact_list, policy_list).build(token)
+    authorizer = build_authorizer_builder(fact_list, policy_list, extra_check_list,
+                                          max_time).build(token)
     authorizer.authorize()
     return authorizer
 
 
-def authorize_listing(token, server_name, tool_name, policy_list=None, extra_fact_list=None):
+def authorize_listing(token, server_name, tool_name, policy_list=None, extra_fact_list=None,
+                      extra_check_list=None, max_time=None):
     """Authorize a tool whatever its arguments, e.g. to list it.
 
     Args:
@@ -190,6 +216,9 @@ def authorize_listing(token, server_name, tool_name, policy_list=None, extra_fac
             order. Defaults to `get_policy_list()`.
         extra_fact_list (list[Fact] | None): Server-side facts added to the
             authorizer, as for `authorize_call`.
+        extra_check_list (list[Check] | None): Authorizer checks, as for
+            `authorize_call`.
+        max_time (timedelta | None): Time limit, as for `authorize_call`.
 
     Returns:
         Authorizer: The authorizer after a successful authorization.
@@ -203,7 +232,8 @@ def authorize_listing(token, server_name, tool_name, policy_list=None, extra_fac
     fact_list = _get_context_fact_list(server_name, tool_name)
     fact_list.append(Fact("mcp:listing(true)"))
     fact_list += extra_fact_list or []
-    authorizer = build_authorizer_builder(fact_list, policy_list).build(token)
+    authorizer = build_authorizer_builder(fact_list, policy_list, extra_check_list,
+                                          max_time).build(token)
     authorizer.authorize()
     return authorizer
 
@@ -221,10 +251,34 @@ def get_failed_check_list(error):
         order; empty if the error lists no failed check. Holders can forge
         entries (see the module docstring).
     """
+    return [source for _, source in get_failed_check_detail_list(error)]
+
+
+def get_failed_check_detail_list(error):
+    """Return the failed checks of an AuthorizationError with their origin.
+
+    Args:
+        error (AuthorizationError): Error raised by an authorization.
+
+    Returns:
+        list[tuple[int | str, str]]: `(origin, source)` per failed check, in
+        the error's order: `origin` is the index of the check's block (0
+        for the authority block) or `AUTHORIZER`. Holders can forge entries
+        (see the module docstring).
+    """
     _, intro, check_text = str(error).partition(_FAILED_CHECK_INTRO)
     if not intro:
         return []
-    return [source for source in _FAILED_CHECK_SEPARATOR_PATTERN.split(check_text) if source]
+    # split() returns: text before the first separator, then per check its
+    # block index group, its authorizer group and its source
+    part_list = _FAILED_CHECK_SEPARATOR_PATTERN.split(check_text)
+    detail_list = []
+    for index in range(1, len(part_list) - 2, 3):
+        block_index, authorizer, source = part_list[index:index + 3]
+        if source:
+            origin = AUTHORIZER if authorizer else int(block_index)
+            detail_list.append((origin, source))
+    return detail_list
 
 
 def get_fact_list(server_name, tool_name, arguments_dict, schema_dict):
@@ -269,11 +323,19 @@ def get_authorizer_source(fact_list, policy_list):
     return "".join(statement + ";\n" for statement in statement_list)
 
 
-def build_authorizer_builder(fact_list, policy_list):
-    """Return an AuthorizerBuilder holding the given facts and policies."""
+def build_authorizer_builder(fact_list, policy_list, check_list=None, max_time=None):
+    """Return an AuthorizerBuilder with the given facts, checks and policies.
+
+    Its time limit is max_time, or `AUTHORIZER_MAX_TIME` if None.
+    """
     builder = AuthorizerBuilder()
+    limits = builder.limits()
+    limits.max_time = AUTHORIZER_MAX_TIME if max_time is None else max_time
+    builder.set_limits(limits)
     for fact in fact_list:
         builder.add_fact(fact)
+    for check in check_list or []:
+        builder.add_check(check)
     for policy in policy_list:
         builder.add_policy(policy)
     return builder

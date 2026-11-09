@@ -13,18 +13,25 @@ Implementation details:
         "max_lifetime_seconds", "csrf_token", "tools": [{"name",
         "description", "input_schema", "arguments"}]}`. Tools are the user's
         rights on the server, `arguments` the constraint targets of
-        `json_form.get_argument_list`. `redirect_uri` is where the code
+        `json_form.get_argument_list` (kind, `format`, offered and suggested
+        constraint types). `redirect_uri` is where the code
         goes, for the page to show its host (MCP requires it for metadata
         document clients); `metadata_document` is true for a client the
         operator did not register, identified by its metadata document.
-      - `POST .../compile` `{"policies"}` -> `{"datalog"}`: the caveat block
-        the policies (JSON form of `agentdiet.caveats.json_form`) compile
-        to.
+      - `POST .../compile` `{"policies"}` -> `{"datalog", "notices"}`: the
+        caveat block the policies (JSON form of `agentdiet.caveats.json_form`)
+        compile to, and the arguments of the allowed tools that look
+        sensitive (a recipient, a URL, a path, a branch, by `format` or
+        name) but are left unconstrained
+        (`json_form.get_unconstrained_argument_list`), for a notice before
+        approval.
       - `POST .../dry-run` `{"policies", "call": {"tool", "arguments"}}` ->
         `{"allowed", "reason", "policy_datalog", "authorizer_datalog"}`: the
-        call authorized as the gateway would (with `mcp:resource`) against
-        the real root block (the user's rights, maximum lifetime) plus the
-        caveat block, signed by a throwaway key. A projection error is a
+        call authorized as the gateway would
+        (`resource_server.authorize_call`: `mcp:resource`, compiler version
+        check, time limit) against the real root block (the user's rights,
+        maximum lifetime) plus the caveat block, signed by a throwaway key.
+        `reason` is the one the agent would get. A projection error is a
         deny, as in production.
       - `POST .../approve` `{"policies", "lifetime_seconds"}` ->
         `{"redirect_uri"}`: the client redirect with `code`, `state`, `iss`
@@ -62,8 +69,9 @@ from datetime import UTC, datetime, timedelta
 from urllib.parse import urlsplit
 
 from agentdiet.caveats import json_form
+from agentdiet.resource_server import resource_server as rs
 from agentdiet.tool_schema import tool_schema as ts
-from biscuit_auth import AuthorizationError, Fact, KeyPair
+from biscuit_auth import Fact, KeyPair
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
@@ -166,7 +174,10 @@ def get_route_list(config, store):
 
     async def handle_compile(_request, pending, _login_dict, body_dict):
         block = _compile_caveat_block(pending, body_dict)
-        return {"datalog": str(block)}
+        schema_by_tool_dict = get_schema_by_tool_dict(pending.server_name, pending.tool_list)
+        notice_list = json_form.get_unconstrained_argument_list(_parse_policies(body_dict),
+                                                                schema_by_tool_dict)
+        return {"datalog": str(block), "notices": notice_list}
 
     async def handle_dry_run(_request, pending, login_dict, body_dict):
         schema_by_tool_dict = get_schema_by_tool_dict(pending.server_name, pending.tool_list)
@@ -202,9 +213,9 @@ def get_route_list(config, store):
         result_dict["authorizer_datalog"] = ts.get_authorizer_source(
             fact_list + [resource_fact], ts.get_policy_list())
         try:
-            ts.authorize_call(token, pending.server_name, tool_name, arguments_dict,
-                              schema_dict, extra_fact_list=[resource_fact])
-        except AuthorizationError as error:
+            rs.authorize_call(token, pending.server_name, tool_name, arguments_dict,
+                              schema_dict, pending.resource_uri)
+        except (rs.CallDeniedError, rs.TokenError) as error:
             result_dict["reason"] = str(error)
             return result_dict
         result_dict["allowed"] = True

@@ -6,8 +6,9 @@ Intention:
     root key ids,
     issuers naming unknown servers, unknown keys, invalid root key ids,
     path-unsafe server names, invalid public keys, unset bearer token
-    variables, a non-boolean `catalog`, and a missing or non-canonical
-    `public_base_url` or `authorization_server`.
+    variables, a non-boolean `catalog`, a missing or non-canonical
+    `public_base_url` or `authorization_server`, and an invalid
+    `authorizer_max_time_ms` (its default and a set value are loaded).
 
 Implementation details:
     - starts from the `config_dict` fixture of `tests/conftest.py` (which
@@ -18,7 +19,10 @@ Usage tips:
     uv run pytest tests/test_config.py -v
 """
 
+from datetime import timedelta
+
 import pytest
+from agentdiet.tool_schema.tool_schema import AUTHORIZER_MAX_TIME
 from agentdiet_gateway.config_loader import ConfigError, load_config
 
 
@@ -125,4 +129,18 @@ def test_invalid_public_key(config_dict, write_config):
 def test_unset_bearer_token_variable(config_dict, write_config, monkeypatch):
     monkeypatch.delenv("AD_GATEWAY_TEST_UPSTREAM_TOKEN")
     with pytest.raises(ConfigError, match="is not set"):
+        load_config(write_config(config_dict))
+
+
+def test_authorizer_max_time(config_dict, write_config):
+    assert load_config(write_config(config_dict)).authorizer_max_time == AUTHORIZER_MAX_TIME
+    config_dict["authorizer_max_time_ms"] = 50
+    assert load_config(write_config(config_dict)).authorizer_max_time == timedelta(
+        milliseconds=50)
+
+
+@pytest.mark.parametrize("value", [0, -1, True, "20", 1.5, None])
+def test_invalid_authorizer_max_time(config_dict, write_config, value):
+    config_dict["authorizer_max_time_ms"] = value
+    with pytest.raises(ConfigError, match="'authorizer_max_time_ms' must be a positive"):
         load_config(write_config(config_dict))

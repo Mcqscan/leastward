@@ -1,8 +1,10 @@
 """
 Intention:
     Tests of the consent API: request details (client, server, user, the
-    user's rights with their constraint targets, CSRF token), compile, dry
-    run against the real rights plus the caveat block, approve (code
+    user's rights with their constraint targets, formats and suggested
+    types, CSRF token), compile (with notices for sensitive arguments left
+    unconstrained), dry run against the real rights plus the caveat block
+    (typed constraints, the agent's reason), approve (code
     redeemable at `/token`) and deny, and the protections: login session
     required, request bound to its user, same origin only, CSRF token and
     JSON body required on POSTs, invalid input answered with 422 / 400.
@@ -12,8 +14,8 @@ Implementation details:
       `fake_idp`, `log_in`, `start_authorization`, `make_pkce_pair`.
     - `open_consent` runs the flow until the consent page would load and
       returns the request id, the PKCE verifier and the GET answer.
-    - the tools file grants `query_orders(customer, amount)` and
-      `refund_order(order_id, amount)` on `orders`.
+    - the tools file grants `query_orders(customer, amount, notify_email)`
+      and `refund_order(order_id, amount)` on `orders`.
 
 Usage tips:
     uv run pytest tests/test_consent_api.py -v
@@ -70,8 +72,13 @@ def test_request_details(issuer):
     tool_by_name_dict = {tool["name"]: tool for tool in detail_dict["tools"]}
     assert set(tool_by_name_dict) == {"query_orders", "refund_order"}
     argument_list = tool_by_name_dict["query_orders"]["arguments"]
-    assert {tuple(argument["path"]) for argument in argument_list} == {("customer",),
-                                                                       ("amount",)}
+    argument_by_path = {tuple(argument["path"]): argument for argument in argument_list}
+    assert set(argument_by_path) == {("customer",), ("amount",), ("notify_email",)}
+    email_argument = argument_by_path[("notify_email",)]
+    assert email_argument["format"] == "email"
+    assert email_argument["suggested_types"][0] == {"type": "email_in_domain",
+                                                    "reason": "format"}
+    assert "email_in_domain" in email_argument["constraint_types"]
     assert "properties" in tool_by_name_dict["query_orders"]["input_schema"]
 
 
@@ -81,6 +88,51 @@ def test_compile(issuer):
                     detail_dict["csrf_token"])
     assert response.status_code == 200
     assert 'mcp:arg(["customer"], $v), $v == "alice"' in response.json()["datalog"]
+    assert response.json()["notices"] == [{
+        "server": "orders", "tool": "query_orders", "path": ["notify_email"],
+        # the name suggests the same types: kept once, with the first reason
+        "suggested_types": [{"type": "email_in_domain", "reason": "format"},
+                            {"type": "email_list_in_domain", "reason": "format"}],
+    }]
+
+
+def test_compile_without_notice_once_constrained(issuer):
+    request_id, _, detail_dict = open_consent(issuer)
+    policy_dict = {"server": "orders", "tool": "query_orders", "constraints": [
+        {"type": "email_in_domain", "path": ["notify_email"], "domains": ["foo.com"],
+         "required": False}]}
+    response = post(issuer, request_id, "compile", {"policies": [policy_dict]},
+                    detail_dict["csrf_token"])
+    assert response.status_code == 200
+    assert response.json()["notices"] == []
+    assert "$v.matches(" in response.json()["datalog"]
+
+
+def test_typed_constraint_with_bad_parameter_is_422(issuer):
+    request_id, _, detail_dict = open_consent(issuer)
+    policy_dict = {"server": "orders", "tool": "query_orders", "constraints": [
+        {"type": "email_in_domain", "path": ["notify_email"], "domains": ["bücher.de"]}]}
+    response = post(issuer, request_id, "compile", {"policies": [policy_dict]},
+                    detail_dict["csrf_token"])
+    assert response.status_code == 422
+    assert "email_in_domain" in response.json()["detail"]
+
+
+def test_dry_run_gives_the_agent_reason(issuer):
+    request_id, _, detail_dict = open_consent(issuer)
+    policy_dict = {"server": "orders", "tool": "query_orders", "constraints": [
+        {"type": "email_in_domain", "path": ["notify_email"], "domains": ["foo.com"],
+         "required": False}]}
+    response = post(issuer, request_id, "dry-run", {
+        "policies": [policy_dict],
+        "call": {"tool": "query_orders",
+                 "arguments": {"customer": "alice", "notify_email": "x@foo.com, y@evil.com"}},
+    }, detail_dict["csrf_token"])
+    result_dict = response.json()
+    assert result_dict["allowed"] is False
+    assert result_dict["reason"] == (
+        'attenuation block 1: `notify_email` = "x@foo.com, y@evil.com" is not one bare email '
+        "address in foo.com; send one bare address per item or argument, e.g. name@foo.com")
 
 
 @pytest.mark.parametrize(("call_dict", "allowed"), [

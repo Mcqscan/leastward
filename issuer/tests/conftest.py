@@ -23,7 +23,8 @@ Implementation details:
       the IdP and `/login/callback`, and returns the pending request id from
       the final `/consent?request=<id>` redirect.
     - the tools file describes server `orders` with `query_orders(customer,
-      amount)` and `refund_order(order_id, amount)`.
+      amount, notify_email)` (`notify_email`: optional, `format: email`)
+      and `refund_order(order_id, amount)`.
     - `config_dict` returns paths relative to the config file, as an
       operator would write them; `write_config` writes it next to the key
       and tools files and returns its path.
@@ -69,7 +70,8 @@ CIMD_CLIENT_ID = "https://client.example/oauth/client.json"
 
 QUERY_SCHEMA = {
     "type": "object",
-    "properties": {"customer": {"type": "string"}, "amount": {"type": "number"}},
+    "properties": {"customer": {"type": "string"}, "amount": {"type": "number"},
+                   "notify_email": {"type": "string", "format": "email"}},
     "required": ["customer"],
 }
 REFUND_SCHEMA = {

@@ -9,6 +9,7 @@ Implementation details:
     - JSON file:
         {"public_base_url": "https://gateway.example.com",
          "authorization_server": "https://issuer.example.com",
+         "authorizer_max_time_ms": 20,
          "issuers": {"<issuer>": {"root_key_id": 1,
                                   "public_key": "ed25519/<hex>",
                                   "servers": ["<server>", ...],
@@ -40,6 +41,13 @@ Implementation details:
       (`GatewayConfig.get_resource_metadata_url`), where `<origin>` and
       `<path>` split `public_base_url` (RFC 9728 inserts the well-known
       segment between host and path).
+    - `authorizer_max_time_ms` (optional, default 20, from
+      `agentdiet.tool_schema.AUTHORIZER_MAX_TIME`): time limit of one
+      authorization (a call, or one tool of a listing), a positive integer
+      of milliseconds. Authorization runs on the event loop, so it pauses
+      every other request meanwhile; a call that reaches it is refused
+      with a message asking for fewer items. Loaded as
+      `GatewayConfig.authorizer_max_time` (a `timedelta`).
     - a token selects its issuer by its `root_key_id` (a u32 set by the issuer
       when building the token), so ids are unique across issuers. An issuer
       may only grant the servers it lists, which must all be configured.
@@ -101,10 +109,12 @@ import json
 import os
 import re
 from dataclasses import dataclass, field
+from datetime import timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from agentdiet.resource_server.resource_server import TrustedIssuer
+from agentdiet.tool_schema.tool_schema import AUTHORIZER_MAX_TIME
 from biscuit_auth import PublicKey
 from mcp_types.version import (
     HANDSHAKE_PROTOCOL_VERSIONS,
@@ -166,6 +176,7 @@ class GatewayConfig:
     authorization_server: str
     issuer_by_key_id_dict: dict
     server_by_name_dict: dict
+    authorizer_max_time: timedelta = AUTHORIZER_MAX_TIME
 
     def get_resource_uri(self, server_name):
         """Return the canonical resource URI of a server's endpoint."""
@@ -195,11 +206,16 @@ def load_config(path):
     with path.open(encoding="utf-8") as config_file:
         data_dict = json.load(config_file)
     _check_object(data_dict, {"public_base_url", "authorization_server", "issuers", "servers"},
-                  set(), f"{path}")
+                  {"authorizer_max_time_ms"}, f"{path}")
     public_base_url = _load_canonical_url(data_dict["public_base_url"], "public_base_url",
                                           f"{path}")
     authorization_server = _load_canonical_url(data_dict["authorization_server"],
                                                "authorization_server", f"{path}")
+    max_time_ms = data_dict.get("authorizer_max_time_ms",
+                                AUTHORIZER_MAX_TIME // timedelta(milliseconds=1))
+    # bool is an int subclass: reject it explicitly
+    if isinstance(max_time_ms, bool) or not isinstance(max_time_ms, int) or max_time_ms <= 0:
+        raise ConfigError(f"{path}: 'authorizer_max_time_ms' must be a positive integer")
 
     server_by_name_dict = {}
     for name, entry_dict in _get_object(data_dict, "servers", f"{path}").items():
@@ -214,7 +230,7 @@ def load_config(path):
                               f"{issuer.root_key_id}")
         issuer_by_key_id_dict[issuer.root_key_id] = issuer
     return GatewayConfig(public_base_url, authorization_server, issuer_by_key_id_dict,
-                         server_by_name_dict)
+                         server_by_name_dict, timedelta(milliseconds=max_time_ms))
 
 
 def _load_canonical_url(value, key, where):
