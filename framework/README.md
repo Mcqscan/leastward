@@ -175,12 +175,35 @@ others are quoted as Datalog. Values are quoted (80 characters at most), the
 reason is capped at 300 characters, and the raw Biscuit error is logged at
 INFO. A call that reaches the time limit is told to send fewer items.
 
+`agentdiet.resource_server.listing` shows the token's constraints in a
+listing, so the model's first call fits them:
+
+```python
+from agentdiet.resource_server import listing
+
+tool_list = listing.annotate_tool_list(token, "orders", listed_tool_list)
+# description=True, keywords=True, description_max_length=600
+```
+
+Each listed tool gets its constraints appended to its description
+(`describe()`, under "Limits of this token (calls outside them are
+refused):") and JSON Schema keywords in a copy of its `inputSchema`
+(`to_schema_fragment()`), never stricter than the token: `required`,
+`maximum`, `minimum`, `const`, `enum`, `maxItems`, `items.enum`, only where
+the argument is reached through plain `properties`; several blocks and the
+server's own keywords are intersected. Constraints come from the checks the
+compiler writes, in the authority block and in appended blocks made of checks
+only. Other checks are not shown; a token with any gets "this token has other
+checks that may refuse some calls" on every tool. The listing informs only:
+validate calls against the server's own schema.
+
 ### Embedded mode: an MCP SDK server without a gateway
 
 `agentdiet.mcp_server` (extra `agentdiet[server]`) makes an `MCPServer` of the
 MCP Python SDK its own resource server, with the gateway's behaviour: protected
 resource metadata naming the issuer, 401 for rejected tokens, `tools/list`
-limited to the tools the token allows, calls checked before the tool runs
+limited to the tools the token allows (with its constraints shown, see
+above), calls checked before the tool runs
 (refusals as `isError` results with the reason), other methods refused. Tool
 handlers get the verified token, hence the user to serve data for.
 
@@ -195,6 +218,8 @@ authorization = ServerAuthorization(
     "https://issuer.example",      # authorization server, in the metadata
     {1: TrustedIssuer("issuer", 1, issuer_public_key, frozenset({"notes"}))})
     # authorizer_max_time=timedelta(...): optional, default 20 ms
+    # listing_constraint_description, listing_constraint_keywords (True),
+    # listing_constraint_description_max_length (600): constraint-aware listing
 mcp = MCPServer("notes", token_verifier=authorization.token_verifier,
                 auth=authorization.auth_settings)
 authorization.protect(mcp)         # tokens are rejected until then
@@ -282,7 +307,8 @@ are combined with AND.
   `ValueError`.
 - **Messages.** Every constraint has `describe()` (one line in plain words)
   and `explain_violation(value)` (what is wrong and how to fix the call),
-  used in refusal reasons.
+  used in refusal reasons, and `to_schema_fragment()` (JSON Schema keywords
+  never stricter than the check, or None), used in listings.
 - **Containers.** An object or array sent where a scalar is expected denies,
   even an empty one and with `required=False`. `AllItemsIn` denies an object
   in place of the array, and arrays or objects as items.

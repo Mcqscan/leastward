@@ -9,7 +9,9 @@ front of them, as their only entry point. For each request it:
 
 - verifies the token against the public key of its issuer, and its expiry;
 - lists only the tools the token allows (`tools/list`): granted by its first
-  block and not removed by attenuation; or all of them for a catalog token;
+  block and not removed by attenuation, with the token's constraints in their
+  description and `inputSchema`; or all of them, unchanged, for a catalog
+  token;
 - checks each `tools/call` against the token: server, tool, arguments, date,
   endpoint (`mcp:resource`);
 - forwards allowed calls to the server with the gateway's own credentials
@@ -58,6 +60,9 @@ Use [example config](gateway_config_example.json):
   "public_base_url": "https://gateway.example.com",
   "authorization_server": "https://issuer.example.com",
   "authorizer_max_time_ms": 20,
+  "listing_constraint_description": true,
+  "listing_constraint_keywords": true,
+  "listing_constraint_description_max_length": 600,
   "issuers": {
     "issuer": {
       "root_key_id": 1,
@@ -104,6 +109,28 @@ Use [example config](gateway_config_example.json):
   blocks compiled by the framework stay within about 10 ms, but a holder's
   hand-written block can use the whole limit on each call. Raise it only if
   legitimate calls are refused with "time limit reached".
+- **Constraint-aware listing.** `tools/list` shows the token's constraints,
+  so the model's first call fits them instead of learning them from a
+  refusal. `listing_constraint_description` (optional, default `true`)
+  appends them to each tool's description:
+
+  ```text
+  List notes.
+
+  Limits of this token (calls outside them are refused):
+  - `limit`: at most 5 (required)
+  ```
+
+  `listing_constraint_keywords` (optional, default `true`) adds JSON Schema
+  keywords to each listed `inputSchema` (`required`, `maximum`, `minimum`,
+  `const`, `enum`, `maxItems`, `items.enum`), never stricter than the token;
+  dates and string classes (domains, hosts, paths) are in the description
+  only. `listing_constraint_description_max_length` (optional, positive
+  integer, default 600) caps the text added to a description. Both off list
+  the servers' tools unchanged. Calls are still validated against the
+  server's own schema and decided by the token. Hand-written Datalog is not
+  shown: a token with such checks gets "this token has other checks that
+  may refuse some calls" on every tool.
 - **Issuers.** `root_key_id` must be unique across issuers. An issuer is
   trusted only for the servers it lists: a token from `issuer` is refused
   (401) on any other server, whatever it grants. `catalog` (optional,
