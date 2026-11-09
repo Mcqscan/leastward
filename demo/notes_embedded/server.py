@@ -5,7 +5,7 @@ Intention:
     demo's issuer and authorizes its own calls (`agentdiet.mcp_server`), and
     keeps notes per user, the token's `user`. Same tools as the gateway's
     notes server (`notes_list`, `notes_get`, `notes_create`, `notes_update`,
-    `notes_delete`).
+    `notes_delete`, `notes_share`; notes have an optional `url`).
 
 Implementation details:
     - MCP SDK `MCPServer`, Streamable HTTP at `/mcp`, protocol revision
@@ -64,9 +64,10 @@ def make_server(authorization):
             add_note(note_dict_by_user_dict[user], "Welcome", f"notes of user {user}")
         return note_dict_by_user_dict[user]
 
-    def add_note(note_dict, title, content):
+    def add_note(note_dict, title, content, url=None):
         note_id = max(note_dict, default=0) + 1
-        note_dict[note_id] = {"id": note_id, "title": title, "content": content}
+        note_dict[note_id] = {"id": note_id, "title": title, "content": content, "url": url,
+                              "shared_with": []}
         return note_dict[note_id]
 
     @server.tool()
@@ -85,13 +86,14 @@ def make_server(authorization):
         return note_dict[note_id]
 
     @server.tool()
-    def notes_create(title: str, content: str) -> dict:
-        """Create a note and return it."""
-        return add_note(get_note_dict(), title, content)
+    def notes_create(title: str, content: str, url: str | None = None) -> dict:
+        """Create a note, with an optional link, and return it."""
+        return add_note(get_note_dict(), title, content, url)
 
     @server.tool()
-    def notes_update(note_id: int, title: str | None = None, content: str | None = None) -> dict:
-        """Change the title and/or content of one of your notes and return it."""
+    def notes_update(note_id: int, title: str | None = None, content: str | None = None,
+                     url: str | None = None) -> dict:
+        """Change the title, content and/or link of one of your notes and return it."""
         note_dict = get_note_dict()
         if note_id not in note_dict:
             raise ValueError(f"no note {note_id}")
@@ -100,7 +102,18 @@ def make_server(authorization):
             note["title"] = title
         if content is not None:
             note["content"] = content
+        if url is not None:
+            note["url"] = url
         return note
+
+    @server.tool()
+    def notes_share(note_id: int, email: str) -> str:
+        """Share one of your notes with someone, by email address."""
+        note_dict = get_note_dict()
+        if note_id not in note_dict:
+            raise ValueError(f"no note {note_id}")
+        note_dict[note_id]["shared_with"].append(email)
+        return f"shared note {note_id} with {email}"
 
     @server.tool()
     def notes_delete(note_id: int) -> str:

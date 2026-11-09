@@ -50,7 +50,7 @@ flowchart LR
 | keycloak | http://localhost:8080   | identity provider, realm `agentdiet` (admin: `admin` / `demo-only-admin-password`) |
 | issuer   | http://localhost:8200   | OAuth 2.1 authorization server, consent page, issues Biscuit tokens |
 | gateway  | http://localhost:8100   | MCP endpoints `http://localhost:8100/notes/mcp` and `http://localhost:8100/notes_2025/mcp`, enforces tokens |
-| notes    | (compose network only)  | sample MCP server on revision 2026-07-28 (SDK 2.3): `notes_list`, `notes_get`, `notes_create`, `notes_update`, `notes_delete` |
+| notes    | (compose network only)  | sample MCP server on revision 2026-07-28 (SDK 2.3): `notes_list`, `notes_get`, `notes_create`, `notes_update`, `notes_delete`, `notes_share` (notes have an optional `url`; sharing records the address, no mail is sent) |
 | notes_2025 | (compose network only) | the same tools on revision 2025-11-25 (`mcp` 1.30, stateful) |
 | notes_embedded | http://localhost:8300/mcp | the same tools in embedded mode: checks tokens itself, notes per user |
 

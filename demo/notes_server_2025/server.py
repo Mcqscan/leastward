@@ -3,7 +3,7 @@ Intention:
     The demo's notes MCP (Model Context Protocol) server on an older
     protocol revision: the same five tools as `demo/notes_server`
     (`notes_list`, `notes_get`, `notes_create`, `notes_update`,
-    `notes_delete`) on the last `mcp` 1.x, so the gateway fronts it with
+    `notes_delete`, `notes_share`) on the last `mcp` 1.x, so the gateway fronts it with
     `"protocol_versions": ["2025-11-25"]` and the smoke test runs against
     either server.
 
@@ -15,6 +15,10 @@ Implementation details:
       re-creating the agent session.
     - outside the uv workspace (its `mcp` pin conflicts with the gateway's
       `mcp>=2.3.0`): own `uv.lock`, own image (`demo/notes_2025.Dockerfile`).
+    - notes have an optional `url`; `notes_share(note_id, email)` records
+      the address on the note (`shared_with`), no mail is sent. They give
+      the demo a URL and a recipient argument, for typed constraints
+      (`url_host_in`, `email_in_domain`), suggested from the argument names.
     - notes live in a dict, shared by every session and lost on restart; ids
       are increasing integers. Two notes are created at startup.
     - every request must carry `Authorization: Bearer <NOTES_TOKEN>`, the
@@ -59,10 +63,11 @@ def make_server(host):
     note_by_id_dict = {}
     next_id_list = [1]
 
-    def add_note(title, content):
+    def add_note(title, content, url=None):
         note_id = next_id_list[0]
         next_id_list[0] += 1
-        note_by_id_dict[note_id] = {"id": note_id, "title": title, "content": content}
+        note_by_id_dict[note_id] = {"id": note_id, "title": title, "content": content,
+                                    "url": url, "shared_with": []}
         return note_by_id_dict[note_id]
 
     add_note("Groceries", "milk, eggs, bread")
@@ -83,13 +88,14 @@ def make_server(host):
         return note_by_id_dict[note_id]
 
     @server.tool()
-    def notes_create(title: str, content: str) -> dict:
-        """Create a note and return it."""
-        return add_note(title, content)
+    def notes_create(title: str, content: str, url: str | None = None) -> dict:
+        """Create a note, with an optional link, and return it."""
+        return add_note(title, content, url)
 
     @server.tool()
-    def notes_update(note_id: int, title: str | None = None, content: str | None = None) -> dict:
-        """Change the title and/or content of a note and return it."""
+    def notes_update(note_id: int, title: str | None = None, content: str | None = None,
+                     url: str | None = None) -> dict:
+        """Change the title, content and/or link of a note and return it."""
         if note_id not in note_by_id_dict:
             raise ValueError(f"no note {note_id}")
         note = note_by_id_dict[note_id]
@@ -97,7 +103,17 @@ def make_server(host):
             note["title"] = title
         if content is not None:
             note["content"] = content
+        if url is not None:
+            note["url"] = url
         return note
+
+    @server.tool()
+    def notes_share(note_id: int, email: str) -> str:
+        """Share a note with someone, by email address."""
+        if note_id not in note_by_id_dict:
+            raise ValueError(f"no note {note_id}")
+        note_by_id_dict[note_id]["shared_with"].append(email)
+        return f"shared note {note_id} with {email}"
 
     @server.tool()
     def notes_delete(note_id: int) -> str:
