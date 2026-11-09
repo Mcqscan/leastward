@@ -87,10 +87,23 @@ Implementation details:
       indexes are contiguous, so that exists only with more items. Its
       predicates use the variables `$item` and `$item_kind` so that its
       checks never read like the container rule of another constraint.
-    - regex conditions cost about 0.1 ms each per evaluation (the pattern is
-      compiled each time): a block holds at most
-      `MAX_PATTERN_CONDITION_COUNT` of them, so that legitimate tokens stay
-      well under the authorizer's time limit (`ts.AUTHORIZER_MAX_TIME`).
+    - a regex condition is evaluated once per string, or once per item of
+      an array, and Biscuit compiles the pattern at every evaluation: about
+      `PATTERN_BASE_COST_US` plus `PATTERN_CHARACTER_COST_US` per character
+      of the pattern (measured 2026-11-09: 58 us for one domain, 335 us for
+      twenty). Authorization blocks the event loop of the gateway or the
+      server (biscuit keeps the GIL), so the compiler bounds the worst case
+      of each block:
+      - a string type on an array needs a `MaxItems` on the same path in
+        the same `ToolPolicy`, and gets `MaxItems(path, DEFAULT_MAX_ITEMS)`
+        added when the policy has none;
+      - the estimated cost of the block's regex conditions (per condition:
+        the cost of one evaluation, times the item bound for an array)
+        must not exceed `MAX_PATTERN_COST_US` (10 ms), otherwise compiling
+        raises `ValueError`.
+      The estimate is deterministic, so the same policy always compiles or
+      always fails, whatever the host's load. Several blocks add up; the
+      authorizer's time limit (`ts.AUTHORIZER_MAX_TIME`) bounds the total.
     - a `reject if mcp:arg(path, ...)` only matches a leaf at exactly
       `path`; a container sent there instead (`{"amount": [20]}`, or `[]`,
       which a lenient tool may read as 0) leaves no such fact. So every
@@ -188,7 +201,13 @@ from agentdiet.tool_schema import tool_schema as ts
 # version written in grant blocks, and the oldest version authorizers accept
 COMPILER_VERSION = 1
 MIN_COMPILER_VERSION = 1
-MAX_PATTERN_CONDITION_COUNT = 32
+# estimated cost of one regex evaluation (the pattern is compiled each
+# time), and the most the regex checks of one block may cost per call
+PATTERN_BASE_COST_US = 28
+PATTERN_CHARACTER_COST_US = 0.36
+MAX_PATTERN_COST_US = 10_000
+# item bound added to an array checked by a string type without MaxItems
+DEFAULT_MAX_ITEMS = 20
 QUOTE_LENGTH = 80
 
 _EXISTS = "exists"
@@ -911,9 +930,9 @@ def compile_caveat_block(tool_policy_list, schema_by_tool_dict, expires_at=None)
 
     Raises:
         ValueError: `tool_policy_list` is empty, a tool has no schema, a
-            constraint does not fit its argument's schema, the block would
-            hold more than `MAX_PATTERN_CONDITION_COUNT` regex conditions,
-            or `expires_at` is not an aware datetime.
+            constraint does not fit its argument's schema, the block's
+            regex checks could cost more than `MAX_PATTERN_COST_US` per
+            call, or `expires_at` is not an aware datetime.
     """
     if not tool_policy_list:
         raise ValueError("a caveat block needs at least one ToolPolicy")
@@ -946,9 +965,9 @@ def compile_grant_block(tool_policy_list, schema_by_tool_dict, expires_at=None, 
 
     Raises:
         ValueError: A tool has no schema, a constraint does not fit its
-            argument's schema, the block would hold too many regex
-            conditions, `expires_at` is not an aware datetime, or `user`
-            is not a non-empty string.
+            argument's schema, the block's regex checks could cost more
+            than `MAX_PATTERN_COST_US` per call, `expires_at` is not an
+            aware datetime, or `user` is not a non-empty string.
     """
     builder = BiscuitBuilder()
     builder.add_fact(Fact(_COMPILER_FACT_CODE, {"version": COMPILER_VERSION}))
@@ -1069,7 +1088,10 @@ class _Condition:
     predicate_code: str
     expression_code: str
     parameter_dict: dict
-    pattern_count: int = 0
+    # estimated cost of one evaluation of its regex (0: none), evaluated
+    # once per item of item_path_list if set
+    pattern_cost_us: float = 0
+    item_path_list: list | None = None
 
 
 def _get_argument_schema(schema_dict, path_list):
@@ -1133,7 +1155,7 @@ def _convert_value_set(value_set, schema_dict, path_list):
 
 
 def _make_value_condition(path_list, expression_code, parameter_dict, required,
-                          pattern_count=0):
+                          pattern_cost_us=0):
     """Return the conditions on the single argument at path_list (as $v).
 
     required: the argument must exist and satisfy the expression; otherwise
@@ -1142,25 +1164,29 @@ def _make_value_condition(path_list, expression_code, parameter_dict, required,
     """
     if required:
         return [_Condition(_EXISTS, ARG_PREDICATE, expression_code,
-                           {"path": list(path_list), **parameter_dict}, pattern_count)]
+                           {"path": list(path_list), **parameter_dict}, pattern_cost_us)]
     return [_Condition(_REJECT, ARG_PREDICATE, f"!({expression_code})",
-                       {"path": list(path_list), **parameter_dict}, pattern_count),
+                       {"path": list(path_list), **parameter_dict}, pattern_cost_us),
             _make_container_condition(path_list)]
 
 
 def _make_string_conditions(schema_dict, path_list, expression_code, parameter_dict,
                             required, allow_array):
     """Return the conditions of a typed string constraint (see the module docstring)."""
-    pattern_count = 1 if "pattern" in parameter_dict else 0
+    pattern_cost_us = 0
+    if "pattern" in parameter_dict:
+        pattern_cost_us = (PATTERN_BASE_COST_US
+                           + PATTERN_CHARACTER_COST_US * len(parameter_dict["pattern"]))
     if _get_string_kind(schema_dict, path_list, allow_array) == "string":
         return _make_value_condition(path_list, expression_code, parameter_dict, required,
-                                     pattern_count)
+                                     pattern_cost_us)
 
     # every item; a scalar sent in place of the array is checked too
     condition_list = [
         _Condition(_REJECT, ITEM_PREDICATE,
                    f"{ITEM_PREFIX_EXPRESSION}!({expression_code})",
-                   {"prefix": list(path_list), **parameter_dict}, pattern_count),
+                   {"prefix": list(path_list), **parameter_dict}, pattern_cost_us,
+                   list(path_list)),
         _make_item_container_condition(path_list),
     ]
     if required:
@@ -1228,26 +1254,61 @@ def _get_tool_allow_check(tool_policy_list):
 def _get_check_list(tool_policy_list, schema_by_tool_dict, expires_at):
     """Return the guarded constraint checks (and expiry) of all policies."""
     check_list = []
-    pattern_count = 0
+    cost_us = 0
     for tool_policy in tool_policy_list:
         key = (tool_policy.server_name, tool_policy.tool_name)
         if key not in schema_by_tool_dict:
             raise ValueError(f"no inputSchema for tool: {key!r}")
         # typed as the projection types call arguments
         schema_dict = ts.normalize_schema(schema_by_tool_dict[key])
+        condition_list = []
         for constraint in tool_policy.constraint_list:
-            for condition in constraint.compile(schema_dict):
-                pattern_count += condition.pattern_count
-                check_list.append(_make_guarded_check(condition, *key))
+            condition_list += constraint.compile(schema_dict)
+        condition_list, policy_cost_us = _bound_pattern_cost(
+            tool_policy.constraint_list, condition_list, schema_dict)
+        cost_us += policy_cost_us
+        check_list += [_make_guarded_check(condition, *key) for condition in condition_list]
 
-    if pattern_count > MAX_PATTERN_CONDITION_COUNT:
-        raise ValueError(f"too many regex conditions in one block: {pattern_count} > "
-                         f"{MAX_PATTERN_CONDITION_COUNT}")
+    if cost_us > MAX_PATTERN_COST_US:
+        raise ValueError(f"the regex checks of one block could take about "
+                         f"{cost_us / 1000:.1f} ms per call, more than "
+                         f"{MAX_PATTERN_COST_US / 1000:g} ms: lower max_items, list fewer "
+                         f"domains or hosts, or use fewer typed constraints")
     if expires_at is not None:
         if not isinstance(expires_at, datetime) or expires_at.tzinfo is None:
             raise ValueError(f"expires_at must be an aware datetime: {expires_at!r}")
         check_list.append(Check(_EXPIRY_CHECK_CODE, {"expires_at": expires_at}))
     return check_list
+
+
+def _bound_pattern_cost(constraint_list, condition_list, schema_dict):
+    """Return (conditions with item bounds added, worst-case regex cost in us).
+
+    Arrays checked item by item by a regex condition get
+    `MaxItems(path, DEFAULT_MAX_ITEMS)` unless the policy bounds them.
+    """
+    max_count_by_path = {}
+    for constraint in constraint_list:
+        if isinstance(constraint, MaxItems):
+            path = tuple(constraint.path_list)
+            max_count_by_path[path] = min(constraint.max_count,
+                                          max_count_by_path.get(path, constraint.max_count))
+
+    added_condition_list = []
+    cost_us = 0
+    for condition in condition_list:
+        if not condition.pattern_cost_us:
+            continue
+        if condition.item_path_list is None:
+            cost_us += condition.pattern_cost_us
+            continue
+        path = tuple(condition.item_path_list)
+        if path not in max_count_by_path:
+            max_count_by_path[path] = DEFAULT_MAX_ITEMS
+            added_condition_list += MaxItems(list(path), DEFAULT_MAX_ITEMS).compile(schema_dict)
+        cost_us += condition.pattern_cost_us * max_count_by_path[path]
+
+    return condition_list + added_condition_list, cost_us
 
 
 def _make_guarded_check(condition, server_name, tool_name):

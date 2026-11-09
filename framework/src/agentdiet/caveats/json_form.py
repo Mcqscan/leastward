@@ -63,8 +63,8 @@ Implementation details:
       entry is `{"type", "reason"}` with `reason` one of `format`, `name`,
       `kind`. Suggestions never apply a constraint by themselves.
     - `get_unconstrained_argument_list()` reports the arguments with a
-      `format` or `name` suggestion and no constraint on their path, for a
-      notice before approval ("`cc` looks like a recipient and is not
+      `format` or `name` suggestion and no constraint on their path but a
+      size bound (`max_items`, `max_length`), for a notice before approval ("`cc` looks like a recipient and is not
       limited") or a planner's grant check.
 
 Usage tips:
@@ -191,15 +191,19 @@ def get_unconstrained_argument_list(tool_policy_list, schema_by_tool_dict):
     Returns:
         list[dict]: `{"server", "tool", "path", "suggested_types"}` per
         argument with a `format` or `name` suggestion and no constraint on
-        exactly its path; `suggested_types` keeps those suggestions only.
+        exactly its path other than `MaxItems` or `MaxLength` (a size bound
+        does not limit what it holds); `suggested_types` keeps those
+        suggestions only.
     """
     result_list = []
     for tool_policy in tool_policy_list:
         key = (tool_policy.server_name, tool_policy.tool_name)
         if key not in schema_by_tool_dict:
             continue
+        # a size bound does not limit what the argument holds
         constrained_path_set = {tuple(constraint.path_list)
-                                for constraint in tool_policy.constraint_list}
+                                for constraint in tool_policy.constraint_list
+                                if not isinstance(constraint, (cv.MaxItems, cv.MaxLength))}
         for argument in get_argument_list(schema_by_tool_dict[key]):
             suggestion_list = [suggestion for suggestion in argument["suggested_types"]
                                if suggestion["reason"] != "kind"]
