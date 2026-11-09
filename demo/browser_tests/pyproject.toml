@@ -1,0 +1,29 @@
+# Browser tests of the running demo (Studio, an MCP SDK client, Claude Code).
+# Outside the uv workspace on purpose: Playwright and its browser are only
+# installed by those who run these tests (see README.md).
+
+[project]
+name = "agentdiet-browser-tests"
+version = "0.1.0"
+description = "Browser tests of the AgentDiet demo: consent page, MCP SDK client, Claude Code"
+readme = "README.md"
+authors = [
+    { name = "Konstantin Akhmadeev", email = "k.akhmadeev@mcq-scan.com" }
+]
+requires-python = ">=3.11"
+dependencies = [
+    "httpx2>=2.16.0",
+    "mcp>=2.3.0",
+    "pytest>=9.1.1",
+    "pytest-playwright>=0.7.1",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+markers = ["live: runs Claude Code with a real model (signed-in account); run with -m live"]
+addopts = "-m 'not live'"
+# from pytest-base-url, a pytest-playwright dependency, not from these tests
+filterwarnings = ["ignore:Session-scoped fixtures defined as instance methods"]
+pythonpath = ["."]

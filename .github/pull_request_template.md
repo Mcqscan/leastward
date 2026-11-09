@@ -20,6 +20,8 @@
      uv sync --all-packages
      cd <project> && uv run pytest                         (one run per subproject)
      docker compose -f demo/compose.yaml up --build -d && uv run demo/scripts/smoke_test.py
+     cd demo/browser_tests && uv run pytest              (demo running, Chromium installed)
+     cd demo/browser_tests && uv run pytest -m live      (demo running, claude CLI)
      cd recipes/google_adk && uv run pytest -m live -v  (demo running, Gemini key)
      plus the plan's manual checks with demo -->
 
