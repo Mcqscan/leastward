@@ -9,7 +9,8 @@ Implementation details:
     - root block (`build_root_block`): `compile_grant_block` of the rights
       (one `right(server, tool)` per tool, no constraints in v1), the
       `user(<sub>)` fact, the fixed-shape expiry check, and an audience check
-      `check if mcp:resource(<resource URI>)`: the gateway adds the called
+      `check if mcp:resource(<resource URI>)` (`cv.get_resource_check`, a
+      shape the framework's decompiler recognizes): the gateway adds the called
       endpoint's canonical URI as `mcp:resource`, so the token works on that
       server only (RFC 8707, MCP audience validation).
     - caveat block (`build_caveat_block`): `compile_caveat_block` of the
@@ -35,7 +36,6 @@ import logging
 from datetime import UTC, datetime
 
 from agentdiet.caveats import caveats as cv
-from biscuit_auth import Check
 
 logger = logging.getLogger(__name__)
 
@@ -60,7 +60,7 @@ def build_root_block(user, resource_uri, right_list, schema_by_tool_dict, expire
         raise ValueError("the user has no rights on this server")
     builder = cv.compile_grant_block(right_list, schema_by_tool_dict, expires_at=expires_at,
                                      user=user)
-    builder.add_check(Check("check if mcp:resource({resource})", {"resource": resource_uri}))
+    builder.add_check(cv.get_resource_check(resource_uri))
     return builder
 
 

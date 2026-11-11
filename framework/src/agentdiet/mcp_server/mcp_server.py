@@ -47,9 +47,13 @@ Implementation details:
         `listChanged`: `subscriptions/listen` is refused), versions to
         2026-07-28 ones.
       - `tools/list`: tools the token allows whatever their arguments
-        (`resource_server.get_listed_tool_set`), or all of them with a
+        (`resource_server.get_listed_tool_set`), with the token's
+        constraints shown in their description and `inputSchema`
+        (`agentdiet.resource_server.listing`, switched by the
+        `listing_constraint_*` parameters), or all of them unchanged with a
         catalog token (`catalog(server)`, issuer with `catalog=True`);
-        `cacheScope: "private"`.
+        `cacheScope: "private"`. Calls are still validated against the
+        server's own schema.
       - `call_next` returns the wire form (the SDK serializes results inside
         the chain): `tools/list` and `server/discover` are filtered as
         dicts, and any other shape is an internal error, never passed
@@ -115,6 +119,7 @@ from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 from referencing import Registry
 from referencing.exceptions import Unresolvable
 
+from agentdiet.resource_server import listing
 from agentdiet.resource_server import resource_server as rs
 
 logger = logging.getLogger(__name__)
@@ -159,14 +164,31 @@ class ServerAuthorization:
             authorization (a call, or one tool of a listing); None means
             `agentdiet.tool_schema.AUTHORIZER_MAX_TIME` (20 ms).
             Authorization runs on the event loop, pausing other requests.
+        listing_constraint_description (bool): Append the token's
+            constraints to the description of each listed tool.
+        listing_constraint_keywords (bool): Add them as JSON Schema
+            keywords to each listed `inputSchema`.
+        listing_constraint_description_max_length (int): Characters of the
+            description suffix.
     """
 
     def __init__(self, server_name, resource_uri, authorization_server, issuer_by_key_id_dict,
-                 authorizer_max_time=None):
+                 authorizer_max_time=None, listing_constraint_description=True,
+                 listing_constraint_keywords=True,
+                 listing_constraint_description_max_length=listing.DESCRIPTION_MAX_LENGTH):
+        max_length = listing_constraint_description_max_length
+        if isinstance(max_length, bool) or not isinstance(max_length, int) or max_length <= 0:
+            raise ValueError("listing_constraint_description_max_length must be a positive "
+                             "integer")
+
         self.server_name = server_name
         self.resource_uri = resource_uri
         self.issuer_by_key_id_dict = issuer_by_key_id_dict
         self.authorizer_max_time = authorizer_max_time
+        self.listing_constraint_description = listing_constraint_description
+        self.listing_constraint_keywords = listing_constraint_keywords
+        self.listing_constraint_description_max_length = (
+            listing_constraint_description_max_length)
         self.token_verifier = _TokenVerifier(self)
         self.auth_settings = AuthSettings(issuer_url=authorization_server,
                                           resource_server_url=resource_uri,
@@ -253,16 +275,22 @@ class _AuthorizationMiddleware:
         """Answer tools/list with the tools the token allows or catalogs."""
         result_dict = _get_wire_result(await self._call(ctx, call_next, verified))
         tool_list = result_dict.get("tools", [])
-        if not rs.has_catalog_access(verified.token, verified.issuer,
-                                     self.authorization.server_name):
+        authorization = self.authorization
+        if not rs.has_catalog_access(verified.token, verified.issuer, authorization.server_name):
             try:
                 listed_tool_set = rs.get_listed_tool_set(
-                    verified.token, self.authorization.server_name,
-                    [tool["name"] for tool in tool_list], self.authorization.resource_uri,
-                    self.authorization.authorizer_max_time)
+                    verified.token, authorization.server_name,
+                    [tool["name"] for tool in tool_list], authorization.resource_uri,
+                    authorization.authorizer_max_time)
             except rs.TokenError as error:
                 raise MCPError(INVALID_REQUEST, f"token rejected: {error}") from None
             tool_list = [tool for tool in tool_list if tool["name"] in listed_tool_set]
+            tool_list = listing.annotate_tool_list(
+                verified.token, authorization.server_name, tool_list,
+                authorization.listing_constraint_description,
+                authorization.listing_constraint_keywords,
+                authorization.listing_constraint_description_max_length)
+
         return {**result_dict, "tools": tool_list, "cacheScope": "private"}
 
     async def _call_tool(self, ctx, call_next, verified):

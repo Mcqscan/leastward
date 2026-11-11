@@ -26,7 +26,10 @@ Implementation details:
       4. consent API: the request lists the user's tools; approves
          `notes_list` with `limit` at most 5, and `notes_get`, for 10 min;
       5. /token: a token for the code;
-      6. server: `tools/list` shows exactly the approved tools;
+      6. server: `tools/list` shows exactly the approved tools, and the
+         token's constraint on `notes_list` (default listing settings):
+         `limit` at most 5 in its description, `maximum: 5` and `limit` in
+         `required` in its `inputSchema`;
          `notes_list(limit=3)` is allowed, `notes_list(limit=9)` is a tool
          error, `notes_delete` gets JSON-RPC -32602 (unknown tool).
     - Keycloak marks its cookies `Secure`. Browsers send them to
@@ -193,6 +196,14 @@ def run(gateway_url, embedded_url, issuer_url, server_name, user, password):
     listed_list = sorted(tool_dict["name"] for tool_dict in message["result"]["tools"])
     check(listed_list == ["notes_get", "notes_list"],
           f"tools/list shows the approved tools only: {', '.join(listed_list)}")
+    list_tool = next(tool_dict for tool_dict in message["result"]["tools"]
+                     if tool_dict["name"] == "notes_list")
+    check("- `limit`: at most 5 (required)" in list_tool.get("description", ""),
+          "tools/list shows the limit of notes_list in its description")
+    schema_dict = list_tool["inputSchema"]
+    check(schema_dict["properties"]["limit"].get("maximum") == 5
+          and "limit" in schema_dict.get("required", []),
+          "tools/list shows the limit of notes_list in its inputSchema")
     _status, message = call(client, resource_uri, token, "tools/call",
                             {"name": "notes_list", "arguments": {"limit": 3}})
     check(not message["result"].get("isError"), "notes_list(limit=3) is allowed")

@@ -42,6 +42,34 @@ matters; the commits hold the implementation details.
   arguments a policy leaves unconstrained.
 - `ServerAuthorization(authorizer_max_time=...)` for embedded servers
   (default 20 ms, was biscuit's 1 ms).
+- Constraint-aware listing (`agentdiet.resource_server.listing`):
+  `tools/list` shows the token's constraints on each listed tool, so the
+  model's first call fits them instead of being refused. Each constraint is
+  appended to the tool's description ("Limits of this token (calls outside
+  them are refused):", one `describe()` line each), and the ones with an
+  exact JSON Schema form are added to a copy of its `inputSchema`
+  (`required`, `maximum`, `minimum`, `const`, `enum`, `maxItems`,
+  `items.enum`), never stricter than the token, so a client that validates
+  arguments does not refuse a call the token allows; dates and string
+  classes stay in the description. Embedded servers take
+  `listing_constraint_description`, `listing_constraint_keywords` (both on)
+  and `listing_constraint_description_max_length` (600). With Claude Code,
+  a token requiring `limit` at most 5 now gets a first call within it.
+- Which blocks the listing reads: the issuer's, and appended blocks made of
+  checks only (what the compiler writes). Any other block, and any check
+  the framework did not compile, is not described: the listing says "this
+  token has other checks that may refuse some calls" on every tool instead.
+  A block's own facts can make its checks pass (`mcp:listing(true)`), and
+  Biscuit prints strings without escaping them, so a string fact can pass
+  for a whole check; reading blocks whose facts look harmless would show
+  limits nothing enforces. Known limit: a string value inside a check can
+  still carry a fake check, so a block written to deceive can be listed
+  with other constraints than it enforces. Only the token's holder can
+  write one, and it changes the listing its own agents see, never a
+  decision.
+- `to_schema_fragment()` on every constraint type, and
+  `cv.get_resource_check(uri)` / `cv.is_resource_check`: the issuer's
+  audience check as a shared shape.
 
 #### Changed
 
@@ -50,6 +78,9 @@ matters; the commits hold the implementation details.
   compiler can retire tokens compiled before it.
 - `forbid` is no longer offered for strings: a variant of the value
   (letter case, spaces) bypasses it. It is still parsed.
+- The decompiler recognizes the audience check (`check if
+  mcp:resource(...)`): a refusal on it says "the token is for another
+  server", and issued tokens no longer count as having unknown checks.
 
 ### gateway
 
@@ -57,6 +88,13 @@ matters; the commits hold the implementation details.
 
 - `authorizer_max_time_ms` (optional, default 20): the time limit of one
   authorization.
+- Constraint-aware listing: `tools/list` shows the token's constraints in
+  each tool's description and `inputSchema` (see framework). Settings
+  `listing_constraint_description`, `listing_constraint_keywords` (both
+  default `true`; both `false` gives the previous listing) and
+  `listing_constraint_description_max_length` (default 600). Catalog
+  listings are unchanged; calls are still validated against the server's
+  own schema.
 
 #### Changed
 
@@ -70,6 +108,8 @@ matters; the commits hold the implementation details.
   name sensitive arguments (recipients, URLs, paths, names) left
   unconstrained. The dry run authorizes as the resource servers do and
   returns the reason the agent would get.
+- The audience check is written with `cv.get_resource_check` (same
+  Datalog), so resource servers recognize it.
 
 ### studio
 
@@ -102,6 +142,9 @@ matters; the commits hold the implementation details.
 
 - `notes_share(note_id, email)` on the three notes servers (a `writers`
   right) and an optional `url` on notes, to try the typed constraints.
+- The smoke test and the SDK client browser test check the listed limit of
+  `notes_list`; a live test checks that Claude Code's first `notes_list`
+  call fits it.
 
 ## 2026-11-06
 

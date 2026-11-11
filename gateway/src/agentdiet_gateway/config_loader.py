@@ -10,6 +10,9 @@ Implementation details:
         {"public_base_url": "https://gateway.example.com",
          "authorization_server": "https://issuer.example.com",
          "authorizer_max_time_ms": 20,
+         "listing_constraint_description": true,
+         "listing_constraint_keywords": true,
+         "listing_constraint_description_max_length": 600,
          "issuers": {"<issuer>": {"root_key_id": 1,
                                   "public_key": "ed25519/<hex>",
                                   "servers": ["<server>", ...],
@@ -48,6 +51,14 @@ Implementation details:
       every other request meanwhile; a call that reaches it is refused
       with a message asking for fewer items. Loaded as
       `GatewayConfig.authorizer_max_time` (a `timedelta`).
+    - constraint-aware listing (`agentdiet.resource_server.listing`), for
+      every server: `listing_constraint_description` (optional boolean,
+      default true) appends the token's constraints to the description of
+      each listed tool, `listing_constraint_keywords` (optional boolean,
+      default true) adds them as JSON Schema keywords to each listed
+      `inputSchema`, `listing_constraint_description_max_length` (optional
+      positive integer, default 600) caps the description suffix. Both off
+      lists the servers' tools unchanged.
     - a token selects its issuer by its `root_key_id` (a u32 set by the issuer
       when building the token), so ids are unique across issuers. An issuer
       may only grant the servers it lists, which must all be configured.
@@ -113,6 +124,7 @@ from datetime import timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from agentdiet.resource_server.listing import DESCRIPTION_MAX_LENGTH
 from agentdiet.resource_server.resource_server import TrustedIssuer
 from agentdiet.tool_schema.tool_schema import AUTHORIZER_MAX_TIME
 from biscuit_auth import PublicKey
@@ -134,6 +146,9 @@ SESSION_MODES = ("per_token", "shared")
 _SESSION_LIMIT_DEFAULT_DICT = {"max_sessions": 100, "max_sessions_per_user": 10,
                                "session_idle_seconds": 600}
 _HANDSHAKE_KEY_SET = {"protocol_versions", "session", *_SESSION_LIMIT_DEFAULT_DICT}
+_LISTING_DEFAULT_DICT = {"listing_constraint_description": True,
+                         "listing_constraint_keywords": True,
+                         "listing_constraint_description_max_length": DESCRIPTION_MAX_LENGTH}
 
 
 class ConfigError(ValueError):
@@ -177,6 +192,9 @@ class GatewayConfig:
     issuer_by_key_id_dict: dict
     server_by_name_dict: dict
     authorizer_max_time: timedelta = AUTHORIZER_MAX_TIME
+    listing_constraint_description: bool = True
+    listing_constraint_keywords: bool = True
+    listing_constraint_description_max_length: int = DESCRIPTION_MAX_LENGTH
 
     def get_resource_uri(self, server_name):
         """Return the canonical resource URI of a server's endpoint."""
@@ -206,7 +224,7 @@ def load_config(path):
     with path.open(encoding="utf-8") as config_file:
         data_dict = json.load(config_file)
     _check_object(data_dict, {"public_base_url", "authorization_server", "issuers", "servers"},
-                  {"authorizer_max_time_ms"}, f"{path}")
+                  {"authorizer_max_time_ms", *_LISTING_DEFAULT_DICT}, f"{path}")
     public_base_url = _load_canonical_url(data_dict["public_base_url"], "public_base_url",
                                           f"{path}")
     authorization_server = _load_canonical_url(data_dict["authorization_server"],
@@ -216,6 +234,7 @@ def load_config(path):
     # bool is an int subclass: reject it explicitly
     if isinstance(max_time_ms, bool) or not isinstance(max_time_ms, int) or max_time_ms <= 0:
         raise ConfigError(f"{path}: 'authorizer_max_time_ms' must be a positive integer")
+    listing_dict = _load_listing_settings(data_dict, f"{path}")
 
     server_by_name_dict = {}
     for name, entry_dict in _get_object(data_dict, "servers", f"{path}").items():
@@ -230,7 +249,24 @@ def load_config(path):
                               f"{issuer.root_key_id}")
         issuer_by_key_id_dict[issuer.root_key_id] = issuer
     return GatewayConfig(public_base_url, authorization_server, issuer_by_key_id_dict,
-                         server_by_name_dict, timedelta(milliseconds=max_time_ms))
+                         server_by_name_dict, timedelta(milliseconds=max_time_ms),
+                         **listing_dict)
+
+
+def _load_listing_settings(data_dict, where):
+    """Validate the constraint-aware listing keys, with their defaults."""
+    listing_dict = {}
+    for key, default in _LISTING_DEFAULT_DICT.items():
+        value = data_dict.get(key, default)
+        if isinstance(default, bool):
+            if not isinstance(value, bool):
+                raise ConfigError(f"{where}: '{key}' must be a boolean")
+        # bool is an int subclass: reject it explicitly
+        elif isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+            raise ConfigError(f"{where}: '{key}' must be a positive integer")
+        listing_dict[key] = value
+
+    return listing_dict
 
 
 def _load_canonical_url(value, key, where):

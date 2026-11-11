@@ -7,8 +7,10 @@ Intention:
     issuers naming unknown servers, unknown keys, invalid root key ids,
     path-unsafe server names, invalid public keys, unset bearer token
     variables, a non-boolean `catalog`, a missing or non-canonical
-    `public_base_url` or `authorization_server`, and an invalid
-    `authorizer_max_time_ms` (its default and a set value are loaded).
+    `public_base_url` or `authorization_server`, an invalid
+    `authorizer_max_time_ms` (its default and a set value are loaded), and
+    the `listing_constraint_*` settings (defaults, set values, invalid
+    types).
 
 Implementation details:
     - starts from the `config_dict` fixture of `tests/conftest.py` (which
@@ -143,4 +145,32 @@ def test_authorizer_max_time(config_dict, write_config):
 def test_invalid_authorizer_max_time(config_dict, write_config, value):
     config_dict["authorizer_max_time_ms"] = value
     with pytest.raises(ConfigError, match="'authorizer_max_time_ms' must be a positive"):
+        load_config(write_config(config_dict))
+
+
+def test_listing_settings(config_dict, write_config):
+    config = load_config(write_config(config_dict))
+    assert config.listing_constraint_description is True
+    assert config.listing_constraint_keywords is True
+    assert config.listing_constraint_description_max_length == 600
+
+    config_dict.update({"listing_constraint_description": False,
+                        "listing_constraint_keywords": False,
+                        "listing_constraint_description_max_length": 200})
+    config = load_config(write_config(config_dict))
+    assert config.listing_constraint_description is False
+    assert config.listing_constraint_keywords is False
+    assert config.listing_constraint_description_max_length == 200
+
+
+@pytest.mark.parametrize(("key", "value", "message"), [
+    ("listing_constraint_description", "yes", "must be a boolean"),
+    ("listing_constraint_keywords", 1, "must be a boolean"),
+    ("listing_constraint_description_max_length", 0, "must be a positive integer"),
+    ("listing_constraint_description_max_length", True, "must be a positive integer"),
+    ("listing_constraint_description_max_length", "600", "must be a positive integer"),
+])
+def test_invalid_listing_settings(config_dict, write_config, key, value, message):
+    config_dict[key] = value
+    with pytest.raises(ConfigError, match=f"'{key}' {message}"):
         load_config(write_config(config_dict))

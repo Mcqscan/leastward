@@ -5,8 +5,9 @@ Intention:
     demo server, the way MCP Inspector or Claude Code do: 401 with
     `resource_metadata`, protected resource and authorization server
     metadata, PKCE (Proof Key for Code Exchange) S256 with `resource`,
-    sign-in and consent in the browser, token, then calls allowed and
-    refused by what the user chose.
+    sign-in and consent in the browser, token, then the listing showing
+    the user's constraint, and calls allowed and refused by what the user
+    chose.
 
 Implementation details:
     - the client is the SDK's `Client` over Streamable HTTP, with
@@ -105,7 +106,7 @@ async def run_client(resource_uri, url_queue, redirect_queue):
         allowed = await client.call_tool("notes_list", {"limit": 3})
         refused = await client.call_tool("notes_list", {"limit": 9})
 
-    return sorted(tool.name for tool in tool_list), allowed, refused
+    return tool_list, allowed, refused
 
 
 def wait_for_authorization_url(url_queue, future):
@@ -152,8 +153,13 @@ def test_sdk_client_authorizes_and_calls(page, server_name):
         finally:
             redirect_queue.put(redirect_url)
 
-        tool_name_list, allowed, refused = future.result(timeout=HANDOVER_TIMEOUT_SECONDS)
+        tool_list, allowed, refused = future.result(timeout=HANDOVER_TIMEOUT_SECONDS)
 
-    assert tool_name_list == ["notes_get", "notes_list"]
+    assert sorted(tool.name for tool in tool_list) == ["notes_get", "notes_list"]
+    list_tool = next(tool for tool in tool_list if tool.name == "notes_list")
+    assert "- `limit`: at most 5 (required)" in list_tool.description
+    assert list_tool.input_schema["properties"]["limit"]["maximum"] == 5
+    assert "limit" in list_tool.input_schema["required"]
     assert not allowed.is_error
+    # the listed maximum does not stop the client: the token refuses the call
     assert refused.is_error

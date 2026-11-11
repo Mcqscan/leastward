@@ -57,13 +57,17 @@ Implementation details:
         `initialize` result), versions limited to the ones the gateway accepts. Without
         passthrough, capabilities are reduced to `tools`, without
         `listChanged` (`subscriptions/listen` is not forwarded then).
-      - `tools/list`: answered from the cached list, so the schemas the
-        agent sees are the ones calls are checked against. Only tools the
-        token allows whatever their arguments are listed (granted by the
+      - `tools/list`: answered from the cached list. Only tools the token
+        allows whatever their arguments are listed (granted by the
         authority block and not removed by a caveat block, see
-        `resource_server.get_listed_tool_set`), or all of them if it grants
-        `catalog(server)` and its issuer has `catalog: true`, in one page,
-        with `cacheScope: "private"` since the list depends on the token.
+        `resource_server.get_listed_tool_set`), with the token's
+        constraints added to their description and `inputSchema`
+        (`agentdiet.resource_server.listing`, switched by the
+        `listing_constraint_*` settings; keywords never stricter than the
+        token), or all of them unchanged if it grants `catalog(server)` and
+        its issuer has `catalog: true`, in one page, with `cacheScope:
+        "private"` since the list depends on the token. Calls are still
+        checked against the cached, unannotated schemas.
       - `tools/call`: an unknown tool, or one `tools/list` would not show
         (ungranted, removed by a caveat block), gets JSON-RPC error -32602
         (unknown tool). Then `Mcp-Param-*` headers must match the
@@ -106,6 +110,7 @@ import logging
 from contextlib import asynccontextmanager
 
 import anyio
+from agentdiet.resource_server.listing import annotate_tool_list
 from agentdiet.resource_server.resource_server import (
     CallDeniedError,
     MissingTokenError,
@@ -201,7 +206,7 @@ def create_app(config):
             max_time = config.authorizer_max_time
             if method == "tools/list":
                 return _handle_tools_list(request_id, body_dict, upstream, token, issuer,
-                                          resource_uri, max_time)
+                                          resource_uri, config)
             if method == "tools/call":
                 return await _handle_tools_call(request, request_id, body_dict, upstream,
                                                 token, resource_uri, max_time)
@@ -276,8 +281,7 @@ def _get_discover_result(upstream):
     return result_dict
 
 
-def _handle_tools_list(request_id, body_dict, upstream, token, issuer, resource_uri,
-                       max_time):
+def _handle_tools_list(request_id, body_dict, upstream, token, issuer, resource_uri, config):
     """Answer tools/list with the cached tools the token allows or catalogs."""
     if body_dict["params"].get("cursor") is not None:
         return _error_response(request_id, InboundLadderRejection(INVALID_PARAMS,
@@ -287,9 +291,13 @@ def _handle_tools_list(request_id, body_dict, upstream, token, issuer, resource_
     else:
         listed_tool_set = get_listed_tool_set(token, upstream.config.name,
                                               upstream.tool_by_name_dict, resource_uri,
-                                              max_time)
+                                              config.authorizer_max_time)
         tool_list = [entry.tool_dict for name, entry in upstream.tool_by_name_dict.items()
                      if name in listed_tool_set]
+        tool_list = annotate_tool_list(token, upstream.config.name, tool_list,
+                                       config.listing_constraint_description,
+                                       config.listing_constraint_keywords,
+                                       config.listing_constraint_description_max_length)
     return _result_response(request_id, {
         "tools": tool_list,
         "ttlMs": upstream.tool_list_ttl_ms,

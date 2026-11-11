@@ -2,7 +2,8 @@
 Implementation details:
     - public API, defined first in decreasing order of expected use:
       `authorize_call`, `authorize_listing`, `get_failed_check_list`,
-      `get_failed_check_detail_list`, `get_fact_list`, `get_policy_list`, `get_authorizer_source`,
+      `get_failed_check_detail_list`, `get_block_statement_list`, `get_fact_list`,
+      `get_policy_list`, `get_authorizer_source`,
       `build_authorizer_builder`, then the schema helpers shared with
       `agentdiet.caveats`: `normalize_schema`, `convert_leaf_value`,
       `get_sub_schema`, `get_type_set`; `_`-prefixed functions below them
@@ -45,6 +46,13 @@ Implementation details:
       each check (`AUTHORIZER`, or the index of its block). A holder can forge entries with string literals in their
       own checks (e.g. a fake expiry check); use the result only to choose
       how to report a denial, never to allow.
+    - `get_block_statement_list()` reads every statement of every block
+      from `Biscuit.block_source`, which renders one statement per line,
+      each ending in `;`. Biscuit does not escape strings, so a string
+      holding `;` and a line break splits its statement, and a crafted one
+      can yield a piece that reads as another statement: use the result
+      only to describe a token (e.g. a constraint-aware listing), never to
+      allow.
     - `mcp:arg` paths are arrays of keys / indexes (e.g. `["items", 0]`);
       JSON `null` is written as a literal `null` (biscuit_auth rejects None).
     - every object or array below the root also gets an
@@ -279,6 +287,28 @@ def get_failed_check_detail_list(error):
             origin = AUTHORIZER if authorizer else int(block_index)
             detail_list.append((origin, source))
     return detail_list
+
+
+def get_block_statement_list(token):
+    """Return the statements of every block of a token, as Biscuit renders them.
+
+    Args:
+        token (Biscuit): The token.
+
+    Returns:
+        list[list[str]]: Per block (index 0 for the authority block), its
+        statements without the final `;`: facts, rules, `check if` /
+        `check all` / `reject if`. Strings holding `;` and a line break
+        split their statement (see the module docstring).
+    """
+    block_statement_list = []
+    for index in range(token.block_count()):
+        # the last statement ends in `;` and a line break; make sure of it
+        source = token.block_source(index).rstrip() + "\n"
+        statement_list = [statement.strip() for statement in source.split(";\n")]
+        block_statement_list.append([statement for statement in statement_list if statement])
+
+    return block_statement_list
 
 
 def get_fact_list(server_name, tool_name, arguments_dict, schema_dict):
