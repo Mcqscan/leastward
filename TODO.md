@@ -1,12 +1,16 @@
 # TODO
 
 Known issues and open design questions of the current code, by subproject.
-Planned work lives in the roadmap of the docs repository.
+Planned work lives in the roadmap of the docs repository
+(`docs/development/roadmap.md`), rewritten on 2026-11-13 for the profile
+shift (`profile_shift_plan.md`). Items taken into a plan are kept here only
+as a pointer, so that a reader of the code finds where they went.
 
 ## Repository
 
-- **License.** Open source; pick one (Apache-2.0 for its patent grant, or
-  MIT) and add `LICENSE`.
+- **License.** Decided direction (open source release plan, O2, 2026-11-13):
+  Apache-2.0 for the code, CC BY 4.0 for the profile (`spec/`); `LICENSE`
+  files are added by the open source release item.
 
 ## framework
 
@@ -16,55 +20,59 @@ Planned work lives in the roadmap of the docs repository.
   them. This holds for the typed string constraints too (`EmailInDomain`,
   `UrlHostIn`, ...). Uncommon in tool schemas, but real. Possible support: a
   constraint meaning "the scalar, or each item, satisfies it", compiled like
-  `AllItemsIn` for the array branch. Recipients sent as one comma-separated
-  string are covered by `EmailListInDomain`.
-- **Version handshake: the projection half (before the first release).**
-  The compiler half is done: the issuer writes `ad:compiler(N)` in its
-  blocks, and authorizers require `ad:compiler($v), $v >= MIN`
-  (`cv.MIN_COMPILER_VERSION`), to raise after a compiler security fix
-  (holder blocks stay as compiled; short expiry bounds that). Left: a token
-  newer than the authorizer. The authorizer emits `mcp:projection(N)`;
-  blocks relying on facts added in projection `N` (e.g.
-  `mcp:arg_container`) carry `check if mcp:projection($v), $v >= N`, so an
-  older authorizer denies instead of skipping the rule. Needed before any
-  constraint on a derived value (an IP in a range, a resolved path), since
-  a `reject if` on a fact an older authorizer does not emit fails open.
+  `AllItemsIn` for the array branch (which already compiles on such paths:
+  it tests `"array" in type_set`, unlike `MaxItems`). Recipients sent as one
+  comma-separated string are covered by `EmailListInDomain`. Not in profile
+  version 0 (its V1 keeps normalisation as it is); a later profile version.
 - **Path caveats.** `PathBeneath` is a lexical check of the path as sent
   (no `.` or `..` segments, no `//`): it holds only if the server does not
   follow symlinks out of `root`. The authorizer cannot verify this; Studio
-  and the models' descriptions state it. POSIX only.
+  and the models' descriptions state it. POSIX only. Stays a stated limit;
+  the profile's constraint catalogue repeats it.
+- **Compiled text is read back from rendered Datalog.** biscuit-python
+  0.4.0 gives no syntax tree, only `block_source()` strings (stable, equal
+  to `str(BlockBuilder)`), and Biscuit renders strings unescaped (`"q"r"`
+  for `q"r`, checked 2026-11-13). So a string parameter holding `"` makes a
+  check unrecognised by the decompiler, and a crafted one can read as
+  several statements (`listing.py`, "known limit"). Profile v0 plan, V4:
+  the compiler refuses `"`, line breaks and `\` in string parameters, so
+  compiled text parses by the profile's grammar; a structured block API is
+  asked for upstream with biscuit-python issue #62.
 
-### Schema drift
+Taken into `docs/development/profile_v0_plan.md` (Phase 2 of the shift):
 
-Today a token is not bound to the schema it was compiled against:
-`AtMost(amount, 100)` on a `number` compiles to `<= 100000000`; if `amount`
-later becomes `integer`, `150` passes. Affects every token, attenuated or not.
-
-1. **Complete argument summary.** A per-tool list of the paths a constraint
-   can target, with their types only. It must cover everything the compiler
-   and the argument conversion read, or changes there go undetected by the
-   hash: `json_form.get_argument_list()` skips untyped arguments, arrays of
-   objects and `additionalProperties` paths (e.g. `AtMost(["filters",
-   "max_price"], 100)` compiles through `additionalProperties`, but `filters`
-   is absent from the listing). Keep the summary separate from that listing:
-   hashing descriptions or `constraint_types` would break tokens for no
-   reason. The studio listing can be derived from the summary.
-2. **Schema hash per tool.** Hash a canonical form of the tool's summary (not
-   the full `inputSchema`, so description or `enum` edits don't break tokens).
-   The authorizer adds `mcp:schema(server, tool, hash)` from the current
-   schema; compiled grant and caveat blocks carry a guarded `check if
-   mcp:schema(S, T, H)` with the hash they were compiled against. On drift,
-   calls to that tool deny; any summary change requires reissuing tokens for
-   that tool.
+- **Version handshake: the projection half** -> V3 (`mcp:projection(N)`
+  from the authorizer, `check if mcp:projection($v), $v >= M` in every
+  compiled block). Needed before any constraint on a derived value (an IP
+  in a range, a resolved path), since a `reject if` on a fact an older
+  authorizer does not emit fails open.
+- **Schema drift** -> V2 (argument summary per tool: every path the
+  compiler can target, through `properties`, `additionalProperties` and
+  `items` of the normalised schema, with type set and `format`; canonical
+  JSON, SHA-256; `mcp:schema(server, tool, hash)` from the authorizer on
+  calls and listings; a guarded check per `ToolPolicy` in grant and caveat
+  blocks). The summary is separate from `json_form.get_argument_list()`,
+  which skips untyped arguments, arrays of objects and
+  `additionalProperties` paths; the listing derives from the summary.
+- **Compiler check by default** (review of 2026-11-11, finding 5) -> V11:
+  `ts.authorize_call` adds the compiler and projection checks and the
+  schema fact itself, so a server written from the README's first example
+  is conformant.
+- **Wire format: one definition** (finding 8) -> V11: `json_form` rejects
+  unknown keys; `policy_models` stays the typed description; both tested
+  against the same vectors.
+- **Issuer correlation fact** (finding 10) -> V11: `invariants.md` amended
+  (correlation is by `root_key_id` and the verifier's `TrustedIssuer`), no
+  new fact.
 
 ### Attenuation without the tool schema (necessity to be reviewed)
 
-Goal: an intermediate holder can add valid caveats knowing only the token, not
-the tool's `inputSchema`. The checks in a token can't provide this: they omit
-number units (`$v <= 100000000` reads the same for `number` 100 and `integer`
-100M) and never mention unconstrained arguments. So the issuer must write that
-information into the token. Builds on the summary and hash of "Schema drift".
-Steps, in dependency order:
+Not planned. Goal: an intermediate holder can add valid caveats knowing only
+the token, not the tool's `inputSchema`. The checks in a token can't provide
+this: they omit number units (`$v <= 100000000` reads the same for `number`
+100 and `integer` 100M) and never mention unconstrained arguments. So the
+issuer must write that information into the token. Builds on the summary and
+hash of profile v0 (V2). Steps, in dependency order:
 
 1. **Signed summary in the authority block.** The issuer adds one
    `ad:arg(server, tool, path, kind)` fact per summarised argument of each
@@ -88,19 +96,19 @@ Steps, in dependency order:
    from any source and accepts it only if it matches the token's schema
    hash. Open: where holders fetch it from.
 
-Deferred: **reading existing constraints back** (studio display, detecting
-contradictions such as `AtLeast 200` over `AtMost 100`). biscuit-python 0.4.0
-gives no syntax tree, only `block_source()` strings, which are stable (equal to
-`str(BlockBuilder)`). Options: a decompiler matching the compiler's templates
-(`agentdiet.caveats.decompiler` now recognizes single checks, for refusal
-reasons), or a holder-written `ad:policy(json, version)` descriptor per
-block. Either way,
-recompile with the summary and compare to `block_source()`; on a mismatch, show
-the block as opaque Datalog. Biscuit can't make holders use the compiler (raw
-Datalog can still be appended), which is acceptable: a bad caveat only weakens
-the holder's own restriction, never the issuer's grant.
+Deferred: **reading existing constraints back** for a holder (Studio display,
+detecting contradictions such as `AtLeast 200` over `AtMost 100`). With V4
+the decompiler can read every compiled check; left: recompile with the
+summary and compare to `block_source()`, and show a block as opaque Datalog
+on a mismatch. Biscuit can't make holders use the compiler (raw Datalog can
+still be appended), which is acceptable: a bad caveat only weakens the
+holder's own restriction, never the issuer's grant.
 
-## gateway
+## gateway and embedded servers
+
+The gateway is a reference deployment since the shift: no new gateway
+features; items below are kept because they also apply to embedded servers
+or to the framework.
 
 ### Non-tool methods
 
@@ -113,14 +121,19 @@ the holder's own restriction, never the issuer's grant.
   facts such as `mcp:method(...)`, a fact for the MCP resource URI,
   `mcp:prompt(name)` and matching rights and caveats in the framework. The
   resource fact needs a name other than `mcp:resource`, which is the
-  audience fact (the called endpoint's canonical URI).
+  audience fact (the called endpoint's canonical URI). Plan:
+  `docs/development/non_tool_methods_plan.md`, to revise against the
+  profile (its N1 changes every compiled shape).
 
 ### Token lifecycle
 
-- **Revocation.** No revocation check in v1. Option: a file of revoked
-  revocation ids (`token.revocation_ids`), re-read on change.
+- **Revocation.** No revocation check in issuer mode. Option: a file of
+  revoked revocation ids (`token.revocation_ids`), re-read on change. The
+  JWT-bound mode (shift plan, D6) gets revocation from the JWT; issuer-mode
+  revocation only if a user of that mode asks.
 - **Budgets.** Cumulative spending limits need server-side counters fed to
-  the authorizer through `extra_fact_list`; no fact format yet.
+  the authorizer through `extra_fact_list`; no fact format yet. A later
+  profile version.
 
 ### Authorizer cost
 
@@ -129,3 +142,5 @@ the holder's own restriction, never the issuer's grant.
   cost budget bounds the blocks it compiles (about 10 ms), but a holder can
   append hand-written checks that use the whole `authorizer_max_time_ms`
   (20 ms by default) on every call. Embedded servers have the same issue.
+  The profile (v0 plan, V6) states the cost model as parameters and leaves
+  time limits to deployments; a rate limit is a deployment concern.
