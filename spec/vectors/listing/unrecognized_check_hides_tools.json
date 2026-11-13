@@ -1,0 +1,116 @@
+{
+  "name": "unrecognized_check_hides_tools",
+  "input": {
+    "token": "ErwFCs8ECgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKBW90aGVyCg5tY3A6cHJvamVjdGlvbgoBdgoKbWNwOnNlcnZlcgoBcwoIbWNwOnRvb2wKAXQKCm1jcDpzY2hlbWEKIGNhNWI4NmYxOWNhZDRmYjcxYTVmYjg3MDhjZjA3OWU3CiA1NzIwM2EyM2M0OWRjMTJkZmVlNDhiMzM1ZDZhYzBmMwoMbWNwOnJlc291cmNlChtodHRwczovL21jcC5leGFtcGxlLmNvbS9tY3AYBiIJCgcIgAgSAhACIgkKBwgKEgMYgQgiDgoMCAQSAxiCCBIDGIMIIg4KDAgEEgMYgggSAxiECDIlCiMKAggbEggIhQgSAwiGCBoTCgUKAwiGCAoECgIQAQoEGgIIAzJuClIKAggbEggIhwgSAwiICBIICIkIEgMIiggaOAoFCgMIiAgKBQoDGIIICgQaAggWChYiFBIFCgMIiggSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBChgKAggbEhIIiwgSAxiCCBIDGIMIEgMYjAgybgpSCgIIGxIICIcIEgMIiAgSCAiJCBIDCIoIGjgKBQoDCIgICgUKAxiCCAoEGgIIFgoWIhQSBQoDCIoIEgUKAxiECBIEGgIIFgoEGgIIGAoEEgIIAQoYCgIIGxISCIsIEgMYgggSAxiECBIDGI0IMigKJgoCCBsSBwgFEgMIiggaFwoFCgMIiggKCAoGIICcuNgGCgQaAggCMhAKDgoCCBsSCAiOCBIDGI8IEiQIABIgNLA0cWwm_UQ6Y-LwN0F_s7terCAYg3WgH-9_cfhfG8saQMtfRNh_AX6pmh_nYT5eRhYVMrdlJU6u22O_X3pV55tI6GsCnkaU2adQoJP02jmYafHfbDEvUWKzoHkCQa75pgAoARquAQpCCgdtY3A6YXJnCgVjb3VudBgDMi4KLAoCCBsSEQiQCBIHSgUKAxiRCBIDCIYIGhMKBQoDCIYICgQKAhADCgQaAggAEiQIABIgJZE899HJi1QBw_K-jc0Cbu6oP1QwQyopc8qJdJweIk8aQE4Y_KnsY5GCNVgzxXrV5TZB0vsh4puB38OGruVs26DXrHT-p14FC97oz4x4npVqZ82ShJQpMvmoGGqbiVVbuwsoASIiCiA1VK0xgl_Wt_znhBvJ7bY2t2h-h_U23yyMwT_RCnJw2A==",
+    "blocks": [
+      "ad:compiler(2);\nuser(\"alice\");\nright(\"example\", \"tool\");\nright(\"example\", \"other\");\ncheck if mcp:projection($v), $v >= 1;\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"other\") or mcp:schema(\"example\", \"other\", \"57203a23c49dc12dfee48b335d6ac0f3\");\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
+      "check if mcp:arg([\"count\"], $v), $v < 3;\n"
+    ],
+    "server": "example",
+    "tools": [
+      {
+        "name": "tool",
+        "description": "Does things.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string",
+              "description": "free text"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "open",
+                "closed",
+                "shipped"
+              ]
+            },
+            "count": {
+              "type": "integer"
+            },
+            "amount": {
+              "type": "number"
+            },
+            "flag": {
+              "type": "boolean"
+            },
+            "when": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "to": {
+              "type": "string",
+              "format": "email"
+            },
+            "url": {
+              "type": "string",
+              "format": "uri"
+            },
+            "file": {
+              "type": "string"
+            },
+            "branch": {
+              "type": "string"
+            },
+            "strings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "numbers": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            },
+            "filter": {
+              "type": "object",
+              "properties": {
+                "limit": {
+                  "type": "integer"
+                },
+                "region": {
+                  "type": "string"
+                }
+              }
+            },
+            "page": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "text"
+          ]
+        }
+      },
+      {
+        "name": "other",
+        "description": "Does other things.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    ],
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp"
+  },
+  "expected": {
+    "tools": []
+  },
+  "notes": "A hand-written argument check without a listing alternative fails on listings: every tool is hidden (fail closed)."
+}

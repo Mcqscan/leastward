@@ -1,0 +1,63 @@
+{
+  "name": "ref_path_described_only",
+  "input": {
+    "token": "EtEFCuQECgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2VydmVyCgFzCghtY3A6dG9vbAoBdAoKbWNwOnNjaGVtYQogZTIwNzg4NGRmMGZhNDE4NjYxOWVlMmUzZTZlOTQxOWEKB21jcDphcmcKBmZpbHRlcgoFbGltaXQKC21jcDpsaXN0aW5nCgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgGIgkKBwiACBICEAIiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAEKBBoCCAMybgpSCgIIGxIICIYIEgMIhwgSCAiICBIDCIkIGjgKBQoDCIcICgUKAxiCCAoEGgIIFgoWIhQSBQoDCIkIEgUKAxiDCBIEGgIIFgoEGgIIGAoEEgIIAQoYCgIIGxISCIoIEgMYgggSAxiDCBIDGIsIMpYBClIKAggbEggIhggSAwiHCBIICIgIEgMIiQgaOAoFCgMIhwgKBQoDGIIICgQaAggWChYiFBIFCgMIiQgSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBCjEKAggbEhYIjAgSDEoKCgMYjQgKAxiOCBIDCIUIGhMKBQoDCIUICgQKAhAFCgQaAggCCg0KAggbEgcIjwgSAjABMigKJgoCCBsSBwgFEgMIiQgaFwoFCgMIiQgKCAoGIICcuNgGCgQaAggCMhAKDgoCCBsSCAiQCBIDGJEIEiQIABIgRI6dKhqz159hSiJT1o1XKVX1Kp3a5RN7S8pv6B0PTlUaQATCUp72Z9ZjM8Q2Z0Vul9_wNEOWRJVclfVkHQHI3xvqbWa3A_T26E85TGy4kU2qngI-MV9fMXOGExtjJQcXZQ4oASIiCiASPOfRt6MvKnkaCrY_bCGmfL0A7vnCvbG9TAKNShWbiA==",
+    "blocks": [
+      "ad:compiler(2);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 1;\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"e207884df0fa4186619ee2e3e6e9419a\");\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"filter\", \"limit\"], $v), $v <= 5 or mcp:listing(true);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n"
+    ],
+    "server": "example",
+    "tools": [
+      {
+        "name": "tool",
+        "description": "Does things.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "filter": {
+              "$ref": "#/$defs/Filter"
+            }
+          },
+          "$defs": {
+            "Filter": {
+              "type": "object",
+              "properties": {
+                "limit": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
+      }
+    ],
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp"
+  },
+  "expected": {
+    "tools": [
+      {
+        "name": "tool",
+        "description": "Does things.\n\nLimits of this token (calls outside them are refused):\n- `filter.limit`: at most 5 (required)",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "filter": {
+              "$ref": "#/$defs/Filter"
+            }
+          },
+          "$defs": {
+            "Filter": {
+              "type": "object",
+              "properties": {
+                "limit": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  "notes": "Keywords are written only through plain object schemas: behind a $ref, the description alone."
+}

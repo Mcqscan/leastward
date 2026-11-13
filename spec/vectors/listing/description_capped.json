@@ -1,0 +1,210 @@
+{
+  "name": "description_capped",
+  "input": {
+    "token": "Et8NCvIMCgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2VydmVyCgFzCghtY3A6dG9vbAoBdAoKbWNwOnNjaGVtYQogY2E1Yjg2ZjE5Y2FkNGZiNzFhNWZiODcwOGNmMDc5ZTcKB21jcDphcmcKBWNvdW50CgttY3A6bGlzdGluZwoGYW1vdW50CgZzdGF0dXMKBG9wZW4KBHRleHQKBGZpbGUKZV4vZGF0YSg_Oi8oPzpbQS1aYS16MC05XyAtXVtBLVphLXowLTkuXyAtXSp8XC5bQS1aYS16MC05XyAtXVtBLVphLXowLTkuXyAtXSp8XC5cLltBLVphLXowLTkuXyAtXSspKSokCgZicmFuY2gKGF5hZ2VudC9bQS1aYS16MC05Ll8vLV0qJAoCLi4KAi8vCgUubG9jawoMbWNwOnJlc291cmNlChtodHRwczovL21jcC5leGFtcGxlLmNvbS9tY3AYBiIJCgcIgAgSAhACIgkKBwgKEgMYgQgiDgoMCAQSAxiCCBIDGIMIMiUKIwoCCBsSCAiECBIDCIUIGhMKBQoDCIUICgQKAhABCgQaAggDMm4KUgoCCBsSCAiGCBIDCIcIEggIiAgSAwiJCBo4CgUKAwiHCAoFCgMYgggKBBoCCBYKFiIUEgUKAwiJCBIFCgMYgwgSBBoCCBYKBBoCCBgKBBICCAEKGAoCCBsSEgiKCBIDGIIIEgMYgwgSAxiLCDKRAQpSCgIIGxIICIYIEgMIhwgSCAiICBIDCIkIGjgKBQoDCIcICgUKAxiCCAoEGgIIFgoWIhQSBQoDCIkIEgUKAxiDCBIEGgIIFgoEGgIIGAoEEgIIAQosCgIIGxIRCIwIEgdKBQoDGI0IEgMIhQgaEwoFCgMIhQgKBAoCEAoKBBoCCAIKDQoCCBsSBwiOCBICMAEykwEKUgoCCBsSCAiGCBIDCIcIEggIiAgSAwiJCBo4CgUKAwiHCAoFCgMYgggKBBoCCBYKFiIUEgUKAwiJCBIFCgMYgwgSBBoCCBYKBBoCCBgKBBICCAEKLgoCCBsSEQiMCBIHSgUKAxiPCBIDCIUIGhUKBQoDCIUICgYKBBDAhD0KBBoCCAMKDQoCCBsSBwiOCBICMAEylgEKUgoCCBsSCAiGCBIDCIcIEggIiAgSAwiJCBo4CgUKAwiHCAoFCgMYgggKBBoCCBYKFiIUEgUKAwiJCBIFCgMYgwgSBBoCCBYKBBoCCBgKBBICCAEKMQoCCBsSEQiMCBIHSgUKAxiQCBIDCIUIGhgKCQoHOgUKAxiRCAoFCgMIhQgKBBoCCAUKDQoCCBsSBwiOCBICMAEylwEKUgoCCBsSCAiGCBIDCIcIEggIiAgSAwiJCBo4CgUKAwiHCAoFCgMYgggKBBoCCBYKFiIUEgUKAwiJCBIFCgMYgwgSBBoCCBYKBBoCCBgKBBICCAEKMgoCCBsSEQiMCBIHSgUKAxiSCBIDCIUIGhkKBQoDCIUICgQSAggCCgQKAhAyCgQaAggCCg0KAggbEgcIjggSAjABMpIBClIKAggbEggIhggSAwiHCBIICIgIEgMIiQgaOAoFCgMIhwgKBQoDGIIICgQaAggWChYiFBIFCgMIiQgSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBCi0KAggbEhEIjAgSB0oFCgMYkwgSAwiFCBoUCgUKAwiFCAoFCgMYlAgKBBoCCAgKDQoCCBsSBwiOCBICMAEygAIKUgoCCBsSCAiGCBIDCIcIEggIiAgSAwiJCBo4CgUKAwiHCAoFCgMYgggKBBoCCBYKFiIUEgUKAwiJCBIFCgMYgwgSBBoCCBYKBBoCCBgKBBICCAEKmgEKAggbEhEIjAgSB0oFCgMYlQgSAwiFCBqAAQoFCgMIhQgKBQoDGJYICgQaAggIChwiGhIFCgMIhQgSBQoDGJcIEgQaAggFEgQSAggACgQaAggXChwiGhIFCgMIhQgSBQoDGJgIEgQaAggFEgQSAggACgQaAggXChwiGhIFCgMIhQgSBQoDGJkIEgQaAggHEgQSAggACgQaAggXCg0KAggbEgcIjggSAjABMigKJgoCCBsSBwgFEgMIiQgaFwoFCgMIiQgKCAoGIICcuNgGCgQaAggCMhAKDgoCCBsSCAiaCBIDGJsIEiQIABIgb9-n1bf6ZguGdic-acyC2uOZ9QUjCDpqrC_NYwpNJPIaQNsQi1AchIFuo-JtiacGRVxCjBdMFwoCFKfvQOxAY3BtF8Y0BCZdeo_8yYr0AkguX5bolHkubW8dyRWaCdKv7gkoASIiCiBBA-9_cfLLi9n_vhlJq_xMmwPn9GTo5xdiKJ5JK3PZWA==",
+    "blocks": [
+      "ad:compiler(2);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 1;\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"count\"], $v), $v <= 10 or mcp:listing(true);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"amount\"], $v), $v >= 1000000 or mcp:listing(true);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"status\"], $v), {\"open\"}.contains($v) or mcp:listing(true);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"text\"], $v), $v.length() <= 50 or mcp:listing(true);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"file\"], $v), $v.matches(\"^/data(?:/(?:[A-Za-z0-9_ -][A-Za-z0-9._ -]*|\\.[A-Za-z0-9_ -][A-Za-z0-9._ -]*|\\.\\.[A-Za-z0-9._ -]+))*$\") or mcp:listing(true);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"branch\"], $v), $v.matches(\"^agent/[A-Za-z0-9._/-]*$\") && !$v.contains(\"..\") && !$v.contains(\"//\") && !$v.ends_with(\".lock\") or mcp:listing(true);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n"
+    ],
+    "server": "example",
+    "tools": [
+      {
+        "name": "tool",
+        "description": "Does things.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string",
+              "description": "free text"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "open",
+                "closed",
+                "shipped"
+              ]
+            },
+            "count": {
+              "type": "integer"
+            },
+            "amount": {
+              "type": "number"
+            },
+            "flag": {
+              "type": "boolean"
+            },
+            "when": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "to": {
+              "type": "string",
+              "format": "email"
+            },
+            "url": {
+              "type": "string",
+              "format": "uri"
+            },
+            "file": {
+              "type": "string"
+            },
+            "branch": {
+              "type": "string"
+            },
+            "strings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "numbers": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            },
+            "filter": {
+              "type": "object",
+              "properties": {
+                "limit": {
+                  "type": "integer"
+                },
+                "region": {
+                  "type": "string"
+                }
+              }
+            },
+            "page": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "text"
+          ]
+        }
+      },
+      {
+        "name": "other",
+        "description": "Does other things.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    ],
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp",
+    "description_max_length": 200
+  },
+  "expected": {
+    "tools": [
+      {
+        "name": "tool",
+        "description": "Does things.\n\nLimits of this token (calls outside them are refused):\n- `count`: at most 10 (required)\n- `amount`: at least 1 (required)\n- `status`: one of [\"open\"] (required)\n- (and 3 more)",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string",
+              "description": "free text"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "open",
+                "closed",
+                "shipped"
+              ],
+              "const": "open"
+            },
+            "count": {
+              "type": "integer",
+              "maximum": 10
+            },
+            "amount": {
+              "type": "number",
+              "minimum": 1
+            },
+            "flag": {
+              "type": "boolean"
+            },
+            "when": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "to": {
+              "type": "string",
+              "format": "email"
+            },
+            "url": {
+              "type": "string",
+              "format": "uri"
+            },
+            "file": {
+              "type": "string"
+            },
+            "branch": {
+              "type": "string"
+            },
+            "strings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "numbers": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            },
+            "filter": {
+              "type": "object",
+              "properties": {
+                "limit": {
+                  "type": "integer"
+                },
+                "region": {
+                  "type": "string"
+                }
+              }
+            },
+            "page": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "text",
+            "count",
+            "amount",
+            "status",
+            "file",
+            "branch"
+          ]
+        }
+      }
+    ]
+  },
+  "notes": "The description suffix is capped (here at 200 characters); the lines left out are counted."
+}

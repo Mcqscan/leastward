@@ -1,0 +1,205 @@
+{
+  "name": "string_grammars",
+  "input": {
+    "token": "Ev0RCpARCgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2VydmVyCgFzCghtY3A6dG9vbAoBdAoKbWNwOnNjaGVtYQogY2E1Yjg2ZjE5Y2FkNGZiNzFhNWZiODcwOGNmMDc5ZTcKB21jcDphcmcKAXAKB3N0cmluZ3MKVl5bQS1aYS16MC05XystXSsoPzpcLltBLVphLXowLTlfKy1dKykqQCg_OltFZV1bWHhdW0FhXVtNbV1bUHBdW0xsXVtFZV1cLltDY11bT29dW01tXSkkChFtY3A6YXJnX2NvbnRhaW5lcgoBawoFYXJyYXkKC21jcDpsaXN0aW5nCgN1cmwKbF4oPzpbSGhdW1R0XVtUdF1bUHBdW1NzXSk6Ly8oPzpbRWVdW1h4XVtBYV1bTW1dW1BwXVtMbF1bRWVdXC5bQ2NdW09vXVtNbV0pKD86OlsxLTldWzAtOV0qKT8oPzpbLz8jXVshLX5dKik_JAoEZmlsZQplXi9kYXRhKD86Lyg_OltBLVphLXowLTlfIC1dW0EtWmEtejAtOS5fIC1dKnxcLltBLVphLXowLTlfIC1dW0EtWmEtejAtOS5fIC1dKnxcLlwuW0EtWmEtejAtOS5fIC1dKykpKiQKBmJyYW5jaAoYXmFnZW50L1tBLVphLXowLTkuXy8tXSokCgIuLgoCLy8KBS5sb2NrCgR0ZXh0CgR3aGVuCgRpdGVtCglpdGVtX2tpbmQKDG1jcDpyZXNvdXJjZQobaHR0cHM6Ly9tY3AuZXhhbXBsZS5jb20vbWNwGAYiCQoHCIAIEgIQAiIJCgcIChIDGIEIIg4KDAgEEgMYgggSAxiDCDIlCiMKAggbEggIhAgSAwiFCBoTCgUKAwiFCAoECgIQAQoEGgIIAzJuClIKAggbEggIhggSAwiHCBIICIgIEgMIiQgaOAoFCgMIhwgKBQoDGIIICgQaAggWChYiFBIFCgMIiQgSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBChgKAggbEhIIiggSAxiCCBIDGIMIEgMYiwgyZwpjCgIIGxIICIYIEgMYgggSCAiICBIDGIMIEg0IjAgSAwiNCBIDCIUIGhgKBQoDCI0ICgkKB0oFCgMYjggKBBoCCAYaIAoFCgMIhQgKBQoDGI8ICgQaAggICgQSAggBCgQSAggAEAIyfQp5CgIIGxIICIYIEgMYgggSCAiICBIDGIMIEg0IkAgSAwiNCBIDCJEIGhgKBQoDCI0ICgkKB0oFCgMYjggKBBoCCAYaNgoFCgMIjQgKCQoHSgUKAxiOCAoEGgIIFgoWIhQSBQoDCJEIEgUKAxiSCBIEGgIIFgoEGgIIGBACMpIBClIKAggbEggIhggSAwiHCBIICIgIEgMIiQgaOAoFCgMIhwgKBQoDGIIICgQaAggWChYiFBIFCgMIiQgSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBCi0KAggbEhEIkAgSB0oFCgMYjggSAwiRCBoUCgUKAwiRCAoFCgMYkggKBBoCCBUKDQoCCBsSBwiTCBICMAEyUQpNCgIIGxIICIYIEgMYgggSCAiICBIDGIMIEhEIjAgSB0oFCgMYlAgSAwiFCBogCgUKAwiFCAoFCgMYlQgKBBoCCAgKBBICCAEKBBICCAAQAjIvCisKAggbEggIhggSAxiCCBIICIgIEgMYgwgSEQiQCBIHSgUKAxiUCBIDCJEIEAIykgEKUgoCCBsSCAiGCBIDCIcIEggIiAgSAwiJCBo4CgUKAwiHCAoFCgMYgggKBBoCCBYKFiIUEgUKAwiJCBIFCgMYgwgSBBoCCBYKBBoCCBgKBBICCAEKLQoCCBsSEQiMCBIHSgUKAxiWCBIDCIUIGhQKBQoDCIUICgUKAxiXCAoEGgIICAoNCgIIGxIHCJMIEgIwATK_AQq6AQoCCBsSCAiGCBIDGIIIEggIiAgSAxiDCBIRCIwIEgdKBQoDGJgIEgMIhQgajAEKBQoDCIUICgUKAxiZCAoEGgIICAocIhoSBQoDCIUIEgUKAxiaCBIEGgIIBRIEEgIIAAoEGgIIFwocIhoSBQoDCIUIEgUKAxibCBIEGgIIBRIEEgIIAAoEGgIIFwocIhoSBQoDCIUIEgUKAxicCBIEGgIIBxIEEgIIAAoEGgIIFwoEEgIIAQoEEgIIABACMi8KKwoCCBsSCAiGCBIDGIIIEggIiAgSAxiDCBIRCJAIEgdKBQoDGJgIEgMIkQgQAjKXAQpSCgIIGxIICIYIEgMIhwgSCAiICBIDCIkIGjgKBQoDCIcICgUKAxiCCAoEGgIIFgoWIhQSBQoDCIkIEgUKAxiDCBIEGgIIFgoEGgIIGAoEEgIIAQoyCgIIGxIRCIwIEgdKBQoDGJ0IEgMIhQgaGQoFCgMIhQgKBBICCAIKBAoCEGQKBBoCCAIKDQoCCBsSBwiTCBICMAEylQEKUgoCCBsSCAiGCBIDCIcIEggIiAgSAwiJCBo4CgUKAwiHCAoFCgMYgggKBBoCCBYKFiIUEgUKAwiJCBIFCgMYgwgSBBoCCBYKBBoCCBgKBBICCAEKMAoCCBsSEQiMCBIHSgUKAxieCBIDCIUIGhcKBQoDCIUICggKBiCA8tbKBgoEGgIIAwoNCgIIGxIHCJMIEgIwATIzCi8KAggbEggIhggSAxiCCBIICIgIEgMYgwgSFQiMCBILSgkKAxiOCAoCEBQSAwifCBACMjMKLwoCCBsSCAiGCBIDGIIIEggIiAgSAxiDCBIVCJAIEgtKCQoDGI4ICgIQFBIDCKAIEAIyKAomCgIIGxIHCAUSAwiJCBoXCgUKAwiJCAoICgYggJy42AYKBBoCCAIyEAoOCgIIGxIICKEIEgMYoggSJAgAEiAmxQ1N-q0ABNOCWLgm8IyrdedjqY8O3tezN9c7VntMZxpA0d91KydFqr6DPdmewuDN0X5p8LB4ydmnp43uWHP2nyPc1TtNlltgI1VfXQ4d7ROOG-lOydkQK2LWqlSjXN5bBSgBIiIKIH6WUb0nNWpelSeypXVV5-lXa0NHxASkDHTrk6_9lVhf",
+    "blocks": [
+      "ad:compiler(2);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 1;\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg($p, $v), $p.starts_with([\"strings\"]), !($v.matches(\"^[A-Za-z0-9_+-]+(?:\\.[A-Za-z0-9_+-]+)*@(?:[Ee][Xx][Aa][Mm][Pp][Ll][Ee]\\.[Cc][Oo][Mm])$\"));\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg_container($p, $k), $p.starts_with([\"strings\"]), $p != [\"strings\"] || $k != \"array\";\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg_container([\"strings\"], $k), $k == \"array\" or mcp:listing(true);\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg([\"url\"], $v), !($v.matches(\"^(?:[Hh][Tt][Tt][Pp][Ss])://(?:[Ee][Xx][Aa][Mm][Pp][Ll][Ee]\\.[Cc][Oo][Mm])(?::[1-9][0-9]*)?(?:[/?#][!-~]*)?$\"));\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg_container([\"url\"], $k);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"file\"], $v), $v.matches(\"^/data(?:/(?:[A-Za-z0-9_ -][A-Za-z0-9._ -]*|\\.[A-Za-z0-9_ -][A-Za-z0-9._ -]*|\\.\\.[A-Za-z0-9._ -]+))*$\") or mcp:listing(true);\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg([\"branch\"], $v), !($v.matches(\"^agent/[A-Za-z0-9._/-]*$\") && !$v.contains(\"..\") && !$v.contains(\"//\") && !$v.ends_with(\".lock\"));\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg_container([\"branch\"], $k);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"text\"], $v), $v.length() <= 100 or mcp:listing(true);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"when\"], $v), $v >= 2026-01-01T00:00:00Z or mcp:listing(true);\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg([\"strings\", 20], $item);\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg_container([\"strings\", 20], $item_kind);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n"
+    ],
+    "server": "example",
+    "tools": [
+      {
+        "name": "tool",
+        "description": "Does things.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string",
+              "description": "free text"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "open",
+                "closed",
+                "shipped"
+              ]
+            },
+            "count": {
+              "type": "integer"
+            },
+            "amount": {
+              "type": "number"
+            },
+            "flag": {
+              "type": "boolean"
+            },
+            "when": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "to": {
+              "type": "string",
+              "format": "email"
+            },
+            "url": {
+              "type": "string",
+              "format": "uri"
+            },
+            "file": {
+              "type": "string"
+            },
+            "branch": {
+              "type": "string"
+            },
+            "strings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "numbers": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            },
+            "filter": {
+              "type": "object",
+              "properties": {
+                "limit": {
+                  "type": "integer"
+                },
+                "region": {
+                  "type": "string"
+                }
+              }
+            },
+            "page": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "text"
+          ]
+        }
+      },
+      {
+        "name": "other",
+        "description": "Does other things.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    ],
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp"
+  },
+  "expected": {
+    "tools": [
+      {
+        "name": "tool",
+        "description": "Does things.\n\nLimits of this token (calls outside them are refused):\n- `strings`: one bare email address in example.com (for an array: every item) (when present)\n- `strings`: at most 20 items\n- `url`: a URL (https) on example.com, without user info (for an array: every item) (when present)\n- `file`: \"/data\" or an absolute path beneath it, without `.` or `..` segments, `//`, `\\` or a trailing slash (for an array: every item) (required); holds only if the server does not follow symlinks out of \"/data\"\n- (and 3 more)",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string",
+              "description": "free text"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "open",
+                "closed",
+                "shipped"
+              ]
+            },
+            "count": {
+              "type": "integer"
+            },
+            "amount": {
+              "type": "number"
+            },
+            "flag": {
+              "type": "boolean"
+            },
+            "when": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "to": {
+              "type": "string",
+              "format": "email"
+            },
+            "url": {
+              "type": "string",
+              "format": "uri"
+            },
+            "file": {
+              "type": "string"
+            },
+            "branch": {
+              "type": "string"
+            },
+            "strings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 20
+            },
+            "numbers": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            },
+            "filter": {
+              "type": "object",
+              "properties": {
+                "limit": {
+                  "type": "integer"
+                },
+                "region": {
+                  "type": "string"
+                }
+              }
+            },
+            "page": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "text",
+            "strings",
+            "file",
+            "when"
+          ]
+        }
+      }
+    ]
+  },
+  "notes": "String grammars, byte lengths and dates have no keyword: description lines, and required where they are required (the array of an item constraint too)."
+}

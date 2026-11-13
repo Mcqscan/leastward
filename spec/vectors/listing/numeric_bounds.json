@@ -1,0 +1,216 @@
+{
+  "name": "numeric_bounds",
+  "input": {
+    "token": "EpAICqMHCgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKBW90aGVyCg5tY3A6cHJvamVjdGlvbgoBdgoKbWNwOnNlcnZlcgoBcwoIbWNwOnRvb2wKAXQKCm1jcDpzY2hlbWEKIGNhNWI4NmYxOWNhZDRmYjcxYTVmYjg3MDhjZjA3OWU3CgdtY3A6YXJnCgVjb3VudAoLbWNwOmxpc3RpbmcKBmFtb3VudAoRbWNwOmFyZ19jb250YWluZXIKAWsKIDU3MjAzYTIzYzQ5ZGMxMmRmZWU0OGIzMzVkNmFjMGYzCgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgGIgkKBwiACBICEAIiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgiDgoMCAQSAxiCCBIDGIQIMiUKIwoCCBsSCAiFCBIDCIYIGhMKBQoDCIYICgQKAhABCgQaAggDMm4KUgoCCBsSCAiHCBIDCIgIEggIiQgSAwiKCBo4CgUKAwiICAoFCgMYgggKBBoCCBYKFiIUEgUKAwiKCBIFCgMYgwgSBBoCCBYKBBoCCBgKBBICCAEKGAoCCBsSEgiLCBIDGIIIEgMYgwgSAxiMCDKRAQpSCgIIGxIICIcIEgMIiAgSCAiJCBIDCIoIGjgKBQoDCIgICgUKAxiCCAoEGgIIFgoWIhQSBQoDCIoIEgUKAxiDCBIEGgIIFgoEGgIIGAoEEgIIAQosCgIIGxIRCI0IEgdKBQoDGI4IEgMIhggaEwoFCgMIhggKBAoCEAoKBBoCCAIKDQoCCBsSBwiPCBICMAEyUgpOCgIIGxIICIcIEgMYgggSCAiJCBIDGIMIEhEIjQgSB0oFCgMYkAgSAwiGCBohCgUKAwiGCAoGCgQQoMIeCgQaAggDCgQSAggBCgQSAggAEAIyLworCgIIGxIICIcIEgMYgggSCAiJCBIDGIMIEhEIkQgSB0oFCgMYkAgSAwiSCBACMm4KUgoCCBsSCAiHCBIDCIgIEggIiQgSAwiKCBo4CgUKAwiICAoFCgMYgggKBBoCCBYKFiIUEgUKAwiKCBIFCgMYhAgSBBoCCBYKBBoCCBgKBBICCAEKGAoCCBsSEgiLCBIDGIIIEgMYhAgSAxiTCDIoCiYKAggbEgcIBRIDCIoIGhcKBQoDCIoICggKBiCAnLjYBgoEGgIIAjIQCg4KAggbEggIlAgSAxiVCBIkCAASIOwt8YnImArzHnEXn66XmQ9xMKQbJ9zVMnK2XPPj8e4MGkBQbq0KTpA-lEPrklyLIgCPasq-IhgW49r9Q2QvotSF1hQDlVuBW3-pGq1dzb3596X2cb1KtsdeNBbAMaTs-oAAKAEiIgogsFPpAQXtF6LeT0rt2ejEewPUR_gR69hdqaLMqd5tH10=",
+    "blocks": [
+      "ad:compiler(2);\nuser(\"alice\");\nright(\"example\", \"tool\");\nright(\"example\", \"other\");\ncheck if mcp:projection($v), $v >= 1;\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"count\"], $v), $v <= 10 or mcp:listing(true);\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg([\"amount\"], $v), !($v >= 500000);\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg_container([\"amount\"], $k);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"other\") or mcp:schema(\"example\", \"other\", \"57203a23c49dc12dfee48b335d6ac0f3\");\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n"
+    ],
+    "server": "example",
+    "tools": [
+      {
+        "name": "tool",
+        "description": "Does things.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string",
+              "description": "free text"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "open",
+                "closed",
+                "shipped"
+              ]
+            },
+            "count": {
+              "type": "integer"
+            },
+            "amount": {
+              "type": "number"
+            },
+            "flag": {
+              "type": "boolean"
+            },
+            "when": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "to": {
+              "type": "string",
+              "format": "email"
+            },
+            "url": {
+              "type": "string",
+              "format": "uri"
+            },
+            "file": {
+              "type": "string"
+            },
+            "branch": {
+              "type": "string"
+            },
+            "strings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "numbers": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            },
+            "filter": {
+              "type": "object",
+              "properties": {
+                "limit": {
+                  "type": "integer"
+                },
+                "region": {
+                  "type": "string"
+                }
+              }
+            },
+            "page": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "text"
+          ]
+        }
+      },
+      {
+        "name": "other",
+        "description": "Does other things.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    ],
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp"
+  },
+  "expected": {
+    "tools": [
+      {
+        "name": "tool",
+        "description": "Does things.\n\nLimits of this token (calls outside them are refused):\n- `count`: at most 10 (required)\n- `amount`: at least 0.5 (when present)",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string",
+              "description": "free text"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "open",
+                "closed",
+                "shipped"
+              ]
+            },
+            "count": {
+              "type": "integer",
+              "maximum": 10
+            },
+            "amount": {
+              "type": "number",
+              "minimum": 0.5
+            },
+            "flag": {
+              "type": "boolean"
+            },
+            "when": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "to": {
+              "type": "string",
+              "format": "email"
+            },
+            "url": {
+              "type": "string",
+              "format": "uri"
+            },
+            "file": {
+              "type": "string"
+            },
+            "branch": {
+              "type": "string"
+            },
+            "strings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "numbers": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            },
+            "filter": {
+              "type": "object",
+              "properties": {
+                "limit": {
+                  "type": "integer"
+                },
+                "region": {
+                  "type": "string"
+                }
+              }
+            },
+            "page": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "text",
+            "count"
+          ]
+        }
+      },
+      {
+        "name": "other",
+        "description": "Does other things.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    ]
+  },
+  "notes": "Bounds become maximum / minimum; a required constraint adds its argument to required; the description gets one line per constraint."
+}
