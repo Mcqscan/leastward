@@ -181,8 +181,9 @@ from urllib.parse import unquote
 
 from biscuit_auth import AuthorizerBuilder, Check, Fact, Policy
 
-# oldest `ad:compiler` version accepted in the authority block of a token
-MIN_COMPILER_VERSION = 1
+# oldest `ad:compiler` version accepted in the authority block of a token:
+# 2, the first with projection checks and schema bindings
+MIN_COMPILER_VERSION = 2
 # version of the projection: which facts the authorizer emits; compiled
 # blocks check it (`agentdiet.caveats`), so an authorizer older than a
 # token denies instead of ignoring the facts it does not emit

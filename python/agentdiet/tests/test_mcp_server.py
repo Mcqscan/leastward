@@ -192,8 +192,17 @@ def test_missing_token_is_401_with_metadata(client):
     assert f'resource_metadata="{METADATA_URL}"' in response.headers["www-authenticate"]
 
 
-@pytest.mark.parametrize("token_kind", ["garbage", "untrusted", "expired", "unknown key"])
-def test_rejected_token_is_401(client, make_token, other_key_pair, token_kind):
+def _make_outdated_token(issuer_key_pair):
+    """Return a token compiled by compiler 1, before schema bindings."""
+    builder = BiscuitBuilder('right("orders", "query_orders"); ad:compiler(1);')
+    builder.set_root_key_id(1)
+    return builder.build(issuer_key_pair.private_key).to_base64()
+
+
+@pytest.mark.parametrize("token_kind", ["garbage", "untrusted", "expired", "unknown key",
+                                        "outdated compiler"])
+def test_rejected_token_is_401(client, make_token, issuer_key_pair, other_key_pair,
+                               token_kind):
     token = {
         "garbage": lambda: "not-a-token",
         "untrusted": lambda: make_token([QUERY_POLICY], key_pair=other_key_pair,
@@ -201,6 +210,7 @@ def test_rejected_token_is_401(client, make_token, other_key_pair, token_kind):
         "expired": lambda: make_token([QUERY_POLICY],
                                       expires_at=datetime.now(tz=UTC) - timedelta(minutes=1)),
         "unknown key": lambda: make_token([QUERY_POLICY], root_key_id=9),
+        "outdated compiler": lambda: _make_outdated_token(issuer_key_pair),
     }[token_kind]()
     response = mcp_post(client, "tools/list", {}, token)
 

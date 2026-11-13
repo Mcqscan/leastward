@@ -555,6 +555,21 @@ def test_unknown_root_key_id_is_401(gateway, make_token):
                     make_token([QUERY_POLICY], root_key_id=7)).status_code == 401
 
 
+def test_token_of_an_outdated_compiler_is_401_with_the_reason(gateway, issuer_key_pair):
+    # compiled before the projection check and the schema bindings
+    builder = BiscuitBuilder('right("orders", "query_orders"); ad:compiler(1);')
+    builder.set_root_key_id(1)
+    token = builder.build(issuer_key_pair.private_key).to_base64()
+    for response in [
+        mcp_post(gateway, "tools/list", {}, token),
+        mcp_post(gateway, "tools/call", {"name": "query_orders",
+                                         "arguments": {"customer": "alice"}}, token),
+    ]:
+        assert response.status_code == 401
+        assert ('error="invalid_token", error_description="token compiled by an outdated '
+                'issuer; get a new token"') in response.headers["www-authenticate"]
+
+
 def test_token_signed_by_wrong_key_is_401(gateway, make_token, other_key_pair):
     # key id 1 names issuer, but the token is signed with other's key
     token = make_token([QUERY_POLICY], key_pair=other_key_pair, root_key_id=1)

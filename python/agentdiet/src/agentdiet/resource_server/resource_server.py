@@ -14,8 +14,10 @@ Implementation details:
       MCP SDK's `TokenVerifier`); `verify_authorization` first reads it from
       the request's `Authorization` headers (exactly one, `Bearer <base64>`).
       A missing or malformed header, an unknown key id, a bad signature, an
-      issuer not trusted for the called server, or an expired token raise
-      `TokenError` (HTTP 401 for the caller); no `Authorization` header at
+      issuer not trusted for the called server, an expired token, or a
+      token whose authority block names only compiler versions older than
+      `ts.MIN_COMPILER_VERSION` (`OUTDATED_COMPILER_TEXT`: get a new token)
+      raise `TokenError` (HTTP 401 for the caller); no `Authorization` header at
       all raises its subclass `MissingTokenError`, answered without an error
       code (RFC 6750, section 3.1). Requests not aimed at one server (a
       gateway's server list) skip the issuer trust check.
@@ -133,6 +135,8 @@ logger = logging.getLogger(__name__)
 
 # the longest reason given to the agent
 REASON_LENGTH = 300
+# why a token compiled before ts.MIN_COMPILER_VERSION is rejected
+OUTDATED_COMPILER_TEXT = "token compiled by an outdated issuer; get a new token"
 
 
 @dataclass(frozen=True)
@@ -211,7 +215,8 @@ def verify_token(token_b64, issuer_by_key_id_dict, server_name=None):
 
     Raises:
         TokenError: The token is malformed, not signed by a trusted issuer,
-            expired, or its issuer is not trusted for `server_name`.
+            expired, compiled by an outdated compiler, or its issuer is not
+            trusted for `server_name`.
     """
     selected_issuer_list = []
 
@@ -231,6 +236,7 @@ def verify_token(token_b64, issuer_by_key_id_dict, server_name=None):
         raise TokenError("token issuer is not trusted for this server")
 
     _check_expiry(token)
+    _check_compiler_version(token)
     return token, issuer
 
 
@@ -474,6 +480,21 @@ def _is_schema_binding_of(source, server_name, tool_name):
     recognized = dc.recognize_check(source)
     return (recognized is not None and recognized.kind == dc.SCHEMA_BINDING
             and (recognized.server_name, recognized.tool_name) == (server_name, tool_name))
+
+
+def _check_compiler_version(token):
+    """Raise TokenError if the authority block names only compilers older than the minimum.
+
+    Tokens without `ad:compiler` (e.g. catalog tokens) pass: they are
+    denied at listings and calls, which check the version too.
+    """
+    authorizer = AuthorizerBuilder().build(token)
+    version_list = [fact.terms[0] for fact in
+                    authorizer.query(Rule("version($v) <- ad:compiler($v)"))]
+    is_recent = any(isinstance(version, int) and not isinstance(version, bool)
+                    and version >= ts.MIN_COMPILER_VERSION for version in version_list)
+    if version_list and not is_recent:
+        raise TokenError(OUTDATED_COMPILER_TEXT)
 
 
 def _raise_if_expired(error):

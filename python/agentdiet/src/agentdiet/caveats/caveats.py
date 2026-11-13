@@ -147,7 +147,8 @@ Implementation details:
       denies instead of letting a `reject if` on a fact it does not emit
       pass. Every block compiled today needs version 1.
     - a grant block also gets `ad:compiler(COMPILER_VERSION)`, the version
-      of this compiler. Authorizers check it (`ts.get_compiler_check()`,
+      of this compiler: 2 since blocks carry the projection check and the
+      schema bindings (1 before). Authorizers check it (`ts.get_compiler_check()`,
       added by `ts.authorize_call` and `ts.authorize_listing`), denying
       tokens compiled before `ts.MIN_COMPILER_VERSION`: raise it after a
       security fix of the compiler, so tokens compiled with the flaw deny
@@ -248,7 +249,7 @@ from agentdiet.tool_schema import tool_schema as ts
 
 # version written in grant blocks; authorizers accept it from
 # `ts.MIN_COMPILER_VERSION` on
-COMPILER_VERSION = 1
+COMPILER_VERSION = 2
 # oldest projection (`ts.PROJECTION_VERSION`) emitting every fact that the
 # checks of a compiled block read; checked by every compiled block
 REQUIRED_PROJECTION_VERSION = 1

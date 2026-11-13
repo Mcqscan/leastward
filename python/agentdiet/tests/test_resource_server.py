@@ -30,6 +30,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from agentdiet.caveats import caveats as cv
 from agentdiet.resource_server import resource_server as rs
+from agentdiet.tool_schema import tool_schema as ts
 from biscuit_auth import Biscuit, BiscuitBuilder, BlockBuilder, Check, KeyPair
 
 RESOURCE_URI = "https://mcp.example/orders/mcp"
@@ -122,6 +123,33 @@ def test_verify_authorization_returns_token_and_issuer(make_token, issuer_by_key
 
     assert isinstance(token, Biscuit)
     assert issuer.name == "issuer"
+
+
+def test_compiler_versions():
+    # tokens compiled before the projection check and the schema bindings
+    # (compiler 1) are retired
+    assert cv.COMPILER_VERSION == ts.MIN_COMPILER_VERSION == 2
+
+
+def test_token_of_an_outdated_compiler_is_rejected(issuer_key_pair, issuer_by_key_id_dict):
+    token_b64 = _make_raw_token(issuer_key_pair, 'right("orders", "query_orders"); '
+                                                 "ad:compiler(1);")
+    with pytest.raises(rs.TokenError, match="^token compiled by an outdated issuer; "
+                                            "get a new token$"):
+        rs.verify_token(token_b64, issuer_by_key_id_dict, "orders")
+
+    # a holder cannot renew it by appending a newer version
+    renewed_b64 = _append_raw_block(token_b64, issuer_key_pair.public_key, "ad:compiler(2);")
+    with pytest.raises(rs.TokenError, match="outdated issuer"):
+        rs.verify_token(renewed_b64, issuer_by_key_id_dict, "orders")
+
+
+def test_token_without_compiler_version_passes_verification(issuer_key_pair,
+                                                            issuer_by_key_id_dict):
+    # e.g. a catalog token: it grants no call, listings and calls check the version
+    token, _ = rs.verify_token(_make_raw_token(issuer_key_pair, 'catalog("orders");'),
+                               issuer_by_key_id_dict, "orders")
+    assert rs.get_listed_tool_set(token, "orders", ORDERS_TOOL_LIST, RESOURCE_URI) == set()
 
 
 def test_verify_authorization_accepts_lowercase_scheme(make_token, issuer_by_key_id_dict):
