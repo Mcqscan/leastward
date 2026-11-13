@@ -91,6 +91,9 @@ Implementation details:
     - `max_time` (calls, listings, passthrough) is the authorizer's time
       limit; None means `ts.AUTHORIZER_MAX_TIME`. The expiry check keeps the
       default: it runs no argument check.
+    - `now` (calls, listings, passthrough) fixes the time of the
+      authorization (`ts.authorize_call`); None means the current time.
+      Token verification always uses the current time.
     - no revocation check yet (see the root TODO.md).
 
 Usage tips:
@@ -249,7 +252,7 @@ def get_granted_tool_set(token, server_name):
 
 
 def get_listed_tool_set(token, server_name, schema_by_tool_name_dict, resource_uri,
-                        max_time=None):
+                        max_time=None, now=None):
     """Return the tools the token allows, whatever their arguments.
 
     Args:
@@ -259,6 +262,8 @@ def get_listed_tool_set(token, server_name, schema_by_tool_name_dict, resource_u
             the server's tools) and their `inputSchema`.
         resource_uri (str): Canonical URI of the called endpoint.
         max_time (timedelta | None): Time limit of each authorization.
+        now (datetime | None): Aware time of the listing; None means the
+            current time.
 
     Returns:
         set[str]: The candidates granted by the authority block and passing
@@ -271,10 +276,11 @@ def get_listed_tool_set(token, server_name, schema_by_tool_name_dict, resource_u
     return {tool_name for tool_name, schema_dict in schema_by_tool_name_dict.items()
             if tool_name in granted_tool_set
             and _authorize_listing(token, server_name, tool_name, schema_dict, resource_uri,
-                                   max_time) is None}
+                                   max_time, now) is None}
 
 
-def is_tool_listed(token, server_name, tool_name, schema_dict, resource_uri, max_time=None):
+def is_tool_listed(token, server_name, tool_name, schema_dict, resource_uri, max_time=None,
+                   now=None):
     """Return whether the token lists a tool, before a call of it is authorized.
 
     A tool the token does not list is unknown to its holder, except when
@@ -289,6 +295,8 @@ def is_tool_listed(token, server_name, tool_name, schema_dict, resource_uri, max
         schema_dict (dict): The tool's `inputSchema`.
         resource_uri (str): Canonical URI of the called endpoint.
         max_time (timedelta | None): Time limit of the authorization.
+        now (datetime | None): Aware time of the call; None means the
+            current time.
 
     Returns:
         bool: True when listed, False when the tool is unknown to the token.
@@ -301,7 +309,7 @@ def is_tool_listed(token, server_name, tool_name, schema_dict, resource_uri, max
     if tool_name not in get_granted_tool_set(token, server_name):
         return False
     error = _authorize_listing(token, server_name, tool_name, schema_dict, resource_uri,
-                               max_time)
+                               max_time, now)
     if error is None:
         return True
 
@@ -316,7 +324,7 @@ def is_tool_listed(token, server_name, tool_name, schema_dict, resource_uri, max
 
 
 def may_use_passthrough(token, server_name, schema_by_tool_name_dict, resource_uri,
-                        max_time=None):
+                        max_time=None, now=None):
     """Return whether the token may use the server's non-tool methods.
 
     No fact describes non-tool methods yet, so the token cannot restrict
@@ -332,12 +340,14 @@ def may_use_passthrough(token, server_name, schema_by_tool_name_dict, resource_u
             and their `inputSchema`.
         resource_uri (str): Canonical URI of the called endpoint.
         max_time (timedelta | None): Time limit of each authorization.
+        now (datetime | None): Aware time of the request; None means the
+            current time.
 
     Raises:
         TokenError: The token expired.
     """
     return bool(get_listed_tool_set(token, server_name, schema_by_tool_name_dict, resource_uri,
-                                    max_time))
+                                    max_time, now))
 
 
 def has_catalog_access(token, issuer, server_name):
@@ -377,7 +387,7 @@ def get_user(token):
 
 
 def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict, resource_uri,
-                   max_time=None):
+                   max_time=None, now=None):
     """Authorize one tools/call against a verified token.
 
     Args:
@@ -389,6 +399,8 @@ def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict, r
         schema_dict (dict): The tool's `inputSchema`.
         resource_uri (str): Canonical URI of the called endpoint.
         max_time (timedelta | None): Time limit of the authorization.
+        now (datetime | None): Aware time of the call; None means the
+            current time.
 
     Raises:
         TokenError: The token expired.
@@ -399,7 +411,7 @@ def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict, r
     try:
         ts.authorize_call(token, server_name, tool_name, arguments_dict, schema_dict,
                           extra_fact_list=[_get_resource_fact(resource_uri)],
-                          max_time=max_time)
+                          max_time=max_time, now=now)
     except AuthorizationError as error:
         _raise_if_expired(error)
         logger.info("call denied: server=%r tool=%r: %s", server_name, tool_name, error)
@@ -459,7 +471,8 @@ def _check_expiry(token):
         _raise_if_expired(error)
 
 
-def _authorize_listing(token, server_name, tool_name, schema_dict, resource_uri, max_time):
+def _authorize_listing(token, server_name, tool_name, schema_dict, resource_uri, max_time,
+                       now):
     """Return None if the token lists the tool, else the AuthorizationError.
 
     Raises:
@@ -468,7 +481,7 @@ def _authorize_listing(token, server_name, tool_name, schema_dict, resource_uri,
     try:
         ts.authorize_listing(token, server_name, tool_name, schema_dict,
                              extra_fact_list=[_get_resource_fact(resource_uri)],
-                             max_time=max_time)
+                             max_time=max_time, now=now)
     except AuthorizationError as error:
         _raise_if_expired(error)
         return error

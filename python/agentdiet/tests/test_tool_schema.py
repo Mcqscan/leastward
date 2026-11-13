@@ -32,7 +32,7 @@ Usage tips:
     uv run pytest tests/test_tool_schema.py
 """
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 from agentdiet.tool_schema import tool_schema as ts
@@ -337,6 +337,15 @@ def test_container_projection(arguments_dict, path_list, expected):
     authorizer = ts.build_authorizer_builder(fact_list, []).build_unauthenticated()
     rule = Rule("kind($k) <- mcp:arg_container({path}, $k)", {"path": path_list})
     assert [fact.terms[0] for fact in authorizer.query(rule)] == expected
+
+
+def test_now_fixes_the_time_fact():
+    now = datetime(2026, 6, 1, 2, tzinfo=timezone(timedelta(hours=2)))
+    fact_list = ts.get_fact_list(SERVER_NAME, TOOL_NAME, {}, TOOL_INPUT_SCHEMA_DICT, now=now)
+    assert "time(2026-06-01T00:00:00Z)" in [str(fact) for fact in fact_list]
+    with pytest.raises(ValueError, match="aware"):
+        ts.get_fact_list(SERVER_NAME, TOOL_NAME, {}, TOOL_INPUT_SCHEMA_DICT,
+                         now=datetime(2026, 6, 1))  # noqa: DTZ001
 
 
 def test_authorizer_source():

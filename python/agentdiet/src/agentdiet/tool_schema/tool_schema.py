@@ -137,6 +137,9 @@ Implementation details:
       defaults are what the profile requires of an authorizer.
     - `extra_check_list` carries other authorizer checks; they see the
       authority block and the authorizer only.
+    - `now` (calls, listings, `get_fact_list`) fixes the time of the
+      `time` fact, e.g. for conformance vectors or to replay a decision;
+      None means the current time.
     - public constants: `MIN_COMPILER_VERSION`, `PROJECTION_VERSION`, `NUMBER_SCALE`,
       `SCHEMA_HASH_LENGTH`, `AUTHORIZER_MAX_TIME`, `AUTHORIZER`,
       `LIMIT_ERROR_TEXT`.
@@ -222,7 +225,7 @@ _FAILED_CHECK_SEPARATOR_PATTERN = re.compile(
 
 def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict,
                    policy_list=None, extra_fact_list=None, extra_check_list=None,
-                   max_time=None, min_compiler_version=None):
+                   max_time=None, min_compiler_version=None, now=None):
     """Authorize one tools/call against a verified token.
 
     Args:
@@ -243,6 +246,8 @@ def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict,
         min_compiler_version (int | None): Oldest `ad:compiler` version
             accepted (`get_compiler_check`); None means
             `MIN_COMPILER_VERSION`.
+        now (datetime | None): Aware time of the call (`time`); None means
+            the current time.
 
     Returns:
         Authorizer: The authorizer after a successful authorization, for
@@ -261,7 +266,7 @@ def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict,
     """
     if policy_list is None:
         policy_list = get_policy_list()
-    fact_list = get_fact_list(server_name, tool_name, arguments_dict, schema_dict)
+    fact_list = get_fact_list(server_name, tool_name, arguments_dict, schema_dict, now)
     fact_list += extra_fact_list or []
     check_list = [get_compiler_check(min_compiler_version), *(extra_check_list or [])]
     authorizer = build_authorizer_builder(fact_list, policy_list, check_list,
@@ -272,7 +277,7 @@ def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict,
 
 def authorize_listing(token, server_name, tool_name, schema_dict, policy_list=None,
                       extra_fact_list=None, extra_check_list=None, max_time=None,
-                      min_compiler_version=None):
+                      min_compiler_version=None, now=None):
     """Authorize a tool whatever its arguments, e.g. to list it.
 
     Args:
@@ -290,6 +295,7 @@ def authorize_listing(token, server_name, tool_name, schema_dict, policy_list=No
             `authorize_call`.
         max_time (timedelta | None): Time limit, as for `authorize_call`.
         min_compiler_version (int | None): As for `authorize_call`.
+        now (datetime | None): As for `authorize_call`.
 
     Returns:
         Authorizer: The authorizer after a successful authorization.
@@ -300,7 +306,8 @@ def authorize_listing(token, server_name, tool_name, schema_dict, policy_list=No
     """
     if policy_list is None:
         policy_list = get_policy_list()
-    fact_list = _get_context_fact_list(server_name, tool_name, get_schema_hash(schema_dict))
+    fact_list = _get_context_fact_list(server_name, tool_name, get_schema_hash(schema_dict),
+                                       now)
     fact_list.append(Fact("mcp:listing(true)"))
     fact_list += extra_fact_list or []
     check_list = [get_compiler_check(min_compiler_version), *(extra_check_list or [])]
@@ -396,7 +403,7 @@ def get_block_statement_list(token):
     return block_statement_list
 
 
-def get_fact_list(server_name, tool_name, arguments_dict, schema_dict):
+def get_fact_list(server_name, tool_name, arguments_dict, schema_dict, now=None):
     """Project one tools/call into authorizer facts.
 
     Args:
@@ -404,9 +411,11 @@ def get_fact_list(server_name, tool_name, arguments_dict, schema_dict):
         tool_name (str): Name of the called tool.
         arguments_dict (dict): `params.arguments` of the JSON-RPC request.
         schema_dict (dict): The tool's `inputSchema`, used to type leaves.
+        now (datetime | None): Aware time of the call; None means the
+            current time.
 
     Returns:
-        list[Fact]: `mcp:server`, `mcp:tool`, `time` (now, UTC),
+        list[Fact]: `mcp:server`, `mcp:tool`, `time` (`now`, UTC),
         `mcp:projection(PROJECTION_VERSION)` and `mcp:schema(server, tool,
         hash)` (`get_schema_hash`), followed by one `mcp:arg(path, value)` fact per JSON leaf of the arguments
         and one `mcp:arg_container(path, kind)` fact per object or array
@@ -417,7 +426,7 @@ def get_fact_list(server_name, tool_name, arguments_dict, schema_dict):
         TypeError: A leaf has an unsupported JSON type.
     """
     schema_dict = normalize_schema(schema_dict)
-    fact_list = _get_context_fact_list(server_name, tool_name, _hash_summary(schema_dict))
+    fact_list = _get_context_fact_list(server_name, tool_name, _hash_summary(schema_dict), now)
     for key, value in arguments_dict.items():
         child_schema_dict = _get_property_schema(schema_dict, key)
         _collect_arg_facts(value, child_schema_dict, [key], fact_list)
@@ -725,16 +734,21 @@ def _hash_summary(schema_dict):
     return digest[:SCHEMA_HASH_LENGTH].hex()
 
 
-def _get_context_fact_list(server_name, tool_name, schema_hash):
+def _get_context_fact_list(server_name, tool_name, schema_hash, now):
     """Return the facts of a call or listing that do not depend on arguments.
 
-    `mcp:server`, `mcp:tool`, `time` (now, UTC), `mcp:projection` and
-    `mcp:schema` (the called tool's schema hash).
+    `mcp:server`, `mcp:tool`, `time` (`now`, or the current time, UTC),
+    `mcp:projection` and `mcp:schema` (the called tool's schema hash).
     """
+    if now is None:
+        now = datetime.now(tz=UTC)
+    elif now.tzinfo is None:
+        raise ValueError(f"now must be an aware datetime: {now!r}")
+
     return [
         Fact("mcp:server({name})", {"name": server_name}),
         Fact("mcp:tool({name})", {"name": tool_name}),
-        Fact("time({now})", {"now": datetime.now(tz=UTC)}),
+        Fact("time({now})", {"now": now.astimezone(UTC)}),
         Fact("mcp:projection({version})", {"version": PROJECTION_VERSION}),
         Fact("mcp:schema({server}, {tool}, {hash})",
              {"server": server_name, "tool": tool_name, "hash": schema_hash}),
