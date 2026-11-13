@@ -30,6 +30,12 @@ matters; the commits hold the implementation details.
   and every compiled block checks it: an authorizer older than a token
   denies instead of skipping the `reject if` checks on facts it does not
   emit.
+- Calls and listings take an optional `now` (`ts.authorize_call`,
+  `ts.authorize_listing`, `ts.get_fact_list` and the matching functions of
+  `rs`), the time of their `time` fact, so a decision can be replayed or
+  checked against vectors.
+- `json_form.constraint_to_json`, the inverse of `constraint_from_json`, to
+  show or compare a constraint read back from a block.
 
 #### Changed
 
@@ -57,6 +63,8 @@ matters; the commits hold the implementation details.
 
 #### Fixed
 
+- An expiry with a UTC offset other than zero (`+02:00`) made compiling a
+  block raise inside biscuit; it is now written in UTC.
 - A decompiler test compared the `repr()` of sets and failed for some hash
   seeds.
 
@@ -78,6 +86,18 @@ matters; the commits hold the implementation details.
   the gateway).
 
 ### Repository
+
+#### Added
+
+- Conformance vectors of the profile in `spec/vectors`, not yet frozen:
+  one JSON file per case in eight families (schema normalization and hash,
+  projection, compiled block text, compile-time refusals, authorization,
+  reading checks back, listings, refusal reasons), signed with a public
+  test key pair. `python/agentdiet/scripts/generate_vectors.py` writes them
+  from a case list; `python/agentdiet/tests/test_vectors.py` checks them
+  through the public API only, as a model for other implementations. The
+  compiled text of every block is compared byte for byte, so a rendering
+  change in Biscuit is caught.
 
 #### Changed
 
