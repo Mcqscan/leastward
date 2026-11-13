@@ -1,0 +1,125 @@
+{
+  "name": "parameter_rule_forbid",
+  "input": {
+    "block": "caveat",
+    "policies": [
+      {
+        "server": "example",
+        "tool": "tool",
+        "constraints": [
+          {
+            "type": "forbid",
+            "path": [
+              "text"
+            ],
+            "value": "\r"
+          }
+        ]
+      }
+    ],
+    "schemas": [
+      {
+        "server": "example",
+        "tool": "tool",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string",
+              "description": "free text"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "open",
+                "closed",
+                "shipped"
+              ]
+            },
+            "count": {
+              "type": "integer"
+            },
+            "amount": {
+              "type": "number"
+            },
+            "flag": {
+              "type": "boolean"
+            },
+            "when": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "to": {
+              "type": "string",
+              "format": "email"
+            },
+            "url": {
+              "type": "string",
+              "format": "uri"
+            },
+            "file": {
+              "type": "string"
+            },
+            "branch": {
+              "type": "string"
+            },
+            "strings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "numbers": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            },
+            "filter": {
+              "type": "object",
+              "properties": {
+                "limit": {
+                  "type": "integer"
+                },
+                "region": {
+                  "type": "string"
+                }
+              }
+            },
+            "page": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "text"
+          ]
+        }
+      },
+      {
+        "server": "example",
+        "tool": "other",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "stage": "policy",
+    "class": "parameter_rule"
+  },
+  "notes": "A forbidden value."
+}
