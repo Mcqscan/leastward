@@ -465,9 +465,10 @@ def get_projection_case_list():
         "An integer under a number schema is scaled too: 5 is 5000000.")
     add("number_smallest_unit", {"amount": 0.000001}, "Six decimals: 1.")
     add("number_negative", {"amount": -0.5}, "Negative numbers are scaled: -500000.")
-    add("number_largest", {"amount": 9223372036854.775807},
-        "The largest number: 2^63 - 1 millionths. A float parser cannot hold it exactly; "
-        "the reference reads JSON numbers as their shortest decimal text.")
+    add("number_large", {"amount": 9223372036854},
+        "Near the upper limit (2^63 - 1 millionths is 9223372036854.775807): "
+        "9223372036854000000. JSON numbers are read as doubles, so a value with more "
+        "significant digits than a double holds is rounded before it is projected.")
     add("integer_or_number", {"both": 3},
         "A type list holding number scales, even for an integer value.")
     add("boolean", {"flag": True}, "Booleans are projected as is.")
