@@ -18,7 +18,7 @@ Implementation details:
       button `#kc-login`.
     - `ConsentPage` finds the page's parts by role, label and placeholder,
       as a user would; the placeholders and labels are the ones of
-      `studio/frontend/src/components/AddConstraintForm.tsx`.
+      `deployments/issuer/studio/frontend/src/components/AddConstraintForm.tsx`.
     - `call` speaks revision 2026-07-28 (sessionless, `_meta` envelope and
       `Mcp-*` headers), as `demo/scripts/smoke_test.py` does; a stream
       answer keeps its last `data:` line.

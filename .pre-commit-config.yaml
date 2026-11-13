@@ -43,46 +43,46 @@ repos:
         entry: uv lock --check
         language: system
         files: (^|/)(pyproject\.toml|uv\.lock)$
-        exclude: ^recipes/
+        exclude: ^integrations/
         pass_filenames: false
       - id: uv-lock-check-adk
-        name: uv.lock of the ADK recipe in sync
-        entry: uv lock --check --project recipes/google_adk
+        name: uv.lock of the ADK integration in sync
+        entry: uv lock --check --project integrations/google_adk
         language: system
-        files: ^(framework/pyproject\.toml|recipes/google_adk/(pyproject\.toml|uv\.lock))$
+        files: ^(python/agentdiet/pyproject\.toml|integrations/google_adk/(pyproject\.toml|uv\.lock))$
         pass_filenames: false
       - id: uv-lock-check-mcp-server
-        name: uv.lock of the MCP server recipe in sync
-        entry: uv lock --check --project recipes/mcp_server
+        name: uv.lock of the MCP server integration in sync
+        entry: uv lock --check --project integrations/mcp_server
         language: system
-        files: ^(framework/pyproject\.toml|recipes/mcp_server/(pyproject\.toml|uv\.lock))$
+        files: ^(python/agentdiet/pyproject\.toml|integrations/mcp_server/(pyproject\.toml|uv\.lock))$
         pass_filenames: false
 
       - id: pytest-framework
         name: framework tests
-        entry: bash -c 'cd framework && uv run pytest -q'
+        entry: bash -c 'cd python/agentdiet && uv run pytest -q'
         language: system
-        files: ^(framework/|pyproject\.toml$|uv\.lock$)
+        files: ^(python/agentdiet/|pyproject\.toml$|uv\.lock$)
         pass_filenames: false
         stages: [pre-push]
       - id: pytest-gateway
         name: gateway tests
-        entry: bash -c 'cd gateway && uv run pytest -q'
+        entry: bash -c 'cd deployments/gateway && uv run pytest -q'
         language: system
-        files: ^(framework/|gateway/|pyproject\.toml$|uv\.lock$)
+        files: ^(python/agentdiet/|deployments/gateway/|pyproject\.toml$|uv\.lock$)
         pass_filenames: false
         stages: [pre-push]
       - id: pytest-issuer
         name: issuer tests
-        entry: bash -c 'cd issuer && uv run pytest -q'
+        entry: bash -c 'cd deployments/issuer && uv run pytest -q'
         language: system
-        files: ^(framework/|gateway/|issuer/|pyproject\.toml$|uv\.lock$)
+        files: ^(python/agentdiet/|deployments/gateway/|deployments/issuer/|pyproject\.toml$|uv\.lock$)
         pass_filenames: false
         stages: [pre-push]
       - id: studio-check
         name: consent page type check and lint
-        entry: bash -c 'cd studio/frontend && pnpm exec tsc -b && pnpm lint'
+        entry: bash -c 'cd deployments/issuer/studio/frontend && pnpm exec tsc -b && pnpm lint'
         language: system
-        files: ^studio/frontend/
+        files: ^deployments/issuer/studio/frontend/
         pass_filenames: false
         stages: [pre-push]

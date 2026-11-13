@@ -101,14 +101,14 @@ sequenceDiagram
 The token never reaches the notes server, and the client never holds the
 gateway's credential for it. The client can narrow the token further, offline,
 before handing it to a sub-agent, with the agentdiet framework
-(`framework`).
+(`python/agentdiet`).
 
 ## Requirements
 
 - Docker with Compose v2.
 - A clone of the AgentDiet repository. The images are built from its root,
-  from sources (`framework`, `gateway`, `issuer`,
-  `studio`).
+  from sources (`python/agentdiet`, `deployments/gateway`,
+  `deployments/issuer` with its consent page).
 
 ## Run
 
@@ -197,7 +197,7 @@ refuses 2026-07-28 requests. The gateway fronts it because its entry in
 `gateway/gateway_config.json` lists `"protocol_versions": ["2025-11-25"]`;
 clients still speak 2026-07-28 to the gateway, and nothing else changes for
 them (same tokens, consent, checks). What the gateway does (see
-`gateway/README.md`, "Older servers"):
+`deployments/gateway/README.md`, "Older servers"):
 
 - at startup, a control connection (`initialize`, tool list, change
   notifications, ping): `server 'notes_2025': connected, protocol revision
@@ -217,7 +217,7 @@ session (`agent session ... lost (HTTP 404), opening a new one`).
 
 `notes_embedded` (`notes_embedded/server.py`) has no gateway in front of it:
 it is an SDK `MCPServer` protected by the framework's `ServerAuthorization`
-(see `framework/README.md`, "Embedded mode"). It publishes its own protected
+(see `python/agentdiet/README.md`, "Embedded mode"). It publishes its own protected
 resource metadata naming the issuer, verifies tokens (the issuer's public key
 is in `compose.yaml`), lists and allows only what the token allows, and its
 tools read the token's `user` (the Keycloak user id) to serve that user's
@@ -287,7 +287,7 @@ issuer's metadata advertises PKCE and client metadata documents (CIMD).
   files, the framework and the project are copied, and the project is
   installed with `uv sync --frozen --no-dev` from its folder. `issuer.Dockerfile`
   does the same for the issuer and first builds the consent page
-  (`studio/frontend`) in a Node stage, served from
+  (`deployments/issuer/studio/frontend`) in a Node stage, served from
   `AD_ISSUER_STUDIO_DIR=/studio`. `notes_server_2025` is outside the uv
   workspace (its `mcp` 1.x pin conflicts with the gateway's `mcp` 2.x):
   `notes_2025.Dockerfile` copies only that folder and installs it from its

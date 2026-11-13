@@ -62,7 +62,7 @@ wheels = [
 [[package]]
 name = "agentdiet"
 version = "0.1.0"
-source = { editable = "framework" }
+source = { editable = "python/agentdiet" }
 dependencies = [
     { name = "biscuit-python" },
 ]
@@ -117,7 +117,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "agentdiet", extras = ["server"], editable = "framework" },
+    { name = "agentdiet", extras = ["server"], editable = "python/agentdiet" },
     { name = "mcp", specifier = ">=2.3.0" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.54.0" },
 ]
@@ -140,7 +140,7 @@ requires-dist = [
 [[package]]
 name = "agentdiet-gateway"
 version = "0.1.0"
-source = { editable = "gateway" }
+source = { editable = "deployments/gateway" }
 dependencies = [
     { name = "agentdiet" },
     { name = "anyio" },
@@ -159,7 +159,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "agentdiet", editable = "framework" },
+    { name = "agentdiet", editable = "python/agentdiet" },
     { name = "anyio", specifier = ">=4.15.1" },
     { name = "biscuit-python", specifier = ">=0.4.0" },
     { name = "httpx2", specifier = ">=2.13.1" },
@@ -175,7 +175,7 @@ dev = [{ name = "pytest", specifier = ">=9.1.1" }]
 [[package]]
 name = "agentdiet-issuer"
 version = "0.1.0"
-source = { editable = "issuer" }
+source = { editable = "deployments/issuer" }
 dependencies = [
     { name = "agentdiet" },
     { name = "authlib" },
@@ -197,7 +197,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "agentdiet", editable = "framework" },
+    { name = "agentdiet", editable = "python/agentdiet" },
     { name = "authlib", specifier = ">=1.9.1" },
     { name = "biscuit-python", specifier = ">=0.4.0" },
     { name = "httpcore", specifier = ">=1.0.9" },
@@ -210,7 +210,7 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "agentdiet-gateway", editable = "gateway" },
+    { name = "agentdiet-gateway", editable = "deployments/gateway" },
     { name = "httpx2", specifier = ">=2.13.1" },
     { name = "pytest", specifier = ">=9.1.1" },
 ]

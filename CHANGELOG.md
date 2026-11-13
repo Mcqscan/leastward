@@ -8,6 +8,22 @@ changes are grouped by subproject, then by type (Added, Changed, Removed,
 Fixed, Security). Each entry says what now behaves differently and why it
 matters; the commits hold the implementation details.
 
+## 2026-11-13
+
+### Repository
+
+#### Changed
+
+- The folders follow a new layout, with the core library under a folder
+  per language and the issuer and gateway as deployments: `framework` is
+  now `python/agentdiet`, `gateway` and `issuer` are under `deployments/`,
+  `studio` is under `deployments/issuer/` as the issuer's consent page, and
+  `recipes` is now `integrations`. Package names,
+  imports, commands and behaviour are unchanged; only paths are (`cd
+  deployments/gateway && uv run pytest`, `cd integrations/google_adk`).
+  Local checkouts need `uv sync --all-packages` once, and each
+  integration's `.venv` is recreated on its next `uv` command.
+
 ## 2026-11-09
 
 ### framework
