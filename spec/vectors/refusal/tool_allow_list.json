@@ -1,0 +1,31 @@
+{
+  "name": "tool_allow_list",
+  "input": {
+    "token": "EuUGCvgFCgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKBW90aGVyCg5tY3A6cHJvamVjdGlvbgoBdgoKbWNwOnNlcnZlcgoBcwoIbWNwOnRvb2wKAXQKCm1jcDpzY2hlbWEKIGNhNWI4NmYxOWNhZDRmYjcxYTVmYjg3MDhjZjA3OWU3CgdtY3A6YXJnCgVjb3VudAoRbWNwOmFyZ19jb250YWluZXIKAWsKIDU3MjAzYTIzYzQ5ZGMxMmRmZWU0OGIzMzVkNmFjMGYzCgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgGIgkKBwiACBICEAIiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgiDgoMCAQSAxiCCBIDGIQIMiUKIwoCCBsSCAiFCBIDCIYIGhMKBQoDCIYICgQKAhABCgQaAggDMm4KUgoCCBsSCAiHCBIDCIgIEggIiQgSAwiKCBo4CgUKAwiICAoFCgMYgggKBBoCCBYKFiIUEgUKAwiKCBIFCgMYgwgSBBoCCBYKBBoCCBgKBBICCAEKGAoCCBsSEgiLCBIDGIIIEgMYgwgSAxiMCDJQCkwKAggbEggIhwgSAxiCCBIICIkIEgMYgwgSEQiNCBIHSgUKAxiOCBIDCIYIGh8KBQoDCIYICgQKAhBkCgQaAggCCgQSAggBCgQSAggAEAIyLworCgIIGxIICIcIEgMYgggSCAiJCBIDGIMIEhEIjwgSB0oFCgMYjggSAwiQCBACMm4KUgoCCBsSCAiHCBIDCIgIEggIiQgSAwiKCBo4CgUKAwiICAoFCgMYgggKBBoCCBYKFiIUEgUKAwiKCBIFCgMYhAgSBBoCCBYKBBoCCBgKBBICCAEKGAoCCBsSEgiLCBIDGIIIEgMYhAgSAxiRCDIoCiYKAggbEgcIBRIDCIoIGhcKBQoDCIoICggKBiCAnLjYBgoEGgIIAjIQCg4KAggbEggIkggSAxiTCBIkCAASILitk_gql4iPKJtcX7QrIO0hYtU9XNuiCiP3NgZd9crBGkBNwvVfMn8Zlqgk6WgHbP6kuYzBRL1ZC5qtLi0ueksfexbCkWTuWSQBkHTOfLCTGVQhDxFZ9Uy4q9sPO_xJXPMBKAEawwMK1gIKC21jcDpsaXN0aW5nGAYyJQojCgIIGxIICIUIEgMIhggaEwoFCgMIhggKBAoCEAEKBBoCCAMyGgoYCgIIGxIICIcIEgMYgggSCAiJCBIDGIMIMm4KUgoCCBsSCAiHCBIDCIgIEggIiQgSAwiKCBo4CgUKAwiICAoFCgMYgggKBBoCCBYKFiIUEgUKAwiKCBIFCgMYgwgSBBoCCBYKBBoCCBgKBBICCAEKGAoCCBsSEgiLCBIDGIIIEgMYgwgSAxiMCDKRAQpSCgIIGxIICIcIEgMIiAgSCAiJCBIDCIoIGjgKBQoDCIgICgUKAxiCCAoEGgIIFgoWIhQSBQoDCIoIEgUKAxiDCBIEGgIIFgoEGgIIGAoEEgIIAQosCgIIGxIRCI0IEgdKBQoDGI4IEgMIhggaEwoFCgMIhggKBAoCEAoKBBoCCAIKDQoCCBsSBwiUCBICMAESJAgAEiC6qm4BlCoHr_XcgpsUtqpqgg05zoRi_AAnt9AehScm1RpAFmyVR4t3ZNrAv6VlIBXP_0tVZiUyBiSPlxFD7SHXXb-j5hnOFevBwnqEE6_KAWWs9UBxCvFYs8CTOr5GtokvCCgBIiIKIAPIajN_FJLgx4Sl2JrWnlI-PFQhPaGdeRM0WO-EXF0C",
+    "blocks": [
+      "ad:compiler(2);\nuser(\"alice\");\nright(\"example\", \"tool\");\nright(\"example\", \"other\");\ncheck if mcp:projection($v), $v >= 1;\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg([\"count\"], $v), !($v <= 100);\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg_container([\"count\"], $k);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"other\") or mcp:schema(\"example\", \"other\", \"57203a23c49dc12dfee48b335d6ac0f3\");\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
+      "check if mcp:projection($v), $v >= 1;\ncheck if mcp:server(\"example\"), mcp:tool(\"tool\");\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"count\"], $v), $v <= 10 or mcp:listing(true);\n"
+    ],
+    "operation": "call",
+    "server": "example",
+    "tool": "other",
+    "arguments": {
+      "text": "x"
+    },
+    "schema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        }
+      }
+    },
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp"
+  },
+  "expected": {
+    "outcome": "denied",
+    "reason": "attenuation block 1: only the tools [\"tool\"] are allowed"
+  },
+  "notes": "The allow-list names the tools left."
+}
