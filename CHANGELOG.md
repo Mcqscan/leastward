@@ -10,6 +10,73 @@ matters; the commits hold the implementation details.
 
 ## 2026-11-13
 
+### python/agentdiet
+
+#### Added
+
+- Tokens are bound to the schemas they were compiled against. Each tool's
+  `inputSchema` is summarised (`ts.get_argument_summary`: every argument
+  path with its types and `format`) and hashed (`ts.get_schema_hash`); every
+  compiled tool policy checks `mcp:schema(server, tool, hash)`, which
+  authorizers add from the tool's current schema. Adding, removing or
+  retyping an argument, or changing its `format`, now denies the tool's
+  calls and listings until the token is reissued, instead of letting a
+  bound compiled for a `number` be compared with an `integer`. Edits of
+  descriptions, `enum`, `required` or bounds keep tokens valid. A call to a
+  tool hidden only by this check is refused with "the schema of the tool
+  ... changed since the token was issued; get a new token"
+  (`rs.is_tool_listed`), not as an unknown tool.
+- Authorizers add `mcp:projection(1)`, the version of the facts they emit,
+  and every compiled block checks it: an authorizer older than a token
+  denies instead of skipping the `reject if` checks on facts it does not
+  emit.
+
+#### Changed
+
+- The compiler refuses `"`, `\` and line breaks in every string it writes
+  into a block (server and tool names, argument path steps, string values,
+  the grant's `user`, the audience URI). Biscuit renders strings unescaped,
+  so such a string made a block's text ambiguous: a check could go
+  unrecognised in refusals, or a crafted value could read as several
+  statements in listings. Compiled blocks now read back exactly.
+- `ts.authorize_call` and `ts.authorize_listing` add the compiler version
+  check themselves (`ts.get_compiler_check`, moved from `caveats` with
+  `MIN_COMPILER_VERSION`), so a server written from the first README
+  example is as strict as the gateway. `authorize_listing`,
+  `rs.get_listed_tool_set` and `rs.may_use_passthrough` now take the tools'
+  `inputSchema`s.
+- The compiler is at version 2 and authorizers require it: tokens issued
+  before this change are retired. `rs.verify_token` rejects a token whose
+  authority block names an older compiler with "token compiled by an
+  outdated issuer; get a new token" (HTTP 401 at the gateway, so clients
+  sign in again).
+- `json_form` refuses unknown keys in policies and constraints: a typo such
+  as `"constriants"` or `"maximum"` used to drop a restriction silently.
+- `json_form.get_argument_list` is derived from the argument summary; its
+  output is unchanged.
+
+#### Fixed
+
+- A decompiler test compared the `repr()` of sets and failed for some hash
+  seeds.
+
+### gateway
+
+#### Changed
+
+- Tools whose schema changed since a token was compiled are hidden from
+  that token's `tools/list`, and a call to one is a tool error that says so
+  and asks for a new token. Tokens of an older compiler get 401 with that
+  reason in `error_description`.
+
+### demo
+
+#### Changed
+
+- The smoke test also checks that a token of compiler version 1, signed
+  with the demo issuer's key, is refused with 401 (with the reason through
+  the gateway).
+
 ### Repository
 
 #### Changed
