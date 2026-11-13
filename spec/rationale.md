@@ -128,4 +128,22 @@ Not adopted for version 0, on the criteria set before the spike:
 
 What the thinner compiler was meant to bring is obtained another way in version 0: the compiled shapes are written in the profile, the vectors pin the rendered text of every compiled block byte for byte, and the parameter rule makes that text parse by the profile's grammar.
 
-To reopen when one of these changes: the Biscuit libraries expose a block's facts and checks as objects (asked upstream; then facts are read without a text grammar), a third implementation language is planned, or the projection gains a presence fact for another reason. A later profile version can then switch, with the projection version and a compiler version bump.
+To reopen when one of these changes: the Biscuit libraries come to expose a block's facts and checks as objects (then facts are read without a text grammar), a third implementation language is planned, or the projection gains a presence fact for another reason. A later profile version can then switch, with the projection version and a compiler version bump.
+
+## Reading blocks back: the rendered text, parsed by the profile's grammar
+
+Question: listings and refusals read a block back after it is written (which tools it allows, with which bounds; which constraint a refused call failed). How should an implementation get at a block's content?
+
+Answer for version 0: **from the text the Biscuit library renders** (`block_source(index)` in biscuit-python, `getBlockSource(index)` in biscuit-wasm), split into statements and matched against the compiled shapes by the grammar the profile gives. No change to the Biscuit libraries is asked for, and the token's binary format is not decoded by AgentDiet.
+
+### Options considered
+
+1. **A structured block API in the Biscuit libraries**, a read-only accessor returning a block's facts, rules and checks as objects. It does not exist: biscuit-rust 6.0.0 keeps its block accessor crate-private (`Biscuit::block`) and exposes `print_block_source()` only, `Authorizer::dump()` merges the checks of all blocks without their index, and the bindings pass through what the crate offers. It would need a change in biscuit-rust first, then in each binding, and their releases. Not asked: the profile would depend on an upstream design discussion and release schedule it does not control, for a need (describing a token) the text already meets for compiled blocks. There may also be a reason the libraries do not offer it, though none is stated: facts of appended blocks are untrusted by design (a holder writes what they like there), and Biscuit's scoping keeps them from granting anything; an accessor to "the facts of block N" invites decisions made outside that scoping, which authorizer queries, the documented access, respect.
+2. **Decoding the token's binary format** (the protobuf messages the Biscuit specification defines) in AgentDiet, after the library has verified the signature. The format is specified, so this needs no upstream change, but it sits below the libraries' public API: each implementation would rebuild the symbol tables (default symbols, symbols added per block, the separate tables of third-party blocks), decode terms and the stack-based expressions back into readable form, and follow format versions. Two implementations of that, in Python and TypeScript, are a larger and more error-prone surface than a text grammar, and a second reader of the wire format next to the library's own. Not taken.
+3. **Parsing the rendered text.** Taken. What makes it exact for compiled blocks:
+   - the compiler refuses `"`, line breaks and `\` in string parameters, so every string in a compiled statement is `"` followed by characters other than `"` up to the next `"`, and every statement is one line ending in `;`;
+   - the grammar is the profile's own, not Biscuit's parser: the rendered text of the typed string constraints contains patterns with `\.`, which Biscuit renders unescaped and its parser rejects (see the side finding above);
+   - the vectors pin the rendered text of every compiled block byte for byte, and the Python tests compare `block_source` against them, so a rendering change in a Biscuit release is caught before it is adopted;
+   - a statement that matches no compiled shape (a block written by hand, or a crafted one) is shown as "other checks", never read as a constraint, and nothing read back is used to allow a call.
+
+Cost accepted: each implementation carries the statement grammar and the shape matcher, and a change in Biscuit's rendering means a profile update (new vectors, a profile version), not a silent change in behaviour.

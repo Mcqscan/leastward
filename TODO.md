@@ -36,8 +36,10 @@ as a pointer, so that a reader of the code finds where they went.
   check unrecognised by the decompiler, and a crafted one can read as
   several statements (`listing.py`, "known limit"). Profile v0 plan, V4:
   the compiler refuses `"`, line breaks and `\` in string parameters, so
-  compiled text parses by the profile's grammar; a structured block API is
-  asked for upstream with biscuit-python issue #62.
+  compiled text parses by the profile's grammar. Decided 2026-11-13: the
+  text stays the way blocks are read back; no structured block API is asked
+  for upstream, and the token's protobuf is not decoded (`spec/rationale.md`,
+  "Reading blocks back").
 
 Taken into `docs/development/profile_v0_plan.md` (Phase 2 of the shift):
 
