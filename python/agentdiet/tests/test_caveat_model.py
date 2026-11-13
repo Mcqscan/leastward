@@ -369,6 +369,14 @@ def test_expiry(token, offset, expected):
     assert is_allowed(caveat_token, {}) is expected
 
 
+def test_expiry_with_an_offset_is_written_in_utc():
+    expires_at = datetime(2026, 6, 30, 14, 0, 0, tzinfo=timezone(timedelta(hours=2)))
+    policy_list = [cv.ToolPolicy(SERVER_NAME, QUERY_TOOL_NAME)]
+    source = str(cv.compile_caveat_block(policy_list, SCHEMA_BY_TOOL_DICT,
+                                         expires_at=expires_at))
+    assert "check if time($t), $t <= 2026-06-30T12:00:00Z;" in source
+
+
 def test_expired_token_failure_is_expiry_check(token, root_key_pair):
     expired_at = datetime.now(tz=UTC) - timedelta(hours=1)
     policy_list = [cv.ToolPolicy(SERVER_NAME, QUERY_TOOL_NAME)]

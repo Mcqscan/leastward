@@ -161,7 +161,8 @@ Implementation details:
       authority block (`check if mcp:resource(<uri>)`), one fixed shape so
       that `is_resource_check` (and the decompiler) recognize it.
     - `expires_at` adds `check if time($t), $t <= {expires_at}` to the block,
-      the only shape the compiler uses for expiry: `is_expiry_check` tells
+      the only shape the compiler uses for expiry (any offset, written in
+      UTC): `is_expiry_check` tells
       it apart in the failed checks of an `AuthorizationError` (see
       `ts.get_failed_check_list`), so an authorizer can answer "expired"
       (e.g. HTTP 401) instead of "denied". Biscuit renders the date in whole
@@ -239,7 +240,7 @@ Usage tips:
 import json
 import re
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 
 from biscuit_auth import BiscuitBuilder, BlockBuilder, Check, Fact
@@ -1496,7 +1497,8 @@ def _get_check_list(tool_policy_list, schema_by_tool_dict, expires_at):
     if expires_at is not None:
         if not isinstance(expires_at, datetime) or expires_at.tzinfo is None:
             raise ValueError(f"expires_at must be an aware datetime: {expires_at!r}")
-        check_list.append(Check(_EXPIRY_CHECK_CODE, {"expires_at": expires_at}))
+        # biscuit_auth takes UTC datetimes only: the same instant in UTC
+        check_list.append(Check(_EXPIRY_CHECK_CODE, {"expires_at": expires_at.astimezone(UTC)}))
     return check_list
 
 
