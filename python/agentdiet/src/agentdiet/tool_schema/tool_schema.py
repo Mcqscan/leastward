@@ -50,9 +50,10 @@ Implementation details:
       from `Biscuit.block_source`, which renders one statement per line,
       each ending in `;`. Biscuit does not escape strings, so a string
       holding `;` and a line break splits its statement, and a crafted one
-      can yield a piece that reads as another statement: use the result
-      only to describe a token (e.g. a constraint-aware listing), never to
-      allow.
+      can yield a piece that reads as another statement. Blocks written
+      by `agentdiet.caveats` hold no such string (`cv.UNSAFE_CHARACTERS`)
+      and split exactly; others may not: use the result only to describe
+      a token (e.g. a constraint-aware listing), never to allow.
     - `mcp:arg` paths are arrays of keys / indexes (e.g. `["items", 0]`);
       JSON `null` is written as a literal `null` (biscuit_auth rejects None).
     - every object or array below the root also gets an

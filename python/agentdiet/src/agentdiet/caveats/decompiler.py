@@ -15,10 +15,13 @@ Implementation details:
       changes both. Each placeholder becomes a group matching one Biscuit
       literal; a placeholder used twice must have the same text twice.
     - Biscuit renders string literals without escaping (`"a"b"` for the
-      string `a"b`), so a check is ambiguous when a string contains `"`.
-      String literals are therefore matched as `"[^"]*"`: such checks are
-      not recognized (generic message), never misread. The typed string
-      constraints validate their parameters, which never contain `"`.
+      string `a"b`). The compiler refuses `"`, `\\` and line breaks in the
+      strings it writes (`cv.UNSAFE_CHARACTERS`), so a string literal of a
+      compiled check is exactly `"[^"]*"`, which is how it is matched. A
+      hand-written check with `"` in a string does not match (generic
+      message), and one with `\\` or a line break matches but its
+      constraint refuses the value, so it is not recognized either: never
+      misread.
     - a recognized shape says what the check does, not who wrote it: any
       holder can append a block with the same Datalog. Callers render the
       parameters as quoted data (`cv.quote_value`) and name the block.

@@ -149,6 +149,19 @@ Implementation details:
       with `add_check(Check(...))`.
     - Datalog structure is assembled from fixed fragments and placeholder
       names; every value goes through biscuit_auth parameters.
+    - every string written into a block (server and tool names, argument
+      path steps, string values of `Equals`, `OneOf`, `AllItemsIn` and
+      `Forbid`, `user`, the URI of `get_resource_check`) is refused when
+      created if it holds `"`, `\\` or a line break (`UNSAFE_CHARACTERS`,
+      `check_text`): Biscuit renders strings unescaped, so such a string
+      would make the text of the block ambiguous. With this rule, every
+      compiled statement renders as one line ending in `;`, every string
+      in it is `"` followed by characters other than `"` up to the next
+      `"`, and the text of a compiled block splits into its statements
+      exactly (`ts.get_block_statement_list`). The domains, hosts,
+      schemes, roots and prefixes of the typed string constraints are
+      already restricted by their grammars; the patterns built from them
+      hold `\\`, written by the compiler only.
     - messages quote values with `quote_value` (JSON, at most
       `QUOTE_LENGTH` characters), so a parameter written by another holder
       reaches the model as quoted data, never as free text.
@@ -225,6 +238,11 @@ MAX_PATTERN_COST_US = 10_000
 # item bound added to an array checked by a string type without MaxItems
 DEFAULT_MAX_ITEMS = 20
 QUOTE_LENGTH = 80
+# characters no string written into a compiled block may hold: Biscuit
+# renders strings unescaped, so these would make the text ambiguous (`"`
+# ends a string, a line break splits a statement, `\` reads as an escape);
+# line breaks are Unicode's mandatory ones (UAX #14: BK, CR, LF, NL)
+UNSAFE_CHARACTERS = '"\\\n\x0b\x0c\r\x85\u2028\u2029'
 
 _EXISTS = "exists"
 _REJECT = "reject"
@@ -293,6 +311,12 @@ class ToolPolicy:
     tool_name: str
     constraint_list: list = field(default_factory=list)
 
+    def __post_init__(self):
+        for name, label in ((self.server_name, "server name"), (self.tool_name, "tool name")):
+            if not isinstance(name, str) or not name:
+                raise ValueError(f"{label} must be a non-empty string: {name!r}")
+            check_text(name, label)
+
 
 @dataclass(frozen=True)
 class Equals:
@@ -308,6 +332,10 @@ class Equals:
     path_list: list
     value: object
     required: bool = True
+
+    def __post_init__(self):
+        _check_path(self.path_list)
+        _check_values([self.value])
 
     def compile(self, schema_dict):
         sub_schema_dict = _get_scalar_schema(schema_dict, self.path_list)
@@ -349,6 +377,10 @@ class OneOf:
     value_set: set
     required: bool = True
 
+    def __post_init__(self):
+        _check_path(self.path_list)
+        _check_values(self.value_set)
+
     def compile(self, schema_dict):
         sub_schema_dict = _get_scalar_schema(schema_dict, self.path_list)
         value_set = _convert_value_set(self.value_set, sub_schema_dict, self.path_list)
@@ -386,6 +418,9 @@ class AtMost:
     max_value: object
     required: bool = True
 
+    def __post_init__(self):
+        _check_path(self.path_list)
+
     def compile(self, schema_dict):
         return _make_bound_condition(schema_dict, self.path_list, None, self.max_value,
                                      self.required, is_date=False)
@@ -417,6 +452,9 @@ class AtLeast:
     path_list: list
     min_value: object
     required: bool = True
+
+    def __post_init__(self):
+        _check_path(self.path_list)
 
     def compile(self, schema_dict):
         return _make_bound_condition(schema_dict, self.path_list, self.min_value, None,
@@ -450,6 +488,9 @@ class Between:
     min_value: object
     max_value: object
     required: bool = True
+
+    def __post_init__(self):
+        _check_path(self.path_list)
 
     def compile(self, schema_dict):
         return _make_bound_condition(schema_dict, self.path_list, self.min_value,
@@ -488,6 +529,9 @@ class DateRange:
     before: object = None
     required: bool = True
 
+    def __post_init__(self):
+        _check_path(self.path_list)
+
     def compile(self, schema_dict):
         return _make_bound_condition(schema_dict, self.path_list, self.after, self.before,
                                      self.required, is_date=True)
@@ -524,6 +568,10 @@ class AllItemsIn:
 
     path_list: list
     value_set: set
+
+    def __post_init__(self):
+        _check_path(self.path_list)
+        _check_values(self.value_set)
 
     def compile(self, schema_dict):
         sub_schema_dict = _get_argument_schema(schema_dict, self.path_list)
@@ -569,6 +617,10 @@ class Forbid:
 
     path_list: list
     value: object
+
+    def __post_init__(self):
+        _check_path(self.path_list)
+        _check_values([self.value])
 
     def compile(self, schema_dict):
         sub_schema_dict = _get_scalar_schema(schema_dict, self.path_list)
@@ -617,6 +669,7 @@ class EmailInDomain:
     _pattern: str = field(init=False, repr=False, compare=False)
 
     def __post_init__(self):
+        _check_path(self.path_list)
         _require_bool(self.include_subdomains, "include_subdomains")
         domain_list = gr.normalize_domain_list(self.domain_list)
         pattern = gr.build_email_pattern(domain_list, self.include_subdomains)
@@ -673,6 +726,7 @@ class EmailListInDomain:
     _pattern: str = field(init=False, repr=False, compare=False)
 
     def __post_init__(self):
+        _check_path(self.path_list)
         _require_bool(self.include_subdomains, "include_subdomains")
         domain_list = gr.normalize_domain_list(self.domain_list)
         pattern = gr.build_email_list_pattern(domain_list, self.include_subdomains)
@@ -738,6 +792,7 @@ class UrlHostIn:
     _pattern: str = field(init=False, repr=False, compare=False)
 
     def __post_init__(self):
+        _check_path(self.path_list)
         _require_bool(self.include_subdomains, "include_subdomains")
         host_list = gr.normalize_domain_list(self.host_list)
         scheme_list = gr.normalize_scheme_list(self.scheme_list)
@@ -813,6 +868,8 @@ class PathBeneath:
     _pattern: str = field(init=False, repr=False, compare=False)
 
     def __post_init__(self):
+        _check_path(self.path_list)
+        # its grammar already excludes the characters of UNSAFE_CHARACTERS
         root = gr.normalize_root(self.root)
         pattern = gr.build_path_pattern(root)
         gr.check_pattern(pattern, self._get_example(root))
@@ -872,6 +929,8 @@ class NamePrefix:
     _pattern: str = field(init=False, repr=False, compare=False)
 
     def __post_init__(self):
+        _check_path(self.path_list)
+        # its grammar already excludes the characters of UNSAFE_CHARACTERS
         prefix = gr.normalize_prefix(self.prefix)
         pattern = gr.build_prefix_pattern(prefix)
         gr.check_pattern(pattern, f"{prefix}name")
@@ -920,6 +979,7 @@ class MaxLength:
     required: bool = True
 
     def __post_init__(self):
+        _check_path(self.path_list)
         _require_count(self.max_length, "max_length")
 
     def compile(self, schema_dict):
@@ -959,6 +1019,7 @@ class MaxItems:
     max_count: int
 
     def __post_init__(self):
+        _check_path(self.path_list)
         _require_count(self.max_count, "max_count")
 
     def compile(self, schema_dict):
@@ -1047,6 +1108,7 @@ def compile_grant_block(tool_policy_list, schema_by_tool_dict, expires_at=None, 
     if user is not None:
         if not isinstance(user, str) or not user:
             raise ValueError(f"user must be a non-empty string: {user!r}")
+        check_text(user, "user")
         builder.add_fact(Fact("user({user})", {"user": user}))
     for tool_policy in tool_policy_list:
         builder.add_fact(Fact("right({server}, {tool})", {
@@ -1079,7 +1141,11 @@ def get_resource_check(resource_uri):
 
     Returns:
         Check: `check if mcp:resource(<resource_uri>)`.
+
+    Raises:
+        ValueError: resource_uri holds a character of `UNSAFE_CHARACTERS`.
     """
+    check_text(resource_uri, "resource URI")
     return Check(_RESOURCE_CHECK_CODE, {"resource": resource_uri})
 
 
@@ -1145,6 +1211,22 @@ def get_string_shape_list(expression_code):
     ]
 
 
+def check_text(value, label):
+    """Raise ValueError if a string written into a block holds an unsafe character.
+
+    Args:
+        value (object): Value written into a compiled block; only strings
+            are checked.
+        label (str): What it is, for the error message.
+
+    Raises:
+        ValueError: value is a string holding a character of
+            `UNSAFE_CHARACTERS`.
+    """
+    if isinstance(value, str) and any(character in UNSAFE_CHARACTERS for character in value):
+        raise ValueError(f"{label} must not contain '\"', '\\' or a line break: {value!r}")
+
+
 def format_path(path_list):
     """Return an argument path for messages: `to`, `filters.max_price`, `to[1]`."""
     text = ""
@@ -1183,6 +1265,18 @@ class _Condition:
     # once per item of item_path_list if set
     pattern_cost_us: float = 0
     item_path_list: list | None = None
+
+
+def _check_path(path_list):
+    """Raise ValueError if a step of an argument path holds an unsafe character."""
+    for step in path_list:
+        check_text(step, "argument path step")
+
+
+def _check_values(value_iterable):
+    """Raise ValueError if a string value holds an unsafe character."""
+    for value in value_iterable:
+        check_text(value, "string value")
 
 
 def _get_argument_schema(schema_dict, path_list):

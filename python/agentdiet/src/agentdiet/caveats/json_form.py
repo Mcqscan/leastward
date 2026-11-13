@@ -150,11 +150,14 @@ def tool_policy_from_json(json_dict):
     constraint_json_list = json_dict.get("constraints", [])
     if not isinstance(constraint_json_list, list):
         raise PolicyFormatError("'constraints' must be a list")
-    return cv.ToolPolicy(
-        _get_str(json_dict, "server"),
-        _get_str(json_dict, "tool"),
-        [constraint_from_json(constraint) for constraint in constraint_json_list],
-    )
+    server_name = _get_str(json_dict, "server")
+    tool_name = _get_str(json_dict, "tool")
+    constraint_list = [constraint_from_json(constraint) for constraint in constraint_json_list]
+    try:
+        return cv.ToolPolicy(server_name, tool_name, constraint_list)
+    # names refused by the policy's own validation
+    except ValueError as error:
+        raise PolicyFormatError(str(error)) from None
 
 
 def constraint_from_json(json_dict):

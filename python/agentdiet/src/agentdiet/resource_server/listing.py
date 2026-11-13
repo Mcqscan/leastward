@@ -40,15 +40,16 @@ Implementation details:
         real statement (every real one starts after a real `;` and line
         break), so the head test itself would have been sound: the fake
         checks are the problem.
-    - known limit: the same unescaped text lets a string value inside a
-      check carry a fake check too (e.g. an `Equals` value made of `")`, a
-      line break, a compiled shape, a line break and the start of another
+    - the compiler refuses `"`, `\\` and line breaks in the strings it
+      writes (`cv.UNSAFE_CHARACTERS`), so a block it compiled splits into
+      its real statements and every string in them reads back exactly.
+      Known limit, for hand-written blocks: a string value inside a check
+      can still carry a fake check (e.g. a value made of `")`, a line
+      break, a compiled shape, a line break and the start of another
       shape), and the block still reads as checks only. So a block written
-      to deceive can be listed with other constraints than it enforces.
-      Only the token's holder can write it (or the user, through the values
-      of their grant), it changes only the listing that agents holding
-      this token see, and never a decision. Reading blocks from the token's
-      serialized form instead of its printed text would remove it.
+      by hand to deceive can be listed with other constraints than it
+      enforces. Only the token's holder can write it, it changes only the
+      listing that agents holding this token see, and never a decision.
     - unrecognized checks (raw Datalog, other compilers, string values
       holding `"`, the blocks above) cannot be tied to a tool: when the
       token has one, the description of every listed tool ends with

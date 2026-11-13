@@ -7,8 +7,9 @@ Intention:
     `properties` get the description only; unrecognized checks and blocks
     holding facts give the warning line instead of their constraints; the
     audience, expiry and compiler checks of real tokens do not; parameters
-    reach the description quoted; the known limit of a fake check carried
-    by a string value; the settings (description, keywords,
+    reach the description quoted; a string value that could carry a fake
+    check is refused by the compiler, and the known limit of one carried
+    by a hand-written check; the settings (description, keywords,
     length cap); input tools left untouched; compiling against an
     annotated schema gives the same block; and, property-based, the
     keywords are never stricter than the token: every call the token
@@ -36,7 +37,7 @@ import pytest
 from agentdiet.caveats import caveats as cv
 from agentdiet.resource_server import listing
 from agentdiet.resource_server import resource_server as rs
-from biscuit_auth import BlockBuilder, Fact, KeyPair
+from biscuit_auth import BlockBuilder, Check, Fact, KeyPair
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 from jsonschema.validators import validator_for
@@ -260,16 +261,26 @@ def test_split_string_counts_as_another_check():
     assert tool["description"] == "Query orders.\n\n" + _suffix(listing.OTHER_CHECKS_LINE)
 
 
-def test_string_value_can_carry_a_fake_check():
-    # known limit (module docstring): Biscuit prints strings unescaped, so
-    # an `Equals` value can hold a whole compiled check; the listing shows
-    # it, the token does not enforce it
-    fake_check = str(cv.compile_caveat_block([_policy(cv.AtMost(["limit"], 1))],
-                                             SCHEMA_BY_TOOL_DICT)).split(";\n")[1]
+def test_string_value_that_could_carry_a_fake_check_is_refused():
+    with pytest.raises(ValueError, match="must not contain"):
+        cv.Equals(["to"], '");\ncheck if true;\nreject if true', required=False)
+
+
+def test_hand_written_string_value_can_carry_a_fake_check():
+    # known limit (module docstring): Biscuit prints strings unescaped, so a
+    # value of a hand-written check can hold a whole compiled check; the
+    # listing shows it, the token does not enforce it
+    block_source = str(cv.compile_caveat_block([_policy(cv.AtMost(["limit"], 1))],
+                                               SCHEMA_BY_TOOL_DICT))
+    fake_check = next(line for line in block_source.split(";\n") if "mcp:arg(" in line)
     tail = (f'reject if mcp:server("{SERVER_NAME}"), mcp:tool("{TOOL_NAME}"), '
             'mcp:arg(["to"], $v), !($v == "')
     value = f'");\n{fake_check};\n{tail}'
-    token = _make_token([], [[cv.Equals(["to"], value, required=False)]])
+    raw_block = BlockBuilder()
+    raw_block.add_check(Check(
+        'reject if mcp:server({s}), mcp:tool({t}), mcp:arg(["to"], $v), !($v == {value})',
+        {"s": SERVER_NAME, "t": TOOL_NAME, "value": value}))
+    token = _make_token([], raw_block_list=[raw_block])
 
     assert _annotate(token)[0]["inputSchema"]["properties"]["limit"]["maximum"] == 1
     rs.authorize_call(token, SERVER_NAME, TOOL_NAME, {"limit": 3}, SCHEMA, RESOURCE_URI)
