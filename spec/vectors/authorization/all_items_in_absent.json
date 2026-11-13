@@ -1,0 +1,100 @@
+{
+  "name": "all_items_in_absent",
+  "input": {
+    "token": "ErYGCskFCgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2VydmVyCgFzCghtY3A6dG9vbAoBdAoKbWNwOnNjaGVtYQogY2E1Yjg2ZjE5Y2FkNGZiNzFhNWZiODcwOGNmMDc5ZTcKB21jcDphcmcKAXAKB3N0cmluZ3MKAWEKAWIKEW1jcDphcmdfY29udGFpbmVyCgFrCgVhcnJheQoMbWNwOnJlc291cmNlChtodHRwczovL21jcC5leGFtcGxlLmNvbS9tY3AYBiIJCgcIgAgSAhACIgkKBwgKEgMYgQgiDgoMCAQSAxiCCBIDGIMIMiUKIwoCCBsSCAiECBIDCIUIGhMKBQoDCIUICgQKAhABCgQaAggDMm4KUgoCCBsSCAiGCBIDCIcIEggIiAgSAwiJCBo4CgUKAwiHCAoFCgMYgggKBBoCCBYKFiIUEgUKAwiJCBIFCgMYgwgSBBoCCBYKBBoCCBgKBBICCAEKGAoCCBsSEgiKCBIDGIIIEgMYgwgSAxiLCDJqCmYKAggbEggIhggSAxiCCBIICIgIEgMYgwgSDQiMCBIDCI0IEgMIhQgaGAoFCgMIjQgKCQoHSgUKAxiOCAoEGgIIBhojCg4KDDoKCgMYjwgKAxiQCAoFCgMIhQgKBBoCCAUKBBICCAAQAjJ9CnkKAggbEggIhggSAxiCCBIICIgIEgMYgwgSDQiRCBIDCI0IEgMIkggaGAoFCgMIjQgKCQoHSgUKAxiOCAoEGgIIBho2CgUKAwiNCAoJCgdKBQoDGI4ICgQaAggWChYiFBIFCgMIkggSBQoDGJMIEgQaAggWCgQaAggYEAIyKAomCgIIGxIHCAUSAwiJCBoXCgUKAwiJCAoICgYggJy42AYKBBoCCAIyEAoOCgIIGxIICJQIEgMYlQgSJAgAEiB7RANdeRGSC3Q25AXAtS3JOWYsAb48fR-1x7SZJJpNiBpAidcq6v8myxCguRmdnzk7QjgSwK2qiLQQoxTDj1_vhJgvAL9zWQZJLJHbnBPXE8dYQ4uFhECD8WuFPDld1bFPCSgBIiIKIE-XK0fmiKW6vIGKQhhgiMA4RqU4sgZfXLQA5w_OUK7F",
+    "blocks": [
+      "ad:compiler(2);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 1;\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg($p, $v), $p.starts_with([\"strings\"]), !{\"a\", \"b\"}.contains($v);\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg_container($p, $k), $p.starts_with([\"strings\"]), $p != [\"strings\"] || $k != \"array\";\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n"
+    ],
+    "server": "example",
+    "tool": "tool",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "free text"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "open",
+            "closed",
+            "shipped"
+          ]
+        },
+        "count": {
+          "type": "integer"
+        },
+        "amount": {
+          "type": "number"
+        },
+        "flag": {
+          "type": "boolean"
+        },
+        "when": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "to": {
+          "type": "string",
+          "format": "email"
+        },
+        "url": {
+          "type": "string",
+          "format": "uri"
+        },
+        "file": {
+          "type": "string"
+        },
+        "branch": {
+          "type": "string"
+        },
+        "strings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "numbers": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "filter": {
+          "type": "object",
+          "properties": {
+            "limit": {
+              "type": "integer"
+            },
+            "region": {
+              "type": "string"
+            }
+          }
+        },
+        "page": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "text"
+      ]
+    },
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp",
+    "arguments": {}
+  },
+  "expected": {
+    "decision": "allow",
+    "failed_checks": []
+  },
+  "notes": "An absent array passes."
+}

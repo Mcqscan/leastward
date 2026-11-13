@@ -1,0 +1,107 @@
+{
+  "name": "email_in_domain_items_scalar",
+  "input": {
+    "token": "EqIJCrUICgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2VydmVyCgFzCghtY3A6dG9vbAoBdAoKbWNwOnNjaGVtYQogY2E1Yjg2ZjE5Y2FkNGZiNzFhNWZiODcwOGNmMDc5ZTcKB21jcDphcmcKAXAKB3N0cmluZ3MKVl5bQS1aYS16MC05XystXSsoPzpcLltBLVphLXowLTlfKy1dKykqQCg_OltFZV1bWHhdW0FhXVtNbV1bUHBdW0xsXVtFZV1cLltDY11bT29dW01tXSkkChFtY3A6YXJnX2NvbnRhaW5lcgoBawoFYXJyYXkKC21jcDpsaXN0aW5nCgRpdGVtCglpdGVtX2tpbmQKDG1jcDpyZXNvdXJjZQobaHR0cHM6Ly9tY3AuZXhhbXBsZS5jb20vbWNwGAYiCQoHCIAIEgIQAiIJCgcIChIDGIEIIg4KDAgEEgMYgggSAxiDCDIlCiMKAggbEggIhAgSAwiFCBoTCgUKAwiFCAoECgIQAQoEGgIIAzJuClIKAggbEggIhggSAwiHCBIICIgIEgMIiQgaOAoFCgMIhwgKBQoDGIIICgQaAggWChYiFBIFCgMIiQgSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBChgKAggbEhIIiggSAxiCCBIDGIMIEgMYiwgyZwpjCgIIGxIICIYIEgMYgggSCAiICBIDGIMIEg0IjAgSAwiNCBIDCIUIGhgKBQoDCI0ICgkKB0oFCgMYjggKBBoCCAYaIAoFCgMIhQgKBQoDGI8ICgQaAggICgQSAggBCgQSAggAEAIyfQp5CgIIGxIICIYIEgMYgggSCAiICBIDGIMIEg0IkAgSAwiNCBIDCJEIGhgKBQoDCI0ICgkKB0oFCgMYjggKBBoCCAYaNgoFCgMIjQgKCQoHSgUKAxiOCAoEGgIIFgoWIhQSBQoDCJEIEgUKAxiSCBIEGgIIFgoEGgIIGBACMpIBClIKAggbEggIhggSAwiHCBIICIgIEgMIiQgaOAoFCgMIhwgKBQoDGIIICgQaAggWChYiFBIFCgMIiQgSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBCi0KAggbEhEIkAgSB0oFCgMYjggSAwiRCBoUCgUKAwiRCAoFCgMYkggKBBoCCBUKDQoCCBsSBwiTCBICMAEyMwovCgIIGxIICIYIEgMYgggSCAiICBIDGIMIEhUIjAgSC0oJCgMYjggKAhAUEgMIlAgQAjIzCi8KAggbEggIhggSAxiCCBIICIgIEgMYgwgSFQiQCBILSgkKAxiOCAoCEBQSAwiVCBACMigKJgoCCBsSBwgFEgMIiQgaFwoFCgMIiQgKCAoGIICcuNgGCgQaAggCMhAKDgoCCBsSCAiWCBIDGJcIEiQIABIgW1PQEChJQksYwxRWgVfHZCTYVdtdHjK3_Mcmtv2tKD0aQBQznfVDeGD3pPb6GX6f1YEpNUQJWIba0SW7zmUT72N6nkhrIv4O_lQ26GkiUKVzwZ2QR7RkljenjoxxAIyHxgQoASIiCiAM0Q5IrXGHPbe6T4qvWytB6B8aZmm-4a16ogqQeke1sg==",
+    "blocks": [
+      "ad:compiler(2);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 1;\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg($p, $v), $p.starts_with([\"strings\"]), !($v.matches(\"^[A-Za-z0-9_+-]+(?:\\.[A-Za-z0-9_+-]+)*@(?:[Ee][Xx][Aa][Mm][Pp][Ll][Ee]\\.[Cc][Oo][Mm])$\"));\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg_container($p, $k), $p.starts_with([\"strings\"]), $p != [\"strings\"] || $k != \"array\";\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg_container([\"strings\"], $k), $k == \"array\" or mcp:listing(true);\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg([\"strings\", 20], $item);\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg_container([\"strings\", 20], $item_kind);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n"
+    ],
+    "server": "example",
+    "tool": "tool",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "free text"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "open",
+            "closed",
+            "shipped"
+          ]
+        },
+        "count": {
+          "type": "integer"
+        },
+        "amount": {
+          "type": "number"
+        },
+        "flag": {
+          "type": "boolean"
+        },
+        "when": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "to": {
+          "type": "string",
+          "format": "email"
+        },
+        "url": {
+          "type": "string",
+          "format": "uri"
+        },
+        "file": {
+          "type": "string"
+        },
+        "branch": {
+          "type": "string"
+        },
+        "strings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "numbers": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "filter": {
+          "type": "object",
+          "properties": {
+            "limit": {
+              "type": "integer"
+            },
+            "region": {
+              "type": "string"
+            }
+          }
+        },
+        "page": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "text"
+      ]
+    },
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp",
+    "arguments": {
+      "strings": "a@example.com"
+    }
+  },
+  "expected": {
+    "decision": "deny",
+    "failed_checks": [
+      {
+        "origin": 0,
+        "check": "check if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg_container([\"strings\"], $k), $k == \"array\" or mcp:listing(true)"
+      }
+    ]
+  },
+  "notes": "The array is required: a scalar in its place denies."
+}
