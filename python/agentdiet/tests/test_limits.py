@@ -48,7 +48,8 @@ def test_authorizer_builder_has_the_time_limit():
 
 
 def test_extra_checks_apply_to_calls_and_listings(key_pair):
-    token = BiscuitBuilder("right({s}, {t});", {"s": SERVER_NAME, "t": TOOL_NAME}).build(
+    token = BiscuitBuilder("right({s}, {t}); ad:compiler({v});",
+                           {"s": SERVER_NAME, "t": TOOL_NAME, "v": cv.COMPILER_VERSION}).build(
         key_pair.private_key)
     failing_check = Check("check if false")
     ts.authorize_call(token, SERVER_NAME, TOOL_NAME, {}, SCHEMA)
@@ -56,7 +57,8 @@ def test_extra_checks_apply_to_calls_and_listings(key_pair):
         ts.authorize_call(token, SERVER_NAME, TOOL_NAME, {}, SCHEMA,
                           extra_check_list=[failing_check])
     with pytest.raises(AuthorizationError):
-        ts.authorize_listing(token, SERVER_NAME, TOOL_NAME, extra_check_list=[failing_check])
+        ts.authorize_listing(token, SERVER_NAME, TOOL_NAME, SCHEMA,
+                             extra_check_list=[failing_check])
 
 
 def test_block_at_the_cost_budget_stays_within_the_time_limit(key_pair):

@@ -34,6 +34,10 @@ Implementation details:
       `max_length` and `max_items` is an integer. Other values are passed
       as decoded; unit conversion against the schema happens when the
       policy is compiled, as for Python-built constraints.
+    - Keys other than the ones above are refused
+      (`TOOL_POLICY_KEY_SET`, `CONSTRAINT_KEY_SET_BY_TYPE`): a typo such as
+      `"constriants"` or `"maximum"` would otherwise drop a restriction
+      silently. `agentdiet.caveats.policy_models` describes the same keys.
     - Malformed input raises `PolicyFormatError` (a `ValueError`: it is bad
       input data, not a programming error) with a message naming the field,
       also for parameters the typed string constraints refuse (a domain
@@ -41,13 +45,16 @@ Implementation details:
       happens at compile time. This module is the authority on validity:
       services may describe the format with their own typed models (e.g.
       for OpenAPI), but must still parse here.
-    - `get_argument_list()` flattens a tool's `inputSchema` into the
-      argument paths a constraint can target, each with a `kind`, its
-      `format` (and `item_format` for arrays) when the schema declares one,
-      the constraint types offered for it, and the suggested ones. Nested
-      objects are walked; arrays of scalars are one `array` argument;
-      arrays of objects and untyped arguments are skipped. The schema goes
-      through `ts.normalize_schema` first, as for compiling, so optional
+    - `get_argument_list()` lists the argument paths a constraint can
+      target, each with a `kind`, its `format` (and `item_format` for
+      arrays) when the schema declares one, the constraint types offered
+      for it, the suggested ones, and its `description`. It is derived
+      from the argument summary (`ts.get_argument_summary`, the paths the
+      schema hash binds), keeping the paths of named properties whose
+      parents are objects: nested objects are walked; arrays of scalars
+      are one `array` argument; `additionalProperties` paths, items of
+      arrays of objects and untyped arguments are left out. The summary
+      reads the normalized schema, as for compiling, so optional
       arguments rendered as nullable unions (`int | None`) and fields of
       nested models (`$ref`) are offered.
     - offers depend on the kind only (`CONSTRAINT_TYPES_BY_KIND`; arrays of
@@ -102,6 +109,29 @@ class PolicyFormatError(ValueError):
     """The JSON form of a tool policy is malformed."""
 
 
+# keys of a tool policy, and of each constraint type besides `type` and
+# `path`; any other key is refused
+TOOL_POLICY_KEY_SET = frozenset({"server", "tool", "constraints"})
+CONSTRAINT_KEY_SET_BY_TYPE = {
+    constraint_type: frozenset({"type", "path", *key_list})
+    for constraint_type, key_list in {
+        "equals": ["value", "required"],
+        "one_of": ["values", "required"],
+        "at_most": ["max", "required"],
+        "at_least": ["min", "required"],
+        "between": ["min", "max", "required"],
+        "date_range": ["after", "before", "required"],
+        "all_items_in": ["values"],
+        "forbid": ["value"],
+        "email_in_domain": ["domains", "include_subdomains", "required"],
+        "email_list_in_domain": ["domains", "include_subdomains", "required"],
+        "url_host_in": ["hosts", "include_subdomains", "schemes", "ports", "required"],
+        "path_beneath": ["root", "required"],
+        "name_prefix": ["prefix", "required"],
+        "max_length": ["max", "required"],
+        "max_items": ["max"],
+    }.items()
+}
 CONSTRAINT_TYPES_BY_KIND = {
     "string": ["equals", "one_of", "email_in_domain", "email_list_in_domain", "url_host_in",
                "path_beneath", "name_prefix", "max_length"],
@@ -147,14 +177,18 @@ def tool_policy_list_from_json(json_list):
 def tool_policy_from_json(json_dict):
     """Return one ToolPolicy from its JSON form."""
     _require_dict(json_dict, "tool policy")
+    _require_known_keys(json_dict, TOOL_POLICY_KEY_SET, "tool policy")
     constraint_json_list = json_dict.get("constraints", [])
     if not isinstance(constraint_json_list, list):
         raise PolicyFormatError("'constraints' must be a list")
-    return cv.ToolPolicy(
-        _get_str(json_dict, "server"),
-        _get_str(json_dict, "tool"),
-        [constraint_from_json(constraint) for constraint in constraint_json_list],
-    )
+    server_name = _get_str(json_dict, "server")
+    tool_name = _get_str(json_dict, "tool")
+    constraint_list = [constraint_from_json(constraint) for constraint in constraint_json_list]
+    try:
+        return cv.ToolPolicy(server_name, tool_name, constraint_list)
+    # names refused by the policy's own validation
+    except ValueError as error:
+        raise PolicyFormatError(str(error)) from None
 
 
 def constraint_from_json(json_dict):
@@ -163,6 +197,8 @@ def constraint_from_json(json_dict):
     constraint_type = json_dict.get("type")
     if constraint_type not in _PARSER_BY_TYPE:
         raise PolicyFormatError(f"unknown constraint type: {constraint_type!r}")
+    _require_known_keys(json_dict, CONSTRAINT_KEY_SET_BY_TYPE[constraint_type],
+                        constraint_type)
     path_list = _get_path(json_dict)
     try:
         return _PARSER_BY_TYPE[constraint_type](json_dict, path_list)
@@ -174,9 +210,16 @@ def constraint_from_json(json_dict):
 
 
 def get_argument_list(schema_dict):
-    """Return the constraint targets of a tool's inputSchema."""
+    """Return the constraint targets of a tool's inputSchema (see the module docstring)."""
+    summary_list = ts.get_argument_summary(schema_dict)
+    entry_by_path = {tuple(entry["path"]): entry for entry in summary_list}
+    normalized_dict = ts.normalize_schema(schema_dict)
     argument_list = []
-    _collect_arguments(ts.normalize_schema(schema_dict), [], argument_list)
+    for entry in summary_list:
+        argument = _get_argument(entry, entry_by_path, normalized_dict)
+        if argument is not None:
+            argument_list.append(argument)
+
     return argument_list
 
 
@@ -218,49 +261,55 @@ def get_unconstrained_argument_list(tool_policy_list, schema_by_tool_dict):
     return result_list
 
 
-def _collect_arguments(schema_dict, path_list, argument_list):
-    for key, sub_schema_dict in schema_dict.get("properties", {}).items():
-        if not isinstance(sub_schema_dict, dict):
-            continue
-        sub_path_list = path_list + [key]
-        kind = _get_kind(sub_schema_dict)
-        if kind == "object":
-            _collect_arguments(sub_schema_dict, sub_path_list, argument_list)
-            continue
-        if kind is None:
-            continue
+def _get_argument(entry, entry_by_path, schema_dict):
+    """Return the argument of one summary entry, or None if not offered.
 
-        argument = {"path": sub_path_list, "kind": kind}
-        constraint_type_list = list(CONSTRAINT_TYPES_BY_KIND[kind])
-        item_kind = None
-        item_format = None
-        if kind == "array":
-            item_schema_dict = ts.get_sub_schema(sub_schema_dict, [0]) or {}
-            item_kind = _get_kind(item_schema_dict)
-            if item_kind not in ("string", "integer", "number", "boolean"):
-                continue
-            argument["item_kind"] = item_kind
-            constraint_type_list += ITEM_CONSTRAINT_TYPES_BY_KIND.get(item_kind, [])
-            item_format = item_schema_dict.get("format")
-            if isinstance(item_format, str):
-                argument["item_format"] = item_format
+    Offered: paths of named properties only, every parent an object;
+    objects themselves (their properties are offered), untyped arguments
+    and arrays of other than scalars are not.
+    """
+    path_list = entry["path"]
+    if not all(isinstance(step, str) for step in path_list):
+        return None
+    for length in range(1, len(path_list)):
+        if _get_kind(entry_by_path[tuple(path_list[:length])]) != "object":
+            return None
+    kind = _get_kind(entry)
+    if kind in (None, "object"):
+        return None
 
-        argument_format = sub_schema_dict.get("format")
-        if isinstance(argument_format, str):
-            argument["format"] = argument_format
-        argument["constraint_types"] = constraint_type_list
-        argument["suggested_types"] = _get_suggestion_list(
-            key, kind, item_kind, argument_format if kind == "string" else item_format)
-        if "description" in sub_schema_dict:
-            argument["description"] = sub_schema_dict["description"]
-        argument_list.append(argument)
+    argument = {"path": list(path_list), "kind": kind}
+    constraint_type_list = list(CONSTRAINT_TYPES_BY_KIND[kind])
+    item_kind = None
+    item_format = None
+    if kind == "array":
+        item_entry = entry_by_path.get((*path_list, 0))
+        item_kind = None if item_entry is None else _get_kind(item_entry)
+        if item_kind not in ("string", "integer", "number", "boolean"):
+            return None
+        argument["item_kind"] = item_kind
+        constraint_type_list += ITEM_CONSTRAINT_TYPES_BY_KIND.get(item_kind, [])
+        item_format = item_entry.get("format")
+        if item_format is not None:
+            argument["item_format"] = item_format
+
+    argument_format = entry.get("format")
+    if argument_format is not None:
+        argument["format"] = argument_format
+    argument["constraint_types"] = constraint_type_list
+    argument["suggested_types"] = _get_suggestion_list(
+        path_list[-1], kind, item_kind, argument_format if kind == "string" else item_format)
+    sub_schema_dict = ts.get_sub_schema(schema_dict, path_list)
+    if "description" in sub_schema_dict:
+        argument["description"] = sub_schema_dict["description"]
+    return argument
 
 
-def _get_kind(schema_dict):
-    """Return the argument kind of a sub-schema, or None if unsupported."""
-    type_set = ts.get_type_set(schema_dict) - {"null"}
+def _get_kind(entry):
+    """Return the argument kind of a summary entry, or None if unsupported."""
+    type_set = set(entry["type"]) - {"null"}
     if type_set == {"string"}:
-        return "date-time" if schema_dict.get("format") == "date-time" else "string"
+        return "date-time" if entry.get("format") == "date-time" else "string"
     if len(type_set) == 1:
         kind = next(iter(type_set))
         if kind in ("integer", "number", "boolean", "array", "object"):
@@ -329,6 +378,12 @@ def _get_name_type_list(name):
 def _require_dict(value, label):
     if not isinstance(value, dict):
         raise PolicyFormatError(f"{label} must be an object")
+
+
+def _require_known_keys(json_dict, key_set, label):
+    unknown_key_list = sorted(str(key) for key in json_dict.keys() - key_set)
+    if unknown_key_list:
+        raise PolicyFormatError(f"{label}: unknown keys {unknown_key_list}")
 
 
 def _get_str(json_dict, key):

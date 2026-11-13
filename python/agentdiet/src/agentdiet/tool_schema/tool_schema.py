@@ -1,13 +1,15 @@
 """
 Implementation details:
     - public API, defined first in decreasing order of expected use:
-      `authorize_call`, `authorize_listing`, `get_failed_check_list`,
+      `authorize_call`, `authorize_listing`, `get_compiler_check`,
+      `is_compiler_check`, `get_failed_check_list`,
       `get_failed_check_detail_list`, `get_block_statement_list`, `get_fact_list`,
       `get_policy_list`, `get_authorizer_source`,
       `build_authorizer_builder`, then the schema helpers shared with
-      `agentdiet.caveats`: `normalize_schema`, `convert_leaf_value`,
-      `get_sub_schema`, `get_type_set`; `_`-prefixed functions below them
-      are internal helpers of the JSON-to-facts projection.
+      `agentdiet.caveats`: `normalize_schema`, `get_argument_summary`,
+      `get_schema_hash`, `convert_leaf_value`, `get_sub_schema`,
+      `get_type_set`; `_`-prefixed functions below them are internal
+      helpers of the JSON-to-facts projection.
     - `normalize_schema()` rewrites the schema shapes Pydantic produces into
       the typed form the projection reads, in two steps per node:
       1. local references are inlined: `{"$ref": "#/$defs/Filter"}` (nested
@@ -31,6 +33,24 @@ Implementation details:
       constraint compiles on it). `get_fact_list` applies it, and so do the
       compiler and `json_form`: the projection and the compiler must type
       every argument the same way.
+    - `get_argument_summary()` lists every argument path the compiler can
+      target in the normalized schema: through `properties` (the property
+      name as the step), `additionalProperties` (step `null`: any other
+      key) and `items` (step `0`: any index), depth first in schema order,
+      the root excluded. Each entry is `{"path": [...], "type": [...]}`,
+      the type set sorted (strings only; empty when untyped), plus
+      `"format"` when the node has a string `format`. Nothing else:
+      descriptions, `enum`, `required`, bounds and patterns are left out,
+      so editing them changes nothing the compiler reads.
+    - `get_schema_hash()` binds a token to that summary: entries sorted by
+      the canonical JSON of their path, the list as canonical JSON (keys
+      sorted, no spaces, non-ASCII characters as they are, UTF-8),
+      SHA-256, first 16 bytes in lower-case hex. Every projection (call or
+      listing) gets `mcp:schema(server, tool, hash)` of the called tool,
+      and every compiled `ToolPolicy` checks it (`agentdiet.caveats`): a
+      token compiled against another summary (an argument added, removed,
+      retyped, or its `format` changed) denies the tool's calls and
+      listings until reissued.
     - `authorize_listing()` asks whether a tool is allowed whatever its
       arguments (e.g. to filter `tools/list`): same context facts as a call,
       no `mcp:arg`, plus `mcp:listing(true)`, which argument checks compiled
@@ -50,9 +70,17 @@ Implementation details:
       from `Biscuit.block_source`, which renders one statement per line,
       each ending in `;`. Biscuit does not escape strings, so a string
       holding `;` and a line break splits its statement, and a crafted one
-      can yield a piece that reads as another statement: use the result
-      only to describe a token (e.g. a constraint-aware listing), never to
-      allow.
+      can yield a piece that reads as another statement. Blocks written
+      by `agentdiet.caveats` hold no such string (`cv.UNSAFE_CHARACTERS`)
+      and split exactly; others may not: use the result only to describe
+      a token (e.g. a constraint-aware listing), never to allow.
+    - every projection (call or listing) also gets
+      `mcp:projection(PROJECTION_VERSION)`, the version of the facts this
+      module emits. Compiled blocks hold `check if mcp:projection($v), $v >=
+      M`, M being the oldest version emitting every fact their checks read:
+      an authorizer older than the token denies instead of failing open (a
+      `reject if` on a fact it does not emit never fires). Version 1: the
+      facts described here.
     - `mcp:arg` paths are arrays of keys / indexes (e.g. `["items", 0]`);
       JSON `null` is written as a literal `null` (biscuit_auth rejects None).
     - every object or array below the root also gets an
@@ -98,10 +126,19 @@ Implementation details:
       may pass their own `max_time`); `max_facts` and `max_iterations` keep
       biscuit's defaults. A refusal at a limit is an `AuthorizationError`
       whose message holds `LIMIT_ERROR_TEXT`.
-    - `extra_check_list` carries authorizer checks, e.g. the compiler
-      version check of `agentdiet.caveats.get_compiler_check()`; they see
-      the authority block and the authorizer only.
-    - public constants: `NUMBER_SCALE`, `AUTHORIZER_MAX_TIME`, `AUTHORIZER`,
+    - `authorize_call()` and `authorize_listing()` add the compiler check
+      (`get_compiler_check`): `check if ad:compiler($v), $v >=
+      MIN_COMPILER_VERSION` (or `min_compiler_version`), against the
+      `ad:compiler` fact the compiler writes in grant blocks. Authorizer
+      checks see the authority block and the authorizer only, so a token
+      without the fact there, or compiled before the minimum, is denied:
+      raising the minimum after a compiler fix retires the tokens compiled
+      with the flaw. With the projection and schema facts they emit, the
+      defaults are what the profile requires of an authorizer.
+    - `extra_check_list` carries other authorizer checks; they see the
+      authority block and the authorizer only.
+    - public constants: `MIN_COMPILER_VERSION`, `PROJECTION_VERSION`, `NUMBER_SCALE`,
+      `SCHEMA_HASH_LENGTH`, `AUTHORIZER_MAX_TIME`, `AUTHORIZER`,
       `LIMIT_ERROR_TEXT`.
 
 Usage tips:
@@ -114,7 +151,11 @@ Usage tips:
                       arguments_dict, input_schema_dict)
 
     # is the tool allowed at all (e.g. to filter tools/list)?
-    ts.authorize_listing(token, "orders.b.com", "query_orders")
+    ts.authorize_listing(token, "orders.b.com", "query_orders", input_schema_dict)
+
+    # the argument summary and the hash a token is bound to
+    ts.get_argument_summary(input_schema_dict)
+    ts.get_schema_hash(input_schema_dict)
 
     # with server-side state for a cumulative budget caveat
     ts.authorize_call(token, "orders.b.com", "query_orders",
@@ -131,15 +172,26 @@ Usage tips:
     Runnable end-to-end example: `uv run python examples/tool_schema_demo.py`.
 """
 
+import hashlib
+import json
 import re
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from urllib.parse import unquote
 
-from biscuit_auth import AuthorizerBuilder, Fact, Policy
+from biscuit_auth import AuthorizerBuilder, Check, Fact, Policy
 
+# oldest `ad:compiler` version accepted in the authority block of a token:
+# 2, the first with projection checks and schema bindings
+MIN_COMPILER_VERSION = 2
+# version of the projection: which facts the authorizer emits; compiled
+# blocks check it (`agentdiet.caveats`), so an authorizer older than a
+# token denies instead of ignoring the facts it does not emit
+PROJECTION_VERSION = 1
 # JSON `number` values are projected as integers in millionths
 NUMBER_SCALE = 10**6
+# bytes of SHA-256 kept in the schema hash of `mcp:schema`
+SCHEMA_HASH_LENGTH = 16
 # CPU time one authorization may take (biscuit's default is 1 ms)
 AUTHORIZER_MAX_TIME = timedelta(milliseconds=20)
 # origin of a failed check written by the authorizer, not by a token block
@@ -159,6 +211,9 @@ _ANNOTATION_KEY_SET = {"title", "description", "default", "examples", "deprecate
 # $ref expansions per normalized schema, against exponential blow-up
 _MAX_REF_EXPANSION_COUNT = 1000
 
+_COMPILER_CHECK_CODE = "check if ad:compiler($v), $v >= {min_version}"
+_COMPILER_CHECK_PATTERN = re.compile(r"check if ad:compiler\(\$v\), \$v >= -?\d+")
+
 _FAILED_CHECK_INTRO = "the following checks failed: "
 # separates the failed checks in an AuthorizationError message
 _FAILED_CHECK_SEPARATOR_PATTERN = re.compile(
@@ -167,7 +222,7 @@ _FAILED_CHECK_SEPARATOR_PATTERN = re.compile(
 
 def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict,
                    policy_list=None, extra_fact_list=None, extra_check_list=None,
-                   max_time=None):
+                   max_time=None, min_compiler_version=None):
     """Authorize one tools/call against a verified token.
 
     Args:
@@ -181,10 +236,13 @@ def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict,
             order. Defaults to `get_policy_list()`.
         extra_fact_list (list[Fact] | None): Server-side facts added to the
             authorizer, e.g. `spent(...)` for a cumulative budget.
-        extra_check_list (list[Check] | None): Authorizer checks, e.g. the
-            compiler version check.
+        extra_check_list (list[Check] | None): Authorizer checks, added
+            to the compiler check.
         max_time (timedelta | None): Time limit of the authorization;
             None means `AUTHORIZER_MAX_TIME`.
+        min_compiler_version (int | None): Oldest `ad:compiler` version
+            accepted (`get_compiler_check`); None means
+            `MIN_COMPILER_VERSION`.
 
     Returns:
         Authorizer: The authorizer after a successful authorization, for
@@ -205,14 +263,16 @@ def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict,
         policy_list = get_policy_list()
     fact_list = get_fact_list(server_name, tool_name, arguments_dict, schema_dict)
     fact_list += extra_fact_list or []
-    authorizer = build_authorizer_builder(fact_list, policy_list, extra_check_list,
+    check_list = [get_compiler_check(min_compiler_version), *(extra_check_list or [])]
+    authorizer = build_authorizer_builder(fact_list, policy_list, check_list,
                                           max_time).build(token)
     authorizer.authorize()
     return authorizer
 
 
-def authorize_listing(token, server_name, tool_name, policy_list=None, extra_fact_list=None,
-                      extra_check_list=None, max_time=None):
+def authorize_listing(token, server_name, tool_name, schema_dict, policy_list=None,
+                      extra_fact_list=None, extra_check_list=None, max_time=None,
+                      min_compiler_version=None):
     """Authorize a tool whatever its arguments, e.g. to list it.
 
     Args:
@@ -220,6 +280,8 @@ def authorize_listing(token, server_name, tool_name, policy_list=None, extra_fac
             the caller's job.
         server_name (str): Name of the MCP server (`mcp:server`).
         tool_name (str): Name of the tool (`mcp:tool`).
+        schema_dict (dict): The tool's `inputSchema`, for its
+            `mcp:schema` fact.
         policy_list (list[Policy] | None): Authorizer policies, tried in
             order. Defaults to `get_policy_list()`.
         extra_fact_list (list[Fact] | None): Server-side facts added to the
@@ -227,6 +289,7 @@ def authorize_listing(token, server_name, tool_name, policy_list=None, extra_fac
         extra_check_list (list[Check] | None): Authorizer checks, as for
             `authorize_call`.
         max_time (timedelta | None): Time limit, as for `authorize_call`.
+        min_compiler_version (int | None): As for `authorize_call`.
 
     Returns:
         Authorizer: The authorizer after a successful authorization.
@@ -237,13 +300,35 @@ def authorize_listing(token, server_name, tool_name, policy_list=None, extra_fac
     """
     if policy_list is None:
         policy_list = get_policy_list()
-    fact_list = _get_context_fact_list(server_name, tool_name)
+    fact_list = _get_context_fact_list(server_name, tool_name, get_schema_hash(schema_dict))
     fact_list.append(Fact("mcp:listing(true)"))
     fact_list += extra_fact_list or []
-    authorizer = build_authorizer_builder(fact_list, policy_list, extra_check_list,
+    check_list = [get_compiler_check(min_compiler_version), *(extra_check_list or [])]
+    authorizer = build_authorizer_builder(fact_list, policy_list, check_list,
                                           max_time).build(token)
     authorizer.authorize()
     return authorizer
+
+
+def get_compiler_check(min_version=None):
+    """Return the authorizer check denying tokens of an older compiler.
+
+    Args:
+        min_version (int | None): Oldest accepted `ad:compiler` version;
+            None means `MIN_COMPILER_VERSION`.
+
+    Returns:
+        Check: `check if ad:compiler($v), $v >= <min_version>`. Tokens
+        without `ad:compiler` in their authority block fail it too.
+    """
+    if min_version is None:
+        min_version = MIN_COMPILER_VERSION
+    return Check(_COMPILER_CHECK_CODE, {"min_version": min_version})
+
+
+def is_compiler_check(check_source):
+    """Return whether a check is the check of `get_compiler_check`."""
+    return _COMPILER_CHECK_PATTERN.fullmatch(check_source) is not None
 
 
 def get_failed_check_list(error):
@@ -321,8 +406,9 @@ def get_fact_list(server_name, tool_name, arguments_dict, schema_dict):
         schema_dict (dict): The tool's `inputSchema`, used to type leaves.
 
     Returns:
-        list[Fact]: `mcp:server`, `mcp:tool` and `time` (now, UTC), followed
-        by one `mcp:arg(path, value)` fact per JSON leaf of the arguments
+        list[Fact]: `mcp:server`, `mcp:tool`, `time` (now, UTC),
+        `mcp:projection(PROJECTION_VERSION)` and `mcp:schema(server, tool,
+        hash)` (`get_schema_hash`), followed by one `mcp:arg(path, value)` fact per JSON leaf of the arguments
         and one `mcp:arg_container(path, kind)` fact per object or array
         below the root (see the module docstring).
 
@@ -331,7 +417,7 @@ def get_fact_list(server_name, tool_name, arguments_dict, schema_dict):
         TypeError: A leaf has an unsupported JSON type.
     """
     schema_dict = normalize_schema(schema_dict)
-    fact_list = _get_context_fact_list(server_name, tool_name)
+    fact_list = _get_context_fact_list(server_name, tool_name, _hash_summary(schema_dict))
     for key, value in arguments_dict.items():
         child_schema_dict = _get_property_schema(schema_dict, key)
         _collect_arg_facts(value, child_schema_dict, [key], fact_list)
@@ -386,6 +472,32 @@ def normalize_schema(schema_dict):
     if not isinstance(schema_dict, dict):
         return schema_dict
     return _normalize(schema_dict, _RefResolver(schema_dict), ())
+
+
+def get_argument_summary(schema_dict):
+    """Return the argument summary of a tool's inputSchema.
+
+    Args:
+        schema_dict (dict): The tool's `inputSchema`.
+
+    Returns:
+        list[dict]: One `{"path", "type"[, "format"]}` per argument path of
+        the normalized schema, depth first in schema order (see the module
+        docstring). Empty for a schema that is not a dict.
+    """
+    return _summarize(normalize_schema(schema_dict))
+
+
+def get_schema_hash(schema_dict):
+    """Return the hash of a tool's argument summary, as in `mcp:schema`.
+
+    Args:
+        schema_dict (dict): The tool's `inputSchema`.
+
+    Returns:
+        str: 32 lower-case hex characters (see the module docstring).
+    """
+    return _hash_summary(normalize_schema(schema_dict))
 
 
 def convert_leaf_value(value, schema_dict):
@@ -563,12 +675,69 @@ def _collapse_union(schema_dict, resolver, ref_tuple):
     return merged_dict
 
 
-def _get_context_fact_list(server_name, tool_name):
-    """Return the `mcp:server`, `mcp:tool` and `time` (now, UTC) facts."""
+def _summarize(schema_dict):
+    """Return the argument summary of a normalized schema."""
+    summary_list = []
+    if isinstance(schema_dict, dict):
+        _collect_summary(schema_dict, [], summary_list)
+    return summary_list
+
+
+def _collect_summary(schema_dict, path_list, summary_list):
+    """Append the summary entries of the arguments below schema_dict, depth first."""
+    child_list = []
+    property_dict = schema_dict.get("properties")
+    if isinstance(property_dict, dict):
+        child_list += list(property_dict.items())
+    # null: any key not in `properties`; 0: any index
+    child_list.append((None, schema_dict.get("additionalProperties")))
+    child_list.append((0, schema_dict.get("items")))
+
+    for step, child_schema_dict in child_list:
+        if not isinstance(child_schema_dict, dict):
+            continue
+        child_path_list = path_list + [step]
+        entry_dict = {"path": child_path_list, "type": sorted(_get_type_list(child_schema_dict))}
+        if isinstance(child_schema_dict.get("format"), str):
+            entry_dict["format"] = child_schema_dict["format"]
+        summary_list.append(entry_dict)
+        _collect_summary(child_schema_dict, child_path_list, summary_list)
+
+
+def _get_type_list(schema_dict):
+    """Return the schema `type` as a list of unique strings (other values dropped)."""
+    schema_type = schema_dict.get("type")
+    if isinstance(schema_type, list):
+        return list(dict.fromkeys(item for item in schema_type if isinstance(item, str)))
+    return [schema_type] if isinstance(schema_type, str) else []
+
+
+def _to_canonical_json(value):
+    """Return value as canonical JSON: keys sorted, no spaces, non-ASCII as is."""
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+
+
+def _hash_summary(schema_dict):
+    """Return the schema hash of a normalized schema."""
+    summary_list = sorted(_summarize(schema_dict),
+                          key=lambda entry: _to_canonical_json(entry["path"]))
+    digest = hashlib.sha256(_to_canonical_json(summary_list).encode("utf-8")).digest()
+    return digest[:SCHEMA_HASH_LENGTH].hex()
+
+
+def _get_context_fact_list(server_name, tool_name, schema_hash):
+    """Return the facts of a call or listing that do not depend on arguments.
+
+    `mcp:server`, `mcp:tool`, `time` (now, UTC), `mcp:projection` and
+    `mcp:schema` (the called tool's schema hash).
+    """
     return [
         Fact("mcp:server({name})", {"name": server_name}),
         Fact("mcp:tool({name})", {"name": tool_name}),
         Fact("time({now})", {"now": datetime.now(tz=UTC)}),
+        Fact("mcp:projection({version})", {"version": PROJECTION_VERSION}),
+        Fact("mcp:schema({server}, {tool}, {hash})",
+             {"server": server_name, "tool": tool_name, "hash": schema_hash}),
     ]
 
 

@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["httpx>=0.28.1"]
+# dependencies = ["httpx>=0.28.1", "biscuit-python==0.4.0"]
 # ///
 """
 Intention:
@@ -31,7 +31,12 @@ Implementation details:
          `limit` at most 5 in its description, `maximum: 5` and `limit` in
          `required` in its `inputSchema`;
          `notes_list(limit=3)` is allowed, `notes_list(limit=9)` is a tool
-         error, `notes_delete` gets JSON-RPC -32602 (unknown tool).
+         error, `notes_delete` gets JSON-RPC -32602 (unknown tool);
+      7. a token compiled before the current compiler version (`ad:compiler(1)`,
+         signed with the demo issuer's made-up key of `demo/compose.yaml`) is
+         refused with 401; through the gateway, its `error_description` says
+         to get a new token (the embedded server answers through the MCP
+         SDK, whose 401 carries no reason of ours).
     - Keycloak marks its cookies `Secure`. Browsers send them to
       `http://localhost` (a secure context); `http.cookiejar` does not, so
       the flag is cleared before the login form is posted.
@@ -60,6 +65,7 @@ import sys
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 import httpx
+from biscuit_auth import BiscuitBuilder, PrivateKey
 
 PROTOCOL_VERSION = "2026-07-28"
 CLIENT_ID = "demo-cli"
@@ -67,6 +73,9 @@ REDIRECT_URI = "http://127.0.0.1:8765/callback"
 SERVER_NAME_LIST = ["notes", "notes_2025", "notes_embedded"]
 EMBEDDED_SERVER_NAME = "notes_embedded"
 _MAX_REDIRECT_COUNT = 10
+# the demo issuer's made-up signing key (demo/compose.yaml), root key id 1
+DEMO_SIGNING_KEY = "ed25519-private/" + "deadbeef" * 8
+OUTDATED_REASON = "token compiled by an outdated issuer; get a new token"
 
 
 class CheckError(Exception):
@@ -150,6 +159,15 @@ def get_token(client, issuer_url, server_name, resource_uri, user, password):
     return response.json()["access_token"]
 
 
+def make_outdated_token(server_name, resource_uri):
+    """Return a token as the issuer compiled it before compiler version 2."""
+    builder = BiscuitBuilder(
+        'right({server}, "notes_list"); ad:compiler(1); check if mcp:resource({uri});',
+        {"server": server_name, "uri": resource_uri})
+    builder.set_root_key_id(1)
+    return builder.build(PrivateKey(DEMO_SIGNING_KEY)).to_base64()
+
+
 def get_metadata_url(resource_uri):
     """Return the protected resource metadata URL of an endpoint (RFC 9728)."""
     parts = urlsplit(resource_uri)
@@ -214,6 +232,15 @@ def run(gateway_url, embedded_url, issuer_url, server_name, user, password):
                             {"name": "notes_delete", "arguments": {"note_id": 1}})
     check(message.get("error", {}).get("code") == -32602,
           "notes_delete (not approved) is an unknown tool")
+
+    outdated_token = make_outdated_token(server_name, resource_uri)
+    response = client.post(resource_uri, json={}, headers={
+        "Authorization": f"Bearer {outdated_token}"})
+    challenge = response.headers.get("www-authenticate", "")
+    check(response.status_code == 401, "a token of compiler version 1 is refused with 401")
+    if server_name != EMBEDDED_SERVER_NAME:
+        check(f'error_description="{OUTDATED_REASON}"' in challenge,
+              f"its 401 says: {OUTDATED_REASON}")
 
 
 def main():

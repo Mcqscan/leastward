@@ -69,7 +69,8 @@ def root_key_pair():
 @pytest.fixture(scope="module")
 def token(root_key_pair):
     """Verified token granting the tool, no caveats."""
-    builder = BiscuitBuilder("right({s}, {t});", {"s": SERVER_NAME, "t": TOOL_NAME})
+    builder = BiscuitBuilder("right({s}, {t}); ad:compiler({v});",
+                             {"s": SERVER_NAME, "t": TOOL_NAME, "v": cv.COMPILER_VERSION})
     token_b64 = builder.build(root_key_pair.private_key).to_base64()
     return Biscuit.from_base64(token_b64, root_key_pair.public_key)
 
@@ -477,7 +478,7 @@ def test_constraint_only_applies_to_its_argument(token):
     cv.EmailInDomain(["values"], ["foo.com"]),
 ])
 def test_listing_passes_typed_constraints(token, constraint):
-    ts.authorize_listing(restrict(token, [constraint]), SERVER_NAME, TOOL_NAME)
+    ts.authorize_listing(restrict(token, [constraint]), SERVER_NAME, TOOL_NAME, SCHEMA)
 
 
 # golden Datalog
@@ -489,7 +490,11 @@ _LOCAL = r"[A-Za-z0-9_+-]+(?:\.[A-Za-z0-9_+-]+)*"
 _LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?"
 _SEGMENT = r"(?:[A-Za-z0-9_ -][A-Za-z0-9._ -]*|\.[A-Za-z0-9_ -][A-Za-z0-9._ -]*" \
            r"|\.\.[A-Za-z0-9._ -]+)"
-_ALLOW = f'check if mcp:server("{SERVER_NAME}"), mcp:tool("{TOOL_NAME}");\n'
+# the projection check, the tool allow-list and the schema binding of SCHEMA
+_ALLOW = ('check if mcp:projection($v), $v >= 1;\n'
+          f'check if mcp:server("{SERVER_NAME}"), mcp:tool("{TOOL_NAME}");\n'
+          f'check if {_CHECK_GUARD} '
+          f'or mcp:schema("{SERVER_NAME}", "{TOOL_NAME}", "7b214b84986f81ff9b2dec151777f18e");\n')
 
 GOLDEN_CASE_LIST = [
     pytest.param(
@@ -741,12 +746,20 @@ def test_grant_block_carries_the_compiler_version():
     assert f"ad:compiler({cv.COMPILER_VERSION});" in str(builder)
 
 
-def _authorize_with_compiler_check(token, min_version=cv.MIN_COMPILER_VERSION):
+def _authorize_with_compiler_check(token, min_version=None):
+    # the compiler check is a default of ts.authorize_call
     ts.authorize_call(token, SERVER_NAME, TOOL_NAME, {}, SCHEMA,
-                      extra_check_list=[cv.get_compiler_check(min_version)])
+                      min_compiler_version=min_version)
 
 
-def test_compiler_check(root_key_pair, token):
+@pytest.fixture(scope="module")
+def raw_token(root_key_pair):
+    """Token granting the tool, without the compiler version fact."""
+    return BiscuitBuilder("right({s}, {t});", {"s": SERVER_NAME, "t": TOOL_NAME}).build(
+        root_key_pair.private_key)
+
+
+def test_compiler_check(root_key_pair, raw_token):
     granted = cv.compile_grant_block([cv.ToolPolicy(SERVER_NAME, TOOL_NAME)],
                                      SCHEMA_BY_TOOL_DICT).build(root_key_pair.private_key)
     _authorize_with_compiler_check(granted)
@@ -754,11 +767,11 @@ def test_compiler_check(root_key_pair, token):
         _authorize_with_compiler_check(granted, cv.COMPILER_VERSION + 1)
     # raw authority block without the fact
     with pytest.raises(AuthorizationError):
-        _authorize_with_compiler_check(token)
+        _authorize_with_compiler_check(raw_token)
 
 
-def test_compiler_fact_of_an_appended_block_does_not_count(token):
-    forged = token.append(cv.compile_caveat_block(
+def test_compiler_fact_of_an_appended_block_does_not_count(raw_token):
+    forged = raw_token.append(cv.compile_caveat_block(
         [cv.ToolPolicy(SERVER_NAME, TOOL_NAME)], SCHEMA_BY_TOOL_DICT))
     forged = forged.append(BlockBuilder("ad:compiler(99);"))
     with pytest.raises(AuthorizationError):
@@ -766,20 +779,22 @@ def test_compiler_fact_of_an_appended_block_does_not_count(token):
 
 
 def test_compiler_check_is_recognized():
-    assert cv.is_compiler_check(str(cv.get_compiler_check()))
-    assert not cv.is_compiler_check('check if ad:compiler($v), $v >= 1, "x"')
+    assert ts.is_compiler_check(str(ts.get_compiler_check()))
+    assert str(ts.get_compiler_check()) == (
+        f"check if ad:compiler($v), $v >= {ts.MIN_COMPILER_VERSION}")
+    assert not ts.is_compiler_check('check if ad:compiler($v), $v >= 1, "x"')
 
 
-def test_resource_server_denies_tokens_without_compiler_version(token):
+def test_resource_server_denies_tokens_without_compiler_version(raw_token):
     with pytest.raises(rs.CallDeniedError):
-        rs.authorize_call(token, SERVER_NAME, TOOL_NAME, {}, SCHEMA, "https://mcp.b.com/mcp")
+        rs.authorize_call(raw_token, SERVER_NAME, TOOL_NAME, {}, SCHEMA, "https://mcp.b.com/mcp")
 
 
 def test_resource_server_lists_no_tool_for_tokens_without_compiler_version(
-        token, root_key_pair):
+        raw_token, root_key_pair):
     resource_uri = "https://mcp.b.com/mcp"
-    assert rs.get_listed_tool_set(token, SERVER_NAME, [TOOL_NAME], resource_uri) == set()
+    assert rs.get_listed_tool_set(raw_token, SERVER_NAME, {TOOL_NAME: SCHEMA}, resource_uri) == set()
     granted = cv.compile_grant_block([cv.ToolPolicy(SERVER_NAME, TOOL_NAME)],
                                      SCHEMA_BY_TOOL_DICT).build(root_key_pair.private_key)
-    assert rs.get_listed_tool_set(granted, SERVER_NAME, [TOOL_NAME], resource_uri) == {
+    assert rs.get_listed_tool_set(granted, SERVER_NAME, {TOOL_NAME: SCHEMA}, resource_uri) == {
         TOOL_NAME}

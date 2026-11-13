@@ -106,7 +106,13 @@ ts.authorize_call(token, "orders.b.com", "query_orders",
                   input_schema_dict)   # the tool's inputSchema
 ```
 
-`authorize_call` raises `biscuit_auth.AuthorizationError` on deny. It can also
+`authorize_call` raises `biscuit_auth.AuthorizationError` on deny. Its
+defaults are what a conformant authorizer does: besides the call's arguments
+it adds `mcp:projection(ts.PROJECTION_VERSION)` (compiled blocks check it,
+so an authorizer older than a token denies), `mcp:schema(server, tool,
+hash)` (tokens are bound to the tool's schema, see below) and the compiler
+check (`ts.get_compiler_check()`: the token's authority block must carry
+`ad:compiler` of at least `ts.MIN_COMPILER_VERSION`). It can also
 raise `ValueError` / `TypeError` for arguments that can't be projected: treat
 any exception as deny. Key selection and revocation checks are the caller's
 job.
@@ -116,7 +122,9 @@ Optional arguments:
 - `policy_list`: replaces the default allow/deny policies.
 - `extra_fact_list`: server-side facts, e.g. a `spent(...)` total from a
   ledger, for checks that need state the token can't carry.
-- `extra_check_list`: server-side checks, e.g. `cv.get_compiler_check()`.
+- `extra_check_list`: more server-side checks.
+- `min_compiler_version`: the oldest compiler version accepted, default
+  `ts.MIN_COMPILER_VERSION`.
 - `max_time`: time limit of the authorization (`timedelta`), default
   `ts.AUTHORIZER_MAX_TIME` (20 ms). Biscuit holds the GIL while it
   evaluates, so a slow authorization pauses the whole process.
@@ -144,7 +152,9 @@ issuer_by_key_id_dict = {1: rs.TrustedIssuer("issuer", 1, root_public_key,
                                              frozenset({"orders"}))}
 token, issuer = rs.verify_token(token_b64, issuer_by_key_id_dict, "orders")
 uri = "https://mcp.example/orders/mcp"
-rs.get_listed_tool_set(token, "orders", tool_name_list, uri)   # for tools/list
+rs.get_listed_tool_set(token, "orders", schema_by_tool_name_dict, uri)  # for tools/list
+rs.is_tool_listed(token, "orders", "query_orders", input_schema_dict,
+                  uri)                                          # before a call
 rs.authorize_call(token, "orders", "query_orders", arguments_dict,
                   input_schema_dict, uri)                       # CallDeniedError
 rs.get_user(token)                                              # "alice"
@@ -156,11 +166,21 @@ request's `Authorization` headers first (`MissingTokenError` without one).
 Validate arguments against the `inputSchema` before `authorize_call`.
 
 Listings and calls also require the compiler version the issuer writes in
-its blocks (`ad:compiler`, checked by `cv.get_compiler_check()`): tokens
-without it, or older than `cv.MIN_COMPILER_VERSION`, are refused. Raising
+its blocks (`ad:compiler`, checked by `ts.get_compiler_check()`): tokens
+without it, or older than `ts.MIN_COMPILER_VERSION`, are refused. Raising
 the minimum after a compiler fix retires the tokens compiled before it.
-`get_listed_tool_set`, `may_use_passthrough` and `authorize_call` take an
-optional `max_time`.
+`get_listed_tool_set`, `is_tool_listed`, `may_use_passthrough` and
+`authorize_call` take an optional `max_time`.
+
+Tokens are bound to the tools' schemas: every compiled tool policy checks
+`mcp:schema(server, tool, hash)`, which the authorizer adds from the tool's
+current `inputSchema` (`ts.get_schema_hash`, over `ts.get_argument_summary`:
+the argument paths with their types and `format`). Once an argument is
+added, removed, retyped or its `format` changes, calls and listings of the
+tool deny until the token is reissued; descriptions, `enum`, `required` and
+bounds can change freely. `is_tool_listed` tells a call to such a tool from
+an unknown one: its `CallDeniedError` says the schema changed and to get a
+new token.
 
 `CallDeniedError` carries a reason for the model, one line per failed check,
 naming its block and what the argument must be:
@@ -320,6 +340,15 @@ are combined with AND.
   `number` type, a scalar constraint (or `AllItemsIn` items) on an untyped
   path or one that also allows `object` / `array` (e.g. `string | string[]`),
   a missing tool schema, or a naive datetime.
+- **Strings written into blocks.** Server and tool names, argument path
+  steps and string values (`Equals`, `OneOf`, `AllItemsIn`, `Forbid`), the
+  grant's `user` and the audience URI may not hold `"`, `\` or a line break
+  (`cv.UNSAFE_CHARACTERS`): constructing the policy or constraint raises
+  `ValueError`. Biscuit renders strings unescaped, and blocks are read back
+  from that text for listings and refusals; with this rule every compiled
+  statement is one line and reads back exactly.
+- **Bindings.** Every block checks the authorizer's projection version, and
+  every tool policy the tool's schema hash (see "Resource server").
 - **Expiry.** `expires_at` (aware `datetime`) adds an expiry check to the
   block.
 
@@ -368,9 +397,11 @@ block = cv.compile_caveat_block(policy_list, schema_by_tool_dict)
 
 Malformed input raises `json_form.PolicyFormatError` (a `ValueError`).
 
-`json_form` ignores unknown keys: a misspelled `"constriants"` reads as a
-policy without constraints, and `"maximum"` is dropped. Validate policies
-from error-prone writers (API clients, LLMs) with the typed models first.
+`json_form` refuses unknown keys, of a policy or of a constraint type: a
+misspelled `"constriants"` or `"maximum"` is an error, not a restriction
+silently dropped. Strings holding `"`, `\` or a line break are refused too
+(see "Constraints"). The typed models below accept the same
+keys and give per-field errors to error-prone writers (API clients, LLMs).
 
 ### Typed models
 
@@ -438,10 +469,10 @@ notices and a planner's log.
 - **Date-times must be in UTC.** Arguments or bounds with another offset
   (e.g. `+02:00`) are rejected.
 - **Sub-second date bounds** are truncated to whole seconds.
-- **Schema changes.** A token is not bound to the schema it was compiled
-  against: if an argument's type changes (e.g. `number` to `integer`),
-  existing bounds may no longer mean the same thing. Reissue tokens after
-  schema changes.
+- **Schema changes retire tokens.** A token is bound to the argument
+  summary of each tool it names: adding, removing or retyping an argument,
+  or changing its `format`, denies the tool until the token is reissued,
+  even when the change would not affect the token's constraints.
 
 See [TODO.md](../../TODO.md#framework) for planned work.
 

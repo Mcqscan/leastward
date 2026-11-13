@@ -5,8 +5,8 @@ Intention:
     type and variant (required, optional, every item of an array), is
     recognized from its Datalog source with its server, tool, path and
     parameters (values in real units with the tool's schema, projected
-    without); tool allow-list, expiry, compiler version, audience and container rules
-    are recognized too; checks of other shapes (raw Datalog, a foreign
+    without); tool allow-list, expiry, compiler version, projection
+    version, audience and container rules are recognized too; checks of other shapes (raw Datalog, a foreign
     pattern, a string containing `"`) are not; a recognized shape from a
     forged block renders its values as quoted data. Every violation of
     every type, in a real refusal, gives its recognized message, and values
@@ -16,13 +16,16 @@ Implementation details:
     - checks are read back from a compiled block (`str(BlockBuilder)`,
       which Biscuit renders like `block_source` and the failed checks of an
       `AuthorizationError`), split on `;\\n`.
-    - constraints compare with `==` on their fields (the private pattern
-      field is left out of comparisons).
+    - constraints compare by `get_comparable`: their compared fields, each
+      value with its type, sets sorted, so `100` and `Decimal(100)` differ
+      and the order of a set's items (which depends on the hash seed) does
+      not matter.
 
 Usage tips:
     uv run pytest tests/test_decompiler.py -v
 """
 
+import dataclasses
 from datetime import UTC, datetime
 from decimal import Decimal
 
@@ -97,6 +100,19 @@ def get_check_source_list(constraint):
     return [line for line in source.split(";\n") if line]
 
 
+def get_comparable(value):
+    """Return a constraint or value as nested tuples: types kept, sets sorted."""
+    if dataclasses.is_dataclass(value):
+        return (type(value).__name__,
+                tuple((field.name, get_comparable(getattr(value, field.name)))
+                      for field in dataclasses.fields(value) if field.compare))
+    if isinstance(value, (set, frozenset)):
+        return ("set", tuple(sorted((get_comparable(item) for item in value), key=repr)))
+    if isinstance(value, (list, tuple)):
+        return (type(value).__name__, tuple(get_comparable(item) for item in value))
+    return (type(value).__name__, repr(value))
+
+
 def recognize_constraint(constraint, schema_by_tool_dict=SCHEMA_BY_TOOL_DICT):
     """Return the constraints recognized in the checks compiled for one constraint."""
     recognized_list = []
@@ -106,7 +122,7 @@ def recognize_constraint(constraint, schema_by_tool_dict=SCHEMA_BY_TOOL_DICT):
         recognized_list.append(recognized)
         if recognized.kind == dc.TOOL_ALLOW:
             assert recognized.tool_pair_list == [(SERVER_NAME, TOOL_NAME)]
-        else:
+        elif recognized.kind != dc.PROJECTION:
             assert (recognized.server_name, recognized.tool_name) == (SERVER_NAME, TOOL_NAME)
     return [recognized.constraint for recognized in recognized_list
             if recognized.kind == dc.CONSTRAINT]
@@ -114,13 +130,15 @@ def recognize_constraint(constraint, schema_by_tool_dict=SCHEMA_BY_TOOL_DICT):
 
 @pytest.mark.parametrize("constraint", CONSTRAINT_LIST, ids=repr)
 def test_every_check_is_recognized_with_its_parameters(constraint):
-    assert set(map(repr, recognize_constraint(constraint))) == {repr(constraint)}
+    comparable_set = {get_comparable(recognized) for recognized in recognize_constraint(constraint)}
+    assert comparable_set == {get_comparable(constraint)}
 
 
 @pytest.mark.parametrize("constraint", ITEM_CONSTRAINT_LIST, ids=repr)
 def test_item_checks_are_recognized_with_their_parameters(constraint):
     constraint_list = recognize_constraint(constraint)
-    assert repr(constraint) in set(map(repr, constraint_list))
+    assert get_comparable(constraint) in {get_comparable(recognized)
+                                         for recognized in constraint_list}
 
 
 def test_required_array_and_container_rules_are_recognized():
@@ -130,7 +148,8 @@ def test_required_array_and_container_rules_are_recognized():
         kind_set.add(recognized.kind)
         if recognized.kind in (dc.ITEM_CONTAINER, dc.REQUIRED_ARRAY):
             assert recognized.path_list == ["to"]
-    assert kind_set == {dc.TOOL_ALLOW, dc.CONSTRAINT, dc.ITEM_CONTAINER, dc.REQUIRED_ARRAY}
+    assert kind_set == {dc.PROJECTION, dc.TOOL_ALLOW, dc.SCHEMA_BINDING, dc.CONSTRAINT,
+                        dc.ITEM_CONTAINER, dc.REQUIRED_ARRAY}
 
     for source in get_check_source_list(cv.MaxLength(["body"], 1, required=False)):
         recognized = dc.recognize_check(source)
@@ -149,14 +168,15 @@ def test_values_stay_projected_without_schema():
     assert constraint == repr(cv.AtMost(["amount"], 12500000))
 
 
-def test_expiry_and_compiler_checks_are_recognized():
+def test_block_level_checks_are_recognized():
     policy = cv.ToolPolicy(SERVER_NAME, TOOL_NAME)
     block = cv.compile_caveat_block([policy], SCHEMA_BY_TOOL_DICT,
                                     expires_at=datetime(2027, 1, 1, tzinfo=UTC))
     kind_list = [dc.recognize_check(source).kind
                  for source in str(block).split(";\n") if source]
-    assert kind_list == [dc.TOOL_ALLOW, dc.EXPIRY]
-    assert dc.recognize_check(str(cv.get_compiler_check())).kind == dc.COMPILER
+    assert kind_list == [dc.PROJECTION, dc.TOOL_ALLOW, dc.SCHEMA_BINDING, dc.EXPIRY]
+    assert dc.recognize_check(str(ts.get_compiler_check())).kind == dc.COMPILER
+    assert dc.recognize_check(str(cv.get_projection_check(3))).kind == dc.PROJECTION
 
 
 def test_resource_check_is_recognized():
@@ -171,7 +191,8 @@ def test_tool_allow_check_with_several_tools():
     policy_list = [cv.ToolPolicy(SERVER_NAME, TOOL_NAME), cv.ToolPolicy("other", "tool")]
     block = cv.compile_caveat_block(policy_list, {**SCHEMA_BY_TOOL_DICT,
                                                   ("other", "tool"): SCHEMA})
-    recognized = dc.recognize_check(str(block).split(";\n")[0])
+    (recognized,) = [dc.recognize_check(source) for source in str(block).split(";\n")
+                     if source.startswith('check if mcp:server("')]
     assert recognized.tool_pair_list == [(SERVER_NAME, TOOL_NAME), ("other", "tool")]
 
 
@@ -239,7 +260,8 @@ _key_pair = KeyPair()
 def get_message_list(constraint, arguments_dict):
     """Return the messages of the failed checks of one denied call."""
     policy = cv.ToolPolicy(SERVER_NAME, TOOL_NAME, [constraint])
-    builder = BiscuitBuilder("right({s}, {t});", {"s": SERVER_NAME, "t": TOOL_NAME})
+    builder = BiscuitBuilder("right({s}, {t}); ad:compiler({v});",
+                             {"s": SERVER_NAME, "t": TOOL_NAME, "v": cv.COMPILER_VERSION})
     token = builder.build(_key_pair.private_key).append(
         cv.compile_caveat_block([policy], SCHEMA_BY_TOOL_DICT))
     with pytest.raises(AuthorizationError) as error_info:

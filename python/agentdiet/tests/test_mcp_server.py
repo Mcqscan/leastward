@@ -192,8 +192,17 @@ def test_missing_token_is_401_with_metadata(client):
     assert f'resource_metadata="{METADATA_URL}"' in response.headers["www-authenticate"]
 
 
-@pytest.mark.parametrize("token_kind", ["garbage", "untrusted", "expired", "unknown key"])
-def test_rejected_token_is_401(client, make_token, other_key_pair, token_kind):
+def _make_outdated_token(issuer_key_pair):
+    """Return a token compiled by compiler 1, before schema bindings."""
+    builder = BiscuitBuilder('right("orders", "query_orders"); ad:compiler(1);')
+    builder.set_root_key_id(1)
+    return builder.build(issuer_key_pair.private_key).to_base64()
+
+
+@pytest.mark.parametrize("token_kind", ["garbage", "untrusted", "expired", "unknown key",
+                                        "outdated compiler"])
+def test_rejected_token_is_401(client, make_token, issuer_key_pair, other_key_pair,
+                               token_kind):
     token = {
         "garbage": lambda: "not-a-token",
         "untrusted": lambda: make_token([QUERY_POLICY], key_pair=other_key_pair,
@@ -201,6 +210,7 @@ def test_rejected_token_is_401(client, make_token, other_key_pair, token_kind):
         "expired": lambda: make_token([QUERY_POLICY],
                                       expires_at=datetime.now(tz=UTC) - timedelta(minutes=1)),
         "unknown key": lambda: make_token([QUERY_POLICY], root_key_id=9),
+        "outdated compiler": lambda: _make_outdated_token(issuer_key_pair),
     }[token_kind]()
     response = mcp_post(client, "tools/list", {}, token)
 
@@ -298,6 +308,26 @@ def test_caveat_block_narrows_calls(client, make_token):
                      {"customer": "bob"})["result"]["isError"] is False
     assert call_tool(client, token, "delete_orders",
                      {"customer": "alice"})["result"]["isError"] is True
+
+
+def test_schema_drift_hides_the_tool_and_names_the_cause(client, issuer_key_pair,
+                                                        schema_by_tool_dict):
+    old_schema_dict = {**schema_by_tool_dict[("orders", "query_orders")]}
+    old_schema_dict["properties"] = {**old_schema_dict["properties"],
+                                     "amount": {"type": "integer"}}
+    builder = cv.compile_grant_block([QUERY_POLICY, DELETE_POLICY], {
+        **schema_by_tool_dict, ("orders", "query_orders"): old_schema_dict})
+    builder.set_root_key_id(1)
+    token = builder.build(issuer_key_pair.private_key).to_base64()
+
+    assert list_tool_names(client, token) == {"delete_orders"}
+    message = call_tool(client, token, "query_orders", {"customer": "alice", "amount": 5})
+    assert message["result"]["isError"] is True
+    assert message["result"]["content"][0]["text"] == (
+        'call denied by token: issuer grant: the schema of the tool "query_orders" changed '
+        "since the token was issued; get a new token")
+    assert call_tool(client, token, "delete_orders",
+                     {"customer": "alice"})["result"]["isError"] is False
 
 
 def test_invalid_arguments_are_a_tool_error(client, make_token):

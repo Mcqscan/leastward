@@ -9,8 +9,10 @@ Intention:
     separately: scaled integers (`NUMBER_SCALE`), integer schemas, list
     schema types, nullable unions (`normalize_schema`), and rejection of
     values that cannot be scaled exactly. Failed checks are read back with
-    their origin (authorizer or block index), and the time limit passed as
-    `max_time` stops an authorization.
+    their origin (authorizer or block index), the time limit passed as
+    `max_time` stops an authorization, and the defaults of
+    `authorize_call()` / `authorize_listing()` deny a token without a recent
+    enough `ad:compiler` fact.
     Caveat enforcement is tested in `tests/test_caveats.py`; the readable
     usage example lives in `examples/tool_schema_demo.py`.
 
@@ -79,7 +81,8 @@ def root_key_pair():
 def token(root_key_pair):
     """Verified token granting only right(SERVER_NAME, TOOL_NAME)."""
     builder = BiscuitBuilder(
-        "right({server}, {tool})", {"server": SERVER_NAME, "tool": TOOL_NAME}
+        "right({server}, {tool}); ad:compiler({version})",
+        {"server": SERVER_NAME, "tool": TOOL_NAME, "version": ts.MIN_COMPILER_VERSION},
     )
     token_b64 = builder.build(root_key_pair.private_key).to_base64()
     return Biscuit.from_base64(token_b64, root_key_pair.public_key)
@@ -372,7 +375,8 @@ def test_custom_policy_list(token):
 
 def test_failed_check_detail_list_gives_origins():
     key_pair = KeyPair()
-    token = BiscuitBuilder('right("s", "t"); check if false;').build(key_pair.private_key)
+    token = BiscuitBuilder('right("s", "t"); ad:compiler({v}); check if false;',
+                           {"v": ts.MIN_COMPILER_VERSION}).build(key_pair.private_key)
     token = token.append(BlockBuilder('check if mcp:tool("x");'))
     try:
         ts.authorize_call(token, "s", "t", {}, {}, extra_check_list=[Check("check if false")])
@@ -390,13 +394,34 @@ def test_failed_check_detail_list_gives_origins():
 
 def test_max_time_is_applied():
     key_pair = KeyPair()
-    token = BiscuitBuilder('right("s", "t");').build(key_pair.private_key)
+    token = BiscuitBuilder('right("s", "t"); ad:compiler({v});',
+                           {"v": ts.MIN_COMPILER_VERSION}).build(key_pair.private_key)
     ts.authorize_call(token, "s", "t", {}, {})
     builder = ts.build_authorizer_builder([], [], max_time=timedelta(milliseconds=5))
     assert builder.limits().max_time == timedelta(milliseconds=5)
     try:
-        ts.authorize_listing(token, "s", "t", max_time=timedelta(microseconds=1))
+        ts.authorize_listing(token, "s", "t", {}, max_time=timedelta(microseconds=1))
     except AuthorizationError as error:
         assert ts.LIMIT_ERROR_TEXT in str(error)
     else:
         raise AssertionError("not stopped at the time limit")
+
+
+@pytest.mark.parametrize("compiler_version", [None, ts.MIN_COMPILER_VERSION - 1])
+def test_defaults_deny_tokens_without_a_recent_compiler(compiler_version):
+    # the compiler check needs no extra_check_list: a server written from the
+    # first example of the README requires it
+    key_pair = KeyPair()
+    source = 'right("s", "t");'
+    if compiler_version is not None:
+        source += f" ad:compiler({compiler_version});"
+    token = BiscuitBuilder(source).build(key_pair.private_key)
+
+    for authorize in (lambda: ts.authorize_call(token, "s", "t", {}, {}),
+                      lambda: ts.authorize_listing(token, "s", "t", {})):
+        with pytest.raises(AuthorizationError) as error_info:
+            authorize()
+        assert ts.get_failed_check_detail_list(error_info.value) == [
+            (ts.AUTHORIZER, str(ts.get_compiler_check()))]
+    if compiler_version is not None:
+        ts.authorize_call(token, "s", "t", {}, {}, min_compiler_version=compiler_version)

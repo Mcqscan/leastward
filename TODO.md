@@ -29,43 +29,15 @@ as a pointer, so that a reader of the code finds where they went.
   follow symlinks out of `root`. The authorizer cannot verify this; Studio
   and the models' descriptions state it. POSIX only. Stays a stated limit;
   the profile's constraint catalogue repeats it.
-- **Compiled text is read back from rendered Datalog.** biscuit-python
-  0.4.0 gives no syntax tree, only `block_source()` strings (stable, equal
-  to `str(BlockBuilder)`), and Biscuit renders strings unescaped (`"q"r"`
-  for `q"r`, checked 2026-11-13). So a string parameter holding `"` makes a
-  check unrecognised by the decompiler, and a crafted one can read as
-  several statements (`listing.py`, "known limit"). Profile v0 plan, V4:
-  the compiler refuses `"`, line breaks and `\` in string parameters, so
-  compiled text parses by the profile's grammar. Decided 2026-11-13: the
-  text stays the way blocks are read back; no structured block API is asked
-  for upstream, and the token's protobuf is not decoded (`spec/rationale.md`,
-  "Reading blocks back").
-
-Taken into `docs/development/profile_v0_plan.md` (Phase 2 of the shift):
-
-- **Version handshake: the projection half** -> V3 (`mcp:projection(N)`
-  from the authorizer, `check if mcp:projection($v), $v >= M` in every
-  compiled block). Needed before any constraint on a derived value (an IP
-  in a range, a resolved path), since a `reject if` on a fact an older
-  authorizer does not emit fails open.
-- **Schema drift** -> V2 (argument summary per tool: every path the
-  compiler can target, through `properties`, `additionalProperties` and
-  `items` of the normalised schema, with type set and `format`; canonical
-  JSON, SHA-256; `mcp:schema(server, tool, hash)` from the authorizer on
-  calls and listings; a guarded check per `ToolPolicy` in grant and caveat
-  blocks). The summary is separate from `json_form.get_argument_list()`,
-  which skips untyped arguments, arrays of objects and
-  `additionalProperties` paths; the listing derives from the summary.
-- **Compiler check by default** (review of 2026-11-11, finding 5) -> V11:
-  `ts.authorize_call` adds the compiler and projection checks and the
-  schema fact itself, so a server written from the README's first example
-  is conformant.
-- **Wire format: one definition** (finding 8) -> V11: `json_form` rejects
-  unknown keys; `policy_models` stays the typed description; both tested
-  against the same vectors.
-- **Issuer correlation fact** (finding 10) -> V11: `invariants.md` amended
-  (correlation is by `root_key_id` and the verifier's `TrustedIssuer`), no
-  new fact.
+- **Hand-written blocks can mislead a listing.** Blocks are read back from
+  the text Biscuit renders, which does not escape strings. Compiled blocks
+  read back exactly (the compiler refuses `"`, `\` and line breaks in the
+  strings it writes), but a hand-written check can hide a fake one in a
+  string value and be listed with other constraints than it enforces
+  (`listing.py`, "known limit"); decisions are unaffected. Decided
+  2026-11-13: the text stays the way blocks are read back; no structured
+  block API is asked for upstream, and the token's protobuf is not decoded
+  (`spec/rationale.md`, "Reading blocks back").
 
 ### Attenuation without the tool schema (necessity to be reviewed)
 

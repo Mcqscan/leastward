@@ -345,8 +345,16 @@ that reaches `authorizer_max_time_ms` is told to send fewer items. Embedded
 servers give the same reasons. A tool the token does not grant gets
 `-32602`, as it is also missing from `tools/list`.
 
-Tokens must carry the compiler version the issuer writes (`ad:compiler`);
-tokens issued before it was added are refused, so clients must get new ones.
+Tokens must carry the compiler version the issuer writes (`ad:compiler`),
+at least `MIN_COMPILER_VERSION` of the framework (2: blocks check the
+gateway's projection version and the schema of each tool). A token of an
+older compiler gets 401 with `error_description="token compiled by an
+outdated issuer; get a new token"`, so clients get new ones.
+
+Tokens are bound to the schema of each tool they name, as the gateway caches
+it: once an argument of a tool is added, removed, retyped or changes
+`format`, the tool disappears from `tools/list` for those tokens, and a call
+to it is a tool error saying that its schema changed and to get a new token.
 
 Note on 403 vs `isError`: MCP maps "insufficient permissions" to HTTP 403
 (`insufficient_scope`). Failed checks are closer to argument validation

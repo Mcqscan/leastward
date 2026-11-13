@@ -3,14 +3,17 @@
 Intention:
     Check that the models cover exactly the framework's constraint types,
     reject malformed input (including unknown fields, which `json_form`
-    ignores), keep exact decimal strings, dump to a JSON form that
+    refuses too: both accept the same keys per constraint type and per
+    policy), keep exact decimal strings, dump to a JSON form that
     `json_form` parses (the typed string constraints included), and
     produce a JSON schema with a discriminated union of constraints whose
     models describe what they accept and refuse.
 
 Implementation details:
-    - the drift test compares the models' `type` literals with the types
-      offered by `json_form.CONSTRAINT_TYPES_BY_KIND`.
+    - the drift tests compare the models' `type` literals with the types
+      offered by `json_form.CONSTRAINT_TYPES_BY_KIND`, and their fields
+      with `json_form.CONSTRAINT_KEY_SET_BY_TYPE` and
+      `json_form.TOOL_POLICY_KEY_SET`.
 
 Usage tips:
     uv run pytest tests/test_policy_models.py -v
@@ -44,6 +47,30 @@ def test_model_types_match_framework():
         for constraint_type in type_list
     }
     assert model_type_set == framework_type_set
+
+
+def test_model_fields_match_framework_keys():
+    union = typing.get_args(typing.get_args(Constraint)[0])
+    key_set_by_type = {model.model_fields["type"].annotation.__args__[0]:
+                       set(model.model_fields) for model in union}
+
+    assert key_set_by_type == {constraint_type: set(key_set) for constraint_type, key_set
+                               in json_form.CONSTRAINT_KEY_SET_BY_TYPE.items()}
+    assert set(ToolPolicyModel.model_fields) == json_form.TOOL_POLICY_KEY_SET
+
+
+@pytest.mark.parametrize("policy", [
+    pytest.param({"server": "s", "tool": "t", "constriants": []}, id="policy-typo"),
+    pytest.param(make_policy({"type": "at_most", "path": ["amount"], "max": 5, "maximum": 1}),
+                 id="constraint-typo"),
+    pytest.param(make_policy({"type": "max_items", "path": ["to"], "max": 5,
+                              "required": True}), id="key-of-another-type"),
+])
+def test_json_form_refuses_unknown_keys(policy):
+    with pytest.raises(json_form.PolicyFormatError, match="unknown keys"):
+        json_form.tool_policy_from_json(policy)
+    with pytest.raises(ValidationError):
+        ToolPolicyModel.model_validate(policy)
 
 
 @pytest.mark.parametrize(

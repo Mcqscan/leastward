@@ -128,9 +128,29 @@ Implementation details:
       `ToolPolicy` are denied by that block, calls and listings alike. A
       grant block gets one `right(server, tool)` fact per policy instead,
       matching the default authorizer policy of `ts.get_policy_list()`.
+    - every `ToolPolicy` also compiles to a schema binding, before its
+      constraints: `check if mcp:server($s), mcp:tool($t), ($s != S || $t
+      != T) or mcp:schema(S, T, H)` (`SCHEMA_CHECK_CODE`), H being
+      `ts.get_schema_hash` of the schema the policy is compiled against.
+      Authorizers add `mcp:schema` for the called tool from its current
+      schema, so once an argument is added, removed, retyped or its
+      `format` changes, calls and listings of the tool deny until the
+      token is reissued: a bound compiled for a `number` would otherwise
+      be compared with an `integer` (units differ). Description and `enum`
+      edits do not change the hash. The check has no listing alternative:
+      a listing denies too. In grant and caveat blocks alike.
+    - every block (grant and caveat) starts its checks with `check if
+      mcp:projection($v), $v >= REQUIRED_PROJECTION_VERSION`
+      (`get_projection_check`, `is_projection_check`): the oldest version
+      of the projection (`ts.PROJECTION_VERSION`) that emits every fact
+      the block's checks read, so an authorizer older than the token
+      denies instead of letting a `reject if` on a fact it does not emit
+      pass. Every block compiled today needs version 1.
     - a grant block also gets `ad:compiler(COMPILER_VERSION)`, the version
-      of this compiler. Authorizers add `get_compiler_check()`, which denies
-      tokens compiled before `MIN_COMPILER_VERSION`: raise it after a
+      of this compiler: 2 since blocks carry the projection check and the
+      schema bindings (1 before). Authorizers check it (`ts.get_compiler_check()`,
+      added by `ts.authorize_call` and `ts.authorize_listing`), denying
+      tokens compiled before `ts.MIN_COMPILER_VERSION`: raise it after a
       security fix of the compiler, so tokens compiled with the flaw deny
       until reissued. Only the authority block counts (authorizer checks
       do not see the facts of appended blocks); caveat blocks appended by
@@ -149,6 +169,19 @@ Implementation details:
       with `add_check(Check(...))`.
     - Datalog structure is assembled from fixed fragments and placeholder
       names; every value goes through biscuit_auth parameters.
+    - every string written into a block (server and tool names, argument
+      path steps, string values of `Equals`, `OneOf`, `AllItemsIn` and
+      `Forbid`, `user`, the URI of `get_resource_check`) is refused when
+      created if it holds `"`, `\\` or a line break (`UNSAFE_CHARACTERS`,
+      `check_text`): Biscuit renders strings unescaped, so such a string
+      would make the text of the block ambiguous. With this rule, every
+      compiled statement renders as one line ending in `;`, every string
+      in it is `"` followed by characters other than `"` up to the next
+      `"`, and the text of a compiled block splits into its statements
+      exactly (`ts.get_block_statement_list`). The domains, hosts,
+      schemes, roots and prefixes of the typed string constraints are
+      already restricted by their grammars; the patterns built from them
+      hold `\\`, written by the compiler only.
     - messages quote values with `quote_value` (JSON, at most
       `QUOTE_LENGTH` characters), so a parameter written by another holder
       reaches the model as quoted data, never as free text.
@@ -192,7 +225,7 @@ Usage tips:
 
     # authorizer side: tell an expired token from a denied call
     try:
-        ts.authorize_call(token, ..., extra_check_list=[cv.get_compiler_check()])
+        ts.authorize_call(token, ...)
     except AuthorizationError as error:
         failed_check_list = ts.get_failed_check_list(error)
         expired = any(cv.is_expiry_check(check) for check in failed_check_list)
@@ -214,9 +247,12 @@ from biscuit_auth import BiscuitBuilder, BlockBuilder, Check, Fact
 from agentdiet.caveats import grammars as gr
 from agentdiet.tool_schema import tool_schema as ts
 
-# version written in grant blocks, and the oldest version authorizers accept
-COMPILER_VERSION = 1
-MIN_COMPILER_VERSION = 1
+# version written in grant blocks; authorizers accept it from
+# `ts.MIN_COMPILER_VERSION` on
+COMPILER_VERSION = 2
+# oldest projection (`ts.PROJECTION_VERSION`) emitting every fact that the
+# checks of a compiled block read; checked by every compiled block
+REQUIRED_PROJECTION_VERSION = 1
 # estimated cost of one regex evaluation (the pattern is compiled each
 # time), and the most the regex checks of one block may cost per call
 PATTERN_BASE_COST_US = 28
@@ -225,6 +261,11 @@ MAX_PATTERN_COST_US = 10_000
 # item bound added to an array checked by a string type without MaxItems
 DEFAULT_MAX_ITEMS = 20
 QUOTE_LENGTH = 80
+# characters no string written into a compiled block may hold: Biscuit
+# renders strings unescaped, so these would make the text ambiguous (`"`
+# ends a string, a line break splits a statement, `\` reads as an escape);
+# line breaks are Unicode's mandatory ones (UAX #14: BK, CR, LF, NL)
+UNSAFE_CHARACTERS = '"\\\n\x0b\x0c\r\x85\u2028\u2029'
 
 _EXISTS = "exists"
 _REJECT = "reject"
@@ -233,6 +274,9 @@ _GUARD_PREDICATES = "mcp:server($s), mcp:tool($t)"
 _GUARD_EXPRESSION = "($s != {guard_server} || $t != {guard_tool})"
 _LISTING_ALTERNATIVE = "mcp:listing(true)"
 _REJECT_GUARD = "mcp:server({guard_server}), mcp:tool({guard_tool})"
+# the schema binding of one ToolPolicy (see the decompiler)
+SCHEMA_CHECK_CODE = (f"check if {_GUARD_PREDICATES}, {_GUARD_EXPRESSION} "
+                     f"or mcp:schema({{guard_server}}, {{guard_tool}}, {{schema_hash}})")
 
 # predicates and expressions of the compiled conditions (see the decompiler)
 ARG_PREDICATE = "mcp:arg({path}, $v)"
@@ -262,8 +306,8 @@ _EXPIRY_CHECK_CODE = "check if time($t), $t <= {expires_at}"
 _EXPIRY_CHECK_PATTERN = re.compile(
     r"check if time\(\$t\), \$t <= \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
 _COMPILER_FACT_CODE = "ad:compiler({version})"
-_COMPILER_CHECK_CODE = "check if ad:compiler($v), $v >= {min_version}"
-_COMPILER_CHECK_PATTERN = re.compile(r"check if ad:compiler\(\$v\), \$v >= -?\d+")
+_PROJECTION_CHECK_CODE = "check if mcp:projection($v), $v >= {min_version}"
+_PROJECTION_CHECK_PATTERN = re.compile(r"check if mcp:projection\(\$v\), \$v >= -?\d+")
 _RESOURCE_CHECK_CODE = "check if mcp:resource({resource})"
 _RESOURCE_CHECK_PATTERN = re.compile(r'check if mcp:resource\("[^"]*"\)')
 
@@ -293,6 +337,12 @@ class ToolPolicy:
     tool_name: str
     constraint_list: list = field(default_factory=list)
 
+    def __post_init__(self):
+        for name, label in ((self.server_name, "server name"), (self.tool_name, "tool name")):
+            if not isinstance(name, str) or not name:
+                raise ValueError(f"{label} must be a non-empty string: {name!r}")
+            check_text(name, label)
+
 
 @dataclass(frozen=True)
 class Equals:
@@ -308,6 +358,10 @@ class Equals:
     path_list: list
     value: object
     required: bool = True
+
+    def __post_init__(self):
+        _check_path(self.path_list)
+        _check_values([self.value])
 
     def compile(self, schema_dict):
         sub_schema_dict = _get_scalar_schema(schema_dict, self.path_list)
@@ -349,6 +403,10 @@ class OneOf:
     value_set: set
     required: bool = True
 
+    def __post_init__(self):
+        _check_path(self.path_list)
+        _check_values(self.value_set)
+
     def compile(self, schema_dict):
         sub_schema_dict = _get_scalar_schema(schema_dict, self.path_list)
         value_set = _convert_value_set(self.value_set, sub_schema_dict, self.path_list)
@@ -386,6 +444,9 @@ class AtMost:
     max_value: object
     required: bool = True
 
+    def __post_init__(self):
+        _check_path(self.path_list)
+
     def compile(self, schema_dict):
         return _make_bound_condition(schema_dict, self.path_list, None, self.max_value,
                                      self.required, is_date=False)
@@ -417,6 +478,9 @@ class AtLeast:
     path_list: list
     min_value: object
     required: bool = True
+
+    def __post_init__(self):
+        _check_path(self.path_list)
 
     def compile(self, schema_dict):
         return _make_bound_condition(schema_dict, self.path_list, self.min_value, None,
@@ -450,6 +514,9 @@ class Between:
     min_value: object
     max_value: object
     required: bool = True
+
+    def __post_init__(self):
+        _check_path(self.path_list)
 
     def compile(self, schema_dict):
         return _make_bound_condition(schema_dict, self.path_list, self.min_value,
@@ -488,6 +555,9 @@ class DateRange:
     before: object = None
     required: bool = True
 
+    def __post_init__(self):
+        _check_path(self.path_list)
+
     def compile(self, schema_dict):
         return _make_bound_condition(schema_dict, self.path_list, self.after, self.before,
                                      self.required, is_date=True)
@@ -524,6 +594,10 @@ class AllItemsIn:
 
     path_list: list
     value_set: set
+
+    def __post_init__(self):
+        _check_path(self.path_list)
+        _check_values(self.value_set)
 
     def compile(self, schema_dict):
         sub_schema_dict = _get_argument_schema(schema_dict, self.path_list)
@@ -569,6 +643,10 @@ class Forbid:
 
     path_list: list
     value: object
+
+    def __post_init__(self):
+        _check_path(self.path_list)
+        _check_values([self.value])
 
     def compile(self, schema_dict):
         sub_schema_dict = _get_scalar_schema(schema_dict, self.path_list)
@@ -617,6 +695,7 @@ class EmailInDomain:
     _pattern: str = field(init=False, repr=False, compare=False)
 
     def __post_init__(self):
+        _check_path(self.path_list)
         _require_bool(self.include_subdomains, "include_subdomains")
         domain_list = gr.normalize_domain_list(self.domain_list)
         pattern = gr.build_email_pattern(domain_list, self.include_subdomains)
@@ -673,6 +752,7 @@ class EmailListInDomain:
     _pattern: str = field(init=False, repr=False, compare=False)
 
     def __post_init__(self):
+        _check_path(self.path_list)
         _require_bool(self.include_subdomains, "include_subdomains")
         domain_list = gr.normalize_domain_list(self.domain_list)
         pattern = gr.build_email_list_pattern(domain_list, self.include_subdomains)
@@ -738,6 +818,7 @@ class UrlHostIn:
     _pattern: str = field(init=False, repr=False, compare=False)
 
     def __post_init__(self):
+        _check_path(self.path_list)
         _require_bool(self.include_subdomains, "include_subdomains")
         host_list = gr.normalize_domain_list(self.host_list)
         scheme_list = gr.normalize_scheme_list(self.scheme_list)
@@ -813,6 +894,8 @@ class PathBeneath:
     _pattern: str = field(init=False, repr=False, compare=False)
 
     def __post_init__(self):
+        _check_path(self.path_list)
+        # its grammar already excludes the characters of UNSAFE_CHARACTERS
         root = gr.normalize_root(self.root)
         pattern = gr.build_path_pattern(root)
         gr.check_pattern(pattern, self._get_example(root))
@@ -872,6 +955,8 @@ class NamePrefix:
     _pattern: str = field(init=False, repr=False, compare=False)
 
     def __post_init__(self):
+        _check_path(self.path_list)
+        # its grammar already excludes the characters of UNSAFE_CHARACTERS
         prefix = gr.normalize_prefix(self.prefix)
         pattern = gr.build_prefix_pattern(prefix)
         gr.check_pattern(pattern, f"{prefix}name")
@@ -920,6 +1005,7 @@ class MaxLength:
     required: bool = True
 
     def __post_init__(self):
+        _check_path(self.path_list)
         _require_count(self.max_length, "max_length")
 
     def compile(self, schema_dict):
@@ -959,6 +1045,7 @@ class MaxItems:
     max_count: int
 
     def __post_init__(self):
+        _check_path(self.path_list)
         _require_count(self.max_count, "max_count")
 
     def compile(self, schema_dict):
@@ -1010,6 +1097,7 @@ def compile_caveat_block(tool_policy_list, schema_by_tool_dict, expires_at=None)
     if not tool_policy_list:
         raise ValueError("a caveat block needs at least one ToolPolicy")
     block = BlockBuilder()
+    block.add_check(get_projection_check())
     block.add_check(_get_tool_allow_check(tool_policy_list))
     for check in _get_check_list(tool_policy_list, schema_by_tool_dict, expires_at):
         block.add_check(check)
@@ -1020,8 +1108,9 @@ def compile_grant_block(tool_policy_list, schema_by_tool_dict, expires_at=None, 
     """Compile policies into an authority block that grants the tools.
 
     Adds one `right(server, tool)` fact per policy, matching the default
-    policy of `ts.get_policy_list()`, `ad:compiler(COMPILER_VERSION)`, plus
-    the same constraint checks as `compile_caveat_block`.
+    policy of `ts.get_policy_list()`, `ad:compiler(COMPILER_VERSION)`, the
+    projection check, plus the same schema and constraint checks as
+    `compile_caveat_block`.
 
     Args:
         tool_policy_list (list[ToolPolicy]): Granted tools and their
@@ -1047,27 +1136,34 @@ def compile_grant_block(tool_policy_list, schema_by_tool_dict, expires_at=None, 
     if user is not None:
         if not isinstance(user, str) or not user:
             raise ValueError(f"user must be a non-empty string: {user!r}")
+        check_text(user, "user")
         builder.add_fact(Fact("user({user})", {"user": user}))
     for tool_policy in tool_policy_list:
         builder.add_fact(Fact("right({server}, {tool})", {
             "server": tool_policy.server_name, "tool": tool_policy.tool_name,
         }))
+    builder.add_check(get_projection_check())
     for check in _get_check_list(tool_policy_list, schema_by_tool_dict, expires_at):
         builder.add_check(check)
     return builder
 
 
-def get_compiler_check(min_version=MIN_COMPILER_VERSION):
-    """Return the authorizer check denying tokens of an older compiler.
+def get_projection_check(min_version=REQUIRED_PROJECTION_VERSION):
+    """Return the check a compiled block makes on the authorizer's projection.
 
     Args:
-        min_version (int): Oldest accepted `ad:compiler` version.
+        min_version (int): Oldest accepted `mcp:projection` version.
 
     Returns:
-        Check: `check if ad:compiler($v), $v >= <min_version>`. Tokens
-        without `ad:compiler` in their authority block fail it too.
+        Check: `check if mcp:projection($v), $v >= <min_version>`. An
+        authorizer that emits no `mcp:projection` fact fails it too.
     """
-    return Check(_COMPILER_CHECK_CODE, {"min_version": min_version})
+    return Check(_PROJECTION_CHECK_CODE, {"min_version": min_version})
+
+
+def is_projection_check(check_source):
+    """Return whether a check is the check of `get_projection_check`."""
+    return _PROJECTION_CHECK_PATTERN.fullmatch(check_source) is not None
 
 
 def get_resource_check(resource_uri):
@@ -1079,7 +1175,11 @@ def get_resource_check(resource_uri):
 
     Returns:
         Check: `check if mcp:resource(<resource_uri>)`.
+
+    Raises:
+        ValueError: resource_uri holds a character of `UNSAFE_CHARACTERS`.
     """
+    check_text(resource_uri, "resource URI")
     return Check(_RESOURCE_CHECK_CODE, {"resource": resource_uri})
 
 
@@ -1100,11 +1200,6 @@ def is_expiry_check(check_source):
         written in any other form (raw Datalog) is not recognized.
     """
     return _EXPIRY_CHECK_PATTERN.fullmatch(check_source) is not None
-
-
-def is_compiler_check(check_source):
-    """Return whether a check is the check of `get_compiler_check`."""
-    return _COMPILER_CHECK_PATTERN.fullmatch(check_source) is not None
 
 
 def get_guarded_code(quantifier, predicate_code, expression_code):
@@ -1145,6 +1240,22 @@ def get_string_shape_list(expression_code):
     ]
 
 
+def check_text(value, label):
+    """Raise ValueError if a string written into a block holds an unsafe character.
+
+    Args:
+        value (object): Value written into a compiled block; only strings
+            are checked.
+        label (str): What it is, for the error message.
+
+    Raises:
+        ValueError: value is a string holding a character of
+            `UNSAFE_CHARACTERS`.
+    """
+    if isinstance(value, str) and any(character in UNSAFE_CHARACTERS for character in value):
+        raise ValueError(f"{label} must not contain '\"', '\\' or a line break: {value!r}")
+
+
 def format_path(path_list):
     """Return an argument path for messages: `to`, `filters.max_price`, `to[1]`."""
     text = ""
@@ -1183,6 +1294,18 @@ class _Condition:
     # once per item of item_path_list if set
     pattern_cost_us: float = 0
     item_path_list: list | None = None
+
+
+def _check_path(path_list):
+    """Raise ValueError if a step of an argument path holds an unsafe character."""
+    for step in path_list:
+        check_text(step, "argument path step")
+
+
+def _check_values(value_iterable):
+    """Raise ValueError if a string value holds an unsafe character."""
+    for value in value_iterable:
+        check_text(value, "string value")
 
 
 def _get_argument_schema(schema_dict, path_list):
@@ -1343,13 +1466,18 @@ def _get_tool_allow_check(tool_policy_list):
 
 
 def _get_check_list(tool_policy_list, schema_by_tool_dict, expires_at):
-    """Return the guarded constraint checks (and expiry) of all policies."""
+    """Return the schema and constraint checks of all policies, and the expiry."""
     check_list = []
     cost_us = 0
     for tool_policy in tool_policy_list:
         key = (tool_policy.server_name, tool_policy.tool_name)
         if key not in schema_by_tool_dict:
             raise ValueError(f"no inputSchema for tool: {key!r}")
+        # bound to the schema it is compiled against
+        check_list.append(Check(SCHEMA_CHECK_CODE, {
+            "guard_server": tool_policy.server_name, "guard_tool": tool_policy.tool_name,
+            "schema_hash": ts.get_schema_hash(schema_by_tool_dict[key]),
+        }))
         # typed as the projection types call arguments
         schema_dict = ts.normalize_schema(schema_by_tool_dict[key])
         condition_list = []
