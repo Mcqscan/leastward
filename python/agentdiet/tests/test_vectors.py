@@ -1,0 +1,282 @@
+"""
+Intention:
+    Conformance runner of the AgentDiet profile vectors: load every case of
+    `spec/vectors/<family>/<case>.json` and check that the implementation
+    gives its `expected` result, using nothing but the vector files and the
+    public API of `agentdiet`. It is the model for the runners of other
+    implementations (TypeScript first): each family below says which
+    operation of the profile it calls and how it compares.
+
+Implementation details:
+    - keys: `keys.json` holds the test key pair (Ed25519, raw bytes in hex).
+      Tokens in inputs are URL-safe base64, verified with the public key;
+      their `blocks` are the `block_source` of each block, compared byte
+      for byte, so a rendering change in Biscuit is caught.
+    - times are RFC 3339 strings; every authorization fixes `time` (the
+      `now` of the call) and `resource` (an `mcp:resource(uri)` fact, as a
+      resource server adds it).
+    - per family:
+      - normalization: `ts.normalize_schema`, `ts.get_argument_summary`,
+        `ts.get_schema_hash`, each compared when the case has it; an edit
+        case compares the hashes of `schema` and `edited_schema`;
+      - projection: the facts of `ts.get_fact_list`, rendered and sorted
+        (their order is not normative), or `error: "unprojectable"` when
+        projecting raises;
+      - compilation: policies parsed from their JSON form, compiled into a
+        grant block (signed with the test key, plus the audience check of
+        `cv.get_resource_check` when `resource` is set) or a caveat block
+        (appended to a token with an empty authority block); the
+        `block_source` of that block equals `expected.block_source`;
+      - rejection: the first stage that raises `ValueError` (`policy`:
+        parsing the JSON form; `resource`: the audience check; `compile`:
+        compiling) equals `expected.stage`; `expected.class` names the
+        reason for readers and other runners, it is not checked here;
+      - authorization: `ts.authorize_call` (or `ts.authorize_listing` when
+        `listing` is true) with the default policies and the compiler check;
+        the decision and the failed checks (origin and source, sorted);
+      - decompilation: `decompiler.recognize_check` with the tools'
+        schemas, compared as JSON (the constraint in its JSON form,
+        `json_form.constraint_to_json`), or the statements of every block
+        (`ts.get_block_statement_list`) for a case with a token;
+      - listing: the tools listed by `rs.get_listed_tool_set`, in input
+        order, as `listing.annotate_tool_list` shows them;
+      - refusal: `rs.authorize_call` (or `rs.is_tool_listed` when
+        `operation` says so): `allowed`, `denied` with the reason of
+        `CallDeniedError`, `token_error` with the text of `TokenError`, or
+        `listed` / `unknown_tool`.
+
+Usage tips:
+    uv run pytest tests/test_vectors.py -v
+    uv run pytest tests/test_vectors.py -k refusal
+"""
+
+import json
+from datetime import datetime
+from pathlib import Path
+
+import pytest
+from agentdiet.caveats import caveats as cv
+from agentdiet.caveats import decompiler as dc
+from agentdiet.caveats import json_form
+from agentdiet.resource_server import listing
+from agentdiet.resource_server import resource_server as rs
+from agentdiet.tool_schema import tool_schema as ts
+from biscuit_auth import (
+    Algorithm,
+    AuthorizationError,
+    Biscuit,
+    BiscuitBuilder,
+    Fact,
+    PrivateKey,
+    PublicKey,
+)
+
+VECTOR_DIR = Path(__file__).resolve().parents[3] / "spec" / "vectors"
+FAMILY_LIST = ["normalization", "projection", "compilation", "authorization", "decompilation",
+               "listing", "refusal", "rejection"]
+CASE_KEY_LIST = ["name", "input", "expected", "notes"]
+
+_KEY_DICT = json.loads((VECTOR_DIR / "keys.json").read_text())
+PRIVATE_KEY = PrivateKey.from_bytes(bytes.fromhex(_KEY_DICT["private_key"]), Algorithm.Ed25519)
+PUBLIC_KEY = PublicKey.from_bytes(bytes.fromhex(_KEY_DICT["public_key"]), Algorithm.Ed25519)
+
+
+def load_case_list(family):
+    """Return the cases of a family, as pytest parameters named after their file."""
+    path_list = sorted((VECTOR_DIR / family).glob("*.json"))
+    return [pytest.param(json.loads(path.read_text()), id=path.stem) for path in path_list]
+
+
+def parse_time(text):
+    return datetime.fromisoformat(text)
+
+
+def get_schema_dict(schema_list):
+    """Return `(server, tool) -> schema` from the `schemas` list of an input."""
+    return {(entry["server"], entry["tool"]): entry["schema"] for entry in schema_list}
+
+
+def load_token(case_input):
+    """Return the verified token of an input, after checking its blocks' rendering."""
+    token = Biscuit.from_base64(case_input["token"], PUBLIC_KEY)
+    source_list = [token.block_source(index) for index in range(token.block_count())]
+    assert source_list == case_input["blocks"]
+    return token
+
+
+def get_resource_fact(resource):
+    return Fact("mcp:resource({uri})", {"uri": resource})
+
+
+@pytest.mark.parametrize("family", FAMILY_LIST)
+def test_family_has_cases_in_the_case_format(family):
+    path_list = sorted((VECTOR_DIR / family).glob("*.json"))
+    assert path_list
+    for path in path_list:
+        case = json.loads(path.read_text())
+        assert list(case) == CASE_KEY_LIST
+        assert case["name"] == path.stem
+
+
+@pytest.mark.parametrize("case", load_case_list("normalization"))
+def test_normalization(case):
+    case_input, expected = case["input"], case["expected"]
+    schema = case_input["schema"]
+    if "edited_schema" in case_input:
+        schema_hash = ts.get_schema_hash(schema)
+        edited_hash = ts.get_schema_hash(case_input["edited_schema"])
+        assert schema_hash == expected["schema_hash"]
+        assert edited_hash == expected["edited_schema_hash"]
+        assert (schema_hash == edited_hash) is expected["same_hash"]
+        return
+
+    assert ts.get_schema_hash(schema) == expected["schema_hash"]
+    if "normalized" in expected:
+        assert ts.normalize_schema(schema) == expected["normalized"]
+    if "summary" in expected:
+        assert ts.get_argument_summary(schema) == expected["summary"]
+
+
+@pytest.mark.parametrize("case", load_case_list("projection"))
+def test_projection(case):
+    case_input, expected = case["input"], case["expected"]
+    try:
+        fact_list = ts.get_fact_list(case_input["server"], case_input["tool"],
+                                     case_input["arguments"], case_input["schema"],
+                                     now=parse_time(case_input["time"]))
+    except (ValueError, TypeError):
+        assert expected == {"error": "unprojectable"}
+        return
+    assert sorted(str(fact) for fact in fact_list) == expected["facts"]
+
+
+def compile_block(case_input):
+    """Return the token holding the compiled block of a compilation input, and its index."""
+    policy_list = json_form.tool_policy_list_from_json(case_input["policies"])
+    schema_dict = get_schema_dict(case_input["schemas"])
+    expires_at = parse_time(case_input["expires_at"]) if "expires_at" in case_input else None
+    if case_input["block"] == "grant":
+        builder = cv.compile_grant_block(policy_list, schema_dict, expires_at=expires_at,
+                                         user=case_input.get("user"))
+        if case_input.get("resource") is not None:
+            builder.add_check(cv.get_resource_check(case_input["resource"]))
+        return builder.build(PRIVATE_KEY), 0
+
+    block = cv.compile_caveat_block(policy_list, schema_dict, expires_at=expires_at)
+    return BiscuitBuilder().build(PRIVATE_KEY).append(block), 1
+
+
+@pytest.mark.parametrize("case", load_case_list("compilation"))
+def test_compilation(case):
+    token, index = compile_block(case["input"])
+    assert token.block_source(index) == case["expected"]["block_source"]
+
+
+@pytest.mark.parametrize("case", load_case_list("rejection"))
+def test_rejection(case):
+    case_input = case["input"]
+    stage = "policy"
+    try:
+        policy_list = json_form.tool_policy_list_from_json(case_input["policies"])
+        stage = "resource"
+        if case_input.get("resource") is not None:
+            cv.get_resource_check(case_input["resource"])
+        stage = "compile"
+        compile_block(case_input)
+    except ValueError:
+        assert stage == case["expected"]["stage"]
+        return
+    pytest.fail(f"not refused: {policy_list!r}")
+
+
+@pytest.mark.parametrize("case", load_case_list("authorization"))
+def test_authorization(case):
+    case_input, expected = case["input"], case["expected"]
+    token = load_token(case_input)
+    option_dict = {"extra_fact_list": [get_resource_fact(case_input["resource"])],
+                   "now": parse_time(case_input["time"])}
+    try:
+        if case_input.get("listing"):
+            ts.authorize_listing(token, case_input["server"], case_input["tool"],
+                                 case_input["schema"], **option_dict)
+        else:
+            ts.authorize_call(token, case_input["server"], case_input["tool"],
+                              case_input["arguments"], case_input["schema"], **option_dict)
+    except AuthorizationError as error:
+        failed_list = [{"origin": origin, "check": source}
+                       for origin, source in ts.get_failed_check_detail_list(error)]
+        failed_list.sort(key=lambda failed: (str(failed["origin"]), failed["check"]))
+        assert expected == {"decision": "deny", "failed_checks": failed_list}
+        return
+    assert expected == {"decision": "allow", "failed_checks": []}
+
+
+def get_recognized_json(recognized):
+    """Return what recognize_check read, as JSON: the fields that are set."""
+    if recognized is None:
+        return None
+    result = {"kind": recognized.kind}
+    if recognized.server_name is not None:
+        result["server"] = recognized.server_name
+        result["tool"] = recognized.tool_name
+    if recognized.path_list is not None:
+        result["path"] = recognized.path_list
+    if recognized.constraint is not None:
+        result["constraint"] = json_form.constraint_to_json(recognized.constraint)
+    if recognized.tool_pair_list is not None:
+        result["tools"] = [list(pair) for pair in recognized.tool_pair_list]
+    if recognized.schema_hash is not None:
+        result["schema_hash"] = recognized.schema_hash
+    return result
+
+
+@pytest.mark.parametrize("case", load_case_list("decompilation"))
+def test_decompilation(case):
+    case_input, expected = case["input"], case["expected"]
+    if "token" in case_input:
+        statement_list = ts.get_block_statement_list(load_token(case_input))
+        assert statement_list == expected["statements"]
+        return
+
+    recognized = dc.recognize_check(case_input["check"], get_schema_dict(case_input["schemas"]))
+    assert get_recognized_json(recognized) == expected["recognized"]
+
+
+@pytest.mark.parametrize("case", load_case_list("listing"))
+def test_listing(case):
+    case_input = case["input"]
+    token = load_token(case_input)
+    schema_dict = {tool["name"]: tool["inputSchema"] for tool in case_input["tools"]}
+    listed_set = rs.get_listed_tool_set(token, case_input["server"], schema_dict,
+                                        case_input["resource"],
+                                        now=parse_time(case_input["time"]))
+    tool_list = [tool for tool in case_input["tools"] if tool["name"] in listed_set]
+    option_dict = {key: case_input[key] for key in ("description", "keywords",
+                                                    "description_max_length")
+                   if key in case_input}
+    annotated_list = listing.annotate_tool_list(token, case_input["server"], tool_list,
+                                                **option_dict)
+    assert annotated_list == case["expected"]["tools"]
+
+
+@pytest.mark.parametrize("case", load_case_list("refusal"))
+def test_refusal(case):
+    case_input, expected = case["input"], case["expected"]
+    token = load_token(case_input)
+    target = (token, case_input["server"], case_input["tool"])
+    now = parse_time(case_input["time"])
+    try:
+        if case_input["operation"] == "is_tool_listed":
+            listed = rs.is_tool_listed(*target, case_input["schema"], case_input["resource"],
+                                       now=now)
+            assert expected == {"outcome": "listed" if listed else "unknown_tool"}
+            return
+        rs.authorize_call(*target, case_input["arguments"], case_input["schema"],
+                          case_input["resource"], now=now)
+    except rs.CallDeniedError as error:
+        assert expected == {"outcome": "denied", "reason": str(error)}
+        return
+    except rs.TokenError as error:
+        assert expected == {"outcome": "token_error", "reason": str(error)}
+        return
+    assert expected == {"outcome": "allowed"}
