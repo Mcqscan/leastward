@@ -16,13 +16,16 @@ Implementation details:
     - checks are read back from a compiled block (`str(BlockBuilder)`,
       which Biscuit renders like `block_source` and the failed checks of an
       `AuthorizationError`), split on `;\\n`.
-    - constraints compare with `==` on their fields (the private pattern
-      field is left out of comparisons).
+    - constraints compare by `get_comparable`: their compared fields, each
+      value with its type, sets sorted, so `100` and `Decimal(100)` differ
+      and the order of a set's items (which depends on the hash seed) does
+      not matter.
 
 Usage tips:
     uv run pytest tests/test_decompiler.py -v
 """
 
+import dataclasses
 from datetime import UTC, datetime
 from decimal import Decimal
 
@@ -97,6 +100,19 @@ def get_check_source_list(constraint):
     return [line for line in source.split(";\n") if line]
 
 
+def get_comparable(value):
+    """Return a constraint or value as nested tuples: types kept, sets sorted."""
+    if dataclasses.is_dataclass(value):
+        return (type(value).__name__,
+                tuple((field.name, get_comparable(getattr(value, field.name)))
+                      for field in dataclasses.fields(value) if field.compare))
+    if isinstance(value, (set, frozenset)):
+        return ("set", tuple(sorted((get_comparable(item) for item in value), key=repr)))
+    if isinstance(value, (list, tuple)):
+        return (type(value).__name__, tuple(get_comparable(item) for item in value))
+    return (type(value).__name__, repr(value))
+
+
 def recognize_constraint(constraint, schema_by_tool_dict=SCHEMA_BY_TOOL_DICT):
     """Return the constraints recognized in the checks compiled for one constraint."""
     recognized_list = []
@@ -114,13 +130,15 @@ def recognize_constraint(constraint, schema_by_tool_dict=SCHEMA_BY_TOOL_DICT):
 
 @pytest.mark.parametrize("constraint", CONSTRAINT_LIST, ids=repr)
 def test_every_check_is_recognized_with_its_parameters(constraint):
-    assert set(map(repr, recognize_constraint(constraint))) == {repr(constraint)}
+    comparable_set = {get_comparable(recognized) for recognized in recognize_constraint(constraint)}
+    assert comparable_set == {get_comparable(constraint)}
 
 
 @pytest.mark.parametrize("constraint", ITEM_CONSTRAINT_LIST, ids=repr)
 def test_item_checks_are_recognized_with_their_parameters(constraint):
     constraint_list = recognize_constraint(constraint)
-    assert repr(constraint) in set(map(repr, constraint_list))
+    assert get_comparable(constraint) in {get_comparable(recognized)
+                                         for recognized in constraint_list}
 
 
 def test_required_array_and_container_rules_are_recognized():
