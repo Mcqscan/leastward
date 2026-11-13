@@ -35,7 +35,10 @@ Implementation details:
       The untyped nodes after normalisation are classified by the first
       matching cause: a union with several typed branches, a union with an
       untyped branch, a `$ref` left as is, `const` / `enum` only, a tuple
-      `items` or `prefixItems`, no keyword at all (`{}`), other.
+      `items` or `prefixItems`, no keyword at all (`{}`), other; untyped
+      unions are also counted by the types of their branches.
+    - the report also gives the registry namespaces with the most servers,
+      since one publisher may register many generated servers.
     - only remote servers that answer without credentials are reached:
       packages (npm, PyPI, OCI) would have to be run, which this script
       does not do. The report states the share of each outcome.
@@ -420,6 +423,8 @@ def _analyze_arguments(tool_list, server_count):
     normalized_counter = Counter()
     top_counter = Counter()
     cause_counter = Counter()
+    branch_counter = Counter()
+    branch_server_dict = {}
     fully_typed_tool_count = 0
     affected_server_set = set()
     for server_name, tool in tool_list:
@@ -439,6 +444,12 @@ def _analyze_arguments(tool_list, server_count):
             if not typed:
                 all_typed = False
                 cause_counter[_get_untyped_cause(node)] += 1
+                for union_key in _UNION_KEY_LIST:
+                    if isinstance(node.get(union_key), list):
+                        branch_types = _get_branch_types(node[union_key])
+                        branch_counter[branch_types] += 1
+                        branch_server_dict.setdefault(branch_types, set()).add(server_name)
+
         if all_typed:
             fully_typed_tool_count += 1
         else:
@@ -455,6 +466,10 @@ def _analyze_arguments(tool_list, server_count):
          f"one untyped argument: {_get_share(len(affected_server_set), server_count)}"),
         "",
         "Untyped after normalisation, by cause: " + _format_counter(cause_counter),
+        "",
+        "Untyped unions, by the types of their branches (top 10, occurrences and servers): "
+        + ", ".join(f"{types} {count} ({len(branch_server_dict[types])} servers)"
+                    for types, count in branch_counter.most_common(10)),
     ]
 
 
@@ -491,6 +506,20 @@ def _get_untyped_cause(node):
     if not meaningful_key_set:
         return "no keyword ({})"
     return "other: " + ", ".join(sorted(meaningful_key_set)[:3])
+
+
+def _get_branch_types(branch_list):
+    """Return the branches of a union as `string | array of string | ...`."""
+    text_list = []
+    for branch in branch_list:
+        if not isinstance(branch, dict):
+            text_list.append("?")
+            continue
+        text = "/".join(sorted(ts.get_type_set(branch))) or "untyped"
+        if text == "array" and isinstance(branch.get("items"), dict):
+            text += " of " + ("/".join(sorted(ts.get_type_set(branch["items"]))) or "untyped")
+        text_list.append(text)
+    return " | ".join(sorted(text_list))
 
 
 def _read_record_list(path):
