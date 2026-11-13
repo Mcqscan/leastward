@@ -5,8 +5,8 @@ Intention:
     type and variant (required, optional, every item of an array), is
     recognized from its Datalog source with its server, tool, path and
     parameters (values in real units with the tool's schema, projected
-    without); tool allow-list, expiry, compiler version, audience and container rules
-    are recognized too; checks of other shapes (raw Datalog, a foreign
+    without); tool allow-list, expiry, compiler version, projection
+    version, audience and container rules are recognized too; checks of other shapes (raw Datalog, a foreign
     pattern, a string containing `"`) are not; a recognized shape from a
     forged block renders its values as quoted data. Every violation of
     every type, in a real refusal, gives its recognized message, and values
@@ -122,7 +122,7 @@ def recognize_constraint(constraint, schema_by_tool_dict=SCHEMA_BY_TOOL_DICT):
         recognized_list.append(recognized)
         if recognized.kind == dc.TOOL_ALLOW:
             assert recognized.tool_pair_list == [(SERVER_NAME, TOOL_NAME)]
-        else:
+        elif recognized.kind != dc.PROJECTION:
             assert (recognized.server_name, recognized.tool_name) == (SERVER_NAME, TOOL_NAME)
     return [recognized.constraint for recognized in recognized_list
             if recognized.kind == dc.CONSTRAINT]
@@ -148,7 +148,8 @@ def test_required_array_and_container_rules_are_recognized():
         kind_set.add(recognized.kind)
         if recognized.kind in (dc.ITEM_CONTAINER, dc.REQUIRED_ARRAY):
             assert recognized.path_list == ["to"]
-    assert kind_set == {dc.TOOL_ALLOW, dc.CONSTRAINT, dc.ITEM_CONTAINER, dc.REQUIRED_ARRAY}
+    assert kind_set == {dc.PROJECTION, dc.TOOL_ALLOW, dc.CONSTRAINT, dc.ITEM_CONTAINER,
+                        dc.REQUIRED_ARRAY}
 
     for source in get_check_source_list(cv.MaxLength(["body"], 1, required=False)):
         recognized = dc.recognize_check(source)
@@ -167,14 +168,15 @@ def test_values_stay_projected_without_schema():
     assert constraint == repr(cv.AtMost(["amount"], 12500000))
 
 
-def test_expiry_and_compiler_checks_are_recognized():
+def test_block_level_checks_are_recognized():
     policy = cv.ToolPolicy(SERVER_NAME, TOOL_NAME)
     block = cv.compile_caveat_block([policy], SCHEMA_BY_TOOL_DICT,
                                     expires_at=datetime(2027, 1, 1, tzinfo=UTC))
     kind_list = [dc.recognize_check(source).kind
                  for source in str(block).split(";\n") if source]
-    assert kind_list == [dc.TOOL_ALLOW, dc.EXPIRY]
+    assert kind_list == [dc.PROJECTION, dc.TOOL_ALLOW, dc.EXPIRY]
     assert dc.recognize_check(str(cv.get_compiler_check())).kind == dc.COMPILER
+    assert dc.recognize_check(str(cv.get_projection_check(3))).kind == dc.PROJECTION
 
 
 def test_resource_check_is_recognized():
@@ -189,7 +191,8 @@ def test_tool_allow_check_with_several_tools():
     policy_list = [cv.ToolPolicy(SERVER_NAME, TOOL_NAME), cv.ToolPolicy("other", "tool")]
     block = cv.compile_caveat_block(policy_list, {**SCHEMA_BY_TOOL_DICT,
                                                   ("other", "tool"): SCHEMA})
-    recognized = dc.recognize_check(str(block).split(";\n")[0])
+    (recognized,) = [dc.recognize_check(source) for source in str(block).split(";\n")
+                     if source.startswith("check if mcp:server(")]
     assert recognized.tool_pair_list == [(SERVER_NAME, TOOL_NAME), ("other", "tool")]
 
 

@@ -128,6 +128,13 @@ Implementation details:
       `ToolPolicy` are denied by that block, calls and listings alike. A
       grant block gets one `right(server, tool)` fact per policy instead,
       matching the default authorizer policy of `ts.get_policy_list()`.
+    - every block (grant and caveat) starts its checks with `check if
+      mcp:projection($v), $v >= REQUIRED_PROJECTION_VERSION`
+      (`get_projection_check`, `is_projection_check`): the oldest version
+      of the projection (`ts.PROJECTION_VERSION`) that emits every fact
+      the block's checks read, so an authorizer older than the token
+      denies instead of letting a `reject if` on a fact it does not emit
+      pass. Every block compiled today needs version 1.
     - a grant block also gets `ad:compiler(COMPILER_VERSION)`, the version
       of this compiler. Authorizers add `get_compiler_check()`, which denies
       tokens compiled before `MIN_COMPILER_VERSION`: raise it after a
@@ -230,6 +237,9 @@ from agentdiet.tool_schema import tool_schema as ts
 # version written in grant blocks, and the oldest version authorizers accept
 COMPILER_VERSION = 1
 MIN_COMPILER_VERSION = 1
+# oldest projection (`ts.PROJECTION_VERSION`) emitting every fact that the
+# checks of a compiled block read; checked by every compiled block
+REQUIRED_PROJECTION_VERSION = 1
 # estimated cost of one regex evaluation (the pattern is compiled each
 # time), and the most the regex checks of one block may cost per call
 PATTERN_BASE_COST_US = 28
@@ -282,6 +292,8 @@ _EXPIRY_CHECK_PATTERN = re.compile(
 _COMPILER_FACT_CODE = "ad:compiler({version})"
 _COMPILER_CHECK_CODE = "check if ad:compiler($v), $v >= {min_version}"
 _COMPILER_CHECK_PATTERN = re.compile(r"check if ad:compiler\(\$v\), \$v >= -?\d+")
+_PROJECTION_CHECK_CODE = "check if mcp:projection($v), $v >= {min_version}"
+_PROJECTION_CHECK_PATTERN = re.compile(r"check if mcp:projection\(\$v\), \$v >= -?\d+")
 _RESOURCE_CHECK_CODE = "check if mcp:resource({resource})"
 _RESOURCE_CHECK_PATTERN = re.compile(r'check if mcp:resource\("[^"]*"\)')
 
@@ -1071,6 +1083,7 @@ def compile_caveat_block(tool_policy_list, schema_by_tool_dict, expires_at=None)
     if not tool_policy_list:
         raise ValueError("a caveat block needs at least one ToolPolicy")
     block = BlockBuilder()
+    block.add_check(get_projection_check())
     block.add_check(_get_tool_allow_check(tool_policy_list))
     for check in _get_check_list(tool_policy_list, schema_by_tool_dict, expires_at):
         block.add_check(check)
@@ -1081,8 +1094,9 @@ def compile_grant_block(tool_policy_list, schema_by_tool_dict, expires_at=None, 
     """Compile policies into an authority block that grants the tools.
 
     Adds one `right(server, tool)` fact per policy, matching the default
-    policy of `ts.get_policy_list()`, `ad:compiler(COMPILER_VERSION)`, plus
-    the same constraint checks as `compile_caveat_block`.
+    policy of `ts.get_policy_list()`, `ad:compiler(COMPILER_VERSION)`, the
+    projection check, plus the same constraint checks as
+    `compile_caveat_block`.
 
     Args:
         tool_policy_list (list[ToolPolicy]): Granted tools and their
@@ -1114,6 +1128,7 @@ def compile_grant_block(tool_policy_list, schema_by_tool_dict, expires_at=None, 
         builder.add_fact(Fact("right({server}, {tool})", {
             "server": tool_policy.server_name, "tool": tool_policy.tool_name,
         }))
+    builder.add_check(get_projection_check())
     for check in _get_check_list(tool_policy_list, schema_by_tool_dict, expires_at):
         builder.add_check(check)
     return builder
@@ -1130,6 +1145,24 @@ def get_compiler_check(min_version=MIN_COMPILER_VERSION):
         without `ad:compiler` in their authority block fail it too.
     """
     return Check(_COMPILER_CHECK_CODE, {"min_version": min_version})
+
+
+def get_projection_check(min_version=REQUIRED_PROJECTION_VERSION):
+    """Return the check a compiled block makes on the authorizer's projection.
+
+    Args:
+        min_version (int): Oldest accepted `mcp:projection` version.
+
+    Returns:
+        Check: `check if mcp:projection($v), $v >= <min_version>`. An
+        authorizer that emits no `mcp:projection` fact fails it too.
+    """
+    return Check(_PROJECTION_CHECK_CODE, {"min_version": min_version})
+
+
+def is_projection_check(check_source):
+    """Return whether a check is the check of `get_projection_check`."""
+    return _PROJECTION_CHECK_PATTERN.fullmatch(check_source) is not None
 
 
 def get_resource_check(resource_uri):

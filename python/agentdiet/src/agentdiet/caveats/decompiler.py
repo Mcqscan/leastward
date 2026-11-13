@@ -5,8 +5,9 @@ Intention:
     refusal, `ts.get_failed_check_list`), and give back what they mean: the
     constraint with its type, path and parameters, the tool it applies to,
     or the kind of check (tool allow-list, expiry, compiler version,
-    audience, container rules). Authorizers use it to tell a model why a call was
-    refused and how to fix it, instead of quoting Datalog.
+    projection version, audience, container rules). Authorizers use it to
+    tell a model why a call was refused and how to fix it, instead of
+    quoting Datalog.
 
 Implementation details:
     - one regular expression per compiled shape, generated from the
@@ -63,6 +64,7 @@ REQUIRED_ARRAY = "required_array"
 TOOL_ALLOW = "tool_allow"
 EXPIRY = "expiry"
 COMPILER = "compiler"
+PROJECTION = "projection"
 RESOURCE = "resource"
 
 _REQUIRED = "required"
@@ -89,7 +91,8 @@ class RecognizedCheck:
         kind (str): `constraint`, `container` (an object or array where a
             single value is expected), `item_container` (a container inside
             an array checked item by item), `required_array`, `tool_allow`,
-            `expiry`, `compiler` or `resource` (audience check).
+            `expiry`, `compiler`, `projection` (the authorizer's projection
+            version) or `resource` (audience check).
         server_name (str | None): Server the check applies to, for guarded
             checks.
         tool_name (str | None): Tool the check applies to, likewise.
@@ -124,6 +127,8 @@ def recognize_check(check_source, schema_by_tool_dict=None):
         return RecognizedCheck(EXPIRY)
     if cv.is_compiler_check(check_source):
         return RecognizedCheck(COMPILER)
+    if cv.is_projection_check(check_source):
+        return RecognizedCheck(PROJECTION)
     if cv.is_resource_check(check_source):
         return RecognizedCheck(RESOURCE)
     tool_pair_list = _parse_tool_allow_check(check_source)

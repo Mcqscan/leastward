@@ -54,6 +54,13 @@ Implementation details:
       by `agentdiet.caveats` hold no such string (`cv.UNSAFE_CHARACTERS`)
       and split exactly; others may not: use the result only to describe
       a token (e.g. a constraint-aware listing), never to allow.
+    - every projection (call or listing) also gets
+      `mcp:projection(PROJECTION_VERSION)`, the version of the facts this
+      module emits. Compiled blocks hold `check if mcp:projection($v), $v >=
+      M`, M being the oldest version emitting every fact their checks read:
+      an authorizer older than the token denies instead of failing open (a
+      `reject if` on a fact it does not emit never fires). Version 1: the
+      facts described here.
     - `mcp:arg` paths are arrays of keys / indexes (e.g. `["items", 0]`);
       JSON `null` is written as a literal `null` (biscuit_auth rejects None).
     - every object or array below the root also gets an
@@ -139,6 +146,10 @@ from urllib.parse import unquote
 
 from biscuit_auth import AuthorizerBuilder, Fact, Policy
 
+# version of the projection: which facts the authorizer emits; compiled
+# blocks check it (`agentdiet.caveats`), so an authorizer older than a
+# token denies instead of ignoring the facts it does not emit
+PROJECTION_VERSION = 1
 # JSON `number` values are projected as integers in millionths
 NUMBER_SCALE = 10**6
 # CPU time one authorization may take (biscuit's default is 1 ms)
@@ -322,8 +333,8 @@ def get_fact_list(server_name, tool_name, arguments_dict, schema_dict):
         schema_dict (dict): The tool's `inputSchema`, used to type leaves.
 
     Returns:
-        list[Fact]: `mcp:server`, `mcp:tool` and `time` (now, UTC), followed
-        by one `mcp:arg(path, value)` fact per JSON leaf of the arguments
+        list[Fact]: `mcp:server`, `mcp:tool`, `time` (now, UTC) and
+        `mcp:projection(PROJECTION_VERSION)`, followed by one `mcp:arg(path, value)` fact per JSON leaf of the arguments
         and one `mcp:arg_container(path, kind)` fact per object or array
         below the root (see the module docstring).
 
@@ -565,11 +576,12 @@ def _collapse_union(schema_dict, resolver, ref_tuple):
 
 
 def _get_context_fact_list(server_name, tool_name):
-    """Return the `mcp:server`, `mcp:tool` and `time` (now, UTC) facts."""
+    """Return the `mcp:server`, `mcp:tool`, `time` (now, UTC) and `mcp:projection` facts."""
     return [
         Fact("mcp:server({name})", {"name": server_name}),
         Fact("mcp:tool({name})", {"name": tool_name}),
         Fact("time({now})", {"now": datetime.now(tz=UTC)}),
+        Fact("mcp:projection({version})", {"version": PROJECTION_VERSION}),
     ]
 
 

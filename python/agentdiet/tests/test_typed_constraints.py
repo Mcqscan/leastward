@@ -489,7 +489,8 @@ _LOCAL = r"[A-Za-z0-9_+-]+(?:\.[A-Za-z0-9_+-]+)*"
 _LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?"
 _SEGMENT = r"(?:[A-Za-z0-9_ -][A-Za-z0-9._ -]*|\.[A-Za-z0-9_ -][A-Za-z0-9._ -]*" \
            r"|\.\.[A-Za-z0-9._ -]+)"
-_ALLOW = f'check if mcp:server("{SERVER_NAME}"), mcp:tool("{TOOL_NAME}");\n'
+_ALLOW = ('check if mcp:projection($v), $v >= 1;\n'
+          f'check if mcp:server("{SERVER_NAME}"), mcp:tool("{TOOL_NAME}");\n')
 
 GOLDEN_CASE_LIST = [
     pytest.param(

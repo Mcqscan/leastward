@@ -436,6 +436,8 @@ def _explain_failed_check(origin, source, schema_by_tool_dict, arguments_dict):
         return f"{where}: the token was compiled by an outdated issuer; get a new token"
     if recognized.kind == dc.EXPIRY:
         return f"{where}: the token expired"
+    if recognized.kind == dc.PROJECTION:
+        return f"{where}: the token needs a newer version of this server's authorizer"
     if recognized.kind == dc.RESOURCE:
         return f"{where}: the token is for another server"
     if recognized.kind == dc.TOOL_ALLOW:
