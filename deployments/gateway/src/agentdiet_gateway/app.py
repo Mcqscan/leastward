@@ -59,7 +59,8 @@ Implementation details:
         `listChanged` (`subscriptions/listen` is not forwarded then).
       - `tools/list`: answered from the cached list. Only tools the token
         allows whatever their arguments are listed (granted by the
-        authority block and not removed by a caveat block, see
+        authority block, not removed by a caveat block, and with the
+        schema the token was compiled against, see
         `resource_server.get_listed_tool_set`), with the token's
         constraints added to their description and `inputSchema`
         (`agentdiet.resource_server.listing`, switched by the
@@ -70,7 +71,10 @@ Implementation details:
         checked against the cached, unannotated schemas.
       - `tools/call`: an unknown tool, or one `tools/list` would not show
         (ungranted, removed by a caveat block), gets JSON-RPC error -32602
-        (unknown tool). Then `Mcp-Param-*` headers must match the
+        (unknown tool); one hidden only because its schema changed since
+        the token was compiled gets a tool result with `isError: true`
+        saying so and to get a new token (`resource_server.is_tool_listed`).
+        Then `Mcp-Param-*` headers must match the
         arguments (400 otherwise), the arguments must validate against
         the `inputSchema` and pass the token's checks; a failure there is
         a tool result with `isError: true` and the reason, so the model can
@@ -120,6 +124,7 @@ from agentdiet.resource_server.resource_server import (
     get_user,
     has_catalog_access,
     has_catalog_index_access,
+    is_tool_listed,
     may_use_passthrough,
     verify_authorization,
 )
@@ -211,8 +216,8 @@ def create_app(config):
                 return await _handle_tools_call(request, request_id, body_dict, upstream,
                                                 token, resource_uri, max_time)
             is_forwarded = upstream.config.passthrough and may_use_passthrough(
-                token, upstream.config.name, upstream.tool_by_name_dict, resource_uri,
-                max_time)
+                token, upstream.config.name, _get_schema_by_tool_name_dict(upstream),
+                resource_uri, max_time)
         # the token expired since it was verified
         except TokenError as error:
             return _unauthorized_response(error, resource_metadata_url)
@@ -281,6 +286,12 @@ def _get_discover_result(upstream):
     return result_dict
 
 
+def _get_schema_by_tool_name_dict(upstream):
+    """Return the inputSchema of each cached tool of upstream, by name."""
+    return {name: entry.tool_dict["inputSchema"]
+            for name, entry in upstream.tool_by_name_dict.items()}
+
+
 def _handle_tools_list(request_id, body_dict, upstream, token, issuer, resource_uri, config):
     """Answer tools/list with the cached tools the token allows or catalogs."""
     if body_dict["params"].get("cursor") is not None:
@@ -290,8 +301,8 @@ def _handle_tools_list(request_id, body_dict, upstream, token, issuer, resource_
         tool_list = [entry.tool_dict for entry in upstream.tool_by_name_dict.values()]
     else:
         listed_tool_set = get_listed_tool_set(token, upstream.config.name,
-                                              upstream.tool_by_name_dict, resource_uri,
-                                              config.authorizer_max_time)
+                                              _get_schema_by_tool_name_dict(upstream),
+                                              resource_uri, config.authorizer_max_time)
         tool_list = [entry.tool_dict for name, entry in upstream.tool_by_name_dict.items()
                      if name in listed_tool_set]
         tool_list = annotate_tool_list(token, upstream.config.name, tool_list,
@@ -319,8 +330,14 @@ async def _handle_tools_call(request, request_id, body_dict, upstream, token, re
         return _error_response(request_id, InboundLadderRejection(
             INVALID_PARAMS, "params.name must be a string"))
     entry = upstream.tool_by_name_dict.get(tool_name)
-    if entry is None or not get_listed_tool_set(token, upstream.config.name, [tool_name],
-                                                resource_uri, max_time):
+    try:
+        is_listed = entry is not None and is_tool_listed(
+            token, upstream.config.name, tool_name, entry.tool_dict["inputSchema"],
+            resource_uri, max_time)
+    except CallDeniedError as denied:
+        _log_call(token, upstream, tool_name, "tool schema changed")
+        return _tool_error_response(request_id, f"call denied by token: {denied}")
+    if not is_listed:
         _log_call(token, upstream, tool_name, "unknown tool")
         return _error_response(request_id, InboundLadderRejection(
             INVALID_PARAMS, f"Unknown tool: {tool_name}"))

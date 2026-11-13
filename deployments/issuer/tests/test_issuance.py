@@ -58,8 +58,9 @@ def is_allowed(token, tool_name, arguments_dict, resource_uri=RESOURCE_URI):
 
 def is_listed(token, tool_name, resource_uri=RESOURCE_URI):
     try:
-        ts.authorize_listing(token, "orders", tool_name, extra_fact_list=[
-            Fact("mcp:resource({uri})", {"uri": resource_uri})])
+        ts.authorize_listing(token, "orders", tool_name,
+                             SCHEMA_BY_TOOL_DICT[("orders", tool_name)], extra_fact_list=[
+                                 Fact("mcp:resource({uri})", {"uri": resource_uri})])
     except AuthorizationError:
         return False
     return True
@@ -70,8 +71,10 @@ def test_token_verifies_and_carries_user(config, signing_key_pair):
     verified, root_key_id = verify(token.to_base64(), signing_key_pair)
     assert root_key_id == 1
     assert verified.block_count() == 2
-    authorizer = ts.authorize_listing(verified, "orders", "query_orders", extra_fact_list=[
-        Fact("mcp:resource({uri})", {"uri": RESOURCE_URI})])
+    authorizer = ts.authorize_listing(verified, "orders", "query_orders",
+                                      SCHEMA_BY_TOOL_DICT[("orders", "query_orders")],
+                                      extra_fact_list=[
+                                          Fact("mcp:resource({uri})", {"uri": RESOURCE_URI})])
     assert [fact.terms[0] for fact in authorizer.query(Rule("u($u) <- user($u)"))] == ["alice"]
 
 

@@ -477,7 +477,7 @@ def test_constraint_only_applies_to_its_argument(token):
     cv.EmailInDomain(["values"], ["foo.com"]),
 ])
 def test_listing_passes_typed_constraints(token, constraint):
-    ts.authorize_listing(restrict(token, [constraint]), SERVER_NAME, TOOL_NAME)
+    ts.authorize_listing(restrict(token, [constraint]), SERVER_NAME, TOOL_NAME, SCHEMA)
 
 
 # golden Datalog
@@ -489,8 +489,11 @@ _LOCAL = r"[A-Za-z0-9_+-]+(?:\.[A-Za-z0-9_+-]+)*"
 _LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?"
 _SEGMENT = r"(?:[A-Za-z0-9_ -][A-Za-z0-9._ -]*|\.[A-Za-z0-9_ -][A-Za-z0-9._ -]*" \
            r"|\.\.[A-Za-z0-9._ -]+)"
+# the projection check, the tool allow-list and the schema binding of SCHEMA
 _ALLOW = ('check if mcp:projection($v), $v >= 1;\n'
-          f'check if mcp:server("{SERVER_NAME}"), mcp:tool("{TOOL_NAME}");\n')
+          f'check if mcp:server("{SERVER_NAME}"), mcp:tool("{TOOL_NAME}");\n'
+          f'check if {_CHECK_GUARD} '
+          f'or mcp:schema("{SERVER_NAME}", "{TOOL_NAME}", "7b214b84986f81ff9b2dec151777f18e");\n')
 
 GOLDEN_CASE_LIST = [
     pytest.param(
@@ -779,8 +782,8 @@ def test_resource_server_denies_tokens_without_compiler_version(token):
 def test_resource_server_lists_no_tool_for_tokens_without_compiler_version(
         token, root_key_pair):
     resource_uri = "https://mcp.b.com/mcp"
-    assert rs.get_listed_tool_set(token, SERVER_NAME, [TOOL_NAME], resource_uri) == set()
+    assert rs.get_listed_tool_set(token, SERVER_NAME, {TOOL_NAME: SCHEMA}, resource_uri) == set()
     granted = cv.compile_grant_block([cv.ToolPolicy(SERVER_NAME, TOOL_NAME)],
                                      SCHEMA_BY_TOOL_DICT).build(root_key_pair.private_key)
-    assert rs.get_listed_tool_set(granted, SERVER_NAME, [TOOL_NAME], resource_uri) == {
+    assert rs.get_listed_tool_set(granted, SERVER_NAME, {TOOL_NAME: SCHEMA}, resource_uri) == {
         TOOL_NAME}

@@ -72,7 +72,7 @@ def test_current_and_newer_projections_pass(with_caveat):
     token = _make_token(with_caveat)
 
     ts.authorize_call(token, SERVER_NAME, TOOL_NAME, {"limit": 3}, SCHEMA)
-    ts.authorize_listing(token, SERVER_NAME, TOOL_NAME)
+    ts.authorize_listing(token, SERVER_NAME, TOOL_NAME, SCHEMA)
     _authorize_with_projection(token, cv.REQUIRED_PROJECTION_VERSION + 1, {"limit": 3})
 
 

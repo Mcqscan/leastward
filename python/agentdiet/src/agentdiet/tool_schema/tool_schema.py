@@ -5,9 +5,10 @@ Implementation details:
       `get_failed_check_detail_list`, `get_block_statement_list`, `get_fact_list`,
       `get_policy_list`, `get_authorizer_source`,
       `build_authorizer_builder`, then the schema helpers shared with
-      `agentdiet.caveats`: `normalize_schema`, `convert_leaf_value`,
-      `get_sub_schema`, `get_type_set`; `_`-prefixed functions below them
-      are internal helpers of the JSON-to-facts projection.
+      `agentdiet.caveats`: `normalize_schema`, `get_argument_summary`,
+      `get_schema_hash`, `convert_leaf_value`, `get_sub_schema`,
+      `get_type_set`; `_`-prefixed functions below them are internal
+      helpers of the JSON-to-facts projection.
     - `normalize_schema()` rewrites the schema shapes Pydantic produces into
       the typed form the projection reads, in two steps per node:
       1. local references are inlined: `{"$ref": "#/$defs/Filter"}` (nested
@@ -31,6 +32,24 @@ Implementation details:
       constraint compiles on it). `get_fact_list` applies it, and so do the
       compiler and `json_form`: the projection and the compiler must type
       every argument the same way.
+    - `get_argument_summary()` lists every argument path the compiler can
+      target in the normalized schema: through `properties` (the property
+      name as the step), `additionalProperties` (step `null`: any other
+      key) and `items` (step `0`: any index), depth first in schema order,
+      the root excluded. Each entry is `{"path": [...], "type": [...]}`,
+      the type set sorted (strings only; empty when untyped), plus
+      `"format"` when the node has a string `format`. Nothing else:
+      descriptions, `enum`, `required`, bounds and patterns are left out,
+      so editing them changes nothing the compiler reads.
+    - `get_schema_hash()` binds a token to that summary: entries sorted by
+      the canonical JSON of their path, the list as canonical JSON (keys
+      sorted, no spaces, non-ASCII characters as they are, UTF-8),
+      SHA-256, first 16 bytes in lower-case hex. Every projection (call or
+      listing) gets `mcp:schema(server, tool, hash)` of the called tool,
+      and every compiled `ToolPolicy` checks it (`agentdiet.caveats`): a
+      token compiled against another summary (an argument added, removed,
+      retyped, or its `format` changed) denies the tool's calls and
+      listings until reissued.
     - `authorize_listing()` asks whether a tool is allowed whatever its
       arguments (e.g. to filter `tools/list`): same context facts as a call,
       no `mcp:arg`, plus `mcp:listing(true)`, which argument checks compiled
@@ -109,7 +128,8 @@ Implementation details:
     - `extra_check_list` carries authorizer checks, e.g. the compiler
       version check of `agentdiet.caveats.get_compiler_check()`; they see
       the authority block and the authorizer only.
-    - public constants: `NUMBER_SCALE`, `AUTHORIZER_MAX_TIME`, `AUTHORIZER`,
+    - public constants: `PROJECTION_VERSION`, `NUMBER_SCALE`,
+      `SCHEMA_HASH_LENGTH`, `AUTHORIZER_MAX_TIME`, `AUTHORIZER`,
       `LIMIT_ERROR_TEXT`.
 
 Usage tips:
@@ -122,7 +142,11 @@ Usage tips:
                       arguments_dict, input_schema_dict)
 
     # is the tool allowed at all (e.g. to filter tools/list)?
-    ts.authorize_listing(token, "orders.b.com", "query_orders")
+    ts.authorize_listing(token, "orders.b.com", "query_orders", input_schema_dict)
+
+    # the argument summary and the hash a token is bound to
+    ts.get_argument_summary(input_schema_dict)
+    ts.get_schema_hash(input_schema_dict)
 
     # with server-side state for a cumulative budget caveat
     ts.authorize_call(token, "orders.b.com", "query_orders",
@@ -139,6 +163,8 @@ Usage tips:
     Runnable end-to-end example: `uv run python examples/tool_schema_demo.py`.
 """
 
+import hashlib
+import json
 import re
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -152,6 +178,8 @@ from biscuit_auth import AuthorizerBuilder, Fact, Policy
 PROJECTION_VERSION = 1
 # JSON `number` values are projected as integers in millionths
 NUMBER_SCALE = 10**6
+# bytes of SHA-256 kept in the schema hash of `mcp:schema`
+SCHEMA_HASH_LENGTH = 16
 # CPU time one authorization may take (biscuit's default is 1 ms)
 AUTHORIZER_MAX_TIME = timedelta(milliseconds=20)
 # origin of a failed check written by the authorizer, not by a token block
@@ -223,8 +251,8 @@ def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict,
     return authorizer
 
 
-def authorize_listing(token, server_name, tool_name, policy_list=None, extra_fact_list=None,
-                      extra_check_list=None, max_time=None):
+def authorize_listing(token, server_name, tool_name, schema_dict, policy_list=None,
+                      extra_fact_list=None, extra_check_list=None, max_time=None):
     """Authorize a tool whatever its arguments, e.g. to list it.
 
     Args:
@@ -232,6 +260,8 @@ def authorize_listing(token, server_name, tool_name, policy_list=None, extra_fac
             the caller's job.
         server_name (str): Name of the MCP server (`mcp:server`).
         tool_name (str): Name of the tool (`mcp:tool`).
+        schema_dict (dict): The tool's `inputSchema`, for its
+            `mcp:schema` fact.
         policy_list (list[Policy] | None): Authorizer policies, tried in
             order. Defaults to `get_policy_list()`.
         extra_fact_list (list[Fact] | None): Server-side facts added to the
@@ -249,7 +279,7 @@ def authorize_listing(token, server_name, tool_name, policy_list=None, extra_fac
     """
     if policy_list is None:
         policy_list = get_policy_list()
-    fact_list = _get_context_fact_list(server_name, tool_name)
+    fact_list = _get_context_fact_list(server_name, tool_name, get_schema_hash(schema_dict))
     fact_list.append(Fact("mcp:listing(true)"))
     fact_list += extra_fact_list or []
     authorizer = build_authorizer_builder(fact_list, policy_list, extra_check_list,
@@ -333,8 +363,9 @@ def get_fact_list(server_name, tool_name, arguments_dict, schema_dict):
         schema_dict (dict): The tool's `inputSchema`, used to type leaves.
 
     Returns:
-        list[Fact]: `mcp:server`, `mcp:tool`, `time` (now, UTC) and
-        `mcp:projection(PROJECTION_VERSION)`, followed by one `mcp:arg(path, value)` fact per JSON leaf of the arguments
+        list[Fact]: `mcp:server`, `mcp:tool`, `time` (now, UTC),
+        `mcp:projection(PROJECTION_VERSION)` and `mcp:schema(server, tool,
+        hash)` (`get_schema_hash`), followed by one `mcp:arg(path, value)` fact per JSON leaf of the arguments
         and one `mcp:arg_container(path, kind)` fact per object or array
         below the root (see the module docstring).
 
@@ -343,7 +374,7 @@ def get_fact_list(server_name, tool_name, arguments_dict, schema_dict):
         TypeError: A leaf has an unsupported JSON type.
     """
     schema_dict = normalize_schema(schema_dict)
-    fact_list = _get_context_fact_list(server_name, tool_name)
+    fact_list = _get_context_fact_list(server_name, tool_name, _hash_summary(schema_dict))
     for key, value in arguments_dict.items():
         child_schema_dict = _get_property_schema(schema_dict, key)
         _collect_arg_facts(value, child_schema_dict, [key], fact_list)
@@ -398,6 +429,32 @@ def normalize_schema(schema_dict):
     if not isinstance(schema_dict, dict):
         return schema_dict
     return _normalize(schema_dict, _RefResolver(schema_dict), ())
+
+
+def get_argument_summary(schema_dict):
+    """Return the argument summary of a tool's inputSchema.
+
+    Args:
+        schema_dict (dict): The tool's `inputSchema`.
+
+    Returns:
+        list[dict]: One `{"path", "type"[, "format"]}` per argument path of
+        the normalized schema, depth first in schema order (see the module
+        docstring). Empty for a schema that is not a dict.
+    """
+    return _summarize(normalize_schema(schema_dict))
+
+
+def get_schema_hash(schema_dict):
+    """Return the hash of a tool's argument summary, as in `mcp:schema`.
+
+    Args:
+        schema_dict (dict): The tool's `inputSchema`.
+
+    Returns:
+        str: 32 lower-case hex characters (see the module docstring).
+    """
+    return _hash_summary(normalize_schema(schema_dict))
 
 
 def convert_leaf_value(value, schema_dict):
@@ -575,13 +632,69 @@ def _collapse_union(schema_dict, resolver, ref_tuple):
     return merged_dict
 
 
-def _get_context_fact_list(server_name, tool_name):
-    """Return the `mcp:server`, `mcp:tool`, `time` (now, UTC) and `mcp:projection` facts."""
+def _summarize(schema_dict):
+    """Return the argument summary of a normalized schema."""
+    summary_list = []
+    if isinstance(schema_dict, dict):
+        _collect_summary(schema_dict, [], summary_list)
+    return summary_list
+
+
+def _collect_summary(schema_dict, path_list, summary_list):
+    """Append the summary entries of the arguments below schema_dict, depth first."""
+    child_list = []
+    property_dict = schema_dict.get("properties")
+    if isinstance(property_dict, dict):
+        child_list += list(property_dict.items())
+    # null: any key not in `properties`; 0: any index
+    child_list.append((None, schema_dict.get("additionalProperties")))
+    child_list.append((0, schema_dict.get("items")))
+
+    for step, child_schema_dict in child_list:
+        if not isinstance(child_schema_dict, dict):
+            continue
+        child_path_list = path_list + [step]
+        entry_dict = {"path": child_path_list, "type": sorted(_get_type_list(child_schema_dict))}
+        if isinstance(child_schema_dict.get("format"), str):
+            entry_dict["format"] = child_schema_dict["format"]
+        summary_list.append(entry_dict)
+        _collect_summary(child_schema_dict, child_path_list, summary_list)
+
+
+def _get_type_list(schema_dict):
+    """Return the schema `type` as a list of unique strings (other values dropped)."""
+    schema_type = schema_dict.get("type")
+    if isinstance(schema_type, list):
+        return list(dict.fromkeys(item for item in schema_type if isinstance(item, str)))
+    return [schema_type] if isinstance(schema_type, str) else []
+
+
+def _to_canonical_json(value):
+    """Return value as canonical JSON: keys sorted, no spaces, non-ASCII as is."""
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+
+
+def _hash_summary(schema_dict):
+    """Return the schema hash of a normalized schema."""
+    summary_list = sorted(_summarize(schema_dict),
+                          key=lambda entry: _to_canonical_json(entry["path"]))
+    digest = hashlib.sha256(_to_canonical_json(summary_list).encode("utf-8")).digest()
+    return digest[:SCHEMA_HASH_LENGTH].hex()
+
+
+def _get_context_fact_list(server_name, tool_name, schema_hash):
+    """Return the facts of a call or listing that do not depend on arguments.
+
+    `mcp:server`, `mcp:tool`, `time` (now, UTC), `mcp:projection` and
+    `mcp:schema` (the called tool's schema hash).
+    """
     return [
         Fact("mcp:server({name})", {"name": server_name}),
         Fact("mcp:tool({name})", {"name": tool_name}),
         Fact("time({now})", {"now": datetime.now(tz=UTC)}),
         Fact("mcp:projection({version})", {"version": PROJECTION_VERSION}),
+        Fact("mcp:schema({server}, {tool}, {hash})",
+             {"server": server_name, "tool": tool_name, "hash": schema_hash}),
     ]
 
 

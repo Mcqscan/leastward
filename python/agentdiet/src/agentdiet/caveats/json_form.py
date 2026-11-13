@@ -41,13 +41,16 @@ Implementation details:
       happens at compile time. This module is the authority on validity:
       services may describe the format with their own typed models (e.g.
       for OpenAPI), but must still parse here.
-    - `get_argument_list()` flattens a tool's `inputSchema` into the
-      argument paths a constraint can target, each with a `kind`, its
-      `format` (and `item_format` for arrays) when the schema declares one,
-      the constraint types offered for it, and the suggested ones. Nested
-      objects are walked; arrays of scalars are one `array` argument;
-      arrays of objects and untyped arguments are skipped. The schema goes
-      through `ts.normalize_schema` first, as for compiling, so optional
+    - `get_argument_list()` lists the argument paths a constraint can
+      target, each with a `kind`, its `format` (and `item_format` for
+      arrays) when the schema declares one, the constraint types offered
+      for it, the suggested ones, and its `description`. It is derived
+      from the argument summary (`ts.get_argument_summary`, the paths the
+      schema hash binds), keeping the paths of named properties whose
+      parents are objects: nested objects are walked; arrays of scalars
+      are one `array` argument; `additionalProperties` paths, items of
+      arrays of objects and untyped arguments are left out. The summary
+      reads the normalized schema, as for compiling, so optional
       arguments rendered as nullable unions (`int | None`) and fields of
       nested models (`$ref`) are offered.
     - offers depend on the kind only (`CONSTRAINT_TYPES_BY_KIND`; arrays of
@@ -177,9 +180,16 @@ def constraint_from_json(json_dict):
 
 
 def get_argument_list(schema_dict):
-    """Return the constraint targets of a tool's inputSchema."""
+    """Return the constraint targets of a tool's inputSchema (see the module docstring)."""
+    summary_list = ts.get_argument_summary(schema_dict)
+    entry_by_path = {tuple(entry["path"]): entry for entry in summary_list}
+    normalized_dict = ts.normalize_schema(schema_dict)
     argument_list = []
-    _collect_arguments(ts.normalize_schema(schema_dict), [], argument_list)
+    for entry in summary_list:
+        argument = _get_argument(entry, entry_by_path, normalized_dict)
+        if argument is not None:
+            argument_list.append(argument)
+
     return argument_list
 
 
@@ -221,49 +231,55 @@ def get_unconstrained_argument_list(tool_policy_list, schema_by_tool_dict):
     return result_list
 
 
-def _collect_arguments(schema_dict, path_list, argument_list):
-    for key, sub_schema_dict in schema_dict.get("properties", {}).items():
-        if not isinstance(sub_schema_dict, dict):
-            continue
-        sub_path_list = path_list + [key]
-        kind = _get_kind(sub_schema_dict)
-        if kind == "object":
-            _collect_arguments(sub_schema_dict, sub_path_list, argument_list)
-            continue
-        if kind is None:
-            continue
+def _get_argument(entry, entry_by_path, schema_dict):
+    """Return the argument of one summary entry, or None if not offered.
 
-        argument = {"path": sub_path_list, "kind": kind}
-        constraint_type_list = list(CONSTRAINT_TYPES_BY_KIND[kind])
-        item_kind = None
-        item_format = None
-        if kind == "array":
-            item_schema_dict = ts.get_sub_schema(sub_schema_dict, [0]) or {}
-            item_kind = _get_kind(item_schema_dict)
-            if item_kind not in ("string", "integer", "number", "boolean"):
-                continue
-            argument["item_kind"] = item_kind
-            constraint_type_list += ITEM_CONSTRAINT_TYPES_BY_KIND.get(item_kind, [])
-            item_format = item_schema_dict.get("format")
-            if isinstance(item_format, str):
-                argument["item_format"] = item_format
+    Offered: paths of named properties only, every parent an object;
+    objects themselves (their properties are offered), untyped arguments
+    and arrays of other than scalars are not.
+    """
+    path_list = entry["path"]
+    if not all(isinstance(step, str) for step in path_list):
+        return None
+    for length in range(1, len(path_list)):
+        if _get_kind(entry_by_path[tuple(path_list[:length])]) != "object":
+            return None
+    kind = _get_kind(entry)
+    if kind in (None, "object"):
+        return None
 
-        argument_format = sub_schema_dict.get("format")
-        if isinstance(argument_format, str):
-            argument["format"] = argument_format
-        argument["constraint_types"] = constraint_type_list
-        argument["suggested_types"] = _get_suggestion_list(
-            key, kind, item_kind, argument_format if kind == "string" else item_format)
-        if "description" in sub_schema_dict:
-            argument["description"] = sub_schema_dict["description"]
-        argument_list.append(argument)
+    argument = {"path": list(path_list), "kind": kind}
+    constraint_type_list = list(CONSTRAINT_TYPES_BY_KIND[kind])
+    item_kind = None
+    item_format = None
+    if kind == "array":
+        item_entry = entry_by_path.get((*path_list, 0))
+        item_kind = None if item_entry is None else _get_kind(item_entry)
+        if item_kind not in ("string", "integer", "number", "boolean"):
+            return None
+        argument["item_kind"] = item_kind
+        constraint_type_list += ITEM_CONSTRAINT_TYPES_BY_KIND.get(item_kind, [])
+        item_format = item_entry.get("format")
+        if item_format is not None:
+            argument["item_format"] = item_format
+
+    argument_format = entry.get("format")
+    if argument_format is not None:
+        argument["format"] = argument_format
+    argument["constraint_types"] = constraint_type_list
+    argument["suggested_types"] = _get_suggestion_list(
+        path_list[-1], kind, item_kind, argument_format if kind == "string" else item_format)
+    sub_schema_dict = ts.get_sub_schema(schema_dict, path_list)
+    if "description" in sub_schema_dict:
+        argument["description"] = sub_schema_dict["description"]
+    return argument
 
 
-def _get_kind(schema_dict):
-    """Return the argument kind of a sub-schema, or None if unsupported."""
-    type_set = ts.get_type_set(schema_dict) - {"null"}
+def _get_kind(entry):
+    """Return the argument kind of a summary entry, or None if unsupported."""
+    type_set = set(entry["type"]) - {"null"}
     if type_set == {"string"}:
-        return "date-time" if schema_dict.get("format") == "date-time" else "string"
+        return "date-time" if entry.get("format") == "date-time" else "string"
     if len(type_set) == 1:
         kind = next(iter(type_set))
         if kind in ("integer", "number", "boolean", "array", "object"):

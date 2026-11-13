@@ -56,7 +56,8 @@ def test_extra_checks_apply_to_calls_and_listings(key_pair):
         ts.authorize_call(token, SERVER_NAME, TOOL_NAME, {}, SCHEMA,
                           extra_check_list=[failing_check])
     with pytest.raises(AuthorizationError):
-        ts.authorize_listing(token, SERVER_NAME, TOOL_NAME, extra_check_list=[failing_check])
+        ts.authorize_listing(token, SERVER_NAME, TOOL_NAME, SCHEMA,
+                             extra_check_list=[failing_check])
 
 
 def test_block_at_the_cost_budget_stays_within_the_time_limit(key_pair):

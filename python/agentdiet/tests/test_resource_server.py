@@ -51,7 +51,9 @@ SCHEMA_BY_TOOL_DICT = {
 QUERY_POLICY = cv.ToolPolicy("orders", "query_orders",
                              [cv.AtMost(["amount"], 100, required=False)])
 DELETE_POLICY = cv.ToolPolicy("orders", "delete_orders", [])
-ORDERS_TOOL_LIST = ["query_orders", "delete_orders", "count_orders"]
+# the server's tools and their schemas, as listings take them
+ORDERS_TOOL_LIST = {"query_orders": QUERY_SCHEMA, "delete_orders": DELETE_SCHEMA,
+                    "count_orders": {"type": "object"}}
 
 
 @pytest.fixture(scope="module")

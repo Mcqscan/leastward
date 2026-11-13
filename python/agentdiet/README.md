@@ -144,7 +144,9 @@ issuer_by_key_id_dict = {1: rs.TrustedIssuer("issuer", 1, root_public_key,
                                              frozenset({"orders"}))}
 token, issuer = rs.verify_token(token_b64, issuer_by_key_id_dict, "orders")
 uri = "https://mcp.example/orders/mcp"
-rs.get_listed_tool_set(token, "orders", tool_name_list, uri)   # for tools/list
+rs.get_listed_tool_set(token, "orders", schema_by_tool_name_dict, uri)  # for tools/list
+rs.is_tool_listed(token, "orders", "query_orders", input_schema_dict,
+                  uri)                                          # before a call
 rs.authorize_call(token, "orders", "query_orders", arguments_dict,
                   input_schema_dict, uri)                       # CallDeniedError
 rs.get_user(token)                                              # "alice"
@@ -159,8 +161,18 @@ Listings and calls also require the compiler version the issuer writes in
 its blocks (`ad:compiler`, checked by `cv.get_compiler_check()`): tokens
 without it, or older than `cv.MIN_COMPILER_VERSION`, are refused. Raising
 the minimum after a compiler fix retires the tokens compiled before it.
-`get_listed_tool_set`, `may_use_passthrough` and `authorize_call` take an
-optional `max_time`.
+`get_listed_tool_set`, `is_tool_listed`, `may_use_passthrough` and
+`authorize_call` take an optional `max_time`.
+
+Tokens are bound to the tools' schemas: every compiled tool policy checks
+`mcp:schema(server, tool, hash)`, which the authorizer adds from the tool's
+current `inputSchema` (`ts.get_schema_hash`, over `ts.get_argument_summary`:
+the argument paths with their types and `format`). Once an argument is
+added, removed, retyped or its `format` changes, calls and listings of the
+tool deny until the token is reissued; descriptions, `enum`, `required` and
+bounds can change freely. `is_tool_listed` tells a call to such a tool from
+an unknown one: its `CallDeniedError` says the schema changed and to get a
+new token.
 
 `CallDeniedError` carries a reason for the model, one line per failed check,
 naming its block and what the argument must be:

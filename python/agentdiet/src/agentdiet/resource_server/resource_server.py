@@ -34,7 +34,14 @@ Implementation details:
       authorizer, so facts of appended blocks cannot widen the list.
     - listed tools (`get_listed_tool_set`) are the granted tools that also
       pass `agentdiet.tool_schema.authorize_listing`, so tools removed by a
-      caveat block are left out.
+      caveat block, and tools whose schema changed since the token was
+      compiled (schema binding, `ts.get_schema_hash`), are left out.
+    - `is_tool_listed` answers the same for the tool of a call, before the
+      call is authorized: a tool the token does not list is an unknown
+      tool for its holder. When the only checks hiding it are its schema
+      bindings, it raises `CallDeniedError` instead, saying the tool's
+      schema changed and to get a new token; a token whose caveat block
+      removed the tool keeps it unknown.
     - every listing and call authorization gets `mcp:resource(uri)`, the
       canonical URI of the called endpoint, so a token can be bound to one
       server with `check if mcp:resource("<uri>")`.
@@ -92,8 +99,10 @@ Usage tips:
     token, issuer = verify_token(token_b64, issuer_by_key_id_dict, "orders")
     resource_uri = "https://mcp.example/orders/mcp"
     get_granted_tool_set(token, "orders")          # {"query_orders", ...}
-    get_listed_tool_set(token, "orders", ["query_orders"], resource_uri)
-    may_use_passthrough(token, "orders", ["query_orders"], resource_uri)
+    schema_by_tool_name_dict = {"query_orders": query_schema}
+    get_listed_tool_set(token, "orders", schema_by_tool_name_dict, resource_uri)
+    is_tool_listed(token, "orders", "query_orders", query_schema, resource_uri)
+    may_use_passthrough(token, "orders", schema_by_tool_name_dict, resource_uri)
     has_catalog_access(token, issuer, "orders")    # True if catalog("orders")
     has_catalog_index_access(token, issuer)        # True if catalog_index(true)
     get_user(token)                                # "alice" or None
@@ -233,14 +242,15 @@ def get_granted_tool_set(token, server_name):
     return {fact.terms[0] for fact in fact_list if isinstance(fact.terms[0], str)}
 
 
-def get_listed_tool_set(token, server_name, tool_name_iterable, resource_uri, max_time=None):
-    """Return the tools of tool_name_iterable the token allows, whatever arguments.
+def get_listed_tool_set(token, server_name, schema_by_tool_name_dict, resource_uri,
+                        max_time=None):
+    """Return the tools the token allows, whatever their arguments.
 
     Args:
         token (Biscuit): Verified token of the request.
         server_name (str): Name of the called server.
-        tool_name_iterable (Iterable[str]): Candidate tools (e.g. the
-            server's tools).
+        schema_by_tool_name_dict (Mapping[str, dict]): Candidate tools (e.g.
+            the server's tools) and their `inputSchema`.
         resource_uri (str): Canonical URI of the called endpoint.
         max_time (timedelta | None): Time limit of each authorization.
 
@@ -252,24 +262,55 @@ def get_listed_tool_set(token, server_name, tool_name_iterable, resource_uri, ma
         TokenError: The token expired.
     """
     granted_tool_set = get_granted_tool_set(token, server_name)
-    listed_tool_set = set()
-    for tool_name in tool_name_iterable:
-        if tool_name not in granted_tool_set:
-            continue
-        try:
-            ts.authorize_listing(token, server_name, tool_name,
-                                 extra_fact_list=[_get_resource_fact(resource_uri)],
-                                 extra_check_list=[cv.get_compiler_check()],
-                                 max_time=max_time)
-        except AuthorizationError as error:
-            _raise_if_expired(error)
-            continue
-        listed_tool_set.add(tool_name)
-
-    return listed_tool_set
+    return {tool_name for tool_name, schema_dict in schema_by_tool_name_dict.items()
+            if tool_name in granted_tool_set
+            and _authorize_listing(token, server_name, tool_name, schema_dict, resource_uri,
+                                   max_time) is None}
 
 
-def may_use_passthrough(token, server_name, tool_name_iterable, resource_uri, max_time=None):
+def is_tool_listed(token, server_name, tool_name, schema_dict, resource_uri, max_time=None):
+    """Return whether the token lists a tool, before a call of it is authorized.
+
+    A tool the token does not list is unknown to its holder, except when
+    the only checks that hide it are schema bindings of this tool (its
+    schema changed since the token was compiled): then the holder learns
+    it, so that it gets a new token.
+
+    Args:
+        token (Biscuit): Verified token of the request.
+        server_name (str): Name of the called server.
+        tool_name (str): Name of the called tool.
+        schema_dict (dict): The tool's `inputSchema`.
+        resource_uri (str): Canonical URI of the called endpoint.
+        max_time (timedelta | None): Time limit of the authorization.
+
+    Returns:
+        bool: True when listed, False when the tool is unknown to the token.
+
+    Raises:
+        TokenError: The token expired.
+        CallDeniedError: Only the tool's schema bindings hide it; the
+            message is the reason for the agent.
+    """
+    if tool_name not in get_granted_tool_set(token, server_name):
+        return False
+    error = _authorize_listing(token, server_name, tool_name, schema_dict, resource_uri,
+                               max_time)
+    if error is None:
+        return True
+
+    source_list = ts.get_failed_check_list(error)
+    is_drift = bool(source_list) and all(
+        _is_schema_binding_of(source, server_name, tool_name) for source in source_list)
+    if is_drift:
+        logger.info("tool hidden by its schema binding: server=%r tool=%r: %s", server_name,
+                    tool_name, error)
+        raise CallDeniedError(get_denial_reason(error, server_name, tool_name, {}, schema_dict))
+    return False
+
+
+def may_use_passthrough(token, server_name, schema_by_tool_name_dict, resource_uri,
+                        max_time=None):
     """Return whether the token may use the server's non-tool methods.
 
     No fact describes non-tool methods yet, so the token cannot restrict
@@ -281,14 +322,15 @@ def may_use_passthrough(token, server_name, tool_name_iterable, resource_uri, ma
     Args:
         token (Biscuit): Verified token of the request.
         server_name (str): Name of the called server.
-        tool_name_iterable (Iterable[str]): The server's tools.
+        schema_by_tool_name_dict (Mapping[str, dict]): The server's tools
+            and their `inputSchema`.
         resource_uri (str): Canonical URI of the called endpoint.
         max_time (timedelta | None): Time limit of each authorization.
 
     Raises:
         TokenError: The token expired.
     """
-    return bool(get_listed_tool_set(token, server_name, tool_name_iterable, resource_uri,
+    return bool(get_listed_tool_set(token, server_name, schema_by_tool_name_dict, resource_uri,
                                     max_time))
 
 
@@ -411,6 +453,29 @@ def _check_expiry(token):
         _raise_if_expired(error)
 
 
+def _authorize_listing(token, server_name, tool_name, schema_dict, resource_uri, max_time):
+    """Return None if the token lists the tool, else the AuthorizationError.
+
+    Raises:
+        TokenError: The token expired.
+    """
+    try:
+        ts.authorize_listing(token, server_name, tool_name, schema_dict,
+                             extra_fact_list=[_get_resource_fact(resource_uri)],
+                             extra_check_list=[cv.get_compiler_check()], max_time=max_time)
+    except AuthorizationError as error:
+        _raise_if_expired(error)
+        return error
+    return None
+
+
+def _is_schema_binding_of(source, server_name, tool_name):
+    """Return whether a check source is a schema binding of server_name/tool_name."""
+    recognized = dc.recognize_check(source)
+    return (recognized is not None and recognized.kind == dc.SCHEMA_BINDING
+            and (recognized.server_name, recognized.tool_name) == (server_name, tool_name))
+
+
 def _raise_if_expired(error):
     """Raise TokenError if an AuthorizationError lists a failed expiry check."""
     if any(cv.is_expiry_check(check) for check in ts.get_failed_check_list(error)):
@@ -438,6 +503,9 @@ def _explain_failed_check(origin, source, schema_by_tool_dict, arguments_dict):
         return f"{where}: the token expired"
     if recognized.kind == dc.PROJECTION:
         return f"{where}: the token needs a newer version of this server's authorizer"
+    if recognized.kind == dc.SCHEMA_BINDING:
+        return (f"{where}: the schema of the tool {cv.quote_value(recognized.tool_name)} "
+                f"changed since the token was issued; get a new token")
     if recognized.kind == dc.RESOURCE:
         return f"{where}: the token is for another server"
     if recognized.kind == dc.TOOL_ALLOW:

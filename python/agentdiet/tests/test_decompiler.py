@@ -148,8 +148,8 @@ def test_required_array_and_container_rules_are_recognized():
         kind_set.add(recognized.kind)
         if recognized.kind in (dc.ITEM_CONTAINER, dc.REQUIRED_ARRAY):
             assert recognized.path_list == ["to"]
-    assert kind_set == {dc.PROJECTION, dc.TOOL_ALLOW, dc.CONSTRAINT, dc.ITEM_CONTAINER,
-                        dc.REQUIRED_ARRAY}
+    assert kind_set == {dc.PROJECTION, dc.TOOL_ALLOW, dc.SCHEMA_BINDING, dc.CONSTRAINT,
+                        dc.ITEM_CONTAINER, dc.REQUIRED_ARRAY}
 
     for source in get_check_source_list(cv.MaxLength(["body"], 1, required=False)):
         recognized = dc.recognize_check(source)
@@ -174,7 +174,7 @@ def test_block_level_checks_are_recognized():
                                     expires_at=datetime(2027, 1, 1, tzinfo=UTC))
     kind_list = [dc.recognize_check(source).kind
                  for source in str(block).split(";\n") if source]
-    assert kind_list == [dc.PROJECTION, dc.TOOL_ALLOW, dc.EXPIRY]
+    assert kind_list == [dc.PROJECTION, dc.TOOL_ALLOW, dc.SCHEMA_BINDING, dc.EXPIRY]
     assert dc.recognize_check(str(cv.get_compiler_check())).kind == dc.COMPILER
     assert dc.recognize_check(str(cv.get_projection_check(3))).kind == dc.PROJECTION
 
@@ -192,7 +192,7 @@ def test_tool_allow_check_with_several_tools():
     block = cv.compile_caveat_block(policy_list, {**SCHEMA_BY_TOOL_DICT,
                                                   ("other", "tool"): SCHEMA})
     (recognized,) = [dc.recognize_check(source) for source in str(block).split(";\n")
-                     if source.startswith("check if mcp:server(")]
+                     if source.startswith('check if mcp:server("')]
     assert recognized.tool_pair_list == [(SERVER_NAME, TOOL_NAME), ("other", "tool")]
 
 

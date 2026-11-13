@@ -300,6 +300,26 @@ def test_caveat_block_narrows_calls(client, make_token):
                      {"customer": "alice"})["result"]["isError"] is True
 
 
+def test_schema_drift_hides_the_tool_and_names_the_cause(client, issuer_key_pair,
+                                                        schema_by_tool_dict):
+    old_schema_dict = {**schema_by_tool_dict[("orders", "query_orders")]}
+    old_schema_dict["properties"] = {**old_schema_dict["properties"],
+                                     "amount": {"type": "integer"}}
+    builder = cv.compile_grant_block([QUERY_POLICY, DELETE_POLICY], {
+        **schema_by_tool_dict, ("orders", "query_orders"): old_schema_dict})
+    builder.set_root_key_id(1)
+    token = builder.build(issuer_key_pair.private_key).to_base64()
+
+    assert list_tool_names(client, token) == {"delete_orders"}
+    message = call_tool(client, token, "query_orders", {"customer": "alice", "amount": 5})
+    assert message["result"]["isError"] is True
+    assert message["result"]["content"][0]["text"] == (
+        'call denied by token: issuer grant: the schema of the tool "query_orders" changed '
+        "since the token was issued; get a new token")
+    assert call_tool(client, token, "delete_orders",
+                     {"customer": "alice"})["result"]["isError"] is False
+
+
 def test_invalid_arguments_are_a_tool_error(client, make_token):
     message = call_tool(client, make_token([QUERY_POLICY]), "query_orders",
                         {"customer": "alice", "amount": "lots"})

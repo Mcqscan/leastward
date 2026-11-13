@@ -395,7 +395,7 @@ def test_max_time_is_applied():
     builder = ts.build_authorizer_builder([], [], max_time=timedelta(milliseconds=5))
     assert builder.limits().max_time == timedelta(milliseconds=5)
     try:
-        ts.authorize_listing(token, "s", "t", max_time=timedelta(microseconds=1))
+        ts.authorize_listing(token, "s", "t", {}, max_time=timedelta(microseconds=1))
     except AuthorizationError as error:
         assert ts.LIMIT_ERROR_TEXT in str(error)
     else:

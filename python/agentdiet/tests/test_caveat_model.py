@@ -137,7 +137,8 @@ def is_allowed(token, arguments_dict, tool_name=QUERY_TOOL_NAME):
 def is_listed(token, tool_name=QUERY_TOOL_NAME):
     """Authorize a listing of one tool; False on AuthorizationError only."""
     try:
-        ts.authorize_listing(token, SERVER_NAME, tool_name)
+        ts.authorize_listing(token, SERVER_NAME, tool_name,
+                             SCHEMA_BY_TOOL_DICT.get((SERVER_NAME, tool_name), {}))
     except AuthorizationError:
         return False
     return True

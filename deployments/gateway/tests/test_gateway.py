@@ -239,6 +239,30 @@ def test_tools_list_hides_tools_removed_by_attenuation(gateway, make_token):
     assert _get_tool_name_list(response) == ["query_orders"]
 
 
+def test_schema_drift_hides_the_tool_and_names_the_cause(gateway, issuer_key_pair,
+                                                        schema_by_tool_dict):
+    # compiled when `amount` was an integer: its bound would now be read in
+    # another unit, so the token no longer covers the tool
+    old_schema_dict = {**schema_by_tool_dict[("orders", "query_orders")]}
+    old_schema_dict["properties"] = {**old_schema_dict["properties"],
+                                     "amount": {"type": "integer"}}
+    builder = cv.compile_grant_block([QUERY_POLICY, DELETE_POLICY], {
+        **schema_by_tool_dict, ("orders", "query_orders"): old_schema_dict})
+    builder.set_root_key_id(1)
+    token = builder.build(issuer_key_pair.private_key).to_base64()
+
+    result = read_message(mcp_post(gateway, "tools/list", {}, token))["result"]
+    assert [tool["name"] for tool in result["tools"]] == ["delete_orders"]
+    response, message = call_tool(gateway, token, "query_orders",
+                                  {"customer": "alice", "amount": 5})
+    assert_tool_error(response, message, "call denied by token: issuer grant: the schema of "
+                                         'the tool "query_orders" changed since the token was '
+                                         "issued; get a new token")
+    # the binding is per tool: the other tool's schema did not change
+    _, message = call_tool(gateway, token, "delete_orders", {"customer": "alice"})
+    assert message["result"]["isError"] is False
+
+
 def test_tools_list_shows_tools_with_argument_caveats(gateway, make_token):
     # DELETE_POLICY has a required argument check, in both blocks
     token = make_token([QUERY_POLICY, DELETE_POLICY],
@@ -377,8 +401,7 @@ def test_configured_time_limit_is_used(config_dict, write_config, make_token, up
         return wrapper
 
     monkeypatch.setattr(app_module, "authorize_call", record(app_module.authorize_call))
-    monkeypatch.setattr(app_module, "get_listed_tool_set",
-                        record(app_module.get_listed_tool_set))
+    monkeypatch.setattr(app_module, "is_tool_listed", record(app_module.is_tool_listed))
     config_dict["authorizer_max_time_ms"] = 50
     with TestClient(create_app(load_config(write_config(config_dict)))) as client:
         _, message = call_tool(client, make_token([QUERY_POLICY]), "query_orders",

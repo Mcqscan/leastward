@@ -128,6 +128,17 @@ Implementation details:
       `ToolPolicy` are denied by that block, calls and listings alike. A
       grant block gets one `right(server, tool)` fact per policy instead,
       matching the default authorizer policy of `ts.get_policy_list()`.
+    - every `ToolPolicy` also compiles to a schema binding, before its
+      constraints: `check if mcp:server($s), mcp:tool($t), ($s != S || $t
+      != T) or mcp:schema(S, T, H)` (`SCHEMA_CHECK_CODE`), H being
+      `ts.get_schema_hash` of the schema the policy is compiled against.
+      Authorizers add `mcp:schema` for the called tool from its current
+      schema, so once an argument is added, removed, retyped or its
+      `format` changes, calls and listings of the tool deny until the
+      token is reissued: a bound compiled for a `number` would otherwise
+      be compared with an `integer` (units differ). Description and `enum`
+      edits do not change the hash. The check has no listing alternative:
+      a listing denies too. In grant and caveat blocks alike.
     - every block (grant and caveat) starts its checks with `check if
       mcp:projection($v), $v >= REQUIRED_PROJECTION_VERSION`
       (`get_projection_check`, `is_projection_check`): the oldest version
@@ -261,6 +272,9 @@ _GUARD_PREDICATES = "mcp:server($s), mcp:tool($t)"
 _GUARD_EXPRESSION = "($s != {guard_server} || $t != {guard_tool})"
 _LISTING_ALTERNATIVE = "mcp:listing(true)"
 _REJECT_GUARD = "mcp:server({guard_server}), mcp:tool({guard_tool})"
+# the schema binding of one ToolPolicy (see the decompiler)
+SCHEMA_CHECK_CODE = (f"check if {_GUARD_PREDICATES}, {_GUARD_EXPRESSION} "
+                     f"or mcp:schema({{guard_server}}, {{guard_tool}}, {{schema_hash}})")
 
 # predicates and expressions of the compiled conditions (see the decompiler)
 ARG_PREDICATE = "mcp:arg({path}, $v)"
@@ -1095,7 +1109,7 @@ def compile_grant_block(tool_policy_list, schema_by_tool_dict, expires_at=None, 
 
     Adds one `right(server, tool)` fact per policy, matching the default
     policy of `ts.get_policy_list()`, `ad:compiler(COMPILER_VERSION)`, the
-    projection check, plus the same constraint checks as
+    projection check, plus the same schema and constraint checks as
     `compile_caveat_block`.
 
     Args:
@@ -1470,13 +1484,18 @@ def _get_tool_allow_check(tool_policy_list):
 
 
 def _get_check_list(tool_policy_list, schema_by_tool_dict, expires_at):
-    """Return the guarded constraint checks (and expiry) of all policies."""
+    """Return the schema and constraint checks of all policies, and the expiry."""
     check_list = []
     cost_us = 0
     for tool_policy in tool_policy_list:
         key = (tool_policy.server_name, tool_policy.tool_name)
         if key not in schema_by_tool_dict:
             raise ValueError(f"no inputSchema for tool: {key!r}")
+        # bound to the schema it is compiled against
+        check_list.append(Check(SCHEMA_CHECK_CODE, {
+            "guard_server": tool_policy.server_name, "guard_tool": tool_policy.tool_name,
+            "schema_hash": ts.get_schema_hash(schema_by_tool_dict[key]),
+        }))
         # typed as the projection types call arguments
         schema_dict = ts.normalize_schema(schema_by_tool_dict[key])
         condition_list = []

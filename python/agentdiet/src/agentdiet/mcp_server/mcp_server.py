@@ -59,7 +59,10 @@ Implementation details:
         dicts, and any other shape is an internal error, never passed
         unfiltered.
       - `tools/call`: a tool `tools/list` would not show (unknown,
-        ungranted, removed by a caveat block): -32602 (unknown tool). Then
+        ungranted, removed by a caveat block): -32602 (unknown tool); one
+        hidden only because its schema changed since the token was
+        compiled: a tool result with `isError: true` saying so and to get a
+        new token (`resource_server.is_tool_listed`). Then
         the arguments are validated against the tool's `inputSchema` with
         jsonschema (the SDK validates only in the handler, after the
         middleware, and facts are projected by path) and authorized; a
@@ -280,8 +283,8 @@ class _AuthorizationMiddleware:
             try:
                 listed_tool_set = rs.get_listed_tool_set(
                     verified.token, authorization.server_name,
-                    [tool["name"] for tool in tool_list], authorization.resource_uri,
-                    authorization.authorizer_max_time)
+                    {tool["name"]: tool.get("inputSchema") for tool in tool_list},
+                    authorization.resource_uri, authorization.authorizer_max_time)
             except rs.TokenError as error:
                 raise MCPError(INVALID_REQUEST, f"token rejected: {error}") from None
             tool_list = [tool for tool in tool_list if tool["name"] in listed_tool_set]
@@ -301,12 +304,15 @@ class _AuthorizationMiddleware:
             raise MCPError(INVALID_PARAMS, "params.name must be a string")
         schema_dict = await self._get_input_schema(tool_name)
         try:
-            is_listed = schema_dict is not None and bool(rs.get_listed_tool_set(
-                verified.token, self.authorization.server_name, [tool_name],
-                self.authorization.resource_uri, self.authorization.authorizer_max_time))
+            is_listed = schema_dict is not None and rs.is_tool_listed(
+                verified.token, self.authorization.server_name, tool_name, schema_dict,
+                self.authorization.resource_uri, self.authorization.authorizer_max_time)
         except rs.TokenError as error:
             self._log_call(verified, tool_name, "token expired")
             return _tool_error_result(f"token rejected: {error}")
+        except rs.CallDeniedError as denied:
+            self._log_call(verified, tool_name, "tool schema changed")
+            return _tool_error_result(f"call denied by token: {denied}")
         if not is_listed:
             self._log_call(verified, tool_name, "unknown tool")
             raise MCPError(INVALID_PARAMS, f"Unknown tool: {tool_name}")
