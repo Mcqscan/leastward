@@ -1,0 +1,59 @@
+{
+  "name": "one_or_many",
+  "input": {
+    "schema": {
+      "type": "object",
+      "properties": {
+        "to": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "expected": {
+    "normalized": {
+      "type": "object",
+      "properties": {
+        "to": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "summary": [
+      {
+        "path": [
+          "to"
+        ],
+        "type": []
+      }
+    ],
+    "schema_hash": "6f04859b82549d196a6a90c1572ed0d3"
+  },
+  "notes": "\"One or many\" (string | string[] | null) is a multi-branch union: untyped; its branches are not walked by the summary."
+}

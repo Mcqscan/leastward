@@ -1,0 +1,85 @@
+{
+  "name": "ref_pointer_escapes",
+  "input": {
+    "schema": {
+      "type": "object",
+      "properties": {
+        "a": {
+          "$ref": "#/$defs/a~1b"
+        },
+        "b": {
+          "$ref": "#/$defs/c%25d"
+        },
+        "c": {
+          "$ref": "#/$defs/e~0f"
+        }
+      },
+      "$defs": {
+        "a/b": {
+          "type": "integer"
+        },
+        "c%d": {
+          "type": "string"
+        },
+        "e~f": {
+          "type": "boolean"
+        }
+      }
+    }
+  },
+  "expected": {
+    "normalized": {
+      "type": "object",
+      "properties": {
+        "a": {
+          "type": "integer"
+        },
+        "b": {
+          "type": "string"
+        },
+        "c": {
+          "type": "boolean"
+        }
+      },
+      "$defs": {
+        "a/b": {
+          "type": "integer"
+        },
+        "c%d": {
+          "type": "string"
+        },
+        "e~f": {
+          "type": "boolean"
+        }
+      }
+    },
+    "summary": [
+      {
+        "path": [
+          "a"
+        ],
+        "type": [
+          "integer"
+        ]
+      },
+      {
+        "path": [
+          "b"
+        ],
+        "type": [
+          "string"
+        ]
+      },
+      {
+        "path": [
+          "c"
+        ],
+        "type": [
+          "boolean"
+        ]
+      }
+    ],
+    "schema_hash": "408980497007659ef2b3050b337f0d08"
+  },
+  "notes": "Pointer tokens are percent-decoded, then ~1 becomes / and ~0 becomes ~."
+}

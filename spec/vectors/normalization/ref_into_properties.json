@@ -1,0 +1,49 @@
+{
+  "name": "ref_into_properties",
+  "input": {
+    "schema": {
+      "type": "object",
+      "properties": {
+        "a": {
+          "type": "number"
+        },
+        "b": {
+          "$ref": "#/properties/a"
+        }
+      }
+    }
+  },
+  "expected": {
+    "normalized": {
+      "type": "object",
+      "properties": {
+        "a": {
+          "type": "number"
+        },
+        "b": {
+          "type": "number"
+        }
+      }
+    },
+    "summary": [
+      {
+        "path": [
+          "a"
+        ],
+        "type": [
+          "number"
+        ]
+      },
+      {
+        "path": [
+          "b"
+        ],
+        "type": [
+          "number"
+        ]
+      }
+    ],
+    "schema_hash": "68155d645b88c6e0475d48050ab2ab3a"
+  },
+  "notes": "Any JSON pointer into the root resolves, not only into $defs."
+}

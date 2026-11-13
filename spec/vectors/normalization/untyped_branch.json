@@ -1,0 +1,43 @@
+{
+  "name": "untyped_branch",
+  "input": {
+    "schema": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "anyOf": [
+            {},
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "expected": {
+    "normalized": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "anyOf": [
+            {},
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "summary": [
+      {
+        "path": [
+          "value"
+        ],
+        "type": []
+      }
+    ],
+    "schema_hash": "58ee328eafd59a8439b9738d8c67455e"
+  },
+  "notes": "The only non-null branch is untyped: left as is (it would otherwise read as null only)."
+}

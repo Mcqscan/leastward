@@ -1,0 +1,47 @@
+{
+  "name": "two_branch_all_of",
+  "input": {
+    "schema": {
+      "type": "object",
+      "properties": {
+        "count": {
+          "allOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "maximum": 5
+            }
+          ]
+        }
+      }
+    }
+  },
+  "expected": {
+    "normalized": {
+      "type": "object",
+      "properties": {
+        "count": {
+          "allOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "maximum": 5
+            }
+          ]
+        }
+      }
+    },
+    "summary": [
+      {
+        "path": [
+          "count"
+        ],
+        "type": []
+      }
+    ],
+    "schema_hash": "ca879dd9c7cc738d39feac20b13d7e54"
+  },
+  "notes": "An allOf of two branches is left as is: untyped."
+}

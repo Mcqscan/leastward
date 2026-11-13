@@ -1,0 +1,62 @@
+{
+  "name": "hash_changed_by_additional_properties",
+  "input": {
+    "schema": {
+      "type": "object",
+      "properties": {
+        "limit": {
+          "type": "integer",
+          "description": "page size",
+          "maximum": 100
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "open",
+            "closed"
+          ]
+        },
+        "when": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "limit"
+      ]
+    },
+    "edited_schema": {
+      "type": "object",
+      "properties": {
+        "limit": {
+          "type": "integer",
+          "description": "page size",
+          "maximum": 100
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "open",
+            "closed"
+          ]
+        },
+        "when": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "limit"
+      ],
+      "additionalProperties": {
+        "type": "string"
+      }
+    }
+  },
+  "expected": {
+    "schema_hash": "3305dc4b2708a1d31e98bf3f9cb88ac3",
+    "edited_schema_hash": "83ba47ea3612fc98314510a08eb8745a",
+    "same_hash": false
+  },
+  "notes": "additionalProperties adds a summary entry with path step null."
+}

@@ -1,0 +1,47 @@
+{
+  "name": "ref_to_root",
+  "input": {
+    "schema": {
+      "type": "object",
+      "properties": {
+        "self": {
+          "$ref": "#"
+        }
+      }
+    }
+  },
+  "expected": {
+    "normalized": {
+      "type": "object",
+      "properties": {
+        "self": {
+          "type": "object",
+          "properties": {
+            "self": {
+              "$ref": "#"
+            }
+          }
+        }
+      }
+    },
+    "summary": [
+      {
+        "path": [
+          "self"
+        ],
+        "type": [
+          "object"
+        ]
+      },
+      {
+        "path": [
+          "self",
+          "self"
+        ],
+        "type": []
+      }
+    ],
+    "schema_hash": "f9198e98dd09f9a0fdafeb3231c93881"
+  },
+  "notes": "\"#\" is the root; the reference inside the inlined copy is the one being expanded, so it is left as is (recursion)."
+}

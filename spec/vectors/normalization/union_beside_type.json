@@ -1,0 +1,51 @@
+{
+  "name": "union_beside_type",
+  "input": {
+    "schema": {
+      "type": "object",
+      "properties": {
+        "limit": {
+          "type": "integer",
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "expected": {
+    "normalized": {
+      "type": "object",
+      "properties": {
+        "limit": {
+          "type": "integer",
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "summary": [
+      {
+        "path": [
+          "limit"
+        ],
+        "type": [
+          "integer"
+        ]
+      }
+    ],
+    "schema_hash": "2f4aaf0f906703adda9ed92ac0be0126"
+  },
+  "notes": "A union whose parent has type is left as is; the node is typed by its own type."
+}

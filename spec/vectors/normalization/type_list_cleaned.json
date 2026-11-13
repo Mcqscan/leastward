@@ -1,0 +1,62 @@
+{
+  "name": "type_list_cleaned",
+  "input": {
+    "schema": {
+      "type": "object",
+      "properties": {
+        "a": {
+          "type": [
+            "string",
+            "null",
+            "string",
+            5
+          ]
+        },
+        "b": {
+          "type": "string",
+          "format": 7
+        }
+      }
+    }
+  },
+  "expected": {
+    "normalized": {
+      "type": "object",
+      "properties": {
+        "a": {
+          "type": [
+            "string",
+            "null",
+            "string",
+            5
+          ]
+        },
+        "b": {
+          "type": "string",
+          "format": 7
+        }
+      }
+    },
+    "summary": [
+      {
+        "path": [
+          "a"
+        ],
+        "type": [
+          "null",
+          "string"
+        ]
+      },
+      {
+        "path": [
+          "b"
+        ],
+        "type": [
+          "string"
+        ]
+      }
+    ],
+    "schema_hash": "9ca04150cb2b1c43553c6632c5c083cf"
+  },
+  "notes": "In the summary, type lists keep unique strings, sorted; a format that is not a string is left out."
+}

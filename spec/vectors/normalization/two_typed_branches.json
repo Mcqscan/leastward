@@ -1,0 +1,47 @@
+{
+  "name": "two_typed_branches",
+  "input": {
+    "schema": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "expected": {
+    "normalized": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    "summary": [
+      {
+        "path": [
+          "value"
+        ],
+        "type": []
+      }
+    ],
+    "schema_hash": "58ee328eafd59a8439b9738d8c67455e"
+  },
+  "notes": "A union of two typed branches (number | string) is left as is: untyped."
+}

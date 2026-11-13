@@ -1,0 +1,12 @@
+{
+  "name": "empty_schema",
+  "input": {
+    "schema": {}
+  },
+  "expected": {
+    "normalized": {},
+    "summary": [],
+    "schema_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5"
+  },
+  "notes": "A schema without properties has an empty summary."
+}

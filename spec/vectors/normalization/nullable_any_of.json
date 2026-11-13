@@ -1,0 +1,50 @@
+{
+  "name": "nullable_any_of",
+  "input": {
+    "schema": {
+      "type": "object",
+      "properties": {
+        "limit": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Limit"
+        }
+      }
+    }
+  },
+  "expected": {
+    "normalized": {
+      "type": "object",
+      "properties": {
+        "limit": {
+          "default": null,
+          "title": "Limit",
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      }
+    },
+    "summary": [
+      {
+        "path": [
+          "limit"
+        ],
+        "type": [
+          "integer",
+          "null"
+        ]
+      }
+    ],
+    "schema_hash": "b047003fae20cef3a09aa5d1fb2237d2"
+  },
+  "notes": "An anyOf with one typed branch besides {\"type\": \"null\"} branches is merged into its parent; the type list gets null and is sorted; other keywords of the parent stay."
+}

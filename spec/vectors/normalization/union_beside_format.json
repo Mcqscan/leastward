@@ -1,0 +1,50 @@
+{
+  "name": "union_beside_format",
+  "input": {
+    "schema": {
+      "type": "object",
+      "properties": {
+        "when": {
+          "format": "date-time",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "expected": {
+    "normalized": {
+      "type": "object",
+      "properties": {
+        "when": {
+          "format": "date-time",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "summary": [
+      {
+        "path": [
+          "when"
+        ],
+        "type": [],
+        "format": "date-time"
+      }
+    ],
+    "schema_hash": "9298dabe5e9a966c7729df918039cff9"
+  },
+  "notes": "A union whose parent has format is left as is: untyped, its format kept in the summary."
+}

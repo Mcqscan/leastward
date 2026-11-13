@@ -1,0 +1,41 @@
+{
+  "name": "null_only_union",
+  "input": {
+    "schema": {
+      "type": "object",
+      "properties": {
+        "nothing": {
+          "anyOf": [
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "expected": {
+    "normalized": {
+      "type": "object",
+      "properties": {
+        "nothing": {
+          "anyOf": [
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "summary": [
+      {
+        "path": [
+          "nothing"
+        ],
+        "type": []
+      }
+    ],
+    "schema_hash": "ea25ada83ff7a9b4884d1c368134681c"
+  },
+  "notes": "No typed branch besides null: left as is."
+}
