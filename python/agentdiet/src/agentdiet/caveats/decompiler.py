@@ -130,7 +130,7 @@ def recognize_check(check_source, schema_by_tool_dict=None):
     """
     if cv.is_expiry_check(check_source):
         return RecognizedCheck(EXPIRY)
-    if cv.is_compiler_check(check_source):
+    if ts.is_compiler_check(check_source):
         return RecognizedCheck(COMPILER)
     if cv.is_projection_check(check_source):
         return RecognizedCheck(PROJECTION)

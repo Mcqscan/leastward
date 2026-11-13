@@ -46,11 +46,11 @@ Implementation details:
       canonical URI of the called endpoint, so a token can be bound to one
       server with `check if mcp:resource("<uri>")`.
     - every listing and call authorization also gets the compiler version
-      check (`agentdiet.caveats.get_compiler_check()`): tokens whose
-      authority block was compiled before `cv.MIN_COMPILER_VERSION`, or
-      without `ad:compiler`, are denied, so a compiler security fix can
-      retire the tokens compiled with the flaw. Catalog access does not
-      need it (it grants no call).
+      check (`ts.get_compiler_check()`, added by `agentdiet.tool_schema`):
+      tokens whose authority block was compiled before
+      `ts.MIN_COMPILER_VERSION`, or without `ad:compiler`, are denied, so a
+      compiler security fix can retire the tokens compiled with the flaw.
+      Catalog access does not need it (it grants no call).
     - non-tool methods (`may_use_passthrough`, for gateway servers with
       passthrough): the token cannot restrict them one by one, but must list
       at least one tool of the server, so its audience binding, its rights
@@ -393,7 +393,7 @@ def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict, r
     try:
         ts.authorize_call(token, server_name, tool_name, arguments_dict, schema_dict,
                           extra_fact_list=[_get_resource_fact(resource_uri)],
-                          extra_check_list=[cv.get_compiler_check()], max_time=max_time)
+                          max_time=max_time)
     except AuthorizationError as error:
         _raise_if_expired(error)
         logger.info("call denied: server=%r tool=%r: %s", server_name, tool_name, error)
@@ -462,7 +462,7 @@ def _authorize_listing(token, server_name, tool_name, schema_dict, resource_uri,
     try:
         ts.authorize_listing(token, server_name, tool_name, schema_dict,
                              extra_fact_list=[_get_resource_fact(resource_uri)],
-                             extra_check_list=[cv.get_compiler_check()], max_time=max_time)
+                             max_time=max_time)
     except AuthorizationError as error:
         _raise_if_expired(error)
         return error

@@ -48,7 +48,8 @@ def test_authorizer_builder_has_the_time_limit():
 
 
 def test_extra_checks_apply_to_calls_and_listings(key_pair):
-    token = BiscuitBuilder("right({s}, {t});", {"s": SERVER_NAME, "t": TOOL_NAME}).build(
+    token = BiscuitBuilder("right({s}, {t}); ad:compiler({v});",
+                           {"s": SERVER_NAME, "t": TOOL_NAME, "v": cv.COMPILER_VERSION}).build(
         key_pair.private_key)
     failing_check = Check("check if false")
     ts.authorize_call(token, SERVER_NAME, TOOL_NAME, {}, SCHEMA)

@@ -1,7 +1,8 @@
 """
 Implementation details:
     - public API, defined first in decreasing order of expected use:
-      `authorize_call`, `authorize_listing`, `get_failed_check_list`,
+      `authorize_call`, `authorize_listing`, `get_compiler_check`,
+      `is_compiler_check`, `get_failed_check_list`,
       `get_failed_check_detail_list`, `get_block_statement_list`, `get_fact_list`,
       `get_policy_list`, `get_authorizer_source`,
       `build_authorizer_builder`, then the schema helpers shared with
@@ -125,10 +126,18 @@ Implementation details:
       may pass their own `max_time`); `max_facts` and `max_iterations` keep
       biscuit's defaults. A refusal at a limit is an `AuthorizationError`
       whose message holds `LIMIT_ERROR_TEXT`.
-    - `extra_check_list` carries authorizer checks, e.g. the compiler
-      version check of `agentdiet.caveats.get_compiler_check()`; they see
-      the authority block and the authorizer only.
-    - public constants: `PROJECTION_VERSION`, `NUMBER_SCALE`,
+    - `authorize_call()` and `authorize_listing()` add the compiler check
+      (`get_compiler_check`): `check if ad:compiler($v), $v >=
+      MIN_COMPILER_VERSION` (or `min_compiler_version`), against the
+      `ad:compiler` fact the compiler writes in grant blocks. Authorizer
+      checks see the authority block and the authorizer only, so a token
+      without the fact there, or compiled before the minimum, is denied:
+      raising the minimum after a compiler fix retires the tokens compiled
+      with the flaw. With the projection and schema facts they emit, the
+      defaults are what the profile requires of an authorizer.
+    - `extra_check_list` carries other authorizer checks; they see the
+      authority block and the authorizer only.
+    - public constants: `MIN_COMPILER_VERSION`, `PROJECTION_VERSION`, `NUMBER_SCALE`,
       `SCHEMA_HASH_LENGTH`, `AUTHORIZER_MAX_TIME`, `AUTHORIZER`,
       `LIMIT_ERROR_TEXT`.
 
@@ -170,8 +179,10 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from urllib.parse import unquote
 
-from biscuit_auth import AuthorizerBuilder, Fact, Policy
+from biscuit_auth import AuthorizerBuilder, Check, Fact, Policy
 
+# oldest `ad:compiler` version accepted in the authority block of a token
+MIN_COMPILER_VERSION = 1
 # version of the projection: which facts the authorizer emits; compiled
 # blocks check it (`agentdiet.caveats`), so an authorizer older than a
 # token denies instead of ignoring the facts it does not emit
@@ -199,6 +210,9 @@ _ANNOTATION_KEY_SET = {"title", "description", "default", "examples", "deprecate
 # $ref expansions per normalized schema, against exponential blow-up
 _MAX_REF_EXPANSION_COUNT = 1000
 
+_COMPILER_CHECK_CODE = "check if ad:compiler($v), $v >= {min_version}"
+_COMPILER_CHECK_PATTERN = re.compile(r"check if ad:compiler\(\$v\), \$v >= -?\d+")
+
 _FAILED_CHECK_INTRO = "the following checks failed: "
 # separates the failed checks in an AuthorizationError message
 _FAILED_CHECK_SEPARATOR_PATTERN = re.compile(
@@ -207,7 +221,7 @@ _FAILED_CHECK_SEPARATOR_PATTERN = re.compile(
 
 def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict,
                    policy_list=None, extra_fact_list=None, extra_check_list=None,
-                   max_time=None):
+                   max_time=None, min_compiler_version=None):
     """Authorize one tools/call against a verified token.
 
     Args:
@@ -221,10 +235,13 @@ def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict,
             order. Defaults to `get_policy_list()`.
         extra_fact_list (list[Fact] | None): Server-side facts added to the
             authorizer, e.g. `spent(...)` for a cumulative budget.
-        extra_check_list (list[Check] | None): Authorizer checks, e.g. the
-            compiler version check.
+        extra_check_list (list[Check] | None): Authorizer checks, added
+            to the compiler check.
         max_time (timedelta | None): Time limit of the authorization;
             None means `AUTHORIZER_MAX_TIME`.
+        min_compiler_version (int | None): Oldest `ad:compiler` version
+            accepted (`get_compiler_check`); None means
+            `MIN_COMPILER_VERSION`.
 
     Returns:
         Authorizer: The authorizer after a successful authorization, for
@@ -245,14 +262,16 @@ def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict,
         policy_list = get_policy_list()
     fact_list = get_fact_list(server_name, tool_name, arguments_dict, schema_dict)
     fact_list += extra_fact_list or []
-    authorizer = build_authorizer_builder(fact_list, policy_list, extra_check_list,
+    check_list = [get_compiler_check(min_compiler_version), *(extra_check_list or [])]
+    authorizer = build_authorizer_builder(fact_list, policy_list, check_list,
                                           max_time).build(token)
     authorizer.authorize()
     return authorizer
 
 
 def authorize_listing(token, server_name, tool_name, schema_dict, policy_list=None,
-                      extra_fact_list=None, extra_check_list=None, max_time=None):
+                      extra_fact_list=None, extra_check_list=None, max_time=None,
+                      min_compiler_version=None):
     """Authorize a tool whatever its arguments, e.g. to list it.
 
     Args:
@@ -269,6 +288,7 @@ def authorize_listing(token, server_name, tool_name, schema_dict, policy_list=No
         extra_check_list (list[Check] | None): Authorizer checks, as for
             `authorize_call`.
         max_time (timedelta | None): Time limit, as for `authorize_call`.
+        min_compiler_version (int | None): As for `authorize_call`.
 
     Returns:
         Authorizer: The authorizer after a successful authorization.
@@ -282,10 +302,32 @@ def authorize_listing(token, server_name, tool_name, schema_dict, policy_list=No
     fact_list = _get_context_fact_list(server_name, tool_name, get_schema_hash(schema_dict))
     fact_list.append(Fact("mcp:listing(true)"))
     fact_list += extra_fact_list or []
-    authorizer = build_authorizer_builder(fact_list, policy_list, extra_check_list,
+    check_list = [get_compiler_check(min_compiler_version), *(extra_check_list or [])]
+    authorizer = build_authorizer_builder(fact_list, policy_list, check_list,
                                           max_time).build(token)
     authorizer.authorize()
     return authorizer
+
+
+def get_compiler_check(min_version=None):
+    """Return the authorizer check denying tokens of an older compiler.
+
+    Args:
+        min_version (int | None): Oldest accepted `ad:compiler` version;
+            None means `MIN_COMPILER_VERSION`.
+
+    Returns:
+        Check: `check if ad:compiler($v), $v >= <min_version>`. Tokens
+        without `ad:compiler` in their authority block fail it too.
+    """
+    if min_version is None:
+        min_version = MIN_COMPILER_VERSION
+    return Check(_COMPILER_CHECK_CODE, {"min_version": min_version})
+
+
+def is_compiler_check(check_source):
+    """Return whether a check is the check of `get_compiler_check`."""
+    return _COMPILER_CHECK_PATTERN.fullmatch(check_source) is not None
 
 
 def get_failed_check_list(error):

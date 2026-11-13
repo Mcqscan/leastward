@@ -175,7 +175,7 @@ def test_block_level_checks_are_recognized():
     kind_list = [dc.recognize_check(source).kind
                  for source in str(block).split(";\n") if source]
     assert kind_list == [dc.PROJECTION, dc.TOOL_ALLOW, dc.SCHEMA_BINDING, dc.EXPIRY]
-    assert dc.recognize_check(str(cv.get_compiler_check())).kind == dc.COMPILER
+    assert dc.recognize_check(str(ts.get_compiler_check())).kind == dc.COMPILER
     assert dc.recognize_check(str(cv.get_projection_check(3))).kind == dc.PROJECTION
 
 
@@ -260,7 +260,8 @@ _key_pair = KeyPair()
 def get_message_list(constraint, arguments_dict):
     """Return the messages of the failed checks of one denied call."""
     policy = cv.ToolPolicy(SERVER_NAME, TOOL_NAME, [constraint])
-    builder = BiscuitBuilder("right({s}, {t});", {"s": SERVER_NAME, "t": TOOL_NAME})
+    builder = BiscuitBuilder("right({s}, {t}); ad:compiler({v});",
+                             {"s": SERVER_NAME, "t": TOOL_NAME, "v": cv.COMPILER_VERSION})
     token = builder.build(_key_pair.private_key).append(
         cv.compile_caveat_block([policy], SCHEMA_BY_TOOL_DICT))
     with pytest.raises(AuthorizationError) as error_info:

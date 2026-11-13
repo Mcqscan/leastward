@@ -32,9 +32,9 @@ Implementation details:
       exact values such as `"0.1"`.
     - the shared field types are explicit `TypeAlias`es, so static type
       checkers (e.g. Pylance) treat them as types, not as variables.
-    - unknown fields are rejected (`extra="forbid"`): `json_form` ignores
-      them, so without these models a typo like `"constriants"` would
-      silently drop every constraint, and `"maximum"` would be ignored.
+    - unknown fields are rejected (`extra="forbid"`), as `json_form`
+      refuses unknown keys; `tests/test_policy_models.py` checks that both
+      accept the same keys.
     - date bounds are aware datetimes; they are dumped as RFC 3339 strings.
     - `tests/test_policy_models.py` checks that the set of constraint types
       matches `json_form.CONSTRAINT_TYPES_BY_KIND`, so the two cannot

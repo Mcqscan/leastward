@@ -34,6 +34,10 @@ Implementation details:
       `max_length` and `max_items` is an integer. Other values are passed
       as decoded; unit conversion against the schema happens when the
       policy is compiled, as for Python-built constraints.
+    - Keys other than the ones above are refused
+      (`TOOL_POLICY_KEY_SET`, `CONSTRAINT_KEY_SET_BY_TYPE`): a typo such as
+      `"constriants"` or `"maximum"` would otherwise drop a restriction
+      silently. `agentdiet.caveats.policy_models` describes the same keys.
     - Malformed input raises `PolicyFormatError` (a `ValueError`: it is bad
       input data, not a programming error) with a message naming the field,
       also for parameters the typed string constraints refuse (a domain
@@ -105,6 +109,29 @@ class PolicyFormatError(ValueError):
     """The JSON form of a tool policy is malformed."""
 
 
+# keys of a tool policy, and of each constraint type besides `type` and
+# `path`; any other key is refused
+TOOL_POLICY_KEY_SET = frozenset({"server", "tool", "constraints"})
+CONSTRAINT_KEY_SET_BY_TYPE = {
+    constraint_type: frozenset({"type", "path", *key_list})
+    for constraint_type, key_list in {
+        "equals": ["value", "required"],
+        "one_of": ["values", "required"],
+        "at_most": ["max", "required"],
+        "at_least": ["min", "required"],
+        "between": ["min", "max", "required"],
+        "date_range": ["after", "before", "required"],
+        "all_items_in": ["values"],
+        "forbid": ["value"],
+        "email_in_domain": ["domains", "include_subdomains", "required"],
+        "email_list_in_domain": ["domains", "include_subdomains", "required"],
+        "url_host_in": ["hosts", "include_subdomains", "schemes", "ports", "required"],
+        "path_beneath": ["root", "required"],
+        "name_prefix": ["prefix", "required"],
+        "max_length": ["max", "required"],
+        "max_items": ["max"],
+    }.items()
+}
 CONSTRAINT_TYPES_BY_KIND = {
     "string": ["equals", "one_of", "email_in_domain", "email_list_in_domain", "url_host_in",
                "path_beneath", "name_prefix", "max_length"],
@@ -150,6 +177,7 @@ def tool_policy_list_from_json(json_list):
 def tool_policy_from_json(json_dict):
     """Return one ToolPolicy from its JSON form."""
     _require_dict(json_dict, "tool policy")
+    _require_known_keys(json_dict, TOOL_POLICY_KEY_SET, "tool policy")
     constraint_json_list = json_dict.get("constraints", [])
     if not isinstance(constraint_json_list, list):
         raise PolicyFormatError("'constraints' must be a list")
@@ -169,6 +197,8 @@ def constraint_from_json(json_dict):
     constraint_type = json_dict.get("type")
     if constraint_type not in _PARSER_BY_TYPE:
         raise PolicyFormatError(f"unknown constraint type: {constraint_type!r}")
+    _require_known_keys(json_dict, CONSTRAINT_KEY_SET_BY_TYPE[constraint_type],
+                        constraint_type)
     path_list = _get_path(json_dict)
     try:
         return _PARSER_BY_TYPE[constraint_type](json_dict, path_list)
@@ -348,6 +378,12 @@ def _get_name_type_list(name):
 def _require_dict(value, label):
     if not isinstance(value, dict):
         raise PolicyFormatError(f"{label} must be an object")
+
+
+def _require_known_keys(json_dict, key_set, label):
+    unknown_key_list = sorted(str(key) for key in json_dict.keys() - key_set)
+    if unknown_key_list:
+        raise PolicyFormatError(f"{label}: unknown keys {unknown_key_list}")
 
 
 def _get_str(json_dict, key):

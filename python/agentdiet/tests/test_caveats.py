@@ -74,9 +74,10 @@ def root_key_pair():
 
 def issue_token(root_key_pair, code, parameter_dict):
     """Sign an authority block and return the verified token."""
-    token_b64 = BiscuitBuilder(code, parameter_dict).build(
-        root_key_pair.private_key
-    ).to_base64()
+    builder = BiscuitBuilder(code, parameter_dict)
+    # the compiler version fact authorizers require
+    builder.add_fact(Fact("ad:compiler({v})", {"v": ts.MIN_COMPILER_VERSION}))
+    token_b64 = builder.build(root_key_pair.private_key).to_base64()
     return Biscuit.from_base64(token_b64, root_key_pair.public_key)
 
 

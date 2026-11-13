@@ -117,9 +117,9 @@ def verify(builder, root_key_pair):
 def token(root_key_pair):
     """Verified token granting all three tools, no caveats."""
     builder = BiscuitBuilder(
-        "right({s}, {q}); right({s}, {d}); right({s}, {u});",
+        "right({s}, {q}); right({s}, {d}); right({s}, {u}); ad:compiler({v});",
         {"s": SERVER_NAME, "q": QUERY_TOOL_NAME, "d": DELETE_TOOL_NAME,
-         "u": UNLISTED_TOOL_NAME},
+         "u": UNLISTED_TOOL_NAME, "v": cv.COMPILER_VERSION},
     )
     return verify(builder, root_key_pair)
 

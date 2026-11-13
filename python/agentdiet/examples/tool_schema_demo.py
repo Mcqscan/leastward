@@ -70,8 +70,11 @@ def main():
     """Issue a token, then authorize an allowed and a denied tools/call."""
     # throwaway key pair: real root keys come from secret storage
     root_key_pair = KeyPair()
+    # ad:compiler: the compiler version authorizers require (here written by
+    # hand; `agentdiet.caveats.compile_grant_block` writes it)
     token_b64 = BiscuitBuilder(
-        "right({server}, {tool})", {"server": SERVER_NAME, "tool": "query_orders"}
+        "right({server}, {tool}); ad:compiler({version})",
+        {"server": SERVER_NAME, "tool": "query_orders", "version": ts.MIN_COMPILER_VERSION},
     ).build(root_key_pair.private_key).to_base64()
 
     # request layer: verify the token once, then authorize each tools/call

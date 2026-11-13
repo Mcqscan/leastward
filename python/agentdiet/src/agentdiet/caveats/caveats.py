@@ -147,8 +147,9 @@ Implementation details:
       denies instead of letting a `reject if` on a fact it does not emit
       pass. Every block compiled today needs version 1.
     - a grant block also gets `ad:compiler(COMPILER_VERSION)`, the version
-      of this compiler. Authorizers add `get_compiler_check()`, which denies
-      tokens compiled before `MIN_COMPILER_VERSION`: raise it after a
+      of this compiler. Authorizers check it (`ts.get_compiler_check()`,
+      added by `ts.authorize_call` and `ts.authorize_listing`), denying
+      tokens compiled before `ts.MIN_COMPILER_VERSION`: raise it after a
       security fix of the compiler, so tokens compiled with the flaw deny
       until reissued. Only the authority block counts (authorizer checks
       do not see the facts of appended blocks); caveat blocks appended by
@@ -223,7 +224,7 @@ Usage tips:
 
     # authorizer side: tell an expired token from a denied call
     try:
-        ts.authorize_call(token, ..., extra_check_list=[cv.get_compiler_check()])
+        ts.authorize_call(token, ...)
     except AuthorizationError as error:
         failed_check_list = ts.get_failed_check_list(error)
         expired = any(cv.is_expiry_check(check) for check in failed_check_list)
@@ -245,9 +246,9 @@ from biscuit_auth import BiscuitBuilder, BlockBuilder, Check, Fact
 from agentdiet.caveats import grammars as gr
 from agentdiet.tool_schema import tool_schema as ts
 
-# version written in grant blocks, and the oldest version authorizers accept
+# version written in grant blocks; authorizers accept it from
+# `ts.MIN_COMPILER_VERSION` on
 COMPILER_VERSION = 1
-MIN_COMPILER_VERSION = 1
 # oldest projection (`ts.PROJECTION_VERSION`) emitting every fact that the
 # checks of a compiled block read; checked by every compiled block
 REQUIRED_PROJECTION_VERSION = 1
@@ -304,8 +305,6 @@ _EXPIRY_CHECK_CODE = "check if time($t), $t <= {expires_at}"
 _EXPIRY_CHECK_PATTERN = re.compile(
     r"check if time\(\$t\), \$t <= \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
 _COMPILER_FACT_CODE = "ad:compiler({version})"
-_COMPILER_CHECK_CODE = "check if ad:compiler($v), $v >= {min_version}"
-_COMPILER_CHECK_PATTERN = re.compile(r"check if ad:compiler\(\$v\), \$v >= -?\d+")
 _PROJECTION_CHECK_CODE = "check if mcp:projection($v), $v >= {min_version}"
 _PROJECTION_CHECK_PATTERN = re.compile(r"check if mcp:projection\(\$v\), \$v >= -?\d+")
 _RESOURCE_CHECK_CODE = "check if mcp:resource({resource})"
@@ -1148,19 +1147,6 @@ def compile_grant_block(tool_policy_list, schema_by_tool_dict, expires_at=None, 
     return builder
 
 
-def get_compiler_check(min_version=MIN_COMPILER_VERSION):
-    """Return the authorizer check denying tokens of an older compiler.
-
-    Args:
-        min_version (int): Oldest accepted `ad:compiler` version.
-
-    Returns:
-        Check: `check if ad:compiler($v), $v >= <min_version>`. Tokens
-        without `ad:compiler` in their authority block fail it too.
-    """
-    return Check(_COMPILER_CHECK_CODE, {"min_version": min_version})
-
-
 def get_projection_check(min_version=REQUIRED_PROJECTION_VERSION):
     """Return the check a compiled block makes on the authorizer's projection.
 
@@ -1213,11 +1199,6 @@ def is_expiry_check(check_source):
         written in any other form (raw Datalog) is not recognized.
     """
     return _EXPIRY_CHECK_PATTERN.fullmatch(check_source) is not None
-
-
-def is_compiler_check(check_source):
-    """Return whether a check is the check of `get_compiler_check`."""
-    return _COMPILER_CHECK_PATTERN.fullmatch(check_source) is not None
 
 
 def get_guarded_code(quantifier, predicate_code, expression_code):
