@@ -1,7 +1,7 @@
 # Image of one AgentDiet Python project for the demo (compose.yaml).
 # Build context: the repository root, a uv workspace (pyproject.toml there).
-#   docker build -f demo/python.Dockerfile --build-arg PROJECT=gateway .
-# PROJECT: directory of a workspace member, e.g. gateway, issuer,
+#   docker build -f demo/python.Dockerfile --build-arg PROJECT=deployments/gateway .
+# PROJECT: directory of a workspace member, e.g. deployments/gateway,
 # demo/notes_server, demo/notes_embedded. Only it and its dependencies are
 # installed, into the workspace's .venv; its console scripts end up on PATH.
 
@@ -15,11 +15,11 @@ ENV UV_LINK_MODE=copy \
 WORKDIR /src
 COPY pyproject.toml uv.lock .python-version ./
 # every workspace member's pyproject.toml, so uv sees the whole workspace
-COPY gateway/pyproject.toml gateway/
-COPY issuer/pyproject.toml issuer/
+COPY deployments/gateway/pyproject.toml deployments/gateway/
+COPY deployments/issuer/pyproject.toml deployments/issuer/
 COPY demo/notes_server/pyproject.toml demo/notes_server/
 COPY demo/notes_embedded/pyproject.toml demo/notes_embedded/
-COPY framework framework
+COPY python/agentdiet python/agentdiet
 COPY ${PROJECT} ${PROJECT}
 
 WORKDIR /src/${PROJECT}
