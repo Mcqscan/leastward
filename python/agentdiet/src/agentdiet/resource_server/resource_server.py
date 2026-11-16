@@ -67,14 +67,23 @@ Implementation details:
     - catalog facts count only for issuers trusted with `catalog=True`.
     - `get_user` reads the `user(<user>)` fact of the authority block, which
       only the issuer can write: attenuated tokens keep it, appended blocks
-      cannot change it.
+      cannot change it. Only a string counts, and only when it is the one
+      user of the block.
     - `authorize_call` runs `agentdiet.tool_schema.authorize_call` with the
       default policies. A denial, or an argument that cannot be projected
       into facts, raises `CallDeniedError` with a reason for the agent, and
-      logs the raw Biscuit error (INFO, logger of this module). Validate
-      the arguments against the tool's `inputSchema` first: facts are
-      projected by path, so `{"amount": [20]}` would not match an optional
-      `amount` limit.
+      logs the raw Biscuit error (INFO, logger of this module). The
+      projection checks the JSON type of every typed argument, so no
+      validation against the tool's `inputSchema` is needed first; a
+      server may still run one (e.g. for `enum` or `pattern`).
+    - an argument that cannot be projected gets one fixed text per cause
+      (`ts.ProjectionError.code`), naming its path: `argument rejected:
+      `<path>` must be of type <types>, as the tool's schema says`, `...
+      has more than 6 decimals`, `... is out of the range the token's
+      checks can compare` (beyond +-(2^53 - 1), the int64 range once
+      scaled, or a date before 1970), `... must be an RFC 3339 date-time
+      with an offset, e.g. 2026-01-01T12:00:00Z`. A value of no JSON type
+      gets `argument rejected: an argument is not a JSON value`.
     - the reason explains each failed check in plain words
       (`agentdiet.caveats.decompiler`): what the argument must be, its
       value, how to fix the call, and where the check comes from (`issuer
@@ -84,13 +93,20 @@ Implementation details:
       recognize are quoted. Messages are deduplicated and joined by
       newlines, at most `REASON_LENGTH` characters (`(and N more)` for the
       rest). A refusal at the authorizer's limits (the time limit of
-      `max_time`) says the call is too large for the token's checks; one
-      without failed checks says the token does not grant the tool. Values
+      `max_time`) says the call is too large for the token's checks
+      (`LIMIT_REASON`); one where a check met a value it cannot compare
+      (`ts.TYPE_ERROR_TEXT`: a `null` against a bound or a pattern, or a
+      value of another type than the check's) says so (`TYPE_ERROR_REASON`:
+      Biscuit aborts, so no failed check is reported); one without failed
+      checks says the token does not grant the tool. Values
       and parameters are quoted (`cv.quote_value`): a block written by
       another holder cannot turn the reason into instructions.
     - `max_time` (calls, listings, passthrough) is the authorizer's time
       limit; None means `ts.AUTHORIZER_MAX_TIME`. The expiry check keeps the
       default: it runs no argument check.
+    - `now` (verification, calls, listings, passthrough) fixes the time of
+      the authorization (`ts.authorize_call`) or of the expiry check; None
+      means the current time.
     - no revocation check yet (see the root TODO.md).
 
 Usage tips:
@@ -137,6 +153,25 @@ logger = logging.getLogger(__name__)
 REASON_LENGTH = 300
 # why a token compiled before ts.MIN_COMPILER_VERSION is rejected
 OUTDATED_COMPILER_TEXT = "token compiled by an outdated issuer; get a new token"
+# reason of a call denied at the authorizer's time limit
+LIMIT_REASON = ("the call is too large for the token's checks (time limit reached); "
+                "send fewer items per call")
+# reason of a call whose argument a check cannot compare (Biscuit aborts)
+TYPE_ERROR_REASON = ("an argument has a value the token's checks cannot compare (a null, or "
+                     "another type than the check's); send a value of the type the check "
+                     "expects")
+# reason of a call holding a value of no JSON type
+NOT_JSON_REASON = "argument rejected: an argument is not a JSON value"
+# per projection error code, the reason of a call; {path} is the argument
+_PROJECTION_REASON_BY_CODE = {
+    ts.WRONG_TYPE: "argument rejected: `{path}` must be of type {types}, as the tool's "
+                   "schema says",
+    ts.TOO_PRECISE: "argument rejected: `{path}` has more than 6 decimals",
+    ts.OUT_OF_RANGE: "argument rejected: `{path}` is out of the range the token's checks "
+                     "can compare",
+    ts.INVALID_DATE_TIME: "argument rejected: `{path}` must be an RFC 3339 date-time with an "
+                          "offset, e.g. 2026-01-01T12:00:00Z",
+}
 
 
 @dataclass(frozen=True)
@@ -200,7 +235,7 @@ def verify_authorization(authorization_list, issuer_by_key_id_dict, server_name=
     return verify_token(token_b64, issuer_by_key_id_dict, server_name)
 
 
-def verify_token(token_b64, issuer_by_key_id_dict, server_name=None):
+def verify_token(token_b64, issuer_by_key_id_dict, server_name=None, now=None):
     """Verify a base64 token and check its issuer may grant the server.
 
     Args:
@@ -209,6 +244,8 @@ def verify_token(token_b64, issuer_by_key_id_dict, server_name=None):
             root key id.
         server_name (str | None): Name of the called server; None skips the
             issuer trust check, for requests not aimed at one server.
+        now (datetime | None): Aware time of the expiry check; None means
+            the current time.
 
     Returns:
         tuple[Biscuit, TrustedIssuer]: The verified token and its issuer.
@@ -235,7 +272,7 @@ def verify_token(token_b64, issuer_by_key_id_dict, server_name=None):
     if server_name is not None and server_name not in issuer.server_set:
         raise TokenError("token issuer is not trusted for this server")
 
-    _check_expiry(token)
+    _check_expiry(token, now)
     _check_compiler_version(token)
     return token, issuer
 
@@ -249,7 +286,7 @@ def get_granted_tool_set(token, server_name):
 
 
 def get_listed_tool_set(token, server_name, schema_by_tool_name_dict, resource_uri,
-                        max_time=None):
+                        max_time=None, now=None):
     """Return the tools the token allows, whatever their arguments.
 
     Args:
@@ -259,6 +296,8 @@ def get_listed_tool_set(token, server_name, schema_by_tool_name_dict, resource_u
             the server's tools) and their `inputSchema`.
         resource_uri (str): Canonical URI of the called endpoint.
         max_time (timedelta | None): Time limit of each authorization.
+        now (datetime | None): Aware time of the listing; None means the
+            current time.
 
     Returns:
         set[str]: The candidates granted by the authority block and passing
@@ -271,10 +310,11 @@ def get_listed_tool_set(token, server_name, schema_by_tool_name_dict, resource_u
     return {tool_name for tool_name, schema_dict in schema_by_tool_name_dict.items()
             if tool_name in granted_tool_set
             and _authorize_listing(token, server_name, tool_name, schema_dict, resource_uri,
-                                   max_time) is None}
+                                   max_time, now) is None}
 
 
-def is_tool_listed(token, server_name, tool_name, schema_dict, resource_uri, max_time=None):
+def is_tool_listed(token, server_name, tool_name, schema_dict, resource_uri, max_time=None,
+                   now=None):
     """Return whether the token lists a tool, before a call of it is authorized.
 
     A tool the token does not list is unknown to its holder, except when
@@ -289,6 +329,8 @@ def is_tool_listed(token, server_name, tool_name, schema_dict, resource_uri, max
         schema_dict (dict): The tool's `inputSchema`.
         resource_uri (str): Canonical URI of the called endpoint.
         max_time (timedelta | None): Time limit of the authorization.
+        now (datetime | None): Aware time of the call; None means the
+            current time.
 
     Returns:
         bool: True when listed, False when the tool is unknown to the token.
@@ -301,7 +343,7 @@ def is_tool_listed(token, server_name, tool_name, schema_dict, resource_uri, max
     if tool_name not in get_granted_tool_set(token, server_name):
         return False
     error = _authorize_listing(token, server_name, tool_name, schema_dict, resource_uri,
-                               max_time)
+                               max_time, now)
     if error is None:
         return True
 
@@ -316,7 +358,7 @@ def is_tool_listed(token, server_name, tool_name, schema_dict, resource_uri, max
 
 
 def may_use_passthrough(token, server_name, schema_by_tool_name_dict, resource_uri,
-                        max_time=None):
+                        max_time=None, now=None):
     """Return whether the token may use the server's non-tool methods.
 
     No fact describes non-tool methods yet, so the token cannot restrict
@@ -332,12 +374,14 @@ def may_use_passthrough(token, server_name, schema_by_tool_name_dict, resource_u
             and their `inputSchema`.
         resource_uri (str): Canonical URI of the called endpoint.
         max_time (timedelta | None): Time limit of each authorization.
+        now (datetime | None): Aware time of the request; None means the
+            current time.
 
     Raises:
         TokenError: The token expired.
     """
     return bool(get_listed_tool_set(token, server_name, schema_by_tool_name_dict, resource_uri,
-                                    max_time))
+                                    max_time, now))
 
 
 def has_catalog_access(token, issuer, server_name):
@@ -367,17 +411,17 @@ def has_catalog_index_access(token, issuer):
 
 
 def get_user(token):
-    """Return the `user` fact of the authority block, or None if not exactly one."""
+    """Return the `user` of the authority block, or None unless it is exactly one string."""
     authorizer = AuthorizerBuilder().build(token)
     fact_list = authorizer.query(Rule("subject($user) <- user($user)"))
     user_set = {fact.terms[0] for fact in fact_list}
-    if len(user_set) != 1:
+    if len(user_set) != 1 or not isinstance(next(iter(user_set)), str):
         return None
-    return str(next(iter(user_set)))
+    return next(iter(user_set))
 
 
 def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict, resource_uri,
-                   max_time=None):
+                   max_time=None, now=None):
     """Authorize one tools/call against a verified token.
 
     Args:
@@ -389,6 +433,8 @@ def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict, r
         schema_dict (dict): The tool's `inputSchema`.
         resource_uri (str): Canonical URI of the called endpoint.
         max_time (timedelta | None): Time limit of the authorization.
+        now (datetime | None): Aware time of the call; None means the
+            current time.
 
     Raises:
         TokenError: The token expired.
@@ -399,14 +445,16 @@ def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict, r
     try:
         ts.authorize_call(token, server_name, tool_name, arguments_dict, schema_dict,
                           extra_fact_list=[_get_resource_fact(resource_uri)],
-                          max_time=max_time)
+                          max_time=max_time, now=now)
     except AuthorizationError as error:
         _raise_if_expired(error)
         logger.info("call denied: server=%r tool=%r: %s", server_name, tool_name, error)
         reason = get_denial_reason(error, server_name, tool_name, arguments_dict, schema_dict)
         raise CallDeniedError(reason) from None
-    except (ValueError, TypeError) as error:
-        raise CallDeniedError(f"argument rejected: {error}") from None
+    except ts.ProjectionError as error:
+        raise CallDeniedError(get_projection_reason(error)) from None
+    except TypeError:
+        raise CallDeniedError(NOT_JSON_REASON) from None
 
 
 def get_denial_reason(error, server_name, tool_name, arguments_dict, schema_dict):
@@ -424,8 +472,9 @@ def get_denial_reason(error, server_name, tool_name, arguments_dict, schema_dict
         most `REASON_LENGTH` characters.
     """
     if ts.LIMIT_ERROR_TEXT in str(error):
-        return ("the call is too large for the token's checks (time limit reached); "
-                "send fewer items per call")
+        return LIMIT_REASON
+    if ts.TYPE_ERROR_TEXT in str(error):
+        return TYPE_ERROR_REASON
     detail_list = ts.get_failed_check_detail_list(error)
     if not detail_list:
         return f"the token does not grant the tool {cv.quote_value(tool_name)}"
@@ -439,6 +488,19 @@ def get_denial_reason(error, server_name, tool_name, arguments_dict, schema_dict
     return _join_messages(message_list)
 
 
+def get_projection_reason(error):
+    """Return the reason for the agent of a call with an unprojectable argument.
+
+    Args:
+        error (ts.ProjectionError): The error of the projection.
+
+    Returns:
+        str: The fixed text of its code (see the module docstring).
+    """
+    return _PROJECTION_REASON_BY_CODE[error.code].format(
+        path=cv.format_path(error.path_list or []), types=" or ".join(error.type_list))
+
+
 def is_expired(token):
     """Return whether an expiry check of a verified token fails now."""
     try:
@@ -448,9 +510,11 @@ def is_expired(token):
     return False
 
 
-def _check_expiry(token):
-    """Raise TokenError if an expiry check of the token fails now."""
-    builder = ts.build_authorizer_builder([Fact("time({now})", {"now": datetime.now(tz=UTC)})],
+def _check_expiry(token, now=None):
+    """Raise TokenError if an expiry check of the token fails at now (None: the current time)."""
+    if now is None:
+        now = datetime.now(tz=UTC)
+    builder = ts.build_authorizer_builder([Fact("time({now})", {"now": now.astimezone(UTC)})],
                                           [Policy("allow if true")])
     try:
         builder.build(token).authorize()
@@ -459,7 +523,8 @@ def _check_expiry(token):
         _raise_if_expired(error)
 
 
-def _authorize_listing(token, server_name, tool_name, schema_dict, resource_uri, max_time):
+def _authorize_listing(token, server_name, tool_name, schema_dict, resource_uri, max_time,
+                       now):
     """Return None if the token lists the tool, else the AuthorizationError.
 
     Raises:
@@ -468,7 +533,7 @@ def _authorize_listing(token, server_name, tool_name, schema_dict, resource_uri,
     try:
         ts.authorize_listing(token, server_name, tool_name, schema_dict,
                              extra_fact_list=[_get_resource_fact(resource_uri)],
-                             max_time=max_time)
+                             max_time=max_time, now=now)
     except AuthorizationError as error:
         _raise_if_expired(error)
         return error
@@ -534,10 +599,6 @@ def _explain_failed_check(origin, source, schema_by_tool_dict, arguments_dict):
         return f"{where}: only the tools {cv.quote_value(tool_list)} are allowed"
 
     path = cv.format_path(recognized.path_list)
-    if recognized.kind == dc.CONTAINER:
-        return f"{where}: `{path}` must be a single value, not an object or an array"
-    if recognized.kind == dc.ITEM_CONTAINER:
-        return f"{where}: `{path}` must be an array of single values"
     return f"{where}: `{path}` is missing; this grant requires it"
 
 

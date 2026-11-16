@@ -82,10 +82,14 @@ def restrict(token, constraint_list):
 
 
 def is_allowed(token, arguments_dict):
-    """Authorize one call; False on AuthorizationError only."""
+    """Authorize one call; False on AuthorizationError or ProjectionError only.
+
+    The projection refuses a value of another JSON type than its argument's
+    (a container where a scalar is typed): a deny, as in `rs.authorize_call`.
+    """
     try:
         ts.authorize_call(token, SERVER_NAME, TOOL_NAME, arguments_dict, SCHEMA)
-    except AuthorizationError:
+    except (AuthorizationError, ts.ProjectionError):
         return False
     return True
 
@@ -509,16 +513,13 @@ GOLDEN_CASE_LIST = [
         _ALLOW
         + f'reject if {_GUARD}, mcp:arg(["value"], $v), '
           f'!($v.matches("^{_LOCAL}@(?:{_LABEL}\\.)*(?:[Ff][Oo][Oo]\\.[Cc][Oo][Mm]'
-          f'|[Bb][Aa][Rr]\\.[Oo][Rr][Gg])$"));\n'
-        + f'reject if {_GUARD}, mcp:arg_container(["value"], $k);\n',
+          f'|[Bb][Aa][Rr]\\.[Oo][Rr][Gg])$"));\n',
         id="email-optional-subdomains"),
     pytest.param(
         [cv.EmailInDomain(["values"], ["foo.com"])],
         _ALLOW
         + f'reject if {_GUARD}, mcp:arg($p, $v), $p.starts_with(["values"]), '
           f'!($v.matches("^{_LOCAL}@(?:[Ff][Oo][Oo]\\.[Cc][Oo][Mm])$"));\n'
-        + f'reject if {_GUARD}, mcp:arg_container($p, $k), $p.starts_with(["values"]), '
-          f'$p != ["values"] || $k != "array";\n'
         + f'check if {_CHECK_GUARD} or mcp:arg_container(["values"], $k), $k == "array" '
           f'or mcp:listing(true);\n'
         + f'reject if {_GUARD}, mcp:arg(["values", 20], $item);\n'
@@ -570,8 +571,7 @@ GOLDEN_CASE_LIST = [
     pytest.param(
         [cv.MaxLength(["value"], 100, required=False)],
         _ALLOW
-        + f'reject if {_GUARD}, mcp:arg(["value"], $v), !($v.length() <= 100);\n'
-        + f'reject if {_GUARD}, mcp:arg_container(["value"], $k);\n',
+        + f'reject if {_GUARD}, mcp:arg(["value"], $v), !($v.length() <= 100);\n',
         id="max-length"),
     pytest.param(
         [cv.MaxItems(["values"], 3)],

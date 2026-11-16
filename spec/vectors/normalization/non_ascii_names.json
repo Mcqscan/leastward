@@ -1,0 +1,49 @@
+{
+  "name": "non_ascii_names",
+  "input": {
+    "schema": {
+      "type": "object",
+      "properties": {
+        "prénom": {
+          "type": "string"
+        },
+        "名前": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "expected": {
+    "normalized": {
+      "type": "object",
+      "properties": {
+        "prénom": {
+          "type": "string"
+        },
+        "名前": {
+          "type": "string"
+        }
+      }
+    },
+    "summary": [
+      {
+        "path": [
+          "prénom"
+        ],
+        "type": [
+          "string"
+        ]
+      },
+      {
+        "path": [
+          "名前"
+        ],
+        "type": [
+          "string"
+        ]
+      }
+    ],
+    "schema_hash": "3d8d3554f0f6945ebd4b8a448438a746"
+  },
+  "notes": "Non-ASCII names enter the hash input as they are (UTF-8), not escaped."
+}

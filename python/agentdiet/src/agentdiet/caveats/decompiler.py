@@ -5,9 +5,9 @@ Intention:
     refusal, `ts.get_failed_check_list`), and give back what they mean: the
     constraint with its type, path and parameters, the tool it applies to,
     or the kind of check (tool allow-list, expiry, compiler version,
-    projection version, audience, schema binding, container rules). Authorizers use it to
-    tell a model why a call was refused and how to fix it, instead of
-    quoting Datalog.
+    projection version, audience, schema binding, required array).
+    Authorizers use it to tell a model why a call was refused and how to fix
+    it, instead of quoting Datalog.
 
 Implementation details:
     - one regular expression per compiled shape, generated from the
@@ -58,8 +58,6 @@ from agentdiet.tool_schema import tool_schema as ts
 
 # kinds of RecognizedCheck
 CONSTRAINT = "constraint"
-CONTAINER = "container"
-ITEM_CONTAINER = "item_container"
 REQUIRED_ARRAY = "required_array"
 TOOL_ALLOW = "tool_allow"
 EXPIRY = "expiry"
@@ -90,9 +88,7 @@ class RecognizedCheck:
     """What one compiled check means.
 
     Attributes:
-        kind (str): `constraint`, `container` (an object or array where a
-            single value is expected), `item_container` (a container inside
-            an array checked item by item), `required_array`, `tool_allow`,
+        kind (str): `constraint`, `required_array`, `tool_allow`,
             `expiry`, `compiler`, `projection` (the authorizer's projection
             version), `resource` (audience check) or `schema_binding` (the
             schema hash a `ToolPolicy` was compiled against).
@@ -365,16 +361,6 @@ def _build_max_items(parameter_dict, _):
     return CONSTRAINT, path_list, cv.MaxItems(path_list, max_count)
 
 
-def _build_container(parameter_dict, _):
-    return CONTAINER, _get_path(parameter_dict, "path"), None
-
-
-def _build_item_container(parameter_dict, _):
-    if parameter_dict["array_kind"] != cv.ARRAY_KIND:
-        return None
-    return ITEM_CONTAINER, _get_path(parameter_dict, "prefix"), None
-
-
 def _build_required_array(parameter_dict, _):
     if parameter_dict["array_kind"] != cv.ARRAY_KIND:
         return None
@@ -406,9 +392,6 @@ def _get_shape_list():
         ((reject, cv.FORBID_PREDICATE, ""), _build_forbid),
         ((reject, cv.MAX_ITEMS_LEAF_PREDICATE, ""), _build_max_items),
         ((reject, cv.MAX_ITEMS_CONTAINER_PREDICATE, ""), _build_max_items),
-        ((reject, cv.CONTAINER_PREDICATE, ""), _build_container),
-        ((reject, cv.ITEM_CONTAINER_PREDICATE, cv.ITEM_CONTAINER_EXPRESSION),
-         _build_item_container),
         ((exists, cv.CONTAINER_PREDICATE, cv.ARRAY_PRESENT_EXPRESSION), _build_required_array),
     ]
     return [(_get_shape_pattern(*shape), build) for shape, build in shape_list]

@@ -1,0 +1,125 @@
+{
+  "name": "unprojectable_date_bound_not_rfc3339",
+  "input": {
+    "block": "caveat",
+    "policies": [
+      {
+        "server": "example",
+        "tool": "tool",
+        "constraints": [
+          {
+            "type": "date_range",
+            "path": [
+              "when"
+            ],
+            "after": "2026-01-01 00:00:00Z"
+          }
+        ]
+      }
+    ],
+    "schemas": [
+      {
+        "server": "example",
+        "tool": "tool",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string",
+              "description": "free text"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "open",
+                "closed",
+                "shipped"
+              ]
+            },
+            "count": {
+              "type": "integer"
+            },
+            "amount": {
+              "type": "number"
+            },
+            "flag": {
+              "type": "boolean"
+            },
+            "when": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "to": {
+              "type": "string",
+              "format": "email"
+            },
+            "url": {
+              "type": "string",
+              "format": "uri"
+            },
+            "file": {
+              "type": "string"
+            },
+            "branch": {
+              "type": "string"
+            },
+            "strings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "numbers": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            },
+            "filter": {
+              "type": "object",
+              "properties": {
+                "limit": {
+                  "type": "integer"
+                },
+                "region": {
+                  "type": "string"
+                }
+              }
+            },
+            "page": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "text"
+          ]
+        }
+      },
+      {
+        "server": "example",
+        "tool": "other",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "stage": "compile",
+    "class": "unprojectable_value"
+  },
+  "notes": "A date bound that is not RFC 3339 (a space instead of T)."
+}

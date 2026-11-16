@@ -1,0 +1,103 @@
+{
+  "name": "email_in_domain",
+  "input": {
+    "token": "EpoGCq0FCgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2VydmVyCgFzCghtY3A6dG9vbAoBdAoKbWNwOnNjaGVtYQogY2E1Yjg2ZjE5Y2FkNGZiNzFhNWZiODcwOGNmMDc5ZTcKB21jcDphcmcKAnRvClZeW0EtWmEtejAtOV8rLV0rKD86XC5bQS1aYS16MC05XystXSspKkAoPzpbRWVdW1h4XVtBYV1bTW1dW1BwXVtMbF1bRWVdXC5bQ2NdW09vXVtNbV0pJAoLbWNwOmxpc3RpbmcKDG1jcDpyZXNvdXJjZQobaHR0cHM6Ly9tY3AuZXhhbXBsZS5jb20vbWNwGAYiCQoHCIAIEgIQAiIJCgcIChIDGIEIIg4KDAgEEgMYgggSAxiDCDIlCiMKAggbEggIhAgSAwiFCBoTCgUKAwiFCAoECgIQAQoEGgIIAzJuClIKAggbEggIhggSAwiHCBIICIgIEgMIiQgaOAoFCgMIhwgKBQoDGIIICgQaAggWChYiFBIFCgMIiQgSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBChgKAggbEhIIiggSAxiCCBIDGIMIEgMYiwgykgEKUgoCCBsSCAiGCBIDCIcIEggIiAgSAwiJCBo4CgUKAwiHCAoFCgMYgggKBBoCCBYKFiIUEgUKAwiJCBIFCgMYgwgSBBoCCBYKBBoCCBgKBBICCAEKLQoCCBsSEQiMCBIHSgUKAxiNCBIDCIUIGhQKBQoDCIUICgUKAxiOCAoEGgIICAoNCgIIGxIHCI8IEgIwATIoCiYKAggbEgcIBRIDCIkIGhcKBQoDCIkICggKBiCAnLjYBgoEGgIIAjIQCg4KAggbEggIkAgSAxiRCBIkCAASIH_F_NMNgXcIzC7pzGRr639Rnds_EscwyLa3O_HG8qs3GkBgk1VvcBb8UDKg9FmGhXsaAy4ITnY3GSQir2BVnrq0iS-SaTXF7EAaUXIJaZPxFQD_6B5nrxvXWEgXsMu0pCcGKAEiIgog9VyF3sY7zpxTFWmH1SwhZn8T01VESFTn5jJv4ANiZCI=",
+    "blocks": [
+      "ad:compiler(2);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 1;\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"to\"], $v), $v.matches(\"^[A-Za-z0-9_+-]+(?:\\.[A-Za-z0-9_+-]+)*@(?:[Ee][Xx][Aa][Mm][Pp][Ll][Ee]\\.[Cc][Oo][Mm])$\") or mcp:listing(true);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n"
+    ],
+    "operation": "call",
+    "server": "example",
+    "tool": "tool",
+    "arguments": {
+      "to": "alice@evil.com"
+    },
+    "schema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "free text"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "open",
+            "closed",
+            "shipped"
+          ]
+        },
+        "count": {
+          "type": "integer"
+        },
+        "amount": {
+          "type": "number"
+        },
+        "flag": {
+          "type": "boolean"
+        },
+        "when": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "to": {
+          "type": "string",
+          "format": "email"
+        },
+        "url": {
+          "type": "string",
+          "format": "uri"
+        },
+        "file": {
+          "type": "string"
+        },
+        "branch": {
+          "type": "string"
+        },
+        "strings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "numbers": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "filter": {
+          "type": "object",
+          "properties": {
+            "limit": {
+              "type": "integer"
+            },
+            "region": {
+              "type": "string"
+            }
+          }
+        },
+        "page": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "text"
+      ]
+    },
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp"
+  },
+  "expected": {
+    "outcome": "denied",
+    "reason": "issuer grant: `to` = \"alice@evil.com\" is not one bare email address in example.com; send one bare address per item or argument, e.g. name@example.com"
+  },
+  "notes": "With a hint built from the first domain."
+}

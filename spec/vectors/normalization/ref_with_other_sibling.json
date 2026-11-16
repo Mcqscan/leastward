@@ -1,0 +1,45 @@
+{
+  "name": "ref_with_other_sibling",
+  "input": {
+    "schema": {
+      "type": "object",
+      "properties": {
+        "a": {
+          "$ref": "#/$defs/A",
+          "maximum": 5
+        }
+      },
+      "$defs": {
+        "A": {
+          "type": "integer"
+        }
+      }
+    }
+  },
+  "expected": {
+    "normalized": {
+      "type": "object",
+      "properties": {
+        "a": {
+          "$ref": "#/$defs/A",
+          "maximum": 5
+        }
+      },
+      "$defs": {
+        "A": {
+          "type": "integer"
+        }
+      }
+    },
+    "summary": [
+      {
+        "path": [
+          "a"
+        ],
+        "type": []
+      }
+    ],
+    "schema_hash": "4b8641b91ddb2551189ca2bbe8e0bc55"
+  },
+  "notes": "A $ref with a sibling that is not an annotation is left as is: untyped."
+}

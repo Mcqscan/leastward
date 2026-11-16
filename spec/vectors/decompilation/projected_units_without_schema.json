@@ -1,0 +1,26 @@
+{
+  "name": "projected_units_without_schema",
+  "input": {
+    "check": "check if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"amount\"], $v), $v <= 12500000 or mcp:listing(true)",
+    "schemas": []
+  },
+  "expected": {
+    "recognized": {
+      "kind": "constraint",
+      "server": "example",
+      "tool": "tool",
+      "path": [
+        "amount"
+      ],
+      "constraint": {
+        "type": "at_most",
+        "path": [
+          "amount"
+        ],
+        "max": 12500000,
+        "required": true
+      }
+    }
+  },
+  "notes": "Without the tool's schema, values stay projected: millionths."
+}

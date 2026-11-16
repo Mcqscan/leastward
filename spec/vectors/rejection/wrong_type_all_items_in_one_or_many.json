@@ -1,0 +1,60 @@
+{
+  "name": "wrong_type_all_items_in_one_or_many",
+  "input": {
+    "block": "caveat",
+    "policies": [
+      {
+        "server": "example",
+        "tool": "tool",
+        "constraints": [
+          {
+            "type": "all_items_in",
+            "path": [
+              "to"
+            ],
+            "values": [
+              "a"
+            ]
+          }
+        ]
+      }
+    ],
+    "schemas": [
+      {
+        "server": "example",
+        "tool": "tool",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "to": {
+              "type": [
+                "string",
+                "array"
+              ],
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      {
+        "server": "example",
+        "tool": "other",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "stage": "compile",
+    "class": "wrong_type"
+  },
+  "notes": "AllItemsIn needs an array-only argument: on string | string[], a string would be no item, and nothing would check it."
+}

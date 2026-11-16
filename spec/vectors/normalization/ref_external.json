@@ -1,0 +1,33 @@
+{
+  "name": "ref_external",
+  "input": {
+    "schema": {
+      "type": "object",
+      "properties": {
+        "a": {
+          "$ref": "https://example.com/schema.json#/A"
+        }
+      }
+    }
+  },
+  "expected": {
+    "normalized": {
+      "type": "object",
+      "properties": {
+        "a": {
+          "$ref": "https://example.com/schema.json#/A"
+        }
+      }
+    },
+    "summary": [
+      {
+        "path": [
+          "a"
+        ],
+        "type": []
+      }
+    ],
+    "schema_hash": "4b8641b91ddb2551189ca2bbe8e0bc55"
+  },
+  "notes": "External references are not resolved: untyped."
+}

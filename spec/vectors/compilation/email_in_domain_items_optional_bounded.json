@@ -1,0 +1,203 @@
+{
+  "name": "email_in_domain_items_optional_bounded",
+  "input": {
+    "block": "caveat",
+    "policies": [
+      {
+        "server": "example",
+        "tool": "tool",
+        "constraints": [
+          {
+            "type": "email_in_domain",
+            "path": [
+              "strings"
+            ],
+            "domains": [
+              "example.com"
+            ],
+            "required": false
+          },
+          {
+            "type": "max_items",
+            "path": [
+              "strings"
+            ],
+            "max": 5
+          }
+        ]
+      }
+    ],
+    "schemas": [
+      {
+        "server": "example",
+        "tool": "tool",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string",
+              "description": "free text"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "open",
+                "closed",
+                "shipped"
+              ]
+            },
+            "count": {
+              "type": "integer"
+            },
+            "amount": {
+              "type": "number"
+            },
+            "flag": {
+              "type": "boolean"
+            },
+            "when": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "to": {
+              "type": "string",
+              "format": "email"
+            },
+            "url": {
+              "type": "string",
+              "format": "uri"
+            },
+            "file": {
+              "type": "string"
+            },
+            "branch": {
+              "type": "string"
+            },
+            "strings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "numbers": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            },
+            "filter": {
+              "type": "object",
+              "properties": {
+                "limit": {
+                  "type": "integer"
+                },
+                "region": {
+                  "type": "string"
+                }
+              }
+            },
+            "page": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "text"
+          ]
+        }
+      },
+      {
+        "server": "example",
+        "tool": "other",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "block_source": "check if mcp:projection($v), $v >= 1;\ncheck if mcp:server(\"example\"), mcp:tool(\"tool\");\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg($p, $v), $p.starts_with([\"strings\"]), !($v.matches(\"^[A-Za-z0-9_+-]+(?:\\.[A-Za-z0-9_+-]+)*@(?:[Ee][Xx][Aa][Mm][Pp][Ll][Ee]\\.[Cc][Oo][Mm])$\"));\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg([\"strings\", 5], $item);\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg_container([\"strings\", 5], $item_kind);\n",
+    "recognized": [
+      {
+        "kind": "projection"
+      },
+      {
+        "kind": "tool_allow",
+        "tools": [
+          [
+            "example",
+            "tool"
+          ]
+        ]
+      },
+      {
+        "kind": "schema_binding",
+        "server": "example",
+        "tool": "tool",
+        "schema_hash": "ca5b86f19cad4fb71a5fb8708cf079e7"
+      },
+      {
+        "kind": "constraint",
+        "server": "example",
+        "tool": "tool",
+        "path": [
+          "strings"
+        ],
+        "constraint": {
+          "type": "email_in_domain",
+          "path": [
+            "strings"
+          ],
+          "domains": [
+            "example.com"
+          ],
+          "include_subdomains": false,
+          "required": false
+        }
+      },
+      {
+        "kind": "constraint",
+        "server": "example",
+        "tool": "tool",
+        "path": [
+          "strings"
+        ],
+        "constraint": {
+          "type": "max_items",
+          "path": [
+            "strings"
+          ],
+          "max": 5
+        }
+      },
+      {
+        "kind": "constraint",
+        "server": "example",
+        "tool": "tool",
+        "path": [
+          "strings"
+        ],
+        "constraint": {
+          "type": "max_items",
+          "path": [
+            "strings"
+          ],
+          "max": 5
+        }
+      }
+    ]
+  },
+  "notes": "With its own MaxItems, no default bound is added; optional: the array is not required."
+}

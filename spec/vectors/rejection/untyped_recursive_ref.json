@@ -1,0 +1,152 @@
+{
+  "name": "untyped_recursive_ref",
+  "input": {
+    "block": "caveat",
+    "policies": [
+      {
+        "server": "example",
+        "tool": "tool",
+        "constraints": [
+          {
+            "type": "at_most",
+            "path": [
+              "tree",
+              "child",
+              "size"
+            ],
+            "max": 1
+          }
+        ]
+      }
+    ],
+    "schemas": [
+      {
+        "server": "example",
+        "tool": "tool",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "union": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "empty": {},
+            "tuple": {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "tuple_items": {
+              "type": "array",
+              "items": [
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "pattern": {
+              "type": "object",
+              "patternProperties": {
+                "^x": {
+                  "type": "integer"
+                }
+              }
+            },
+            "constant": {
+              "const": 3
+            },
+            "choice": {
+              "enum": [
+                1,
+                2
+              ]
+            },
+            "negated": {
+              "not": {
+                "type": "string"
+              }
+            },
+            "conditional": {
+              "if": {
+                "type": "integer"
+              },
+              "then": {
+                "maximum": 3
+              }
+            },
+            "external": {
+              "$ref": "https://example.com/schema.json"
+            },
+            "ref_sibling": {
+              "$ref": "#/$defs/Count",
+              "maximum": 3
+            },
+            "all_of": {
+              "allOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "maximum": 3
+                }
+              ]
+            },
+            "union_typed_parent": {
+              "type": "object",
+              "anyOf": [
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "tree": {
+              "$ref": "#/$defs/Node"
+            }
+          },
+          "$defs": {
+            "Count": {
+              "type": "integer"
+            },
+            "Node": {
+              "type": "object",
+              "properties": {
+                "size": {
+                  "type": "integer"
+                },
+                "child": {
+                  "$ref": "#/$defs/Node"
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "server": "example",
+        "tool": "other",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "stage": "compile",
+    "class": "unknown_path"
+  },
+  "notes": "The second level of a recursive $ref is not inlined: it stays untyped, so the paths below it are unknown."
+}

@@ -30,21 +30,36 @@ Implementation details:
         max_length            {path, max, required?}   (UTF-8 bytes)
         max_items             {path, max}
     - Numeric bounds (`min`, `max`) are parsed as `Decimal` from a JSON
-      number or a decimal string, so `"0.1"` stays exact; the `max` of
-      `max_length` and `max_items` is an integer. Other values are passed
+      number or a decimal string, so `"0.1"` stays exact. A decimal string
+      is ASCII digits with an optional leading `-` and an optional
+      fraction (`.` then ASCII digits): no spaces, `_`, exponent, other
+      digits, `NaN` or `Infinity`. The `max` of `max_length` and `max_items` is an
+      integer. Other values are passed
       as decoded; unit conversion against the schema happens when the
       policy is compiled, as for Python-built constraints.
     - Keys other than the ones above are refused
       (`TOOL_POLICY_KEY_SET`, `CONSTRAINT_KEY_SET_BY_TYPE`): a typo such as
       `"constriants"` or `"maximum"` would otherwise drop a restriction
       silently. `agentdiet.caveats.policy_models` describes the same keys.
-    - Malformed input raises `PolicyFormatError` (a `ValueError`: it is bad
-      input data, not a programming error) with a message naming the field,
-      also for parameters the typed string constraints refuse (a domain
-      that is not ASCII, a relative root); schema-level validation still
+    - Malformed input raises `PolicyFormatError` (an `errors.PolicyError`,
+      so a `ValueError`: it is bad input data, not a programming error)
+      with a message naming the field, also for parameters the constraints
+      refuse (a domain that is not ASCII, a relative root). Its `code` is
+      `json_form`, or the constraint's own code for a parameter it refuses
+      (`parameter_rule`, `parameter_grammar`). Schema-level validation still
       happens at compile time. This module is the authority on validity:
       services may describe the format with their own typed models (e.g.
       for OpenAPI), but must still parse here.
+    - `constraint_to_json()` is the inverse of `constraint_from_json()`, e.g.
+      to show or compare a constraint read back from a block
+      (`agentdiet.caveats.decompiler`): every key of its type, defaults
+      included (`ports` and the bounds of `date_range` only when set);
+      `values` sorted by their JSON text; bounds (`min`, `max`) as an int
+      when integral, otherwise as a canonical decimal string, exact
+      (`"12.5"`, and `"7.5"` for `"007.50"`); values as JSON numbers (a
+      decimal string would read as a string value: on a number argument,
+      the compiler refuses it); dates as RFC 3339 strings, UTC ones with
+      `Z`.
     - `get_argument_list()` lists the argument paths a constraint can
       target, each with a `kind`, its `format` (and `item_format` for
       arrays) when the schema declares one, the constraint types offered
@@ -87,6 +102,9 @@ Usage tips:
     ])
     block = cv.compile_caveat_block(policy_list, schema_by_tool_dict)
 
+    json_form.constraint_to_json(cv.AtMost(["amount"], Decimal("12.5")))
+    # {"type": "at_most", "path": ["amount"], "max": 12.5, "required": True}
+
     json_form.get_argument_list(input_schema_dict)
     # [{"path": ["to"], "kind": "array", "item_kind": "string",
     #   "constraint_types": ["all_items_in", "max_items", "email_in_domain", ...],
@@ -98,15 +116,25 @@ Usage tips:
     #   "suggested_types": [{"type": "email_in_domain", "reason": "name"}]}]
 """
 
+import json
 import re
+from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 
 from agentdiet.caveats import caveats as cv
+from agentdiet.caveats import errors as er
 from agentdiet.tool_schema import tool_schema as ts
 
 
-class PolicyFormatError(ValueError):
-    """The JSON form of a tool policy is malformed."""
+class PolicyFormatError(er.PolicyError):
+    """The JSON form of a tool policy is malformed, or a constraint refuses a parameter.
+
+    `code` is `json_form`, or the code of the constraint's own refusal
+    (`parameter_rule`, `parameter_grammar`).
+    """
+
+    def __init__(self, message, code=er.JSON_FORM):
+        super().__init__(code, message)
 
 
 # keys of a tool policy, and of each constraint type besides `type` and
@@ -165,6 +193,8 @@ _KIND_SUGGESTION_BY_KIND = {
     "array": ["all_items_in", "max_items"],
 }
 _WORD_PATTERN = re.compile(r"[A-Z]?[a-z]+|[A-Z]+(?![a-z])|[0-9]+")
+# a decimal string: ASCII digits, an optional sign and fraction, nothing else
+_DECIMAL_PATTERN = re.compile(r"-?[0-9]+(?:\.[0-9]+)?")
 
 
 def tool_policy_list_from_json(json_list):
@@ -188,7 +218,7 @@ def tool_policy_from_json(json_dict):
         return cv.ToolPolicy(server_name, tool_name, constraint_list)
     # names refused by the policy's own validation
     except ValueError as error:
-        raise PolicyFormatError(str(error)) from None
+        raise PolicyFormatError(str(error), _get_code(error)) from None
 
 
 def constraint_from_json(json_dict):
@@ -206,7 +236,26 @@ def constraint_from_json(json_dict):
         raise
     # parameters refused by a constraint's own validation
     except ValueError as error:
-        raise PolicyFormatError(f"{constraint_type}: {error}") from None
+        raise PolicyFormatError(f"{constraint_type}: {error}", _get_code(error)) from None
+
+
+def constraint_to_json(constraint):
+    """Return the JSON form of one constraint object (see the module docstring)."""
+    for constraint_type, (constraint_class, key_list) in _FIELD_BY_TYPE.items():
+        if type(constraint) is not constraint_class:
+            continue
+        json_dict = {"type": constraint_type, "path": list(constraint.path_list)}
+        for key, attribute in key_list:
+            value = getattr(constraint, attribute)
+            if value is None and key in ("after", "before", "ports"):
+                continue
+            if key in ("min", "max") and isinstance(value, Decimal):
+                json_dict[key] = _decimal_to_json(value)
+            else:
+                json_dict[key] = _value_to_json(value, sort=key == "values")
+        return json_dict
+
+    raise TypeError(f"not a constraint: {constraint!r}")
 
 
 def get_argument_list(schema_dict):
@@ -375,6 +424,11 @@ def _get_name_type_list(name):
     return type_list
 
 
+def _get_code(error):
+    """Return the code of a refusal raised by a constraint, `json_form` if it has none."""
+    return error.code if isinstance(error, er.PolicyError) else er.JSON_FORM
+
+
 def _require_dict(value, label):
     if not isinstance(value, dict):
         raise PolicyFormatError(f"{label} must be an object")
@@ -473,11 +527,16 @@ def _get_decimal(json_dict, key, is_optional=False):
     value = json_dict[key]
     if isinstance(value, bool) or not isinstance(value, (int, float, str)):
         raise PolicyFormatError(f"'{key}' must be a number or a decimal string")
+    if isinstance(value, str) and not _DECIMAL_PATTERN.fullmatch(value):
+        raise PolicyFormatError(f"'{key}' is not a decimal number: {value!r}")
     try:
         # str() keeps the shortest float repr, so 0.1 stays exactly 0.1
-        return Decimal(str(value))
+        decimal_value = Decimal(str(value))
     except InvalidOperation:
         raise PolicyFormatError(f"'{key}' is not a decimal number: {value!r}") from None
+    if not decimal_value.is_finite():
+        raise PolicyFormatError(f"'{key}' is not a decimal number: {value!r}")
+    return decimal_value
 
 
 def _get_date(json_dict, key):
@@ -486,6 +545,61 @@ def _get_date(json_dict, key):
         raise PolicyFormatError(f"'{key}' must be an RFC 3339 string")
     return value
 
+
+def _decimal_to_json(value):
+    """Return a bound as an int when integral, else as a canonical decimal string.
+
+    Canonical: no exponent, no leading zero before the units, no trailing
+    zero in the fraction (`Decimal("007.50")` -> `"7.5"`).
+    """
+    if value == value.to_integral_value():
+        return int(value)
+    return format(value.normalize(), "f")
+
+
+def _value_to_json(value, sort=False):
+    """Return a constraint field as a JSON value (see the module docstring)."""
+    if isinstance(value, (set, frozenset, list, tuple)):
+        value_list = [_value_to_json(item) for item in value]
+        if sort:
+            value_list.sort(key=lambda item: json.dumps(item, sort_keys=True))
+        return value_list
+    if isinstance(value, Decimal):
+        return int(value) if value == value.to_integral_value() else float(value)
+    if isinstance(value, datetime):
+        if value.utcoffset() is not None and not value.utcoffset():
+            return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
+        return value.isoformat()
+    return value
+
+
+# per type: the constraint class, then (JSON key, attribute) per field
+_FIELD_BY_TYPE = {
+    "equals": (cv.Equals, [("value", "value"), ("required", "required")]),
+    "one_of": (cv.OneOf, [("values", "value_set"), ("required", "required")]),
+    "at_most": (cv.AtMost, [("max", "max_value"), ("required", "required")]),
+    "at_least": (cv.AtLeast, [("min", "min_value"), ("required", "required")]),
+    "between": (cv.Between, [("min", "min_value"), ("max", "max_value"),
+                             ("required", "required")]),
+    "date_range": (cv.DateRange, [("after", "after"), ("before", "before"),
+                                  ("required", "required")]),
+    "all_items_in": (cv.AllItemsIn, [("values", "value_set")]),
+    "forbid": (cv.Forbid, [("value", "value")]),
+    "email_in_domain": (cv.EmailInDomain, [("domains", "domain_list"),
+                                           ("include_subdomains", "include_subdomains"),
+                                           ("required", "required")]),
+    "email_list_in_domain": (cv.EmailListInDomain, [("domains", "domain_list"),
+                                                    ("include_subdomains", "include_subdomains"),
+                                                    ("required", "required")]),
+    "url_host_in": (cv.UrlHostIn, [("hosts", "host_list"),
+                                   ("include_subdomains", "include_subdomains"),
+                                   ("schemes", "scheme_list"), ("ports", "port_list"),
+                                   ("required", "required")]),
+    "path_beneath": (cv.PathBeneath, [("root", "root"), ("required", "required")]),
+    "name_prefix": (cv.NamePrefix, [("prefix", "prefix"), ("required", "required")]),
+    "max_length": (cv.MaxLength, [("max", "max_length"), ("required", "required")]),
+    "max_items": (cv.MaxItems, [("max", "max_count")]),
+}
 
 _PARSER_BY_TYPE = {
     "equals": lambda d, p: cv.Equals(p, _get_value(d, "value"), _get_required(d)),

@@ -1,0 +1,49 @@
+{
+  "name": "nullable_one_of",
+  "input": {
+    "schema": {
+      "type": "object",
+      "properties": {
+        "when": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "format": "date-time"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "expected": {
+    "normalized": {
+      "type": "object",
+      "properties": {
+        "when": {
+          "type": [
+            "null",
+            "string"
+          ],
+          "format": "date-time"
+        }
+      }
+    },
+    "summary": [
+      {
+        "path": [
+          "when"
+        ],
+        "type": [
+          "null",
+          "string"
+        ],
+        "format": "date-time"
+      }
+    ],
+    "schema_hash": "1dbe417adce0fae00b06a1d54199d2af"
+  },
+  "notes": "oneOf is read like anyOf; the branch's format is kept."
+}

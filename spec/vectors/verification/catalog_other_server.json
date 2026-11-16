@@ -1,0 +1,15 @@
+{
+  "name": "catalog_other_server",
+  "input": {
+    "token": "EooBCiAKB2NhdGFsb2cKB2V4YW1wbGUYAyIKCggIgAgSAxiBCBIkCAASIEZqI-rpHG0M34qBDxGkamrqATnWhV0B8IczQtaq2JwHGkDL5vV84mgqvJfioJc-V0CiK3WZXWYfHJTCydJddwgMt8tqr5qFEIZEpEyQwHgPciCOPyUckUu37VrG7GBRgKcOIiIKIIINkjhLVoxHiHoqD1VoBex8GrRqP8wKMfU-qGwn9RNo",
+    "blocks": [
+      "catalog(\"example\");\n"
+    ],
+    "operation": "has_catalog_access",
+    "server": "elsewhere"
+  },
+  "expected": {
+    "allowed": false
+  },
+  "notes": "Only for the server it names."
+}

@@ -1,0 +1,12 @@
+{
+  "name": "non_object_schema",
+  "input": {
+    "schema": true
+  },
+  "expected": {
+    "normalized": true,
+    "summary": [],
+    "schema_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5"
+  },
+  "notes": "A schema that is not an object (here true) is not normalized and has an empty summary."
+}

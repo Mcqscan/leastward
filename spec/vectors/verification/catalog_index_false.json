@@ -1,0 +1,14 @@
+{
+  "name": "catalog_index_false",
+  "input": {
+    "token": "EoYBChwKDWNhdGFsb2dfaW5kZXgYAyIJCgcIgAgSAjAAEiQIABIgI5pd_btr8ihgPfhVHbn4uAy7Xh7H81B5v9Xc2Z4Y9fUaQJghpqYmVkFHO_ilHpzK2_uwjEAQGcdkZI01XlzXETsvWgSaeR-GMtyYPsJRRJpYrtz3-YrFtXdvkHug0tsGTgYiIgogKdLFQvj9EDen0mhJVrD51h_I7oKuLgFoZkFv6hhFmNk=",
+    "blocks": [
+      "catalog_index(false);\n"
+    ],
+    "operation": "has_catalog_index_access"
+  },
+  "expected": {
+    "allowed": false
+  },
+  "notes": "false grants nothing."
+}

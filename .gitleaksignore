@@ -1,0 +1,2 @@
+# test key pair of the profile vectors: public on purpose, never trusted
+spec/vectors/keys.json:generic-api-key:3

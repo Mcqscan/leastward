@@ -1,0 +1,71 @@
+{
+  "name": "ref_into_defs",
+  "input": {
+    "schema": {
+      "type": "object",
+      "properties": {
+        "filter": {
+          "$ref": "#/$defs/Filter",
+          "description": "the filter"
+        }
+      },
+      "$defs": {
+        "Filter": {
+          "type": "object",
+          "properties": {
+            "limit": {
+              "type": "integer"
+            }
+          }
+        }
+      }
+    }
+  },
+  "expected": {
+    "normalized": {
+      "type": "object",
+      "properties": {
+        "filter": {
+          "type": "object",
+          "properties": {
+            "limit": {
+              "type": "integer"
+            }
+          },
+          "description": "the filter"
+        }
+      },
+      "$defs": {
+        "Filter": {
+          "type": "object",
+          "properties": {
+            "limit": {
+              "type": "integer"
+            }
+          }
+        }
+      }
+    },
+    "summary": [
+      {
+        "path": [
+          "filter"
+        ],
+        "type": [
+          "object"
+        ]
+      },
+      {
+        "path": [
+          "filter",
+          "limit"
+        ],
+        "type": [
+          "integer"
+        ]
+      }
+    ],
+    "schema_hash": "e207884df0fa4186619ee2e3e6e9419a"
+  },
+  "notes": "A local $ref whose siblings are annotations is replaced by its target, merged with the siblings; the target's properties are walked."
+}

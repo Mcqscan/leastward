@@ -6,7 +6,7 @@ Intention:
     recognized from its Datalog source with its server, tool, path and
     parameters (values in real units with the tool's schema, projected
     without); tool allow-list, expiry, compiler version, projection
-    version, audience and container rules are recognized too; checks of other shapes (raw Datalog, a foreign
+    version, audience and required arrays are recognized too; checks of other shapes (raw Datalog, a foreign
     pattern, a string containing `"`) are not; a recognized shape from a
     forged block renders its values as quoted data. Every violation of
     every type, in a real refusal, gives its recognized message, and values
@@ -33,7 +33,7 @@ import pytest
 from agentdiet.caveats import caveats as cv
 from agentdiet.caveats import decompiler as dc
 from agentdiet.tool_schema import tool_schema as ts
-from biscuit_auth import AuthorizationError, BiscuitBuilder, KeyPair
+from biscuit_auth import AuthorizationError, BiscuitBuilder, Fact, KeyPair
 
 SERVER_NAME = "mail.b.com"
 TOOL_NAME = "send"
@@ -141,20 +141,15 @@ def test_item_checks_are_recognized_with_their_parameters(constraint):
                                          for recognized in constraint_list}
 
 
-def test_required_array_and_container_rules_are_recognized():
+def test_required_array_is_recognized():
     kind_set = set()
     for source in get_check_source_list(cv.EmailInDomain(["to"], ["foo.com"])):
         recognized = dc.recognize_check(source)
         kind_set.add(recognized.kind)
-        if recognized.kind in (dc.ITEM_CONTAINER, dc.REQUIRED_ARRAY):
+        if recognized.kind == dc.REQUIRED_ARRAY:
             assert recognized.path_list == ["to"]
     assert kind_set == {dc.PROJECTION, dc.TOOL_ALLOW, dc.SCHEMA_BINDING, dc.CONSTRAINT,
-                        dc.ITEM_CONTAINER, dc.REQUIRED_ARRAY}
-
-    for source in get_check_source_list(cv.MaxLength(["body"], 1, required=False)):
-        recognized = dc.recognize_check(source)
-        if recognized.kind == dc.CONTAINER:
-            assert recognized.path_list == ["body"]
+                        dc.REQUIRED_ARRAY}
 
 
 def test_default_max_items_is_recognized():
@@ -257,15 +252,23 @@ def test_get_argument_value():
 _key_pair = KeyPair()
 
 
-def get_message_list(constraint, arguments_dict):
-    """Return the messages of the failed checks of one denied call."""
+def get_message_list(constraint, arguments_dict, projected_dict=None, extra_fact_list=None):
+    """Return the messages of the failed checks of one denied call.
+
+    The call projects projected_dict (arguments_dict by default) plus
+    extra_fact_list: the projection refuses a container where a scalar is
+    typed, so a container at the index of MaxItems is written by hand.
+    """
     policy = cv.ToolPolicy(SERVER_NAME, TOOL_NAME, [constraint])
     builder = BiscuitBuilder("right({s}, {t}); ad:compiler({v});",
                              {"s": SERVER_NAME, "t": TOOL_NAME, "v": cv.COMPILER_VERSION})
     token = builder.build(_key_pair.private_key).append(
         cv.compile_caveat_block([policy], SCHEMA_BY_TOOL_DICT))
+    if projected_dict is None:
+        projected_dict = arguments_dict
     with pytest.raises(AuthorizationError) as error_info:
-        ts.authorize_call(token, SERVER_NAME, TOOL_NAME, arguments_dict, SCHEMA)
+        ts.authorize_call(token, SERVER_NAME, TOOL_NAME, projected_dict, SCHEMA,
+                          extra_fact_list=extra_fact_list)
 
     message_list = []
     for source in ts.get_failed_check_list(error_info.value):
@@ -333,16 +336,16 @@ def test_max_items_message():
         "`to` has 2 items, more than 1; send at most 1, in several calls if needed",
     ]
     # an object as the extra item fails the container rule of MaxItems
-    message_list = get_message_list(cv.MaxItems(["to"], 1), {"to": ["a", {"k": "b"}]})
+    object_item_fact_list = [Fact('mcp:arg_container(["to", 1], "object")'),
+                             Fact('mcp:arg(["to", 1, "k"], "b")')]
+    message_list = get_message_list(cv.MaxItems(["to"], 1), {"to": ["a", {"k": "b"}]},
+                                    {"to": ["a"]}, object_item_fact_list)
     assert message_list == [
         "`to` has 2 items, more than 1; send at most 1, in several calls if needed",
     ]
 
 
 def test_container_message():
-    message_list = get_message_list(cv.MaxLength(["body"], 3, required=False),
-                                    {"body": ["abc"]})
-    assert message_list == [dc.CONTAINER]
     assert cv.MaxLength(["body"], 3).explain_violation(["abc"]) == (
         "`body` must be a single value: at most 3 bytes long (UTF-8)")
 

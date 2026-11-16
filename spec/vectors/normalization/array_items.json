@@ -1,0 +1,86 @@
+{
+  "name": "array_items",
+  "input": {
+    "schema": {
+      "type": "object",
+      "properties": {
+        "lines": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "sku": {
+                "type": "string"
+              },
+              "quantity": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "expected": {
+    "normalized": {
+      "type": "object",
+      "properties": {
+        "lines": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "sku": {
+                "type": "string"
+              },
+              "quantity": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      }
+    },
+    "summary": [
+      {
+        "path": [
+          "lines"
+        ],
+        "type": [
+          "array"
+        ]
+      },
+      {
+        "path": [
+          "lines",
+          0
+        ],
+        "type": [
+          "object"
+        ]
+      },
+      {
+        "path": [
+          "lines",
+          0,
+          "sku"
+        ],
+        "type": [
+          "string"
+        ]
+      },
+      {
+        "path": [
+          "lines",
+          0,
+          "quantity"
+        ],
+        "type": [
+          "integer"
+        ]
+      }
+    ],
+    "schema_hash": "3c51d0a047dcb5043d296f9e005a542e"
+  },
+  "notes": "items is walked: its summary path step is 0 (any index)."
+}

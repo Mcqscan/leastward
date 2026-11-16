@@ -1,0 +1,132 @@
+{
+  "name": "ref_expansion_budget",
+  "input": {
+    "schema": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/L0"
+        }
+      },
+      "$defs": {
+        "L0": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "$ref": "#/$defs/L1"
+            },
+            "y": {
+              "$ref": "#/$defs/L1"
+            }
+          }
+        },
+        "L1": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "$ref": "#/$defs/L2"
+            },
+            "y": {
+              "$ref": "#/$defs/L2"
+            }
+          }
+        },
+        "L2": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "$ref": "#/$defs/L3"
+            },
+            "y": {
+              "$ref": "#/$defs/L3"
+            }
+          }
+        },
+        "L3": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "$ref": "#/$defs/L4"
+            },
+            "y": {
+              "$ref": "#/$defs/L4"
+            }
+          }
+        },
+        "L4": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "$ref": "#/$defs/L5"
+            },
+            "y": {
+              "$ref": "#/$defs/L5"
+            }
+          }
+        },
+        "L5": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "$ref": "#/$defs/L6"
+            },
+            "y": {
+              "$ref": "#/$defs/L6"
+            }
+          }
+        },
+        "L6": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "$ref": "#/$defs/L7"
+            },
+            "y": {
+              "$ref": "#/$defs/L7"
+            }
+          }
+        },
+        "L7": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "$ref": "#/$defs/L8"
+            },
+            "y": {
+              "$ref": "#/$defs/L8"
+            }
+          }
+        },
+        "L8": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "$ref": "#/$defs/L9"
+            },
+            "y": {
+              "$ref": "#/$defs/L9"
+            }
+          }
+        },
+        "L9": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "$ref": "#/$defs/L10"
+            },
+            "y": {
+              "$ref": "#/$defs/L10"
+            }
+          }
+        },
+        "L10": {
+          "type": "integer"
+        }
+      }
+    }
+  },
+  "expected": {
+    "schema_hash": "a79d692d2745c657dfec22979a634887"
+  },
+  "notes": "Each level references the next twice: 2047 expansions are needed, the budget is 1000 per schema; expansions past it are left as $ref (untyped), depth first in schema order. Only the hash is pinned (the summary has over a thousand entries)."
+}

@@ -1,0 +1,54 @@
+{
+  "name": "ref_chain",
+  "input": {
+    "schema": {
+      "type": "object",
+      "properties": {
+        "a": {
+          "$ref": "#/$defs/A"
+        }
+      },
+      "$defs": {
+        "A": {
+          "$ref": "#/$defs/B",
+          "title": "A"
+        },
+        "B": {
+          "type": "integer"
+        }
+      }
+    }
+  },
+  "expected": {
+    "normalized": {
+      "type": "object",
+      "properties": {
+        "a": {
+          "type": "integer",
+          "title": "A"
+        }
+      },
+      "$defs": {
+        "A": {
+          "$ref": "#/$defs/B",
+          "title": "A"
+        },
+        "B": {
+          "type": "integer"
+        }
+      }
+    },
+    "summary": [
+      {
+        "path": [
+          "a"
+        ],
+        "type": [
+          "integer"
+        ]
+      }
+    ],
+    "schema_hash": "4dc90d3b0db8120ef2c281a1ba3045c3"
+  },
+  "notes": "A target that is itself a reference is followed; siblings of each level are merged."
+}

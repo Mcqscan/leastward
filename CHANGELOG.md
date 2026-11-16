@@ -8,6 +8,108 @@ changes are grouped by subproject, then by type (Added, Changed, Removed,
 Fixed, Security). Each entry says what now behaves differently and why it
 matters; the commits hold the implementation details.
 
+## 2026-11-16
+
+### python/agentdiet
+
+#### Added
+
+- Every refusal of a policy carries an error code: `errors.PolicyError` (a
+  `ValueError`; `json_form.PolicyFormatError` is one) has a `code` such as
+  `unknown_path`, `untyped_argument`, `wrong_type` or
+  `unprojectable_value` (`errors.CODE_LIST`), so the issuer, Studio and
+  other implementations can tell the reasons apart without reading the
+  message. Messages are unchanged.
+- An argument that cannot be projected raises `ts.ProjectionError`, with a
+  `code` (`wrong_type`, `too_precise`, `out_of_range`,
+  `invalid_date_time`) and the argument's path.
+- `rs.verify_token` takes an optional `now`, the time of its expiry check,
+  so verification can be replayed or checked against vectors.
+
+#### Changed
+
+- The projection checks the JSON type of every typed argument: a string
+  under `integer`, a `null` under a type without `null`, or an object where
+  an array is typed now makes the call unprojectable, refused before any
+  check runs. Wrong-typed values used to reach the checks, where `Forbid`
+  and `MaxItems` let them through; a server no longer needs to validate
+  arguments against the `inputSchema` before authorizing (the gateway and
+  the embedded server still do, for `enum` and `pattern`).
+- An integral number on an argument without `number` in its type is
+  projected as an integer whatever its JSON text (`5.0` as 5, like `5`),
+  so implementations that read JSON numbers as doubles project the same.
+  Integers must be within +-(2^53 - 1), the ones a double holds exactly;
+  larger ones are refused, as arguments and as bounds or values.
+- Date-times must be RFC 3339: a space separator, the basic format
+  (`20260101T120000Z`), week dates, an offset without its colon or a comma
+  before the fraction, all accepted until now, are refused; `t` and `z` in
+  lower case are now accepted. Dates before 1970 are refused.
+- A decimal string in the JSON form (`min`, `max`) is ASCII digits with an
+  optional `-` and fraction only: `" 5 "`, `"1_0"`, `"1e3"`, `"NaN"` and
+  non-ASCII digits used to be read by Python's `Decimal`.
+- `json_form.constraint_to_json` writes a non-integral bound as a
+  canonical decimal string (`"12.5"`; `"7.5"` for `"007.50"`), exact: as a
+  JSON number, `9223372036854.775807` read back as `9223372036854.775`.
+- Compiled blocks no longer hold the container rules (`reject if
+  mcp:arg_container(path, $k)` beside every optional constraint and
+  `Forbid`, and the item-container rule of `AllItemsIn` and of the string
+  types on arrays): with the projection's type check, no container reaches
+  a scalar path and they could never fire. Blocks are smaller, and the
+  decompiler no longer reads the `container` and `item_container` kinds;
+  in tokens compiled before, these rules now count as other checks in
+  listings. The container rule of `MaxItems` (an object or array at index
+  `max`) stays.
+- A `type` holding a name outside the seven of JSON Schema (`"int"`,
+  `["integer", "any"]`) makes the node untyped, in the projection, the
+  compiler and the schema hash alike. With the type check, it refused every
+  call carrying the argument.
+- The reason given for a call with an argument that cannot be projected is
+  one fixed text per cause, naming the argument (e.g. "argument rejected:
+  `count` must be of type integer, as the tool's schema says"), instead of
+  Python's exception text. A call where a check meets a value it cannot
+  compare (a `null` against a bound) gets a reason of its own instead of
+  "the token does not grant the tool".
+- The compiler refuses a value (`Equals`, `OneOf`, `AllItemsIn`, `Forbid`)
+  whose JSON type is not in the argument's type set: `Forbid(["count"],
+  "0")` on an integer compiled to a check that never fired.
+- `rs.get_user` returns a user only when it is a string: `user(5)` in an
+  authority block read as `"5"`.
+
+#### Fixed
+
+- A boolean sub-schema (`"x": true` in `properties`) made the projection
+  raise `AttributeError`; its leaves are now projected as untyped ones.
+- An integer beyond the signed 64-bit range raised `TypeError` inside
+  biscuit.
+- `AllItemsIn` on a "one or many" argument (`string | string[]`) let a
+  single string through unchecked; it now needs an argument typed `array`
+  only (or nullable), like `MaxItems` and the string types on arrays.
+- `$ref` pointers read `01`, `١` and `²` as array indexes (`²` raised
+  `ValueError`); only ASCII digits without a leading zero index now.
+- A date-time whose UTC instant falls outside years 1 to 9999
+  (`9999-12-31T23:59:59-01:00`, `0001-01-01T00:00:00+01:00`) raised
+  `OverflowError`, which `rs.authorize_call` did not catch; such a call is
+  now refused as out of range, and such a `DateRange` bound is refused at
+  compile time.
+
+### Repository
+
+#### Changed
+
+- The vectors pin the class of every rejection (the error code) and the
+  code of every unprojectable call, which runners now compare. Compilation
+  cases also say what each statement of the block reads back as, which
+  replaces 62 decompilation cases cut from compiled blocks; decompilation
+  keeps the fixed shapes, units without a schema and the checks that must
+  not be recognised.
+- A ninth family of vectors, `verification`, pins what a resource server
+  reads from a token before any call: the compiler version and the expiry
+  as token errors (an outdated compiler, a token without `ad:compiler`
+  passing, expiry from any block, expiry before the compiler version),
+  `catalog` and `catalog_index` from the authority block only, and the
+  `user`. Signature checks and key trust stay out: they are Biscuit's and
+  the deployment's.
+
 ## 2026-11-13
 
 ### python/agentdiet
@@ -30,6 +132,12 @@ matters; the commits hold the implementation details.
   and every compiled block checks it: an authorizer older than a token
   denies instead of skipping the `reject if` checks on facts it does not
   emit.
+- Calls and listings take an optional `now` (`ts.authorize_call`,
+  `ts.authorize_listing`, `ts.get_fact_list` and the matching functions of
+  `rs`), the time of their `time` fact, so a decision can be replayed or
+  checked against vectors.
+- `json_form.constraint_to_json`, the inverse of `constraint_from_json`, to
+  show or compare a constraint read back from a block.
 
 #### Changed
 
@@ -57,6 +165,8 @@ matters; the commits hold the implementation details.
 
 #### Fixed
 
+- An expiry with a UTC offset other than zero (`+02:00`) made compiling a
+  block raise inside biscuit; it is now written in UTC.
 - A decompiler test compared the `repr()` of sets and failed for some hash
   seeds.
 
@@ -78,6 +188,18 @@ matters; the commits hold the implementation details.
   the gateway).
 
 ### Repository
+
+#### Added
+
+- Conformance vectors of the profile in `spec/vectors`, not yet frozen:
+  one JSON file per case in eight families (schema normalization and hash,
+  projection, compiled block text, compile-time refusals, authorization,
+  reading checks back, listings, refusal reasons), signed with a public
+  test key pair. `python/agentdiet/scripts/generate_vectors.py` writes them
+  from a case list; `python/agentdiet/tests/test_vectors.py` checks them
+  through the public API only, as a model for other implementations. The
+  compiled text of every block is compared byte for byte, so a rendering
+  change in Biscuit is caught.
 
 #### Changed
 

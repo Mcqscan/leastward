@@ -1,0 +1,51 @@
+{
+  "name": "typed_object",
+  "input": {
+    "schema": {
+      "type": "object",
+      "properties": {
+        "b": {
+          "type": "string"
+        },
+        "a": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    }
+  },
+  "expected": {
+    "normalized": {
+      "type": "object",
+      "properties": {
+        "b": {
+          "type": "string"
+        },
+        "a": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
+    "summary": [
+      {
+        "path": [
+          "b"
+        ],
+        "type": [
+          "string"
+        ]
+      },
+      {
+        "path": [
+          "a"
+        ],
+        "type": [
+          "number"
+        ]
+      }
+    ],
+    "schema_hash": "a4a4de3a9bc08b223674ca433e9eabb4"
+  },
+  "notes": "A schema already typed is unchanged; summary entries are in schema order, the hash sorts them by path."
+}

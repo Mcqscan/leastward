@@ -1,0 +1,69 @@
+{
+  "name": "ref_into_definitions",
+  "input": {
+    "schema": {
+      "type": "object",
+      "properties": {
+        "filter": {
+          "$ref": "#/definitions/Filter"
+        }
+      },
+      "definitions": {
+        "Filter": {
+          "type": "object",
+          "properties": {
+            "limit": {
+              "type": "integer"
+            }
+          }
+        }
+      }
+    }
+  },
+  "expected": {
+    "normalized": {
+      "type": "object",
+      "properties": {
+        "filter": {
+          "type": "object",
+          "properties": {
+            "limit": {
+              "type": "integer"
+            }
+          }
+        }
+      },
+      "definitions": {
+        "Filter": {
+          "type": "object",
+          "properties": {
+            "limit": {
+              "type": "integer"
+            }
+          }
+        }
+      }
+    },
+    "summary": [
+      {
+        "path": [
+          "filter"
+        ],
+        "type": [
+          "object"
+        ]
+      },
+      {
+        "path": [
+          "filter",
+          "limit"
+        ],
+        "type": [
+          "integer"
+        ]
+      }
+    ],
+    "schema_hash": "e207884df0fa4186619ee2e3e6e9419a"
+  },
+  "notes": "References are JSON pointers: draft-07 definitions resolve like $defs."
+}

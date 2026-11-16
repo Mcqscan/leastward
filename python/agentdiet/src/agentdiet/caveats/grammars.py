@@ -23,8 +23,10 @@ Implementation details:
         is limited to `.` and `+`.
     - an invalid pattern makes `.matches()` return false instead of raising
       an error: `check_pattern` runs every new pattern against a sample that
-      must match, in Biscuit and in Python, and raises `ValueError` if
-      either refuses it.
+      must match, in Biscuit and in Python, and raises an error if either
+      refuses it.
+    - every refusal is an `errors.PolicyError` (a `ValueError`) with the
+      code `parameter_grammar`.
     - `matches(pattern, value)` is the Python decision: `re.fullmatch` of
       the same pattern. Python's `$` would accept a trailing newline, but
       `fullmatch` must consume the whole string, so the decision is the
@@ -55,6 +57,8 @@ from datetime import timedelta
 
 from biscuit_auth import AuthorizerBuilder, Check, Fact, Policy
 
+from agentdiet.caveats import errors as er
+
 # a label of a host name: letters, digits, hyphens inside
 _LABEL = "[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?"
 _SUBDOMAINS = f"(?:{_LABEL}\\.)*"
@@ -84,7 +88,7 @@ _CHECK_MAX_TIME = timedelta(milliseconds=200)
 
 
 def normalize_domain(domain):
-    """Return an ASCII domain in lower case, or raise ValueError.
+    """Return an ASCII domain in lower case, or raise PolicyError.
 
     Args:
         domain (str): Domain name; international domains in A-labels
@@ -94,15 +98,15 @@ def normalize_domain(domain):
         str: The domain in lower case.
 
     Raises:
-        ValueError: The domain is empty, not ASCII, not made of LDH labels,
+        PolicyError: The domain is empty, not ASCII, not made of LDH labels,
             longer than 253 bytes, ends with a dot, or its last label does
             not start with a letter.
     """
     if not isinstance(domain, str) or not domain:
-        raise ValueError(f"domain must be a non-empty string: {domain!r}")
+        raise _grammar_error(f"domain must be a non-empty string: {domain!r}")
     if not domain.isascii():
-        raise ValueError(f"domain must be ASCII; give international domains in "
-                         f"A-labels (xn--...): {domain!r}")
+        raise _grammar_error(f"domain must be ASCII; give international domains in "
+                             f"A-labels (xn--...): {domain!r}")
     ascii_domain = domain.lower()
 
     label_list = ascii_domain.split(".")
@@ -113,68 +117,68 @@ def normalize_domain(domain):
         and label_list[-1][0].isalpha()
     )
     if not is_valid:
-        raise ValueError(f"invalid domain {domain!r}: expected LDH labels, "
-                         f"the last one starting with a letter")
+        raise _grammar_error(f"invalid domain {domain!r}: expected LDH labels, "
+                             f"the last one starting with a letter")
     return ascii_domain
 
 
 def normalize_domain_list(domain_list):
     """Return domains normalized, without duplicates, in their first order."""
     if isinstance(domain_list, str) or not domain_list:
-        raise ValueError(f"expected a non-empty list of domains: {domain_list!r}")
+        raise _grammar_error(f"expected a non-empty list of domains: {domain_list!r}")
     return list(dict.fromkeys(normalize_domain(domain) for domain in domain_list))
 
 
 def normalize_scheme_list(scheme_list):
-    """Return URL schemes in lower case, without duplicates, or raise ValueError."""
+    """Return URL schemes in lower case, without duplicates, or raise PolicyError."""
     if isinstance(scheme_list, str) or not scheme_list:
-        raise ValueError(f"expected a non-empty list of schemes: {scheme_list!r}")
+        raise _grammar_error(f"expected a non-empty list of schemes: {scheme_list!r}")
     result_list = []
     for scheme in scheme_list:
         if not isinstance(scheme, str) or not _SCHEME_PATTERN.fullmatch(scheme.lower()):
-            raise ValueError(f"invalid URL scheme: {scheme!r}")
+            raise _grammar_error(f"invalid URL scheme: {scheme!r}")
         result_list.append(scheme.lower())
     return list(dict.fromkeys(result_list))
 
 
 def normalize_port_list(port_list):
-    """Return ports without duplicates (None stays None), or raise ValueError."""
+    """Return ports without duplicates (None stays None), or raise PolicyError."""
     if port_list is None:
         return None
     if isinstance(port_list, (str, int)) or not port_list:
-        raise ValueError(f"expected a non-empty list of ports: {port_list!r}")
+        raise _grammar_error(f"expected a non-empty list of ports: {port_list!r}")
     for port in port_list:
         if isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535:
-            raise ValueError(f"invalid port: {port!r}")
+            raise _grammar_error(f"invalid port: {port!r}")
     return list(dict.fromkeys(port_list))
 
 
 def normalize_root(root):
-    """Return an absolute POSIX root without its trailing slash, or raise ValueError.
+    """Return an absolute POSIX root without its trailing slash, or raise PolicyError.
 
     Every segment must be in the charset of `PathBeneath` and be neither
     `.` nor `..`; `/` alone is accepted.
     """
     if not isinstance(root, str) or not root.startswith("/"):
-        raise ValueError(f"root must be an absolute POSIX path: {root!r}")
+        raise _grammar_error(f"root must be an absolute POSIX path: {root!r}")
     if root == "/":
         return root
     root = root.removesuffix("/")
     for segment in root[1:].split("/"):
         if not _PATH_SEGMENT_PATTERN.fullmatch(segment):
-            raise ValueError(f"invalid root segment {segment!r} in {root!r}")
+            raise _grammar_error(f"invalid root segment {segment!r} in {root!r}")
     return root
 
 
 def normalize_prefix(prefix):
-    """Return a name prefix, or raise ValueError.
+    """Return a name prefix, or raise PolicyError.
 
     Letters, digits, `.`, `_`, `/` and `-` only, without `..` or `//`.
     """
     is_valid = (isinstance(prefix, str) and _NAME_PATTERN.fullmatch(prefix)
                 and ".." not in prefix and "//" not in prefix)
     if not is_valid:
-        raise ValueError(f"invalid name prefix: {prefix!r}")
+        raise _grammar_error(f"invalid name prefix: {prefix!r}")
     return prefix
 
 
@@ -294,7 +298,7 @@ def matches(pattern, value):
 
 
 def check_pattern(pattern, sample):
-    """Raise ValueError unless Biscuit and Python both match sample with pattern.
+    """Raise PolicyError unless Biscuit and Python both match sample with pattern.
 
     Guards against a builder bug: Biscuit evaluates an invalid pattern to
     false without an error, which would make a check deny every call.
@@ -310,10 +314,15 @@ def check_pattern(pattern, sample):
         builder.build_unauthenticated().authorize()
     # any failure, including an invalid pattern, is a refusal here
     except Exception:  # noqa: BLE001
-        raise ValueError(f"generated pattern refused by biscuit: {pattern!r}") from None
+        raise _grammar_error(f"generated pattern refused by biscuit: {pattern!r}") from None
 
     if not matches(pattern, sample):
-        raise ValueError(f"generated pattern refused by python: {pattern!r}")
+        raise _grammar_error(f"generated pattern refused by python: {pattern!r}")
+
+
+def _grammar_error(message):
+    """Return the error of a parameter outside its grammar."""
+    return er.PolicyError(er.PARAMETER_GRAMMAR, message)
 
 
 def _get_address_pattern(domain_list, include_subdomains):

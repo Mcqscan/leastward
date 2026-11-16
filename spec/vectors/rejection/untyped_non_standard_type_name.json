@@ -1,0 +1,52 @@
+{
+  "name": "untyped_non_standard_type_name",
+  "input": {
+    "block": "caveat",
+    "policies": [
+      {
+        "server": "example",
+        "tool": "tool",
+        "constraints": [
+          {
+            "type": "at_most",
+            "path": [
+              "count"
+            ],
+            "max": 1
+          }
+        ]
+      }
+    ],
+    "schemas": [
+      {
+        "server": "example",
+        "tool": "tool",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "count": {
+              "type": "int"
+            }
+          }
+        }
+      },
+      {
+        "server": "example",
+        "tool": "other",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "stage": "compile",
+    "class": "untyped_argument"
+  },
+  "notes": "A node typed by a name outside JSON Schema (\"int\") is untyped."
+}

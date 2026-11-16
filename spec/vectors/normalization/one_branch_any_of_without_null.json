@@ -1,0 +1,39 @@
+{
+  "name": "one_branch_any_of_without_null",
+  "input": {
+    "schema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "expected": {
+    "normalized": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        }
+      }
+    },
+    "summary": [
+      {
+        "path": [
+          "name"
+        ],
+        "type": [
+          "string"
+        ]
+      }
+    ],
+    "schema_hash": "0a1e07f67e4f69b13407c28e286dab04"
+  },
+  "notes": "One typed branch and no null branch: merged, the type stays a string."
+}

@@ -9,12 +9,14 @@ Intention:
     item types for arrays of strings, no `forbid` on strings), `format` and
     suggested types (by format, then name, then kind), and that
     `get_unconstrained_argument_list()` reports the arguments with a format
-    or name suggestion and no constraint.
+    or name suggestion and no constraint. `constraint_to_json()` gives back
+    the JSON form, with every key of the type.
 
 Usage tips:
     uv run pytest tests/test_json_form.py -v
 """
 
+from datetime import UTC, datetime
 from decimal import Decimal
 
 import pytest
@@ -89,6 +91,80 @@ SCHEMA = {
 )
 def test_constraint_from_json(json_dict, expected):
     assert json_form.constraint_from_json(json_dict) == expected
+
+
+@pytest.mark.parametrize(
+    ("constraint", "expected"),
+    [
+        (cv.Equals(["limit"], Decimal(100), required=False),
+         {"type": "equals", "path": ["limit"], "value": 100, "required": False}),
+        (cv.OneOf(["status"], {"b", "a", 3}),
+         {"type": "one_of", "path": ["status"], "values": ["a", "b", 3], "required": True}),
+        (cv.AtMost(["amount"], Decimal("12.5")),
+         {"type": "at_most", "path": ["amount"], "max": "12.5", "required": True}),
+        (cv.AtLeast(["amount"], Decimal("007.50")),
+         {"type": "at_least", "path": ["amount"], "min": "7.5", "required": True}),
+        (cv.AtLeast(["amount"], Decimal("1E-6")),
+         {"type": "at_least", "path": ["amount"], "min": "0.000001", "required": True}),
+        (cv.Between(["limit"], 1, 5),
+         {"type": "between", "path": ["limit"], "min": 1, "max": 5, "required": True}),
+        (cv.DateRange(["since"], datetime(2026, 1, 1, tzinfo=UTC)),
+         {"type": "date_range", "path": ["since"], "after": "2026-01-01T00:00:00Z",
+          "required": True}),
+        (cv.UrlHostIn(["url"], ["Foo.com"]),
+         {"type": "url_host_in", "path": ["url"], "hosts": ["foo.com"],
+          "include_subdomains": False, "schemes": ["https"], "required": True}),
+        (cv.UrlHostIn(["url"], ["foo.com"], scheme_list=["http"], port_list=[8080]),
+         {"type": "url_host_in", "path": ["url"], "hosts": ["foo.com"],
+          "include_subdomains": False, "schemes": ["http"], "ports": [8080], "required": True}),
+        (cv.MaxItems(["to"], 5), {"type": "max_items", "path": ["to"], "max": 5}),
+    ],
+)
+def test_constraint_to_json(constraint, expected):
+    assert json_form.constraint_to_json(constraint) == expected
+
+
+@pytest.mark.parametrize(
+    "json_dict",
+    [
+        {"type": "equals", "path": ["x"], "value": "a", "required": False},
+        {"type": "all_items_in", "path": ["x"], "values": [1, 2]},
+        {"type": "forbid", "path": ["x"], "value": True},
+        {"type": "at_least", "path": ["x"], "min": "0.25", "required": True},
+        {"type": "at_most", "path": ["x"], "max": "9223372036854.775807", "required": True},
+        {"type": "date_range", "path": ["x"], "before": "2026-01-01T00:00:00Z",
+         "required": True},
+        {"type": "email_in_domain", "path": ["x"], "domains": ["foo.com"],
+         "include_subdomains": True, "required": True},
+        {"type": "email_list_in_domain", "path": ["x"], "domains": ["foo.com"],
+         "include_subdomains": False, "required": False},
+        {"type": "path_beneath", "path": ["x"], "root": "/data", "required": True},
+        {"type": "name_prefix", "path": ["x"], "prefix": "agent/", "required": True},
+        {"type": "max_length", "path": ["x"], "max": 10, "required": True},
+    ],
+)
+def test_constraint_to_json_is_the_inverse_of_from_json(json_dict):
+    assert json_form.constraint_to_json(json_form.constraint_from_json(json_dict)) == json_dict
+
+
+@pytest.mark.parametrize("text", [" 5 ", "1_0", "\u0665", "1e3", "NaN", "Infinity", "+5",
+                                  "5.", ".5", "0x10"])
+def test_decimal_string_outside_the_grammar_is_refused(text):
+    with pytest.raises(json_form.PolicyFormatError, match="not a decimal") as error_info:
+        json_form.constraint_from_json({"type": "at_most", "path": ["x"], "max": text})
+    assert error_info.value.code == "json_form"
+
+
+@pytest.mark.parametrize(("text", "expected"), [("5", Decimal(5)), ("-0.5", Decimal("-0.5")),
+                                                ("007.10", Decimal("7.1"))])
+def test_decimal_string_in_the_grammar_is_read_exactly(text, expected):
+    constraint = json_form.constraint_from_json({"type": "at_most", "path": ["x"], "max": text})
+    assert constraint.max_value == expected
+
+
+def test_constraint_to_json_rejects_other_objects():
+    with pytest.raises(TypeError):
+        json_form.constraint_to_json(cv.ToolPolicy("s", "t"))
 
 
 @pytest.mark.parametrize(

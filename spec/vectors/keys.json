@@ -1,0 +1,6 @@
+{
+  "algorithm": "ed25519",
+  "private_key": "21b492ddf5d907ca5df840a37d591f98c33d29cca85871e729a26ef45865e8cc",
+  "public_key": "f040ef40a47222b77c3b54483f7ca11002114f1c3d02b6e9b814fe263db302cc",
+  "notes": "Test key pair of the vectors, derived from SHA-256 of the text \"agentdiet profile vectors: test key, public, never trusted\". Public: never trust it outside tests."
+}

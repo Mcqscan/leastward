@@ -1,0 +1,161 @@
+{
+  "name": "ignored_keywords",
+  "input": {
+    "schema": {
+      "type": "object",
+      "properties": {
+        "tuple": {
+          "prefixItems": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "tuple_items": {
+          "items": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "pattern": {
+          "patternProperties": {
+            "^x": {
+              "type": "string"
+            }
+          }
+        },
+        "constant": {
+          "const": "a"
+        },
+        "choice": {
+          "enum": [
+            "a",
+            "b"
+          ]
+        },
+        "negated": {
+          "not": {
+            "type": "string"
+          }
+        },
+        "conditional": {
+          "if": {
+            "type": "string"
+          },
+          "then": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "expected": {
+    "normalized": {
+      "type": "object",
+      "properties": {
+        "tuple": {
+          "prefixItems": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "tuple_items": {
+          "items": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "pattern": {
+          "patternProperties": {
+            "^x": {
+              "type": "string"
+            }
+          }
+        },
+        "constant": {
+          "const": "a"
+        },
+        "choice": {
+          "enum": [
+            "a",
+            "b"
+          ]
+        },
+        "negated": {
+          "not": {
+            "type": "string"
+          }
+        },
+        "conditional": {
+          "if": {
+            "type": "string"
+          },
+          "then": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "summary": [
+      {
+        "path": [
+          "tuple"
+        ],
+        "type": []
+      },
+      {
+        "path": [
+          "tuple_items"
+        ],
+        "type": []
+      },
+      {
+        "path": [
+          "pattern"
+        ],
+        "type": []
+      },
+      {
+        "path": [
+          "constant"
+        ],
+        "type": []
+      },
+      {
+        "path": [
+          "choice"
+        ],
+        "type": []
+      },
+      {
+        "path": [
+          "negated"
+        ],
+        "type": []
+      },
+      {
+        "path": [
+          "conditional"
+        ],
+        "type": []
+      }
+    ],
+    "schema_hash": "7fee77c8e1e4ed8d0c4a9c84e4a026a1"
+  },
+  "notes": "Keywords outside the enumerated rules type nothing: prefixItems, tuple items, patternProperties, const, enum, not, if. Each node is untyped and its content is not walked."
+}

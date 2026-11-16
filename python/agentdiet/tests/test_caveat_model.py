@@ -16,9 +16,9 @@ Intention:
     `ts.get_failed_check_list`), listings (`ts.authorize_listing`: argument
     constraints pass, removed tools and expired tokens do not), the `user`
     fact, containers sent where a scalar (or an array of scalars) is
-    expected (non-empty and empty arrays and objects deny `reject if`
-    constraints; an object or nested arrays deny `AllItemsIn`; nested
-    objects on the way to a constrained leaf still pass), and compile-time
+    expected (non-empty and empty arrays and objects are refused by the
+    projection's type check, a deny; nested objects on the way to a
+    constrained leaf still pass), and compile-time
     validation errors (including numeric values on arguments without an
     `integer` / `number` type, untyped or "one or many" paths, and
     sub-second `DateRange` bounds).
@@ -40,6 +40,7 @@ from decimal import Decimal
 
 import pytest
 from agentdiet.caveats import caveats as cv
+from agentdiet.caveats import errors
 from agentdiet.tool_schema import tool_schema as ts
 from biscuit_auth import (
     AuthorizationError,
@@ -125,11 +126,15 @@ def token(root_key_pair):
 
 
 def is_allowed(token, arguments_dict, tool_name=QUERY_TOOL_NAME):
-    """Authorize one call; False on AuthorizationError only."""
+    """Authorize one call; False on AuthorizationError or ProjectionError only.
+
+    The projection refuses a value of another JSON type than its argument's
+    (a container where a scalar is typed): a deny, as in `rs.authorize_call`.
+    """
     schema_dict = SCHEMA_BY_TOOL_DICT[(SERVER_NAME, tool_name)]
     try:
         ts.authorize_call(token, SERVER_NAME, tool_name, arguments_dict, schema_dict)
-    except AuthorizationError:
+    except (AuthorizationError, ts.ProjectionError):
         return False
     return True
 
@@ -231,8 +236,8 @@ CONSTRAINT_CASE_LIST = [
     pytest.param(cv.Forbid(["customer"], "bob"), {"customer": "bob"}, False,
                  id="forbid-deny"),
     pytest.param(cv.Forbid(["customer"], "bob"), {}, True, id="forbid-absent-allow"),
-    # a container where a scalar is expected: no leaf at the path, so the
-    # `reject if` on its value cannot fire; the container rule does
+    # a container where a scalar is typed: no leaf at the path, so the
+    # `reject if` on its value could not fire; the projection refuses it
     pytest.param(cv.AtMost(["amount"], 10, required=False), {"amount": [20]}, False,
                  id="optional-at-most-array-deny"),
     pytest.param(cv.AtMost(["amount"], 10, required=False), {"amount": {"x": 20}}, False,
@@ -265,7 +270,7 @@ CONSTRAINT_CASE_LIST = [
                  {"filter": {"region": "eu"}}, True, id="optional-nested-leaf-allow"),
     pytest.param(cv.Equals(["filter", "region"], "eu", required=False),
                  {"filter": {"region": ["us"]}}, False, id="optional-nested-array-deny"),
-    # AllItemsIn: only the array itself may be a container
+    # AllItemsIn: only the array itself may be a container (type check)
     pytest.param(cv.AllItemsIn(["status_list"], {"open"}), {"status_list": []}, True,
                  id="all-items-empty-allow"),
     pytest.param(cv.AllItemsIn(["status_list"], {"open"}), {"status_list": {"lost": "open"}},
@@ -367,6 +372,14 @@ def test_constraints_combine_with_and(token):
 def test_expiry(token, offset, expected):
     caveat_token = restrict(token, [], expires_at=datetime.now(tz=UTC) + offset)
     assert is_allowed(caveat_token, {}) is expected
+
+
+def test_expiry_with_an_offset_is_written_in_utc():
+    expires_at = datetime(2026, 6, 30, 14, 0, 0, tzinfo=timezone(timedelta(hours=2)))
+    policy_list = [cv.ToolPolicy(SERVER_NAME, QUERY_TOOL_NAME)]
+    source = str(cv.compile_caveat_block(policy_list, SCHEMA_BY_TOOL_DICT,
+                                         expires_at=expires_at))
+    assert "check if time($t), $t <= 2026-06-30T12:00:00Z;" in source
 
 
 def test_expired_token_failure_is_expiry_check(token, root_key_pair):
@@ -539,3 +552,28 @@ def test_missing_schema_is_rejected():
 def test_empty_caveat_block_is_rejected():
     with pytest.raises(ValueError):
         cv.compile_caveat_block([], SCHEMA_BY_TOOL_DICT)
+
+
+@pytest.mark.parametrize(("build", "code"), [
+    (lambda: cv.ToolPolicy("", QUERY_TOOL_NAME), errors.INVALID_PARAMETER),
+    (lambda: cv.MaxItems(["x"], -1), errors.INVALID_PARAMETER),
+    (lambda: cv.EmailInDomain(["x"], ["example.com"], include_subdomains=1),
+     errors.INVALID_PARAMETER),
+    (lambda: cv.EmailInDomain(["x"], ["ex\u00e4mple.com"]), errors.PARAMETER_GRAMMAR),
+    (lambda: cv.Equals(["x"], 'a"b'), errors.PARAMETER_RULE),
+    (lambda: cv.compile_caveat_block([], SCHEMA_BY_TOOL_DICT), errors.EMPTY_BLOCK),
+])
+def test_refusal_has_a_code(build, code):
+    with pytest.raises(errors.PolicyError) as error_info:
+        build()
+    assert error_info.value.code == code
+
+
+def test_all_items_in_needs_an_array_only_argument():
+    # on `string | string[]`, a string would be no item: nothing would check it
+    policy = cv.ToolPolicy(SERVER_NAME, QUERY_TOOL_NAME, [cv.AllItemsIn(["to"], {"a"})])
+    schema = {"type": "object", "properties": {"to": {"type": ["string", "array"],
+                                                      "items": {"type": "string"}}}}
+    with pytest.raises(errors.PolicyError) as error_info:
+        cv.compile_caveat_block([policy], {(SERVER_NAME, QUERY_TOOL_NAME): schema})
+    assert error_info.value.code == errors.WRONG_TYPE

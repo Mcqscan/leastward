@@ -38,6 +38,11 @@ Implementation details:
       argument denies the call (comparing `null` is a type error, and both
       `check if` and `reject if` fail closed on it); omitting the argument
       does not.
+    - every refusal raises `errors.PolicyError` (a `ValueError`) whose
+      `code` names the reason (`errors.CODE_LIST`): a constraint on an
+      untyped argument is `untyped_argument`, on one of another type
+      `wrong_type`, and a value or bound the projection refuses
+      (`ts.ProjectionError`) `unprojectable_value`.
     - bounds and values go through `ts.convert_leaf_value` with the
       argument's sub-schema, so they use exactly the units of the projected
       arguments: `AtMost(["amount"], Decimal("100"))` compiles to
@@ -47,10 +52,17 @@ Implementation details:
       sub-second part); a bound with microseconds raises `ValueError`
       instead of being truncated, which would loosen `after`. Call
       arguments are not checked: their sub-seconds are truncated.
-    - numeric values and bounds need an `integer` / `number` argument:
-      without that type, the projection of a call's number depends on its
-      JSON form (`5` -> 5, `5.0` -> 5000000), so `Forbid(["x"], 5)` would be
-      bypassed by `5.0`. Such constraints raise `ValueError`.
+    - a value (`Equals`, `OneOf`, `AllItemsIn`, `Forbid`) needs its JSON type
+      in the argument's type set (a string a `string` argument, a boolean a
+      `boolean` one, a number an `integer` / `number` one): a value of
+      another type never equals a projected argument, so `Forbid(["count"],
+      "0")` on an integer would never fire and `Equals` would deny every
+      call. Numeric bounds need an `integer` / `number` argument too. Such
+      constraints raise `ValueError`.
+    - bounds and values the projection refuses (an integer beyond +-(2^53 -
+      1), a number beyond int64 once scaled, a date-time that is not RFC
+      3339 or is before 1970) raise `ValueError`, like the call arguments
+      they compare with.
     - `required=True` (default) compiles to `check if`: a missing argument
       denies (fail-closed). `required=False` ("if present, then ...")
       compiles to `reject if <present> and !(<constraint>)`. `check all` is
@@ -66,11 +78,10 @@ Implementation details:
         `ValueError` before any schema is read;
       - they need a `string` argument (not `format: date-time`, which is
         projected as a date), or, except `EmailListInDomain` and
-        `MaxLength`, an array of strings: then every item must match (a
-        `reject if` on any item that does not, with the container rule of
-        `AllItemsIn`), an empty array passes, and `required=True` makes the
-        array itself required (`check if mcp:arg_container(path,
-        "array")`);
+        `MaxLength`, an array of strings (typed `array` only, or nullable):
+        then every item must match (a `reject if` on any item that does
+        not), an empty array passes, and `required=True` makes the array
+        itself required (`check if mcp:arg_container(path, "array")`);
       - the accepting expression always uses `.matches()` positively and is
         negated as a whole in `reject if`: Biscuit evaluates an invalid
         pattern to false, which then denies (`check if` fails, `reject if
@@ -84,9 +95,10 @@ Implementation details:
       - `accepts(value)` gives the same decision in Python, used to find
         the failing item of an array in refusal messages.
     - `MaxItems` rejects an item or a container at index `max_count`;
-      indexes are contiguous, so that exists only with more items. Its
+      indexes are contiguous, so that exists only with more items (an
+      object or array at that index leaves only `mcp:arg_container`). Its
       predicates use the variables `$item` and `$item_kind` so that its
-      checks never read like the container rule of another constraint.
+      checks never read like another constraint's.
     - a regex condition is evaluated once per string, or once per item of
       an array, and Biscuit compiles the pattern at every evaluation: about
       `PATTERN_BASE_COST_US` plus `PATTERN_CHARACTER_COST_US` per character
@@ -105,13 +117,13 @@ Implementation details:
       always fails, whatever the host's load. Several blocks add up; the
       authorizer's time limit (`ts.AUTHORIZER_MAX_TIME`) bounds the total.
     - a `reject if mcp:arg(path, ...)` only matches a leaf at exactly
-      `path`; a container sent there instead (`{"amount": [20]}`, or `[]`,
-      which a lenient tool may read as 0) leaves no such fact. So every
-      `reject if` constraint (`required=False`, `Forbid`) also compiles
-      `reject if mcp:arg_container(path, $k)`, and `AllItemsIn` rejects any
-      container under `path` other than the array itself (an object there,
-      or nested arrays as items). `check if` constraints need no such rule:
-      without a leaf at `path` they already deny.
+      `path`; a container sent there instead (`{"amount": [20]}`) leaves no
+      such fact. No rule is compiled for it: constraints apply to typed
+      paths only (scalar-typed, or array-typed for `AllItemsIn`, `MaxItems`
+      and the string types on arrays, with scalar items), and the
+      projection refuses a value whose JSON type is not in its node's
+      type set (`ts.get_fact_list`), so no container reaches a scalar path
+      and no scalar reaches an array path.
     - `check if` constraints are guarded by their tool: `check if
       mcp:server($s), mcp:tool($t), ($s != S || $t != T) or <constraint>
       or mcp:listing(true)`, because a block applies to every call made with
@@ -161,7 +173,8 @@ Implementation details:
       authority block (`check if mcp:resource(<uri>)`), one fixed shape so
       that `is_resource_check` (and the decompiler) recognize it.
     - `expires_at` adds `check if time($t), $t <= {expires_at}` to the block,
-      the only shape the compiler uses for expiry: `is_expiry_check` tells
+      the only shape the compiler uses for expiry (any offset, written in
+      UTC): `is_expiry_check` tells
       it apart in the failed checks of an `AuthorizationError` (see
       `ts.get_failed_check_list`), so an authorizer can answer "expired"
       (e.g. HTTP 401) instead of "denied". Biscuit renders the date in whole
@@ -239,11 +252,12 @@ Usage tips:
 import json
 import re
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 
 from biscuit_auth import BiscuitBuilder, BlockBuilder, Check, Fact
 
+from agentdiet.caveats import errors as er
 from agentdiet.caveats import grammars as gr
 from agentdiet.tool_schema import tool_schema as ts
 
@@ -282,7 +296,6 @@ SCHEMA_CHECK_CODE = (f"check if {_GUARD_PREDICATES}, {_GUARD_EXPRESSION} "
 ARG_PREDICATE = "mcp:arg({path}, $v)"
 ITEM_PREDICATE = "mcp:arg($p, $v)"
 CONTAINER_PREDICATE = "mcp:arg_container({path}, $k)"
-ITEM_CONTAINER_PREDICATE = "mcp:arg_container($p, $k)"
 FORBID_PREDICATE = "mcp:arg({path}, {value})"
 MAX_ITEMS_LEAF_PREDICATE = "mcp:arg({path}, $item)"
 MAX_ITEMS_CONTAINER_PREDICATE = "mcp:arg_container({path}, $item_kind)"
@@ -293,7 +306,6 @@ MAX_EXPRESSION = "$v <= {max_value}"
 BOUND_SEPARATOR = " && "
 ALL_ITEMS_IN_EXPRESSION = "$p.starts_with({prefix}), !{value_set}.contains($v)"
 ITEM_PREFIX_EXPRESSION = "$p.starts_with({prefix}), "
-ITEM_CONTAINER_EXPRESSION = "$p.starts_with({prefix}), $p != {prefix} || $k != {array_kind}"
 ARRAY_PRESENT_EXPRESSION = "$k == {array_kind}"
 MATCHES_EXPRESSION = "$v.matches({pattern})"
 NAME_EXPRESSION = (MATCHES_EXPRESSION + ' && !$v.contains("..") && !$v.contains("//")'
@@ -340,7 +352,8 @@ class ToolPolicy:
     def __post_init__(self):
         for name, label in ((self.server_name, "server name"), (self.tool_name, "tool name")):
             if not isinstance(name, str) or not name:
-                raise ValueError(f"{label} must be a non-empty string: {name!r}")
+                raise er.PolicyError(er.INVALID_PARAMETER,
+                                     f"{label} must be a non-empty string: {name!r}")
             check_text(name, label)
 
 
@@ -601,16 +614,15 @@ class AllItemsIn:
 
     def compile(self, schema_dict):
         sub_schema_dict = _get_argument_schema(schema_dict, self.path_list)
-        if "array" not in ts.get_type_set(sub_schema_dict):
-            raise ValueError(f"AllItemsIn needs an array argument: {self.path_list!r}")
+        # only an array (or null): a scalar in its place would be no item
+        if ts.get_type_set(sub_schema_dict) - {"null"} != {"array"}:
+            raise _type_error(sub_schema_dict,
+                              f"AllItemsIn needs an array argument: {self.path_list!r}")
         item_schema_dict = _get_scalar_schema(schema_dict, self.path_list + [0])
         value_set = _convert_value_set(self.value_set, item_schema_dict, self.path_list)
         # variables cannot appear inside array terms: select items by prefix
-        return [
-            _Condition(_REJECT, ITEM_PREDICATE, ALL_ITEMS_IN_EXPRESSION,
-                       {"prefix": list(self.path_list), "value_set": value_set}),
-            _make_item_container_condition(self.path_list),
-        ]
+        return [_Condition(_REJECT, ITEM_PREDICATE, ALL_ITEMS_IN_EXPRESSION,
+                           {"prefix": list(self.path_list), "value_set": value_set})]
 
     def accepts(self, value):
         return any(_is_same_value(value, allowed) for allowed in self.value_set)
@@ -652,8 +664,7 @@ class Forbid:
         sub_schema_dict = _get_scalar_schema(schema_dict, self.path_list)
         value = _convert_value(self.value, sub_schema_dict, self.path_list)
         return [_Condition(_REJECT, FORBID_PREDICATE, "",
-                           {"path": list(self.path_list), "value": value}),
-                _make_container_condition(self.path_list)]
+                           {"path": list(self.path_list), "value": value})]
 
     def describe(self):
         return f"`{format_path(self.path_list)}`: anything but {quote_value(self.value)}"
@@ -1051,7 +1062,8 @@ class MaxItems:
     def compile(self, schema_dict):
         sub_schema_dict = _get_argument_schema(schema_dict, self.path_list)
         if ts.get_type_set(sub_schema_dict) - {"null"} != {"array"}:
-            raise ValueError(f"MaxItems needs an array argument: {self.path_list!r}")
+            raise _type_error(sub_schema_dict,
+                              f"MaxItems needs an array argument: {self.path_list!r}")
         # indexes are contiguous: an item at max_count means one too many
         item_path_list = list(self.path_list) + [self.max_count]
         return [_Condition(_REJECT, MAX_ITEMS_LEAF_PREDICATE, "", {"path": item_path_list}),
@@ -1095,7 +1107,7 @@ def compile_caveat_block(tool_policy_list, schema_by_tool_dict, expires_at=None)
             call, or `expires_at` is not an aware datetime.
     """
     if not tool_policy_list:
-        raise ValueError("a caveat block needs at least one ToolPolicy")
+        raise er.PolicyError(er.EMPTY_BLOCK, "a caveat block needs at least one ToolPolicy")
     block = BlockBuilder()
     block.add_check(get_projection_check())
     block.add_check(_get_tool_allow_check(tool_policy_list))
@@ -1135,7 +1147,8 @@ def compile_grant_block(tool_policy_list, schema_by_tool_dict, expires_at=None, 
     builder.add_fact(Fact(_COMPILER_FACT_CODE, {"version": COMPILER_VERSION}))
     if user is not None:
         if not isinstance(user, str) or not user:
-            raise ValueError(f"user must be a non-empty string: {user!r}")
+            raise er.PolicyError(er.INVALID_PARAMETER,
+                                 f"user must be a non-empty string: {user!r}")
         check_text(user, "user")
         builder.add_fact(Fact("user({user})", {"user": user}))
     for tool_policy in tool_policy_list:
@@ -1253,7 +1266,8 @@ def check_text(value, label):
             `UNSAFE_CHARACTERS`.
     """
     if isinstance(value, str) and any(character in UNSAFE_CHARACTERS for character in value):
-        raise ValueError(f"{label} must not contain '\"', '\\' or a line break: {value!r}")
+        raise er.PolicyError(er.PARAMETER_RULE, f"{label} must not contain '\"', '\\' or a "
+                                                f"line break: {value!r}")
 
 
 def format_path(path_list):
@@ -1312,7 +1326,7 @@ def _get_argument_schema(schema_dict, path_list):
     """Return the sub-schema at path_list, or raise ValueError."""
     sub_schema_dict = ts.get_sub_schema(schema_dict, path_list)
     if sub_schema_dict is None:
-        raise ValueError(f"unknown argument path: {path_list!r}")
+        raise er.PolicyError(er.UNKNOWN_PATH, f"unknown argument path: {path_list!r}")
     return sub_schema_dict
 
 
@@ -1326,7 +1340,8 @@ def _get_scalar_schema(schema_dict, path_list):
     sub_schema_dict = _get_argument_schema(schema_dict, path_list)
     type_set = ts.get_type_set(sub_schema_dict)
     if not type_set - {"null"} or type_set & {"object", "array"}:
-        raise ValueError(f"constraint needs a scalar-typed argument: {path_list!r}")
+        code = er.NOT_SCALAR if type_set - {"null"} else er.UNTYPED_ARGUMENT
+        raise er.PolicyError(code, f"constraint needs a scalar-typed argument: {path_list!r}")
     return sub_schema_dict
 
 
@@ -1348,19 +1363,46 @@ def _get_string_kind(schema_dict, path_list, allow_array):
 
     expected = "a string argument or an array of strings" if allow_array \
         else "a string argument"
-    raise ValueError(f"constraint needs {expected} (not date-time): {path_list!r}")
+    raise _type_error(sub_schema_dict,
+                      f"constraint needs {expected} (not date-time): {path_list!r}")
 
 
 def _convert_value(value, schema_dict, path_list):
-    """Convert value like a projected argument; numbers need a numeric type.
+    """Convert value like a projected argument; its JSON type must be the argument's.
 
-    Without `integer` / `number` in the schema, a call's `5` projects to 5
-    but `5.0` to 5000000, so a numeric value could be bypassed.
+    A value of another type never equals a projected argument: a check on
+    it would never fire (`Forbid`) or always fail (`Equals`).
     """
-    is_number = isinstance(value, (int, float, Decimal)) and not isinstance(value, bool)
-    if is_number and not ts.get_type_set(schema_dict) & {"integer", "number"}:
-        raise ValueError(f"numeric value needs an integer/number argument: {path_list!r}")
-    return ts.convert_leaf_value(value, schema_dict)
+    # bool must be tested before int: bool is a subclass of int
+    if isinstance(value, bool):
+        kind, type_set, expected = "boolean", {"boolean"}, "a boolean"
+    elif isinstance(value, (int, float, Decimal)):
+        kind, type_set, expected = "numeric", {"integer", "number"}, "an integer/number"
+    else:
+        # strings, and datetimes (date-time strings)
+        kind, type_set, expected = "string", {"string"}, "a string"
+    if not ts.get_type_set(schema_dict) & type_set:
+        raise er.PolicyError(er.WRONG_TYPE,
+                             f"{kind} value needs {expected} argument: {path_list!r}")
+
+    return _convert_leaf_value(value, schema_dict)
+
+
+def _convert_leaf_value(value, schema_dict):
+    """Convert a value or bound like a projected argument, or raise PolicyError."""
+    try:
+        return ts.convert_leaf_value(value, schema_dict)
+    except ts.ProjectionError as error:
+        raise er.PolicyError(er.UNPROJECTABLE_VALUE, str(error)) from None
+
+
+def _type_error(sub_schema_dict, message):
+    """Return the PolicyError of a constraint on an argument of another type.
+
+    An untyped argument gets `untyped_argument`, a typed one `wrong_type`.
+    """
+    code = er.WRONG_TYPE if ts.get_type_set(sub_schema_dict) - {"null"} else er.UNTYPED_ARGUMENT
+    return er.PolicyError(code, message)
 
 
 def _convert_value_set(value_set, schema_dict, path_list):
@@ -1373,15 +1415,13 @@ def _make_value_condition(path_list, expression_code, parameter_dict, required,
     """Return the conditions on the single argument at path_list (as $v).
 
     required: the argument must exist and satisfy the expression; otherwise
-    only a present argument violating it, or a container in its place,
-    denies.
+    only a present argument violating it denies.
     """
     if required:
         return [_Condition(_EXISTS, ARG_PREDICATE, expression_code,
                            {"path": list(path_list), **parameter_dict}, pattern_cost_us)]
     return [_Condition(_REJECT, ARG_PREDICATE, f"!({expression_code})",
-                       {"path": list(path_list), **parameter_dict}, pattern_cost_us),
-            _make_container_condition(path_list)]
+                       {"path": list(path_list), **parameter_dict}, pattern_cost_us)]
 
 
 def _make_string_conditions(schema_dict, path_list, expression_code, parameter_dict,
@@ -1395,13 +1435,12 @@ def _make_string_conditions(schema_dict, path_list, expression_code, parameter_d
         return _make_value_condition(path_list, expression_code, parameter_dict, required,
                                      pattern_cost_us)
 
-    # every item; a scalar sent in place of the array is checked too
+    # every item
     condition_list = [
         _Condition(_REJECT, ITEM_PREDICATE,
                    f"{ITEM_PREFIX_EXPRESSION}!({expression_code})",
                    {"prefix": list(path_list), **parameter_dict}, pattern_cost_us,
                    list(path_list)),
-        _make_item_container_condition(path_list),
     ]
     if required:
         condition_list.append(_Condition(_EXISTS, CONTAINER_PREDICATE,
@@ -1410,44 +1449,33 @@ def _make_string_conditions(schema_dict, path_list, expression_code, parameter_d
     return condition_list
 
 
-def _make_container_condition(path_list):
-    """Return a condition denying an object or array at path_list."""
-    return _Condition(_REJECT, CONTAINER_PREDICATE, "", {"path": list(path_list)})
-
-
-def _make_item_container_condition(path_list):
-    """Return a condition denying any container under path_list but the array itself.
-
-    An object there would hide its keys, a nested array would be one item.
-    """
-    return _Condition(_REJECT, ITEM_CONTAINER_PREDICATE, ITEM_CONTAINER_EXPRESSION,
-                      {"prefix": list(path_list), "array_kind": ARRAY_KIND})
-
-
 def _make_bound_condition(schema_dict, path_list, min_value, max_value, required, is_date):
     """Return a condition min_value <= $v <= max_value (either may be None)."""
     if min_value is None and max_value is None:
-        raise ValueError(f"bound constraint without bounds: {path_list!r}")
+        raise er.PolicyError(er.NO_BOUNDS, f"bound constraint without bounds: {path_list!r}")
     sub_schema_dict = _get_scalar_schema(schema_dict, path_list)
     if is_date and sub_schema_dict.get("format") != "date-time":
-        raise ValueError(f"DateRange needs a date-time argument: {path_list!r}")
+        raise er.PolicyError(er.WRONG_TYPE,
+                             f"DateRange needs a date-time argument: {path_list!r}")
     if not is_date and not ts.get_type_set(sub_schema_dict) & {"integer", "number"}:
-        raise ValueError(f"numeric bound needs an integer/number argument: {path_list!r}")
+        raise er.PolicyError(er.WRONG_TYPE,
+                             f"numeric bound needs an integer/number argument: {path_list!r}")
 
     expression_list = []
     parameter_dict = {}
     if min_value is not None:
         expression_list.append(MIN_EXPRESSION)
-        parameter_dict["min_value"] = ts.convert_leaf_value(min_value, sub_schema_dict)
+        parameter_dict["min_value"] = _convert_leaf_value(min_value, sub_schema_dict)
     if max_value is not None:
         expression_list.append(MAX_EXPRESSION)
-        parameter_dict["max_value"] = ts.convert_leaf_value(max_value, sub_schema_dict)
+        parameter_dict["max_value"] = _convert_leaf_value(max_value, sub_schema_dict)
 
     # biscuit dates are whole seconds: it would truncate, loosening `after`
     if is_date:
         for bound in parameter_dict.values():
             if bound.microsecond:
-                raise ValueError(f"sub-second DateRange bound: {bound.isoformat()!r}")
+                raise er.PolicyError(er.SUB_SECOND_BOUND,
+                                     f"sub-second DateRange bound: {bound.isoformat()!r}")
 
     return _make_value_condition(path_list, BOUND_SEPARATOR.join(expression_list),
                                  parameter_dict, required)
@@ -1472,7 +1500,7 @@ def _get_check_list(tool_policy_list, schema_by_tool_dict, expires_at):
     for tool_policy in tool_policy_list:
         key = (tool_policy.server_name, tool_policy.tool_name)
         if key not in schema_by_tool_dict:
-            raise ValueError(f"no inputSchema for tool: {key!r}")
+            raise er.PolicyError(er.NO_SCHEMA, f"no inputSchema for tool: {key!r}")
         # bound to the schema it is compiled against
         check_list.append(Check(SCHEMA_CHECK_CODE, {
             "guard_server": tool_policy.server_name, "guard_tool": tool_policy.tool_name,
@@ -1489,14 +1517,17 @@ def _get_check_list(tool_policy_list, schema_by_tool_dict, expires_at):
         check_list += [_make_guarded_check(condition, *key) for condition in condition_list]
 
     if cost_us > MAX_PATTERN_COST_US:
-        raise ValueError(f"the regex checks of one block could take about "
-                         f"{cost_us / 1000:.1f} ms per call, more than "
-                         f"{MAX_PATTERN_COST_US / 1000:g} ms: lower max_items, list fewer "
-                         f"domains or hosts, or use fewer typed constraints")
+        raise er.PolicyError(er.COST_LIMIT,
+                             f"the regex checks of one block could take about "
+                             f"{cost_us / 1000:.1f} ms per call, more than "
+                             f"{MAX_PATTERN_COST_US / 1000:g} ms: lower max_items, list fewer "
+                             f"domains or hosts, or use fewer typed constraints")
     if expires_at is not None:
         if not isinstance(expires_at, datetime) or expires_at.tzinfo is None:
-            raise ValueError(f"expires_at must be an aware datetime: {expires_at!r}")
-        check_list.append(Check(_EXPIRY_CHECK_CODE, {"expires_at": expires_at}))
+            raise er.PolicyError(er.BAD_EXPIRY,
+                                 f"expires_at must be an aware datetime: {expires_at!r}")
+        # biscuit_auth takes UTC datetimes only: the same instant in UTC
+        check_list.append(Check(_EXPIRY_CHECK_CODE, {"expires_at": expires_at.astimezone(UTC)}))
     return check_list
 
 
@@ -1540,14 +1571,15 @@ def _make_guarded_check(condition, server_name, tool_name):
 
 
 def _require_bool(value, name):
-    # ValueError, as for other bad parameters: json_form reports them all
+    # a ValueError, as for other bad parameters: json_form reports them all
     if not isinstance(value, bool):
-        raise ValueError(f"{name} must be a boolean: {value!r}")  # noqa: TRY004
+        raise er.PolicyError(er.INVALID_PARAMETER, f"{name} must be a boolean: {value!r}")
 
 
 def _require_count(value, name):
     if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-        raise ValueError(f"{name} must be a non-negative integer: {value!r}")
+        raise er.PolicyError(er.INVALID_PARAMETER,
+                             f"{name} must be a non-negative integer: {value!r}")
 
 
 def _to_schema_number(value):

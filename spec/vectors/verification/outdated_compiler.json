@@ -1,0 +1,16 @@
+{
+  "name": "outdated_compiler",
+  "input": {
+    "token": "EqMBCjkKC2FkOmNvbXBpbGVyCgdleGFtcGxlCgR0b29sGAMiCQoHCIAIEgIQASIOCgwIBBIDGIEIEgMYgggSJAgAEiBI4W14OlVOPG39625KHR0PI6flgoy4svBgcbee2WY5yhpATzPlFCqjYEhSkotE-2-XQBqrF3mY20x2dncM8JfrAP4rt5TLAPdP6sU0BFyCAxK2yVUxUrY7GeLXT8qflTeeAiIiCiB2RtEAfP4u_SN7lVUA6X29L7ozqijzdcg_PdPgqRfDhQ==",
+    "blocks": [
+      "ad:compiler(1);\nright(\"example\", \"tool\");\n"
+    ],
+    "operation": "verify_token",
+    "time": "2026-06-01T00:00:00Z"
+  },
+  "expected": {
+    "outcome": "token_error",
+    "reason": "token compiled by an outdated issuer; get a new token"
+  },
+  "notes": "An authority block naming only older compilers is a token error: the holder must get a new token."
+}

@@ -1,0 +1,82 @@
+{
+  "name": "sort_by_path_text",
+  "input": {
+    "schema": {
+      "type": "object",
+      "properties": {
+        "b": {
+          "type": "object",
+          "properties": {
+            "a": {
+              "type": "string"
+            }
+          }
+        },
+        "a": {
+          "type": "string"
+        },
+        "a_b": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "expected": {
+    "normalized": {
+      "type": "object",
+      "properties": {
+        "b": {
+          "type": "object",
+          "properties": {
+            "a": {
+              "type": "string"
+            }
+          }
+        },
+        "a": {
+          "type": "string"
+        },
+        "a_b": {
+          "type": "string"
+        }
+      }
+    },
+    "summary": [
+      {
+        "path": [
+          "b"
+        ],
+        "type": [
+          "object"
+        ]
+      },
+      {
+        "path": [
+          "b",
+          "a"
+        ],
+        "type": [
+          "string"
+        ]
+      },
+      {
+        "path": [
+          "a"
+        ],
+        "type": [
+          "string"
+        ]
+      },
+      {
+        "path": [
+          "a_b"
+        ],
+        "type": [
+          "string"
+        ]
+      }
+    ],
+    "schema_hash": "9efebfd7ed976ae906193366e90ed9d1"
+  },
+  "notes": "The hash sorts entries by the canonical JSON of their path: [\"a\"] < [\"a_b\"] < [\"b\"] < [\"b\",\"a\"]; the summary keeps schema order."
+}

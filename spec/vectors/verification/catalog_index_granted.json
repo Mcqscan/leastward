@@ -1,0 +1,14 @@
+{
+  "name": "catalog_index_granted",
+  "input": {
+    "token": "EoYBChwKDWNhdGFsb2dfaW5kZXgYAyIJCgcIgAgSAjABEiQIABIgW1W3ghurlxncMR1Y6dT6U4OCy7N3f7HAW8KBLEVtGBMaQPxI-oymlWOonrwkkDLMOjPl2AryCUW7ADA99fI-3yg3ttg5pce1TO5D_4s2mT9iQR6pArNLEFfnT3tLdrCBsgsiIgogAxyU4ObmQgLw2gMHLYLx0yvWHuDS7c5xobtGDs7nqfU=",
+    "blocks": [
+      "catalog_index(true);\n"
+    ],
+    "operation": "has_catalog_index_access"
+  },
+  "expected": {
+    "allowed": true
+  },
+  "notes": "catalog_index(true) in the authority block lets the holder list the servers."
+}

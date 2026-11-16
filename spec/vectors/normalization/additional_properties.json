@@ -1,0 +1,50 @@
+{
+  "name": "additional_properties",
+  "input": {
+    "schema": {
+      "type": "object",
+      "properties": {
+        "labels": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "expected": {
+    "normalized": {
+      "type": "object",
+      "properties": {
+        "labels": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "summary": [
+      {
+        "path": [
+          "labels"
+        ],
+        "type": [
+          "object"
+        ]
+      },
+      {
+        "path": [
+          "labels",
+          null
+        ],
+        "type": [
+          "string"
+        ]
+      }
+    ],
+    "schema_hash": "496fc29cb753164148bf9d8196564f64"
+  },
+  "notes": "additionalProperties is walked: its summary path step is null (any other key)."
+}

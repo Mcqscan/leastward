@@ -1,0 +1,63 @@
+{
+  "name": "two_union_keywords",
+  "input": {
+    "schema": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "oneOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "expected": {
+    "normalized": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "oneOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "summary": [
+      {
+        "path": [
+          "value"
+        ],
+        "type": []
+      }
+    ],
+    "schema_hash": "58ee328eafd59a8439b9738d8c67455e"
+  },
+  "notes": "A node with two union keywords is left as is."
+}

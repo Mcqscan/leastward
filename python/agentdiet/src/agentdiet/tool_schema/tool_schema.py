@@ -15,7 +15,9 @@ Implementation details:
       1. local references are inlined: `{"$ref": "#/$defs/Filter"}` (nested
          models; any `#/...` JSON pointer, or `#`) is replaced by its target,
          merged with sibling annotations (`title`, `description`,
-         `default`, ...). A `$ref` with other siblings, an external or
+         `default`, ...). A pointer token indexes an array only when it is
+         ASCII digits without a leading zero (`0`, `12`; not `01`, `١` or
+         `²`), as RFC 6901 says. A `$ref` with other siblings, an external or
          dangling reference, a reference already being expanded on the
          current path (recursive models: the deeper levels), and every
          reference past `_MAX_REF_EXPANSION_COUNT` expansions per schema
@@ -38,7 +40,7 @@ Implementation details:
       name as the step), `additionalProperties` (step `null`: any other
       key) and `items` (step `0`: any index), depth first in schema order,
       the root excluded. Each entry is `{"path": [...], "type": [...]}`,
-      the type set sorted (strings only; empty when untyped), plus
+      the type set sorted (empty when untyped), plus
       `"format"` when the node has a string `format`. Nothing else:
       descriptions, `enum`, `required`, bounds and patterns are left out,
       so editing them changes nothing the compiler reads.
@@ -91,22 +93,51 @@ Implementation details:
       mcp:arg(path, ...)` never fires: `{"amount": [20]}` would pass
       "amount, if present, is at most 10". Compiled caveats reject such
       containers explicitly.
-    - biscuit has no float type, so JSON numbers typed `number` (and python
-      floats outside an `integer`-only schema) become integers scaled by
-      `NUMBER_SCALE` (10^6): `12.5` -> `12500000`. Caveats compare against
-      scaled literals, e.g. `$a <= {cap}` with `cap = 100 * NUMBER_SCALE`.
-      Values with more than 6 decimals or outside the signed 64-bit range
-      raise `ValueError` (no silent rounding, which could pass a cap). Under
-      an `integer`-only schema, integral floats (`5.0`) become plain ints and
-      non-integral ones raise `ValueError`. `Decimal` values follow the same
-      rules as floats.
+    - type check: a value whose node is typed (a non-empty type set) must
+      have a JSON type in that set, or the call is unprojectable
+      (`WRONG_TYPE`): a string under `integer`, a `null` under a type
+      without `null`, an object where an array is typed. An integral number
+      (`5`, `5.0`) is an `integer` and a `number`, a non-integral one a
+      `number` only, as in JSON Schema. Untyped nodes take any value. So
+      no validation against the schema is needed before authorizing: a
+      server may still run one, e.g. for `enum` or `pattern`.
+    - biscuit has no float type, so JSON numbers typed `number` become
+      integers scaled by `NUMBER_SCALE` (10^6): `12.5` -> `12500000`.
+      Caveats compare against scaled literals, e.g. `$a <= {cap}` with
+      `cap = 100 * NUMBER_SCALE`. Values with more than 6 decimals
+      (`TOO_PRECISE`) or outside the signed 64-bit range once scaled
+      (`OUT_OF_RANGE`) are unprojectable: no silent rounding, which could
+      pass a cap. Without `number` in the type set, an integral number
+      (`5` and `5.0` alike, whatever its JSON text) is a plain integer,
+      which must be within +-(2^53 - 1) (`OUT_OF_RANGE`; beyond, a
+      language reading JSON numbers as doubles would round it); a
+      non-integral one is scaled when the node is untyped. `Decimal`
+      values follow the same rules as floats.
     - schema `type` may be a string or a list (e.g. `["number", "null"]`).
+      A `type` holding any name other than the seven of JSON Schema
+      (`JSON_TYPE_SET`: `"int"`, `"any"`, or `["integer", "any"]`) makes the
+      node untyped, in the projection, the compiler and the argument
+      summary alike. Refusing values there instead would make the tool
+      unusable (`["any", "null"]` would accept null only).
     - strings with `format: date-time` become UTC datetimes (Datalog dates):
       biscuit_auth accepts only `timezone.utc`, so other offsets (and other
       zero-offset tzinfo objects) are converted to the same instant in UTC.
       Aware `datetime` values (constraint bounds) are converted the same way.
+      The string must be an RFC 3339 date-time (`YYYY-MM-DDThh:mm:ss`, an
+      optional fraction, then `Z` or `+hh:mm` / `-hh:mm`; `T` and `Z` in
+      either case), else `INVALID_DATE_TIME`; the fraction is truncated
+      to whole seconds. Dates before 1970-01-01T00:00:00Z are
+      `OUT_OF_RANGE` (Datalog dates count seconds from then), and so is an
+      instant whose UTC date falls after year 9999 (e.g.
+      `9999-12-31T23:59:59-01:00`).
+    - unprojectable values raise `ProjectionError` (a `ValueError`) with
+      a `code` (`PROJECTION_ERROR_CODE_LIST`) and, for call arguments, the
+      `path_list` of the value and the `type_list` of its node.
     - sub-schemas come from `properties`, then `additionalProperties`, then
-      `items`; a missing sub-schema is an empty dict.
+      `items`; a missing sub-schema, or one that is not an object (the
+      boolean schemas `true` and `false`), is an empty dict: its leaves are
+      projected as untyped ones. Checking arguments against the schema is
+      the server's job.
     - default policies: allow when the token grants `right(server, tool)`,
       otherwise deny.
     - all dynamic values go through biscuit_auth parameters (no string
@@ -137,9 +168,13 @@ Implementation details:
       defaults are what the profile requires of an authorizer.
     - `extra_check_list` carries other authorizer checks; they see the
       authority block and the authorizer only.
+    - `now` (calls, listings, `get_fact_list`) fixes the time of the
+      `time` fact, e.g. for conformance vectors or to replay a decision;
+      None means the current time.
     - public constants: `MIN_COMPILER_VERSION`, `PROJECTION_VERSION`, `NUMBER_SCALE`,
       `SCHEMA_HASH_LENGTH`, `AUTHORIZER_MAX_TIME`, `AUTHORIZER`,
-      `LIMIT_ERROR_TEXT`.
+      `LIMIT_ERROR_TEXT`, `TYPE_ERROR_TEXT`, `JSON_TYPE_SET`, the projection
+      error codes.
 
 Usage tips:
     from biscuit_auth import Biscuit
@@ -198,9 +233,28 @@ AUTHORIZER_MAX_TIME = timedelta(milliseconds=20)
 AUTHORIZER = "authorizer"
 # in the message of an AuthorizationError raised at a limit (time, facts)
 LIMIT_ERROR_TEXT = "Reached Datalog execution limits"
+# in the message of an AuthorizationError raised when an expression of a
+# check meets a value of a type it cannot compare (e.g. null <= 5)
+TYPE_ERROR_TEXT = "execution failure: Invalid type"
+
+# the type names of JSON Schema; other names in `type` are left out
+JSON_TYPE_SET = frozenset({"null", "boolean", "object", "array", "number", "string", "integer"})
+
+# codes of ProjectionError
+WRONG_TYPE = "wrong_type"
+TOO_PRECISE = "too_precise"
+OUT_OF_RANGE = "out_of_range"
+INVALID_DATE_TIME = "invalid_date_time"
+PROJECTION_ERROR_CODE_LIST = [WRONG_TYPE, TOO_PRECISE, OUT_OF_RANGE, INVALID_DATE_TIME]
 
 _INT64_MIN = -(2**63)
 _INT64_MAX = 2**63 - 1
+# integers beyond are not exact in a double
+_MAX_SAFE_INTEGER = 2**53 - 1
+_EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
+# RFC 3339, section 5.6
+_DATE_TIME_PATTERN = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}"
+                                r"(?:\.[0-9]+)?(?:[Zz]|[+-][0-9]{2}:[0-9]{2})")
 
 _UNION_KEY_LIST = ["anyOf", "oneOf", "allOf"]
 # keywords a merged union branch must not contradict in its parent
@@ -211,6 +265,9 @@ _ANNOTATION_KEY_SET = {"title", "description", "default", "examples", "deprecate
 # $ref expansions per normalized schema, against exponential blow-up
 _MAX_REF_EXPANSION_COUNT = 1000
 
+# an array index in a JSON pointer (RFC 6901): ASCII digits, no leading zero
+_ARRAY_INDEX_PATTERN = re.compile(r"0|[1-9][0-9]*")
+
 _COMPILER_CHECK_CODE = "check if ad:compiler($v), $v >= {min_version}"
 _COMPILER_CHECK_PATTERN = re.compile(r"check if ad:compiler\(\$v\), \$v >= -?\d+")
 
@@ -220,9 +277,26 @@ _FAILED_CHECK_SEPARATOR_PATTERN = re.compile(
     r"(?:, )?Check n°\d+ in (?:block n°(\d+)|(authorizer)): ")
 
 
+class ProjectionError(ValueError):
+    """A value cannot be projected into a fact.
+
+    Attributes:
+        code (str): Why, one of `PROJECTION_ERROR_CODE_LIST`.
+        path_list (list | None): Path of the argument, for call arguments.
+        type_list (list[str]): Type set of the argument's node, sorted
+            (empty when untyped or unknown).
+    """
+
+    def __init__(self, code, message, path_list=None, type_list=()):
+        super().__init__(message)
+        self.code = code
+        self.path_list = path_list
+        self.type_list = list(type_list)
+
+
 def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict,
                    policy_list=None, extra_fact_list=None, extra_check_list=None,
-                   max_time=None, min_compiler_version=None):
+                   max_time=None, min_compiler_version=None, now=None):
     """Authorize one tools/call against a verified token.
 
     Args:
@@ -243,6 +317,8 @@ def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict,
         min_compiler_version (int | None): Oldest `ad:compiler` version
             accepted (`get_compiler_check`); None means
             `MIN_COMPILER_VERSION`.
+        now (datetime | None): Aware time of the call (`time`); None means
+            the current time.
 
     Returns:
         Authorizer: The authorizer after a successful authorization, for
@@ -251,8 +327,8 @@ def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict,
     Raises:
         AuthorizationError: A check failed, a deny policy matched or no
             policy matched.
-        ValueError: An argument cannot be projected (see
-            `convert_leaf_value`).
+        ProjectionError: An argument cannot be projected (see the module
+            docstring).
         TypeError: An argument has an unsupported JSON type.
 
     Note:
@@ -261,7 +337,7 @@ def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict,
     """
     if policy_list is None:
         policy_list = get_policy_list()
-    fact_list = get_fact_list(server_name, tool_name, arguments_dict, schema_dict)
+    fact_list = get_fact_list(server_name, tool_name, arguments_dict, schema_dict, now)
     fact_list += extra_fact_list or []
     check_list = [get_compiler_check(min_compiler_version), *(extra_check_list or [])]
     authorizer = build_authorizer_builder(fact_list, policy_list, check_list,
@@ -272,7 +348,7 @@ def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict,
 
 def authorize_listing(token, server_name, tool_name, schema_dict, policy_list=None,
                       extra_fact_list=None, extra_check_list=None, max_time=None,
-                      min_compiler_version=None):
+                      min_compiler_version=None, now=None):
     """Authorize a tool whatever its arguments, e.g. to list it.
 
     Args:
@@ -290,6 +366,7 @@ def authorize_listing(token, server_name, tool_name, schema_dict, policy_list=No
             `authorize_call`.
         max_time (timedelta | None): Time limit, as for `authorize_call`.
         min_compiler_version (int | None): As for `authorize_call`.
+        now (datetime | None): As for `authorize_call`.
 
     Returns:
         Authorizer: The authorizer after a successful authorization.
@@ -300,7 +377,8 @@ def authorize_listing(token, server_name, tool_name, schema_dict, policy_list=No
     """
     if policy_list is None:
         policy_list = get_policy_list()
-    fact_list = _get_context_fact_list(server_name, tool_name, get_schema_hash(schema_dict))
+    fact_list = _get_context_fact_list(server_name, tool_name, get_schema_hash(schema_dict),
+                                       now)
     fact_list.append(Fact("mcp:listing(true)"))
     fact_list += extra_fact_list or []
     check_list = [get_compiler_check(min_compiler_version), *(extra_check_list or [])]
@@ -396,7 +474,7 @@ def get_block_statement_list(token):
     return block_statement_list
 
 
-def get_fact_list(server_name, tool_name, arguments_dict, schema_dict):
+def get_fact_list(server_name, tool_name, arguments_dict, schema_dict, now=None):
     """Project one tools/call into authorizer facts.
 
     Args:
@@ -404,20 +482,25 @@ def get_fact_list(server_name, tool_name, arguments_dict, schema_dict):
         tool_name (str): Name of the called tool.
         arguments_dict (dict): `params.arguments` of the JSON-RPC request.
         schema_dict (dict): The tool's `inputSchema`, used to type leaves.
+        now (datetime | None): Aware time of the call; None means the
+            current time.
 
     Returns:
-        list[Fact]: `mcp:server`, `mcp:tool`, `time` (now, UTC),
+        list[Fact]: `mcp:server`, `mcp:tool`, `time` (`now`, UTC),
         `mcp:projection(PROJECTION_VERSION)` and `mcp:schema(server, tool,
         hash)` (`get_schema_hash`), followed by one `mcp:arg(path, value)` fact per JSON leaf of the arguments
         and one `mcp:arg_container(path, kind)` fact per object or array
         below the root (see the module docstring).
 
     Raises:
-        ValueError: A leaf cannot be projected (see `convert_leaf_value`).
+        ProjectionError: A value cannot be projected (see the module
+            docstring).
         TypeError: A leaf has an unsupported JSON type.
     """
     schema_dict = normalize_schema(schema_dict)
-    fact_list = _get_context_fact_list(server_name, tool_name, _hash_summary(schema_dict))
+    if not isinstance(schema_dict, dict):
+        schema_dict = {}
+    fact_list = _get_context_fact_list(server_name, tool_name, _hash_summary(schema_dict), now)
     for key, value in arguments_dict.items():
         child_schema_dict = _get_property_schema(schema_dict, key)
         _collect_arg_facts(value, child_schema_dict, [key], fact_list)
@@ -512,15 +595,17 @@ def convert_leaf_value(value, schema_dict):
         schema_dict (dict): The leaf's sub-schema; may be empty.
 
     Returns:
-        bool | int | str | datetime: `bool` and `str` unchanged; numbers as
-        plain ints for `integer` schemas (and ints without `number` type),
-        otherwise scaled by `NUMBER_SCALE`; `format: date-time` strings and
-        aware datetimes as UTC datetimes (same instant).
+        bool | int | str | datetime: `bool` and `str` unchanged; numbers
+        scaled by `NUMBER_SCALE` under a `number` type, otherwise integral
+        ones as plain ints and other ones scaled; `format: date-time`
+        strings and aware datetimes as UTC datetimes (same instant). The
+        JSON type is not checked here (see `get_fact_list`).
 
     Raises:
-        ValueError: A number has more than 6 decimals or overflows int64
-            once scaled, an `integer` schema gets a non-integral value, or
-            a date-time has no timezone.
+        ProjectionError: A number has more than 6 decimals, is out of
+            range (see the module docstring), is not integral under an
+            `integer`-only type, or a date-time is not RFC 3339, has no
+            timezone, or is before 1970.
         TypeError: The value has an unsupported type.
     """
     # bool must be tested before int: bool is a subclass of int
@@ -528,18 +613,20 @@ def convert_leaf_value(value, schema_dict):
         return value
     if isinstance(value, (int, float, Decimal)):
         type_set = get_type_set(schema_dict)
-        if "number" not in type_set:
-            if isinstance(value, int):
-                return value
-            if "integer" in type_set:
-                # JSON parsers may decode an integer-typed `5.0` as a float
-                return _to_integral(value)
-        # biscuit has no float type: fixed-point integer in millionths
+        if "number" in type_set:
+            # biscuit has no float type: fixed-point integer in millionths
+            return _scale_number(value)
+        if _is_integral(value):
+            # JSON parsers may decode `5.0` as a float: 5 whatever the text
+            return _to_safe_integer(value)
+        if "integer" in type_set:
+            raise ProjectionError(WRONG_TYPE, f"non-integral value for integer schema: "
+                                              f"{value!r}", type_list=sorted(type_set))
         return _scale_number(value)
     if isinstance(value, datetime):
         if value.tzinfo is None:
-            raise ValueError(f"datetime without timezone: {value!r}")
-        return value.astimezone(UTC)
+            raise ProjectionError(INVALID_DATE_TIME, f"datetime without timezone: {value!r}")
+        return _to_utc(value)
     if isinstance(value, str):
         if schema_dict.get("format") == "date-time":
             return _parse_date_time(value)
@@ -573,13 +660,13 @@ def get_sub_schema(schema_dict, path_list):
 
 
 def get_type_set(schema_dict):
-    """Return the schema `type` as a set (it may be a string or a list)."""
-    schema_type = schema_dict.get("type")
-    if isinstance(schema_type, str):
-        return {schema_type}
-    if isinstance(schema_type, list):
-        return set(schema_type)
-    return set()
+    """Return the schema `type` as a set of JSON Schema type names.
+
+    `type` may be a string or a list. A `type` holding any name other than
+    the seven of JSON Schema (`JSON_TYPE_SET`), e.g. `"int"` or `["integer",
+    "any"]`, makes the node untyped (an empty set).
+    """
+    return set(_get_type_list(schema_dict))
 
 
 class _RefResolver:
@@ -601,7 +688,8 @@ class _RefResolver:
             token = unquote(token).replace("~1", "/").replace("~0", "~")
             if isinstance(node, dict) and token in node:
                 node = node[token]
-            elif isinstance(node, list) and token.isdigit() and int(token) < len(node):
+            elif (isinstance(node, list) and _ARRAY_INDEX_PATTERN.fullmatch(token)
+                  and int(token) < len(node)):
                 node = node[int(token)]
             else:
                 return None
@@ -705,11 +793,17 @@ def _collect_summary(schema_dict, path_list, summary_list):
 
 
 def _get_type_list(schema_dict):
-    """Return the schema `type` as a list of unique strings (other values dropped)."""
+    """Return the type names of the schema `type`, unique, in order.
+
+    Empty (untyped) when `type` is missing or holds anything but JSON Schema
+    type names.
+    """
     schema_type = schema_dict.get("type")
-    if isinstance(schema_type, list):
-        return list(dict.fromkeys(item for item in schema_type if isinstance(item, str)))
-    return [schema_type] if isinstance(schema_type, str) else []
+    if not isinstance(schema_type, list):
+        schema_type = [] if schema_type is None else [schema_type]
+    if not all(isinstance(item, str) and item in JSON_TYPE_SET for item in schema_type):
+        return []
+    return list(dict.fromkeys(schema_type))
 
 
 def _to_canonical_json(value):
@@ -725,16 +819,21 @@ def _hash_summary(schema_dict):
     return digest[:SCHEMA_HASH_LENGTH].hex()
 
 
-def _get_context_fact_list(server_name, tool_name, schema_hash):
+def _get_context_fact_list(server_name, tool_name, schema_hash, now):
     """Return the facts of a call or listing that do not depend on arguments.
 
-    `mcp:server`, `mcp:tool`, `time` (now, UTC), `mcp:projection` and
-    `mcp:schema` (the called tool's schema hash).
+    `mcp:server`, `mcp:tool`, `time` (`now`, or the current time, UTC),
+    `mcp:projection` and `mcp:schema` (the called tool's schema hash).
     """
+    if now is None:
+        now = datetime.now(tz=UTC)
+    elif now.tzinfo is None:
+        raise ValueError(f"now must be an aware datetime: {now!r}")
+
     return [
         Fact("mcp:server({name})", {"name": server_name}),
         Fact("mcp:tool({name})", {"name": tool_name}),
-        Fact("time({now})", {"now": datetime.now(tz=UTC)}),
+        Fact("time({now})", {"now": now.astimezone(UTC)}),
         Fact("mcp:projection({version})", {"version": PROJECTION_VERSION}),
         Fact("mcp:schema({server}, {tool}, {hash})",
              {"server": server_name, "tool": tool_name, "hash": schema_hash}),
@@ -742,14 +841,16 @@ def _get_context_fact_list(server_name, tool_name, schema_hash):
 
 
 def _get_property_schema(schema_dict, key):
-    """Return the sub-schema of an object property, or an empty dict."""
+    """Return the sub-schema of an object property, or an empty dict.
+
+    A sub-schema that is not an object (`true`, `false`) is an empty dict.
+    """
     property_dict = schema_dict.get("properties", {})
     if key in property_dict:
-        return property_dict[key]
-    additional = schema_dict.get("additionalProperties")
-    if isinstance(additional, dict):
-        return additional
-    return {}
+        sub_schema_dict = property_dict[key]
+    else:
+        sub_schema_dict = schema_dict.get("additionalProperties")
+    return sub_schema_dict if isinstance(sub_schema_dict, dict) else {}
 
 
 def _get_item_schema(schema_dict):
@@ -760,36 +861,95 @@ def _get_item_schema(schema_dict):
     return {}
 
 
-def _scale_number(value):
-    """Return value * NUMBER_SCALE as an exact int64, or raise ValueError."""
+def _to_decimal(value):
+    """Return a number as an exact Decimal, or raise ProjectionError if not finite."""
     # str() gives the shortest repr of a float, so Decimal is exact here
-    scaled = Decimal(str(value)) * NUMBER_SCALE
-    if not scaled.is_finite() or scaled != scaled.to_integral_value():
-        raise ValueError(f"number not representable in millionths: {value!r}")
+    decimal_value = value if isinstance(value, Decimal) else Decimal(str(value))
+    if not decimal_value.is_finite():
+        raise ProjectionError(OUT_OF_RANGE, f"number out of range: {value!r}")
+    return decimal_value
+
+
+def _is_integral(value):
+    """Return whether a finite number has an integral value (`5`, `5.0`)."""
+    if isinstance(value, int):
+        return True
+    decimal_value = value if isinstance(value, Decimal) else Decimal(str(value))
+    return decimal_value.is_finite() and decimal_value == decimal_value.to_integral_value()
+
+
+def _to_safe_integer(value):
+    """Return an integral number as an int within +-(2^53 - 1), or raise ProjectionError."""
+    result = value if isinstance(value, int) else int(_to_decimal(value))
+    if not -_MAX_SAFE_INTEGER <= result <= _MAX_SAFE_INTEGER:
+        raise ProjectionError(OUT_OF_RANGE, f"integer out of range (2^53 - 1): {value!r}")
+    return result
+
+
+def _scale_number(value):
+    """Return value * NUMBER_SCALE as an exact int64, or raise ProjectionError."""
+    scaled = _to_decimal(value) * NUMBER_SCALE
+    if scaled != scaled.to_integral_value():
+        raise ProjectionError(TOO_PRECISE, f"number not representable in millionths: {value!r}")
     result = int(scaled)
     if not _INT64_MIN <= result <= _INT64_MAX:
-        raise ValueError(f"scaled number out of int64 range: {value!r}")
+        raise ProjectionError(OUT_OF_RANGE, f"scaled number out of int64 range: {value!r}")
     return result
 
 
 def _parse_date_time(value):
-    """Parse an RFC 3339 string into a UTC datetime (same instant)."""
-    parsed = datetime.fromisoformat(value)
-    if parsed.tzinfo is None:
-        raise ValueError(f"date-time without timezone: {value!r}")
-    return parsed.astimezone(UTC)
+    """Parse an RFC 3339 date-time into a UTC datetime (same instant), or raise."""
+    if not _DATE_TIME_PATTERN.fullmatch(value):
+        raise ProjectionError(INVALID_DATE_TIME, f"not an RFC 3339 date-time: {value!r}")
+    try:
+        # fromisoformat takes T and Z in upper case only
+        parsed = datetime.fromisoformat(value.upper())
+    except ValueError:
+        raise ProjectionError(INVALID_DATE_TIME,
+                              f"not an RFC 3339 date-time: {value!r}") from None
+    return _to_utc(parsed)
 
 
-def _to_integral(value):
-    """Return a float / Decimal with an integral value as int, or raise."""
-    decimal_value = Decimal(str(value))
-    if not decimal_value.is_finite() or decimal_value != decimal_value.to_integral_value():
-        raise ValueError(f"non-integral value for integer schema: {value!r}")
-    return int(decimal_value)
+def _to_utc(value):
+    """Return an aware datetime in UTC, or raise ProjectionError if out of range.
+
+    The same instant may fall outside Python's years 1 to 9999 in UTC (e.g.
+    9999-12-31T23:59:59-01:00); dates before 1970 are refused too.
+    """
+    try:
+        value = value.astimezone(UTC)
+    except OverflowError:
+        raise ProjectionError(OUT_OF_RANGE,
+                              f"date-time out of range: {value.isoformat()!r}") from None
+    if value < _EPOCH:
+        raise ProjectionError(OUT_OF_RANGE, f"date-time before 1970: {value.isoformat()!r}")
+    return value
+
+
+def _get_json_type_set(value):
+    """Return the JSON Schema types of a JSON value (both numeric ones if integral)."""
+    if value is None:
+        return {"null"}
+    if isinstance(value, bool):
+        return {"boolean"}
+    if isinstance(value, (int, float, Decimal)):
+        return {"integer", "number"} if _is_integral(value) else {"number"}
+    if isinstance(value, str):
+        return {"string"}
+    if isinstance(value, dict):
+        return {"object"}
+    if isinstance(value, list):
+        return {"array"}
+    raise TypeError(f"unsupported JSON leaf type: {type(value).__name__}")
 
 
 def _collect_arg_facts(value, schema_dict, path_list, fact_list):
     """Append the mcp:arg and mcp:arg_container facts of value to fact_list."""
+    type_set = get_type_set(schema_dict)
+    if type_set and not type_set & _get_json_type_set(value):
+        raise ProjectionError(WRONG_TYPE, f"argument {path_list!r} is not of type "
+                                          f"{sorted(type_set)}", path_list, sorted(type_set))
+
     if isinstance(value, dict):
         fact_list.append(_make_container_fact(path_list, "object"))
         for key, child in value.items():
@@ -805,7 +965,11 @@ def _collect_arg_facts(value, schema_dict, path_list, fact_list):
     if value is None:
         fact_list.append(Fact("mcp:arg({path}, null)", {"path": path_list}))
         return
-    leaf = convert_leaf_value(value, schema_dict)
+    try:
+        leaf = convert_leaf_value(value, schema_dict)
+    except ProjectionError as error:
+        raise ProjectionError(error.code, f"argument {path_list!r}: {error}", path_list,
+                              sorted(type_set)) from None
     fact_list.append(Fact("mcp:arg({path}, {value})", {"path": path_list, "value": leaf}))
 
 

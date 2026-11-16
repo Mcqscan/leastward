@@ -1,0 +1,33 @@
+{
+  "name": "ref_dangling",
+  "input": {
+    "schema": {
+      "type": "object",
+      "properties": {
+        "a": {
+          "$ref": "#/$defs/Missing"
+        }
+      }
+    }
+  },
+  "expected": {
+    "normalized": {
+      "type": "object",
+      "properties": {
+        "a": {
+          "$ref": "#/$defs/Missing"
+        }
+      }
+    },
+    "summary": [
+      {
+        "path": [
+          "a"
+        ],
+        "type": []
+      }
+    ],
+    "schema_hash": "4b8641b91ddb2551189ca2bbe8e0bc55"
+  },
+  "notes": "A reference to nothing is left as is: untyped."
+}

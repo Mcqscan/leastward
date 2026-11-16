@@ -1,0 +1,31 @@
+{
+  "name": "boolean_sub_schema",
+  "input": {
+    "server": "example",
+    "tool": "tool",
+    "arguments": {
+      "anything": 2.5,
+      "nothing": 5
+    },
+    "schema": {
+      "type": "object",
+      "properties": {
+        "anything": true,
+        "nothing": false
+      }
+    },
+    "time": "2026-06-01T00:00:00Z"
+  },
+  "expected": {
+    "facts": [
+      "mcp:arg([\"anything\"], 2500000)",
+      "mcp:arg([\"nothing\"], 5)",
+      "mcp:projection(1)",
+      "mcp:schema(\"example\", \"tool\", \"4f53cda18c2baa0c0354bb5f9a3ecbe5\")",
+      "mcp:server(\"example\")",
+      "mcp:tool(\"tool\")",
+      "time(2026-06-01T00:00:00Z)"
+    ]
+  },
+  "notes": "A sub-schema that is not an object (true, false) types nothing: its leaves are projected as untyped ones (2.5 scaled, 5 as is). Checking arguments against the schema is the server's job."
+}

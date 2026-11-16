@@ -1,0 +1,43 @@
+{
+  "name": "max_items_objects_over",
+  "input": {
+    "token": "ErEFCsQECgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2VydmVyCgFzCghtY3A6dG9vbAoBdAoKbWNwOnNjaGVtYQogZmJlZDc2OWMzY2I3NDZhMzNiODIyN2QzYjU2M2M1NjYKB21jcDphcmcKBWxpbmVzCgRpdGVtChFtY3A6YXJnX2NvbnRhaW5lcgoJaXRlbV9raW5kCgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgGIgkKBwiACBICEAIiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAEKBBoCCAMybgpSCgIIGxIICIYIEgMIhwgSCAiICBIDCIkIGjgKBQoDCIcICgUKAxiCCAoEGgIIFgoWIhQSBQoDCIkIEgUKAxiDCBIEGgIIFgoEGgIIGAoEEgIIAQoYCgIIGxISCIoIEgMYgggSAxiDCBIDGIsIMjMKLwoCCBsSCAiGCBIDGIIIEggIiAgSAxiDCBIVCIwIEgtKCQoDGI0ICgIQAhIDCI4IEAIyMwovCgIIGxIICIYIEgMYgggSCAiICBIDGIMIEhUIjwgSC0oJCgMYjQgKAhACEgMIkAgQAjIoCiYKAggbEgcIBRIDCIkIGhcKBQoDCIkICggKBiCAnLjYBgoEGgIIAjIQCg4KAggbEggIkQgSAxiSCBIkCAASIEG74LRiNaH3omq6PyIwzVCHca1WcEQuYxSCR8Q8A_fHGkBieOxPhLMbECnGfGV9lnhLFSRJvhwePkzCJlgfTM_XSEEegkpjwB1Cac_MzTgazXvhPKDi7lDi7kEMcmpA1N4DKAEiIgogySsosHKbjHckdzjd8oSP5ehMJYvWYqR5MUD2ivJGx_0=",
+    "blocks": [
+      "ad:compiler(2);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 1;\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"fbed769c3cb746a33b8227d3b563c566\");\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg([\"lines\", 2], $item);\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg_container([\"lines\", 2], $item_kind);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n"
+    ],
+    "server": "example",
+    "tool": "tool",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "lines": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp",
+    "arguments": {
+      "lines": [
+        {},
+        {},
+        {
+          "a": 1
+        }
+      ]
+    }
+  },
+  "expected": {
+    "decision": "deny",
+    "failed_checks": [
+      {
+        "origin": 0,
+        "check": "reject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg_container([\"lines\", 2], $item_kind)"
+      }
+    ]
+  },
+  "notes": "An object at index 2 leaves only mcp:arg_container: the container rule of MaxItems denies it."
+}

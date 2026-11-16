@@ -1,0 +1,2103 @@
+"""
+Intention:
+    Generate the conformance vectors of the AgentDiet profile from the
+    Python reference implementation: one JSON file per case in
+    `spec/vectors/<family>/<case>.json`, with `name`, `input`, `expected`
+    and `notes`, plus `spec/vectors/keys.json`, the fixed test key pair the
+    tokens are signed with. Families: `normalization`, `projection`,
+    `compilation`, `authorization`, `decompilation`, `listing`, `refusal`,
+    `verification`, `rejection`. The case list below is the source;
+    `expected` is what the reference computes for each input. The runner,
+    `tests/test_vectors.py`, checks the files with no other knowledge.
+
+Implementation details:
+    - cases are plain dicts built by one function per family, in the order
+      they are written; `expect` (not written) is a part of the expected
+      result the case is meant to show, checked against what the reference
+      computes, so a case that does not show what its notes say fails the
+      generation instead of being frozen.
+    - inputs are JSON only: schemas, policies in their JSON form
+      (`agentdiet.caveats.json_form`), arguments, RFC 3339 times, tokens in
+      URL-safe base64. Every vector that authorizes fixes `time` and
+      `resource` (the `mcp:resource` of the endpoint).
+    - tokens are built from a spec (`token`, not written): a grant compiled
+      from policies, or a hand-written authority block, then caveat blocks
+      compiled from policies or hand-written. Block keys are random, so a
+      token is data: when the file of a case already holds a token whose
+      blocks render the same text (`input.blocks`, every block's
+      `block_source`), that token is kept, and generating again changes no
+      file unless a case or the implementation changed.
+    - the key pair is derived from a fixed seed (`KEY_SEED_TEXT`): a test
+      key, public on purpose, never trusted by a real deployment.
+    - per family, `expected` is:
+      - normalization: the normalized schema, the argument summary and the
+        schema hash (`ts.normalize_schema`, `ts.get_argument_summary`,
+        `ts.get_schema_hash`); only the hash for the expansion budget case
+        (its summary has over a thousand entries); for an edit case, both
+        hashes and whether they are equal;
+      - projection: the facts of a call (`ts.get_fact_list`), rendered,
+        sorted (order is not normative), or `error: "unprojectable"` and
+        the `code` of the refusal (`ts.PROJECTION_ERROR_CODE_LIST`);
+      - compilation: `block_source` of the compiled block (a grant block
+        as the authority block, a caveat block appended to a token with an
+        empty authority block), and `recognized`, what each of its
+        statements reads back as (as for decompilation);
+      - authorization: `allow` or `deny`, with the failed checks (block
+        index or `authorizer`, source), sorted;
+      - decompilation: what `decompiler.recognize_check` reads in one check
+        (the constraint in its JSON form), or `null`, for checks no
+        compilation case holds; for a `statements` case,
+        `ts.get_block_statement_list` of a token;
+      - listing: the tools a token lists (`rs.get_listed_tool_set`), as
+        `listing.annotate_tool_list` shows them;
+      - refusal: the outcome of `rs.authorize_call` (or `rs.is_tool_listed`)
+        and its reason text;
+      - verification: by `operation`, `rs.verify_token` at `time`
+        (`verified`, or `token_error` and its text), `rs.has_catalog_access`
+        or `rs.has_catalog_index_access` (`allowed`), or `rs.get_user`
+        (`user`); the issuer is the test key, trusted for every server with
+        catalog facts (`get_vector_issuer`), and verification runs without
+        a server: key trust is deployment configuration, not profile;
+      - rejection: the stage that refuses (`policy`: the JSON form and the
+        constraints' own parameter checks; `resource`: the audience check;
+        `compile`: compiling against the schemas) and the class of the
+        refusal, the `code` of its `errors.PolicyError`
+        (`errors.CODE_LIST`); a refusal of another class, or another
+        message than the case expects, fails the generation.
+    - files of a family that are not in the case list are deleted; the
+      directories hold nothing else.
+
+Usage tips:
+    # from the repository root
+    uv run python python/agentdiet/scripts/generate_vectors.py
+    # check that the files match the case list, writing nothing
+    uv run python python/agentdiet/scripts/generate_vectors.py --check
+"""
+
+import argparse
+import copy
+import hashlib
+import json
+import sys
+from datetime import datetime
+from pathlib import Path
+
+from agentdiet.caveats import caveats as cv
+from agentdiet.caveats import decompiler as dc
+from agentdiet.caveats import errors as er
+from agentdiet.caveats import json_form
+from agentdiet.resource_server import listing
+from agentdiet.resource_server import resource_server as rs
+from agentdiet.tool_schema import tool_schema as ts
+from biscuit_auth import (
+    Algorithm,
+    AuthorizationError,
+    Biscuit,
+    BiscuitBuilder,
+    BlockBuilder,
+    Fact,
+    KeyPair,
+    PrivateKey,
+)
+
+VECTOR_DIR = Path(__file__).resolve().parents[3] / "spec" / "vectors"
+FAMILY_LIST = ["normalization", "projection", "compilation", "authorization", "decompilation",
+               "listing", "refusal", "verification", "rejection"]
+KEY_SEED_TEXT = "agentdiet profile vectors: test key, public, never trusted"
+
+PRIVATE_KEY = PrivateKey.from_bytes(hashlib.sha256(KEY_SEED_TEXT.encode()).digest(),
+                                    Algorithm.Ed25519)
+PUBLIC_KEY = KeyPair.from_private_key(PRIVATE_KEY).public_key
+
+SERVER = "example"
+TOOL = "tool"
+OTHER_TOOL = "other"
+NOW = "2026-06-01T00:00:00Z"
+AFTER_EXPIRY = "2027-01-01T00:00:00Z"
+EXPIRES_AT = "2026-12-01T00:00:00Z"
+RESOURCE = "https://mcp.example.com/mcp"
+OTHER_RESOURCE = "https://other.example.com/mcp"
+
+SCHEMA = {
+    "type": "object",
+    "properties": {
+        "text": {"type": "string", "description": "free text"},
+        "status": {"type": "string", "enum": ["open", "closed", "shipped"]},
+        "count": {"type": "integer"},
+        "amount": {"type": "number"},
+        "flag": {"type": "boolean"},
+        "when": {"type": "string", "format": "date-time"},
+        "to": {"type": "string", "format": "email"},
+        "url": {"type": "string", "format": "uri"},
+        "file": {"type": "string"},
+        "branch": {"type": "string"},
+        "strings": {"type": "array", "items": {"type": "string"}},
+        "numbers": {"type": "array", "items": {"type": "number"}},
+        "filter": {"type": "object", "properties": {
+            "limit": {"type": "integer"},
+            "region": {"type": "string"},
+        }},
+        "page": {"anyOf": [{"type": "integer"}, {"type": "null"}], "default": None},
+    },
+    "required": ["text"],
+}
+OTHER_SCHEMA = {"type": "object", "properties": {"text": {"type": "string"}}}
+
+
+def get_constraint(constraint_type, path, **field_dict):
+    """Return a constraint in its JSON form."""
+    return {"type": constraint_type, "path": path, **field_dict}
+
+
+def get_policy(constraint_list=(), tool=TOOL, server=SERVER):
+    """Return a tool policy in its JSON form."""
+    return {"server": server, "tool": tool, "constraints": list(constraint_list)}
+
+
+def get_schema_list(schema=SCHEMA, other_schema=OTHER_SCHEMA):
+    """Return the schemas of the vectors' two tools, as compilation inputs list them."""
+    return [{"server": SERVER, "tool": TOOL, "schema": schema},
+            {"server": SERVER, "tool": OTHER_TOOL, "schema": other_schema}]
+
+
+def get_grant(policy_list, schema=SCHEMA, expires_at=EXPIRES_AT, user="alice",
+              resource=RESOURCE):
+    """Return the spec of a token with one grant block."""
+    return {"grant": {"policies": policy_list, "schemas": get_schema_list(schema),
+                      "expires_at": expires_at, "user": user, "resource": resource},
+            "blocks": []}
+
+
+def get_caveat(policy_list, schema=SCHEMA, expires_at=None):
+    """Return the spec of one compiled caveat block."""
+    caveat = {"policies": policy_list, "schemas": get_schema_list(schema)}
+    if expires_at is not None:
+        caveat["expires_at"] = expires_at
+    return {"caveat": caveat}
+
+
+def with_blocks(token, *block_list):
+    """Return a token spec with blocks appended."""
+    token = copy.deepcopy(token)
+    token["blocks"] += list(block_list)
+    return token
+
+
+# ---------------------------------------------------------------- normalization
+
+
+def get_normalization_case_list():
+    """Return the cases of schema reading: normalization, summary, hash."""
+    case_list = []
+
+    def add(name, schema, notes, **extra):
+        case_list.append({"name": name, "input": {"schema": schema}, "notes": notes, **extra})
+
+    def add_edit(name, schema, edited_schema, same, notes):
+        case_list.append({"name": name, "input": {"schema": schema, "edited_schema": edited_schema},
+                          "notes": notes, "expect": {"same_hash": same}})
+
+    string = {"type": "string"}
+    integer = {"type": "integer"}
+    null = {"type": "null"}
+
+    add("typed_object", {
+        "type": "object",
+        "properties": {"b": string, "a": {"type": "number", "minimum": 0}},
+    }, "A schema already typed is unchanged; summary entries are in schema order, the hash "
+       "sorts them by path.")
+    add("nullable_any_of", {
+        "type": "object",
+        "properties": {"limit": {"anyOf": [integer, null], "default": None, "title": "Limit"}},
+    }, "An anyOf with one typed branch besides {\"type\": \"null\"} branches is merged into its "
+       "parent; the type list gets null and is sorted; other keywords of the parent stay.")
+    add("nullable_one_of", {
+        "type": "object",
+        "properties": {"when": {"oneOf": [null, {"type": "string", "format": "date-time"}]}},
+    }, "oneOf is read like anyOf; the branch's format is kept.")
+    add("one_branch_any_of_without_null", {
+        "type": "object", "properties": {"name": {"anyOf": [string]}},
+    }, "One typed branch and no null branch: merged, the type stays a string.")
+    add("one_branch_all_of", {
+        "type": "object",
+        "properties": {"count": {"allOf": [{"type": "integer", "maximum": 5}],
+                                 "description": "d"}},
+    }, "A one-branch allOf is merged into its parent.")
+    add("two_branch_all_of", {
+        "type": "object", "properties": {"count": {"allOf": [integer, {"maximum": 5}]}},
+    }, "An allOf of two branches is left as is: untyped.")
+    add("two_typed_branches", {
+        "type": "object", "properties": {"value": {"anyOf": [{"type": "number"}, string]}},
+    }, "A union of two typed branches (number | string) is left as is: untyped.")
+    add("one_or_many", {
+        "type": "object",
+        "properties": {"to": {"anyOf": [string, {"type": "array", "items": string}, null]}},
+    }, "\"One or many\" (string | string[] | null) is a multi-branch union: untyped; its "
+       "branches are not walked by the summary.")
+    add("union_beside_type", {
+        "type": "object", "properties": {"limit": {"type": "integer", "anyOf": [integer, null]}},
+    }, "A union whose parent has type is left as is; the node is typed by its own type.")
+    add("union_beside_format", {
+        "type": "object", "properties": {"when": {"format": "date-time", "anyOf": [string, null]}},
+    }, "A union whose parent has format is left as is: untyped, its format kept in the "
+       "summary.")
+    add("null_only_union", {
+        "type": "object", "properties": {"nothing": {"anyOf": [null]}},
+    }, "No typed branch besides null: left as is.")
+    add("untyped_branch", {
+        "type": "object", "properties": {"value": {"anyOf": [{}, null]}},
+    }, "The only non-null branch is untyped: left as is (it would otherwise read as null "
+       "only).")
+    add("two_union_keywords", {
+        "type": "object",
+        "properties": {"value": {"anyOf": [integer, null], "oneOf": [integer, null]}},
+    }, "A node with two union keywords is left as is.")
+    add("ref_into_defs", {
+        "type": "object",
+        "properties": {"filter": {"$ref": "#/$defs/Filter", "description": "the filter"}},
+        "$defs": {"Filter": {"type": "object", "properties": {"limit": integer}}},
+    }, "A local $ref whose siblings are annotations is replaced by its target, merged with "
+       "the siblings; the target's properties are walked.")
+    add("ref_into_definitions", {
+        "type": "object",
+        "properties": {"filter": {"$ref": "#/definitions/Filter"}},
+        "definitions": {"Filter": {"type": "object", "properties": {"limit": integer}}},
+    }, "References are JSON pointers: draft-07 definitions resolve like $defs.")
+    add("ref_into_properties", {
+        "type": "object",
+        "properties": {"a": {"type": "number"}, "b": {"$ref": "#/properties/a"}},
+    }, "Any JSON pointer into the root resolves, not only into $defs.")
+    add("ref_to_root", {
+        "type": "object",
+        "properties": {"self": {"$ref": "#"}},
+    }, "\"#\" is the root; the reference inside the inlined copy is the one being expanded, "
+       "so it is left as is (recursion).")
+    add("ref_pointer_escapes", {
+        "type": "object",
+        "properties": {"a": {"$ref": "#/$defs/a~1b"}, "b": {"$ref": "#/$defs/c%25d"},
+                       "c": {"$ref": "#/$defs/e~0f"}},
+        "$defs": {"a/b": integer, "c%d": string, "e~f": {"type": "boolean"}},
+    }, "Pointer tokens are percent-decoded, then ~1 becomes / and ~0 becomes ~.")
+    add("ref_pointer_array_index", {
+        "type": "object",
+        "properties": {"u": {"anyOf": [string, integer]},
+                       "a": {"$ref": "#/properties/u/anyOf/1"},
+                       "b": {"$ref": "#/properties/u/anyOf/01"},
+                       "c": {"$ref": "#/properties/u/anyOf/\u0661"},
+                       "d": {"$ref": "#/properties/u/anyOf/\u00b2"}},
+    }, "A pointer token indexes an array only as ASCII digits without a leading zero (RFC "
+       "6901): 1 resolves; 01, the Arabic-Indic digit one and the superscript two do not, "
+       "and stay untyped.")
+    add("non_standard_type_names", {
+        "type": "object",
+        "properties": {"a": {"type": "int"}, "b": {"type": ["integer", "any"]},
+                       "c": {"type": ["any", "null"]}},
+    }, "A type holding any name outside the seven of JSON Schema makes the node untyped, "
+       "with a list too: [\"any\", \"null\"] does not become null only.")
+    add("hash_order_code_points", {
+        "type": "object",
+        "properties": {"\uff21": string, "\U0001d7d8": integer, "z": string},
+    }, "The hash sorts paths by the code points of their canonical JSON: U+FF21 before "
+       "U+1D7D8. UTF-16 code units would put U+1D7D8 (D835 DFD8) first.")
+    add("ref_chain", {
+        "type": "object",
+        "properties": {"a": {"$ref": "#/$defs/A"}},
+        "$defs": {"A": {"$ref": "#/$defs/B", "title": "A"}, "B": integer},
+    }, "A target that is itself a reference is followed; siblings of each level are merged.")
+    add("ref_with_other_sibling", {
+        "type": "object",
+        "properties": {"a": {"$ref": "#/$defs/A", "maximum": 5}},
+        "$defs": {"A": integer},
+    }, "A $ref with a sibling that is not an annotation is left as is: untyped.")
+    add("ref_external", {
+        "type": "object",
+        "properties": {"a": {"$ref": "https://example.com/schema.json#/A"}},
+    }, "External references are not resolved: untyped.")
+    add("ref_dangling", {
+        "type": "object", "properties": {"a": {"$ref": "#/$defs/Missing"}},
+    }, "A reference to nothing is left as is: untyped.")
+    add("ref_recursive", {
+        "type": "object",
+        "properties": {"tree": {"$ref": "#/$defs/Node"}},
+        "$defs": {"Node": {"type": "object", "properties": {
+            "name": string, "children": {"type": "array", "items": {"$ref": "#/$defs/Node"}},
+        }}},
+    }, "A reference already being expanded on the current path is left as is: the first "
+       "level is inlined, the deeper one stays a $ref (untyped).")
+    add("ref_in_nullable_union", {
+        "type": "object",
+        "properties": {"filter": {"anyOf": [{"$ref": "#/$defs/Filter"}, null], "default": None}},
+        "$defs": {"Filter": {"type": "object", "properties": {"limit": integer}}},
+    }, "Union branches are normalized first: Pydantic's optional nested model becomes a "
+       "nullable object with its properties.")
+    budget_defs = {f"L{index}": {"type": "object", "properties": {
+        "x": {"$ref": f"#/$defs/L{index + 1}"}, "y": {"$ref": f"#/$defs/L{index + 1}"},
+    }} for index in range(10)}
+    budget_defs["L10"] = integer
+    add("ref_expansion_budget", {
+        "type": "object",
+        "properties": {"root": {"$ref": "#/$defs/L0"}},
+        "$defs": budget_defs,
+    }, "Each level references the next twice: 2047 expansions are needed, the budget is 1000 "
+       "per schema; expansions past it are left as $ref (untyped), depth first in schema "
+       "order. Only the hash is pinned (the summary has over a thousand entries).",
+        hash_only=True)
+    add("additional_properties", {
+        "type": "object",
+        "properties": {"labels": {"type": "object", "additionalProperties": string}},
+    }, "additionalProperties is walked: its summary path step is null (any other key).")
+    add("array_items", {
+        "type": "object",
+        "properties": {"lines": {"type": "array", "items": {
+            "type": "object", "properties": {"sku": string, "quantity": integer},
+        }}},
+    }, "items is walked: its summary path step is 0 (any index).")
+    add("ignored_keywords", {
+        "type": "object",
+        "properties": {
+            "tuple": {"prefixItems": [string, integer]},
+            "tuple_items": {"items": [string, integer]},
+            "pattern": {"patternProperties": {"^x": string}},
+            "constant": {"const": "a"},
+            "choice": {"enum": ["a", "b"]},
+            "negated": {"not": string},
+            "conditional": {"if": string, "then": string},
+        },
+    }, "Keywords outside the enumerated rules type nothing: prefixItems, tuple items, "
+       "patternProperties, const, enum, not, if. Each node is untyped and its content is "
+       "not walked.")
+    add("type_list_cleaned", {
+        "type": "object",
+        "properties": {"a": {"type": ["string", "null", "string", 5]},
+                       "b": {"type": "string", "format": 7}},
+    }, "In the summary, type lists keep unique strings, sorted; a format that is not a "
+       "string is left out.")
+    add("non_object_schema", True,
+        "A schema that is not an object (here true) is not normalized and has an empty "
+        "summary.")
+    add("empty_schema", {},
+        "A schema without properties has an empty summary.")
+    add("non_ascii_names", {
+        "type": "object", "properties": {"prénom": string, "名前": string},
+    }, "Non-ASCII names enter the hash input as they are (UTF-8), not escaped.")
+    add("sort_by_path_text", {
+        "type": "object",
+        "properties": {"b": {"type": "object", "properties": {"a": string}}, "a": string,
+                       "a_b": string},
+    }, "The hash sorts entries by the canonical JSON of their path: [\"a\"] < [\"a_b\"] < "
+       "[\"b\"] < [\"b\",\"a\"]; the summary keeps schema order.")
+
+    base = {"type": "object", "properties": {
+        "limit": {"type": "integer", "description": "page size", "maximum": 100},
+        "status": {"type": "string", "enum": ["open", "closed"]},
+        "when": {"type": "string", "format": "date-time"},
+    }, "required": ["limit"]}
+
+    def edited(change):
+        schema = copy.deepcopy(base)
+        change(schema)
+        return schema
+
+    def set_property(name, value):
+        return lambda schema: schema["properties"].__setitem__(name, value)
+
+    add_edit("hash_kept_by_description", base, edited(
+        lambda schema: schema["properties"]["limit"].__setitem__("description", "rows")),
+        True, "A description edit does not change the hash.")
+    add_edit("hash_kept_by_enum", base, edited(
+        lambda schema: schema["properties"]["status"]["enum"].append("shipped")),
+        True, "An enum edit does not change the hash.")
+    add_edit("hash_kept_by_required", base, edited(
+        lambda schema: schema.__setitem__("required", [])),
+        True, "required is not in the summary.")
+    add_edit("hash_kept_by_bounds", base, edited(
+        lambda schema: schema["properties"]["limit"].__setitem__("maximum", 10)),
+        True, "Bounds, patterns and other validation keywords are not in the summary.")
+    add_edit("hash_kept_by_order", base, edited(
+        lambda schema: schema.__setitem__("properties", dict(reversed(
+            list(schema["properties"].items()))))),
+        True, "The order of properties does not change the hash.")
+    add_edit("hash_kept_by_equivalent_ref", base, edited(
+        lambda schema: (schema.__setitem__("$defs", {"Limit": schema["properties"]["limit"]}),
+                        schema["properties"].__setitem__(
+                            "limit", {"$ref": "#/$defs/Limit", "title": "Limit"}))),
+        True, "Moving an argument's schema behind a local $ref gives the same normalized "
+              "summary.")
+    add_edit("hash_changed_by_added_argument", base, edited(set_property("note", string)),
+             False, "Adding an argument changes the hash.")
+    add_edit("hash_changed_by_removed_argument", base, edited(
+        lambda schema: schema["properties"].pop("status")),
+        False, "Removing an argument changes the hash.")
+    add_edit("hash_changed_by_retyped_argument", base, edited(
+        lambda schema: schema["properties"]["limit"].__setitem__("type", "number")),
+        False, "integer to number changes the hash: bounds are compiled in other units.")
+    add_edit("hash_changed_by_nullable", base, edited(
+        lambda schema: schema["properties"]["limit"].__setitem__("type", ["integer", "null"])),
+        False, "Adding null to a type set changes the hash.")
+    add_edit("hash_changed_by_format", base, edited(
+        lambda schema: schema["properties"]["when"].pop("format")),
+        False, "Removing format: date-time changes the hash: the argument stops being a "
+               "date.")
+    add_edit("hash_changed_by_typing_untyped", edited(set_property("any", {})),
+             edited(set_property("any", string)),
+             False, "An untyped argument ({}) becoming typed changes the hash.")
+    add_edit("hash_changed_by_additional_properties", base, edited(
+        lambda schema: schema.__setitem__("additionalProperties", string)),
+        False, "additionalProperties adds a summary entry with path step null.")
+    return case_list
+
+
+# ---------------------------------------------------------------- projection
+
+
+def get_projection_case_list():
+    """Return the cases of the projection of a call."""
+    case_list = []
+    schema = {
+        "type": "object",
+        "properties": {
+            "count": {"type": "integer"},
+            "amount": {"type": "number"},
+            "both": {"type": ["integer", "number"]},
+            "flag": {"type": "boolean"},
+            "text": {"type": "string"},
+            "when": {"type": "string", "format": "date-time"},
+            "page": {"anyOf": [{"type": "integer"}, {"type": "null"}]},
+            "price": {"anyOf": [{"type": "number"}, {"type": "null"}]},
+            "filter": {"type": "object", "properties": {"limit": {"type": "integer"}}},
+            "numbers": {"type": "array", "items": {"type": "number"}},
+            "lines": {"type": "array", "items": {
+                "type": "object", "properties": {"quantity": {"type": "number"}},
+            }},
+            "labels": {"type": "object", "additionalProperties": {"type": "number"}},
+            "model": {"$ref": "#/$defs/Model"},
+        },
+        "$defs": {"Model": {"type": "object", "properties": {"rate": {"type": "number"}}}},
+    }
+
+    def add(name, arguments, notes, expect=None, case_schema=schema):
+        case = {"name": name, "notes": notes,
+                "input": {"server": SERVER, "tool": TOOL, "arguments": arguments,
+                          "schema": case_schema, "time": NOW}}
+        if expect is not None:
+            case["expect"] = expect
+        case_list.append(case)
+
+    def unprojectable(code):
+        return {"error": "unprojectable", "code": code}
+
+    add("no_arguments", {},
+        "Context facts only: mcp:server, mcp:tool, time, mcp:projection(1) and "
+        "mcp:schema(server, tool, hash of the called tool's schema).")
+    add("integer", {"count": 42}, "An integer argument is projected as is.")
+    add("integer_from_integral_float", {"count": 5.0},
+        "Under an integer-only schema, an integral JSON number written 5.0 is the integer 5.")
+    add("integer_from_exponent", {"count": 1e2},
+        "1e2 is integral: 100 under an integer schema.")
+    add("number_scaled", {"amount": 12.5},
+        "number arguments are integers in millionths: 12.5 is 12500000.")
+    add("number_from_integer", {"amount": 5},
+        "An integer under a number schema is scaled too: 5 is 5000000.")
+    add("number_smallest_unit", {"amount": 0.000001}, "Six decimals: 1.")
+    add("number_negative", {"amount": -0.5}, "Negative numbers are scaled: -500000.")
+    add("number_large", {"amount": 9223372036854},
+        "Near the upper limit (2^63 - 1 millionths is 9223372036854.775807): "
+        "9223372036854000000. The value is exact in a double, so parsers that read JSON "
+        "numbers as doubles project it the same.")
+    add("integer_or_number", {"both": 3},
+        "A type list holding number scales, even for an integer value.")
+    add("boolean", {"flag": True}, "Booleans are projected as is.")
+    add("string", {"text": "héllo \"world\""},
+        "Strings are projected as is, any character included: arguments are data, not "
+        "compiled text.")
+    add("date_time_utc", {"when": "2026-01-01T12:00:00Z"},
+        "format: date-time strings are Datalog dates.")
+    add("date_time_offset", {"when": "2026-01-01T12:00:00+02:00"},
+        "Offsets are converted to the same instant in UTC.")
+    add("date_time_fraction", {"when": "2026-01-01T12:00:00.750Z"},
+        "Dates have whole seconds: the fraction is dropped (truncated).")
+    add("null", {"page": None}, "JSON null is the literal null, under a type that allows it.")
+    add("nullable_integer", {"page": 3}, "A nullable integer (normalized anyOf) is an integer.")
+    add("nullable_number", {"price": 1.5}, "A nullable number is scaled.")
+    add("nested_object", {"filter": {"limit": 5}},
+        "An object below the root gets mcp:arg_container(path, \"object\"); its leaves get "
+        "their full path.")
+    add("empty_containers", {"filter": {}, "numbers": []},
+        "Empty containers get their container fact and nothing else.")
+    add("array_items", {"numbers": [1, 2.5]},
+        "Array items have their index as path step and the items' type: scaled here.")
+    add("array_of_objects", {"lines": [{"quantity": 1.5}, {"quantity": 2}]},
+        "Containers at every level, items typed through items then properties.")
+    add("additional_properties", {"labels": {"a": 0.5}},
+        "A key not in properties is typed by additionalProperties.")
+    add("ref_typed", {"model": {"rate": 0.25}},
+        "Leaves under a $ref are typed after normalization: scaled.")
+    add("untyped_integer", {"other": 5},
+        "A leaf with no schema: an integer stays an integer.")
+    add("untyped_float", {"other": 2.5}, "A leaf with no schema: a float is scaled.")
+    add("untyped_integral_float", {"other": 5.0},
+        "A leaf with no schema written 5.0 is an integral number: 5, as if written 5. The "
+        "projection does not depend on the JSON text of a number, which a language reading "
+        "JSON numbers as doubles cannot see.")
+    add("boolean_sub_schema", {"anything": 2.5, "nothing": 5},
+        "A sub-schema that is not an object (true, false) types nothing: its leaves are "
+        "projected as untyped ones (2.5 scaled, 5 as is). Checking arguments against the "
+        "schema is the server's job.",
+        case_schema={"type": "object", "properties": {"anything": True, "nothing": False}})
+    add("non_standard_type_name", {"count": 2.5, "flag": "yes"},
+        "A node typed by a name outside JSON Schema (\"int\", \"bool\") is untyped: any "
+        "value projects, none is refused as wrong_type.",
+        case_schema={"type": "object", "properties": {"count": {"type": "int"},
+                                                      "flag": {"type": "bool"}}})
+    add("number_too_precise", {"amount": 0.0000001},
+        "More than six decimals cannot be projected: the call is refused, never rounded.",
+        unprojectable(ts.TOO_PRECISE))
+    add("number_out_of_range", {"amount": 9223372036855},
+        "Out of the signed 64-bit range once scaled: refused.", unprojectable(ts.OUT_OF_RANGE))
+    add("integer_largest_safe", {"count": 2**53 - 1},
+        "2^53 - 1, the largest integer every JSON parser reads exactly: projected.")
+    add("integer_out_of_range", {"count": 2**53},
+        "2^53: integers are projected within +-(2^53 - 1), so that a language reading JSON "
+        "numbers as doubles reads the same value. Refused.", unprojectable(ts.OUT_OF_RANGE))
+    add("untyped_integer_out_of_range", {"other": -(2**53)},
+        "An untyped integer stays an integer, within the same range: -2^53 is refused.",
+        unprojectable(ts.OUT_OF_RANGE))
+    add("integer_not_integral", {"count": 2.5},
+        "A non-integral number is a number, not an integer: refused under an integer-only "
+        "type.", unprojectable(ts.WRONG_TYPE))
+    add("wrong_type_string_for_integer", {"count": "0"},
+        "A typed argument must have a JSON type of its type set: a string under integer is "
+        "refused.", unprojectable(ts.WRONG_TYPE))
+    add("wrong_type_boolean_for_integer", {"count": True},
+        "A boolean is not a number.", unprojectable(ts.WRONG_TYPE))
+    add("wrong_type_null", {"count": None},
+        "A null where the type set has no null.", unprojectable(ts.WRONG_TYPE))
+    add("wrong_type_array_for_scalar", {"count": [3]},
+        "An array where an integer is typed.", unprojectable(ts.WRONG_TYPE))
+    add("wrong_type_object_for_array", {"numbers": {"0": 1}},
+        "An object where an array is typed.", unprojectable(ts.WRONG_TYPE))
+    add("wrong_type_scalar_for_array", {"numbers": 5},
+        "A scalar where an array is typed.", unprojectable(ts.WRONG_TYPE))
+    add("wrong_type_nested_item", {"numbers": [1, [2]]},
+        "Items are checked against items: an array where a number is typed.",
+        unprojectable(ts.WRONG_TYPE))
+    add("wrong_type_nested_property", {"filter": {"limit": "5"}},
+        "Below the root too: a string where an integer is typed.",
+        unprojectable(ts.WRONG_TYPE))
+    add("date_time_lower_case", {"when": "2026-01-01t12:00:00z"},
+        "RFC 3339 allows t and z in lower case.")
+    add("date_time_long_fraction", {"when": "2026-01-01T12:00:00.123456789+01:00"},
+        "Any number of fraction digits, truncated to whole seconds.")
+    add("date_time_without_offset", {"when": "2026-01-01T12:00:00"},
+        "A date-time without an offset: refused.", unprojectable(ts.INVALID_DATE_TIME))
+    add("date_time_invalid", {"when": "tomorrow"},
+        "A date-time that does not parse: refused.", unprojectable(ts.INVALID_DATE_TIME))
+    add("date_time_space", {"when": "2026-01-01 12:00:00Z"},
+        "A space instead of T is not RFC 3339: refused.", unprojectable(ts.INVALID_DATE_TIME))
+    add("date_time_basic_format", {"when": "20260101T120000Z"},
+        "The ISO 8601 basic format is not RFC 3339: refused.",
+        unprojectable(ts.INVALID_DATE_TIME))
+    add("date_time_offset_without_colon", {"when": "2026-01-01T12:00:00+0100"},
+        "An offset without its colon: refused.", unprojectable(ts.INVALID_DATE_TIME))
+    add("date_time_comma_fraction", {"when": "2026-01-01T12:00:00,5Z"},
+        "A comma before the fraction: refused.", unprojectable(ts.INVALID_DATE_TIME))
+    add("date_time_leap_second", {"when": "2016-12-31T23:59:60Z"},
+        "A leap second (allowed by RFC 3339) has no instant to project: refused.",
+        unprojectable(ts.INVALID_DATE_TIME))
+    add("date_time_after_year_9999", {"when": "9999-12-31T23:59:59-01:00"},
+        "The same instant in UTC is in year 10000: refused, like any date out of range.",
+        unprojectable(ts.OUT_OF_RANGE))
+    add("date_time_before_1970", {"when": "1969-12-31T23:59:59Z"},
+        "Datalog dates count seconds from 1970: an earlier date is refused.",
+        unprojectable(ts.OUT_OF_RANGE))
+    return case_list
+
+
+# ---------------------------------------------------------------- compilation
+
+
+def get_compilation_case_list():
+    """Return the cases of the compiled text of blocks."""
+    case_list = []
+
+    def add(name, constraint_list, notes, block="caveat", **extra):
+        case_list.append({"name": name, "notes": notes, "input": {
+            "block": block, "policies": [get_policy(constraint_list)],
+            "schemas": get_schema_list(), **extra}})
+
+    c = get_constraint
+    add("equals_required_string", [c("equals", ["text"], value="hello")],
+        "Every block starts with the projection check; a caveat block then has the tool "
+        "allow-list; each policy starts with its schema binding. A required constraint is a "
+        "check guarded by its tool, with the listing alternative.")
+    add("equals_optional_integer", [c("equals", ["count"], value=3, required=False)],
+        "An optional constraint is a reject if on a present value that fails it.")
+    add("equals_boolean", [c("equals", ["flag"], value=True)], "A boolean value.")
+    add("equals_date_time", [c("equals", ["when"], value="2026-01-01T12:00:00+02:00")],
+        "A value on a date-time argument is a date, in UTC.")
+    add("equals_number", [c("equals", ["amount"], value=12.5)],
+        "A value on a number argument is in millionths.")
+    add("one_of_required_strings", [c("one_of", ["status"], values=["shipped", "open"])],
+        "A set, rendered sorted.")
+    add("one_of_optional_numbers", [c("one_of", ["amount"], values=[2.5, 1],
+                                      required=False)],
+        "Values of a number argument in millionths.")
+    add("at_most_required_integer", [c("at_most", ["count"], max=10)], "An integer bound.")
+    add("at_most_optional_number", [c("at_most", ["amount"], max="100.25", required=False)],
+        "A decimal bound given as a string, in millionths.")
+    add("at_most_number_canonical_readback", [c("at_most", ["amount"], max="007.50")],
+        "The bound reads back as a canonical decimal string: \"7.5\".")
+    add("at_least_required_number", [c("at_least", ["amount"], min="-0.5")],
+        "A negative bound.")
+    add("at_least_optional_integer", [c("at_least", ["count"], min=1, required=False)],
+        "Optional lower bound.")
+    add("between_required_integer", [c("between", ["count"], min=1, max=10)],
+        "Both bounds joined by &&.")
+    add("between_optional_number", [c("between", ["amount"], min="0.000001", max=1,
+                                      required=False)],
+        "Optional, both bounds.")
+    add("date_range_after", [c("date_range", ["when"], after="2026-01-01T00:00:00Z")],
+        "A lower bound on a date.")
+    add("date_range_before_optional", [c("date_range", ["when"],
+                                         before="2026-07-01T02:00:00+02:00", required=False)],
+        "An upper bound with an offset, in UTC.")
+    add("date_range_both", [c("date_range", ["when"], after="2026-01-01T00:00:00Z",
+                              before="2026-12-31T23:59:59Z")],
+        "Both bounds.")
+    add("all_items_in_strings", [c("all_items_in", ["strings"], values=["b", "a"])],
+        "A reject if on any item outside the set (selected by path prefix).")
+    add("all_items_in_numbers", [c("all_items_in", ["numbers"], values=[1, 2.5])],
+        "Item values typed by items: millionths.")
+    add("forbid_integer", [c("forbid", ["count"], value=0)],
+        "A reject if on the value.")
+    add("forbid_number", [c("forbid", ["amount"], value=1.5)],
+        "A number in millionths; it reads back in real units.")
+    add("forbid_string", [c("forbid", ["text"], value="admin")],
+        "Forbid compiles on strings too (it is not offered for them).")
+    add("email_in_domain_required", [c("email_in_domain", ["to"], domains=["Example.COM"])],
+        "Domain lowered, letters written as [Xx] classes; the pattern is anchored.")
+    add("email_in_domain_optional_subdomains", [c("email_in_domain", ["to"],
+                                                  domains=["example.com", "example.org"],
+                                                  include_subdomains=True, required=False)],
+        "Several domains, subdomains allowed; optional form negates the whole expression.")
+    add("email_in_domain_items", [c("email_in_domain", ["strings"], domains=["example.com"])],
+        "On an array of strings: every item, the array required, and MaxItems(path, 20) "
+        "added because the policy has no item bound.")
+    add("email_in_domain_items_optional_bounded", [
+        c("email_in_domain", ["strings"], domains=["example.com"], required=False),
+        c("max_items", ["strings"], max=5)],
+        "With its own MaxItems, no default bound is added; optional: the array is not "
+        "required.")
+    add("email_list_in_domain_required", [c("email_list_in_domain", ["to"],
+                                            domains=["example.com"])],
+        "Comma-separated addresses.")
+    add("email_list_in_domain_optional", [c("email_list_in_domain", ["to"],
+                                            domains=["example.com"], include_subdomains=True,
+                                            required=False)],
+        "Optional, with subdomains.")
+    add("url_host_in_required", [c("url_host_in", ["url"], hosts=["example.com"])],
+        "https only by default, any port.")
+    add("url_host_in_optional_schemes_ports", [c("url_host_in", ["url"],
+                                                 hosts=["example.com"], include_subdomains=True,
+                                                 schemes=["HTTPS", "http"], ports=[443, 80],
+                                                 required=False)],
+        "Schemes lowered; with ports, a URL without one passes only if every scheme's "
+        "default port is listed (here it is).")
+    add("url_host_in_port_without_default", [c("url_host_in", ["url"], hosts=["example.com"],
+                                               ports=[8443])],
+        "A port list without the default port: the port is required.")
+    add("url_host_in_items", [c("url_host_in", ["strings"], hosts=["example.com"])],
+        "Items of an array.")
+    add("path_beneath_required", [c("path_beneath", ["file"], root="/data/")],
+        "Root stored without its trailing slash.")
+    add("path_beneath_root", [c("path_beneath", ["file"], root="/")],
+        "The root directory itself.")
+    add("path_beneath_optional", [c("path_beneath", ["file"], root="/data", required=False)],
+        "Optional.")
+    add("path_beneath_items", [c("path_beneath", ["strings"], root="/data")],
+        "Items of an array.")
+    add("name_prefix_required", [c("name_prefix", ["branch"], prefix="agent/")],
+        "The pattern plus three fixed conditions (no .., no //, no .lock suffix).")
+    add("name_prefix_optional", [c("name_prefix", ["branch"], prefix="agent/",
+                                   required=False)],
+        "Optional: the whole conjunction negated.")
+    add("name_prefix_items", [c("name_prefix", ["strings"], prefix="agent/")],
+        "Items of an array.")
+    add("max_length_required", [c("max_length", ["text"], max=5)], "UTF-8 bytes.")
+    add("max_length_optional", [c("max_length", ["text"], max=5, required=False)],
+        "Optional.")
+    add("max_items", [c("max_items", ["strings"], max=3)],
+        "A reject if on an item, and on a container, at index max.")
+    add("nested_path", [c("at_most", ["filter", "limit"], max=5)],
+        "A path through properties of an object.")
+    add("nullable_argument", [c("at_most", ["page"], max=50, required=False)],
+        "A nullable argument (normalized anyOf) accepts a bound.")
+    add("item_index_path", [c("at_most", ["numbers", 0], max=1)],
+        "An integer path step follows items: only that index is checked.")
+    add("several_constraints_one_argument", [c("at_least", ["count"], min=1),
+                                             c("at_most", ["count"], max=10,
+                                               required=False)],
+        "Each constraint compiles on its own, in policy order.")
+    add("policy_without_constraints", [],
+        "A policy without constraints: projection, allow-list and schema binding only.")
+    case_list.append({"name": "two_policies", "notes": "The allow-list has one alternative "
+                      "per policy, in order; each policy has its schema binding.", "input": {
+                          "block": "caveat",
+                          "policies": [get_policy([c("at_most", ["count"], max=5)]),
+                                       get_policy([], tool=OTHER_TOOL)],
+                          "schemas": get_schema_list()}})
+    case_list.append({"name": "caveat_with_expiry", "notes": "The expiry check ends the block, "
+                      "in whole seconds, UTC.", "input": {
+                          "block": "caveat", "policies": [get_policy()],
+                          "schemas": get_schema_list(),
+                          "expires_at": "2026-06-30T14:00:00.900+02:00"}})
+    case_list.append({"name": "grant_minimal", "notes": "A grant block: ad:compiler(2), one "
+                      "right per policy, the projection check, then the policies; no tool "
+                      "allow-list (rights decide).", "input": {
+                          "block": "grant", "policies": [get_policy()],
+                          "schemas": get_schema_list()}})
+    case_list.append({"name": "grant_full", "notes": "Facts render before checks: "
+                      "ad:compiler, user, rights; checks in order, then the expiry, then the "
+                      "audience check the issuer adds.", "input": {
+                          "block": "grant",
+                          "policies": [get_policy([c("one_of", ["status"], values=["open"])]),
+                                       get_policy([], tool=OTHER_TOOL)],
+                          "schemas": get_schema_list(), "expires_at": EXPIRES_AT,
+                          "user": "alice@example.com", "resource": RESOURCE}})
+
+    # the most items one string type on an array may check within the budget
+    cost_case = {"name": "cost_within_budget", "notes": "", "input": {
+        "block": "caveat",
+        "policies": [get_policy([c("email_in_domain", ["strings"], domains=["example.com"]),
+                                 c("max_items", ["strings"], max=COST_MAX_ITEMS)])],
+        "schemas": get_schema_list()}}
+    cost_case["notes"] = (f"Cost of the block: {COST_MAX_ITEMS} items x (28 + 0.36 x "
+                          f"{EMAIL_PATTERN_LENGTH} pattern characters) = "
+                          f"{get_cost(COST_MAX_ITEMS):.2f} us, under the 10000 us budget.")
+    case_list.append(cost_case)
+    return case_list
+
+
+EMAIL_PATTERN_LENGTH = len(cv.EmailInDomain(["x"], ["example.com"])._pattern)
+# the most items an EmailInDomain of one domain may check within a block's budget
+COST_MAX_ITEMS = int(cv.MAX_PATTERN_COST_US
+                     // (cv.PATTERN_BASE_COST_US
+                         + cv.PATTERN_CHARACTER_COST_US * EMAIL_PATTERN_LENGTH))
+
+
+def get_cost(item_count, pattern_length=EMAIL_PATTERN_LENGTH):
+    """Return the estimated cost of one string type on item_count items, as the compiler does."""
+    return (cv.PATTERN_BASE_COST_US + cv.PATTERN_CHARACTER_COST_US * pattern_length) * item_count
+
+
+# ---------------------------------------------------------------- rejection
+
+
+def get_rejection_case_list():
+    """Return the cases of policies refused at compile time."""
+    case_list = []
+    c = get_constraint
+
+    def add(name, policy_list, stage, rejection_class, notes, message, schema=SCHEMA,
+            **extra):
+        case_list.append({"name": name, "notes": notes, "class": rejection_class,
+                          "message": message, "stage": stage, "input": {
+                              "block": extra.pop("block", "caveat"), "policies": policy_list,
+                              "schemas": get_schema_list(schema), **extra}})
+
+    def add_one(name, constraint, stage, rejection_class, notes, message, schema=SCHEMA):
+        add(name, [get_policy([constraint])], stage, rejection_class, notes, message, schema)
+
+    # the JSON form
+    add("json_unknown_policy_key", [{"server": SERVER, "tool": TOOL, "constriants": []}],
+        "policy", "json_form", "Unknown keys are refused: a typo would drop restrictions "
+        "silently.", "unknown keys")
+    add_one("json_unknown_constraint_key", c("at_most", ["count"], maximum=5), "policy",
+            "json_form", "A key of JSON Schema in place of the form's own.", "unknown keys")
+    add_one("json_unknown_type", c("less_than", ["count"], max=5), "policy", "json_form",
+            "Unknown constraint type.", "unknown constraint type")
+    add_one("json_bad_decimal", c("at_most", ["count"], max="ten"), "policy", "json_form",
+            "A bound that is not a decimal.", "not a decimal")
+    for label, text in [("exponent", "1e3"), ("spaces", " 5 "), ("underscore", "1_0"),
+                        ("non_ascii_digit", "\u0665"), ("nan", "NaN"), ("plus_sign", "+5")]:
+        add_one(f"json_decimal_{label}", c("at_most", ["count"], max=text), "policy",
+                "json_form", f"A decimal string is -?[0-9]+(.[0-9]+)? only: {json.dumps(text)} "
+                "is refused.", "not a decimal")
+    add_one("json_empty_values", c("one_of", ["status"], values=[]), "policy", "json_form",
+            "An empty set of values.", "non-empty list")
+    add_one("json_null_value", c("equals", ["text"], value=None), "policy", "json_form",
+            "A null value (null is never a constraint value).", "string, number or boolean")
+    add_one("json_empty_path", c("equals", [], value=1), "policy", "json_form",
+            "An empty path.", "'path'")
+    add_one("json_negative_count", c("max_items", ["strings"], max=-1), "policy", "json_form",
+            "A negative item count.", "non-negative integer")
+    add("json_empty_server", [get_policy(server="")], "policy", "json_form",
+        "An empty server name.", "non-empty string")
+
+    # the parameter rule
+    unsafe = {"quote": '"', "backslash": "\\", "line_feed": "\n", "carriage_return": "\r",
+              "vertical_tab": "\x0b", "form_feed": "\x0c", "next_line": "\x85",
+              "line_separator": "\u2028", "paragraph_separator": "\u2029"}
+    for label, character in unsafe.items():
+        add_one(f"parameter_rule_value_{label}", c("equals", ["text"], value=f"a{character}b"),
+                "policy", "parameter_rule",
+                f"A string value holding {label.replace('_', ' ')} (U+{ord(character):04X}).",
+                "must not contain")
+    add("parameter_rule_server", [get_policy(server='ex"ample')], "policy", "parameter_rule",
+        "A server name holding a quote.", "must not contain")
+    add("parameter_rule_tool", [get_policy(tool="to\nol")], "policy", "parameter_rule",
+        "A tool name holding a line break.", "must not contain")
+    add_one("parameter_rule_path_step", c("at_most", ["filter", 'li"mit'], max=1), "policy",
+            "parameter_rule", "An argument path step holding a quote.", "must not contain")
+    add_one("parameter_rule_one_of", c("one_of", ["status"], values=["open", "a\\b"]),
+            "policy", "parameter_rule", "One value of a set.", "must not contain")
+    add_one("parameter_rule_all_items_in", c("all_items_in", ["strings"], values=["a\u2028"]),
+            "policy", "parameter_rule", "An item value.", "must not contain")
+    add_one("parameter_rule_forbid", c("forbid", ["text"], value="\r"), "policy",
+            "parameter_rule", "A forbidden value.", "must not contain")
+    add("parameter_rule_user", [get_policy()], "compile", "parameter_rule",
+        "The grant's user.", "must not contain", block="grant", user='al"ice')
+    add("parameter_rule_resource", [get_policy()], "resource", "parameter_rule",
+        "The audience URI of the grant.", "must not contain", block="grant",
+        resource='https://mcp.example.com/"mcp')
+
+    # grammars of the typed string constraints
+    add_one("grammar_domain_unicode", c("email_in_domain", ["to"], domains=["exämple.com"]),
+            "policy", "parameter_grammar", "Domains are ASCII (A-labels).", "")
+    add_one("grammar_domain_numeric_label", c("url_host_in", ["url"], hosts=["10.0.0.1"]),
+            "policy", "parameter_grammar", "The last label must start with a letter (IPv4 "
+            "literals are refused).", "")
+    add_one("grammar_domain_trailing_dot", c("email_in_domain", ["to"],
+                                             domains=["example.com."]),
+            "policy", "parameter_grammar", "No trailing dot.", "")
+    add_one("grammar_domain_bad_label", c("email_in_domain", ["to"], domains=["-a.com"]),
+            "policy", "parameter_grammar", "Labels are letters, digits and inner hyphens.", "")
+    add_one("grammar_scheme", c("url_host_in", ["url"], hosts=["example.com"],
+                                schemes=["ht tp"]),
+            "policy", "parameter_grammar", "A scheme outside its grammar.", "")
+    add_one("grammar_port", c("url_host_in", ["url"], hosts=["example.com"], ports=[70000]),
+            "policy", "parameter_grammar", "A port out of range.", "")
+    add_one("grammar_root_relative", c("path_beneath", ["file"], root="data"), "policy",
+            "parameter_grammar", "The root must be absolute.", "")
+    add_one("grammar_root_dot_dot", c("path_beneath", ["file"], root="/data/../etc"),
+            "policy", "parameter_grammar", "No .. segment in the root.", "")
+    add_one("grammar_prefix", c("name_prefix", ["branch"], prefix="agent branch"), "policy",
+            "parameter_grammar", "A prefix outside the name charset.", "")
+
+    # against the schema
+    add("no_schema", [get_policy(tool="missing")], "compile", "no_schema",
+        "A policy for a tool without a schema.", "no inputSchema")
+    add_one("unknown_path", c("at_most", ["nothing"], max=1), "compile", "unknown_path",
+            "A path the schema does not have.", "unknown argument path")
+    add_one("unknown_nested_path", c("at_most", ["filter", "other"], max=1), "compile",
+            "unknown_path", "An object without additionalProperties has only its "
+            "properties.", "unknown argument path")
+    untyped_schema = {"type": "object", "properties": {
+        "union": {"anyOf": [{"type": "number"}, {"type": "string"}]},
+        "empty": {},
+        "tuple": {"type": "array", "prefixItems": [{"type": "string"}]},
+        "tuple_items": {"type": "array", "items": [{"type": "string"}]},
+        "pattern": {"type": "object", "patternProperties": {"^x": {"type": "integer"}}},
+        "constant": {"const": 3},
+        "choice": {"enum": [1, 2]},
+        "negated": {"not": {"type": "string"}},
+        "conditional": {"if": {"type": "integer"}, "then": {"maximum": 3}},
+        "external": {"$ref": "https://example.com/schema.json"},
+        "ref_sibling": {"$ref": "#/$defs/Count", "maximum": 3},
+        "all_of": {"allOf": [{"type": "integer"}, {"maximum": 3}]},
+        "union_typed_parent": {"type": "object", "anyOf": [{"type": "integer"}]},
+        "tree": {"$ref": "#/$defs/Node"},
+    }, "$defs": {
+        "Count": {"type": "integer"},
+        "Node": {"type": "object", "properties": {"size": {"type": "integer"},
+                                                  "child": {"$ref": "#/$defs/Node"}}},
+    }}
+    for name, path, notes in [
+        ("union", ["union"], "A union of two typed branches."),
+        ("empty", ["empty"], "An empty schema {}."),
+        ("const", ["constant"], "const alone does not type."),
+        ("enum", ["choice"], "enum alone does not type."),
+        ("not", ["negated"], "not does not type."),
+        ("if", ["conditional"], "if / then do not type."),
+        ("external_ref", ["external"], "An external $ref is not resolved."),
+        ("ref_with_sibling", ["ref_sibling"], "A $ref beside a non-annotation keyword."),
+        ("all_of", ["all_of"], "An allOf of two branches."),
+    ]:
+        add_one(f"untyped_{name}", c("at_most", path, max=1), "compile", "untyped_argument",
+                f"{notes} The node stays untyped: no constraint compiles on it.",
+                "scalar-typed", untyped_schema)
+    # below an untyped node, no path is known
+    add_one("untyped_recursive_ref", c("at_most", ["tree", "child", "size"], max=1),
+            "compile", "unknown_path", "The second level of a recursive $ref is not inlined: "
+            "it stays untyped, so the paths below it are unknown.", "unknown argument path",
+            untyped_schema)
+    add_one("untyped_tuple_item", c("at_most", ["tuple", 0], max=1), "compile",
+            "unknown_path", "prefixItems types nothing: the items of the array are unknown "
+            "paths.", "unknown argument path", untyped_schema)
+    add_one("untyped_tuple_items", c("at_most", ["tuple_items", 0], max=1), "compile",
+            "unknown_path", "items as a list (a tuple) types nothing: the items of the array "
+            "are unknown paths.", "unknown argument path", untyped_schema)
+    add_one("untyped_pattern_properties", c("at_most", ["pattern", "x1"], max=1), "compile",
+            "unknown_path", "patternProperties is not read: the key is an unknown path.",
+            "unknown argument path", untyped_schema)
+    add_one("untyped_union_beside_type", c("at_most", ["union_typed_parent"], max=1),
+            "compile", "not_scalar", "A union beside type is not merged: the node is an "
+            "object, not a scalar.", "scalar-typed", untyped_schema)
+    add_one("not_scalar_object", c("equals", ["filter"], value=1), "compile", "not_scalar",
+            "A value constraint on an object.", "scalar-typed")
+    add_one("not_scalar_array", c("one_of", ["strings"], values=["a"]), "compile",
+            "not_scalar", "A value constraint on an array.", "scalar-typed")
+    add_one("not_scalar_one_or_many", c("equals", ["to"], value="a"), "compile", "not_scalar",
+            "string | string[]: a scalar constraint has no meaning on it.", "scalar-typed",
+            {"type": "object", "properties": {"to": {"type": ["string", "array"],
+                                                     "items": {"type": "string"}}}})
+    add_one("wrong_type_bound_on_string", c("at_most", ["text"], max=5), "compile",
+            "wrong_type", "A numeric bound on a string.", "integer/number")
+    add_one("wrong_type_number_value_on_string", c("equals", ["text"], value=5), "compile",
+            "wrong_type", "A numeric value needs an integer or number argument: it never "
+            "equals a string.", "integer/number")
+    add_one("wrong_type_string_value_on_integer", c("forbid", ["count"], value="0"),
+            "compile", "wrong_type", "A string value never equals an integer argument: the "
+            "Forbid would never fire.", "string value needs a string argument")
+    add_one("wrong_type_boolean_value_on_string", c("equals", ["text"], value=True),
+            "compile", "wrong_type", "A boolean value needs a boolean argument.",
+            "boolean value needs a boolean argument")
+    add_one("wrong_type_string_value_on_boolean", c("one_of", ["flag"], values=["true"]),
+            "compile", "wrong_type", "A string value needs a string argument, \"true\" "
+            "included.", "string value needs a string argument")
+    add_one("wrong_type_number_item_on_strings", c("all_items_in", ["strings"], values=[1]),
+            "compile", "wrong_type", "AllItemsIn values have the items' type.",
+            "numeric value needs an integer/number argument")
+    add_one("wrong_type_date_range_on_string", c("date_range", ["text"],
+                                                 after="2026-01-01T00:00:00Z"),
+            "compile", "wrong_type", "DateRange needs format: date-time.", "date-time")
+    add_one("wrong_type_string_type_on_integer", c("email_in_domain", ["count"],
+                                                   domains=["example.com"]),
+            "compile", "wrong_type", "A string grammar on an integer.", "string argument")
+    add_one("wrong_type_string_type_on_date_time", c("max_length", ["when"], max=5),
+            "compile", "wrong_type", "A date-time is projected as a date, not a string.",
+            "string argument")
+    add_one("wrong_type_email_list_on_array", c("email_list_in_domain", ["strings"],
+                                                domains=["example.com"]),
+            "compile", "wrong_type", "EmailListInDomain applies to one string only.",
+            "string argument")
+    add_one("wrong_type_max_length_on_array", c("max_length", ["strings"], max=5), "compile",
+            "wrong_type", "MaxLength applies to one string only.", "string argument")
+    add_one("wrong_type_all_items_in_on_string", c("all_items_in", ["text"], values=["a"]),
+            "compile", "wrong_type", "AllItemsIn needs an array.", "array argument")
+    add_one("wrong_type_max_items_on_string", c("max_items", ["text"], max=1), "compile",
+            "wrong_type", "MaxItems needs an array.", "array argument")
+    add_one("wrong_type_all_items_in_objects", c("all_items_in", ["lines"], values=["a"]),
+            "compile", "not_scalar", "AllItemsIn needs scalar items.", "scalar-typed",
+            {"type": "object", "properties": {"lines": {"type": "array", "items": {
+                "type": "object"}}}})
+    add_one("wrong_type_all_items_in_one_or_many", c("all_items_in", ["to"], values=["a"]),
+            "compile", "wrong_type", "AllItemsIn needs an array-only argument: on string | "
+            "string[], a string would be no item, and nothing would check it.",
+            "array argument", {"type": "object", "properties": {"to": {
+                "type": ["string", "array"], "items": {"type": "string"}}}})
+    add_one("untyped_non_standard_type_name", c("at_most", ["count"], max=1), "compile",
+            "untyped_argument", "A node typed by a name outside JSON Schema (\"int\") is "
+            "untyped.", "scalar-typed", {"type": "object", "properties": {"count": {
+                "type": "int"}}})
+    add_one("no_bounds", c("date_range", ["when"]), "compile", "no_bounds",
+            "A DateRange without after or before.", "without bounds")
+    add_one("sub_second_bound", c("date_range", ["when"], after="2026-01-01T00:00:00.5Z"),
+            "compile", "sub_second_bound", "Dates are whole seconds: truncating after would "
+            "loosen it.", "sub-second")
+    add_one("unprojectable_bound", c("at_most", ["amount"], max="0.0000001"), "compile",
+            "unprojectable_value", "A bound with seven decimals.", "millionths")
+    add_one("unprojectable_integer_value", c("equals", ["count"], value=2.5), "compile",
+            "unprojectable_value", "A non-integral value on an integer argument.",
+            "non-integral")
+    add_one("unprojectable_integer_bound", c("at_most", ["count"], max=2**53), "compile",
+            "unprojectable_value", "A bound of 2^53 on an integer argument: integers are "
+            "projected within +-(2^53 - 1).", "out of range")
+    add_one("unprojectable_integer_value_out_of_range", c("equals", ["count"], value=2**53),
+            "compile", "unprojectable_value", "A value of 2^53 on an integer argument.",
+            "out of range")
+    add_one("unprojectable_date_bound_before_1970", c("date_range", ["when"],
+                                                      after="1969-12-31T23:59:59Z"),
+            "compile", "unprojectable_value", "A date bound before 1970.", "before 1970")
+    add_one("unprojectable_date_bound_not_rfc3339", c("date_range", ["when"],
+                                                      after="2026-01-01 00:00:00Z"),
+            "compile", "unprojectable_value", "A date bound that is not RFC 3339 (a space "
+            "instead of T).", "RFC 3339")
+    add_one("invalid_date_value", c("equals", ["when"], value="tomorrow"), "compile",
+            "unprojectable_value", "A value that is not a date-time on a date-time argument.",
+            "")
+
+    # cost limits
+    over_count = COST_MAX_ITEMS + 1
+    add_one("cost_over_budget", None, "compile", "cost_limit", "", "regex checks")
+    case_list[-1]["input"]["policies"] = [get_policy([
+        c("email_in_domain", ["strings"], domains=["example.com"]),
+        c("max_items", ["strings"], max=over_count)])]
+    case_list[-1]["notes"] = (f"{over_count} items x (28 + 0.36 x {EMAIL_PATTERN_LENGTH}) = "
+                              f"{get_cost(over_count):.2f} us, over the 10000 us budget of a "
+                              f"block.")
+    add("cost_summed_over_policies", [
+        get_policy([c("email_in_domain", ["strings"], domains=["example.com"]),
+                    c("max_items", ["strings"], max=100)]),
+        get_policy([c("url_host_in", ["strings"], hosts=["example.com"]),
+                    c("max_items", ["strings"], max=100)], tool=OTHER_TOOL),
+    ], "compile", "cost_limit", "", "regex checks")
+    case_list[-1]["input"]["schemas"] = get_schema_list(SCHEMA, SCHEMA)
+    url_length = len(cv.UrlHostIn(["x"], ["example.com"])._pattern)
+    case_list[-1]["notes"] = (f"Each policy is under the budget ({get_cost(100):.2f} and "
+                              f"{get_cost(100, url_length):.2f} us), their sum is over it: "
+                              f"the budget is per block.")
+    add("cost_default_item_bound", [get_policy([
+        c("email_in_domain", ["strings"], domains=[f"d{index}.example.com"
+                                                   for index in range(40)]),
+    ])], "compile", "cost_limit", "", "regex checks")
+    long_length = len(cv.EmailInDomain(["x"], [f"d{index}.example.com"
+                                               for index in range(40)])._pattern)
+    case_list[-1]["notes"] = (f"No MaxItems: the default bound of 20 items applies, 20 x (28 "
+                              f"+ 0.36 x {long_length}) = {get_cost(20, long_length):.2f} us, "
+                              f"over the budget.")
+
+    # blocks
+    add("empty_caveat_block", [], "compile", "empty_block",
+        "A caveat block needs at least one policy.", "at least one")
+    add("naive_expiry", [get_policy()], "compile", "bad_expiry",
+        "An expiry without an offset.", "aware datetime", expires_at="2026-12-01T00:00:00")
+    return case_list
+
+
+# ---------------------------------------------------------------- decompilation
+
+
+def get_decompilation_case_list():
+    """Return the cases of reading checks back, and of splitting blocks into statements."""
+    case_list = []
+    c = get_constraint
+    schema_list = get_schema_list()
+
+    def add(name, check, notes, schemas=schema_list, expect=None):
+        case = {"name": name, "notes": notes, "input": {"check": check, "schemas": schemas}}
+        if expect is not None:
+            case["expect"] = expect
+        case_list.append(case)
+
+    statement_list = get_caveat_statement_list([get_policy([c("at_most", ["amount"],
+                                                                max="12.5")])])
+    add("projected_units_without_schema", statement_list[3], "Without the tool's schema, "
+        "values stay projected: millionths.", schemas=[])
+    add("schema_of_another_tool", statement_list[3], "Only the schema of the check's own "
+        "tool converts units.", schemas=[{"server": SERVER, "tool": OTHER_TOOL,
+                                          "schema": SCHEMA}])
+    add("projection_check", statement_list[0], "The projection check.")
+    add("tool_allow_list", statement_list[1], "The tool allow-list of a caveat block.")
+    add("schema_binding", statement_list[2], "The schema binding of a policy.")
+    two_tool_list = get_caveat_statement_list([get_policy(), get_policy(tool=OTHER_TOOL)])
+    add("tool_allow_list_two_tools", two_tool_list[1], "An allow-list of two tools, in "
+        "order.")
+    grant_list = get_grant_statement_list()
+    add("expiry_check", grant_list[-2], "The expiry check.")
+    add("resource_check", grant_list[-1], "The audience check.")
+    add("compiler_check", str(ts.get_compiler_check()).removesuffix(";"),
+        "The authorizer's compiler check, as it appears among the failed checks.")
+
+    guard = f'mcp:server($s), mcp:tool($t), ($s != "{SERVER}" || $t != "{TOOL}")'
+    unrecognized = {"recognized": None}
+    for name, check, notes in [
+        ("unguarded_check", 'check if mcp:arg(["text"], $v), $v == "hello"',
+         "A constraint without the tool guard is not a compiled shape."),
+        ("quote_in_string", (f'check if {guard} or mcp:arg(["text"], $v), $v == "a"b" or '
+                            f"mcp:listing(true)"),
+         "A string holding a quote (as Biscuit renders it, unescaped) matches no shape."),
+        ("backslash_in_string", (f'check if {guard} or mcp:arg(["text"], $v), $v == "a\\b" '
+                                f"or mcp:listing(true)"),
+         ("A string holding a backslash matches the shape, but its constraint refuses the "
+         "value: not recognized.")),
+        ("quote_in_set", (f'check if {guard} or mcp:arg(["status"], $v), {{"a", "b"c"}}'
+                         f".contains($v) or mcp:listing(true)"),
+         "A set whose items do not read back exactly."),
+        ("foreign_schema_hash", f'check if {guard} or mcp:schema("{SERVER}", "{TOOL}", "abc")',
+         "A schema binding whose hash is not 32 lower-case hex characters."),
+        ("foreign_pattern", (f'check if {guard} or mcp:arg(["to"], $v), '
+                            f'$v.matches("^.*@example\\.com$") or mcp:listing(true)'),
+         "A pattern the compiler did not write."),
+        ("strict_expiry", "check if time($t), $t < 2026-12-01T00:00:00Z",
+         "Expiry in another shape (strict comparison) is not the expiry check."),
+        ("projection_strict", "check if mcp:projection($v), $v > 1",
+         "Projection check in another shape."),
+        ("tool_allow_with_condition", (f'check if mcp:server("{SERVER}"), mcp:tool("{TOOL}"), '
+                                      f"time($t)"),
+         "An allow-list alternative with another predicate."),
+        ("max_items_string_step", (f'reject if mcp:server("{SERVER}"), mcp:tool("{TOOL}"), '
+                                  f'mcp:arg(["strings", "x"], $item)'),
+         "The MaxItems shape with a last path step that is not an index."),
+        ("swapped_guard", (f'check if mcp:tool($t), mcp:server($s), ($s != "{SERVER}" || '
+                          f'$t != "{TOOL}") or mcp:arg(["count"], $v), $v <= 10 or '
+                          f"mcp:listing(true)"),
+         "Predicates in another order."),
+        ("without_listing_alternative", (f'check if {guard} or mcp:arg(["count"], $v), '
+                                        f"$v <= 10"),
+         "A required constraint without the listing alternative."),
+    ]:
+        add(name, check, notes, expect=unrecognized)
+
+    # statements of whole blocks
+    grant = get_grant([get_policy([c("at_most", ["count"], max=10)])])
+    case_list.append({"name": "statements_compiled_blocks", "notes": "Every statement of "
+                      "every block, without its final ;, in block order.",
+                      "token": with_blocks(grant, get_caveat([get_policy([c(
+                          "email_in_domain", ["strings"], domains=["example.com"])])])),
+                      "input": {}})
+    case_list.append({"name": "statements_split_inside_string", "notes": "Biscuit renders "
+                      "strings unescaped, so a string holding ; and a line break splits its "
+                      "statement: a hand-written block can read as other statements. Never "
+                      "used to allow (the compiler never writes such a string).",
+                      "token": with_blocks(grant, {"source": 'note("a;\ncheck if true");\n'
+                                                             "check if false;"}),
+                      "input": {}})
+    return case_list
+
+
+def get_caveat_statement_list(policy_list):
+    """Return the statements of a caveat block compiled against the vectors' schemas."""
+    token = BiscuitBuilder().build(PRIVATE_KEY).append(
+        cv.compile_caveat_block(json_form.tool_policy_list_from_json(policy_list),
+                                get_schema_dict(get_schema_list())))
+    return ts.get_block_statement_list(token)[1]
+
+
+def get_grant_statement_list():
+    """Return the statements of a grant block with an expiry and an audience check."""
+    token = build_grant_builder({"policies": [get_policy()], "schemas": get_schema_list(),
+                                 "expires_at": EXPIRES_AT, "resource": RESOURCE}
+                                ).build(PRIVATE_KEY)
+    return ts.get_block_statement_list(token)[0]
+
+
+# ---------------------------------------------------------------- authorization
+
+
+def get_authorization_case_list():
+    """Return the cases of authorizing calls and listings."""
+    case_list = []
+    c = get_constraint
+
+    def add(name, token, arguments, notes, decision, schema=SCHEMA, tool=TOOL, time=NOW,
+            resource=RESOURCE):
+        call_input = {"server": SERVER, "tool": tool, "schema": schema, "time": time,
+                      "resource": resource}
+        if arguments is None:
+            call_input["listing"] = True
+        else:
+            call_input["arguments"] = arguments
+        case_list.append({"name": name, "notes": notes, "token": token, "input": call_input,
+                          "expect": {"decision": decision}})
+
+    def add_kind(name, constraint_list, call_list):
+        token = get_grant([get_policy(constraint_list)])
+        for suffix, arguments, decision, notes in call_list:
+            add(f"{name}_{suffix}", token, arguments, notes, decision)
+
+    text = "hello"
+    add_kind("equals_required", [c("equals", ["text"], value=text)], [
+        ("equal", {"text": text}, "allow", "The value equals."),
+        ("different", {"text": "bye"}, "deny", "Another value fails the check."),
+        ("missing", {}, "deny", "A required argument that is absent denies."),
+        ("listing", None, "allow", "A listing passes required constraints (mcp:listing)."),
+    ])
+    add_kind("equals_optional", [c("equals", ["count"], value=3, required=False)], [
+        ("absent", {}, "allow", "An optional constraint passes when the argument is absent."),
+        ("equal", {"count": 3}, "allow", "The value equals."),
+        ("different", {"count": 4}, "deny", "A present value that fails it denies."),
+    ])
+    add_kind("one_of", [c("one_of", ["status"], values=["open", "shipped"])], [
+        ("member", {"status": "open"}, "allow", "A member of the set."),
+        ("other", {"status": "closed"}, "deny", "Not a member."),
+    ])
+    add_kind("one_of_numbers", [c("one_of", ["amount"], values=[1, 2.5], required=False)], [
+        ("member", {"amount": 2.5}, "allow", "2.5 is 2500000 on both sides."),
+        ("integer_member", {"amount": 1}, "allow", "1 under a number schema is 1000000."),
+        ("other", {"amount": 2}, "deny", "Not a member."),
+    ])
+    add_kind("at_most_number", [c("at_most", ["amount"], max="100.25")], [
+        ("equal", {"amount": 100.25}, "allow", "The bound is inclusive."),
+        ("above", {"amount": 100.250001}, "deny", "One millionth above."),
+        ("integer", {"amount": 5}, "allow", "An integer under a number schema is scaled."),
+    ])
+    add_kind("at_most_optional_integer", [c("at_most", ["count"], max=10, required=False)], [
+        ("absent", {}, "allow", "Absent."),
+        ("above", {"count": 11}, "deny", "Above."),
+    ])
+    add_kind("at_least_number", [c("at_least", ["amount"], min="-0.5")], [
+        ("equal", {"amount": -0.5}, "allow", "Inclusive."),
+        ("below", {"amount": -0.6}, "deny", "Below."),
+    ])
+    add_kind("between_integer", [c("between", ["count"], min=1, max=10)], [
+        ("low", {"count": 1}, "allow", "Lower bound, inclusive."),
+        ("below", {"count": 0}, "deny", "Below."),
+        ("above", {"count": 11}, "deny", "Above."),
+    ])
+    add_kind("date_range", [c("date_range", ["when"], after="2026-01-01T00:00:00Z",
+                              before="2026-12-31T23:59:59Z")], [
+        ("inside", {"when": "2026-03-01T10:00:00+01:00"}, "allow", "Inside, with an offset."),
+        ("boundary", {"when": "2026-01-01T01:00:00+01:00"}, "allow", ("The lower bound, "
+                                                                     "written with an offset.")),
+        ("before", {"when": "2025-12-31T23:59:59Z"}, "deny", "One second before."),
+    ])
+    add_kind("all_items_in", [c("all_items_in", ["strings"], values=["a", "b"])], [
+        ("members", {"strings": ["a", "b", "a"]}, "allow", "Every item is in the set."),
+        ("empty", {"strings": []}, "allow", "An empty array passes."),
+        ("absent", {}, "allow", "An absent array passes."),
+        ("other", {"strings": ["a", "c"]}, "deny", "One item outside the set."),
+    ])
+    add_kind("forbid", [c("forbid", ["count"], value=0)], [
+        ("other", {"count": 1}, "allow", "Another value."),
+        ("forbidden", {"count": 0}, "deny", "The forbidden value."),
+    ])
+    add_kind("email_in_domain", [c("email_in_domain", ["to"], domains=["example.com"])], [
+        ("match", {"to": "Alice.B@Example.COM"}, "allow", "Any letter case."),
+        ("suffix", {"to": "alice@example.com.evil.com"}, "deny", "Anchored at the end."),
+        ("display_name", {"to": "Alice <alice@example.com>"}, "deny", ("Display names are "
+                                                                     "refused.")),
+        ("subdomain", {"to": "alice@mail.example.com"}, "deny", ("Subdomains need "
+                                                               "include_subdomains.")),
+        ("trailing_newline", {"to": "alice@example.com\n"}, "deny", ("$ matches at the end of "
+                                                                    "the text only.")),
+    ])
+    add_kind("email_in_domain_items", [c("email_in_domain", ["strings"],
+                                         domains=["example.com"])], [
+        ("match", {"strings": ["a@example.com", "b@example.com"]}, "allow", "Every item."),
+        ("one_bad", {"strings": ["a@example.com", "b@evil.com"]}, "deny", "One item fails."),
+        ("too_many", {"strings": [f"u{index}@example.com" for index in range(21)]}, "deny",
+         "21 items: the default item bound (20) added by the compiler."),
+    ])
+    add_kind("email_list_in_domain", [c("email_list_in_domain", ["to"],
+                                        domains=["example.com"])], [
+        ("match", {"to": "a@example.com, b@example.com,c@example.com"}, "allow",
+         "Comma, then at most one space."),
+        ("semicolon", {"to": "a@example.com;b@example.com"}, "deny", ("Other separators are "
+                                                                     "refused.")),
+    ])
+    add_kind("url_host_in", [c("url_host_in", ["url"], hosts=["example.com"])], [
+        ("match", {"url": "https://EXAMPLE.com:8443/a?b#c"}, "allow", ("Any port without a "
+                                                                      "port list.")),
+        ("user_info", {"url": "https://example.com@evil.com/"}, "deny", ("User info is "
+                                                                        "refused.")),
+        ("scheme", {"url": "http://example.com/"}, "deny", "https only by default."),
+        ("backslash", {"url": "https://example.com\\@evil.com/"}, "deny", ("No \\ before the "
+                                                                          "path.")),
+    ])
+    add_kind("url_host_in_ports", [c("url_host_in", ["url"], hosts=["example.com"],
+                                     ports=[8443])], [
+        ("listed_port", {"url": "https://example.com:8443/"}, "allow", "A listed port."),
+        ("default_port", {"url": "https://example.com/"}, "deny", ("No port: 443 is not "
+                                                                  "listed.")),
+    ])
+    add_kind("path_beneath", [c("path_beneath", ["file"], root="/data")], [
+        ("beneath", {"file": "/data/a/b.txt"}, "allow", "Beneath the root."),
+        ("root", {"file": "/data"}, "allow", "The root itself."),
+        ("dot_dot", {"file": "/data/../etc"}, "deny", "No .. segment."),
+        ("sibling", {"file": "/data2/x"}, "deny", "A sibling directory sharing the prefix."),
+        ("trailing_slash", {"file": "/data/a/"}, "deny", "No trailing slash."),
+    ])
+    add_kind("name_prefix", [c("name_prefix", ["branch"], prefix="agent/")], [
+        ("match", {"branch": "agent/fix-1"}, "allow", "Under the prefix."),
+        ("dot_dot", {"branch": "agent/../main"}, "deny", "No .. anywhere."),
+        ("lock", {"branch": "agent/x.lock"}, "deny", "No .lock suffix."),
+        ("other", {"branch": "main"}, "deny", "Another name."),
+    ])
+    add_kind("max_length", [c("max_length", ["text"], max=5, required=False)], [
+        ("ascii", {"text": "abcde"}, "allow", "Five bytes."),
+        ("multibyte", {"text": "ééé"}, "deny", "Three characters, six UTF-8 bytes."),
+    ])
+    add_kind("max_items", [c("max_items", ["strings"], max=2)], [
+        ("at_bound", {"strings": ["a", "b"]}, "allow", "Two items."),
+        ("over", {"strings": ["a", "b", "c"]}, "deny", "An item at index 2."),
+    ])
+    object_list_schema = {"type": "object", "properties": {"lines": {
+        "type": "array", "items": {"type": "object"}}}}
+    object_list_token = get_grant([get_policy([c("max_items", ["lines"], max=2)])],
+                                  schema=object_list_schema)
+    add("max_items_objects_at_bound", object_list_token, {"lines": [{}, {"a": 1}]},
+        "Two objects.", "allow", schema=object_list_schema)
+    add("max_items_objects_over", object_list_token, {"lines": [{}, {}, {"a": 1}]},
+        "An object at index 2 leaves only mcp:arg_container: the container rule of MaxItems "
+        "denies it.", "deny", schema=object_list_schema)
+    add_kind("nested", [c("at_most", ["filter", "limit"], max=5)], [
+        ("below", {"filter": {"limit": 5}}, "allow", "A nested argument."),
+        ("missing_parent", {}, "deny", "Required: its parent must be present too."),
+    ])
+    add_kind("nullable_optional", [c("at_most", ["page"], max=50, required=False)], [
+        ("absent", {}, "allow", "Absent."),
+        ("null", {"page": None}, "deny", ("An explicit null under a nullable type: null <= 50 "
+                                         "is a type error, Biscuit aborts the evaluation, so "
+                                         "the call is denied with no failed check.")),
+    ])
+    add_kind("forbid_nullable", [c("forbid", ["page"], value=0)], [
+        ("null", {"page": None}, "allow", ("An explicit null under a nullable type is not "
+                                          "the forbidden value.")),
+        ("forbidden", {"page": 0}, "deny", "The forbidden value."),
+    ])
+    add_kind("no_constraints", [], [
+        ("any_arguments", {"text": "x", "count": 10**6}, "allow", ("A policy without "
+                                                                  "constraints allows any "
+                                                                  "arguments.")),
+    ])
+
+    # fixed shapes and policies
+    grant = get_grant([get_policy([c("at_most", ["count"], max=100, required=False)]),
+                       get_policy(tool=OTHER_TOOL)])
+    add("no_right", get_grant([get_policy()]), {"text": "x"}, "A tool without a right: no "
+        "policy allows, no check fails.", "deny", schema=OTHER_SCHEMA, tool=OTHER_TOOL)
+    narrowed = with_blocks(grant, get_caveat([get_policy([c("at_most", ["count"], max=10)])]))
+    add("caveat_narrows", narrowed, {"count": 50}, "A caveat block narrows the grant.", "deny")
+    add("caveat_allows_within", narrowed, {"count": 10}, "Within both blocks.", "allow")
+    add("caveat_tool_allow_list", narrowed, {"text": "x"}, "A tool without a policy in the "
+        "caveat block is denied by its allow-list.", "deny", schema=OTHER_SCHEMA,
+        tool=OTHER_TOOL)
+    add("caveat_tool_allow_list_listing", narrowed, None, "Listings too.", "deny",
+        schema=OTHER_SCHEMA, tool=OTHER_TOOL)
+    add("appended_right_does_not_grant", with_blocks(get_grant([get_policy()]), {
+        "source": f'right("{SERVER}", "{OTHER_TOOL}");'}), {"text": "x"}, "A right fact in "
+        "an appended block grants nothing: policies read the authority block.", "deny",
+        schema=OTHER_SCHEMA, tool=OTHER_TOOL)
+    add("appended_listing_fact_does_not_pass", with_blocks(
+        get_grant([get_policy([c("equals", ["text"], value=text)])]),
+        {"source": "mcp:listing(true);"}), {"text": "bye"}, "mcp:listing(true) in an appended "
+        "block is not seen by the checks of the grant block.", "deny")
+    add("expired", grant, {"count": 1}, "After the expiry: the expiry check fails.", "deny",
+        time=AFTER_EXPIRY)
+    add("at_expiry", grant, {"count": 1}, "At the expiry instant: the check is inclusive.",
+        "allow", time=EXPIRES_AT)
+    add("caveat_expired", with_blocks(grant, get_caveat([get_policy(
+        [c("at_most", ["count"], max=100, required=False)])], expires_at="2026-05-01T00:00:00Z")),
+        {"count": 1}, "A caveat block's own expiry.", "deny")
+    add("other_audience", grant, {"count": 1}, "Another endpoint: the audience check "
+        "fails.", "deny", resource=OTHER_RESOURCE)
+    add("outdated_compiler", {"grant_source": f'ad:compiler(1);\nright("{SERVER}", "{TOOL}");',
+                              "blocks": []}, {"count": 1}, "A token of compiler 1: the "
+        "authorizer's compiler check fails.", "deny")
+    add("without_compiler", {"grant_source": f'right("{SERVER}", "{TOOL}");', "blocks": []},
+        {"count": 1}, "A token without ad:compiler: the compiler check fails.", "deny")
+    add("newer_projection", with_blocks(grant, {"source": "check if mcp:projection($v), "
+                                                          "$v >= 2;"}),
+        {"count": 1}, "A block needing projection 2 from an authorizer of projection 1 "
+        "denies.", "deny")
+    drifted = copy.deepcopy(SCHEMA)
+    drifted["properties"]["count"]["type"] = "number"
+    add("schema_drift", grant, {"count": 1}, "The tool's schema changed (count is now a "
+        "number): the schema binding fails.", "deny", schema=drifted)
+    add("schema_drift_listing", grant, None, "A listing denies on drift too.", "deny",
+        schema=drifted)
+    edited = copy.deepcopy(SCHEMA)
+    edited["properties"]["count"]["description"] = "how many"
+    edited["properties"]["status"]["enum"].append("lost")
+    add("schema_edit_kept", grant, {"count": 1}, "Description and enum edits keep the "
+        "binding.", "allow", schema=edited)
+    add("listing_ignores_optional", narrowed, None, "A listing passes required checks and "
+        "matches no reject if.", "allow")
+    return case_list
+
+
+# ---------------------------------------------------------------- listing
+
+
+def get_listing_case_list():
+    """Return the cases of constraint-aware listings."""
+    case_list = []
+    c = get_constraint
+    tool_list = [{"name": TOOL, "description": "Does things.", "inputSchema": SCHEMA},
+                 {"name": OTHER_TOOL, "description": "Does other things.",
+                  "inputSchema": OTHER_SCHEMA}]
+
+    def add(name, token, notes, tools=tool_list, **option_dict):
+        case_list.append({"name": name, "notes": notes, "token": token, "input": {
+            "server": SERVER, "tools": tools, "time": NOW, "resource": RESOURCE,
+            **option_dict}})
+
+    both = [get_policy(), get_policy(tool=OTHER_TOOL)]
+    add("unconstrained", get_grant(both), "Tools without constraints are listed as they are.")
+    add("numeric_bounds", get_grant([get_policy([c("at_most", ["count"], max=10),
+                                                 c("at_least", ["amount"], min="0.5",
+                                                   required=False)]),
+                                     get_policy(tool=OTHER_TOOL)]),
+        "Bounds become maximum / minimum; a required constraint adds its argument to "
+        "required; the description gets one line per constraint.")
+    add("bounds_intersected", with_blocks(
+        get_grant([get_policy([c("at_most", ["count"], max=10), c("between", ["amount"],
+                                                                  min=0, max=100)])]),
+        get_caveat([get_policy([c("at_most", ["count"], max=5, required=False),
+                                c("at_least", ["amount"], min=1)])])),
+        "Constraints of several blocks are intersected: smallest maximum, largest minimum.")
+    tight_schema = {"type": "object", "properties": {"count": {"type": "integer",
+                                                               "maximum": 5}}}
+    add("server_keyword_kept", get_grant([get_policy([c("at_most", ["count"], max=10)])],
+                                         schema=tight_schema),
+        "A server's own tighter maximum is kept.", tools=[{
+            "name": TOOL, "description": "Does things.", "inputSchema": tight_schema}])
+    add("enum_intersected", get_grant([get_policy([c("one_of", ["status"],
+                                                     values=["open", "shipped", "lost"])])]),
+        "A set is intersected with the server's enum, in the server's order.")
+    add("const", get_grant([get_policy([c("equals", ["text"], value="hello")])]),
+        "A single value is written as const.")
+    add("no_common_value", with_blocks(
+        get_grant([get_policy([c("one_of", ["status"], values=["open"])])]),
+        get_caveat([get_policy([c("one_of", ["status"], values=["closed"])])])),
+        "No value passes both blocks: no const or enum, and a line saying so.")
+    add("nested_required", get_grant([get_policy([c("at_most", ["filter", "limit"],
+                                                    max=5)])]),
+        "A required nested argument is required at every step of its path.")
+    add("array_constraints", get_grant([get_policy([
+        c("all_items_in", ["strings"], values=["b", "a"]),
+        c("max_items", ["strings"], max=3)])]),
+        "items.enum and maxItems.")
+    add("string_grammars", get_grant([get_policy([
+        c("email_in_domain", ["strings"], domains=["example.com"]),
+        c("url_host_in", ["url"], hosts=["example.com"], required=False),
+        c("path_beneath", ["file"], root="/data"),
+        c("name_prefix", ["branch"], prefix="agent/", required=False),
+        c("max_length", ["text"], max=100),
+        c("date_range", ["when"], after="2026-01-01T00:00:00Z")])]),
+        "String grammars, byte lengths and dates have no keyword: description lines, and "
+        "required where they are required (the array of an item constraint too). The "
+        "description cap is raised so that no line is left out.",
+        description_max_length=2000)
+    add("nullable_argument", get_grant([get_policy([c("at_most", ["page"], max=50,
+                                                      required=False)])]),
+        "maximum next to the nullable anyOf (it applies to numbers only).")
+    ref_schema = {"type": "object", "properties": {"filter": {"$ref": "#/$defs/Filter"}},
+                  "$defs": {"Filter": {"type": "object",
+                                       "properties": {"limit": {"type": "integer"}}}}}
+    add("ref_path_described_only", {"grant": {
+        "policies": [get_policy([c("at_most", ["filter", "limit"], max=5)])],
+        "schemas": [{"server": SERVER, "tool": TOOL, "schema": ref_schema}],
+        "expires_at": EXPIRES_AT, "user": "alice", "resource": RESOURCE}, "blocks": []},
+        "Keywords are written only through plain object schemas: behind a $ref, the "
+        "description alone.", tools=[{"name": TOOL, "description": "Does things.",
+                                      "inputSchema": ref_schema}])
+    add("other_tool_constraints", get_grant([get_policy(), get_policy(
+        [c("equals", ["text"], value="x")], tool=OTHER_TOOL)]),
+        "Constraints are shown on their own tool only.")
+    add("unrecognized_check", with_blocks(get_grant(both), {
+        "source": 'check if mcp:listing(true) or mcp:arg(["count"], $v), $v < 3;'}),
+        "A check the decompiler does not recognize: every listed tool gets the other "
+        "checks line.")
+    add("unrecognized_check_hides_tools", with_blocks(get_grant(both), {
+        "source": 'check if mcp:arg(["count"], $v), $v < 3;'}),
+        "A hand-written argument check without a listing alternative fails on listings: "
+        "every tool is hidden (fail closed).")
+    add("block_with_facts_not_read", with_blocks(get_grant(both), {
+        "source": f'note("x");\ncheck if mcp:server($s), mcp:tool($t), ($s != "{SERVER}" || '
+                  f'$t != "{TOOL}") or mcp:arg(["count"], $v), $v <= 1 or mcp:listing(true);'}),
+        "An appended block with a fact is not read (its facts could change its own checks): "
+        "its checks count as other checks.")
+    add("hidden_by_caveat", with_blocks(get_grant(both), get_caveat([get_policy()])),
+        "A tool a caveat block does not allow is not listed.")
+    drifted = copy.deepcopy(SCHEMA)
+    drifted["properties"]["count"]["type"] = "number"
+    add("hidden_by_drift", get_grant(both), "A tool whose schema changed is not listed.",
+        tools=[{"name": TOOL, "description": "Does things.", "inputSchema": drifted},
+               tool_list[1]])
+    add("description_capped", get_grant([get_policy([
+        c("at_most", ["count"], max=10), c("at_least", ["amount"], min=1),
+        c("one_of", ["status"], values=["open"]), c("max_length", ["text"], max=50),
+        c("path_beneath", ["file"], root="/data"),
+        c("name_prefix", ["branch"], prefix="agent/")])]),
+        "The description suffix is capped (here at 200 characters); the lines left out are "
+        "counted.", description_max_length=200)
+    bounded = get_grant([get_policy([c("at_most", ["count"], max=10)])])
+    add("keywords_off", bounded, "Keywords switched off: description only.", keywords=False)
+    add("description_off", bounded, "Description switched off: keywords only.",
+        description=False)
+    add("tool_without_description", bounded, "A tool without a description gets the suffix "
+        "alone.", tools=[{"name": TOOL, "inputSchema": SCHEMA}])
+    return case_list
+
+
+# ---------------------------------------------------------------- refusal
+
+
+def get_refusal_case_list():
+    """Return the cases of refusal reasons."""
+    case_list = []
+    c = get_constraint
+
+    def add(name, token, arguments, notes, outcome, schema=SCHEMA, tool=TOOL, time=NOW,
+            resource=RESOURCE, operation="call"):
+        case_list.append({"name": name, "notes": notes, "token": token, "expect": {
+            "outcome": outcome}, "input": {
+            "operation": operation, "server": SERVER, "tool": tool, "arguments": arguments,
+            "schema": schema, "time": time, "resource": resource}})
+
+    def add_one(name, constraint, arguments, notes):
+        add(name, get_grant([get_policy([constraint])]), arguments, notes, "denied")
+
+    text = "hello"
+    add_one("missing_required", c("equals", ["text"], value=text), {},
+            "A required argument is missing.")
+    add_one("wrong_value", c("equals", ["text"], value=text), {"text": 'say "hi"'},
+            "Values are quoted as JSON.")
+    add_one("wrong_value_long", c("equals", ["text"], value=text), {"text": "x" * 100},
+            "Quoted values are cut at 80 characters.")
+    add_one("null_value", c("equals", ["text"], value=text), {"text": None},
+            "An explicit null under a type without null: the projection refuses it, before "
+            "any check.")
+    add_one("null_numeric_bound", c("at_most", ["page"], max=50, required=False),
+            {"page": None}, "A null under a nullable type, compared with a number: a type "
+                            "error, Biscuit aborts the evaluation with no failed check, and "
+                            "the reason says a check cannot compare the value.")
+    add_one("optional_violation", c("at_most", ["count"], max=10, required=False),
+            {"count": 11}, "An optional constraint: the reason states the value and the "
+                          "requirement, as for a required one.")
+    add_one("container", c("at_most", ["count"], max=10, required=False), {"count": [1]},
+            "A container where an integer is typed: the projection refuses it.")
+    add_one("forbid_string_for_integer", c("forbid", ["count"], value=0), {"count": "0"},
+            "A string where an integer is typed: refused before the Forbid is evaluated.")
+    add_one("forbid_null", c("forbid", ["count"], value=0), {"count": None},
+            "A null where the type has no null: refused.")
+    add_one("max_items_scalar", c("max_items", ["strings"], max=2), {"strings": "a"},
+            "A scalar where an array is typed: refused.")
+    add_one("max_items_object", c("max_items", ["strings"], max=2), {"strings": {"0": "a"}},
+            "An object where an array is typed: refused.")
+    add_one("max_items_null", c("max_items", ["strings"], max=2), {"strings": None},
+            "A null where the type has no null: refused.")
+    add_one("non_integral_for_integer", c("at_most", ["count"], max=10, required=False),
+            {"count": 2.5}, "A non-integral number where an integer is typed: its JSON type "
+                            "is number only.")
+    add_one("too_precise", c("at_most", ["amount"], max=10, required=False),
+            {"amount": 0.0000001}, "More than six decimals.")
+    add_one("out_of_range", c("at_most", ["count"], max=10, required=False),
+            {"count": 2**53}, "An integer beyond 2^53 - 1.")
+    add_one("invalid_date_time", c("date_range", ["when"], after="2026-01-01T00:00:00Z"),
+            {"when": "2026-01-01 12:00:00Z"}, "A space instead of T: not RFC 3339.")
+    add_one("date_before_1970", c("date_range", ["when"], after="2026-01-01T00:00:00Z"),
+            {"when": "1969-12-31T23:59:59Z"}, "A date before 1970: out of range.")
+    add_one("one_of", c("one_of", ["status"], values=["shipped", "open"]),
+            {"status": "closed"}, "The set, sorted.")
+    add_one("number_units", c("at_most", ["amount"], max="100.25"), {"amount": 200},
+            "The bound in real units, as written in the policy.")
+    add_one("at_least", c("at_least", ["count"], min=1), {"count": 0}, "Lower bound.")
+    add_one("between", c("between", ["amount"], min="0.5", max=2), {"amount": 3},
+            "Both bounds.")
+    add_one("date_range", c("date_range", ["when"], after="2026-01-01T00:00:00Z"),
+            {"when": "2025-01-01T00:00:00Z"}, "Dates as read back: UTC, with an offset.")
+    add_one("all_items_in", c("all_items_in", ["strings"], values=["a", "b"]),
+            {"strings": ["a", "c"]}, "The first item outside the set is named.")
+    add_one("all_items_in_nested", c("all_items_in", ["strings"], values=["a"]),
+            {"strings": [["a"]]}, "A nested array where the items are strings: the "
+                                  "projection refuses it.")
+    add_one("forbid", c("forbid", ["count"], value=0), {"count": 0}, "A forbidden value.")
+    add_one("email_in_domain", c("email_in_domain", ["to"], domains=["example.com"]),
+            {"to": "alice@evil.com"}, "With a hint built from the first domain.")
+    add_one("email_in_domain_items", c("email_in_domain", ["strings"],
+                                       domains=["example.com"]),
+            {"strings": ["a@example.com", "b@evil.com"]}, "The failing item is named.")
+    add_one("email_in_domain_items_scalar", c("email_in_domain", ["strings"],
+                                              domains=["example.com"]),
+            {"strings": "a@example.com"}, "A scalar where an array is typed: the projection "
+                                          "refuses it.")
+    add_one("email_list_in_domain", c("email_list_in_domain", ["to"],
+                                      domains=["example.com"]),
+            {"to": "a@example.com; b@example.com"}, "Comma-separated list.")
+    add_one("url_host_in", c("url_host_in", ["url"], hosts=["example.com"], ports=[8443]),
+            {"url": "https://example.com/"}, "The hint names a URL the grammar accepts: with "
+                                              "the port when no default port is listed.")
+    add_one("path_beneath", c("path_beneath", ["file"], root="/data"),
+            {"file": "/etc/passwd"}, "Path beneath a root.")
+    add_one("name_prefix", c("name_prefix", ["branch"], prefix="agent/"),
+            {"branch": "main"}, "Name under a prefix.")
+    add_one("max_length", c("max_length", ["text"], max=5), {"text": "ééé"},
+            "Counted in UTF-8 bytes.")
+    add_one("max_items", c("max_items", ["strings"], max=2), {"strings": ["a", "b", "c"]},
+            "Too many items.")
+    grant = get_grant([get_policy([c("at_most", ["count"], max=100, required=False)]),
+                       get_policy(tool=OTHER_TOOL)])
+    narrowed = with_blocks(grant, get_caveat([get_policy([c("at_most", ["count"], max=10)])]))
+    add("from_attenuation_block", narrowed, {"count": 50}, "The block a check comes from: "
+        "attenuation block N.", "denied")
+    add("tool_allow_list", narrowed, {"text": "x"}, "The allow-list names the tools left.",
+        "denied", schema=OTHER_SCHEMA, tool=OTHER_TOOL)
+    add("tool_allow_list_unknown", narrowed, {"text": "x"}, "A tool the token does not "
+        "list is unknown to its holder (checked before the call, as gateways do).",
+        "unknown_tool", schema=OTHER_SCHEMA, tool=OTHER_TOOL, operation="is_tool_listed")
+    add("no_right", get_grant([get_policy()]), {"text": "x"}, "No right, no failed check.",
+        "denied", schema=OTHER_SCHEMA, tool=OTHER_TOOL)
+    add("other_audience", grant, {}, "Another endpoint.", "denied", resource=OTHER_RESOURCE)
+    add("newer_projection", with_blocks(grant, {"source": "check if mcp:projection($v), "
+                                                          "$v >= 2;"}), {},
+        "A block needing a newer projection.", "denied")
+    add("outdated_compiler", {"grant_source": f'ad:compiler(1);\nright("{SERVER}", "{TOOL}");',
+                              "blocks": []}, {}, "The authorizer's compiler check: from the "
+        "server.", "denied")
+    drifted = copy.deepcopy(SCHEMA)
+    drifted["properties"]["count"]["type"] = "number"
+    add("schema_drift", grant, {}, "The tool's schema changed.", "denied", schema=drifted)
+    add("schema_drift_before_call", grant, {}, "Checked before the call: a tool hidden only "
+        "by its schema bindings is refused with the reason, not as unknown.", "denied",
+        schema=drifted, operation="is_tool_listed")
+    add("schema_drift_and_caveat", with_blocks(grant, get_caveat([get_policy(
+        tool=OTHER_TOOL)])), {}, "Hidden by a caveat block as well: unknown, so the block's "
+        "removal of the tool does not leak.", "unknown_tool", schema=drifted,
+        operation="is_tool_listed")
+    add("listed", grant, {}, "A listed tool.", "listed", operation="is_tool_listed")
+    add("unrecognized_check", with_blocks(grant, {"source": 'check if mcp:arg(["count"], $v),'
+                                                            " $v < 3;"}), {"count": 5},
+        "An unrecognized check is quoted.", "denied")
+    add("expired", grant, {}, "An expired token is a token error (HTTP 401), not a denied "
+        "call.", "token_error", time=AFTER_EXPIRY)
+    add("caveat_expired", with_blocks(grant, get_caveat([get_policy()], expires_at=NOW)), {},
+        "A caveat block's expiry is the token's expiry too.", "token_error",
+        time="2026-06-01T00:00:01Z")
+    add("allowed", narrowed, {"count": 5}, "An allowed call.", "allowed")
+    add("several_reasons_capped", get_grant([get_policy([
+        c("equals", ["text"], value=text), c("at_most", ["count"], max=1),
+        c("one_of", ["status"], values=["open"]), c("max_length", ["branch"], max=1),
+        c("path_beneath", ["file"], root="/data"),
+        c("email_in_domain", ["to"], domains=["example.com"])])]),
+        {"text": "x", "count": 2, "status": "closed", "branch": "abc", "file": "/etc",
+         "to": "a@evil.com"},
+        "One line per failed check, in the authorizer's order, joined within 300 "
+        "characters; the rest counted.", "denied")
+    return case_list
+
+
+# ---------------------------------------------------------------- verification
+
+
+def get_verification_case_list():
+    """Return the cases of what a resource server reads from a token before any call."""
+    case_list = []
+    grant = get_grant([get_policy()])
+    right = f'right("{SERVER}", "{TOOL}");'
+    verified = "verified"
+    outdated = rs.OUTDATED_COMPILER_TEXT
+    expired = "token expired"
+
+    def add(name, token, notes, operation, expect, **input_dict):
+        case_list.append({"name": name, "notes": notes, "token": token, "expect": expect,
+                          "input": {"operation": operation, **input_dict}})
+
+    def add_verify(name, token, notes, reason, time=NOW):
+        expect = {"outcome": "verified"} if reason == verified else {
+            "outcome": "token_error", "reason": reason}
+        add(name, token, notes, "verify_token", expect, time=time)
+
+    def source(text, *block_text_list):
+        return {"grant_source": text, "blocks": [{"source": block_text}
+                                                 for block_text in block_text_list]}
+
+    # verification: the compiler version and the expiry, as token errors
+    add_verify("compiled_grant", grant, "A grant of the current compiler, before its expiry.",
+               verified)
+    add_verify("outdated_compiler", source(f"ad:compiler(1);\n{right}"),
+               "An authority block naming only older compilers is a token error: the holder "
+               "must get a new token.", outdated)
+    add_verify("without_compiler", source(f'catalog("{SERVER}");'),
+               "A token without ad:compiler passes verification (e.g. a catalog token); its "
+               "calls and listings are denied by the authorizer's compiler check.", verified)
+    add_verify("recent_among_versions", source(f"ad:compiler(1);\nad:compiler(2);\n{right}"),
+               "One version at or above the minimum is enough.", verified)
+    add_verify("appended_outdated_compiler", with_blocks(grant, {"source": "ad:compiler(1);"}),
+               "ad:compiler is read from the authority block only: an appended one changes "
+               "nothing.", verified)
+    add_verify("appended_compiler_does_not_renew", source(f"ad:compiler(1);\n{right}",
+                                                          "ad:compiler(2);"),
+               "An appended ad:compiler(2) does not renew an outdated token.", outdated)
+    add_verify("expired", grant, "After the expiry of the grant: a token error, not a "
+               "denial.", expired, time=AFTER_EXPIRY)
+    add_verify("at_expiry", grant, "At the expiry instant: the check is inclusive.", verified,
+               time=EXPIRES_AT)
+    add_verify("caveat_expired", with_blocks(get_grant([get_policy()], expires_at=None),
+                                             get_caveat([get_policy()], expires_at=NOW)),
+               "An appended block may shorten the lifetime: its expiry is a token error too.",
+               expired, time=AFTER_EXPIRY)
+    add_verify("expiry_other_shape", with_blocks(grant, {
+        "source": "check if time($t), $t < 2026-01-01T00:00:00Z;"}),
+        "A time check in another shape (strict comparison) that fails is not an expiry: "
+        "verification passes, and calls are denied by the check.", verified)
+    expiry_check = get_grant_statement_list()[-2]
+    add_verify("expired_and_outdated", source(f"ad:compiler(1);\n{right}\n{expiry_check};"),
+               "Expiry is checked before the compiler version.", expired, time=AFTER_EXPIRY)
+
+    # catalog facts count from the authority block only
+    for name, token, server, allowed, notes in [
+        ("catalog_granted", source(f'catalog("{SERVER}");'), SERVER, True,
+         "catalog(server) in the authority block: the holder may list every tool."),
+        ("catalog_other_server", source(f'catalog("{SERVER}");'), "elsewhere", False,
+         "Only for the server it names."),
+        ("catalog_absent", grant, SERVER, False, "A grant without catalog."),
+        ("catalog_appended", with_blocks(grant, {"source": f'catalog("{SERVER}");'}), SERVER,
+         False, "catalog in an appended block counts for nothing."),
+    ]:
+        add(name, token, notes, "has_catalog_access", {"allowed": allowed}, server=server)
+    for name, token, allowed, notes in [
+        ("catalog_index_granted", source("catalog_index(true);"), True,
+         "catalog_index(true) in the authority block lets the holder list the servers."),
+        ("catalog_index_false", source("catalog_index(false);"), False,
+         "false grants nothing."),
+        ("catalog_index_string", source('catalog_index("true");'), False,
+         "Only the boolean true counts, not the string."),
+        ("catalog_index_appended", with_blocks(grant, {"source": "catalog_index(true);"}),
+         False, "catalog_index in an appended block counts for nothing."),
+    ]:
+        add(name, token, notes, "has_catalog_index_access", {"allowed": allowed})
+
+    # the user of the authority block
+    for name, token, user, notes in [
+        ("user_compiled", get_grant([get_policy()], user="alice@example.com"),
+         "alice@example.com", "The user(...) fact the compiler writes."),
+        ("user_absent", source(right), None, "No user fact: none."),
+        ("user_two", source(f'user("alice");\nuser("bob");\n{right}'), None,
+         "Two users: none (not exactly one)."),
+        ("user_not_string", source(f"user(5);\n{right}"), None,
+         "A user that is not a string: none."),
+        ("user_appended_ignored", with_blocks(grant, {"source": 'user("mallory");'}), "alice",
+         "An appended user fact neither replaces nor adds to the authority block's."),
+        ("user_appended_only", source(right, 'user("mallory");'), None,
+         "An appended user fact alone gives no user."),
+    ]:
+        add(name, token, notes, "get_user", {"user": user})
+    return case_list
+
+
+# ---------------------------------------------------------------- machinery
+
+
+def parse_time(text):
+    """Return an RFC 3339 string as a datetime (aware when it has an offset)."""
+    return datetime.fromisoformat(text)
+
+
+def get_schema_dict(schema_list):
+    """Return `(server, tool) -> schema` from the `schemas` list of an input."""
+    return {(entry["server"], entry["tool"]): entry["schema"] for entry in schema_list}
+
+
+def build_grant_builder(grant):
+    """Return the BiscuitBuilder of a grant spec: compiled block, then the audience check."""
+    builder = cv.compile_grant_block(
+        json_form.tool_policy_list_from_json(grant["policies"]),
+        get_schema_dict(grant["schemas"]),
+        expires_at=parse_time(grant["expires_at"]) if grant.get("expires_at") else None,
+        user=grant.get("user"))
+    if grant.get("resource") is not None:
+        builder.add_check(cv.get_resource_check(grant["resource"]))
+    return builder
+
+
+def build_caveat_block(caveat):
+    """Return the BlockBuilder of a caveat spec."""
+    return cv.compile_caveat_block(
+        json_form.tool_policy_list_from_json(caveat["policies"]),
+        get_schema_dict(caveat["schemas"]),
+        expires_at=parse_time(caveat["expires_at"]) if caveat.get("expires_at") else None)
+
+
+def build_token(spec):
+    """Return a new token built from a token spec (see the module docstring)."""
+    if "grant_source" in spec:
+        token = BiscuitBuilder(spec["grant_source"]).build(PRIVATE_KEY)
+    else:
+        token = build_grant_builder(spec["grant"]).build(PRIVATE_KEY)
+    for block in spec["blocks"]:
+        if "source" in block:
+            token = token.append(BlockBuilder(block["source"]))
+        else:
+            token = token.append(build_caveat_block(block["caveat"]))
+    return token
+
+
+def get_block_source_list(token):
+    return [token.block_source(index) for index in range(token.block_count())]
+
+
+class TokenStore:
+    """Tokens of the cases: kept from the existing files when their blocks are unchanged."""
+
+    def __init__(self):
+        self.token_by_spec = {}
+
+    def get(self, spec, old_input):
+        """Return (token base64, block sources) for a spec."""
+        key = json.dumps(spec, sort_keys=True)
+        source_list = get_block_source_list(build_token(spec))
+        old_token = (old_input or {}).get("token")
+        if old_token is not None and old_input.get("blocks") == source_list:
+            self.token_by_spec.setdefault(key, old_token)
+            return old_token, source_list
+        if key not in self.token_by_spec:
+            self.token_by_spec[key] = build_token(spec).to_base64()
+        return self.token_by_spec[key], source_list
+
+
+def load_token(token_b64):
+    return Biscuit.from_base64(token_b64, PUBLIC_KEY)
+
+
+def get_resource_fact(resource):
+    return Fact("mcp:resource({uri})", {"uri": resource})
+
+
+def compute_normalization(case_input, case):
+    schema = case_input["schema"]
+    if "edited_schema" in case_input:
+        schema_hash = ts.get_schema_hash(schema)
+        edited_hash = ts.get_schema_hash(case_input["edited_schema"])
+        return {"schema_hash": schema_hash, "edited_schema_hash": edited_hash,
+                "same_hash": schema_hash == edited_hash}
+    if case.get("hash_only"):
+        return {"schema_hash": ts.get_schema_hash(schema)}
+    return {"normalized": ts.normalize_schema(schema),
+            "summary": ts.get_argument_summary(schema),
+            "schema_hash": ts.get_schema_hash(schema)}
+
+
+def compute_projection(case_input, _):
+    try:
+        fact_list = ts.get_fact_list(case_input["server"], case_input["tool"],
+                                     case_input["arguments"], case_input["schema"],
+                                     now=parse_time(case_input["time"]))
+    except ts.ProjectionError as error:
+        return {"error": "unprojectable", "code": error.code}
+    return {"facts": sorted(str(fact) for fact in fact_list)}
+
+
+def compute_compilation(case_input, _):
+    if case_input["block"] == "grant":
+        token = build_grant_builder(case_input).build(PRIVATE_KEY)
+        index = 0
+    else:
+        token = BiscuitBuilder().build(PRIVATE_KEY).append(build_caveat_block(case_input))
+        index = 1
+    schema_dict = get_schema_dict(case_input["schemas"])
+    recognized_list = [get_recognized_json(dc.recognize_check(statement, schema_dict))
+                       for statement in ts.get_block_statement_list(token)[index]]
+    return {"block_source": token.block_source(index), "recognized": recognized_list}
+
+
+def compute_rejection(case_input, case):
+    stage = "policy"
+    try:
+        policy_list = json_form.tool_policy_list_from_json(case_input["policies"])
+        stage = "resource"
+        if case_input.get("resource") is not None:
+            cv.get_resource_check(case_input["resource"])
+        stage = "compile"
+        schema_dict = get_schema_dict(case_input["schemas"])
+        expires_at = parse_time(case_input["expires_at"]) if "expires_at" in case_input \
+            else None
+        if case_input["block"] == "grant":
+            cv.compile_grant_block(policy_list, schema_dict, expires_at=expires_at,
+                                   user=case_input.get("user"))
+        else:
+            cv.compile_caveat_block(policy_list, schema_dict, expires_at=expires_at)
+    except er.PolicyError as error:
+        if case["message"] not in str(error) or error.code != case["class"]:
+            raise AssertionError(f"{case['name']}: refused for another reason: "
+                                 f"{error.code}: {error}") from None
+        return {"stage": stage, "class": error.code}
+    raise AssertionError(f"{case['name']}: not refused")
+
+
+def compute_authorization(case_input, _):
+    token = load_token(case_input["token"])
+    argument_dict = {"extra_fact_list": [get_resource_fact(case_input["resource"])],
+                     "now": parse_time(case_input["time"])}
+    try:
+        if case_input.get("listing"):
+            ts.authorize_listing(token, case_input["server"], case_input["tool"],
+                                 case_input["schema"], **argument_dict)
+        else:
+            ts.authorize_call(token, case_input["server"], case_input["tool"],
+                              case_input["arguments"], case_input["schema"], **argument_dict)
+    except AuthorizationError as error:
+        failed_list = [{"origin": origin, "check": source}
+                       for origin, source in ts.get_failed_check_detail_list(error)]
+        failed_list.sort(key=lambda failed: (str(failed["origin"]), failed["check"]))
+        return {"decision": "deny", "failed_checks": failed_list}
+    return {"decision": "allow", "failed_checks": []}
+
+
+def get_recognized_json(recognized):
+    """Return what recognize_check read, as JSON (fields that are set only)."""
+    if recognized is None:
+        return None
+    result = {"kind": recognized.kind}
+    if recognized.server_name is not None:
+        result["server"] = recognized.server_name
+        result["tool"] = recognized.tool_name
+    if recognized.path_list is not None:
+        result["path"] = recognized.path_list
+    if recognized.constraint is not None:
+        result["constraint"] = json_form.constraint_to_json(recognized.constraint)
+    if recognized.tool_pair_list is not None:
+        result["tools"] = [list(pair) for pair in recognized.tool_pair_list]
+    if recognized.schema_hash is not None:
+        result["schema_hash"] = recognized.schema_hash
+    return result
+
+
+def compute_decompilation(case_input, _):
+    if "token" in case_input:
+        return {"statements": ts.get_block_statement_list(load_token(case_input["token"]))}
+    recognized = dc.recognize_check(case_input["check"], get_schema_dict(case_input["schemas"]))
+    return {"recognized": get_recognized_json(recognized)}
+
+
+def compute_listing(case_input, _):
+    token = load_token(case_input["token"])
+    schema_dict = {tool["name"]: tool["inputSchema"] for tool in case_input["tools"]}
+    listed_set = rs.get_listed_tool_set(token, case_input["server"], schema_dict,
+                                        case_input["resource"],
+                                        now=parse_time(case_input["time"]))
+    tool_list = [tool for tool in case_input["tools"] if tool["name"] in listed_set]
+    option_dict = {key: case_input[key] for key in ("description", "keywords",
+                                                    "description_max_length")
+                   if key in case_input}
+    return {"tools": listing.annotate_tool_list(token, case_input["server"], tool_list,
+                                                **option_dict)}
+
+
+def compute_refusal(case_input, _):
+    token = load_token(case_input["token"])
+    argument_list = [token, case_input["server"], case_input["tool"]]
+    now = parse_time(case_input["time"])
+    try:
+        if case_input["operation"] == "is_tool_listed":
+            listed = rs.is_tool_listed(*argument_list, case_input["schema"],
+                                       case_input["resource"], now=now)
+            return {"outcome": "listed" if listed else "unknown_tool"}
+        rs.authorize_call(*argument_list, case_input["arguments"], case_input["schema"],
+                          case_input["resource"], now=now)
+    except rs.CallDeniedError as error:
+        return {"outcome": "denied", "reason": str(error)}
+    except rs.TokenError as error:
+        return {"outcome": "token_error", "reason": str(error)}
+    return {"outcome": "allowed"}
+
+
+def get_vector_issuer():
+    """Return the issuer the vectors trust: the test key, for any server, with catalog facts.
+
+    Which key is trusted for which server is deployment configuration, not
+    profile: verification runs without a server, so the trust check is
+    skipped. Tokens carry no root key id (None).
+    """
+    return rs.TrustedIssuer("vectors", None, PUBLIC_KEY, frozenset(), catalog=True)
+
+
+def compute_verification(case_input, _):
+    issuer = get_vector_issuer()
+    operation = case_input["operation"]
+    if operation == "verify_token":
+        try:
+            rs.verify_token(case_input["token"], {None: issuer},
+                            now=parse_time(case_input["time"]))
+        except rs.TokenError as error:
+            return {"outcome": "token_error", "reason": str(error)}
+        return {"outcome": "verified"}
+
+    token = load_token(case_input["token"])
+    if operation == "has_catalog_access":
+        return {"allowed": rs.has_catalog_access(token, issuer, case_input["server"])}
+    if operation == "has_catalog_index_access":
+        return {"allowed": rs.has_catalog_index_access(token, issuer)}
+    return {"user": rs.get_user(token)}
+
+
+CASE_LIST_BY_FAMILY = {
+    "normalization": get_normalization_case_list,
+    "projection": get_projection_case_list,
+    "compilation": get_compilation_case_list,
+    "authorization": get_authorization_case_list,
+    "decompilation": get_decompilation_case_list,
+    "listing": get_listing_case_list,
+    "refusal": get_refusal_case_list,
+    "verification": get_verification_case_list,
+    "rejection": get_rejection_case_list,
+}
+COMPUTE_BY_FAMILY = {
+    "normalization": compute_normalization,
+    "projection": compute_projection,
+    "compilation": compute_compilation,
+    "authorization": compute_authorization,
+    "decompilation": compute_decompilation,
+    "listing": compute_listing,
+    "refusal": compute_refusal,
+    "verification": compute_verification,
+    "rejection": compute_rejection,
+}
+
+
+def to_text(value):
+    """Return the text of a vector file: indented JSON, non-ASCII as is."""
+    return json.dumps(value, indent=2, ensure_ascii=False) + "\n"
+
+
+def get_key_text():
+    return to_text({
+        "algorithm": "ed25519",
+        "private_key": PRIVATE_KEY.to_bytes().hex(),
+        "public_key": PUBLIC_KEY.to_bytes().hex(),
+        "notes": "Test key pair of the vectors, derived from SHA-256 of the text "
+                 f"\"{KEY_SEED_TEXT}\". Public: never trust it outside tests.",
+    })
+
+
+def generate_file_text_by_path():
+    """Return the text of every vector file, by path."""
+    text_by_path = {VECTOR_DIR / "keys.json": get_key_text()}
+    token_store = TokenStore()
+    for family in FAMILY_LIST:
+        name_set = set()
+        for case in CASE_LIST_BY_FAMILY[family]():
+            name = case["name"]
+            if name in name_set:
+                raise AssertionError(f"{family}/{name}: duplicate case name")
+            name_set.add(name)
+            path = VECTOR_DIR / family / f"{name}.json"
+            old_input = json.loads(path.read_text())["input"] if path.exists() else None
+
+            case_input = dict(case["input"])
+            if "token" in case:
+                token_b64, source_list = token_store.get(case["token"], old_input)
+                case_input = {"token": token_b64, "blocks": source_list, **case_input}
+            expected = COMPUTE_BY_FAMILY[family](case_input, case)
+            for key, value in case.get("expect", {}).items():
+                if expected.get(key) != value:
+                    raise AssertionError(f"{family}/{name}: {key} is {expected.get(key)!r}, "
+                                         f"expected {value!r}")
+
+            text_by_path[path] = to_text({"name": name, "input": case_input,
+                                          "expected": expected, "notes": case["notes"]})
+    return text_by_path
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--check", action="store_true",
+                        help="compare the files with the case list, write nothing")
+    args = parser.parse_args()
+
+    text_by_path = generate_file_text_by_path()
+    existing_set = {path for family in FAMILY_LIST
+                    for path in (VECTOR_DIR / family).glob("*.json")}
+    stale_set = existing_set - text_by_path.keys()
+    changed_list = [path for path, text in text_by_path.items()
+                    if not path.exists() or path.read_text() != text]
+    if args.check:
+        for path in sorted(changed_list):
+            print(f"differs: {path.relative_to(VECTOR_DIR)}")
+        for path in sorted(stale_set):
+            print(f"not in the case list: {path.relative_to(VECTOR_DIR)}")
+        return 1 if changed_list or stale_set else 0
+
+    for path in changed_list:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text_by_path[path])
+    for path in stale_set:
+        path.unlink()
+    print(f"{len(text_by_path)} files, {len(changed_list)} written, {len(stale_set)} deleted")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

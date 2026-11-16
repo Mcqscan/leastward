@@ -1,0 +1,82 @@
+{
+  "name": "ref_in_nullable_union",
+  "input": {
+    "schema": {
+      "type": "object",
+      "properties": {
+        "filter": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Filter"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "$defs": {
+        "Filter": {
+          "type": "object",
+          "properties": {
+            "limit": {
+              "type": "integer"
+            }
+          }
+        }
+      }
+    }
+  },
+  "expected": {
+    "normalized": {
+      "type": "object",
+      "properties": {
+        "filter": {
+          "default": null,
+          "type": [
+            "null",
+            "object"
+          ],
+          "properties": {
+            "limit": {
+              "type": "integer"
+            }
+          }
+        }
+      },
+      "$defs": {
+        "Filter": {
+          "type": "object",
+          "properties": {
+            "limit": {
+              "type": "integer"
+            }
+          }
+        }
+      }
+    },
+    "summary": [
+      {
+        "path": [
+          "filter"
+        ],
+        "type": [
+          "null",
+          "object"
+        ]
+      },
+      {
+        "path": [
+          "filter",
+          "limit"
+        ],
+        "type": [
+          "integer"
+        ]
+      }
+    ],
+    "schema_hash": "d13ae1f3f63d626b21537071e06353ff"
+  },
+  "notes": "Union branches are normalized first: Pydantic's optional nested model becomes a nullable object with its properties."
+}

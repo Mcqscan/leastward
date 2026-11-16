@@ -1,0 +1,107 @@
+{
+  "name": "integer_out_of_range",
+  "input": {
+    "server": "example",
+    "tool": "tool",
+    "arguments": {
+      "count": 9007199254740992
+    },
+    "schema": {
+      "type": "object",
+      "properties": {
+        "count": {
+          "type": "integer"
+        },
+        "amount": {
+          "type": "number"
+        },
+        "both": {
+          "type": [
+            "integer",
+            "number"
+          ]
+        },
+        "flag": {
+          "type": "boolean"
+        },
+        "text": {
+          "type": "string"
+        },
+        "when": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "page": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "price": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "filter": {
+          "type": "object",
+          "properties": {
+            "limit": {
+              "type": "integer"
+            }
+          }
+        },
+        "numbers": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "quantity": {
+                "type": "number"
+              }
+            }
+          }
+        },
+        "labels": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          }
+        },
+        "model": {
+          "$ref": "#/$defs/Model"
+        }
+      },
+      "$defs": {
+        "Model": {
+          "type": "object",
+          "properties": {
+            "rate": {
+              "type": "number"
+            }
+          }
+        }
+      }
+    },
+    "time": "2026-06-01T00:00:00Z"
+  },
+  "expected": {
+    "error": "unprojectable",
+    "code": "out_of_range"
+  },
+  "notes": "2^53: integers are projected within +-(2^53 - 1), so that a language reading JSON numbers as doubles reads the same value. Refused."
+}

@@ -1,0 +1,104 @@
+{
+  "name": "ref_recursive",
+  "input": {
+    "schema": {
+      "type": "object",
+      "properties": {
+        "tree": {
+          "$ref": "#/$defs/Node"
+        }
+      },
+      "$defs": {
+        "Node": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "children": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Node"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "expected": {
+    "normalized": {
+      "type": "object",
+      "properties": {
+        "tree": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "children": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Node"
+              }
+            }
+          }
+        }
+      },
+      "$defs": {
+        "Node": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "children": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Node"
+              }
+            }
+          }
+        }
+      }
+    },
+    "summary": [
+      {
+        "path": [
+          "tree"
+        ],
+        "type": [
+          "object"
+        ]
+      },
+      {
+        "path": [
+          "tree",
+          "name"
+        ],
+        "type": [
+          "string"
+        ]
+      },
+      {
+        "path": [
+          "tree",
+          "children"
+        ],
+        "type": [
+          "array"
+        ]
+      },
+      {
+        "path": [
+          "tree",
+          "children",
+          0
+        ],
+        "type": []
+      }
+    ],
+    "schema_hash": "109c3915e4e32fcdfa3e60bf3b3237e9"
+  },
+  "notes": "A reference already being expanded on the current path is left as is: the first level is inlined, the deeper one stays a $ref (untyped)."
+}
