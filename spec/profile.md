@@ -39,6 +39,8 @@ The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD", "S
 
 The facts of the profile use these Biscuit terms: strings, integers (signed 64-bit), dates (whole seconds since 1970-01-01T00:00:00Z, UTC), booleans, `null`, arrays, and sets. Bytes and maps are not used.
 
+Blocks and authorizers use version 3.3 of Biscuit's Datalog: `null`, arrays, `reject if`, and `==` and `!=` between terms of different types are not in earlier versions. An authorizer MUST evaluate them as Biscuit 3.3 does.
+
 ### 2.2 Predicates
 
 The authorizer adds these facts for a call or a listing (chapter 4, chapter 7):
@@ -53,7 +55,7 @@ The authorizer adds these facts for a call or a listing (chapter 4, chapter 7):
 | `mcp:resource(U)` | The canonical URI of the called endpoint ([RFC 8707](https://www.rfc-editor.org/rfc/rfc8707)), a string. |
 | `mcp:arg(PATH, V)` | One per leaf of the call's arguments: its path (section 2.3) and its value (section 4.3). |
 | `mcp:arg_container(PATH, K)` | One per object or array below the root of the arguments; `K` is `"object"` or `"array"`. |
-| `mcp:listing(true)` | Present when filtering `tools/list`, where the authorizer asks whether the tool is allowed whatever its arguments (section 7.4). Never on a `tools/call`. |
+| `mcp:listing(true)` | Present when filtering `tools/list`, where the authorizer asks whether the tool is allowed for some arguments, leaving the argument checks aside (section 7.4). Never on a `tools/call`. |
 
 The compiler writes these facts in a grant block (section 6.1):
 
@@ -87,7 +89,7 @@ Biscuit has no fractional numbers. A JSON number is projected (section 4.3) in o
 - **Scaled**: the number times 10^6 (`NUMBER_SCALE`), an integer in the signed 64-bit range. `12.5` is `12500000`. A number with more than 6 decimals is unprojectable (`too_precise`), never rounded; one outside the range once scaled is unprojectable (`out_of_range`).
 - **Integer**: the number itself, which MUST be within ±(2^53 − 1), else it is unprojectable (`out_of_range`).
 
-A JSON number is read as the IEEE 754 binary64 value nearest to its text, and its decimal value is the shortest decimal that converts back to that binary64 value (as ECMAScript's `Number::toString` and Python's `repr` of a float give it). A number is **integral** when its value has no fractional part: `5`, `5.0` and `1e2` are integral.
+A JSON number is read as the IEEE 754 binary64 value nearest to its text, and its decimal value is the shortest decimal that converts back to that binary64 value (as ECMAScript's `Number::toString` and Python's `repr` of a float give it). A number is **integral** when its value has no fractional part: `5`, `5.0` and `1e2` are integral. A number beyond the binary64 range (`1e400`, which parsers read as infinite) is unprojectable (`out_of_range`) on any node, before the type check of section 4.2 (`projection/number_beyond_binary64`).
 
 Note: an implementation MAY read integer texts (digits with an optional `-`, no fraction, no exponent) exactly instead; the two readings differ only beyond 2^53 − 1, which both refuse. Other texts MUST be read as binary64: `9007199254740991.4` is integral in binary64, not in an exact reading.
 
@@ -121,11 +123,16 @@ The tool's `inputSchema` is the **root**. Each object node is normalised in thre
    - `normalization/ref_recursive`
    - `normalization/ref_expansion_budget`
 2. **Collapse a nullable union.** When the node has exactly one of `anyOf`, `oneOf`, `allOf`, has neither `type` nor `format`, and the value of that keyword is an array of objects:
-   - every branch is normalised (with the current set of references);
+   - steps 1 and 2 are applied to every branch, in order, with the current set of references, not step 3: each branch ends with its own set, the current set plus the references expanded in it, a nested union's included;
    - the typed branches are, for `anyOf` and `oneOf`, the branches whose type set (section 3.3) is not exactly `{null}`; for `allOf`, all branches;
-   - when there is exactly one typed branch and its type set is not empty, the node becomes its own members without the union keyword, overlaid by that branch's members (the branch wins); when branches were dropped, its `type` becomes the branch's type set plus `"null"`, as an array sorted in code point order.
+   - when there is exactly one typed branch and its type set is not empty, the node becomes its own members without the union keyword, overlaid by that branch's members (the branch wins); when branches were dropped, its `type` becomes the branch's type set plus `"null"`, as an array sorted in code point order. The node's set of references becomes the typed branch's set. Steps 1 and 2 are not applied again to the merged node: a branch whose `$ref` has a sibling other than an annotation keeps its `$ref`, and the node still collapses on the branch's type (`normalization/ref_with_type_in_union_branch`).
 
    Otherwise the node is left as it was, its branches unnormalised.
+
+   The dropped branches contribute no references. The children of the merged node are normalised once, by step 3, with the typed branch's set: a recursive reference behind a nullable union stays a `$ref` at the same depth as without the union.
+
+   - `normalization/ref_recursive_in_nullable_union`
+   - `normalization/ref_recursive_in_nested_union`
 
    - `normalization/nullable_any_of`
    - `normalization/nullable_one_of`
@@ -143,7 +150,7 @@ The tool's `inputSchema` is the **root**. Each object node is normalised in thre
    - `normalization/additional_properties`
    - `normalization/array_items`
 
-The nodes are normalised depth first, each in the order of the steps: its references, then the branches of its union in order, then the members of `properties` in schema order, then `additionalProperties`, then `items`. The budget is spent in that order, so the order decides which references are expanded once it runs out. Expansions made in the branches of a union that is left as it was (step 2) stay spent.
+The nodes are normalised depth first, each in the order of the steps: its references, then the branches of its union in order (their references and unions only), then the members of `properties` in schema order, then `additionalProperties`, then `items`. The budget is spent in that order, so the order decides which references are expanded once it runs out. Expansions made in branches that are dropped, or in a union that is left as it was (step 2), stay spent.
 
 Note: a root that is not an object (not valid MCP, but possible from a non-conforming server, e.g. the boolean schema `true`) is left as it is: its summary is empty, and the projection reads every argument as untyped (`normalization/non_object_schema`).
 
@@ -152,7 +159,7 @@ Note: a root that is not an object (not valid MCP, but possible from a non-confo
 A reference resolves against the root, by JSON pointer only ([RFC 6901](https://www.rfc-editor.org/rfc/rfc6901), in a URI fragment):
 
 - `#` is the root (`normalization/ref_to_root`);
-- `#/` followed by tokens separated by `/`: each token is percent-decoded (UTF-8), then `~1` becomes `/` and `~0` becomes `~`, in that order (`normalization/ref_pointer_escapes`). A token selects the member of an object with exactly that key, or the item of an array when it is ASCII digits without a leading zero (`0`, `12`; not `01`) and less than the array's length (`normalization/ref_pointer_array_index`). Pointers into `$defs`, draft-07's `definitions` and any other member resolve alike;
+- `#/` followed by tokens separated by `/`: each token is percent-decoded (UTF-8), then `~1` becomes `/` and `~0` becomes `~`, in that order (`normalization/ref_pointer_escapes`). A token holding a `%` not followed by two hexadecimal digits, or whose percent-encoded bytes are not UTF-8, does not resolve (`normalization/ref_pointer_invalid_percent`). A token selects the member of an object with exactly that key, or the item of an array when it is ASCII digits without a leading zero (`0`, `12`; not `01`) and less than the array's length (`normalization/ref_pointer_array_index`). Pointers into `$defs`, draft-07's `definitions` and any other member resolve alike;
   - `normalization/ref_into_defs`
   - `normalization/ref_into_definitions`
   - `normalization/ref_into_properties`
@@ -189,7 +196,7 @@ The **argument summary** of a tool lists every path the compiler can target in i
 - the children of a node are, in this order: the members of `properties` in schema order (when `properties` is an object), then `additionalProperties` (step `null`), then `items` (step `0`); children that are not objects are skipped;
 - each child gets an entry `{"path": [...], "type": [...]}`, its type set as an array sorted in code point order (empty when untyped), plus `"format"` with the value of its `format` member when that is a string; the entry is followed by the entries of the child's own children.
 
-Nothing else is read: descriptions, `enum`, `const`, `required`, bounds and patterns are not in the summary, so editing them keeps every token valid. Untyped nodes are in it, with an empty type set, so typing one changes the hash (`normalization/hash_changed_by_typing_untyped`). A schema without properties has an empty summary.
+Nothing else is read: descriptions, `enum`, `const`, `required`, bounds and patterns are not in the summary, so editing them keeps every token valid. Untyped nodes are in it, with an empty type set, so typing one changes the hash (`normalization/hash_changed_by_typing_untyped`). A schema whose root has no child that is an object has an empty summary.
 
 Vectors:
 
@@ -251,7 +258,7 @@ Vectors:
 
 ## 4. Projection of a call
 
-The **projection** turns one `tools/call` into authorizer facts. Its inputs: the server name, the tool name, the call's `arguments` (an object; an absent `arguments` is the empty object), the tool's current `inputSchema`, the time of the call, and the canonical URI of the endpoint.
+The **projection** turns one `tools/call` into authorizer facts. Its inputs: the server name, the tool name, the call's `arguments` (an object; an absent `arguments` is the empty object), the tool's current `inputSchema`, the time of the call, and the canonical URI of the endpoint. A request that cannot give these inputs unambiguously is refused before any projection (section 4.6).
 
 ### 4.1 Context facts
 
@@ -270,7 +277,7 @@ with `D` the time of the call in UTC, truncated to whole seconds (`authorization
 
 ### 4.2 Argument facts
 
-The schema is normalised (chapter 3). Then each member of `arguments`, in any order, is projected with its key as path and the sub-schema of its key (section 3.4) below the root as node:
+The schema is normalised (chapter 3). Then each member of `arguments` is projected with its key as path and the sub-schema of its key (section 3.4) below the root as node:
 
 1. **Type check.** When the node's type set is not empty, it MUST share a type with the value's JSON types, else the call is unprojectable (`wrong_type`). The JSON types of a value: `null`, `boolean`, `string`, `object`, `array`; a number is `integer` and `number` when integral, `number` only otherwise. Untyped nodes take any value.
    - `projection/wrong_type_string_for_integer`
@@ -299,6 +306,11 @@ Vectors:
 - `projection/ref_typed`
 
 The order of the facts is not part of the profile. The projection vectors list them as the Biscuit library renders them, sorted in code point order.
+
+**Order.** When several values are unprojectable (section 4.5), the call is refused for the first one in this order: depth first, the members of an object in code point order of their keys (section 1.1), the items of an array by index, a container's type check before its members or items. The order of the members in the request does not count. Code point order is not the default order of strings in every language: ECMAScript's `sort` compares UTF-16 code units, which puts U+1F600 before U+FF01 (`projection/order_code_points`).
+
+- `projection/order_depth_first`
+- `projection/order_container_first`
 
 ### 4.3 Values
 
@@ -382,10 +394,27 @@ A call with an unprojectable value is denied before any check is evaluated, with
 | --- | --- |
 | `wrong_type` | A value's JSON type is not in its node's type set. |
 | `too_precise` | A scaled number has more than 6 decimals. |
-| `out_of_range` | An integer beyond ±(2^53 − 1), a scaled number beyond the signed 64-bit range, or a date out of range. |
+| `out_of_range` | A number beyond the binary64 range, an integer beyond ±(2^53 − 1), a scaled number beyond the signed 64-bit range, or a date out of range. |
 | `invalid_date_time` | A date-time string outside the grammar of section 4.4. |
 
-Section 8.4 gives the reason told to the agent.
+Section 8.4 gives the reason told to the agent. When several values are unprojectable, section 4.2 says which one is reported.
+
+### 4.6 Invalid requests
+
+Some requests are refused before any projection, as invalid requests: answered with a JSON-RPC error, neither a tool result nor a token error. The JSON-RPC error code is not part of the profile.
+
+- **Duplicate names.** A request body holding an object with two members of the same name, at any depth (the `arguments`, the tool's `name`, any other member). RFC 8259 leaves the result to the parser: some keep the first member, some the last, some refuse, so an authorizer and the server it protects could read different arguments or a different tool from the same bytes. The component that parses the body for the authorizer MUST refuse it. An authorizer given an already parsed value cannot see duplicate names; the tool MUST then run on that same value.
+  - `projection/request_duplicate_argument`
+  - `projection/request_duplicate_tool_name`
+- **Surrogates.** A tool name, member name or string value of the arguments holding a UTF-16 surrogate (U+D800 to U+DFFF) that is not part of a pair. The JSON grammar allows the escape `\ud800`, and common parsers accept it, but the result is not Unicode text (section 1.1), and Biscuit strings cannot hold it. An authorizer MUST look for one explicitly, in keys as well as values; an escaped pair is one character (`projection/request_surrogate_pair`).
+  - `projection/request_surrogate_value`
+  - `projection/request_surrogate_key`
+  - `projection/request_surrogate_tool_name`
+- **Arguments.** `arguments` present but not an object, an explicit `null` included. An absent `arguments` is the empty object (`projection/request_arguments_absent`).
+  - `projection/request_arguments_null`
+  - `projection/request_arguments_array`
+
+These vectors give the raw text of a `tools/call` request (`input.request`), since a parsed value loses duplicate names and numbers beyond binary64.
 
 ## 5. Constraints
 
@@ -410,7 +439,7 @@ Parameters are checked when a constraint is created, before any schema is read. 
   - `rejection/json_missing_value`
   - `rejection/json_null_value`
   - `rejection/json_empty_values`
-- Bounds (`min`, `max` of `at_least`, `at_most`, `between`) are exact decimals: a JSON number, or a decimal string matching `["-"] 1*DIGIT ["." 1*DIGIT]`, ASCII digits only, with no sign but `-`, no exponent, no spaces.
+- Bounds (`min`, `max` of `at_least`, `at_most`, `between`) are exact decimals: a JSON number, or a decimal string matching `["-"] 1*DIGIT ["." 1*DIGIT]`, ASCII digits only, with no sign but `-`, no exponent, no spaces. A decimal string is read by its exact value, as a JSON number is by its binary64 value (section 2.4): trailing zeros are not decimals, so `"5.0000000"` is integral (`compilation/decimal_string_by_value`).
   - `rejection/json_bad_decimal`
   - `rejection/json_decimal_exponent`
   - `rejection/json_decimal_nan`
@@ -418,9 +447,15 @@ Parameters are checked when a constraint is created, before any schema is read. 
   - `rejection/json_decimal_plus_sign`
   - `rejection/json_decimal_spaces`
   - `rejection/json_decimal_underscore`
-- Counts (`max` of `max_length` and `max_items`) are non-negative integers (`rejection/json_negative_count`).
+- Counts (`max` of `max_length` and `max_items`) are integers in [0, 2^53 − 1], the range of path indexes: `max_items` writes the index of its count (section 5.4).
+  - `rejection/json_negative_count`
+  - `rejection/json_count_out_of_range`
+  - `rejection/json_count_not_integral`
+- Path indexes, counts and ports are integral JSON numbers, read by value (section 2.4): `5.0` is 5, as a parser reading numbers as binary64 sees it. Booleans are not numbers, although some languages read `true` as 1.
+  - `compilation/integral_numbers_read_by_value`
+  - `rejection/json_count_boolean`
 - Date-time bounds (`after`, `before` of `date_range`) are strings. Whether a bound or a value is an RFC 3339 date-time is checked against the schema (section 5.3, `unprojectable_value`).
-- **Parameter rule** (`parameter_rule`): no string written into a block holds `"` (U+0022), `\` (U+005C), or a mandatory line break of Unicode ([UAX #14](https://www.unicode.org/reports/tr14/), classes BK, CR, LF, NL: U+000A to U+000D, U+0085, U+2028, U+2029). It applies to server and tool names, string path steps, string values of `equals`, `one_of`, `all_items_in` and `forbid`, the `user` of a grant block, and the URI of the audience check. Other characters are written as they are: non-ASCII, `;`, tabs. The parameters of the typed string constraints are restricted further by their grammars (section 5.5).
+- **Parameter rule** (`parameter_rule`): no string written into a block holds `"` (U+0022), `\` (U+005C), a mandatory line break of Unicode ([UAX #14](https://www.unicode.org/reports/tr14/), classes BK, CR, LF, NL: U+000A to U+000D, U+0085, U+2028, U+2029), or a UTF-16 surrogate (U+D800 to U+DFFF), which is not Unicode text (section 4.6). It applies to server and tool names, string path steps, string values of `equals`, `one_of`, `all_items_in` and `forbid`, the `user` of a grant block, and the URI of the audience check. Other characters are written as they are: non-ASCII, `;`, tabs. The parameters of the typed string constraints are restricted further by their grammars (section 5.5).
   - `rejection/parameter_rule_server`
   - `rejection/parameter_rule_tool`
   - `rejection/parameter_rule_path_step`
@@ -438,15 +473,15 @@ Parameters are checked when a constraint is created, before any schema is read. 
   - `rejection/parameter_rule_value_next_line`
   - `rejection/parameter_rule_value_line_separator`
   - `rejection/parameter_rule_value_paragraph_separator`
+  - `rejection/parameter_rule_value_surrogate`
+  - `rejection/parameter_rule_tool_surrogate`
   - `compilation/string_characters`
   - `compilation/names_with_dot_and_slash`
-
-Note: the `values` of a set (`one_of`, `all_items_in`) MUST NOT hold both booleans and numbers; such a list is refused (`json_form`) before any schema is read, since some sets merge `true` with `1` and `false` with `0`.
-
-Vectors:
-
-- `rejection/json_values_mix_boolean_number`
-- `rejection/json_all_items_in_mix_boolean_number`
+- The `values` of a set (`one_of`, `all_items_in`) are of one kind: all strings, all numbers, or all booleans. Any other list is refused (`json_form`) before any schema is read: a Biscuit set holds terms of one type, so no block could be written, and some sets merge `true` with `1` and `false` with `0`. Date-time strings are strings here: on a date-time argument, they all become dates.
+  - `rejection/json_values_mix_boolean_number`
+  - `rejection/json_all_items_in_mix_boolean_number`
+  - `rejection/json_values_mix_string_number`
+  - `rejection/json_all_items_in_mix_string_boolean`
 
 ### 5.3 Typing against the schema
 
@@ -459,7 +494,7 @@ When a policy is compiled, its tool's schema is normalised (chapter 3), and each
    - `rejection/not_scalar_object`
    - `rejection/not_scalar_array`
    - `rejection/not_scalar_one_or_many`
-3. each value and bound is converted like an argument at that node (sections 4.3 and 4.4), after a check of its JSON type: a string value needs `string` in the type set, a boolean `boolean`, a number `integer` or `number` (`wrong_type`). A bound written as a decimal string (section 5.2) is a number here, not a string. A value or bound the projection would refuse is `unprojectable_value`. A date-time value or bound with a non-zero fraction of a second is `sub_second_date_time`, never truncated.
+3. each value and bound is converted like an argument at that node (sections 4.3 and 4.4), after a check of its JSON type: a string value needs `string` in the type set, a boolean `boolean`, a number `integer` or `number` (`wrong_type`). A bound written as a decimal string (section 5.2) is a number here, not a string, converted by its exact value: integral when its value is, scaled when it has at most 6 decimals once its trailing zeros are dropped. A value or bound the projection would refuse is `unprojectable_value`. A date-time value or bound with a non-zero fraction of a second is `sub_second_date_time`, never truncated.
    - `rejection/wrong_type_string_value_on_integer`
    - `rejection/wrong_type_string_value_on_boolean`
    - `rejection/wrong_type_boolean_value_on_string`
@@ -498,17 +533,22 @@ Every constraint compiles to one or more **conditions**. A condition is either a
 | --- | --- | --- | --- | --- |
 | `equals` | `value`, `required` | any scalar type | `mcp:arg(PATH, $v)`, `$v == VALUE` | `mcp:arg(PATH, $v)`, `!($v == VALUE)` |
 | `one_of` | `values` (non-empty), `required` | any scalar type | `mcp:arg(PATH, $v)`, `SET.contains($v)` | `mcp:arg(PATH, $v)`, `!(SET.contains($v))` |
-| `at_most` | `max`, `required` | `integer` or `number` | `mcp:arg(PATH, $v)`, `$v <= MAX` | `mcp:arg(PATH, $v)`, `!($v <= MAX)` |
-| `at_least` | `min`, `required` | `integer` or `number` | `mcp:arg(PATH, $v)`, `$v >= MIN` | `mcp:arg(PATH, $v)`, `!($v >= MIN)` |
-| `between` | `min`, `max`, `required` | `integer` or `number` | `mcp:arg(PATH, $v)`, `$v >= MIN && $v <= MAX` | `mcp:arg(PATH, $v)`, `!($v >= MIN && $v <= MAX)` |
-| `date_range` | `after`, `before` (at least one), `required` | `format: date-time` | as `at_least`, `at_most` or `between`, with dates | likewise |
+| `at_most` | `max`, `required` | numeric | `mcp:arg(PATH, $v)`, `$v <= MAX` | `mcp:arg(PATH, $v)`, `!($v <= MAX)` |
+| `at_least` | `min`, `required` | numeric | `mcp:arg(PATH, $v)`, `$v >= MIN` | `mcp:arg(PATH, $v)`, `!($v >= MIN)` |
+| `between` | `min`, `max`, `required` | numeric | `mcp:arg(PATH, $v)`, `$v >= MIN && $v <= MAX` | `mcp:arg(PATH, $v)`, `!($v >= MIN && $v <= MAX)` |
+| `date_range` | `after`, `before` (at least one), `required` | date-time | as `at_least`, `at_most` or `between`, with dates | likewise |
 | `forbid` | `value` | any scalar type | none | `mcp:arg(PATH, VALUE)` |
 
-- An explicit `null` on a nullable argument denies the call under every other constraint of this table, in one of two ways:
+- A **numeric** argument has a type set that, `null` aside, holds `integer`, `number` or both, and nothing else. A **date-time** argument is a string argument (its type set is `{string}`, `null` aside) with `format: date-time`. On another argument these constraints are `wrong_type`: a value of another type of its type set could only deny the call, with an evaluation error (section 7.3).
+  - `rejection/wrong_type_bound_on_string`
+  - `rejection/wrong_type_bound_on_string_or_integer`
+  - `rejection/wrong_type_date_range_on_string`
+  - `rejection/wrong_type_date_range_on_integer`
+- `forbid` passes an absent argument, and denies only the one value: an explicit `null` on a nullable argument passes (`authorization/forbid_nullable_null`).
+- Under the other constraints of this table, an explicit `null` on a nullable argument denies the call, in one of two ways:
   - `equals`: `null` is unequal to the value, so the condition fails like any other value, and the refusal explains the `null` (section 8.7) (`authorization/equals_nullable_null`);
   - `one_of`, `at_most`, `at_least`, `between` and `date_range`: comparing `null` is an evaluation error, and both forms fail closed on it (section 7.3) (`authorization/nullable_optional_null`).
-- `forbid` passes an absent argument, and denies only the one value: an explicit `null` on a nullable argument passes (`authorization/forbid_nullable_null`).
-- `between` and `date_range` with the lower bound above the upper one, compared in projected units, are `empty_range`; equal bounds compile. A `date_range` without bounds is `no_bounds` (`rejection/no_bounds`); on an argument without `format: date-time` it is `wrong_type` (`rejection/wrong_type_date_range_on_string`). Numeric bounds on an argument without `integer` or `number` are `wrong_type` (`rejection/wrong_type_bound_on_string`).
+- `between` and `date_range` with the lower bound above the upper one, compared in projected units, are `empty_range`; equal bounds compile. A `date_range` without bounds is `no_bounds` (`rejection/no_bounds`).
   - `rejection/empty_range_between`
   - `rejection/empty_range_between_number`
   - `rejection/empty_range_date_range`
@@ -598,6 +638,9 @@ Vectors:
   - `authorization/max_items_over`
   - `authorization/max_items_objects_at_bound`
   - `authorization/max_items_objects_over`
+- An explicit `null` on a nullable array is a value at the array's own path, which `$p.starts_with(PATH)` matches: under `all_items_in`, testing whether the set contains `null` is an evaluation error, and the call is denied (section 7.3). `max_items` reads only the index `N`, and passes it, like an absent array.
+  - `authorization/all_items_in_nullable_null`
+  - `authorization/max_items_nullable_null`
 
 **Typed string constraints**, on a **string argument**: a type set that is `{string}`, `null` aside, without `format: date-time`. Except `email_list_in_domain` and `max_length`, they also apply to an **array of strings**: a type set that is `{array}`, `null` aside, whose `items` is a string argument.
 
@@ -638,6 +681,9 @@ Vectors:
   - `authorization/email_in_domain_items_match`
   - `authorization/email_in_domain_items_one_bad`
   - `authorization/email_in_domain_items_too_many`
+- on a nullable array of strings, an explicit `null` is denied as under `all_items_in`: the pattern meets `null`, an evaluation error. A required array sent as `null` therefore gets the reason of an evaluation error, since the evaluation stops before the failure of its `exists` condition is reported (section 8.4);
+  - `authorization/email_in_domain_items_nullable_null`
+  - `refusal/required_array_null`
 - on another argument: `wrong_type`, or `untyped_argument` when it is untyped.
   - `rejection/wrong_type_string_type_on_integer`
   - `rejection/wrong_type_string_type_on_date_time`
@@ -906,11 +952,20 @@ This chapter is for **authorizers**: resource servers (a gateway, or an MCP serv
 Before any method, the resource server verifies the token:
 
 1. It decodes the token and verifies its signature with the root key the deployment trusts for the token's root key id, and checks that this issuer may grant tools of the called server. Both are the deployment's (Biscuit's and its configuration's), not the profile's; a failure is a token error.
-2. **Expiry.** It runs an authorizer with only `time(now)` and the policy `allow if true`. When a failed check has the expiry shape (section 6.4) exactly, in any block, the token is expired: a token error with the text `token expired`. A time check of any other shape is not an expiry (`verification/expiry_other_shape`). A holder can forge an expiry failure in their own block; it only gets their own token refused.
-   - `verification/expired`
-   - `verification/caveat_expired`
-   - `verification/at_expiry`
-3. **Compiler version.** When the authority block holds `ad:compiler` facts and none of them is an integer at least `MIN_COMPILER_VERSION` (2 in this version), it is a token error with the text `token compiled by an outdated issuer; get a new token`. A token without `ad:compiler` passes verification and is denied at listings and calls by the compiler check (section 7.3). Facts of appended blocks do not count. Expiry is checked first (`verification/expired_and_outdated`).
+2. **Expiry and audience.** It runs an authorizer with only `time(now)`, `mcp:resource(U)` (`U` the canonical URI of the called endpoint, section 4.1) and the policy `allow if true`. Then, in this order:
+   - when a failed check has the expiry shape (section 6.4) exactly, in any block, the token is expired: a token error with the text `token expired`. A time check of any other shape is not an expiry (`verification/expiry_other_shape`);
+     - `verification/expired`
+     - `verification/caveat_expired`
+     - `verification/at_expiry`
+   - when a failed check has the audience shape (section 6.4) exactly, in any block, the token is for another endpoint: a token error with the text `token is for another server`, as MCP authorization answers a token issued for another audience. A check on `mcp:resource` of any other shape is not an audience check (`verification/audience_other_shape`). Expiry is checked first (`verification/expired_and_other_audience`).
+     - `verification/same_audience`
+     - `verification/other_audience`
+     - `verification/appended_other_audience`
+
+   A holder can forge an expiry or audience failure in their own block; it only gets their own token refused.
+3. **Compiler version.** When the authority block holds `ad:compiler` facts and none of them is an integer at least `MIN_COMPILER_VERSION` (2 in this version), it is a token error with the text `token compiled by an outdated issuer; get a new token`. A token without `ad:compiler` passes verification and is denied at listings and calls by the compiler check (section 7.3). Facts of appended blocks do not count. Expiry and audience are checked first.
+   - `verification/expired_and_outdated`
+   - `verification/other_audience_and_outdated`
    - `verification/outdated_compiler`
    - `verification/recent_among_versions`
    - `verification/without_compiler`
@@ -957,13 +1012,12 @@ An authorizer authorizes a `tools/call` with:
 
 The deployment MAY add facts and rules of predicates that are not reserved (section 2.2), for example server-side state that its own checks read, and checks of its own; they see the authority block and the authorizer only.
 
-The call is allowed when every check of the authorizer and of every block passes and the allow policy matches: a caveat block narrows what the grant block allows, an audience check denies the calls to other endpoints, and a required constraint denies a call without its argument.
+The call is allowed when every check of the authorizer and of every block passes and the allow policy matches: a caveat block narrows what the grant block allows, and a required constraint denies a call without its argument.
 
 Vectors:
 
 - `authorization/caveat_allows_within`
 - `authorization/caveat_narrows`
-- `authorization/other_audience`
 - `authorization/nested_below`
 - `authorization/nested_missing_parent`
 - `authorization/equals_required_missing`
@@ -981,16 +1035,18 @@ Vectors:
 - `authorization/appended_listing_fact_after_caveat`
 - `authorization/appended_right_does_not_grant`
 
-When a failed check has the expiry shape, the call is answered as a token error (`token expired`), not as a refusal. Section 8.4 gives the reason of a refusal.
+When a failed check has the expiry shape, the call is answered as a token error (`token expired`), not as a refusal; otherwise, when a failed check has the audience shape, likewise (`token is for another server`). This repeats the checks of verification (section 7.1) at every call and listing: a token may expire after it was verified. Section 8.4 gives the reason of a refusal.
 
 Vectors:
 
 - `refusal/expired`
 - `refusal/caveat_expired`
+- `refusal/other_audience`
+- `authorization/other_audience`
 
 ### 7.4 Listing
 
-To list tools, the authorizer asks, per tool, whether it is allowed whatever its arguments: the context facts of section 4.1 for that tool (no `mcp:arg`, no `mcp:arg_container`) and `mcp:listing(true)`, with the same check and policies as a call.
+To list tools, the authorizer asks, per tool, whether it is allowed for some arguments, leaving the argument checks aside: the context facts of section 4.1 for that tool (no `mcp:arg`, no `mcp:arg_container`) and `mcp:listing(true)`, with the same check and policies as a call.
 
 - The **listed tools** of a server are its granted tools (section 7.2) that pass this question. Tools removed by a caveat block, and tools whose schema changed since the token was compiled, are not listed.
   - `listing/hidden_by_caveat`
@@ -1000,7 +1056,7 @@ To list tools, the authorizer asks, per tool, whether it is allowed whatever its
   - `refusal/schema_drift_and_caveat`
   - `refusal/schema_drift_before_call`
   - `refusal/listed`
-- An authorizer that forwards other methods than `tools/call` and `tools/list` to a server SHOULD require the token to list at least one tool of that server: its audience check, its rights and its caveat blocks then still decide whether the token reaches the server.
+- An authorizer that forwards other methods than `tools/call` and `tools/list` to a server SHOULD require the token to list at least one tool of that server: its rights and its caveat blocks then still decide whether the token reaches the server, its audience having been checked at verification (section 7.1).
 
 ### 7.5 Limits
 
@@ -1139,11 +1195,10 @@ Each message starts with where the check comes from: `server` for the authorizer
 | `compiler` | `the token was compiled by an outdated issuer; get a new token` |
 | `projection` | `the token needs a newer version of this server's authorizer` |
 | `schema_binding` | `the schema of the tool Q changed since the token was issued; get a new token`, `Q` the quoted tool name |
-| `resource` | `the token is for another server` |
 | `tool_allow` | `only the tools Q are allowed`, `Q` the quoted list of the tool names of all its pairs, in order, those of other servers included |
-| `required_array` | `` `P` is missing; this grant requires it `` |
+| `required_array` | `` `P` is missing; this token requires it `` |
 
-A failed `expiry` check gets no message: the call is a token error (section 7.3). The `compiler`, `projection`, `resource` and `tool_allow` checks pass for every tool the token lists, and the allow policy matches for it, so these messages and `the token does not grant the tool` (below) are given at a call only by an authorizer that does not ask the listing question first (section 7.4).
+A failed `expiry` or `resource` check gets no message: the call is a token error (section 7.3). The `compiler`, `projection` and `tool_allow` checks pass for every tool the token lists, and the allow policy matches for it, so these messages and `the token does not grant the tool` (below) are given at a call only by an authorizer that does not ask the listing question first (section 7.4).
 
 Vectors:
 
@@ -1156,8 +1211,6 @@ Vectors:
 - `schema_binding`:
   - `refusal/schema_drift`
   - `refusal/schema_drift_before_call`
-- `resource`:
-  - `refusal/other_audience`
 - `tool_allow`:
   - `refusal/tool_allow_list`
 
@@ -1202,7 +1255,7 @@ Vectors:
 - `invalid_date_time`:
   - `refusal/invalid_date_time`
 
-A token error (an expired token, section 7.3) is not a refusal: its text is that of section 7.1.
+A token error (an expired token, or one for another endpoint, section 7.3) is not a refusal: its text is that of section 7.1.
 
 ### 8.5 Listings
 
@@ -1220,7 +1273,7 @@ Vectors:
 - an unrecognised check cannot be tied to a tool: the token then **has other checks**;
   - `listing/unrecognized_check`
   - `listing/unrecognized_check_hides_tools`
-- block 0, and appended blocks made of checks only, are read; the checks of an appended block holding a fact or a rule are not, and count as unrecognised. A block's own facts and rules can make its checks pass on every call, and can hide a fake check in a string, so their checks would be listed without being enforced (`listing/block_with_facts_not_read`).
+- block 0, and appended blocks made of checks only, are read; the checks of an appended block holding a fact or a rule are not, and count as unrecognised. A block's own facts and rules can make its checks pass on every call, so their checks would be listed without being enforced (`listing/block_with_facts_not_read`).
 
 A typed string constraint on the items of an array (`email_in_domain`, `url_host_in`, `path_beneath`, `name_prefix`), read as optional, is required when its array is (`listing/array_constraints`). A tool with no constraint, no required array, and a token without other checks, is listed as the server lists it (`listing/unconstrained`).
 
@@ -1293,6 +1346,8 @@ Vectors:
     - `refusal/one_of_string_order`
 - A **count** is `1 byte`, `N bytes`, `1 item`, `N items`.
 
+An object or an array of the call is never quoted: the texts of section 8.7 ask for a single value instead.
+
 ### 8.7 Descriptions and explanations
 
 Each constraint has a **requirement** `R`, a **description** for listings, and an **explanation** of a violation for refusals. `P` is its path (section 8.6), `Q(x)` the quoted `x`.
@@ -1319,12 +1374,13 @@ Each constraint has a **requirement** `R`, a **description** for listings, and a
 
 **Explanation** of a violation, `V` the argument's value: `` `P` = Q(V) is not R; HINT ``, `; HINT` only where the table gives a hint. These cases take precedence, in this order:
 
-- missing (a step of the path absent from the call's arguments): required, `` `P` is missing; this grant requires it: R ``; optional, and `all_items_in`, which has no required form, `` `P` must be R `` (`refusal/missing_required`);
+- missing (a step of the path absent from the call's arguments): required, `` `P` is missing; this token requires it: R ``; optional, and `all_items_in`, which has no required form, `` `P` must be R `` (`refusal/missing_required`);
 - `null`: `` `P` is null; it must be R ``;
-- an array, for a constraint on items (`all_items_in` and the typed string constraints but `email_list_in_domain` and `max_length`): the first item that is an object, an array, or not accepted, as `` `P[i]` = Q(item) is not R; HINT ``; when every item is accepted, `` `P`: every item must be R ``;
+- an array, for a constraint on items (`all_items_in` and the typed string constraints but `email_list_in_domain` and `max_length`): the first item that is not accepted, as `` `P[i]` = Q(item) is not R; HINT ``, or that is an object or an array, as `` `P[i]` must be a single value: R ``, unquoted; when every item is accepted, `` `P`: every item must be R ``;
   - `refusal/all_items_in`
   - `refusal/all_items_in_date_times`
   - `refusal/email_in_domain_items`
+  - `refusal/all_items_in_object_item`
 - another object or array: `` `P` must be a single value: R ``;
 - for a typed string constraint, a string it accepts (the denial came from another check): `` `P` must be R ``. The value and bound constraints have no such case: a value they would accept still gets the common case.
 
