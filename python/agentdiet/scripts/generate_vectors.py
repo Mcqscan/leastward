@@ -593,6 +593,9 @@ def get_projection_case_list():
     add("date_time_leap_second", {"when": "2016-12-31T23:59:60Z"},
         "A leap second (allowed by RFC 3339) has no instant to project: refused.",
         unprojectable(ts.INVALID_DATE_TIME))
+    add("date_time_after_year_9999", {"when": "9999-12-31T23:59:59-01:00"},
+        "The same instant in UTC is in year 10000: refused, like any date out of range.",
+        unprojectable(ts.OUT_OF_RANGE))
     add("date_time_before_1970", {"when": "1969-12-31T23:59:59Z"},
         "Datalog dates count seconds from 1970: an earlier date is refused.",
         unprojectable(ts.OUT_OF_RANGE))

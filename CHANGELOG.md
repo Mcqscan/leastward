@@ -70,6 +70,11 @@ matters; the commits hold the implementation details.
   biscuit.
 - `$ref` pointers read `01`, `١` and `²` as array indexes (`²` raised
   `ValueError`); only ASCII digits without a leading zero index now.
+- A date-time whose UTC instant falls outside years 1 to 9999
+  (`9999-12-31T23:59:59-01:00`, `0001-01-01T00:00:00+01:00`) raised
+  `OverflowError`, which `rs.authorize_call` did not catch; such a call is
+  now refused as out of range, and such a `DateRange` bound is refused at
+  compile time.
 
 ### Repository
 

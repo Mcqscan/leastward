@@ -16,9 +16,12 @@ Usage tips:
     uv run pytest tests/test_projection.py -v
 """
 
+from datetime import datetime, timedelta, timezone
+
 import pytest
 from agentdiet.caveats import caveats as cv
 from agentdiet.caveats import decompiler as dc
+from agentdiet.caveats import errors
 from agentdiet.resource_server import resource_server as rs
 from agentdiet.tool_schema import tool_schema as ts
 from biscuit_auth import AuthorizationError, Fact, KeyPair
@@ -95,3 +98,22 @@ def test_older_authorizer_refusal_names_the_cause():
         pytest.fail("an authorizer without mcp:projection must deny")
 
     assert reason == "issuer grant: the token needs a newer version of this server's authorizer"
+
+
+@pytest.mark.parametrize("value", ["9999-12-31T23:59:59-01:00", "0001-01-01T00:00:00+01:00"])
+def test_date_time_out_of_python_range_is_unprojectable(value):
+    schema = {"type": "object", "properties": {"when": {"type": "string",
+                                                        "format": "date-time"}}}
+    with pytest.raises(ts.ProjectionError) as error_info:
+        ts.get_fact_list("server", "tool", {"when": value}, schema)
+    assert error_info.value.code == ts.OUT_OF_RANGE
+
+
+def test_date_bound_out_of_python_range_is_refused():
+    after = datetime(9999, 12, 31, 23, 59, 59, tzinfo=timezone(timedelta(hours=-1)))
+    policy = cv.ToolPolicy("server", "tool", [cv.DateRange(["when"], after=after)])
+    schema = {"type": "object", "properties": {"when": {"type": "string",
+                                                        "format": "date-time"}}}
+    with pytest.raises(errors.PolicyError) as error_info:
+        cv.compile_caveat_block([policy], {("server", "tool"): schema})
+    assert error_info.value.code == errors.UNPROJECTABLE_VALUE

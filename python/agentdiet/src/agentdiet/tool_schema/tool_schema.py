@@ -122,7 +122,9 @@ Implementation details:
       optional fraction, then `Z` or `+hh:mm` / `-hh:mm`; `T` and `Z` in
       either case), else `INVALID_DATE_TIME`; the fraction is truncated
       to whole seconds. Dates before 1970-01-01T00:00:00Z are
-      `OUT_OF_RANGE` (Datalog dates count seconds from then).
+      `OUT_OF_RANGE` (Datalog dates count seconds from then), and so is an
+      instant whose UTC date falls after year 9999 (e.g.
+      `9999-12-31T23:59:59-01:00`).
     - unprojectable values raise `ProjectionError` (a `ValueError`) with
       a `code` (`PROJECTION_ERROR_CODE_LIST`) and, for call arguments, the
       `path_list` of the value and the `type_list` of its node.
@@ -615,7 +617,7 @@ def convert_leaf_value(value, schema_dict):
     if isinstance(value, datetime):
         if value.tzinfo is None:
             raise ProjectionError(INVALID_DATE_TIME, f"datetime without timezone: {value!r}")
-        return _check_date(value.astimezone(UTC))
+        return _to_utc(value)
     if isinstance(value, str):
         if schema_dict.get("format") == "date-time":
             return _parse_date_time(value)
@@ -890,11 +892,20 @@ def _parse_date_time(value):
     except ValueError:
         raise ProjectionError(INVALID_DATE_TIME,
                               f"not an RFC 3339 date-time: {value!r}") from None
-    return _check_date(parsed.astimezone(UTC))
+    return _to_utc(parsed)
 
 
-def _check_date(value):
-    """Return a UTC datetime, or raise ProjectionError if it is before 1970."""
+def _to_utc(value):
+    """Return an aware datetime in UTC, or raise ProjectionError if out of range.
+
+    The same instant may fall outside Python's years 1 to 9999 in UTC (e.g.
+    9999-12-31T23:59:59-01:00); dates before 1970 are refused too.
+    """
+    try:
+        value = value.astimezone(UTC)
+    except OverflowError:
+        raise ProjectionError(OUT_OF_RANGE,
+                              f"date-time out of range: {value.isoformat()!r}") from None
     if value < _EPOCH:
         raise ProjectionError(OUT_OF_RANGE, f"date-time before 1970: {value.isoformat()!r}")
     return value
