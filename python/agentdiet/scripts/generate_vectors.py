@@ -66,6 +66,9 @@ Implementation details:
         refusal, the `code` of its `errors.PolicyError`
         (`errors.CODE_LIST`); a refusal of another class, or another
         message than the case expects, fails the generation.
+    - `spec/vectors/VERSION` (`0.1`), the version of the frozen case list,
+      is written by hand, not by this script: once it is set, a change in
+      any vector file is a profile change and bumps it.
     - files of a family that are not in the case list are deleted; the
       directories hold nothing else.
 

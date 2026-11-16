@@ -127,6 +127,8 @@ matters; the commits hold the implementation details.
 
 #### Changed
 
+- The vectors are frozen as version 0.1 (`spec/vectors/VERSION`): from
+  now on, a change in a vector is a profile change and bumps the version.
 - Authorization vectors of denied calls also pin what the resource server
   tells the caller: the refusal `reason`, or `token_error` for an expired
   token.
