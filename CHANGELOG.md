@@ -74,6 +74,18 @@ matters; the commits hold the implementation details.
   "0")` on an integer compiled to a check that never fired.
 - `rs.get_user` returns a user only when it is a string: `user(5)` in an
   authority block read as `"5"`.
+- The compiler refuses a date-time value with a fraction of a second in
+  `Equals`, `OneOf`, `Forbid` and `AllItemsIn`, as it did for `DateRange`
+  bounds: truncated to whole seconds, `Equals` also passed a call later in
+  the same second. The code `sub_second_bound` is now
+  `sub_second_date_time`.
+- The compiler refuses a `Between` or `DateRange` whose lower bound is
+  above the upper one, compared in projected units (code `empty_range`):
+  it compiled to a check no call could pass.
+- Path indexes must be integers from 0 to 2^53 - 1, the indexes the
+  projection emits, in the JSON form and in the constructors: a negative
+  index made a required constraint deny every call and an optional one
+  restrict nothing.
 
 #### Fixed
 
@@ -91,6 +103,8 @@ matters; the commits hold the implementation details.
   `OverflowError`, which `rs.authorize_call` did not catch; such a call is
   now refused as out of range, and such a `DateRange` bound is refused at
   compile time.
+- A path index beyond the signed 64-bit range raised `TypeError` inside
+  biscuit.
 
 ### Repository
 
