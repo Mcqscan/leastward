@@ -250,7 +250,7 @@ PROJECTION_ERROR_CODE_LIST = [WRONG_TYPE, TOO_PRECISE, OUT_OF_RANGE, INVALID_DAT
 _INT64_MIN = -(2**63)
 _INT64_MAX = 2**63 - 1
 # integers beyond are not exact in a double
-_MAX_SAFE_INTEGER = 2**53 - 1
+MAX_SAFE_INTEGER = 2**53 - 1
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 # RFC 3339, section 5.6
 _DATE_TIME_PATTERN = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}"
@@ -881,7 +881,7 @@ def _is_integral(value):
 def _to_safe_integer(value):
     """Return an integral number as an int within +-(2^53 - 1), or raise ProjectionError."""
     result = value if isinstance(value, int) else int(_to_decimal(value))
-    if not -_MAX_SAFE_INTEGER <= result <= _MAX_SAFE_INTEGER:
+    if not -MAX_SAFE_INTEGER <= result <= MAX_SAFE_INTEGER:
         raise ProjectionError(OUT_OF_RANGE, f"integer out of range (2^53 - 1): {value!r}")
     return result
 

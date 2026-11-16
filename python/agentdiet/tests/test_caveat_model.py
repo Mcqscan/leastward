@@ -20,8 +20,9 @@ Intention:
     projection's type check, a deny; nested objects on the way to a
     constrained leaf still pass), and compile-time
     validation errors (including numeric values on arguments without an
-    `integer` / `number` type, untyped or "one or many" paths, and
-    sub-second `DateRange` bounds).
+    `integer` / `number` type, untyped or "one or many" paths,
+    sub-second date-time bounds and values, a lower bound above the upper
+    one, path indexes the projection never emits), each with its code.
 
 Implementation details:
     - one throwaway `KeyPair()`; the base token grants both tools with no
@@ -554,6 +555,11 @@ def test_empty_caveat_block_is_rejected():
         cv.compile_caveat_block([], SCHEMA_BY_TOOL_DICT)
 
 
+def compile_one(constraint):
+    policy_list = [cv.ToolPolicy(SERVER_NAME, QUERY_TOOL_NAME, [constraint])]
+    return cv.compile_caveat_block(policy_list, SCHEMA_BY_TOOL_DICT)
+
+
 @pytest.mark.parametrize(("build", "code"), [
     (lambda: cv.ToolPolicy("", QUERY_TOOL_NAME), errors.INVALID_PARAMETER),
     (lambda: cv.MaxItems(["x"], -1), errors.INVALID_PARAMETER),
@@ -562,11 +568,33 @@ def test_empty_caveat_block_is_rejected():
     (lambda: cv.EmailInDomain(["x"], ["ex\u00e4mple.com"]), errors.PARAMETER_GRAMMAR),
     (lambda: cv.Equals(["x"], 'a"b'), errors.PARAMETER_RULE),
     (lambda: cv.compile_caveat_block([], SCHEMA_BY_TOOL_DICT), errors.EMPTY_BLOCK),
+    # the projection emits indexes from 0 to 2^53 - 1 only
+    (lambda: cv.AtMost(["status_list", -1], 5), errors.INVALID_PARAMETER),
+    (lambda: cv.AtMost(["status_list", 2**53], 5), errors.INVALID_PARAMETER),
+    (lambda: cv.AtMost(["status_list", True], 5), errors.INVALID_PARAMETER),
+    (lambda: compile_one(cv.Between(["limit"], 10, 1)), errors.EMPTY_RANGE),
+    (lambda: compile_one(cv.Between(["amount"], Decimal("1.5"), Decimal("1.25"))),
+     errors.EMPTY_RANGE),
+    (lambda: compile_one(cv.DateRange(["since"], after=END, before=START)), errors.EMPTY_RANGE),
+    # whole seconds only: a truncated value would pass later calls too
+    (lambda: compile_one(cv.DateRange(["since"], after="2026-01-01T00:00:00.9Z")),
+     errors.SUB_SECOND_DATE_TIME),
+    (lambda: compile_one(cv.Equals(["since"], "2026-01-01T12:00:00.5Z")),
+     errors.SUB_SECOND_DATE_TIME),
+    (lambda: compile_one(cv.OneOf(["since"], {START, "2026-01-01T12:00:00.5Z"})),
+     errors.SUB_SECOND_DATE_TIME),
+    (lambda: compile_one(cv.Forbid(["since"], "2026-01-01T12:00:00.5Z")),
+     errors.SUB_SECOND_DATE_TIME),
 ])
 def test_refusal_has_a_code(build, code):
     with pytest.raises(errors.PolicyError) as error_info:
         build()
     assert error_info.value.code == code
+
+
+def test_between_accepts_equal_bounds():
+    compile_one(cv.Between(["limit"], 5, 5))
+    compile_one(cv.DateRange(["since"], after=START, before=START))
 
 
 def test_all_items_in_needs_an_array_only_argument():

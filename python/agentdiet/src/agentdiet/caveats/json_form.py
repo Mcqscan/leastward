@@ -11,8 +11,8 @@ Implementation details:
     - A tool policy is
       `{"server": str, "tool": str, "constraints": [constraint, ...]}`.
     - A constraint is an object with a `type` and type-specific fields;
-      `path` is an `mcp:arg` path (list of keys / indexes) and `required`
-      defaults to true where it applies:
+      `path` is an `mcp:arg` path (list of keys / indexes from 0 to
+      2^53 - 1) and `required` defaults to true where it applies:
         equals                {path, value, required?}
         one_of                {path, values, required?}
         at_most               {path, max, required?}
@@ -488,12 +488,18 @@ def _get_path(json_dict):
     path_list = json_dict.get("path")
     is_valid = (
         isinstance(path_list, list) and path_list
-        and all(isinstance(step, (str, int)) and not isinstance(step, bool)
-                for step in path_list)
+        and all(isinstance(step, str) or _is_index(step) for step in path_list)
     )
     if not is_valid:
-        raise PolicyFormatError("'path' must be a non-empty list of keys / indexes")
+        raise PolicyFormatError("'path' must be a non-empty list of keys / indexes "
+                                "(integers from 0 to 2^53 - 1)")
     return path_list
+
+
+def _is_index(step):
+    """Return whether a path step is an index the projection can emit."""
+    return (isinstance(step, int) and not isinstance(step, bool)
+            and 0 <= step <= ts.MAX_SAFE_INTEGER)
 
 
 def _get_required(json_dict):

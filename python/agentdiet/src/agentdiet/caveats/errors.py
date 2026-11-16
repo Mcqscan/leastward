@@ -13,8 +13,8 @@ Implementation details:
     - the codes are part of the profile: each conformance vector of the
       `rejection` family names one as its `class`.
     - `INVALID_PARAMETER` is for checks the JSON form makes first (a
-      non-boolean flag, a negative count, an empty name): only policies
-      built in Python reach it.
+      non-boolean flag, a negative count or path index, an empty name):
+      only policies built in Python reach it.
 
 Usage tips:
     from agentdiet.caveats import errors
@@ -45,8 +45,10 @@ NOT_SCALAR = "not_scalar"
 WRONG_TYPE = "wrong_type"
 # a bound constraint without any bound
 NO_BOUNDS = "no_bounds"
-# a DateRange bound with a sub-second part
-SUB_SECOND_BOUND = "sub_second_bound"
+# a lower bound above the upper bound (`between`, `date_range`)
+EMPTY_RANGE = "empty_range"
+# a date-time value or bound with a sub-second part
+SUB_SECOND_DATE_TIME = "sub_second_date_time"
 # a value or bound that cannot be projected like an argument
 UNPROJECTABLE_VALUE = "unprojectable_value"
 # the regex checks of a block would exceed its cost budget
@@ -58,7 +60,8 @@ BAD_EXPIRY = "bad_expiry"
 
 CODE_LIST = [JSON_FORM, INVALID_PARAMETER, PARAMETER_RULE, PARAMETER_GRAMMAR, NO_SCHEMA,
              UNKNOWN_PATH, UNTYPED_ARGUMENT, NOT_SCALAR, WRONG_TYPE, NO_BOUNDS,
-             SUB_SECOND_BOUND, UNPROJECTABLE_VALUE, COST_LIMIT, EMPTY_BLOCK, BAD_EXPIRY]
+             EMPTY_RANGE, SUB_SECOND_DATE_TIME, UNPROJECTABLE_VALUE, COST_LIMIT, EMPTY_BLOCK,
+             BAD_EXPIRY]
 
 
 class PolicyError(ValueError):

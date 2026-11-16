@@ -831,6 +831,12 @@ def get_rejection_case_list():
             "An empty path.", "'path'")
     add_one("json_negative_count", c("max_items", ["strings"], max=-1), "policy", "json_form",
             "A negative item count.", "non-negative integer")
+    add_one("json_negative_index", c("at_most", ["numbers", -1], max=5), "policy",
+            "json_form", "A negative path index: the projection never emits one, so the "
+            "constraint would deny every call (required) or never fire (optional).", "'path'")
+    add_one("json_index_out_of_range", c("at_most", ["numbers", 2**53], max=5), "policy",
+            "json_form", "A path index of 2^53: indexes are integers from 0 to 2^53 - 1, as "
+            "projected.", "'path'")
     add("json_empty_server", [get_policy(server="")], "policy", "json_form",
         "An empty server name.", "non-empty string")
 
@@ -1002,9 +1008,36 @@ def get_rejection_case_list():
                 "type": "int"}}})
     add_one("no_bounds", c("date_range", ["when"]), "compile", "no_bounds",
             "A DateRange without after or before.", "without bounds")
-    add_one("sub_second_bound", c("date_range", ["when"], after="2026-01-01T00:00:00.5Z"),
-            "compile", "sub_second_bound", "Dates are whole seconds: truncating after would "
-            "loosen it.", "sub-second")
+    add_one("empty_range_between", c("between", ["count"], min=10, max=1), "compile",
+            "empty_range", "A lower bound above the upper bound: no call could pass.",
+            "lower bound above")
+    add_one("empty_range_between_number", c("between", ["amount"], min="1.5", max="1.25"),
+            "compile", "empty_range", "Bounds are compared as numbers, not as text.",
+            "lower bound above")
+    add_one("empty_range_date_range", c("date_range", ["when"],
+                                        after="2026-01-01T23:00:00-02:00",
+                                        before="2026-01-02T00:00:00Z"),
+            "compile", "empty_range", "Date bounds are compared as instants, not as text: "
+            "after, 23:00 at -02:00, is 01:00 UTC the next day, an hour past before.",
+            "lower bound above")
+    sub_second = "2026-01-01T12:00:00.5Z"
+    add_one("sub_second_date_range_bound", c("date_range", ["when"], after=sub_second),
+            "compile", "sub_second_date_time", "Dates are whole seconds: truncating after "
+            "would loosen it.", "sub-second")
+    add_one("sub_second_equals", c("equals", ["when"], value=sub_second), "compile",
+            "sub_second_date_time", "Truncated, the value would also pass a call later in the "
+            "same second.", "sub-second")
+    add_one("sub_second_one_of", c("one_of", ["when"], values=["2026-01-01T12:00:00Z",
+                                                                sub_second]),
+            "compile", "sub_second_date_time", "One value of the set with a fraction.",
+            "sub-second")
+    add_one("sub_second_forbid", c("forbid", ["when"], value=sub_second), "compile",
+            "sub_second_date_time", "Truncated, the value would also forbid the rest of the "
+            "second.", "sub-second")
+    add_one("sub_second_all_items_in", c("all_items_in", ["dates"], values=[sub_second]),
+            "compile", "sub_second_date_time", "An item value with a fraction.", "sub-second",
+            {"type": "object", "properties": {"dates": {
+                "type": "array", "items": {"type": "string", "format": "date-time"}}}})
     add_one("unprojectable_bound", c("at_most", ["amount"], max="0.0000001"), "compile",
             "unprojectable_value", "A bound with seven decimals.", "millionths")
     add_one("unprojectable_integer_value", c("equals", ["count"], value=2.5), "compile",
@@ -1234,6 +1267,10 @@ def get_authorization_case_list():
         ("low", {"count": 1}, "allow", "Lower bound, inclusive."),
         ("below", {"count": 0}, "deny", "Below."),
         ("above", {"count": 11}, "deny", "Above."),
+    ])
+    add_kind("between_equal_bounds", [c("between", ["count"], min=5, max=5)], [
+        ("equal", {"count": 5}, "allow", "Equal bounds compile: only that value passes."),
+        ("other", {"count": 6}, "deny", "Any other value."),
     ])
     add_kind("date_range", [c("date_range", ["when"], after="2026-01-01T00:00:00Z",
                               before="2026-12-31T23:59:59Z")], [

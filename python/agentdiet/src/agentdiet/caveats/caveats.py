@@ -48,10 +48,16 @@ Implementation details:
       arguments: `AtMost(["amount"], Decimal("100"))` compiles to
       `100000000` for a `number` argument and `AtMost(["limit"], 100)` to
       `100` for an `integer` one. Pass `Decimal`, not float, for decimals.
-    - `DateRange` bounds must be whole seconds (biscuit dates have no
-      sub-second part); a bound with microseconds raises `ValueError`
-      instead of being truncated, which would loosen `after`. Call
-      arguments are not checked: their sub-seconds are truncated.
+    - date-time bounds and values must be whole seconds (biscuit dates
+      have no sub-second part); one with microseconds raises `ValueError`
+      instead of being truncated, which would loosen an `after` bound or
+      let `Equals` pass a call later in the same second. Call arguments are
+      not checked: their sub-seconds are truncated.
+    - a bound constraint whose lower bound is above its upper one (in
+      projected units) raises `ValueError`: no call could pass it.
+    - path indexes must be in [0, 2^53 - 1], the indexes the projection
+      can emit: a negative one would make a required constraint deny every
+      call and an optional one never fire.
     - a value (`Equals`, `OneOf`, `AllItemsIn`, `Forbid`) needs its JSON type
       in the argument's type set (a string a `string` argument, a boolean a
       `boolean` one, a number an `integer` / `number` one): a value of
@@ -1311,8 +1317,18 @@ class _Condition:
 
 
 def _check_path(path_list):
-    """Raise ValueError if a step of an argument path holds an unsafe character."""
+    """Raise ValueError unless every step is a safe key or a projectable index.
+
+    The projection only emits indexes from 0 up: a negative one would make
+    a required constraint deny every call and an optional one never fire.
+    """
     for step in path_list:
+        if isinstance(step, bool) or not isinstance(step, (str, int)):
+            raise er.PolicyError(er.INVALID_PARAMETER,
+                                 f"argument path step must be a key or an index: {step!r}")
+        if isinstance(step, int) and not 0 <= step <= ts.MAX_SAFE_INTEGER:
+            raise er.PolicyError(er.INVALID_PARAMETER,
+                                 f"argument path index must be in [0, 2^53 - 1]: {step!r}")
         check_text(step, "argument path step")
 
 
@@ -1389,11 +1405,21 @@ def _convert_value(value, schema_dict, path_list):
 
 
 def _convert_leaf_value(value, schema_dict):
-    """Convert a value or bound like a projected argument, or raise PolicyError."""
+    """Convert a value or bound like a projected argument, or raise PolicyError.
+
+    A date-time must be whole seconds: biscuit dates have none, and the
+    truncation would loosen the check (an `after` bound, an `Equals` that
+    a call later within the same second also passes).
+    """
     try:
-        return ts.convert_leaf_value(value, schema_dict)
+        result = ts.convert_leaf_value(value, schema_dict)
     except ts.ProjectionError as error:
         raise er.PolicyError(er.UNPROJECTABLE_VALUE, str(error)) from None
+
+    if isinstance(result, datetime) and result.microsecond:
+        raise er.PolicyError(er.SUB_SECOND_DATE_TIME,
+                             f"sub-second date-time: {result.isoformat()!r}")
+    return result
 
 
 def _type_error(sub_schema_dict, message):
@@ -1470,12 +1496,10 @@ def _make_bound_condition(schema_dict, path_list, min_value, max_value, required
         expression_list.append(MAX_EXPRESSION)
         parameter_dict["max_value"] = _convert_leaf_value(max_value, sub_schema_dict)
 
-    # biscuit dates are whole seconds: it would truncate, loosening `after`
-    if is_date:
-        for bound in parameter_dict.values():
-            if bound.microsecond:
-                raise er.PolicyError(er.SUB_SECOND_BOUND,
-                                     f"sub-second DateRange bound: {bound.isoformat()!r}")
+    # compared in projected units: no call could pass
+    if len(parameter_dict) == 2 and parameter_dict["min_value"] > parameter_dict["max_value"]:
+        raise er.PolicyError(er.EMPTY_RANGE,
+                             f"lower bound above the upper bound: {path_list!r}")
 
     return _make_value_condition(path_list, BOUND_SEPARATOR.join(expression_list),
                                  parameter_dict, required)
