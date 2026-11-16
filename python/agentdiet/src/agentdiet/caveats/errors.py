@@ -53,7 +53,7 @@ SUB_SECOND_DATE_TIME = "sub_second_date_time"
 UNPROJECTABLE_VALUE = "unprojectable_value"
 # the regex checks of a block would exceed its cost budget
 COST_LIMIT = "cost_limit"
-# a caveat block without policies
+# a grant or caveat block without policies: it would allow no tool
 EMPTY_BLOCK = "empty_block"
 # an expiry that is not an aware datetime
 BAD_EXPIRY = "bad_expiry"

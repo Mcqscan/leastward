@@ -101,7 +101,8 @@
         "origin": 0,
         "check": "check if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"url\"], $v), $v.matches(\"^(?:[Hh][Tt][Tt][Pp][Ss])://(?:[Ee][Xx][Aa][Mm][Pp][Ll][Ee]\\.[Cc][Oo][Mm]):(?:8443)(?:[/?#][!-~]*)?$\") or mcp:listing(true)"
       }
-    ]
+    ],
+    "reason": "issuer grant: `url` = \"https://example.com/\" is not a URL (https) on example.com, port 8443, without user info; e.g. https://example.com:8443/"
   },
   "notes": "No port: 443 is not listed."
 }

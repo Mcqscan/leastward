@@ -568,6 +568,7 @@ def compile_one(constraint):
     (lambda: cv.EmailInDomain(["x"], ["ex\u00e4mple.com"]), errors.PARAMETER_GRAMMAR),
     (lambda: cv.Equals(["x"], 'a"b'), errors.PARAMETER_RULE),
     (lambda: cv.compile_caveat_block([], SCHEMA_BY_TOOL_DICT), errors.EMPTY_BLOCK),
+    (lambda: cv.compile_grant_block([], SCHEMA_BY_TOOL_DICT), errors.EMPTY_BLOCK),
     # the projection emits indexes from 0 to 2^53 - 1 only
     (lambda: cv.AtMost(["status_list", -1], 5), errors.INVALID_PARAMETER),
     (lambda: cv.AtMost(["status_list", 2**53], 5), errors.INVALID_PARAMETER),

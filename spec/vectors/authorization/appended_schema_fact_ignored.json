@@ -102,7 +102,8 @@
         "origin": 0,
         "check": "check if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\")"
       }
-    ]
+    ],
+    "reason": "issuer grant: the schema of the tool \"tool\" changed since the token was issued; get a new token"
   },
   "notes": "An mcp:schema fact with the drifted schema's hash in an appended block does not pass the grant's schema binding."
 }

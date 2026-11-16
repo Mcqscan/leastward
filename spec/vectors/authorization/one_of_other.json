@@ -101,7 +101,8 @@
         "origin": 0,
         "check": "check if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"status\"], $v), {\"open\", \"shipped\"}.contains($v) or mcp:listing(true)"
       }
-    ]
+    ],
+    "reason": "issuer grant: `status` = \"closed\" is not one of [\"open\", \"shipped\"]"
   },
   "notes": "Not a member."
 }

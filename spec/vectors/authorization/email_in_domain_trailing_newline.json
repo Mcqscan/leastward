@@ -101,7 +101,8 @@
         "origin": 0,
         "check": "check if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"to\"], $v), $v.matches(\"^[A-Za-z0-9_+-]+(?:\\.[A-Za-z0-9_+-]+)*@(?:[Ee][Xx][Aa][Mm][Pp][Ll][Ee]\\.[Cc][Oo][Mm])$\") or mcp:listing(true)"
       }
-    ]
+    ],
+    "reason": "issuer grant: `to` = \"alice@example.com\\n\" is not one bare email address in example.com; send one bare address per item or argument, e.g. name@example.com"
   },
   "notes": "$ matches at the end of the text only."
 }

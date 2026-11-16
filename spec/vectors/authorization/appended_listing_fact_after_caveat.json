@@ -103,7 +103,8 @@
         "origin": 1,
         "check": "check if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"text\"], $v), $v.length() <= 3 or mcp:listing(true)"
       }
-    ]
+    ],
+    "reason": "attenuation block 1: `text` = \"hello\" is not at most 3 bytes long (UTF-8); shorten it"
   },
   "notes": "mcp:listing(true) in a later block does not pass the checks of an earlier caveat block."
 }

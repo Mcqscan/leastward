@@ -101,7 +101,8 @@
         "origin": 0,
         "check": "check if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"url\"], $v), $v.matches(\"^(?:[Hh][Tt][Tt][Pp][Ss])://(?:[Ee][Xx][Aa][Mm][Pp][Ll][Ee]\\.[Cc][Oo][Mm])(?::[1-9][0-9]*)?(?:[/?#][!-~]*)?$\") or mcp:listing(true)"
       }
-    ]
+    ],
+    "reason": "issuer grant: `url` = \"https://example.com\\\\@evil.com/\" is not a URL (https) on example.com, without user info; e.g. https://example.com/"
   },
   "notes": "No \\ before the path."
 }

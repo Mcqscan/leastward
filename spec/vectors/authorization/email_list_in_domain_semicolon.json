@@ -101,7 +101,8 @@
         "origin": 0,
         "check": "check if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"to\"], $v), $v.matches(\"^[A-Za-z0-9_+-]+(?:\\.[A-Za-z0-9_+-]+)*@(?:[Ee][Xx][Aa][Mm][Pp][Ll][Ee]\\.[Cc][Oo][Mm])(?:, ?[A-Za-z0-9_+-]+(?:\\.[A-Za-z0-9_+-]+)*@(?:[Ee][Xx][Aa][Mm][Pp][Ll][Ee]\\.[Cc][Oo][Mm]))*$\") or mcp:listing(true)"
       }
-    ]
+    ],
+    "reason": "issuer grant: `to` = \"a@example.com;b@example.com\" is not bare email addresses in example.com, separated by commas; e.g. name@example.com, other@example.com"
   },
   "notes": "Other separators are refused."
 }

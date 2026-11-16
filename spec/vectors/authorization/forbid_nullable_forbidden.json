@@ -101,7 +101,8 @@
         "origin": 0,
         "check": "reject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg([\"page\"], 0)"
       }
-    ]
+    ],
+    "reason": "issuer grant: `page` = 0 is forbidden"
   },
   "notes": "The forbidden value."
 }

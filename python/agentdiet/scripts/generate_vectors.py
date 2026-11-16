@@ -43,7 +43,9 @@ Implementation details:
         empty authority block), and `recognized`, what each of its
         statements reads back as (as for decompilation);
       - authorization: `allow` or `deny`, with the failed checks (block
-        index or `authorizer`, source), sorted;
+        index or `authorizer`, source), sorted; a denied call also has
+        what `rs.authorize_call` tells its caller: `reason` (the text of
+        `CallDeniedError`) or `token_error` (an expired token);
       - decompilation: what `decompiler.recognize_check` reads in one check
         (the constraint in its JSON form), or `null`, for checks no
         compilation case holds; for a `statements` case,
@@ -779,9 +781,6 @@ def get_compilation_case_list():
                           "block": "grant",
                           "policies": [get_policy([c("at_most", ["count"], max=5)])] * 2,
                           "schemas": get_schema_list()}})
-    case_list.append({"name": "grant_without_policies", "notes": "A grant without policies "
-                      "compiles to a block without rights: it grants no tool.", "input": {
-                          "block": "grant", "policies": [], "schemas": get_schema_list()}})
     case_list.append({"name": "caveat_with_expiry", "notes": "The expiry check ends the block, "
                       "in whole seconds, UTC.", "input": {
                           "block": "caveat", "policies": [get_policy()],
@@ -1144,6 +1143,9 @@ def get_rejection_case_list():
     # blocks
     add("empty_caveat_block", [], "compile", "empty_block",
         "A caveat block needs at least one policy.", "at least one")
+    add("empty_grant_block", [], "compile", "empty_block",
+        "A grant block needs at least one policy: without a right, it would grant no tool.",
+        "at least one", block="grant")
     add("naive_expiry", [get_policy()], "compile", "bad_expiry",
         "An expiry without an offset.", "aware datetime", expires_at="2026-12-01T00:00:00")
     return case_list
@@ -2079,8 +2081,29 @@ def compute_authorization(case_input, _):
         failed_list = [{"origin": origin, "check": source}
                        for origin, source in ts.get_failed_check_detail_list(error)]
         failed_list.sort(key=lambda failed: (str(failed["origin"]), failed["check"]))
-        return {"decision": "deny", "failed_checks": failed_list}
+        return {"decision": "deny", "failed_checks": failed_list,
+                **get_call_refusal(case_input)}
+    if not case_input.get("listing") and get_call_refusal(case_input):
+        raise AssertionError(f"allowed by ts.authorize_call, refused by rs: {case_input!r}")
     return {"decision": "allow", "failed_checks": []}
+
+
+def get_call_refusal(case_input):
+    """Return what a resource server says of a call: `reason` or `token_error`, or {}.
+
+    Empty for a listing (a hidden tool has no reason) and an allowed call.
+    """
+    if case_input.get("listing"):
+        return {}
+    try:
+        rs.authorize_call(load_token(case_input["token"]), case_input["server"],
+                          case_input["tool"], case_input["arguments"], case_input["schema"],
+                          case_input["resource"], now=parse_time(case_input["time"]))
+    except rs.CallDeniedError as error:
+        return {"reason": str(error)}
+    except rs.TokenError as error:
+        return {"token_error": str(error)}
+    return {}
 
 
 def get_recognized_json(recognized):

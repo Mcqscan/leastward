@@ -243,6 +243,22 @@ def test_drift_refusal_names_the_cause(caveat, where_list):
         f"get a new token" for where in where_list]
 
 
+def test_drift_refusal_leaves_out_checks_read_in_the_wrong_units():
+    # compiled on an integer: the bound 10 reads 0.00001 on a number
+    token = _make_token(grant_schema_dict=_changed(
+        lambda s: s["properties"]["amount"].update(type="integer")))
+    try:
+        ts.authorize_call(token, SERVER_NAME, TOOL_NAME, {"amount": 5}, SCHEMA)
+    except AuthorizationError as error:
+        assert len(ts.get_failed_check_list(error)) == 2
+        reason = rs.get_denial_reason(error, SERVER_NAME, TOOL_NAME, {"amount": 5}, SCHEMA)
+    else:
+        pytest.fail("a drifted schema must deny")
+
+    assert reason == (f'issuer grant: the schema of the tool "{TOOL_NAME}" changed since the '
+                      f"token was issued; get a new token")
+
+
 def test_is_tool_listed_names_drift_only_when_it_alone_hides_the_tool():
     drifted_dict = _changed(lambda s: s["properties"]["amount"].update(type="integer"))
     token = _make_token(caveat=True)

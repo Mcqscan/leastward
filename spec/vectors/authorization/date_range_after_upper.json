@@ -101,7 +101,8 @@
         "origin": 0,
         "check": "check if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"when\"], $v), $v >= 2026-01-01T00:00:00Z && $v <= 2026-12-31T23:59:59Z or mcp:listing(true)"
       }
-    ]
+    ],
+    "reason": "issuer grant: `when` = \"2027-01-01T00:00:00Z\" is not a date-time between 2026-01-01T00:00:00Z and 2026-12-31T23:59:59Z"
   },
   "notes": "One second after before."
 }

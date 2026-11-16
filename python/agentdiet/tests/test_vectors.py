@@ -37,7 +37,10 @@ Implementation details:
         equals `expected.class`;
       - authorization: `ts.authorize_call` (or `ts.authorize_listing` when
         `listing` is true) with the default policies and the compiler check;
-        the decision and the failed checks (origin and source, sorted);
+        the decision and the failed checks (origin and source, sorted). For
+        a denied call, also `rs.authorize_call`: the text of its
+        `CallDeniedError` as `reason`, or of its `TokenError` as
+        `token_error`;
       - decompilation: `decompiler.recognize_check` with the tools'
         schemas, compared as JSON (the constraint in its JSON form,
         `json_form.constraint_to_json`), for checks no compilation case
@@ -226,9 +229,25 @@ def test_authorization(case):
         failed_list = [{"origin": origin, "check": source}
                        for origin, source in ts.get_failed_check_detail_list(error)]
         failed_list.sort(key=lambda failed: (str(failed["origin"]), failed["check"]))
-        assert expected == {"decision": "deny", "failed_checks": failed_list}
+        assert expected == {"decision": "deny", "failed_checks": failed_list,
+                            **get_call_refusal(token, case_input)}
         return
     assert expected == {"decision": "allow", "failed_checks": []}
+
+
+def get_call_refusal(token, case_input):
+    """Return what rs.authorize_call says of a denied call (nothing for a listing)."""
+    if case_input.get("listing"):
+        return {}
+    try:
+        rs.authorize_call(token, case_input["server"], case_input["tool"],
+                          case_input["arguments"], case_input["schema"], case_input["resource"],
+                          now=parse_time(case_input["time"]))
+    except rs.CallDeniedError as error:
+        return {"reason": str(error)}
+    except rs.TokenError as error:
+        return {"token_error": str(error)}
+    pytest.fail("denied by ts.authorize_call, allowed by rs.authorize_call")
 
 
 def get_recognized_json(recognized):

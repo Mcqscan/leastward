@@ -1146,11 +1146,14 @@ def compile_grant_block(tool_policy_list, schema_by_tool_dict, expires_at=None, 
         `.build(root_private_key)`.
 
     Raises:
-        ValueError: A tool has no schema, a constraint does not fit its
+        ValueError: `tool_policy_list` is empty (the token would grant no
+            tool), a tool has no schema, a constraint does not fit its
             argument's schema, the block's regex checks could cost more
             than `MAX_PATTERN_COST_US` per call, `expires_at` is not an
             aware datetime, or `user` is not a non-empty string.
     """
+    if not tool_policy_list:
+        raise er.PolicyError(er.EMPTY_BLOCK, "a grant block needs at least one ToolPolicy")
     builder = BiscuitBuilder()
     builder.add_fact(Fact(_COMPILER_FACT_CODE, {"version": COMPILER_VERSION}))
     if user is not None:

@@ -103,7 +103,8 @@
         "origin": 2,
         "check": "check if mcp:projection($v), $v >= 2"
       }
-    ]
+    ],
+    "reason": "attenuation block 2: the token needs a newer version of this server's authorizer"
   },
   "notes": "mcp:projection(2) in an appended block does not pass a later block's projection check: only the authorizer's projection counts."
 }

@@ -37,7 +37,8 @@
         "origin": 0,
         "check": "reject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg_container([\"lines\", 2], $item_kind)"
       }
-    ]
+    ],
+    "reason": "issuer grant: `lines` has 3 items, more than 2; send at most 2, in several calls if needed"
   },
   "notes": "An object at index 2 leaves only mcp:arg_container: the container rule of MaxItems denies it."
 }

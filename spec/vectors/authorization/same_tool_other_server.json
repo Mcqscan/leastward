@@ -96,7 +96,8 @@
   },
   "expected": {
     "decision": "deny",
-    "failed_checks": []
+    "failed_checks": [],
+    "reason": "the token does not grant the tool \"tool\""
   },
   "notes": "A right names its server: the same tool name on another server is not granted."
 }

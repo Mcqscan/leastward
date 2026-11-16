@@ -1,5 +1,5 @@
 {
-  "name": "grant_without_policies",
+  "name": "empty_grant_block",
   "input": {
     "block": "grant",
     "policies": [],
@@ -104,13 +104,8 @@
     ]
   },
   "expected": {
-    "block_source": "ad:compiler(2);\ncheck if mcp:projection($v), $v >= 1;\n",
-    "recognized": [
-      null,
-      {
-        "kind": "projection"
-      }
-    ]
+    "stage": "compile",
+    "class": "empty_block"
   },
-  "notes": "A grant without policies compiles to a block without rights: it grants no tool."
+  "notes": "A grant block needs at least one policy: without a right, it would grant no tool."
 }

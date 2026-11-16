@@ -101,7 +101,8 @@
         "origin": 0,
         "check": "check if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"file\"], $v), $v.matches(\"^/(?:(?:[A-Za-z0-9_ -][A-Za-z0-9._ -]*|\\.[A-Za-z0-9_ -][A-Za-z0-9._ -]*|\\.\\.[A-Za-z0-9._ -]+)(?:/(?:[A-Za-z0-9_ -][A-Za-z0-9._ -]*|\\.[A-Za-z0-9_ -][A-Za-z0-9._ -]*|\\.\\.[A-Za-z0-9._ -]+))*)?$\") or mcp:listing(true)"
       }
-    ]
+    ],
+    "reason": "issuer grant: `file` = \"/./etc\" is not \"/\" or an absolute path beneath it, without `.` or `..` segments, `//`, `\\` or a trailing slash; e.g. \"/name\""
   },
   "notes": "No . segment."
 }

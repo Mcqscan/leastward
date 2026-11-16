@@ -101,7 +101,8 @@
         "origin": 0,
         "check": "check if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"url\"], $v), $v.matches(\"^(?:[Hh][Tt][Tt][Pp][Ss])://(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\\.)*(?:[Ee][Xx][Aa][Mm][Pp][Ll][Ee]\\.[Cc][Oo][Mm])(?::[1-9][0-9]*)?(?:[/?#][!-~]*)?$\") or mcp:listing(true)"
       }
-    ]
+    ],
+    "reason": "issuer grant: `url` = \"https://evilexample.com/\" is not a URL (https) on example.com (or a subdomain), without user info; e.g. https://example.com/"
   },
   "notes": "evilexample.com is another domain."
 }

@@ -98,7 +98,11 @@ Implementation details:
       (`ts.TYPE_ERROR_TEXT`: a `null` against a bound or a pattern, or a
       value of another type than the check's) says so (`TYPE_ERROR_REASON`:
       Biscuit aborts, so no failed check is reported); one without failed
-      checks says the token does not grant the tool. Values
+      checks says the token does not grant the tool. A block whose schema
+      binding of the tool failed was compiled against another schema: its
+      argument checks would be read in the wrong units (a bound of 100 on
+      an integer reads 0.0001 once the argument is a number), so they are
+      left out and the schema change is the reason. Values
       and parameters are quoted (`cv.quote_value`): a block written by
       another holder cannot turn the reason into instructions.
     - `max_time` (calls, listings, passthrough) is the authorizer's time
@@ -480,8 +484,13 @@ def get_denial_reason(error, server_name, tool_name, arguments_dict, schema_dict
         return f"the token does not grant the tool {cv.quote_value(tool_name)}"
 
     schema_by_tool_dict = {(server_name, tool_name): schema_dict}
+    drifted_origin_set = {origin for origin, source in detail_list
+                          if _is_schema_binding_of(source, server_name, tool_name)}
     message_list = []
     for origin, source in detail_list:
+        # compiled against another schema: read in the wrong units
+        if origin in drifted_origin_set and _is_argument_check(source, schema_by_tool_dict):
+            continue
         message = _explain_failed_check(origin, source, schema_by_tool_dict, arguments_dict)
         if message not in message_list:
             message_list.append(message)
@@ -545,6 +554,12 @@ def _is_schema_binding_of(source, server_name, tool_name):
     recognized = dc.recognize_check(source)
     return (recognized is not None and recognized.kind == dc.SCHEMA_BINDING
             and (recognized.server_name, recognized.tool_name) == (server_name, tool_name))
+
+
+def _is_argument_check(source, schema_by_tool_dict):
+    """Return whether a check source is a constraint on the call's arguments."""
+    recognized = dc.recognize_check(source, schema_by_tool_dict)
+    return recognized is not None and recognized.kind in (dc.CONSTRAINT, dc.REQUIRED_ARRAY)
 
 
 def _check_compiler_version(token):
