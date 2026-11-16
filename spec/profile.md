@@ -53,7 +53,7 @@ The authorizer adds these facts for a call or a listing (chapter 4, chapter 7):
 | `mcp:resource(U)` | The canonical URI of the called endpoint ([RFC 8707](https://www.rfc-editor.org/rfc/rfc8707)), a string. |
 | `mcp:arg(PATH, V)` | One per leaf of the call's arguments: its path (section 2.3) and its value (section 4.3). |
 | `mcp:arg_container(PATH, K)` | One per object or array below the root of the arguments; `K` is `"object"` or `"array"`. |
-| `mcp:listing(true)` | Present when the authorizer asks whether a tool is allowed whatever its arguments (section 7.4); never on a call. |
+| `mcp:listing(true)` | Present only when the authorizer filters a `tools/list` answer: it asks whether a tool is allowed whatever its arguments, and required constraints accept this fact in place of the argument (section 7.4). Never on a `tools/call`, where it would let any argument pass. |
 
 The compiler writes these facts in a grant block (section 6.1):
 
