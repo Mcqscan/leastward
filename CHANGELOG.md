@@ -47,9 +47,22 @@ matters; the commits hold the implementation details.
 - A decimal string in the JSON form (`min`, `max`) is ASCII digits with an
   optional `-` and fraction only: `" 5 "`, `"1_0"`, `"1e3"`, `"NaN"` and
   non-ASCII digits used to be read by Python's `Decimal`.
-- `json_form.constraint_to_json` writes a non-integral bound as a decimal
-  string (`"12.5"`), exact: as a JSON number, `9223372036854.775807` read
-  back as `9223372036854.775`.
+- `json_form.constraint_to_json` writes a non-integral bound as a
+  canonical decimal string (`"12.5"`; `"7.5"` for `"007.50"`), exact: as a
+  JSON number, `9223372036854.775807` read back as `9223372036854.775`.
+- Compiled blocks no longer hold the container rules (`reject if
+  mcp:arg_container(path, $k)` beside every optional constraint and
+  `Forbid`, and the item-container rule of `AllItemsIn` and of the string
+  types on arrays): with the projection's type check, no container reaches
+  a scalar path and they could never fire. Blocks are smaller, and the
+  decompiler no longer reads the `container` and `item_container` kinds;
+  in tokens compiled before, these rules now count as other checks in
+  listings. The container rule of `MaxItems` (an object or array at index
+  `max`) stays.
+- A `type` holding a name outside the seven of JSON Schema (`"int"`,
+  `["integer", "any"]`) makes the node untyped, in the projection, the
+  compiler and the schema hash alike. With the type check, it refused every
+  call carrying the argument.
 - The reason given for a call with an argument that cannot be projected is
   one fixed text per cause, naming the argument (e.g. "argument rejected:
   `count` must be of type integer, as the tool's schema says"), instead of
@@ -68,6 +81,9 @@ matters; the commits hold the implementation details.
   raise `AttributeError`; its leaves are now projected as untyped ones.
 - An integer beyond the signed 64-bit range raised `TypeError` inside
   biscuit.
+- `AllItemsIn` on a "one or many" argument (`string | string[]`) let a
+  single string through unchecked; it now needs an argument typed `array`
+  only (or nullable), like `MaxItems` and the string types on arrays.
 - `$ref` pointers read `01`, `١` and `²` as array indexes (`²` raised
   `ValueError`); only ASCII digits without a leading zero index now.
 - A date-time whose UTC instant falls outside years 1 to 9999
