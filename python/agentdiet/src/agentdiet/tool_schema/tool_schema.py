@@ -1,6 +1,7 @@
 """
 Implementation details:
     - public API, defined first in decreasing order of expected use:
+      `parse_request_body`, `read_call_params`, `holds_surrogate`,
       `authorize_call`, `authorize_listing`, `get_compiler_check`,
       `is_compiler_check`, `get_failed_check_list`,
       `get_failed_check_detail_list`, `get_block_statement_list`, `get_fact_list`,
@@ -17,7 +18,9 @@ Implementation details:
          merged with sibling annotations (`title`, `description`,
          `default`, ...). A pointer token indexes an array only when it is
          ASCII digits without a leading zero (`0`, `12`; not `01`, `١` or
-         `²`), as RFC 6901 says. A `$ref` with other siblings, an external or
+         `²`), as RFC 6901 says. A token holding a `%` not followed by two
+         hex digits, or percent-encoded bytes that are not UTF-8, does not
+         resolve. A `$ref` with other siblings, an external or
          dangling reference, a reference already being expanded on the
          current path (recursive models: the deeper levels), and every
          reference past `_MAX_REF_EXPANSION_COUNT` expansions per schema
@@ -30,7 +33,10 @@ Implementation details:
          dropped, or a one-branch `allOf`, is merged with the parent's
          other keywords. Other unions (`int | str`), branches still untyped
          after step 1, and parents that also carry `type` / `format` are
-         left as they are.
+         left as they are. Branches get steps 1 and 2 only; the merged
+         node takes the references expanded in its typed branch, and its
+         children are normalized once, with them: normalizing a child
+         twice would expand a recursive reference one level more.
       What is left as is stays untyped (fail closed: no numeric or date
       constraint compiles on it). `get_fact_list` applies it, and so do the
       compiler and `json_form`: the projection and the compiler must type
@@ -133,7 +139,25 @@ Implementation details:
       `9999-12-31T23:59:59-01:00`).
     - unprojectable values raise `ProjectionError` (a `ValueError`) with
       a `code` (`PROJECTION_ERROR_CODE_LIST`) and, for call arguments, the
-      `path_list` of the value and the `type_list` of its node.
+      `path_list` of the value and the `type_list` of its node. Arguments
+      are projected depth first, object members in code point order of
+      their keys (Python's `str` order), array items by index, a
+      container's type checked before its children; the first
+      unprojectable value is reported, whatever the member order of the
+      parser. A number beyond binary64 (`1e400`, read as infinite) is
+      `OUT_OF_RANGE` on any node, before the type check.
+    - requests are read before any projection: `parse_request_body`
+      refuses a body with two members of the same name in one object (the
+      authorizer and the server could read different values) or a string
+      or member name holding a UTF-16 surrogate (not Unicode text; Biscuit
+      strings cannot hold one); `read_call_params` refuses `tools/call`
+      params whose `name` is not a string or whose `arguments` is present
+      but not an object (`null` included), and surrogates in the name or
+      the arguments; `get_fact_list` checks the arguments and the tool
+      name again. All raise `InvalidRequestError`, answered as an invalid
+      request (a JSON-RPC error), never as a refusal. Only the component
+      that parses the body can see duplicate names: a server handed
+      parsed params must run the tool on that same value.
     - sub-schemas come from `properties`, then `additionalProperties`, then
       `items`; a missing sub-schema, or one that is not an object (the
       boolean schemas `true` and `false`), is an empty dict: its leaves are
@@ -180,6 +204,10 @@ Implementation details:
 Usage tips:
     from biscuit_auth import Biscuit
     from agentdiet.tool_schema import tool_schema as ts
+
+    # raises InvalidRequestError (duplicate names, surrogates, bad params)
+    body = ts.parse_request_body(raw_body)
+    tool_name, arguments_dict = ts.read_call_params(body["params"])
 
     token = Biscuit.from_base64(token_b64, root_public_key)
     # raises on deny; treat any error as deny
@@ -268,6 +296,10 @@ _MAX_REF_EXPANSION_COUNT = 1000
 
 # an array index in a JSON pointer (RFC 6901): ASCII digits, no leading zero
 _ARRAY_INDEX_PATTERN = re.compile(r"0|[1-9][0-9]*")
+# a reference token whose every `%` starts a percent-encoded byte
+_PERCENT_ENCODED_PATTERN = re.compile(r"(?:[^%]|%[0-9A-Fa-f]{2})*")
+# UTF-16 surrogates: a string holding one is not Unicode text
+_SURROGATE_PATTERN = re.compile("[\ud800-\udfff]")
 
 _COMPILER_CHECK_CODE = "check if ad:compiler($v), $v >= {min_version}"
 _COMPILER_CHECK_PATTERN = re.compile(r"check if ad:compiler\(\$v\), \$v >= -?\d+")
@@ -293,6 +325,76 @@ class ProjectionError(ValueError):
         self.code = code
         self.path_list = path_list
         self.type_list = list(type_list)
+
+
+class InvalidRequestError(ValueError):
+    """A request the authorizer refuses to read, before any projection.
+
+    Its body has an object with two members of the same name, a string
+    (value or member name) holding a UTF-16 surrogate, or `tools/call`
+    params of the wrong shape. It is answered as an invalid request (a
+    JSON-RPC error), never as a refusal of the token.
+    """
+
+
+def parse_request_body(body):
+    """Parse the body of a request for an authorizer, refusing what two parsers may read apart.
+
+    Args:
+        body (str | bytes): The request body, as received.
+
+    Returns:
+        object: The parsed JSON value.
+
+    Raises:
+        InvalidRequestError: An object holds two members of the same name,
+            or a string holds a surrogate (see the module docstring).
+        ValueError: The body is not JSON (`NaN` and `Infinity` included).
+    """
+    value = json.loads(body, object_pairs_hook=_reject_duplicate_names,
+                       parse_constant=_reject_constant)
+    if holds_surrogate(value):
+        raise InvalidRequestError("a string of the request holds a UTF-16 surrogate")
+    return value
+
+
+def read_call_params(params_dict):
+    """Return the tool name and arguments of `tools/call` params.
+
+    Args:
+        params_dict (dict): `params` of the JSON-RPC request.
+
+    Returns:
+        tuple[str, dict]: The tool name and the arguments, `{}` when
+        `arguments` is absent.
+
+    Raises:
+        InvalidRequestError: `params` is not an object, `name` is not a
+            string, `arguments` is present but not an object (`null`
+            included), or the name or the arguments hold a surrogate.
+    """
+    if not isinstance(params_dict, dict):
+        raise InvalidRequestError("params must be an object")
+    tool_name = params_dict.get("name")
+    if not isinstance(tool_name, str):
+        raise InvalidRequestError("params.name must be a string")
+    arguments_dict = params_dict.get("arguments", {})
+    if not isinstance(arguments_dict, dict):
+        raise InvalidRequestError("params.arguments must be an object")
+    if holds_surrogate(tool_name) or holds_surrogate(arguments_dict):
+        raise InvalidRequestError("a string of the call holds a UTF-16 surrogate")
+    return tool_name, arguments_dict
+
+
+def holds_surrogate(value):
+    """Return whether a JSON value holds a string or member name with a UTF-16 surrogate."""
+    if isinstance(value, str):
+        return _SURROGATE_PATTERN.search(value) is not None
+    if isinstance(value, dict):
+        return any(holds_surrogate(key) or holds_surrogate(item) for key, item in value.items())
+    if isinstance(value, list):
+        return any(holds_surrogate(item) for item in value)
+    return False
 
 
 def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict,
@@ -328,6 +430,8 @@ def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict,
     Raises:
         AuthorizationError: A check failed, a deny policy matched or no
             policy matched.
+        InvalidRequestError: The arguments are not an object, or a string
+            holds a surrogate (see `get_fact_list`).
         ProjectionError: An argument cannot be projected (see the module
             docstring).
         TypeError: An argument has an unsupported JSON type.
@@ -494,15 +598,24 @@ def get_fact_list(server_name, tool_name, arguments_dict, schema_dict, now=None)
         below the root (see the module docstring).
 
     Raises:
+        InvalidRequestError: arguments_dict is not a dict, or the tool name
+            or the arguments hold a surrogate; checked before projecting.
         ProjectionError: A value cannot be projected (see the module
-            docstring).
+            docstring): the first in the order of the projection.
         TypeError: A leaf has an unsupported JSON type.
     """
+    if not isinstance(arguments_dict, dict):
+        raise InvalidRequestError("arguments must be an object")
+    if holds_surrogate(tool_name) or holds_surrogate(arguments_dict):
+        raise InvalidRequestError("a string of the call holds a UTF-16 surrogate")
+
     schema_dict = normalize_schema(schema_dict)
     if not isinstance(schema_dict, dict):
         schema_dict = {}
     fact_list = _get_context_fact_list(server_name, tool_name, _hash_summary(schema_dict), now)
-    for key, value in arguments_dict.items():
+    # members in code point order of their keys: which unprojectable value
+    # is reported must not depend on the parser's member order
+    for key, value in sorted(arguments_dict.items()):
         child_schema_dict = _get_property_schema(schema_dict, key)
         _collect_arg_facts(value, child_schema_dict, [key], fact_list)
     return fact_list
@@ -685,8 +798,16 @@ class _RefResolver:
             return None
         node = self.root_dict
         for token in ref[2:].split("/"):
-            # a JSON pointer in a URI fragment: percent-decoded, then ~1 ~0
-            token = unquote(token).replace("~1", "/").replace("~0", "~")
+            # a JSON pointer in a URI fragment: percent-decoded, then ~1 ~0;
+            # a `%` without two hex digits, or bytes that are not UTF-8,
+            # leave the reference unresolved
+            if not _PERCENT_ENCODED_PATTERN.fullmatch(token):
+                return None
+            try:
+                token = unquote(token, errors="strict")
+            except UnicodeDecodeError:
+                return None
+            token = token.replace("~1", "/").replace("~0", "~")
             if isinstance(node, dict) and token in node:
                 node = node[token]
             elif (isinstance(node, list) and _ARRAY_INDEX_PATTERN.fullmatch(token)
@@ -699,8 +820,7 @@ class _RefResolver:
 
 def _normalize(schema_dict, resolver, ref_tuple):
     """Normalize one node; ref_tuple holds the references being expanded."""
-    schema_dict, ref_tuple = _inline_ref(schema_dict, resolver, ref_tuple)
-    schema_dict = _collapse_union(schema_dict, resolver, ref_tuple)
+    schema_dict, ref_tuple = _normalize_node(schema_dict, resolver, ref_tuple)
     result_dict = dict(schema_dict)
     if isinstance(result_dict.get("properties"), dict):
         result_dict["properties"] = {
@@ -732,36 +852,52 @@ def _inline_ref(schema_dict, resolver, ref_tuple):
         ref_tuple = ref_tuple + (ref,)
 
 
+def _normalize_node(schema_dict, resolver, ref_tuple):
+    """Inline the references of one node and collapse its union, not its children.
+
+    Returns (node, the references expanded on its path, its own included).
+    """
+    schema_dict, ref_tuple = _inline_ref(schema_dict, resolver, ref_tuple)
+    return _collapse_union(schema_dict, resolver, ref_tuple)
+
+
 def _collapse_union(schema_dict, resolver, ref_tuple):
-    """Return schema_dict with its nullable union merged, or unchanged."""
+    """Return (schema_dict with its nullable union merged, its references).
+
+    Unchanged, with ref_tuple, when the union does not collapse. A merged
+    node takes the references of its typed branch, so its children are
+    normalized once, with every reference expanded on their path.
+    """
     union_key_list = [key for key in _UNION_KEY_LIST if key in schema_dict]
     if len(union_key_list) != 1 or schema_dict.keys() & _TYPING_KEY_SET:
-        return schema_dict
+        return schema_dict, ref_tuple
     union_key = union_key_list[0]
     branch_list = schema_dict[union_key]
     if not isinstance(branch_list, list) or not all(isinstance(branch, dict)
                                                     for branch in branch_list):
-        return schema_dict
-    # normalized first: a branch may be a reference
-    branch_list = [_normalize(branch, resolver, ref_tuple) for branch in branch_list]
+        return schema_dict, ref_tuple
+    # references and unions first: a branch may be a reference; its
+    # children are normalized once, below the merged node
+    branch_pair_list = [_normalize_node(branch, resolver, ref_tuple) for branch in branch_list]
     if union_key == "allOf":
-        typed_branch_list = branch_list
+        typed_pair_list = branch_pair_list
     else:
-        typed_branch_list = [branch for branch in branch_list
-                             if get_type_set(branch) != {"null"}]
-    if len(typed_branch_list) != 1:
-        return schema_dict
-    branch_dict = typed_branch_list[0]
+        typed_pair_list = [(branch, branch_ref_tuple)
+                           for branch, branch_ref_tuple in branch_pair_list
+                           if get_type_set(branch) != {"null"}]
+    if len(typed_pair_list) != 1:
+        return schema_dict, ref_tuple
+    branch_dict, branch_ref_tuple = typed_pair_list[0]
     type_set = get_type_set(branch_dict)
     # an untyped branch (unresolved $ref, {}) would become "null only"
     if not type_set:
-        return schema_dict
+        return schema_dict, ref_tuple
 
     merged_dict = {key: value for key, value in schema_dict.items() if key != union_key}
     merged_dict.update(branch_dict)
-    if len(typed_branch_list) < len(branch_list):
+    if len(typed_pair_list) < len(branch_list):
         merged_dict["type"] = sorted(type_set | {"null"})
-    return merged_dict
+    return merged_dict, branch_ref_tuple
 
 
 def _summarize(schema_dict):
@@ -945,15 +1081,23 @@ def _get_json_type_set(value):
 
 
 def _collect_arg_facts(value, schema_dict, path_list, fact_list):
-    """Append the mcp:arg and mcp:arg_container facts of value to fact_list."""
+    """Append the mcp:arg and mcp:arg_container facts of value to fact_list.
+
+    Depth first, object members in code point order of their keys, array
+    items by index; a container's type is checked before its children.
+    """
     type_set = get_type_set(schema_dict)
+    # a JSON number beyond binary64 (`1e400`), on any node
+    if isinstance(value, (float, Decimal)) and not Decimal(value).is_finite():
+        raise ProjectionError(OUT_OF_RANGE, f"argument {path_list!r}: number out of range",
+                              path_list, sorted(type_set))
     if type_set and not type_set & _get_json_type_set(value):
         raise ProjectionError(WRONG_TYPE, f"argument {path_list!r} is not of type "
                                           f"{sorted(type_set)}", path_list, sorted(type_set))
 
     if isinstance(value, dict):
         fact_list.append(_make_container_fact(path_list, "object"))
-        for key, child in value.items():
+        for key, child in sorted(value.items()):
             child_schema_dict = _get_property_schema(schema_dict, key)
             _collect_arg_facts(child, child_schema_dict, path_list + [key], fact_list)
         return
@@ -972,6 +1116,21 @@ def _collect_arg_facts(value, schema_dict, path_list, fact_list):
         raise ProjectionError(error.code, f"argument {path_list!r}: {error}", path_list,
                               sorted(type_set)) from None
     fact_list.append(Fact("mcp:arg({path}, {value})", {"path": path_list, "value": leaf}))
+
+
+def _reject_duplicate_names(pair_list):
+    """object_pairs_hook of json.loads refusing two members of the same name."""
+    object_dict = {}
+    for key, value in pair_list:
+        if key in object_dict:
+            raise InvalidRequestError(f"duplicate member name {key!r}")
+        object_dict[key] = value
+    return object_dict
+
+
+def _reject_constant(name):
+    """parse_constant hook of json.loads refusing NaN and Infinity, which are not JSON."""
+    raise ValueError(f"not JSON: {name}")
 
 
 def _make_container_fact(path_list, kind):

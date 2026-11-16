@@ -63,11 +63,14 @@ Implementation details:
       `boolean` one, a number an `integer` / `number` one): a value of
       another type never equals a projected argument, so `Forbid(["count"],
       "0")` on an integer would never fire and `Equals` would deny every
-      call. Numeric bounds need an `integer` / `number` argument too. Such
-      constraints raise `ValueError`. A value set (`OneOf`, `AllItemsIn`)
-      holding both a boolean and a number raises it too
-      (`is_boolean_number_mix`): Python sets merge `True` with 1, and
-      Biscuit parameters cannot write a set holding both.
+      call. Numeric bounds need an argument typed `integer` and / or
+      `number` only (`null` aside), and `DateRange` a `string` argument
+      with `format: date-time`: on another type of the argument, a value
+      could only deny, with an evaluation error. Such constraints raise
+      `ValueError`. A value set (`OneOf`, `AllItemsIn`) holding more than
+      one kind of value (strings, numbers, booleans) raises it too
+      (`has_mixed_kinds`): Biscuit sets hold one type of term, and Python
+      sets merge `True` with 1.
     - bounds and values the projection refuses (an integer beyond +-(2^53 -
       1), a number beyond int64 once scaled, a date-time that is not RFC
       3339 or is before 1970) raise `ValueError`, like the call arguments
@@ -199,8 +202,10 @@ Implementation details:
       path steps, string values of `Equals`, `OneOf`, `AllItemsIn` and
       `Forbid`, `user`, the URI of `get_resource_check`) is refused when
       created if it holds `"`, `\\` or a line break (`UNSAFE_CHARACTERS`,
-      `check_text`): Biscuit renders strings unescaped, so such a string
-      would make the text of the block ambiguous. With this rule, every
+      `check_text`), or a UTF-16 surrogate (not Unicode text; Biscuit
+      strings cannot hold one): Biscuit renders strings unescaped, so a
+      quote or a line break would make the text of the block ambiguous.
+      With this rule, every
       compiled statement renders as one line ending in `;`, every string
       in it is `"` followed by characters other than `"` up to the next
       `"`, and the text of a compiled block splits into its statements
@@ -1288,23 +1293,24 @@ def check_text(value, label):
         ValueError: value is a string holding a character of
             `UNSAFE_CHARACTERS`.
     """
-    if isinstance(value, str) and any(character in UNSAFE_CHARACTERS for character in value):
+    if not isinstance(value, str):
+        return
+    if any(character in UNSAFE_CHARACTERS for character in value):
         raise er.PolicyError(er.PARAMETER_RULE, f"{label} must not contain '\"', '\\' or a "
                                                 f"line break: {value!r}")
+    if ts.holds_surrogate(value):
+        raise er.PolicyError(er.PARAMETER_RULE, f"{label} must be Unicode text, without a "
+                                                f"UTF-16 surrogate: {value!r}")
 
 
-def is_boolean_number_mix(value_iterable):
-    """Return whether values hold both a boolean and a number.
+def has_mixed_kinds(value_iterable):
+    """Return whether values hold more than one kind: strings, numbers, booleans.
 
-    Python sets merge `True` with 1 and `False` with 0, and Biscuit
-    parameters cannot write a set holding both, so such sets are refused
-    rather than losing a value.
+    Biscuit sets hold one type of term. Date-time strings (and `datetime`
+    values) are strings here: on a date-time argument they all become
+    dates. Python sets also merge `True` with 1 and `False` with 0.
     """
-    value_list = list(value_iterable)
-    has_boolean = any(isinstance(value, bool) for value in value_list)
-    has_number = any(isinstance(value, (int, float, Decimal)) and not isinstance(value, bool)
-                     for value in value_list)
-    return has_boolean and has_number
+    return len({_get_value_kind(value) for value in value_iterable}) > 1
 
 
 def format_path(path_list):
@@ -1370,10 +1376,20 @@ def _check_values(value_iterable):
 
 
 def _check_value_mix(value_iterable):
-    """Raise ValueError if a value set mixes booleans and numbers."""
-    if is_boolean_number_mix(value_iterable):
-        raise er.PolicyError(er.INVALID_PARAMETER,
-                             "a value set must not mix booleans and numbers")
+    """Raise ValueError if a value set holds more than one kind of value."""
+    if has_mixed_kinds(value_iterable):
+        raise er.PolicyError(er.INVALID_PARAMETER, "a value set must hold strings only, "
+                                                   "numbers only or booleans only")
+
+
+def _get_value_kind(value):
+    """Return the kind of a value in a set: "boolean", "number" or "string"."""
+    # bool must be tested before int: bool is a subclass of int
+    if isinstance(value, bool):
+        return "boolean"
+    if isinstance(value, (int, float, Decimal)):
+        return "number"
+    return "string"
 
 
 def _get_argument_schema(schema_dict, path_list):
@@ -1518,12 +1534,15 @@ def _make_bound_condition(schema_dict, path_list, min_value, max_value, required
     if min_value is None and max_value is None:
         raise er.PolicyError(er.NO_BOUNDS, f"bound constraint without bounds: {path_list!r}")
     sub_schema_dict = _get_scalar_schema(schema_dict, path_list)
-    if is_date and sub_schema_dict.get("format") != "date-time":
+    type_set = ts.get_type_set(sub_schema_dict) - {"null"}
+    # a value of another type of the argument could only deny, with an
+    # evaluation error
+    if is_date and (type_set != {"string"} or sub_schema_dict.get("format") != "date-time"):
         raise er.PolicyError(er.WRONG_TYPE,
-                             f"DateRange needs a date-time argument: {path_list!r}")
-    if not is_date and not ts.get_type_set(sub_schema_dict) & {"integer", "number"}:
-        raise er.PolicyError(er.WRONG_TYPE,
-                             f"numeric bound needs an integer/number argument: {path_list!r}")
+                             f"DateRange needs a date-time string argument: {path_list!r}")
+    if not is_date and not type_set <= {"integer", "number"}:
+        raise er.PolicyError(er.WRONG_TYPE, f"numeric bound needs an argument typed integer "
+                                            f"or number only: {path_list!r}")
 
     expression_list = []
     parameter_dict = {}
@@ -1641,9 +1660,11 @@ def _require_bool(value, name):
 
 
 def _require_count(value, name):
-    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+    # max_items writes the index of its count: the range of path indexes
+    if isinstance(value, bool) or not isinstance(value, int) \
+            or not 0 <= value <= ts.MAX_SAFE_INTEGER:
         raise er.PolicyError(er.INVALID_PARAMETER,
-                             f"{name} must be a non-negative integer: {value!r}")
+                             f"{name} must be an integer in [0, 2^53 - 1]: {value!r}")
 
 
 def _to_schema_number(value):
@@ -1781,14 +1802,16 @@ def _explain(path_list, value, requirement, required, hint="", item_accepts=None
     suffix = f"; {hint}" if hint else ""
     if value is MISSING:
         if required:
-            return f"`{path}` is missing; this grant requires it: {requirement}"
+            return f"`{path}` is missing; this token requires it: {requirement}"
         return f"`{path}` must be {requirement}"
     if value is None:
         return f"`{path}` is null; it must be {requirement}"
 
     if isinstance(value, list) and item_accepts is not None:
         for index, item in enumerate(value):
-            if isinstance(item, (dict, list)) or not item_accepts(item):
+            if isinstance(item, (dict, list)):
+                return f"`{path}[{index}]` must be a single value: {requirement}"
+            if not item_accepts(item):
                 return (f"`{path}[{index}]` = {quote_value(item)} is not "
                         f"{requirement}{suffix}")
         return f"`{path}`: every item must be {requirement}"

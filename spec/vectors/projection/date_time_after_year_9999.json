@@ -101,7 +101,10 @@
   },
   "expected": {
     "error": "unprojectable",
-    "code": "out_of_range"
+    "code": "out_of_range",
+    "path": [
+      "when"
+    ]
   },
   "notes": "The same instant in UTC is in year 10000: refused, like any date out of range."
 }

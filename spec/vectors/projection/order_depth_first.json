@@ -1,0 +1,49 @@
+{
+  "name": "order_depth_first",
+  "input": {
+    "server": "example",
+    "tool": "tool",
+    "arguments": {
+      "b": "x",
+      "a": {
+        "y": 1,
+        "x": 0.1234567
+      }
+    },
+    "schema": {
+      "type": "object",
+      "properties": {
+        "！": {
+          "type": "integer"
+        },
+        "😀": {
+          "type": "number"
+        },
+        "a": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "integer"
+            }
+          }
+        },
+        "b": {
+          "type": "integer"
+        }
+      }
+    },
+    "time": "2026-06-01T00:00:00Z"
+  },
+  "expected": {
+    "error": "unprojectable",
+    "code": "too_precise",
+    "path": [
+      "a",
+      "x"
+    ]
+  },
+  "notes": "Depth first: the members of a are projected before b, so a.x (more than 6 decimals) is reported, not b (a string under integer)."
+}

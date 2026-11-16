@@ -266,11 +266,12 @@ def test_tools_list_drops_tools_removed_by_caveat_block(client, make_token):
     assert list_tool_names(client, token) == {"delete_orders"}
 
 
-def test_tools_list_respects_audience(client, make_token):
+def test_token_for_another_endpoint_is_401(client, make_token):
     assert list_tool_names(client, make_token([QUERY_POLICY],
                                               resource=RESOURCE_URI)) == {"query_orders"}
-    assert list_tool_names(client, make_token(
-        [QUERY_POLICY], resource="https://other.example/mcp")) == set()
+    token = make_token([QUERY_POLICY], resource="https://other.example/mcp")
+
+    assert mcp_post(client, "tools/list", {}, token).status_code == 401
 
 
 def test_catalog_token_lists_all_tools(client, issuer_key_pair):

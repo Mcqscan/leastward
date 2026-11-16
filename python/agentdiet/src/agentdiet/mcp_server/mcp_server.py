@@ -17,8 +17,9 @@ Implementation details:
       every token until `protect` ran, so a server that forgets it refuses
       everything instead of serving unchecked calls.
     - token verification: `agentdiet.resource_server.verify_token` against
-      the trusted issuers, for this server's name (issuer trusted for it,
-      signature, expiry). A rejected token is answered by the SDK: 401 with
+      the trusted issuers, for this server's name and endpoint (issuer
+      trusted for it, signature, expiry, audience: a token bound to another
+      endpoint is rejected). A rejected token is answered by the SDK: 401 with
       `WWW-Authenticate: Bearer error="invalid_token", error_description=
       "Authentication required", resource_metadata="<metadata URL>"`, the
       same for a missing, malformed, untrusted or expired token (the gateway
@@ -58,7 +59,12 @@ Implementation details:
         the chain): `tools/list` and `server/discover` are filtered as
         dicts, and any other shape is an internal error, never passed
         unfiltered.
-      - `tools/call`: a tool `tools/list` would not show (unknown,
+      - `tools/call`: params of the wrong shape (`ts.read_call_params`: a
+        `name` that is not a string, `arguments` present but not an object,
+        `null` included, a UTF-16 surrogate in the name or the arguments):
+        -32602. The SDK parses the body and the tool runs on that same
+        value, so duplicate member names give no second reading. A tool
+        `tools/list` would not show (unknown,
         ungranted, removed by a caveat block): -32602 (unknown tool); one
         hidden only because its schema changed since the token was
         compiled: a tool result with `isError: true` saying so and to get a
@@ -124,6 +130,7 @@ from referencing.exceptions import Unresolvable
 
 from agentdiet.resource_server import listing
 from agentdiet.resource_server import resource_server as rs
+from agentdiet.tool_schema import tool_schema as ts
 
 logger = logging.getLogger(__name__)
 
@@ -215,7 +222,8 @@ class ServerAuthorization:
         Raises:
             TokenError: The token is rejected (see `rs.verify_token`).
         """
-        token, issuer = rs.verify_token(token_b64, self.issuer_by_key_id_dict, self.server_name)
+        token, issuer = rs.verify_token(token_b64, self.issuer_by_key_id_dict, self.server_name,
+                                        self.resource_uri)
         return VerifiedToken(token, issuer, rs.get_user(token))
 
 
@@ -298,10 +306,10 @@ class _AuthorizationMiddleware:
 
     async def _call_tool(self, ctx, call_next, verified):
         """Authorize a tools/call and run it, or refuse it."""
-        params = ctx.params or {}
-        tool_name = params.get("name")
-        if not isinstance(tool_name, str):
-            raise MCPError(INVALID_PARAMS, "params.name must be a string")
+        try:
+            tool_name, arguments_dict = ts.read_call_params(ctx.params or {})
+        except ts.InvalidRequestError as error:
+            raise MCPError(INVALID_PARAMS, str(error)) from None
         schema_dict = await self._get_input_schema(tool_name)
         try:
             is_listed = schema_dict is not None and rs.is_tool_listed(
@@ -316,11 +324,6 @@ class _AuthorizationMiddleware:
         if not is_listed:
             self._log_call(verified, tool_name, "unknown tool")
             raise MCPError(INVALID_PARAMS, f"Unknown tool: {tool_name}")
-        arguments_dict = params.get("arguments")
-        if arguments_dict is None:
-            arguments_dict = {}
-        if not isinstance(arguments_dict, dict):
-            raise MCPError(INVALID_PARAMS, "params.arguments must be an object")
 
         try:
             validator = validator_for(schema_dict)(schema_dict, registry=Registry())

@@ -1,0 +1,85 @@
+{
+  "name": "ref_recursive_in_nested_union",
+  "input": {
+    "schema": {
+      "type": "object",
+      "properties": {
+        "head": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Node"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "$defs": {
+        "Node": {
+          "type": "object",
+          "properties": {
+            "next": {
+              "$ref": "#/$defs/Node"
+            }
+          }
+        }
+      }
+    }
+  },
+  "expected": {
+    "normalized": {
+      "type": "object",
+      "properties": {
+        "head": {
+          "type": [
+            "null",
+            "object"
+          ],
+          "properties": {
+            "next": {
+              "$ref": "#/$defs/Node"
+            }
+          }
+        }
+      },
+      "$defs": {
+        "Node": {
+          "type": "object",
+          "properties": {
+            "next": {
+              "$ref": "#/$defs/Node"
+            }
+          }
+        }
+      }
+    },
+    "summary": [
+      {
+        "path": [
+          "head"
+        ],
+        "type": [
+          "null",
+          "object"
+        ]
+      },
+      {
+        "path": [
+          "head",
+          "next"
+        ],
+        "type": []
+      }
+    ],
+    "schema_hash": "43932fd0dd3fd0ccb0044c676dfe5e98"
+  },
+  "notes": "A union inside the typed branch of a union: the references the inner collapse expanded are those of the merged node too, so head.next stays a $ref."
+}

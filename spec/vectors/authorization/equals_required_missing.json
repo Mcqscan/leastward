@@ -100,7 +100,7 @@
         "check": "check if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"text\"], $v), $v == \"hello\" or mcp:listing(true)"
       }
     ],
-    "reason": "issuer grant: `text` is missing; this grant requires it: equal to \"hello\""
+    "reason": "issuer grant: `text` is missing; this token requires it: equal to \"hello\""
   },
   "notes": "A required argument that is absent denies."
 }

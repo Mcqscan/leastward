@@ -517,7 +517,7 @@ def test_invalid_user_is_rejected(user):
         pytest.param(cv.AllItemsIn(["customer"], {"x"}), id="all-items-on-string"),
         # numbers on non-numeric arguments: `5` and `5.0` project differently
         pytest.param(cv.Equals(["untyped"], 5), id="equals-number-on-untyped"),
-        pytest.param(cv.OneOf(["untyped"], {5, "x"}), id="one-of-number-on-untyped"),
+        pytest.param(cv.OneOf(["untyped"], {5, 6}), id="one-of-number-on-untyped"),
         pytest.param(cv.Forbid(["untyped"], Decimal(5)), id="forbid-number-on-untyped"),
         pytest.param(cv.Forbid(["customer"], 5), id="forbid-number-on-string"),
         pytest.param(cv.AllItemsIn(["untyped_list"], {5}), id="all-items-number-on-untyped"),

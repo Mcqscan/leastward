@@ -106,7 +106,11 @@
   },
   "expected": {
     "error": "unprojectable",
-    "code": "wrong_type"
+    "code": "wrong_type",
+    "path": [
+      "numbers",
+      1
+    ]
   },
   "notes": "Items are checked against items: an array where a number is typed."
 }

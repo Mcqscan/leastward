@@ -14,7 +14,8 @@ Implementation details:
       MCP SDK's `TokenVerifier`); `verify_authorization` first reads it from
       the request's `Authorization` headers (exactly one, `Bearer <base64>`).
       A missing or malformed header, an unknown key id, a bad signature, an
-      issuer not trusted for the called server, an expired token, or a
+      issuer not trusted for the called server, an expired token, a token
+      bound to another endpoint, or a
       token whose authority block names only compiler versions older than
       `ts.MIN_COMPILER_VERSION` (`OUTDATED_COMPILER_TEXT`: get a new token)
       raise `TokenError` (HTTP 401 for the caller); no `Authorization` header at
@@ -46,7 +47,14 @@ Implementation details:
       removed the tool keeps it unknown.
     - every listing and call authorization gets `mcp:resource(uri)`, the
       canonical URI of the called endpoint, so a token can be bound to one
-      server with `check if mcp:resource("<uri>")`.
+      server with `check if mcp:resource("<uri>")`. A failed check of
+      exactly that shape (`cv.is_resource_check`), in any block, is a token
+      error (`OTHER_AUDIENCE_TEXT`, HTTP 401), as MCP authorization
+      answers a token for another audience, so that the client gets a new
+      token; expiry is reported first. Verification checks it too when
+      given the endpoint's URI (`resource_uri`), with
+      `time(now)` and `mcp:resource(uri)` only. A holder can append an
+      audience check of their own, which only gets their own token a 401.
     - every listing and call authorization also gets the compiler version
       check (`ts.get_compiler_check()`, added by `agentdiet.tool_schema`):
       tokens whose authority block was compiled before
@@ -55,8 +63,9 @@ Implementation details:
       Catalog access does not need it (it grants no call).
     - non-tool methods (`may_use_passthrough`, for gateway servers with
       passthrough): the token cannot restrict them one by one, but must list
-      at least one tool of the server, so its audience binding, its rights
-      and its caveat blocks still decide whether it reaches the server.
+      at least one tool of the server, so its rights and its caveat blocks
+      still decide whether it reaches the server (its audience is checked
+      first, as a token error).
     - catalog access is a `catalog(server)` fact of the authority block, for
       the same reason as rights. It lets the holder list every tool of the
       server (e.g. an issuer reading tool schemas), but grants no call:
@@ -157,6 +166,10 @@ logger = logging.getLogger(__name__)
 REASON_LENGTH = 300
 # why a token compiled before ts.MIN_COMPILER_VERSION is rejected
 OUTDATED_COMPILER_TEXT = "token compiled by an outdated issuer; get a new token"
+# why a token whose expiry check fails is rejected
+EXPIRED_TEXT = "token expired"
+# why a token whose audience check fails at this endpoint is rejected
+OTHER_AUDIENCE_TEXT = "token is for another server"
 # reason of a call denied at the authorizer's time limit
 LIMIT_REASON = ("the call is too large for the token's checks (time limit reached); "
                 "send fewer items per call")
@@ -210,7 +223,8 @@ class CallDeniedError(Exception):
     """The token does not allow this tool call."""
 
 
-def verify_authorization(authorization_list, issuer_by_key_id_dict, server_name=None):
+def verify_authorization(authorization_list, issuer_by_key_id_dict, server_name=None,
+                         resource_uri=None):
     """Verify the token of a request's Authorization headers.
 
     Args:
@@ -220,6 +234,9 @@ def verify_authorization(authorization_list, issuer_by_key_id_dict, server_name=
             root key id.
         server_name (str | None): Name of the called server; None skips the
             issuer trust check, for requests not aimed at one server.
+        resource_uri (str | None): Canonical URI of the called endpoint;
+            None skips the audience check, for requests not aimed at one
+            endpoint.
 
     Returns:
         tuple[Biscuit, TrustedIssuer]: The verified token and its issuer.
@@ -236,10 +253,11 @@ def verify_authorization(authorization_list, issuer_by_key_id_dict, server_name=
     scheme, _, token_b64 = authorization_list[0].strip().partition(" ")
     if scheme.lower() != "bearer" or not token_b64.strip():
         raise TokenError("expected a Bearer token")
-    return verify_token(token_b64, issuer_by_key_id_dict, server_name)
+    return verify_token(token_b64, issuer_by_key_id_dict, server_name, resource_uri)
 
 
-def verify_token(token_b64, issuer_by_key_id_dict, server_name=None, now=None):
+def verify_token(token_b64, issuer_by_key_id_dict, server_name=None, resource_uri=None,
+                 now=None):
     """Verify a base64 token and check its issuer may grant the server.
 
     Args:
@@ -248,6 +266,8 @@ def verify_token(token_b64, issuer_by_key_id_dict, server_name=None, now=None):
             root key id.
         server_name (str | None): Name of the called server; None skips the
             issuer trust check, for requests not aimed at one server.
+        resource_uri (str | None): Canonical URI of the called endpoint
+            (`mcp:resource`); None skips the audience check.
         now (datetime | None): Aware time of the expiry check; None means
             the current time.
 
@@ -256,8 +276,8 @@ def verify_token(token_b64, issuer_by_key_id_dict, server_name=None, now=None):
 
     Raises:
         TokenError: The token is malformed, not signed by a trusted issuer,
-            expired, compiled by an outdated compiler, or its issuer is not
-            trusted for `server_name`.
+            expired, bound to another endpoint, compiled by an outdated
+            compiler, or its issuer is not trusted for `server_name`.
     """
     selected_issuer_list = []
 
@@ -276,7 +296,7 @@ def verify_token(token_b64, issuer_by_key_id_dict, server_name=None, now=None):
     if server_name is not None and server_name not in issuer.server_set:
         raise TokenError("token issuer is not trusted for this server")
 
-    _check_expiry(token, now)
+    _check_expiry(token, now, resource_uri)
     _check_compiler_version(token)
     return token, issuer
 
@@ -308,7 +328,7 @@ def get_listed_tool_set(token, server_name, schema_by_tool_name_dict, resource_u
         the checks of every block, for a listing.
 
     Raises:
-        TokenError: The token expired.
+        TokenError: The token expired, or is bound to another endpoint.
     """
     granted_tool_set = get_granted_tool_set(token, server_name)
     return {tool_name for tool_name, schema_dict in schema_by_tool_name_dict.items()
@@ -340,7 +360,7 @@ def is_tool_listed(token, server_name, tool_name, schema_dict, resource_uri, max
         bool: True when listed, False when the tool is unknown to the token.
 
     Raises:
-        TokenError: The token expired.
+        TokenError: The token expired, or is bound to another endpoint.
         CallDeniedError: Only the tool's schema bindings hide it; the
             message is the reason for the agent.
     """
@@ -382,7 +402,7 @@ def may_use_passthrough(token, server_name, schema_by_tool_name_dict, resource_u
             current time.
 
     Raises:
-        TokenError: The token expired.
+        TokenError: The token expired, or is bound to another endpoint.
     """
     return bool(get_listed_tool_set(token, server_name, schema_by_tool_name_dict, resource_uri,
                                     max_time, now))
@@ -441,17 +461,20 @@ def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict, r
             current time.
 
     Raises:
-        TokenError: The token expired.
+        TokenError: The token expired, or is bound to another endpoint.
         CallDeniedError: The token's checks or policies deny the call, or an
             argument cannot be projected into facts; its message is the
             reason for the agent.
+        ts.InvalidRequestError: The arguments are not an object, or the
+            tool name or the arguments hold a surrogate: an invalid
+            request, not a refusal.
     """
     try:
         ts.authorize_call(token, server_name, tool_name, arguments_dict, schema_dict,
                           extra_fact_list=[_get_resource_fact(resource_uri)],
                           max_time=max_time, now=now)
     except AuthorizationError as error:
-        _raise_if_expired(error)
+        _raise_if_token_error(error)
         logger.info("call denied: server=%r tool=%r: %s", server_name, tool_name, error)
         reason = get_denial_reason(error, server_name, tool_name, arguments_dict, schema_dict)
         raise CallDeniedError(reason) from None
@@ -519,17 +542,23 @@ def is_expired(token):
     return False
 
 
-def _check_expiry(token, now=None):
-    """Raise TokenError if an expiry check of the token fails at now (None: the current time)."""
+def _check_expiry(token, now=None, resource_uri=None):
+    """Raise TokenError if an expiry or audience check of the token fails.
+
+    At now (None: the current time); the audience only when resource_uri
+    is given: without `mcp:resource`, every audience check fails.
+    """
     if now is None:
         now = datetime.now(tz=UTC)
-    builder = ts.build_authorizer_builder([Fact("time({now})", {"now": now.astimezone(UTC)})],
-                                          [Policy("allow if true")])
+    fact_list = [Fact("time({now})", {"now": now.astimezone(UTC)})]
+    if resource_uri is not None:
+        fact_list.append(_get_resource_fact(resource_uri))
+    builder = ts.build_authorizer_builder(fact_list, [Policy("allow if true")])
     try:
         builder.build(token).authorize()
-    # other checks fail without call facts: only expiry counts here
+    # other checks fail without call facts: only expiry and audience count
     except AuthorizationError as error:
-        _raise_if_expired(error)
+        _raise_if_token_error(error, check_audience=resource_uri is not None)
 
 
 def _authorize_listing(token, server_name, tool_name, schema_dict, resource_uri, max_time,
@@ -537,14 +566,14 @@ def _authorize_listing(token, server_name, tool_name, schema_dict, resource_uri,
     """Return None if the token lists the tool, else the AuthorizationError.
 
     Raises:
-        TokenError: The token expired.
+        TokenError: The token expired, or is bound to another endpoint.
     """
     try:
         ts.authorize_listing(token, server_name, tool_name, schema_dict,
                              extra_fact_list=[_get_resource_fact(resource_uri)],
                              max_time=max_time, now=now)
     except AuthorizationError as error:
-        _raise_if_expired(error)
+        _raise_if_token_error(error)
         return error
     return None
 
@@ -577,10 +606,17 @@ def _check_compiler_version(token):
         raise TokenError(OUTDATED_COMPILER_TEXT)
 
 
-def _raise_if_expired(error):
-    """Raise TokenError if an AuthorizationError lists a failed expiry check."""
-    if any(cv.is_expiry_check(check) for check in ts.get_failed_check_list(error)):
-        raise TokenError("token expired") from None
+def _raise_if_token_error(error, check_audience=True):
+    """Raise TokenError if an AuthorizationError lists a failed expiry or audience check.
+
+    Expiry first. A failed audience check means another endpoint only
+    when the authorizer had `mcp:resource` (check_audience).
+    """
+    source_list = ts.get_failed_check_list(error)
+    if any(cv.is_expiry_check(source) for source in source_list):
+        raise TokenError(EXPIRED_TEXT) from None
+    if check_audience and any(cv.is_resource_check(source) for source in source_list):
+        raise TokenError(OTHER_AUDIENCE_TEXT) from None
 
 
 def _explain_failed_check(origin, source, schema_by_tool_dict, arguments_dict):
@@ -605,17 +641,16 @@ def _explain_failed_check(origin, source, schema_by_tool_dict, arguments_dict):
     if recognized.kind == dc.SCHEMA_BINDING:
         return (f"{where}: the schema of the tool {cv.quote_value(recognized.tool_name)} "
                 f"changed since the token was issued; get a new token")
-    if recognized.kind == dc.RESOURCE:
-        return f"{where}: the token is for another server"
     if recognized.kind == dc.TOOL_ALLOW:
         tool_list = [tool for _, tool in recognized.tool_pair_list]
         return f"{where}: only the tools {cv.quote_value(tool_list)} are allowed"
 
     if recognized.kind == dc.REQUIRED_ARRAY:
         path = cv.format_path(recognized.path_list)
-        return f"{where}: `{path}` is missing; this grant requires it"
+        return f"{where}: `{path}` is missing; this token requires it"
 
-    # an expiry check: authorize_call raises a token error before any reason
+    # an expiry or audience check: authorize_call raises a token error
+    # before any reason
     return f"{where}: this check failed: {cv.quote_value(source)}"
 
 

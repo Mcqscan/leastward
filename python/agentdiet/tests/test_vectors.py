@@ -21,7 +21,13 @@ Implementation details:
         case compares the hashes of `schema` and `edited_schema`;
       - projection: the facts of `ts.get_fact_list`, rendered and sorted
         (their order is not normative), or `error: "unprojectable"` with
-        the `code` of the `ts.ProjectionError` it raises;
+        the `code` and the `path` of the `ts.ProjectionError` it raises
+        (the first unprojectable value). A case with a `request` (the raw
+        text of a `tools/call` request, for what a parsed value cannot
+        hold: duplicate member names, `1e400`, escaped surrogates) reads
+        it with `ts.parse_request_body` and `ts.read_call_params` first;
+        `error: "invalid_request"` when they, or `ts.get_fact_list`, raise
+        `ts.InvalidRequestError`;
       - compilation: policies parsed from their JSON form, compiled into a
         grant block (signed with the test key, plus the audience check of
         `cv.get_resource_check` when `resource` is set) or a caveat block
@@ -54,8 +60,9 @@ Implementation details:
         `CallDeniedError`, `token_error` with the text of `TokenError`, or
         `listed` / `unknown_tool`;
       - verification: what a resource server reads from a token before any
-        call, by `operation`: `rs.verify_token` at `time` (`verified`, or
-        `token_error` with the text of `TokenError`), `rs.has_catalog_access`
+        call, by `operation`: `rs.verify_token` at `time`, for the endpoint
+        `resource` (`verified`, or `token_error` with the text of
+        `TokenError`), `rs.has_catalog_access`
         for `server` and `rs.has_catalog_index_access` (`allowed`), or
         `rs.get_user` (`user`, null for none). Signature checks and key
         trust are left out (Biscuit's and the deployment's): the runner
@@ -159,11 +166,19 @@ def test_normalization(case):
 def test_projection(case):
     case_input, expected = case["input"], case["expected"]
     try:
-        fact_list = ts.get_fact_list(case_input["server"], case_input["tool"],
-                                     case_input["arguments"], case_input["schema"],
-                                     now=parse_time(case_input["time"]))
+        if "request" in case_input:
+            body = ts.parse_request_body(case_input["request"])
+            tool, arguments = ts.read_call_params(body["params"])
+        else:
+            tool, arguments = case_input["tool"], case_input["arguments"]
+        fact_list = ts.get_fact_list(case_input["server"], tool, arguments,
+                                     case_input["schema"], now=parse_time(case_input["time"]))
+    except ts.InvalidRequestError:
+        assert expected == {"error": "invalid_request"}
+        return
     except ts.ProjectionError as error:
-        assert expected == {"error": "unprojectable", "code": error.code}
+        assert expected == {"error": "unprojectable", "code": error.code,
+                            "path": error.path_list}
         return
     assert sorted(str(fact) for fact in fact_list) == expected["facts"]
 
@@ -306,6 +321,7 @@ def test_verification(case):
     if operation == "verify_token":
         try:
             rs.verify_token(case_input["token"], {None: issuer},
+                            resource_uri=case_input["resource"],
                             now=parse_time(case_input["time"]))
         except rs.TokenError as error:
             assert expected == {"outcome": "token_error", "reason": str(error)}

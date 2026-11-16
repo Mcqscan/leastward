@@ -1,0 +1,17 @@
+{
+  "name": "other_audience_and_outdated",
+  "input": {
+    "token": "EuABCnYKC2FkOmNvbXBpbGVyCgdleGFtcGxlCgR0b29sCgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgDIgkKBwiACBICEAEiDgoMCAQSAxiBCBIDGIIIMhAKDgoCCBsSCAiDCBIDGIQIEiQIABIgyY-5Y-_98MEMHKHIAIN-tmrnP_T3hYpRM1nV3vCIkaQaQE1pH6rD_CM8cbVKJd_I5Pa17W2d-vjbY88ejSO7HgIJAq4hlLbFgsAjiLZT1fqTjJ7tpQYvRNVqt2jsWmdxmwgiIgogbnnSVwtVK-s_n_QFVYCybuo1WfG4Vjbc9mqmtW_oGDE=",
+    "blocks": [
+      "ad:compiler(1);\nright(\"example\", \"tool\");\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n"
+    ],
+    "operation": "verify_token",
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://other.example.com/mcp"
+  },
+  "expected": {
+    "outcome": "token_error",
+    "reason": "token is for another server"
+  },
+  "notes": "The audience is checked before the compiler version."
+}

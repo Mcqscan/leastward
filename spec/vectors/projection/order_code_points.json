@@ -1,0 +1,45 @@
+{
+  "name": "order_code_points",
+  "input": {
+    "server": "example",
+    "tool": "tool",
+    "arguments": {
+      "😀": 0.1234567,
+      "！": "x"
+    },
+    "schema": {
+      "type": "object",
+      "properties": {
+        "！": {
+          "type": "integer"
+        },
+        "😀": {
+          "type": "number"
+        },
+        "a": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "integer"
+            }
+          }
+        },
+        "b": {
+          "type": "integer"
+        }
+      }
+    },
+    "time": "2026-06-01T00:00:00Z"
+  },
+  "expected": {
+    "error": "unprojectable",
+    "code": "wrong_type",
+    "path": [
+      "！"
+    ]
+  },
+  "notes": "Two unprojectable values: the first in code point order of the keys is reported. U+FF01 comes before U+1F600 in code point order; in UTF-16 code units (JavaScript's default sort) U+1F600 (D83D DE00) would come first."
+}

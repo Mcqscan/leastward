@@ -299,7 +299,7 @@ def get_message_list(constraint, arguments_dict, projected_dict=None, extra_fact
      ('`to[1]` = "x@foo.com, b@evil.com" is not one bare email address in foo.com; send one '
       'bare address per item or argument, e.g. name@foo.com')),
     (cv.EmailInDomain(["rcpt"], ["foo.com"]), {},
-     "`rcpt` is missing; this grant requires it: one bare email address in foo.com"),
+     "`rcpt` is missing; this token requires it: one bare email address in foo.com"),
     (cv.EmailListInDomain(["rcpt"], ["foo.com"]), {"rcpt": "a@foo.com; b@foo.com"},
      ('`rcpt` = "a@foo.com; b@foo.com" is not bare email addresses in foo.com, separated by '
       'commas; e.g. name@foo.com, other@foo.com')),

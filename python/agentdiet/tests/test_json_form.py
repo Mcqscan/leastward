@@ -98,8 +98,8 @@ def test_constraint_from_json(json_dict, expected):
     [
         (cv.Equals(["limit"], Decimal(100), required=False),
          {"type": "equals", "path": ["limit"], "value": 100, "required": False}),
-        (cv.OneOf(["status"], {"b", "a", 3}),
-         {"type": "one_of", "path": ["status"], "values": ["a", "b", 3], "required": True}),
+        (cv.OneOf(["status"], {"b", "c", "a"}),
+         {"type": "one_of", "path": ["status"], "values": ["a", "b", "c"], "required": True}),
         (cv.AtMost(["amount"], Decimal("12.5")),
          {"type": "at_most", "path": ["amount"], "max": "12.5", "required": True}),
         (cv.AtLeast(["amount"], Decimal("007.50")),

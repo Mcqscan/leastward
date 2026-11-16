@@ -101,7 +101,10 @@
   },
   "expected": {
     "error": "unprojectable",
-    "code": "invalid_date_time"
+    "code": "invalid_date_time",
+    "path": [
+      "when"
+    ]
   },
   "notes": "Offset minutes go from 00 to 59 (RFC 3339): +05:60 is refused, not read as +06:00."
 }

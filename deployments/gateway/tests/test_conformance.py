@@ -201,10 +201,10 @@ def test_audience(target, make_token):
     assert _list_tool_names(target, make_token([QUERY_POLICY],
                                                resource=RESOURCE_URI)) == {"query_orders"}
 
+    # a token for another endpoint is a token error, so the client gets a new one
     token = make_token([QUERY_POLICY], resource=f"{PUBLIC_BASE_URL}/billing/mcp")
-    assert _list_tool_names(target, token) == set()
-    assert read_message(_call(target, token, "query_orders",
-                              {"customer": "alice"}))["error"]["code"] == -32602
+    assert mcp_post(target, "tools/list", {}, token).status_code == 401
+    assert _call(target, token, "query_orders", {"customer": "alice"}).status_code == 401
 
 
 def test_catalog_token_lists_every_tool_but_grants_no_call(target, issuer_key_pair):

@@ -101,7 +101,10 @@
   },
   "expected": {
     "error": "unprojectable",
-    "code": "too_precise"
+    "code": "too_precise",
+    "path": [
+      "amount"
+    ]
   },
   "notes": "More than six decimals cannot be projected: the call is refused, never rounded."
 }

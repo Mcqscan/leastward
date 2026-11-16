@@ -1,0 +1,17 @@
+{
+  "name": "audience_other_shape",
+  "input": {
+    "token": "EpMECqYDCgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2VydmVyCgFzCghtY3A6dG9vbAoBdAoKbWNwOnNjaGVtYQogY2E1Yjg2ZjE5Y2FkNGZiNzFhNWZiODcwOGNmMDc5ZTcKDG1jcDpyZXNvdXJjZQobaHR0cHM6Ly9tY3AuZXhhbXBsZS5jb20vbWNwGAYiCQoHCIAIEgIQAiIJCgcIChIDGIEIIg4KDAgEEgMYgggSAxiDCDIlCiMKAggbEggIhAgSAwiFCBoTCgUKAwiFCAoECgIQAQoEGgIIAzJuClIKAggbEggIhggSAwiHCBIICIgIEgMIiQgaOAoFCgMIhwgKBQoDGIIICgQaAggWChYiFBIFCgMIiQgSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBChgKAggbEhIIiggSAxiCCBIDGIMIEgMYiwgyKAomCgIIGxIHCAUSAwiJCBoXCgUKAwiJCAoICgYggJy42AYKBBoCCAIyEAoOCgIIGxIICIwIEgMYjQgSJAgAEiDS__lkh09ML0CWyxKxdBRYMFAtwFBxvJ2gc4y9UxJ0lhpAWfd3yKF9epcH1vfcA1cY6mG9Uzpiwa2BEihpnBFT6e68c6R68JloLSC0umRoPmzaaaM36Mz-obLpY9z5ep7dCSgBGrgBCkwKAXUKHWh0dHBzOi8vb3RoZXIuZXhhbXBsZS5jb20vbWNwGAYyJgokCgIIGxIICIwIEgMIjggaFAoFCgMIjggKBQoDGI8ICgQaAggVEiQIABIgwrksxkCVf--r5BeHBmwvMG_uZ9zskIaOymot96Zd2fUaQFV2lFO1j5hoVxI-227qlBa4yKPNfYPqscsYsfV2IwhIyWQhJ8t7mF25bW3HbWqN5Kkf-YiSbidbuezBnOUUlgYoASIiCiBdBTisnl2En0NCj9tBujKi2PWf_nCcstbjw5sc8lKrwA==",
+    "blocks": [
+      "ad:compiler(2);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 1;\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
+      "check if mcp:resource($u), $u == \"https://other.example.com/mcp\";\n"
+    ],
+    "operation": "verify_token",
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp"
+  },
+  "expected": {
+    "outcome": "verified"
+  },
+  "notes": "A check on mcp:resource in another shape that fails is not an audience check: verification passes, and calls are denied by the check."
+}
