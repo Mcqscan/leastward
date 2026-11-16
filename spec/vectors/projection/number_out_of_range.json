@@ -100,7 +100,8 @@
     "time": "2026-06-01T00:00:00Z"
   },
   "expected": {
-    "error": "unprojectable"
+    "error": "unprojectable",
+    "code": "out_of_range"
   },
   "notes": "Out of the signed 64-bit range once scaled: refused."
 }

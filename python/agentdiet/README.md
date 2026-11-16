@@ -444,14 +444,19 @@ notices and a planner's log.
 
 ## Numbers and dates
 
+- A typed argument must have a JSON type of its type set: a string under
+  `integer`, or a `null` under a type without `null`, is rejected before
+  any check runs. An integral number (`5`, `5.0`) is both an `integer` and a
+  `number`.
 - Biscuit has no floats. Arguments typed `number` are stored as integers in
   millionths (`ts.NUMBER_SCALE = 10**6`): `12.5` becomes `12500000`. Values
   with more than 6 decimals, or outside the signed 64-bit range once scaled,
   are rejected rather than rounded.
-- Arguments typed `integer` are stored as is. A float like `5.0` becomes `5`;
-  `5.5` is rejected.
-- Strings with `format: date-time` become Datalog dates and must carry a
-  timezone.
+- Other integral numbers are stored as integers, `5.0` as `5`, within
+  +-(2^53 - 1) (the integers a double holds exactly); `5.5` is rejected
+  under `integer`.
+- Strings with `format: date-time` become Datalog dates: RFC 3339 only, with
+  an offset, from 1970 on.
 
 ## Limitations
 

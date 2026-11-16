@@ -4,7 +4,7 @@
     "server": "example",
     "tool": "tool",
     "arguments": {
-      "other": 18446744073709551616
+      "other": -9007199254740992
     },
     "schema": {
       "type": "object",
@@ -100,7 +100,8 @@
     "time": "2026-06-01T00:00:00Z"
   },
   "expected": {
-    "error": "unprojectable"
+    "error": "unprojectable",
+    "code": "out_of_range"
   },
-  "notes": "An untyped integer stays an integer, so it must fit in 64 bits too: 2^64 is refused."
+  "notes": "An untyped integer stays an integer, within the same range: -2^53 is refused."
 }

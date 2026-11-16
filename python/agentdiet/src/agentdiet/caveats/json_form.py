@@ -30,18 +30,23 @@ Implementation details:
         max_length            {path, max, required?}   (UTF-8 bytes)
         max_items             {path, max}
     - Numeric bounds (`min`, `max`) are parsed as `Decimal` from a JSON
-      number or a decimal string, so `"0.1"` stays exact; the `max` of
-      `max_length` and `max_items` is an integer. Other values are passed
+      number or a decimal string, so `"0.1"` stays exact. A decimal string
+      is ASCII digits with an optional leading `-` and an optional
+      fraction (`.` then ASCII digits): no spaces, `_`, exponent, other
+      digits, `NaN` or `Infinity`. The `max` of `max_length` and `max_items` is an
+      integer. Other values are passed
       as decoded; unit conversion against the schema happens when the
       policy is compiled, as for Python-built constraints.
     - Keys other than the ones above are refused
       (`TOOL_POLICY_KEY_SET`, `CONSTRAINT_KEY_SET_BY_TYPE`): a typo such as
       `"constriants"` or `"maximum"` would otherwise drop a restriction
       silently. `agentdiet.caveats.policy_models` describes the same keys.
-    - Malformed input raises `PolicyFormatError` (a `ValueError`: it is bad
-      input data, not a programming error) with a message naming the field,
-      also for parameters the typed string constraints refuse (a domain
-      that is not ASCII, a relative root); schema-level validation still
+    - Malformed input raises `PolicyFormatError` (an `errors.PolicyError`,
+      so a `ValueError`: it is bad input data, not a programming error)
+      with a message naming the field, also for parameters the constraints
+      refuse (a domain that is not ASCII, a relative root). Its `code` is
+      `json_form`, or the constraint's own code for a parameter it refuses
+      (`parameter_rule`, `parameter_grammar`). Schema-level validation still
       happens at compile time. This module is the authority on validity:
       services may describe the format with their own typed models (e.g.
       for OpenAPI), but must still parse here.
@@ -49,10 +54,10 @@ Implementation details:
       to show or compare a constraint read back from a block
       (`agentdiet.caveats.decompiler`): every key of its type, defaults
       included (`ports` and the bounds of `date_range` only when set);
-      `values` sorted by their JSON text; `Decimal` numbers as JSON
-      numbers (an int when integral); dates as RFC 3339 strings, UTC ones
-      with `Z`. A number of more than 15 significant digits that is not
-      integral loses precision as a float.
+      `values` sorted by their JSON text; bounds (`min`, `max`) as an int
+      when integral, otherwise as a decimal string, exact (`"12.5"`); other
+      `Decimal` numbers as JSON numbers; dates as RFC 3339 strings, UTC
+      ones with `Z`.
     - `get_argument_list()` lists the argument paths a constraint can
       target, each with a `kind`, its `format` (and `item_format` for
       arrays) when the schema declares one, the constraint types offered
@@ -115,11 +120,19 @@ from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 
 from agentdiet.caveats import caveats as cv
+from agentdiet.caveats import errors as er
 from agentdiet.tool_schema import tool_schema as ts
 
 
-class PolicyFormatError(ValueError):
-    """The JSON form of a tool policy is malformed."""
+class PolicyFormatError(er.PolicyError):
+    """The JSON form of a tool policy is malformed, or a constraint refuses a parameter.
+
+    `code` is `json_form`, or the code of the constraint's own refusal
+    (`parameter_rule`, `parameter_grammar`).
+    """
+
+    def __init__(self, message, code=er.JSON_FORM):
+        super().__init__(code, message)
 
 
 # keys of a tool policy, and of each constraint type besides `type` and
@@ -178,6 +191,8 @@ _KIND_SUGGESTION_BY_KIND = {
     "array": ["all_items_in", "max_items"],
 }
 _WORD_PATTERN = re.compile(r"[A-Z]?[a-z]+|[A-Z]+(?![a-z])|[0-9]+")
+# a decimal string: ASCII digits, an optional sign and fraction, nothing else
+_DECIMAL_PATTERN = re.compile(r"-?[0-9]+(?:\.[0-9]+)?")
 
 
 def tool_policy_list_from_json(json_list):
@@ -201,7 +216,7 @@ def tool_policy_from_json(json_dict):
         return cv.ToolPolicy(server_name, tool_name, constraint_list)
     # names refused by the policy's own validation
     except ValueError as error:
-        raise PolicyFormatError(str(error)) from None
+        raise PolicyFormatError(str(error), _get_code(error)) from None
 
 
 def constraint_from_json(json_dict):
@@ -219,7 +234,7 @@ def constraint_from_json(json_dict):
         raise
     # parameters refused by a constraint's own validation
     except ValueError as error:
-        raise PolicyFormatError(f"{constraint_type}: {error}") from None
+        raise PolicyFormatError(f"{constraint_type}: {error}", _get_code(error)) from None
 
 
 def constraint_to_json(constraint):
@@ -232,7 +247,10 @@ def constraint_to_json(constraint):
             value = getattr(constraint, attribute)
             if value is None and key in ("after", "before", "ports"):
                 continue
-            json_dict[key] = _value_to_json(value, sort=key == "values")
+            if key in ("min", "max") and isinstance(value, Decimal):
+                json_dict[key] = _decimal_to_json(value)
+            else:
+                json_dict[key] = _value_to_json(value, sort=key == "values")
         return json_dict
 
     raise TypeError(f"not a constraint: {constraint!r}")
@@ -404,6 +422,11 @@ def _get_name_type_list(name):
     return type_list
 
 
+def _get_code(error):
+    """Return the code of a refusal raised by a constraint, `json_form` if it has none."""
+    return error.code if isinstance(error, er.PolicyError) else er.JSON_FORM
+
+
 def _require_dict(value, label):
     if not isinstance(value, dict):
         raise PolicyFormatError(f"{label} must be an object")
@@ -502,11 +525,16 @@ def _get_decimal(json_dict, key, is_optional=False):
     value = json_dict[key]
     if isinstance(value, bool) or not isinstance(value, (int, float, str)):
         raise PolicyFormatError(f"'{key}' must be a number or a decimal string")
+    if isinstance(value, str) and not _DECIMAL_PATTERN.fullmatch(value):
+        raise PolicyFormatError(f"'{key}' is not a decimal number: {value!r}")
     try:
         # str() keeps the shortest float repr, so 0.1 stays exactly 0.1
-        return Decimal(str(value))
+        decimal_value = Decimal(str(value))
     except InvalidOperation:
         raise PolicyFormatError(f"'{key}' is not a decimal number: {value!r}") from None
+    if not decimal_value.is_finite():
+        raise PolicyFormatError(f"'{key}' is not a decimal number: {value!r}")
+    return decimal_value
 
 
 def _get_date(json_dict, key):
@@ -514,6 +542,13 @@ def _get_date(json_dict, key):
     if value is not None and not isinstance(value, str):
         raise PolicyFormatError(f"'{key}' must be an RFC 3339 string")
     return value
+
+
+def _decimal_to_json(value):
+    """Return a bound as an int when integral, else as a decimal string (exact)."""
+    if value == value.to_integral_value():
+        return int(value)
+    return format(value, "f")
 
 
 def _value_to_json(value, sort=False):

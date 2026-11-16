@@ -97,7 +97,7 @@
   },
   "expected": {
     "outcome": "denied",
-    "reason": "the token does not grant the tool \"tool\""
+    "reason": "an argument has a value the token's checks cannot compare (a null, or another type than the check's); send a value of the type the check expects"
   },
-  "notes": "null compared with a number is a type error: Biscuit aborts the evaluation, so no failed check is reported and the reason falls back to the tool not being granted."
+  "notes": "A null under a nullable type, compared with a number: a type error, Biscuit aborts the evaluation with no failed check, and the reason says a check cannot compare the value."
 }

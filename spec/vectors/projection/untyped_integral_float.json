@@ -101,7 +101,7 @@
   },
   "expected": {
     "facts": [
-      "mcp:arg([\"other\"], 5000000)",
+      "mcp:arg([\"other\"], 5)",
       "mcp:projection(1)",
       "mcp:schema(\"example\", \"tool\", \"e40fd02eea0c5ed4919bf1dd5ea8725d\")",
       "mcp:server(\"example\")",
@@ -109,5 +109,5 @@
       "time(2026-06-01T00:00:00Z)"
     ]
   },
-  "notes": "A leaf with no schema written 5.0 is a float, so scaled: 5000000. The projection of untyped numbers depends on their JSON text, which is why no numeric constraint compiles on an untyped argument."
+  "notes": "A leaf with no schema written 5.0 is an integral number: 5, as if written 5. The projection does not depend on the JSON text of a number, which a language reading JSON numbers as doubles cannot see."
 }

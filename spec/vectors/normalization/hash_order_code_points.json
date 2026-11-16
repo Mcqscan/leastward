@@ -1,0 +1,63 @@
+{
+  "name": "hash_order_code_points",
+  "input": {
+    "schema": {
+      "type": "object",
+      "properties": {
+        "Ａ": {
+          "type": "string"
+        },
+        "𝟘": {
+          "type": "integer"
+        },
+        "z": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "expected": {
+    "normalized": {
+      "type": "object",
+      "properties": {
+        "Ａ": {
+          "type": "string"
+        },
+        "𝟘": {
+          "type": "integer"
+        },
+        "z": {
+          "type": "string"
+        }
+      }
+    },
+    "summary": [
+      {
+        "path": [
+          "Ａ"
+        ],
+        "type": [
+          "string"
+        ]
+      },
+      {
+        "path": [
+          "𝟘"
+        ],
+        "type": [
+          "integer"
+        ]
+      },
+      {
+        "path": [
+          "z"
+        ],
+        "type": [
+          "string"
+        ]
+      }
+    ],
+    "schema_hash": "97b8a11ab51e7a378bde89188348038f"
+  },
+  "notes": "The hash sorts paths by the code points of their canonical JSON: U+FF21 before U+1D7D8. UTF-16 code units would put U+1D7D8 (D835 DFD8) first."
+}

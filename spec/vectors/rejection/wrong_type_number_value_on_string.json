@@ -121,5 +121,5 @@
     "stage": "compile",
     "class": "wrong_type"
   },
-  "notes": "A numeric value needs a numeric argument (untyped numbers project by their JSON text)."
+  "notes": "A numeric value needs an integer or number argument: it never equals a string."
 }

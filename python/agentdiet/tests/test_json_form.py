@@ -101,7 +101,7 @@ def test_constraint_from_json(json_dict, expected):
         (cv.OneOf(["status"], {"b", "a", 3}),
          {"type": "one_of", "path": ["status"], "values": ["a", "b", 3], "required": True}),
         (cv.AtMost(["amount"], Decimal("12.5")),
-         {"type": "at_most", "path": ["amount"], "max": 12.5, "required": True}),
+         {"type": "at_most", "path": ["amount"], "max": "12.5", "required": True}),
         (cv.Between(["limit"], 1, 5),
          {"type": "between", "path": ["limit"], "min": 1, "max": 5, "required": True}),
         (cv.DateRange(["since"], datetime(2026, 1, 1, tzinfo=UTC)),
@@ -126,7 +126,8 @@ def test_constraint_to_json(constraint, expected):
         {"type": "equals", "path": ["x"], "value": "a", "required": False},
         {"type": "all_items_in", "path": ["x"], "values": [1, 2]},
         {"type": "forbid", "path": ["x"], "value": True},
-        {"type": "at_least", "path": ["x"], "min": 0.25, "required": True},
+        {"type": "at_least", "path": ["x"], "min": "0.25", "required": True},
+        {"type": "at_most", "path": ["x"], "max": "9223372036854.775807", "required": True},
         {"type": "date_range", "path": ["x"], "before": "2026-01-01T00:00:00Z",
          "required": True},
         {"type": "email_in_domain", "path": ["x"], "domains": ["foo.com"],
@@ -140,6 +141,21 @@ def test_constraint_to_json(constraint, expected):
 )
 def test_constraint_to_json_is_the_inverse_of_from_json(json_dict):
     assert json_form.constraint_to_json(json_form.constraint_from_json(json_dict)) == json_dict
+
+
+@pytest.mark.parametrize("text", [" 5 ", "1_0", "\u0665", "1e3", "NaN", "Infinity", "+5",
+                                  "5.", ".5", "0x10"])
+def test_decimal_string_outside_the_grammar_is_refused(text):
+    with pytest.raises(json_form.PolicyFormatError, match="not a decimal") as error_info:
+        json_form.constraint_from_json({"type": "at_most", "path": ["x"], "max": text})
+    assert error_info.value.code == "json_form"
+
+
+@pytest.mark.parametrize(("text", "expected"), [("5", Decimal(5)), ("-0.5", Decimal("-0.5")),
+                                                ("007.10", Decimal("7.1"))])
+def test_decimal_string_in_the_grammar_is_read_exactly(text, expected):
+    constraint = json_form.constraint_from_json({"type": "at_most", "path": ["x"], "max": text})
+    assert constraint.max_value == expected
 
 
 def test_constraint_to_json_rejects_other_objects():

@@ -40,6 +40,7 @@ from decimal import Decimal
 
 import pytest
 from agentdiet.caveats import caveats as cv
+from agentdiet.caveats import errors
 from agentdiet.tool_schema import tool_schema as ts
 from biscuit_auth import (
     AuthorizationError,
@@ -125,11 +126,15 @@ def token(root_key_pair):
 
 
 def is_allowed(token, arguments_dict, tool_name=QUERY_TOOL_NAME):
-    """Authorize one call; False on AuthorizationError only."""
+    """Authorize one call; False on AuthorizationError or ProjectionError only.
+
+    The projection refuses a value of another JSON type than its argument's
+    (a container where a scalar is typed): a deny, as in `rs.authorize_call`.
+    """
     schema_dict = SCHEMA_BY_TOOL_DICT[(SERVER_NAME, tool_name)]
     try:
         ts.authorize_call(token, SERVER_NAME, tool_name, arguments_dict, schema_dict)
-    except AuthorizationError:
+    except (AuthorizationError, ts.ProjectionError):
         return False
     return True
 
@@ -547,3 +552,18 @@ def test_missing_schema_is_rejected():
 def test_empty_caveat_block_is_rejected():
     with pytest.raises(ValueError):
         cv.compile_caveat_block([], SCHEMA_BY_TOOL_DICT)
+
+
+@pytest.mark.parametrize(("build", "code"), [
+    (lambda: cv.ToolPolicy("", QUERY_TOOL_NAME), errors.INVALID_PARAMETER),
+    (lambda: cv.MaxItems(["x"], -1), errors.INVALID_PARAMETER),
+    (lambda: cv.EmailInDomain(["x"], ["example.com"], include_subdomains=1),
+     errors.INVALID_PARAMETER),
+    (lambda: cv.EmailInDomain(["x"], ["ex\u00e4mple.com"]), errors.PARAMETER_GRAMMAR),
+    (lambda: cv.Equals(["x"], 'a"b'), errors.PARAMETER_RULE),
+    (lambda: cv.compile_caveat_block([], SCHEMA_BY_TOOL_DICT), errors.EMPTY_BLOCK),
+])
+def test_refusal_has_a_code(build, code):
+    with pytest.raises(errors.PolicyError) as error_info:
+        build()
+    assert error_info.value.code == code

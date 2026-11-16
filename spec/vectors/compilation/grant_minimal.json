@@ -110,7 +110,20 @@
     ]
   },
   "expected": {
-    "block_source": "ad:compiler(2);\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 1;\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\n"
+    "block_source": "ad:compiler(2);\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 1;\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\n",
+    "recognized": [
+      null,
+      null,
+      {
+        "kind": "projection"
+      },
+      {
+        "kind": "schema_binding",
+        "server": "example",
+        "tool": "tool",
+        "schema_hash": "ca5b86f19cad4fb71a5fb8708cf079e7"
+      }
+    ]
   },
   "notes": "A grant block: ad:compiler(2), one right per policy, the projection check, then the policies; no tool allow-list (rights decide)."
 }

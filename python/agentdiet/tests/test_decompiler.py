@@ -33,7 +33,7 @@ import pytest
 from agentdiet.caveats import caveats as cv
 from agentdiet.caveats import decompiler as dc
 from agentdiet.tool_schema import tool_schema as ts
-from biscuit_auth import AuthorizationError, BiscuitBuilder, KeyPair
+from biscuit_auth import AuthorizationError, BiscuitBuilder, Fact, KeyPair
 
 SERVER_NAME = "mail.b.com"
 TOOL_NAME = "send"
@@ -257,15 +257,23 @@ def test_get_argument_value():
 _key_pair = KeyPair()
 
 
-def get_message_list(constraint, arguments_dict):
-    """Return the messages of the failed checks of one denied call."""
+def get_message_list(constraint, arguments_dict, projected_dict=None, extra_fact_list=None):
+    """Return the messages of the failed checks of one denied call.
+
+    The call projects projected_dict (arguments_dict by default) plus
+    extra_fact_list: the projection refuses a container where a scalar is
+    typed, so the container rules are reached with facts written by hand.
+    """
     policy = cv.ToolPolicy(SERVER_NAME, TOOL_NAME, [constraint])
     builder = BiscuitBuilder("right({s}, {t}); ad:compiler({v});",
                              {"s": SERVER_NAME, "t": TOOL_NAME, "v": cv.COMPILER_VERSION})
     token = builder.build(_key_pair.private_key).append(
         cv.compile_caveat_block([policy], SCHEMA_BY_TOOL_DICT))
+    if projected_dict is None:
+        projected_dict = arguments_dict
     with pytest.raises(AuthorizationError) as error_info:
-        ts.authorize_call(token, SERVER_NAME, TOOL_NAME, arguments_dict, SCHEMA)
+        ts.authorize_call(token, SERVER_NAME, TOOL_NAME, projected_dict, SCHEMA,
+                          extra_fact_list=extra_fact_list)
 
     message_list = []
     for source in ts.get_failed_check_list(error_info.value):
@@ -333,15 +341,20 @@ def test_max_items_message():
         "`to` has 2 items, more than 1; send at most 1, in several calls if needed",
     ]
     # an object as the extra item fails the container rule of MaxItems
-    message_list = get_message_list(cv.MaxItems(["to"], 1), {"to": ["a", {"k": "b"}]})
+    object_item_fact_list = [Fact('mcp:arg_container(["to", 1], "object")'),
+                             Fact('mcp:arg(["to", 1, "k"], "b")')]
+    message_list = get_message_list(cv.MaxItems(["to"], 1), {"to": ["a", {"k": "b"}]},
+                                    {"to": ["a"]}, object_item_fact_list)
     assert message_list == [
         "`to` has 2 items, more than 1; send at most 1, in several calls if needed",
     ]
 
 
 def test_container_message():
+    array_fact_list = [Fact('mcp:arg_container(["body"], "array")'),
+                       Fact('mcp:arg(["body", 0], "abc")')]
     message_list = get_message_list(cv.MaxLength(["body"], 3, required=False),
-                                    {"body": ["abc"]})
+                                    {"body": ["abc"]}, {}, array_fact_list)
     assert message_list == [dc.CONTAINER]
     assert cv.MaxLength(["body"], 3).explain_violation(["abc"]) == (
         "`body` must be a single value: at most 3 bytes long (UTF-8)")

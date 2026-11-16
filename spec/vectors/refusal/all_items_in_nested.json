@@ -101,7 +101,7 @@
   },
   "expected": {
     "outcome": "denied",
-    "reason": "issuer grant: `strings` must be an array of single values"
+    "reason": "argument rejected: `strings[0]` must be of type string, as the tool's schema says"
   },
-  "notes": "A nested array: the item container rule."
+  "notes": "A nested array where the items are strings: the projection refuses it."
 }

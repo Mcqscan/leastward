@@ -38,6 +38,11 @@ Implementation details:
       argument denies the call (comparing `null` is a type error, and both
       `check if` and `reject if` fail closed on it); omitting the argument
       does not.
+    - every refusal raises `errors.PolicyError` (a `ValueError`) whose
+      `code` names the reason (`errors.CODE_LIST`): a constraint on an
+      untyped argument is `untyped_argument`, on one of another type
+      `wrong_type`, and a value or bound the projection refuses
+      (`ts.ProjectionError`) `unprojectable_value`.
     - bounds and values go through `ts.convert_leaf_value` with the
       argument's sub-schema, so they use exactly the units of the projected
       arguments: `AtMost(["amount"], Decimal("100"))` compiles to
@@ -52,12 +57,12 @@ Implementation details:
       `boolean` one, a number an `integer` / `number` one): a value of
       another type never equals a projected argument, so `Forbid(["count"],
       "0")` on an integer would never fire and `Equals` would deny every
-      call. Numeric bounds need an `integer` / `number` argument too.
-      Without that type, the projection of a call's number depends on its
-      JSON form (`5` -> 5, `5.0` -> 5000000), so `Forbid(["x"], 5)` would be
-      bypassed by `5.0`. Such constraints raise `ValueError`.
-    - bounds and values outside the signed 64-bit range once projected
-      raise `ValueError`, like the call arguments they compare with.
+      call. Numeric bounds need an `integer` / `number` argument too. Such
+      constraints raise `ValueError`.
+    - bounds and values the projection refuses (an integer beyond +-(2^53 -
+      1), a number beyond int64 once scaled, a date-time that is not RFC
+      3339 or is before 1970) raise `ValueError`, like the call arguments
+      they compare with.
     - `required=True` (default) compiles to `check if`: a missing argument
       denies (fail-closed). `required=False` ("if present, then ...")
       compiles to `reject if <present> and !(<constraint>)`. `check all` is
@@ -252,6 +257,7 @@ from decimal import Decimal
 
 from biscuit_auth import BiscuitBuilder, BlockBuilder, Check, Fact
 
+from agentdiet.caveats import errors as er
 from agentdiet.caveats import grammars as gr
 from agentdiet.tool_schema import tool_schema as ts
 
@@ -348,7 +354,8 @@ class ToolPolicy:
     def __post_init__(self):
         for name, label in ((self.server_name, "server name"), (self.tool_name, "tool name")):
             if not isinstance(name, str) or not name:
-                raise ValueError(f"{label} must be a non-empty string: {name!r}")
+                raise er.PolicyError(er.INVALID_PARAMETER,
+                                     f"{label} must be a non-empty string: {name!r}")
             check_text(name, label)
 
 
@@ -610,7 +617,8 @@ class AllItemsIn:
     def compile(self, schema_dict):
         sub_schema_dict = _get_argument_schema(schema_dict, self.path_list)
         if "array" not in ts.get_type_set(sub_schema_dict):
-            raise ValueError(f"AllItemsIn needs an array argument: {self.path_list!r}")
+            raise _type_error(sub_schema_dict,
+                              f"AllItemsIn needs an array argument: {self.path_list!r}")
         item_schema_dict = _get_scalar_schema(schema_dict, self.path_list + [0])
         value_set = _convert_value_set(self.value_set, item_schema_dict, self.path_list)
         # variables cannot appear inside array terms: select items by prefix
@@ -1059,7 +1067,8 @@ class MaxItems:
     def compile(self, schema_dict):
         sub_schema_dict = _get_argument_schema(schema_dict, self.path_list)
         if ts.get_type_set(sub_schema_dict) - {"null"} != {"array"}:
-            raise ValueError(f"MaxItems needs an array argument: {self.path_list!r}")
+            raise _type_error(sub_schema_dict,
+                              f"MaxItems needs an array argument: {self.path_list!r}")
         # indexes are contiguous: an item at max_count means one too many
         item_path_list = list(self.path_list) + [self.max_count]
         return [_Condition(_REJECT, MAX_ITEMS_LEAF_PREDICATE, "", {"path": item_path_list}),
@@ -1103,7 +1112,7 @@ def compile_caveat_block(tool_policy_list, schema_by_tool_dict, expires_at=None)
             call, or `expires_at` is not an aware datetime.
     """
     if not tool_policy_list:
-        raise ValueError("a caveat block needs at least one ToolPolicy")
+        raise er.PolicyError(er.EMPTY_BLOCK, "a caveat block needs at least one ToolPolicy")
     block = BlockBuilder()
     block.add_check(get_projection_check())
     block.add_check(_get_tool_allow_check(tool_policy_list))
@@ -1143,7 +1152,8 @@ def compile_grant_block(tool_policy_list, schema_by_tool_dict, expires_at=None, 
     builder.add_fact(Fact(_COMPILER_FACT_CODE, {"version": COMPILER_VERSION}))
     if user is not None:
         if not isinstance(user, str) or not user:
-            raise ValueError(f"user must be a non-empty string: {user!r}")
+            raise er.PolicyError(er.INVALID_PARAMETER,
+                                 f"user must be a non-empty string: {user!r}")
         check_text(user, "user")
         builder.add_fact(Fact("user({user})", {"user": user}))
     for tool_policy in tool_policy_list:
@@ -1261,7 +1271,8 @@ def check_text(value, label):
             `UNSAFE_CHARACTERS`.
     """
     if isinstance(value, str) and any(character in UNSAFE_CHARACTERS for character in value):
-        raise ValueError(f"{label} must not contain '\"', '\\' or a line break: {value!r}")
+        raise er.PolicyError(er.PARAMETER_RULE, f"{label} must not contain '\"', '\\' or a "
+                                                f"line break: {value!r}")
 
 
 def format_path(path_list):
@@ -1320,7 +1331,7 @@ def _get_argument_schema(schema_dict, path_list):
     """Return the sub-schema at path_list, or raise ValueError."""
     sub_schema_dict = ts.get_sub_schema(schema_dict, path_list)
     if sub_schema_dict is None:
-        raise ValueError(f"unknown argument path: {path_list!r}")
+        raise er.PolicyError(er.UNKNOWN_PATH, f"unknown argument path: {path_list!r}")
     return sub_schema_dict
 
 
@@ -1334,7 +1345,8 @@ def _get_scalar_schema(schema_dict, path_list):
     sub_schema_dict = _get_argument_schema(schema_dict, path_list)
     type_set = ts.get_type_set(sub_schema_dict)
     if not type_set - {"null"} or type_set & {"object", "array"}:
-        raise ValueError(f"constraint needs a scalar-typed argument: {path_list!r}")
+        code = er.NOT_SCALAR if type_set - {"null"} else er.UNTYPED_ARGUMENT
+        raise er.PolicyError(code, f"constraint needs a scalar-typed argument: {path_list!r}")
     return sub_schema_dict
 
 
@@ -1356,15 +1368,15 @@ def _get_string_kind(schema_dict, path_list, allow_array):
 
     expected = "a string argument or an array of strings" if allow_array \
         else "a string argument"
-    raise ValueError(f"constraint needs {expected} (not date-time): {path_list!r}")
+    raise _type_error(sub_schema_dict,
+                      f"constraint needs {expected} (not date-time): {path_list!r}")
 
 
 def _convert_value(value, schema_dict, path_list):
     """Convert value like a projected argument; its JSON type must be the argument's.
 
-    A value of another type never equals a projected argument. Numbers need
-    `integer` / `number`: without it, a call's `5` projects to 5 but `5.0`
-    to 5000000, so a numeric value could be bypassed.
+    A value of another type never equals a projected argument: a check on
+    it would never fire (`Forbid`) or always fail (`Equals`).
     """
     # bool must be tested before int: bool is a subclass of int
     if isinstance(value, bool):
@@ -1375,9 +1387,27 @@ def _convert_value(value, schema_dict, path_list):
         # strings, and datetimes (date-time strings)
         kind, type_set, expected = "string", {"string"}, "a string"
     if not ts.get_type_set(schema_dict) & type_set:
-        raise ValueError(f"{kind} value needs {expected} argument: {path_list!r}")
+        raise er.PolicyError(er.WRONG_TYPE,
+                             f"{kind} value needs {expected} argument: {path_list!r}")
 
-    return ts.convert_leaf_value(value, schema_dict)
+    return _convert_leaf_value(value, schema_dict)
+
+
+def _convert_leaf_value(value, schema_dict):
+    """Convert a value or bound like a projected argument, or raise PolicyError."""
+    try:
+        return ts.convert_leaf_value(value, schema_dict)
+    except ts.ProjectionError as error:
+        raise er.PolicyError(er.UNPROJECTABLE_VALUE, str(error)) from None
+
+
+def _type_error(sub_schema_dict, message):
+    """Return the PolicyError of a constraint on an argument of another type.
+
+    An untyped argument gets `untyped_argument`, a typed one `wrong_type`.
+    """
+    code = er.WRONG_TYPE if ts.get_type_set(sub_schema_dict) - {"null"} else er.UNTYPED_ARGUMENT
+    return er.PolicyError(code, message)
 
 
 def _convert_value_set(value_set, schema_dict, path_list):
@@ -1444,27 +1474,30 @@ def _make_item_container_condition(path_list):
 def _make_bound_condition(schema_dict, path_list, min_value, max_value, required, is_date):
     """Return a condition min_value <= $v <= max_value (either may be None)."""
     if min_value is None and max_value is None:
-        raise ValueError(f"bound constraint without bounds: {path_list!r}")
+        raise er.PolicyError(er.NO_BOUNDS, f"bound constraint without bounds: {path_list!r}")
     sub_schema_dict = _get_scalar_schema(schema_dict, path_list)
     if is_date and sub_schema_dict.get("format") != "date-time":
-        raise ValueError(f"DateRange needs a date-time argument: {path_list!r}")
+        raise er.PolicyError(er.WRONG_TYPE,
+                             f"DateRange needs a date-time argument: {path_list!r}")
     if not is_date and not ts.get_type_set(sub_schema_dict) & {"integer", "number"}:
-        raise ValueError(f"numeric bound needs an integer/number argument: {path_list!r}")
+        raise er.PolicyError(er.WRONG_TYPE,
+                             f"numeric bound needs an integer/number argument: {path_list!r}")
 
     expression_list = []
     parameter_dict = {}
     if min_value is not None:
         expression_list.append(MIN_EXPRESSION)
-        parameter_dict["min_value"] = ts.convert_leaf_value(min_value, sub_schema_dict)
+        parameter_dict["min_value"] = _convert_leaf_value(min_value, sub_schema_dict)
     if max_value is not None:
         expression_list.append(MAX_EXPRESSION)
-        parameter_dict["max_value"] = ts.convert_leaf_value(max_value, sub_schema_dict)
+        parameter_dict["max_value"] = _convert_leaf_value(max_value, sub_schema_dict)
 
     # biscuit dates are whole seconds: it would truncate, loosening `after`
     if is_date:
         for bound in parameter_dict.values():
             if bound.microsecond:
-                raise ValueError(f"sub-second DateRange bound: {bound.isoformat()!r}")
+                raise er.PolicyError(er.SUB_SECOND_BOUND,
+                                     f"sub-second DateRange bound: {bound.isoformat()!r}")
 
     return _make_value_condition(path_list, BOUND_SEPARATOR.join(expression_list),
                                  parameter_dict, required)
@@ -1489,7 +1522,7 @@ def _get_check_list(tool_policy_list, schema_by_tool_dict, expires_at):
     for tool_policy in tool_policy_list:
         key = (tool_policy.server_name, tool_policy.tool_name)
         if key not in schema_by_tool_dict:
-            raise ValueError(f"no inputSchema for tool: {key!r}")
+            raise er.PolicyError(er.NO_SCHEMA, f"no inputSchema for tool: {key!r}")
         # bound to the schema it is compiled against
         check_list.append(Check(SCHEMA_CHECK_CODE, {
             "guard_server": tool_policy.server_name, "guard_tool": tool_policy.tool_name,
@@ -1506,13 +1539,15 @@ def _get_check_list(tool_policy_list, schema_by_tool_dict, expires_at):
         check_list += [_make_guarded_check(condition, *key) for condition in condition_list]
 
     if cost_us > MAX_PATTERN_COST_US:
-        raise ValueError(f"the regex checks of one block could take about "
-                         f"{cost_us / 1000:.1f} ms per call, more than "
-                         f"{MAX_PATTERN_COST_US / 1000:g} ms: lower max_items, list fewer "
-                         f"domains or hosts, or use fewer typed constraints")
+        raise er.PolicyError(er.COST_LIMIT,
+                             f"the regex checks of one block could take about "
+                             f"{cost_us / 1000:.1f} ms per call, more than "
+                             f"{MAX_PATTERN_COST_US / 1000:g} ms: lower max_items, list fewer "
+                             f"domains or hosts, or use fewer typed constraints")
     if expires_at is not None:
         if not isinstance(expires_at, datetime) or expires_at.tzinfo is None:
-            raise ValueError(f"expires_at must be an aware datetime: {expires_at!r}")
+            raise er.PolicyError(er.BAD_EXPIRY,
+                                 f"expires_at must be an aware datetime: {expires_at!r}")
         # biscuit_auth takes UTC datetimes only: the same instant in UTC
         check_list.append(Check(_EXPIRY_CHECK_CODE, {"expires_at": expires_at.astimezone(UTC)}))
     return check_list
@@ -1558,14 +1593,15 @@ def _make_guarded_check(condition, server_name, tool_name):
 
 
 def _require_bool(value, name):
-    # ValueError, as for other bad parameters: json_form reports them all
+    # a ValueError, as for other bad parameters: json_form reports them all
     if not isinstance(value, bool):
-        raise ValueError(f"{name} must be a boolean: {value!r}")  # noqa: TRY004
+        raise er.PolicyError(er.INVALID_PARAMETER, f"{name} must be a boolean: {value!r}")
 
 
 def _require_count(value, name):
     if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-        raise ValueError(f"{name} must be a non-negative integer: {value!r}")
+        raise er.PolicyError(er.INVALID_PARAMETER,
+                             f"{name} must be a non-negative integer: {value!r}")
 
 
 def _to_schema_number(value):

@@ -98,5 +98,5 @@
     "decision": "deny",
     "failed_checks": []
   },
-  "notes": "An explicit null denies even an optional constraint."
+  "notes": "An explicit null under a nullable type: null <= 50 is a type error, Biscuit aborts the evaluation, so the call is denied with no failed check."
 }

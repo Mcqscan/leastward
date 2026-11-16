@@ -82,10 +82,14 @@ def restrict(token, constraint_list):
 
 
 def is_allowed(token, arguments_dict):
-    """Authorize one call; False on AuthorizationError only."""
+    """Authorize one call; False on AuthorizationError or ProjectionError only.
+
+    The projection refuses a value of another JSON type than its argument's
+    (a container where a scalar is typed): a deny, as in `rs.authorize_call`.
+    """
     try:
         ts.authorize_call(token, SERVER_NAME, TOOL_NAME, arguments_dict, SCHEMA)
-    except AuthorizationError:
+    except (AuthorizationError, ts.ProjectionError):
         return False
     return True
 

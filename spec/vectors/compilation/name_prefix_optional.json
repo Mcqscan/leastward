@@ -119,7 +119,51 @@
     ]
   },
   "expected": {
-    "block_source": "check if mcp:projection($v), $v >= 1;\ncheck if mcp:server(\"example\"), mcp:tool(\"tool\");\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg([\"branch\"], $v), !($v.matches(\"^agent/[A-Za-z0-9._/-]*$\") && !$v.contains(\"..\") && !$v.contains(\"//\") && !$v.ends_with(\".lock\"));\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg_container([\"branch\"], $k);\n"
+    "block_source": "check if mcp:projection($v), $v >= 1;\ncheck if mcp:server(\"example\"), mcp:tool(\"tool\");\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg([\"branch\"], $v), !($v.matches(\"^agent/[A-Za-z0-9._/-]*$\") && !$v.contains(\"..\") && !$v.contains(\"//\") && !$v.ends_with(\".lock\"));\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg_container([\"branch\"], $k);\n",
+    "recognized": [
+      {
+        "kind": "projection"
+      },
+      {
+        "kind": "tool_allow",
+        "tools": [
+          [
+            "example",
+            "tool"
+          ]
+        ]
+      },
+      {
+        "kind": "schema_binding",
+        "server": "example",
+        "tool": "tool",
+        "schema_hash": "ca5b86f19cad4fb71a5fb8708cf079e7"
+      },
+      {
+        "kind": "constraint",
+        "server": "example",
+        "tool": "tool",
+        "path": [
+          "branch"
+        ],
+        "constraint": {
+          "type": "name_prefix",
+          "path": [
+            "branch"
+          ],
+          "prefix": "agent/",
+          "required": false
+        }
+      },
+      {
+        "kind": "container",
+        "server": "example",
+        "tool": "tool",
+        "path": [
+          "branch"
+        ]
+      }
+    ]
   },
   "notes": "Optional: the whole conjunction negated."
 }

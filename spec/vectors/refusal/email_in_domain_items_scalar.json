@@ -97,7 +97,7 @@
   },
   "expected": {
     "outcome": "denied",
-    "reason": "issuer grant: `strings` is missing; this grant requires it"
+    "reason": "argument rejected: `strings` must be of type array, as the tool's schema says"
   },
-  "notes": "A scalar where the required array is expected: the array is missing."
+  "notes": "A scalar where an array is typed: the projection refuses it."
 }

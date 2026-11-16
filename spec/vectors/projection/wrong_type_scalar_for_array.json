@@ -1,0 +1,107 @@
+{
+  "name": "wrong_type_scalar_for_array",
+  "input": {
+    "server": "example",
+    "tool": "tool",
+    "arguments": {
+      "numbers": 5
+    },
+    "schema": {
+      "type": "object",
+      "properties": {
+        "count": {
+          "type": "integer"
+        },
+        "amount": {
+          "type": "number"
+        },
+        "both": {
+          "type": [
+            "integer",
+            "number"
+          ]
+        },
+        "flag": {
+          "type": "boolean"
+        },
+        "text": {
+          "type": "string"
+        },
+        "when": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "page": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "price": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "filter": {
+          "type": "object",
+          "properties": {
+            "limit": {
+              "type": "integer"
+            }
+          }
+        },
+        "numbers": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "quantity": {
+                "type": "number"
+              }
+            }
+          }
+        },
+        "labels": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          }
+        },
+        "model": {
+          "$ref": "#/$defs/Model"
+        }
+      },
+      "$defs": {
+        "Model": {
+          "type": "object",
+          "properties": {
+            "rate": {
+              "type": "number"
+            }
+          }
+        }
+      }
+    },
+    "time": "2026-06-01T00:00:00Z"
+  },
+  "expected": {
+    "error": "unprojectable",
+    "code": "wrong_type"
+  },
+  "notes": "A scalar where an array is typed."
+}

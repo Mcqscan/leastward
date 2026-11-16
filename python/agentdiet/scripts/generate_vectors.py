@@ -36,15 +36,18 @@ Implementation details:
         (its summary has over a thousand entries); for an edit case, both
         hashes and whether they are equal;
       - projection: the facts of a call (`ts.get_fact_list`), rendered,
-        sorted (order is not normative), or `error: "unprojectable"`;
+        sorted (order is not normative), or `error: "unprojectable"` and
+        the `code` of the refusal (`ts.PROJECTION_ERROR_CODE_LIST`);
       - compilation: `block_source` of the compiled block (a grant block
         as the authority block, a caveat block appended to a token with an
-        empty authority block);
+        empty authority block), and `recognized`, what each of its
+        statements reads back as (as for decompilation);
       - authorization: `allow` or `deny`, with the failed checks (block
         index or `authorizer`, source), sorted;
       - decompilation: what `decompiler.recognize_check` reads in one check
-        (the constraint in its JSON form), or `null`; for a `statements`
-        case, `ts.get_block_statement_list` of a token;
+        (the constraint in its JSON form), or `null`, for checks no
+        compilation case holds; for a `statements` case,
+        `ts.get_block_statement_list` of a token;
       - listing: the tools a token lists (`rs.get_listed_tool_set`), as
         `listing.annotate_tool_list` shows them;
       - refusal: the outcome of `rs.authorize_call` (or `rs.is_tool_listed`)
@@ -52,7 +55,9 @@ Implementation details:
       - rejection: the stage that refuses (`policy`: the JSON form and the
         constraints' own parameter checks; `resource`: the audience check;
         `compile`: compiling against the schemas) and the class of the
-        refusal (informative: the runner checks the stage).
+        refusal, the `code` of its `errors.PolicyError`
+        (`errors.CODE_LIST`); a refusal of another class, or another
+        message than the case expects, fails the generation.
     - files of a family that are not in the case list are deleted; the
       directories hold nothing else.
 
@@ -73,6 +78,7 @@ from pathlib import Path
 
 from agentdiet.caveats import caveats as cv
 from agentdiet.caveats import decompiler as dc
+from agentdiet.caveats import errors as er
 from agentdiet.caveats import json_form
 from agentdiet.resource_server import listing
 from agentdiet.resource_server import resource_server as rs
@@ -276,6 +282,11 @@ def get_normalization_case_list():
     }, "A pointer token indexes an array only as ASCII digits without a leading zero (RFC "
        "6901): 1 resolves; 01, the Arabic-Indic digit one and the superscript two do not, "
        "and stay untyped.")
+    add("hash_order_code_points", {
+        "type": "object",
+        "properties": {"\uff21": string, "\U0001d7d8": integer, "z": string},
+    }, "The hash sorts paths by the code points of their canonical JSON: U+FF21 before "
+       "U+1D7D8. UTF-16 code units would put U+1D7D8 (D835 DFD8) first.")
     add("ref_chain", {
         "type": "object",
         "properties": {"a": {"$ref": "#/$defs/A"}},
@@ -460,7 +471,9 @@ def get_projection_case_list():
             case["expect"] = expect
         case_list.append(case)
 
-    unprojectable = {"error": "unprojectable"}
+    def unprojectable(code):
+        return {"error": "unprojectable", "code": code}
+
     add("no_arguments", {},
         "Context facts only: mcp:server, mcp:tool, time, mcp:projection(1) and "
         "mcp:schema(server, tool, hash of the called tool's schema).")
@@ -491,7 +504,7 @@ def get_projection_case_list():
         "Offsets are converted to the same instant in UTC.")
     add("date_time_fraction", {"when": "2026-01-01T12:00:00.750Z"},
         "Dates have whole seconds: the fraction is dropped (truncated).")
-    add("null", {"text": None}, "JSON null is the literal null.")
+    add("null", {"page": None}, "JSON null is the literal null, under a type that allows it.")
     add("nullable_integer", {"page": 3}, "A nullable integer (normalized anyOf) is an integer.")
     add("nullable_number", {"price": 1.5}, "A nullable number is scaled.")
     add("nested_object", {"filter": {"limit": 5}},
@@ -511,9 +524,9 @@ def get_projection_case_list():
         "A leaf with no schema: an integer stays an integer.")
     add("untyped_float", {"other": 2.5}, "A leaf with no schema: a float is scaled.")
     add("untyped_integral_float", {"other": 5.0},
-        "A leaf with no schema written 5.0 is a float, so scaled: 5000000. The projection of "
-        "untyped numbers depends on their JSON text, which is why no numeric constraint "
-        "compiles on an untyped argument.")
+        "A leaf with no schema written 5.0 is an integral number: 5, as if written 5. The "
+        "projection does not depend on the JSON text of a number, which a language reading "
+        "JSON numbers as doubles cannot see.")
     add("boolean_sub_schema", {"anything": 2.5, "nothing": 5},
         "A sub-schema that is not an object (true, false) types nothing: its leaves are "
         "projected as untyped ones (2.5 scaled, 5 as is). Checking arguments against the "
@@ -521,21 +534,62 @@ def get_projection_case_list():
         case_schema={"type": "object", "properties": {"anything": True, "nothing": False}})
     add("number_too_precise", {"amount": 0.0000001},
         "More than six decimals cannot be projected: the call is refused, never rounded.",
-        unprojectable)
+        unprojectable(ts.TOO_PRECISE))
     add("number_out_of_range", {"amount": 9223372036855},
-        "Out of the signed 64-bit range once scaled: refused.", unprojectable)
-    add("integer_out_of_range", {"count": 2**63},
-        "2^63, one above the signed 64-bit maximum (exact in a double): refused.",
-        unprojectable)
-    add("untyped_integer_out_of_range", {"other": 2**64},
-        "An untyped integer stays an integer, so it must fit in 64 bits too: 2^64 is "
-        "refused.", unprojectable)
+        "Out of the signed 64-bit range once scaled: refused.", unprojectable(ts.OUT_OF_RANGE))
+    add("integer_largest_safe", {"count": 2**53 - 1},
+        "2^53 - 1, the largest integer every JSON parser reads exactly: projected.")
+    add("integer_out_of_range", {"count": 2**53},
+        "2^53: integers are projected within +-(2^53 - 1), so that a language reading JSON "
+        "numbers as doubles reads the same value. Refused.", unprojectable(ts.OUT_OF_RANGE))
+    add("untyped_integer_out_of_range", {"other": -(2**53)},
+        "An untyped integer stays an integer, within the same range: -2^53 is refused.",
+        unprojectable(ts.OUT_OF_RANGE))
     add("integer_not_integral", {"count": 2.5},
-        "A non-integral number under an integer-only schema: refused.", unprojectable)
+        "A non-integral number is a number, not an integer: refused under an integer-only "
+        "type.", unprojectable(ts.WRONG_TYPE))
+    add("wrong_type_string_for_integer", {"count": "0"},
+        "A typed argument must have a JSON type of its type set: a string under integer is "
+        "refused.", unprojectable(ts.WRONG_TYPE))
+    add("wrong_type_boolean_for_integer", {"count": True},
+        "A boolean is not a number.", unprojectable(ts.WRONG_TYPE))
+    add("wrong_type_null", {"count": None},
+        "A null where the type set has no null.", unprojectable(ts.WRONG_TYPE))
+    add("wrong_type_array_for_scalar", {"count": [3]},
+        "An array where an integer is typed.", unprojectable(ts.WRONG_TYPE))
+    add("wrong_type_object_for_array", {"numbers": {"0": 1}},
+        "An object where an array is typed.", unprojectable(ts.WRONG_TYPE))
+    add("wrong_type_scalar_for_array", {"numbers": 5},
+        "A scalar where an array is typed.", unprojectable(ts.WRONG_TYPE))
+    add("wrong_type_nested_item", {"numbers": [1, [2]]},
+        "Items are checked against items: an array where a number is typed.",
+        unprojectable(ts.WRONG_TYPE))
+    add("wrong_type_nested_property", {"filter": {"limit": "5"}},
+        "Below the root too: a string where an integer is typed.",
+        unprojectable(ts.WRONG_TYPE))
+    add("date_time_lower_case", {"when": "2026-01-01t12:00:00z"},
+        "RFC 3339 allows t and z in lower case.")
+    add("date_time_long_fraction", {"when": "2026-01-01T12:00:00.123456789+01:00"},
+        "Any number of fraction digits, truncated to whole seconds.")
     add("date_time_without_offset", {"when": "2026-01-01T12:00:00"},
-        "A date-time without an offset: refused.", unprojectable)
+        "A date-time without an offset: refused.", unprojectable(ts.INVALID_DATE_TIME))
     add("date_time_invalid", {"when": "tomorrow"},
-        "A date-time that does not parse: refused.", unprojectable)
+        "A date-time that does not parse: refused.", unprojectable(ts.INVALID_DATE_TIME))
+    add("date_time_space", {"when": "2026-01-01 12:00:00Z"},
+        "A space instead of T is not RFC 3339: refused.", unprojectable(ts.INVALID_DATE_TIME))
+    add("date_time_basic_format", {"when": "20260101T120000Z"},
+        "The ISO 8601 basic format is not RFC 3339: refused.",
+        unprojectable(ts.INVALID_DATE_TIME))
+    add("date_time_offset_without_colon", {"when": "2026-01-01T12:00:00+0100"},
+        "An offset without its colon: refused.", unprojectable(ts.INVALID_DATE_TIME))
+    add("date_time_comma_fraction", {"when": "2026-01-01T12:00:00,5Z"},
+        "A comma before the fraction: refused.", unprojectable(ts.INVALID_DATE_TIME))
+    add("date_time_leap_second", {"when": "2016-12-31T23:59:60Z"},
+        "A leap second (allowed by RFC 3339) has no instant to project: refused.",
+        unprojectable(ts.INVALID_DATE_TIME))
+    add("date_time_before_1970", {"when": "1969-12-31T23:59:59Z"},
+        "Datalog dates count seconds from 1970: an earlier date is refused.",
+        unprojectable(ts.OUT_OF_RANGE))
     return case_list
 
 
@@ -596,6 +650,8 @@ def get_compilation_case_list():
         "Item values typed by items: millionths.")
     add("forbid_integer", [c("forbid", ["count"], value=0)],
         "A reject if on the value, plus the container rule.")
+    add("forbid_number", [c("forbid", ["amount"], value=1.5)],
+        "A number in millionths; it reads back in real units.")
     add("forbid_string", [c("forbid", ["text"], value="admin")],
         "Forbid compiles on strings too (it is not offered for them).")
     add("email_in_domain_required", [c("email_in_domain", ["to"], domains=["Example.COM"])],
@@ -742,6 +798,11 @@ def get_rejection_case_list():
             "Unknown constraint type.", "unknown constraint type")
     add_one("json_bad_decimal", c("at_most", ["count"], max="ten"), "policy", "json_form",
             "A bound that is not a decimal.", "not a decimal")
+    for label, text in [("exponent", "1e3"), ("spaces", " 5 "), ("underscore", "1_0"),
+                        ("non_ascii_digit", "\u0665"), ("nan", "NaN"), ("plus_sign", "+5")]:
+        add_one(f"json_decimal_{label}", c("at_most", ["count"], max=text), "policy",
+                "json_form", f"A decimal string is -?[0-9]+(.[0-9]+)? only: {json.dumps(text)} "
+                "is refused.", "not a decimal")
     add_one("json_empty_values", c("one_of", ["status"], values=[]), "policy", "json_form",
             "An empty set of values.", "non-empty list")
     add_one("json_null_value", c("equals", ["text"], value=None), "policy", "json_form",
@@ -873,8 +934,8 @@ def get_rejection_case_list():
     add_one("wrong_type_bound_on_string", c("at_most", ["text"], max=5), "compile",
             "wrong_type", "A numeric bound on a string.", "integer/number")
     add_one("wrong_type_number_value_on_string", c("equals", ["text"], value=5), "compile",
-            "wrong_type", "A numeric value needs a numeric argument (untyped numbers project "
-            "by their JSON text).", "integer/number")
+            "wrong_type", "A numeric value needs an integer or number argument: it never "
+            "equals a string.", "integer/number")
     add_one("wrong_type_string_value_on_integer", c("forbid", ["count"], value="0"),
             "compile", "wrong_type", "A string value never equals an integer argument: the "
             "Forbid would never fire.", "string value needs a string argument")
@@ -920,12 +981,19 @@ def get_rejection_case_list():
     add_one("unprojectable_integer_value", c("equals", ["count"], value=2.5), "compile",
             "unprojectable_value", "A non-integral value on an integer argument.",
             "non-integral")
-    add_one("unprojectable_integer_bound", c("at_most", ["count"], max=2**63), "compile",
-            "unprojectable_value", "A bound of 2^63 on an integer argument, one above the "
-            "signed 64-bit maximum.", "int64")
-    add_one("unprojectable_integer_value_out_of_range", c("equals", ["count"], value=2**63),
-            "compile", "unprojectable_value", "A value of 2^63 on an integer argument.",
-            "int64")
+    add_one("unprojectable_integer_bound", c("at_most", ["count"], max=2**53), "compile",
+            "unprojectable_value", "A bound of 2^53 on an integer argument: integers are "
+            "projected within +-(2^53 - 1).", "out of range")
+    add_one("unprojectable_integer_value_out_of_range", c("equals", ["count"], value=2**53),
+            "compile", "unprojectable_value", "A value of 2^53 on an integer argument.",
+            "out of range")
+    add_one("unprojectable_date_bound_before_1970", c("date_range", ["when"],
+                                                      after="1969-12-31T23:59:59Z"),
+            "compile", "unprojectable_value", "A date bound before 1970.", "before 1970")
+    add_one("unprojectable_date_bound_not_rfc3339", c("date_range", ["when"],
+                                                      after="2026-01-01 00:00:00Z"),
+            "compile", "unprojectable_value", "A date bound that is not RFC 3339 (a space "
+            "instead of T).", "RFC 3339")
     add_one("invalid_date_value", c("equals", ["when"], value="tomorrow"), "compile",
             "unprojectable_value", "A value that is not a date-time on a date-time argument.",
             "")
@@ -982,60 +1050,6 @@ def get_decompilation_case_list():
         if expect is not None:
             case["expect"] = expect
         case_list.append(case)
-
-    compiled_list = [
-        ("equals_required_string", c("equals", ["text"], value="hello")),
-        ("equals_optional_integer", c("equals", ["count"], value=3, required=False)),
-        ("equals_number", c("equals", ["amount"], value=12.5)),
-        ("equals_boolean", c("equals", ["flag"], value=False)),
-        ("equals_date_time", c("equals", ["when"], value="2026-01-01T12:00:00Z")),
-        ("one_of_strings", c("one_of", ["status"], values=["open", "shipped"])),
-        ("one_of_optional_numbers", c("one_of", ["amount"], values=[1, 2.5], required=False)),
-        ("at_most_integer", c("at_most", ["count"], max=10)),
-        ("at_most_optional_number", c("at_most", ["amount"], max="100.25", required=False)),
-        ("at_least_number", c("at_least", ["amount"], min="-0.5")),
-        ("between_integer", c("between", ["count"], min=1, max=10, required=False)),
-        ("date_range_after", c("date_range", ["when"], after="2026-01-01T00:00:00Z")),
-        ("date_range_before", c("date_range", ["when"], before="2026-12-31T00:00:00Z",
-                                required=False)),
-        ("date_range_both", c("date_range", ["when"], after="2026-01-01T00:00:00Z",
-                              before="2026-12-31T00:00:00Z")),
-        ("all_items_in_strings", c("all_items_in", ["strings"], values=["a", "b"])),
-        ("all_items_in_numbers", c("all_items_in", ["numbers"], values=[0.5])),
-        ("forbid_number", c("forbid", ["amount"], value=1.5)),
-        ("email_in_domain", c("email_in_domain", ["to"], domains=["example.com"])),
-        ("email_in_domain_optional_subdomains", c("email_in_domain", ["to"],
-                                                  domains=["example.com", "example.org"],
-                                                  include_subdomains=True, required=False)),
-        ("email_in_domain_items", c("email_in_domain", ["strings"], domains=["example.com"])),
-        ("email_list_in_domain", c("email_list_in_domain", ["to"], domains=["example.com"])),
-        ("url_host_in", c("url_host_in", ["url"], hosts=["example.com"])),
-        ("url_host_in_schemes_ports", c("url_host_in", ["url"], hosts=["example.com"],
-                                        include_subdomains=True, schemes=["https", "http"],
-                                        ports=[8080, 443], required=False)),
-        ("url_host_in_items", c("url_host_in", ["strings"], hosts=["example.com"],
-                                required=False)),
-        ("path_beneath", c("path_beneath", ["file"], root="/data")),
-        ("path_beneath_root", c("path_beneath", ["file"], root="/", required=False)),
-        ("path_beneath_items", c("path_beneath", ["strings"], root="/data")),
-        ("name_prefix", c("name_prefix", ["branch"], prefix="agent/")),
-        ("name_prefix_optional", c("name_prefix", ["branch"], prefix="agent/",
-                                   required=False)),
-        ("name_prefix_items", c("name_prefix", ["strings"], prefix="agent/",
-                                required=False)),
-        ("max_length", c("max_length", ["text"], max=5)),
-        ("max_length_optional", c("max_length", ["text"], max=5, required=False)),
-        ("max_items", c("max_items", ["strings"], max=3)),
-        ("nested_path", c("at_most", ["filter", "limit"], max=5)),
-    ]
-    for name, constraint in compiled_list:
-        statement_list = get_caveat_statement_list([get_policy([constraint])])
-        # after the projection check, the allow-list and the schema binding
-        for index, statement in enumerate(statement_list[3:], start=1):
-            suffix = "" if len(statement_list) == 4 else f"_{index}"
-            add(f"{name}{suffix}", statement, "Read back from the compiled block of the "
-                f"constraint {json.dumps(constraint)}, statement {index + 3} of "
-                f"{len(statement_list)}.")
 
     statement_list = get_caveat_statement_list([get_policy([c("at_most", ["amount"],
                                                                 max="12.5")])])
@@ -1158,17 +1172,12 @@ def get_authorization_case_list():
         ("equal", {"text": text}, "allow", "The value equals."),
         ("different", {"text": "bye"}, "deny", "Another value fails the check."),
         ("missing", {}, "deny", "A required argument that is absent denies."),
-        ("null", {"text": None}, "deny", ("An explicit null denies: null == \"hello\" is "
-                                          "false, so the check is reported as failed.")),
         ("listing", None, "allow", "A listing passes required constraints (mcp:listing)."),
     ])
     add_kind("equals_optional", [c("equals", ["count"], value=3, required=False)], [
         ("absent", {}, "allow", "An optional constraint passes when the argument is absent."),
         ("equal", {"count": 3}, "allow", "The value equals."),
         ("different", {"count": 4}, "deny", "A present value that fails it denies."),
-        ("container", {"count": [3]}, "deny", ("A container in place of the value denies "
-                                              "(container rule).")),
-        ("null", {"count": None}, "deny", "An explicit null denies."),
     ])
     add_kind("one_of", [c("one_of", ["status"], values=["open", "shipped"])], [
         ("member", {"status": "open"}, "allow", "A member of the set."),
@@ -1187,7 +1196,6 @@ def get_authorization_case_list():
     add_kind("at_most_optional_integer", [c("at_most", ["count"], max=10, required=False)], [
         ("absent", {}, "allow", "Absent."),
         ("above", {"count": 11}, "deny", "Above."),
-        ("object", {"count": {}}, "deny", "An empty object in place of the value denies."),
     ])
     add_kind("at_least_number", [c("at_least", ["amount"], min="-0.5")], [
         ("equal", {"amount": -0.5}, "allow", "Inclusive."),
@@ -1210,14 +1218,10 @@ def get_authorization_case_list():
         ("empty", {"strings": []}, "allow", "An empty array passes."),
         ("absent", {}, "allow", "An absent array passes."),
         ("other", {"strings": ["a", "c"]}, "deny", "One item outside the set."),
-        ("nested", {"strings": [["a"]]}, "deny", ("A nested array as an item (item container "
-                                                 "rule).")),
-        ("object", {"strings": {"x": "a"}}, "deny", "An object in place of the array."),
     ])
     add_kind("forbid", [c("forbid", ["count"], value=0)], [
         ("other", {"count": 1}, "allow", "Another value."),
         ("forbidden", {"count": 0}, "deny", "The forbidden value."),
-        ("container", {"count": [0]}, "deny", "A container in place of the value."),
     ])
     add_kind("email_in_domain", [c("email_in_domain", ["to"], domains=["example.com"])], [
         ("match", {"to": "Alice.B@Example.COM"}, "allow", "Any letter case."),
@@ -1233,8 +1237,6 @@ def get_authorization_case_list():
                                          domains=["example.com"])], [
         ("match", {"strings": ["a@example.com", "b@example.com"]}, "allow", "Every item."),
         ("one_bad", {"strings": ["a@example.com", "b@evil.com"]}, "deny", "One item fails."),
-        ("scalar", {"strings": "a@example.com"}, "deny", ("The array is required: a scalar in "
-                                                         "its place denies.")),
         ("too_many", {"strings": [f"u{index}@example.com" for index in range(21)]}, "deny",
          "21 items: the default item bound (20) added by the compiler."),
     ])
@@ -1280,7 +1282,6 @@ def get_authorization_case_list():
     add_kind("max_items", [c("max_items", ["strings"], max=2)], [
         ("at_bound", {"strings": ["a", "b"]}, "allow", "Two items."),
         ("over", {"strings": ["a", "b", "c"]}, "deny", "An item at index 2."),
-        ("container_over", {"strings": ["a", "b", []]}, "deny", "A container at index 2."),
     ])
     add_kind("nested", [c("at_most", ["filter", "limit"], max=5)], [
         ("below", {"filter": {"limit": 5}}, "allow", "A nested argument."),
@@ -1288,8 +1289,14 @@ def get_authorization_case_list():
     ])
     add_kind("nullable_optional", [c("at_most", ["page"], max=50, required=False)], [
         ("absent", {}, "allow", "Absent."),
-        ("null", {"page": None}, "deny", ("An explicit null denies even an optional "
-                                         "constraint.")),
+        ("null", {"page": None}, "deny", ("An explicit null under a nullable type: null <= 50 "
+                                         "is a type error, Biscuit aborts the evaluation, so "
+                                         "the call is denied with no failed check.")),
+    ])
+    add_kind("forbid_nullable", [c("forbid", ["page"], value=0)], [
+        ("null", {"page": None}, "allow", ("An explicit null under a nullable type is not "
+                                          "the forbidden value.")),
+        ("forbidden", {"page": 0}, "deny", "The forbidden value."),
     ])
     add_kind("no_constraints", [], [
         ("any_arguments", {"text": "x", "count": 10**6}, "allow", ("A policy without "
@@ -1493,16 +1500,38 @@ def get_refusal_case_list():
     add_one("wrong_value_long", c("equals", ["text"], value=text), {"text": "x" * 100},
             "Quoted values are cut at 80 characters.")
     add_one("null_value", c("equals", ["text"], value=text), {"text": None},
-            "An explicit null.")
+            "An explicit null under a type without null: the projection refuses it, before "
+            "any check.")
     add_one("null_numeric_bound", c("at_most", ["page"], max=50, required=False),
-            {"page": None}, "null compared with a number is a type error: Biscuit aborts the "
-                            "evaluation, so no failed check is reported and the reason "
-                            "falls back to the tool not being granted.")
+            {"page": None}, "A null under a nullable type, compared with a number: a type "
+                            "error, Biscuit aborts the evaluation with no failed check, and "
+                            "the reason says a check cannot compare the value.")
     add_one("optional_violation", c("at_most", ["count"], max=10, required=False),
             {"count": 11}, "An optional constraint: the reason states the value and the "
                           "requirement, as for a required one.")
     add_one("container", c("at_most", ["count"], max=10, required=False), {"count": [1]},
-            "A container in place of a value.")
+            "A container where an integer is typed: the projection refuses it.")
+    add_one("forbid_string_for_integer", c("forbid", ["count"], value=0), {"count": "0"},
+            "A string where an integer is typed: refused before the Forbid is evaluated.")
+    add_one("forbid_null", c("forbid", ["count"], value=0), {"count": None},
+            "A null where the type has no null: refused.")
+    add_one("max_items_scalar", c("max_items", ["strings"], max=2), {"strings": "a"},
+            "A scalar where an array is typed: refused.")
+    add_one("max_items_object", c("max_items", ["strings"], max=2), {"strings": {"0": "a"}},
+            "An object where an array is typed: refused.")
+    add_one("max_items_null", c("max_items", ["strings"], max=2), {"strings": None},
+            "A null where the type has no null: refused.")
+    add_one("non_integral_for_integer", c("at_most", ["count"], max=10, required=False),
+            {"count": 2.5}, "A non-integral number where an integer is typed: its JSON type "
+                            "is number only.")
+    add_one("too_precise", c("at_most", ["amount"], max=10, required=False),
+            {"amount": 0.0000001}, "More than six decimals.")
+    add_one("out_of_range", c("at_most", ["count"], max=10, required=False),
+            {"count": 2**53}, "An integer beyond 2^53 - 1.")
+    add_one("invalid_date_time", c("date_range", ["when"], after="2026-01-01T00:00:00Z"),
+            {"when": "2026-01-01 12:00:00Z"}, "A space instead of T: not RFC 3339.")
+    add_one("date_before_1970", c("date_range", ["when"], after="2026-01-01T00:00:00Z"),
+            {"when": "1969-12-31T23:59:59Z"}, "A date before 1970: out of range.")
     add_one("one_of", c("one_of", ["status"], values=["shipped", "open"]),
             {"status": "closed"}, "The set, sorted.")
     add_one("number_units", c("at_most", ["amount"], max="100.25"), {"amount": 200},
@@ -1515,7 +1544,8 @@ def get_refusal_case_list():
     add_one("all_items_in", c("all_items_in", ["strings"], values=["a", "b"]),
             {"strings": ["a", "c"]}, "The first item outside the set is named.")
     add_one("all_items_in_nested", c("all_items_in", ["strings"], values=["a"]),
-            {"strings": [["a"]]}, "A nested array: the item container rule.")
+            {"strings": [["a"]]}, "A nested array where the items are strings: the "
+                                  "projection refuses it.")
     add_one("forbid", c("forbid", ["count"], value=0), {"count": 0}, "A forbidden value.")
     add_one("email_in_domain", c("email_in_domain", ["to"], domains=["example.com"]),
             {"to": "alice@evil.com"}, "With a hint built from the first domain.")
@@ -1524,8 +1554,8 @@ def get_refusal_case_list():
             {"strings": ["a@example.com", "b@evil.com"]}, "The failing item is named.")
     add_one("email_in_domain_items_scalar", c("email_in_domain", ["strings"],
                                               domains=["example.com"]),
-            {"strings": "a@example.com"}, "A scalar where the required array is expected: "
-                                          "the array is missing.")
+            {"strings": "a@example.com"}, "A scalar where an array is typed: the projection "
+                                          "refuses it.")
     add_one("email_list_in_domain", c("email_list_in_domain", ["to"],
                                       domains=["example.com"]),
             {"to": "a@example.com; b@example.com"}, "Comma-separated list.")
@@ -1688,17 +1718,22 @@ def compute_projection(case_input, _):
         fact_list = ts.get_fact_list(case_input["server"], case_input["tool"],
                                      case_input["arguments"], case_input["schema"],
                                      now=parse_time(case_input["time"]))
-    except (ValueError, TypeError):
-        return {"error": "unprojectable"}
+    except ts.ProjectionError as error:
+        return {"error": "unprojectable", "code": error.code}
     return {"facts": sorted(str(fact) for fact in fact_list)}
 
 
 def compute_compilation(case_input, _):
     if case_input["block"] == "grant":
         token = build_grant_builder(case_input).build(PRIVATE_KEY)
-        return {"block_source": token.block_source(0)}
-    token = BiscuitBuilder().build(PRIVATE_KEY).append(build_caveat_block(case_input))
-    return {"block_source": token.block_source(1)}
+        index = 0
+    else:
+        token = BiscuitBuilder().build(PRIVATE_KEY).append(build_caveat_block(case_input))
+        index = 1
+    schema_dict = get_schema_dict(case_input["schemas"])
+    recognized_list = [get_recognized_json(dc.recognize_check(statement, schema_dict))
+                       for statement in ts.get_block_statement_list(token)[index]]
+    return {"block_source": token.block_source(index), "recognized": recognized_list}
 
 
 def compute_rejection(case_input, case):
@@ -1717,11 +1752,11 @@ def compute_rejection(case_input, case):
                                    user=case_input.get("user"))
         else:
             cv.compile_caveat_block(policy_list, schema_dict, expires_at=expires_at)
-    except ValueError as error:
-        if case["message"] not in str(error):
+    except er.PolicyError as error:
+        if case["message"] not in str(error) or error.code != case["class"]:
             raise AssertionError(f"{case['name']}: refused for another reason: "
-                                 f"{error}") from None
-        return {"stage": stage, "class": case["class"]}
+                                 f"{error.code}: {error}") from None
+        return {"stage": stage, "class": error.code}
     raise AssertionError(f"{case['name']}: not refused")
 
 

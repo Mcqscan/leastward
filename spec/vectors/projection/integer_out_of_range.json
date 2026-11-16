@@ -4,7 +4,7 @@
     "server": "example",
     "tool": "tool",
     "arguments": {
-      "count": 9223372036854775808
+      "count": 9007199254740992
     },
     "schema": {
       "type": "object",
@@ -100,7 +100,8 @@
     "time": "2026-06-01T00:00:00Z"
   },
   "expected": {
-    "error": "unprojectable"
+    "error": "unprojectable",
+    "code": "out_of_range"
   },
-  "notes": "2^63, one above the signed 64-bit maximum (exact in a double): refused."
+  "notes": "2^53: integers are projected within +-(2^53 - 1), so that a language reading JSON numbers as doubles reads the same value. Refused."
 }

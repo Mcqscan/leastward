@@ -130,7 +130,62 @@
     ]
   },
   "expected": {
-    "block_source": "check if mcp:projection($v), $v >= 1;\ncheck if mcp:server(\"example\"), mcp:tool(\"tool\");\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg([\"url\"], $v), !($v.matches(\"^(?:[Hh][Tt][Tt][Pp][Ss]|[Hh][Tt][Tt][Pp])://(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\\.)*(?:[Ee][Xx][Aa][Mm][Pp][Ll][Ee]\\.[Cc][Oo][Mm])(?::(?:443|80))?(?:[/?#][!-~]*)?$\"));\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg_container([\"url\"], $k);\n"
+    "block_source": "check if mcp:projection($v), $v >= 1;\ncheck if mcp:server(\"example\"), mcp:tool(\"tool\");\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg([\"url\"], $v), !($v.matches(\"^(?:[Hh][Tt][Tt][Pp][Ss]|[Hh][Tt][Tt][Pp])://(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\\.)*(?:[Ee][Xx][Aa][Mm][Pp][Ll][Ee]\\.[Cc][Oo][Mm])(?::(?:443|80))?(?:[/?#][!-~]*)?$\"));\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg_container([\"url\"], $k);\n",
+    "recognized": [
+      {
+        "kind": "projection"
+      },
+      {
+        "kind": "tool_allow",
+        "tools": [
+          [
+            "example",
+            "tool"
+          ]
+        ]
+      },
+      {
+        "kind": "schema_binding",
+        "server": "example",
+        "tool": "tool",
+        "schema_hash": "ca5b86f19cad4fb71a5fb8708cf079e7"
+      },
+      {
+        "kind": "constraint",
+        "server": "example",
+        "tool": "tool",
+        "path": [
+          "url"
+        ],
+        "constraint": {
+          "type": "url_host_in",
+          "path": [
+            "url"
+          ],
+          "hosts": [
+            "example.com"
+          ],
+          "include_subdomains": true,
+          "schemes": [
+            "https",
+            "http"
+          ],
+          "ports": [
+            443,
+            80
+          ],
+          "required": false
+        }
+      },
+      {
+        "kind": "container",
+        "server": "example",
+        "tool": "tool",
+        "path": [
+          "url"
+        ]
+      }
+    ]
   },
   "notes": "Schemes lowered; with ports, a URL without one passes only if every scheme's default port is listed (here it is)."
 }

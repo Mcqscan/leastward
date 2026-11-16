@@ -12,7 +12,7 @@
             "path": [
               "count"
             ],
-            "max": 9223372036854775808
+            "max": 9007199254740992
           }
         ]
       }
@@ -121,5 +121,5 @@
     "stage": "compile",
     "class": "unprojectable_value"
   },
-  "notes": "A bound of 2^63 on an integer argument, one above the signed 64-bit maximum."
+  "notes": "A bound of 2^53 on an integer argument: integers are projected within +-(2^53 - 1)."
 }

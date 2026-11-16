@@ -100,7 +100,8 @@
     "time": "2026-06-01T00:00:00Z"
   },
   "expected": {
-    "error": "unprojectable"
+    "error": "unprojectable",
+    "code": "invalid_date_time"
   },
   "notes": "A date-time without an offset: refused."
 }

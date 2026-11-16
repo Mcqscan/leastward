@@ -12,7 +12,7 @@
             "path": [
               "count"
             ],
-            "value": 9223372036854775808
+            "value": 9007199254740992
           }
         ]
       }
@@ -121,5 +121,5 @@
     "stage": "compile",
     "class": "unprojectable_value"
   },
-  "notes": "A value of 2^63 on an integer argument."
+  "notes": "A value of 2^53 on an integer argument."
 }

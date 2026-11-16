@@ -71,10 +71,18 @@ Implementation details:
     - `authorize_call` runs `agentdiet.tool_schema.authorize_call` with the
       default policies. A denial, or an argument that cannot be projected
       into facts, raises `CallDeniedError` with a reason for the agent, and
-      logs the raw Biscuit error (INFO, logger of this module). Validate
-      the arguments against the tool's `inputSchema` first: facts are
-      projected by path, so `{"amount": [20]}` would not match an optional
-      `amount` limit.
+      logs the raw Biscuit error (INFO, logger of this module). The
+      projection checks the JSON type of every typed argument, so no
+      validation against the tool's `inputSchema` is needed first; a
+      server may still run one (e.g. for `enum` or `pattern`).
+    - an argument that cannot be projected gets one fixed text per cause
+      (`ts.ProjectionError.code`), naming its path: `argument rejected:
+      `<path>` must be of type <types>, as the tool's schema says`, `...
+      has more than 6 decimals`, `... is out of the range the token's
+      checks can compare` (beyond +-(2^53 - 1), the int64 range once
+      scaled, or a date before 1970), `... must be an RFC 3339 date-time
+      with an offset, e.g. 2026-01-01T12:00:00Z`. A value of no JSON type
+      gets `argument rejected: an argument is not a JSON value`.
     - the reason explains each failed check in plain words
       (`agentdiet.caveats.decompiler`): what the argument must be, its
       value, how to fix the call, and where the check comes from (`issuer
@@ -84,8 +92,12 @@ Implementation details:
       recognize are quoted. Messages are deduplicated and joined by
       newlines, at most `REASON_LENGTH` characters (`(and N more)` for the
       rest). A refusal at the authorizer's limits (the time limit of
-      `max_time`) says the call is too large for the token's checks; one
-      without failed checks says the token does not grant the tool. Values
+      `max_time`) says the call is too large for the token's checks
+      (`LIMIT_REASON`); one where a check met a value it cannot compare
+      (`ts.TYPE_ERROR_TEXT`: a `null` against a bound or a pattern, or a
+      value of another type than the check's) says so (`TYPE_ERROR_REASON`:
+      Biscuit aborts, so no failed check is reported); one without failed
+      checks says the token does not grant the tool. Values
       and parameters are quoted (`cv.quote_value`): a block written by
       another holder cannot turn the reason into instructions.
     - `max_time` (calls, listings, passthrough) is the authorizer's time
@@ -140,6 +152,25 @@ logger = logging.getLogger(__name__)
 REASON_LENGTH = 300
 # why a token compiled before ts.MIN_COMPILER_VERSION is rejected
 OUTDATED_COMPILER_TEXT = "token compiled by an outdated issuer; get a new token"
+# reason of a call denied at the authorizer's time limit
+LIMIT_REASON = ("the call is too large for the token's checks (time limit reached); "
+                "send fewer items per call")
+# reason of a call whose argument a check cannot compare (Biscuit aborts)
+TYPE_ERROR_REASON = ("an argument has a value the token's checks cannot compare (a null, or "
+                     "another type than the check's); send a value of the type the check "
+                     "expects")
+# reason of a call holding a value of no JSON type
+NOT_JSON_REASON = "argument rejected: an argument is not a JSON value"
+# per projection error code, the reason of a call; {path} is the argument
+_PROJECTION_REASON_BY_CODE = {
+    ts.WRONG_TYPE: "argument rejected: `{path}` must be of type {types}, as the tool's "
+                   "schema says",
+    ts.TOO_PRECISE: "argument rejected: `{path}` has more than 6 decimals",
+    ts.OUT_OF_RANGE: "argument rejected: `{path}` is out of the range the token's checks "
+                     "can compare",
+    ts.INVALID_DATE_TIME: "argument rejected: `{path}` must be an RFC 3339 date-time with an "
+                          "offset, e.g. 2026-01-01T12:00:00Z",
+}
 
 
 @dataclass(frozen=True)
@@ -417,8 +448,10 @@ def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict, r
         logger.info("call denied: server=%r tool=%r: %s", server_name, tool_name, error)
         reason = get_denial_reason(error, server_name, tool_name, arguments_dict, schema_dict)
         raise CallDeniedError(reason) from None
-    except (ValueError, TypeError) as error:
-        raise CallDeniedError(f"argument rejected: {error}") from None
+    except ts.ProjectionError as error:
+        raise CallDeniedError(get_projection_reason(error)) from None
+    except TypeError:
+        raise CallDeniedError(NOT_JSON_REASON) from None
 
 
 def get_denial_reason(error, server_name, tool_name, arguments_dict, schema_dict):
@@ -436,8 +469,9 @@ def get_denial_reason(error, server_name, tool_name, arguments_dict, schema_dict
         most `REASON_LENGTH` characters.
     """
     if ts.LIMIT_ERROR_TEXT in str(error):
-        return ("the call is too large for the token's checks (time limit reached); "
-                "send fewer items per call")
+        return LIMIT_REASON
+    if ts.TYPE_ERROR_TEXT in str(error):
+        return TYPE_ERROR_REASON
     detail_list = ts.get_failed_check_detail_list(error)
     if not detail_list:
         return f"the token does not grant the tool {cv.quote_value(tool_name)}"
@@ -449,6 +483,19 @@ def get_denial_reason(error, server_name, tool_name, arguments_dict, schema_dict
         if message not in message_list:
             message_list.append(message)
     return _join_messages(message_list)
+
+
+def get_projection_reason(error):
+    """Return the reason for the agent of a call with an unprojectable argument.
+
+    Args:
+        error (ts.ProjectionError): The error of the projection.
+
+    Returns:
+        str: The fixed text of its code (see the module docstring).
+    """
+    return _PROJECTION_REASON_BY_CODE[error.code].format(
+        path=cv.format_path(error.path_list or []), types=" or ".join(error.type_list))
 
 
 def is_expired(token):

@@ -20,23 +20,29 @@ Implementation details:
         `ts.get_schema_hash`, each compared when the case has it; an edit
         case compares the hashes of `schema` and `edited_schema`;
       - projection: the facts of `ts.get_fact_list`, rendered and sorted
-        (their order is not normative), or `error: "unprojectable"` when
-        projecting raises;
+        (their order is not normative), or `error: "unprojectable"` with
+        the `code` of the `ts.ProjectionError` it raises;
       - compilation: policies parsed from their JSON form, compiled into a
         grant block (signed with the test key, plus the audience check of
         `cv.get_resource_check` when `resource` is set) or a caveat block
         (appended to a token with an empty authority block); the
-        `block_source` of that block equals `expected.block_source`;
-      - rejection: the first stage that raises `ValueError` (`policy`:
-        parsing the JSON form; `resource`: the audience check; `compile`:
-        compiling) equals `expected.stage`; `expected.class` names the
-        reason for readers and other runners, it is not checked here;
+        `block_source` of that block equals `expected.block_source`, and
+        each of its statements (split by `ts.get_block_statement_list`)
+        reads back (`decompiler.recognize_check` with the input's schemas,
+        as JSON as for decompilation) as the entry of `expected.recognized`
+        at the same index, `null` for a fact or an unrecognized check;
+      - rejection: the first stage that raises `errors.PolicyError`
+        (`policy`: parsing the JSON form; `resource`: the audience check;
+        `compile`: compiling) equals `expected.stage`, and its `code`
+        equals `expected.class`;
       - authorization: `ts.authorize_call` (or `ts.authorize_listing` when
         `listing` is true) with the default policies and the compiler check;
         the decision and the failed checks (origin and source, sorted);
       - decompilation: `decompiler.recognize_check` with the tools'
         schemas, compared as JSON (the constraint in its JSON form,
-        `json_form.constraint_to_json`), or the statements of every block
+        `json_form.constraint_to_json`), for checks no compilation case
+        holds (fixed shapes, units without a schema, checks that must not
+        be recognized), or the statements of every block
         (`ts.get_block_statement_list`) for a case with a token;
       - listing: the tools listed by `rs.get_listed_tool_set`, in input
         order, as `listing.annotate_tool_list` shows them;
@@ -57,7 +63,7 @@ from pathlib import Path
 import pytest
 from agentdiet.caveats import caveats as cv
 from agentdiet.caveats import decompiler as dc
-from agentdiet.caveats import json_form
+from agentdiet.caveats import errors, json_form
 from agentdiet.resource_server import listing
 from agentdiet.resource_server import resource_server as rs
 from agentdiet.tool_schema import tool_schema as ts
@@ -144,8 +150,8 @@ def test_projection(case):
         fact_list = ts.get_fact_list(case_input["server"], case_input["tool"],
                                      case_input["arguments"], case_input["schema"],
                                      now=parse_time(case_input["time"]))
-    except (ValueError, TypeError):
-        assert expected == {"error": "unprojectable"}
+    except ts.ProjectionError as error:
+        assert expected == {"error": "unprojectable", "code": error.code}
         return
     assert sorted(str(fact) for fact in fact_list) == expected["facts"]
 
@@ -171,6 +177,11 @@ def test_compilation(case):
     token, index = compile_block(case["input"])
     assert token.block_source(index) == case["expected"]["block_source"]
 
+    schema_dict = get_schema_dict(case["input"]["schemas"])
+    recognized_list = [get_recognized_json(dc.recognize_check(statement, schema_dict))
+                       for statement in ts.get_block_statement_list(token)[index]]
+    assert recognized_list == case["expected"]["recognized"]
+
 
 @pytest.mark.parametrize("case", load_case_list("rejection"))
 def test_rejection(case):
@@ -183,8 +194,8 @@ def test_rejection(case):
             cv.get_resource_check(case_input["resource"])
         stage = "compile"
         compile_block(case_input)
-    except ValueError:
-        assert stage == case["expected"]["stage"]
+    except errors.PolicyError as error:
+        assert {"stage": stage, "class": error.code} == case["expected"]
         return
     pytest.fail(f"not refused: {policy_list!r}")
 

@@ -128,7 +128,52 @@
     "resource": "https://mcp.example.com/mcp"
   },
   "expected": {
-    "block_source": "ad:compiler(2);\nuser(\"alice@example.com\");\nright(\"example\", \"tool\");\nright(\"example\", \"other\");\ncheck if mcp:projection($v), $v >= 1;\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"status\"], $v), {\"open\"}.contains($v) or mcp:listing(true);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"other\") or mcp:schema(\"example\", \"other\", \"57203a23c49dc12dfee48b335d6ac0f3\");\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n"
+    "block_source": "ad:compiler(2);\nuser(\"alice@example.com\");\nright(\"example\", \"tool\");\nright(\"example\", \"other\");\ncheck if mcp:projection($v), $v >= 1;\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"status\"], $v), {\"open\"}.contains($v) or mcp:listing(true);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"other\") or mcp:schema(\"example\", \"other\", \"57203a23c49dc12dfee48b335d6ac0f3\");\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
+    "recognized": [
+      null,
+      null,
+      null,
+      null,
+      {
+        "kind": "projection"
+      },
+      {
+        "kind": "schema_binding",
+        "server": "example",
+        "tool": "tool",
+        "schema_hash": "ca5b86f19cad4fb71a5fb8708cf079e7"
+      },
+      {
+        "kind": "constraint",
+        "server": "example",
+        "tool": "tool",
+        "path": [
+          "status"
+        ],
+        "constraint": {
+          "type": "one_of",
+          "path": [
+            "status"
+          ],
+          "values": [
+            "open"
+          ],
+          "required": true
+        }
+      },
+      {
+        "kind": "schema_binding",
+        "server": "example",
+        "tool": "other",
+        "schema_hash": "57203a23c49dc12dfee48b335d6ac0f3"
+      },
+      {
+        "kind": "expiry"
+      },
+      {
+        "kind": "resource"
+      }
+    ]
   },
   "notes": "Facts render before checks: ad:compiler, user, rights; checks in order, then the expiry, then the audience check the issuer adds."
 }

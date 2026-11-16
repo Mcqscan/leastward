@@ -99,7 +99,7 @@
   },
   "expected": {
     "outcome": "denied",
-    "reason": "issuer grant: `count` must be a single value, not an object or an array"
+    "reason": "argument rejected: `count` must be of type integer, as the tool's schema says"
   },
-  "notes": "A container in place of a value."
+  "notes": "A container where an integer is typed: the projection refuses it."
 }

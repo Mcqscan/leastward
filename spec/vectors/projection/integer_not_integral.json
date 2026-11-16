@@ -100,7 +100,8 @@
     "time": "2026-06-01T00:00:00Z"
   },
   "expected": {
-    "error": "unprojectable"
+    "error": "unprojectable",
+    "code": "wrong_type"
   },
-  "notes": "A non-integral number under an integer-only schema: refused."
+  "notes": "A non-integral number is a number, not an integer: refused under an integer-only type."
 }

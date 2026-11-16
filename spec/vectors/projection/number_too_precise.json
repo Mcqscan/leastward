@@ -100,7 +100,8 @@
     "time": "2026-06-01T00:00:00Z"
   },
   "expected": {
-    "error": "unprojectable"
+    "error": "unprojectable",
+    "code": "too_precise"
   },
   "notes": "More than six decimals cannot be projected: the call is refused, never rounded."
 }

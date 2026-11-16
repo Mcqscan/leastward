@@ -97,7 +97,7 @@
   },
   "expected": {
     "outcome": "denied",
-    "reason": "issuer grant: `text` is null; it must be equal to \"hello\""
+    "reason": "argument rejected: `text` must be of type string, as the tool's schema says"
   },
-  "notes": "An explicit null."
+  "notes": "An explicit null under a type without null: the projection refuses it, before any check."
 }
