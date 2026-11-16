@@ -1,0 +1,69 @@
+{
+  "name": "non_standard_type_names",
+  "input": {
+    "schema": {
+      "type": "object",
+      "properties": {
+        "a": {
+          "type": "int"
+        },
+        "b": {
+          "type": [
+            "integer",
+            "any"
+          ]
+        },
+        "c": {
+          "type": [
+            "any",
+            "null"
+          ]
+        }
+      }
+    }
+  },
+  "expected": {
+    "normalized": {
+      "type": "object",
+      "properties": {
+        "a": {
+          "type": "int"
+        },
+        "b": {
+          "type": [
+            "integer",
+            "any"
+          ]
+        },
+        "c": {
+          "type": [
+            "any",
+            "null"
+          ]
+        }
+      }
+    },
+    "summary": [
+      {
+        "path": [
+          "a"
+        ],
+        "type": []
+      },
+      {
+        "path": [
+          "b"
+        ],
+        "type": []
+      },
+      {
+        "path": [
+          "c"
+        ],
+        "type": []
+      }
+    ],
+    "schema_hash": "75df0a6cc396256c8dedfc2aa8781273"
+  },
+  "notes": "A type holding any name outside the seven of JSON Schema makes the node untyped, with a list too: [\"any\", \"null\"] does not become null only."
+}

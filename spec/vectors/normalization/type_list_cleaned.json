@@ -42,10 +42,7 @@
         "path": [
           "a"
         ],
-        "type": [
-          "null",
-          "string"
-        ]
+        "type": []
       },
       {
         "path": [
@@ -56,7 +53,7 @@
         ]
       }
     ],
-    "schema_hash": "9ca04150cb2b1c43553c6632c5c083cf"
+    "schema_hash": "545cf6e308122be2c167723020bdcd73"
   },
   "notes": "In the summary, type lists keep unique strings, sorted; a format that is not a string is left out."
 }

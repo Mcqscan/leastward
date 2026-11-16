@@ -1,0 +1,35 @@
+{
+  "name": "non_standard_type_name",
+  "input": {
+    "server": "example",
+    "tool": "tool",
+    "arguments": {
+      "count": 2.5,
+      "flag": "yes"
+    },
+    "schema": {
+      "type": "object",
+      "properties": {
+        "count": {
+          "type": "int"
+        },
+        "flag": {
+          "type": "bool"
+        }
+      }
+    },
+    "time": "2026-06-01T00:00:00Z"
+  },
+  "expected": {
+    "facts": [
+      "mcp:arg([\"count\"], 2500000)",
+      "mcp:arg([\"flag\"], \"yes\")",
+      "mcp:projection(1)",
+      "mcp:schema(\"example\", \"tool\", \"c9e25983037ff59efaa21218dbb7d8a5\")",
+      "mcp:server(\"example\")",
+      "mcp:tool(\"tool\")",
+      "time(2026-06-01T00:00:00Z)"
+    ]
+  },
+  "notes": "A node typed by a name outside JSON Schema (\"int\", \"bool\") is untyped: any value projects, none is refused as wrong_type."
+}

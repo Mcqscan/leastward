@@ -599,10 +599,6 @@ def _explain_failed_check(origin, source, schema_by_tool_dict, arguments_dict):
         return f"{where}: only the tools {cv.quote_value(tool_list)} are allowed"
 
     path = cv.format_path(recognized.path_list)
-    if recognized.kind == dc.CONTAINER:
-        return f"{where}: `{path}` must be a single value, not an object or an array"
-    if recognized.kind == dc.ITEM_CONTAINER:
-        return f"{where}: `{path}` must be an array of single values"
     return f"{where}: `{path}` is missing; this grant requires it"
 
 

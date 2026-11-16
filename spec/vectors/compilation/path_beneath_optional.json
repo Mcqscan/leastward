@@ -119,7 +119,7 @@
     ]
   },
   "expected": {
-    "block_source": "check if mcp:projection($v), $v >= 1;\ncheck if mcp:server(\"example\"), mcp:tool(\"tool\");\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg([\"file\"], $v), !($v.matches(\"^/data(?:/(?:[A-Za-z0-9_ -][A-Za-z0-9._ -]*|\\.[A-Za-z0-9_ -][A-Za-z0-9._ -]*|\\.\\.[A-Za-z0-9._ -]+))*$\"));\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg_container([\"file\"], $k);\n",
+    "block_source": "check if mcp:projection($v), $v >= 1;\ncheck if mcp:server(\"example\"), mcp:tool(\"tool\");\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg([\"file\"], $v), !($v.matches(\"^/data(?:/(?:[A-Za-z0-9_ -][A-Za-z0-9._ -]*|\\.[A-Za-z0-9_ -][A-Za-z0-9._ -]*|\\.\\.[A-Za-z0-9._ -]+))*$\"));\n",
     "recognized": [
       {
         "kind": "projection"
@@ -154,14 +154,6 @@
           "root": "/data",
           "required": false
         }
-      },
-      {
-        "kind": "container",
-        "server": "example",
-        "tool": "tool",
-        "path": [
-          "file"
-        ]
       }
     ]
   },

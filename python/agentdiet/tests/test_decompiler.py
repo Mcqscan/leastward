@@ -6,7 +6,7 @@ Intention:
     recognized from its Datalog source with its server, tool, path and
     parameters (values in real units with the tool's schema, projected
     without); tool allow-list, expiry, compiler version, projection
-    version, audience and container rules are recognized too; checks of other shapes (raw Datalog, a foreign
+    version, audience and required arrays are recognized too; checks of other shapes (raw Datalog, a foreign
     pattern, a string containing `"`) are not; a recognized shape from a
     forged block renders its values as quoted data. Every violation of
     every type, in a real refusal, gives its recognized message, and values
@@ -141,20 +141,15 @@ def test_item_checks_are_recognized_with_their_parameters(constraint):
                                          for recognized in constraint_list}
 
 
-def test_required_array_and_container_rules_are_recognized():
+def test_required_array_is_recognized():
     kind_set = set()
     for source in get_check_source_list(cv.EmailInDomain(["to"], ["foo.com"])):
         recognized = dc.recognize_check(source)
         kind_set.add(recognized.kind)
-        if recognized.kind in (dc.ITEM_CONTAINER, dc.REQUIRED_ARRAY):
+        if recognized.kind == dc.REQUIRED_ARRAY:
             assert recognized.path_list == ["to"]
     assert kind_set == {dc.PROJECTION, dc.TOOL_ALLOW, dc.SCHEMA_BINDING, dc.CONSTRAINT,
-                        dc.ITEM_CONTAINER, dc.REQUIRED_ARRAY}
-
-    for source in get_check_source_list(cv.MaxLength(["body"], 1, required=False)):
-        recognized = dc.recognize_check(source)
-        if recognized.kind == dc.CONTAINER:
-            assert recognized.path_list == ["body"]
+                        dc.REQUIRED_ARRAY}
 
 
 def test_default_max_items_is_recognized():
@@ -262,7 +257,7 @@ def get_message_list(constraint, arguments_dict, projected_dict=None, extra_fact
 
     The call projects projected_dict (arguments_dict by default) plus
     extra_fact_list: the projection refuses a container where a scalar is
-    typed, so the container rules are reached with facts written by hand.
+    typed, so a container at the index of MaxItems is written by hand.
     """
     policy = cv.ToolPolicy(SERVER_NAME, TOOL_NAME, [constraint])
     builder = BiscuitBuilder("right({s}, {t}); ad:compiler({v});",
@@ -351,11 +346,6 @@ def test_max_items_message():
 
 
 def test_container_message():
-    array_fact_list = [Fact('mcp:arg_container(["body"], "array")'),
-                       Fact('mcp:arg(["body", 0], "abc")')]
-    message_list = get_message_list(cv.MaxLength(["body"], 3, required=False),
-                                    {"body": ["abc"]}, {}, array_fact_list)
-    assert message_list == [dc.CONTAINER]
     assert cv.MaxLength(["body"], 3).explain_violation(["abc"]) == (
         "`body` must be a single value: at most 3 bytes long (UTF-8)")
 

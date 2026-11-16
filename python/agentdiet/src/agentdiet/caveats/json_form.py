@@ -55,9 +55,11 @@ Implementation details:
       (`agentdiet.caveats.decompiler`): every key of its type, defaults
       included (`ports` and the bounds of `date_range` only when set);
       `values` sorted by their JSON text; bounds (`min`, `max`) as an int
-      when integral, otherwise as a decimal string, exact (`"12.5"`); other
-      `Decimal` numbers as JSON numbers; dates as RFC 3339 strings, UTC
-      ones with `Z`.
+      when integral, otherwise as a canonical decimal string, exact
+      (`"12.5"`, and `"7.5"` for `"007.50"`); values as JSON numbers (a
+      decimal string would read as a string value: on a number argument,
+      the compiler refuses it); dates as RFC 3339 strings, UTC ones with
+      `Z`.
     - `get_argument_list()` lists the argument paths a constraint can
       target, each with a `kind`, its `format` (and `item_format` for
       arrays) when the schema declares one, the constraint types offered
@@ -545,10 +547,14 @@ def _get_date(json_dict, key):
 
 
 def _decimal_to_json(value):
-    """Return a bound as an int when integral, else as a decimal string (exact)."""
+    """Return a bound as an int when integral, else as a canonical decimal string.
+
+    Canonical: no exponent, no leading zero before the units, no trailing
+    zero in the fraction (`Decimal("007.50")` -> `"7.5"`).
+    """
     if value == value.to_integral_value():
         return int(value)
-    return format(value, "f")
+    return format(value.normalize(), "f")
 
 
 def _value_to_json(value, sort=False):

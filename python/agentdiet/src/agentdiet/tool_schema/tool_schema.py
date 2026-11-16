@@ -40,7 +40,7 @@ Implementation details:
       name as the step), `additionalProperties` (step `null`: any other
       key) and `items` (step `0`: any index), depth first in schema order,
       the root excluded. Each entry is `{"path": [...], "type": [...]}`,
-      the type set sorted (strings only; empty when untyped), plus
+      the type set sorted (empty when untyped), plus
       `"format"` when the node has a string `format`. Nothing else:
       descriptions, `enum`, `required`, bounds and patterns are left out,
       so editing them changes nothing the compiler reads.
@@ -114,6 +114,11 @@ Implementation details:
       non-integral one is scaled when the node is untyped. `Decimal`
       values follow the same rules as floats.
     - schema `type` may be a string or a list (e.g. `["number", "null"]`).
+      A `type` holding any name other than the seven of JSON Schema
+      (`JSON_TYPE_SET`: `"int"`, `"any"`, or `["integer", "any"]`) makes the
+      node untyped, in the projection, the compiler and the argument
+      summary alike. Refusing values there instead would make the tool
+      unusable (`["any", "null"]` would accept null only).
     - strings with `format: date-time` become UTC datetimes (Datalog dates):
       biscuit_auth accepts only `timezone.utc`, so other offsets (and other
       zero-offset tzinfo objects) are converted to the same instant in UTC.
@@ -168,7 +173,8 @@ Implementation details:
       None means the current time.
     - public constants: `MIN_COMPILER_VERSION`, `PROJECTION_VERSION`, `NUMBER_SCALE`,
       `SCHEMA_HASH_LENGTH`, `AUTHORIZER_MAX_TIME`, `AUTHORIZER`,
-      `LIMIT_ERROR_TEXT`, `TYPE_ERROR_TEXT`, the projection error codes.
+      `LIMIT_ERROR_TEXT`, `TYPE_ERROR_TEXT`, `JSON_TYPE_SET`, the projection
+      error codes.
 
 Usage tips:
     from biscuit_auth import Biscuit
@@ -230,6 +236,9 @@ LIMIT_ERROR_TEXT = "Reached Datalog execution limits"
 # in the message of an AuthorizationError raised when an expression of a
 # check meets a value of a type it cannot compare (e.g. null <= 5)
 TYPE_ERROR_TEXT = "execution failure: Invalid type"
+
+# the type names of JSON Schema; other names in `type` are left out
+JSON_TYPE_SET = frozenset({"null", "boolean", "object", "array", "number", "string", "integer"})
 
 # codes of ProjectionError
 WRONG_TYPE = "wrong_type"
@@ -651,13 +660,13 @@ def get_sub_schema(schema_dict, path_list):
 
 
 def get_type_set(schema_dict):
-    """Return the schema `type` as a set (it may be a string or a list)."""
-    schema_type = schema_dict.get("type")
-    if isinstance(schema_type, str):
-        return {schema_type}
-    if isinstance(schema_type, list):
-        return set(schema_type)
-    return set()
+    """Return the schema `type` as a set of JSON Schema type names.
+
+    `type` may be a string or a list. A `type` holding any name other than
+    the seven of JSON Schema (`JSON_TYPE_SET`), e.g. `"int"` or `["integer",
+    "any"]`, makes the node untyped (an empty set).
+    """
+    return set(_get_type_list(schema_dict))
 
 
 class _RefResolver:
@@ -784,11 +793,17 @@ def _collect_summary(schema_dict, path_list, summary_list):
 
 
 def _get_type_list(schema_dict):
-    """Return the schema `type` as a list of unique strings (other values dropped)."""
+    """Return the type names of the schema `type`, unique, in order.
+
+    Empty (untyped) when `type` is missing or holds anything but JSON Schema
+    type names.
+    """
     schema_type = schema_dict.get("type")
-    if isinstance(schema_type, list):
-        return list(dict.fromkeys(item for item in schema_type if isinstance(item, str)))
-    return [schema_type] if isinstance(schema_type, str) else []
+    if not isinstance(schema_type, list):
+        schema_type = [] if schema_type is None else [schema_type]
+    if not all(isinstance(item, str) and item in JSON_TYPE_SET for item in schema_type):
+        return []
+    return list(dict.fromkeys(schema_type))
 
 
 def _to_canonical_json(value):

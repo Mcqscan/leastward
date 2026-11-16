@@ -78,11 +78,10 @@ Implementation details:
         `ValueError` before any schema is read;
       - they need a `string` argument (not `format: date-time`, which is
         projected as a date), or, except `EmailListInDomain` and
-        `MaxLength`, an array of strings: then every item must match (a
-        `reject if` on any item that does not, with the container rule of
-        `AllItemsIn`), an empty array passes, and `required=True` makes the
-        array itself required (`check if mcp:arg_container(path,
-        "array")`);
+        `MaxLength`, an array of strings (typed `array` only, or nullable):
+        then every item must match (a `reject if` on any item that does
+        not), an empty array passes, and `required=True` makes the array
+        itself required (`check if mcp:arg_container(path, "array")`);
       - the accepting expression always uses `.matches()` positively and is
         negated as a whole in `reject if`: Biscuit evaluates an invalid
         pattern to false, which then denies (`check if` fails, `reject if
@@ -96,9 +95,10 @@ Implementation details:
       - `accepts(value)` gives the same decision in Python, used to find
         the failing item of an array in refusal messages.
     - `MaxItems` rejects an item or a container at index `max_count`;
-      indexes are contiguous, so that exists only with more items. Its
+      indexes are contiguous, so that exists only with more items (an
+      object or array at that index leaves only `mcp:arg_container`). Its
       predicates use the variables `$item` and `$item_kind` so that its
-      checks never read like the container rule of another constraint.
+      checks never read like another constraint's.
     - a regex condition is evaluated once per string, or once per item of
       an array, and Biscuit compiles the pattern at every evaluation: about
       `PATTERN_BASE_COST_US` plus `PATTERN_CHARACTER_COST_US` per character
@@ -117,13 +117,13 @@ Implementation details:
       always fails, whatever the host's load. Several blocks add up; the
       authorizer's time limit (`ts.AUTHORIZER_MAX_TIME`) bounds the total.
     - a `reject if mcp:arg(path, ...)` only matches a leaf at exactly
-      `path`; a container sent there instead (`{"amount": [20]}`, or `[]`,
-      which a lenient tool may read as 0) leaves no such fact. So every
-      `reject if` constraint (`required=False`, `Forbid`) also compiles
-      `reject if mcp:arg_container(path, $k)`, and `AllItemsIn` rejects any
-      container under `path` other than the array itself (an object there,
-      or nested arrays as items). `check if` constraints need no such rule:
-      without a leaf at `path` they already deny.
+      `path`; a container sent there instead (`{"amount": [20]}`) leaves no
+      such fact. No rule is compiled for it: constraints apply to typed
+      paths only (scalar-typed, or array-typed for `AllItemsIn`, `MaxItems`
+      and the string types on arrays, with scalar items), and the
+      projection refuses a value whose JSON type is not in its node's
+      type set (`ts.get_fact_list`), so no container reaches a scalar path
+      and no scalar reaches an array path.
     - `check if` constraints are guarded by their tool: `check if
       mcp:server($s), mcp:tool($t), ($s != S || $t != T) or <constraint>
       or mcp:listing(true)`, because a block applies to every call made with
@@ -296,7 +296,6 @@ SCHEMA_CHECK_CODE = (f"check if {_GUARD_PREDICATES}, {_GUARD_EXPRESSION} "
 ARG_PREDICATE = "mcp:arg({path}, $v)"
 ITEM_PREDICATE = "mcp:arg($p, $v)"
 CONTAINER_PREDICATE = "mcp:arg_container({path}, $k)"
-ITEM_CONTAINER_PREDICATE = "mcp:arg_container($p, $k)"
 FORBID_PREDICATE = "mcp:arg({path}, {value})"
 MAX_ITEMS_LEAF_PREDICATE = "mcp:arg({path}, $item)"
 MAX_ITEMS_CONTAINER_PREDICATE = "mcp:arg_container({path}, $item_kind)"
@@ -307,7 +306,6 @@ MAX_EXPRESSION = "$v <= {max_value}"
 BOUND_SEPARATOR = " && "
 ALL_ITEMS_IN_EXPRESSION = "$p.starts_with({prefix}), !{value_set}.contains($v)"
 ITEM_PREFIX_EXPRESSION = "$p.starts_with({prefix}), "
-ITEM_CONTAINER_EXPRESSION = "$p.starts_with({prefix}), $p != {prefix} || $k != {array_kind}"
 ARRAY_PRESENT_EXPRESSION = "$k == {array_kind}"
 MATCHES_EXPRESSION = "$v.matches({pattern})"
 NAME_EXPRESSION = (MATCHES_EXPRESSION + ' && !$v.contains("..") && !$v.contains("//")'
@@ -616,17 +614,15 @@ class AllItemsIn:
 
     def compile(self, schema_dict):
         sub_schema_dict = _get_argument_schema(schema_dict, self.path_list)
-        if "array" not in ts.get_type_set(sub_schema_dict):
+        # only an array (or null): a scalar in its place would be no item
+        if ts.get_type_set(sub_schema_dict) - {"null"} != {"array"}:
             raise _type_error(sub_schema_dict,
                               f"AllItemsIn needs an array argument: {self.path_list!r}")
         item_schema_dict = _get_scalar_schema(schema_dict, self.path_list + [0])
         value_set = _convert_value_set(self.value_set, item_schema_dict, self.path_list)
         # variables cannot appear inside array terms: select items by prefix
-        return [
-            _Condition(_REJECT, ITEM_PREDICATE, ALL_ITEMS_IN_EXPRESSION,
-                       {"prefix": list(self.path_list), "value_set": value_set}),
-            _make_item_container_condition(self.path_list),
-        ]
+        return [_Condition(_REJECT, ITEM_PREDICATE, ALL_ITEMS_IN_EXPRESSION,
+                           {"prefix": list(self.path_list), "value_set": value_set})]
 
     def accepts(self, value):
         return any(_is_same_value(value, allowed) for allowed in self.value_set)
@@ -668,8 +664,7 @@ class Forbid:
         sub_schema_dict = _get_scalar_schema(schema_dict, self.path_list)
         value = _convert_value(self.value, sub_schema_dict, self.path_list)
         return [_Condition(_REJECT, FORBID_PREDICATE, "",
-                           {"path": list(self.path_list), "value": value}),
-                _make_container_condition(self.path_list)]
+                           {"path": list(self.path_list), "value": value})]
 
     def describe(self):
         return f"`{format_path(self.path_list)}`: anything but {quote_value(self.value)}"
@@ -1420,15 +1415,13 @@ def _make_value_condition(path_list, expression_code, parameter_dict, required,
     """Return the conditions on the single argument at path_list (as $v).
 
     required: the argument must exist and satisfy the expression; otherwise
-    only a present argument violating it, or a container in its place,
-    denies.
+    only a present argument violating it denies.
     """
     if required:
         return [_Condition(_EXISTS, ARG_PREDICATE, expression_code,
                            {"path": list(path_list), **parameter_dict}, pattern_cost_us)]
     return [_Condition(_REJECT, ARG_PREDICATE, f"!({expression_code})",
-                       {"path": list(path_list), **parameter_dict}, pattern_cost_us),
-            _make_container_condition(path_list)]
+                       {"path": list(path_list), **parameter_dict}, pattern_cost_us)]
 
 
 def _make_string_conditions(schema_dict, path_list, expression_code, parameter_dict,
@@ -1442,33 +1435,18 @@ def _make_string_conditions(schema_dict, path_list, expression_code, parameter_d
         return _make_value_condition(path_list, expression_code, parameter_dict, required,
                                      pattern_cost_us)
 
-    # every item; a scalar sent in place of the array is checked too
+    # every item
     condition_list = [
         _Condition(_REJECT, ITEM_PREDICATE,
                    f"{ITEM_PREFIX_EXPRESSION}!({expression_code})",
                    {"prefix": list(path_list), **parameter_dict}, pattern_cost_us,
                    list(path_list)),
-        _make_item_container_condition(path_list),
     ]
     if required:
         condition_list.append(_Condition(_EXISTS, CONTAINER_PREDICATE,
                                          ARRAY_PRESENT_EXPRESSION,
                                          {"path": list(path_list), "array_kind": ARRAY_KIND}))
     return condition_list
-
-
-def _make_container_condition(path_list):
-    """Return a condition denying an object or array at path_list."""
-    return _Condition(_REJECT, CONTAINER_PREDICATE, "", {"path": list(path_list)})
-
-
-def _make_item_container_condition(path_list):
-    """Return a condition denying any container under path_list but the array itself.
-
-    An object there would hide its keys, a nested array would be one item.
-    """
-    return _Condition(_REJECT, ITEM_CONTAINER_PREDICATE, ITEM_CONTAINER_EXPRESSION,
-                      {"prefix": list(path_list), "array_kind": ARRAY_KIND})
 
 
 def _make_bound_condition(schema_dict, path_list, min_value, max_value, required, is_date):

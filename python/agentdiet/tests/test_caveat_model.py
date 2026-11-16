@@ -16,9 +16,9 @@ Intention:
     `ts.get_failed_check_list`), listings (`ts.authorize_listing`: argument
     constraints pass, removed tools and expired tokens do not), the `user`
     fact, containers sent where a scalar (or an array of scalars) is
-    expected (non-empty and empty arrays and objects deny `reject if`
-    constraints; an object or nested arrays deny `AllItemsIn`; nested
-    objects on the way to a constrained leaf still pass), and compile-time
+    expected (non-empty and empty arrays and objects are refused by the
+    projection's type check, a deny; nested objects on the way to a
+    constrained leaf still pass), and compile-time
     validation errors (including numeric values on arguments without an
     `integer` / `number` type, untyped or "one or many" paths, and
     sub-second `DateRange` bounds).
@@ -236,8 +236,8 @@ CONSTRAINT_CASE_LIST = [
     pytest.param(cv.Forbid(["customer"], "bob"), {"customer": "bob"}, False,
                  id="forbid-deny"),
     pytest.param(cv.Forbid(["customer"], "bob"), {}, True, id="forbid-absent-allow"),
-    # a container where a scalar is expected: no leaf at the path, so the
-    # `reject if` on its value cannot fire; the container rule does
+    # a container where a scalar is typed: no leaf at the path, so the
+    # `reject if` on its value could not fire; the projection refuses it
     pytest.param(cv.AtMost(["amount"], 10, required=False), {"amount": [20]}, False,
                  id="optional-at-most-array-deny"),
     pytest.param(cv.AtMost(["amount"], 10, required=False), {"amount": {"x": 20}}, False,
@@ -270,7 +270,7 @@ CONSTRAINT_CASE_LIST = [
                  {"filter": {"region": "eu"}}, True, id="optional-nested-leaf-allow"),
     pytest.param(cv.Equals(["filter", "region"], "eu", required=False),
                  {"filter": {"region": ["us"]}}, False, id="optional-nested-array-deny"),
-    # AllItemsIn: only the array itself may be a container
+    # AllItemsIn: only the array itself may be a container (type check)
     pytest.param(cv.AllItemsIn(["status_list"], {"open"}), {"status_list": []}, True,
                  id="all-items-empty-allow"),
     pytest.param(cv.AllItemsIn(["status_list"], {"open"}), {"status_list": {"lost": "open"}},
@@ -567,3 +567,13 @@ def test_refusal_has_a_code(build, code):
     with pytest.raises(errors.PolicyError) as error_info:
         build()
     assert error_info.value.code == code
+
+
+def test_all_items_in_needs_an_array_only_argument():
+    # on `string | string[]`, a string would be no item: nothing would check it
+    policy = cv.ToolPolicy(SERVER_NAME, QUERY_TOOL_NAME, [cv.AllItemsIn(["to"], {"a"})])
+    schema = {"type": "object", "properties": {"to": {"type": ["string", "array"],
+                                                      "items": {"type": "string"}}}}
+    with pytest.raises(errors.PolicyError) as error_info:
+        cv.compile_caveat_block([policy], {(SERVER_NAME, QUERY_TOOL_NAME): schema})
+    assert error_info.value.code == errors.WRONG_TYPE

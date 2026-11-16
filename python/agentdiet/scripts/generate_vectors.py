@@ -288,6 +288,12 @@ def get_normalization_case_list():
     }, "A pointer token indexes an array only as ASCII digits without a leading zero (RFC "
        "6901): 1 resolves; 01, the Arabic-Indic digit one and the superscript two do not, "
        "and stay untyped.")
+    add("non_standard_type_names", {
+        "type": "object",
+        "properties": {"a": {"type": "int"}, "b": {"type": ["integer", "any"]},
+                       "c": {"type": ["any", "null"]}},
+    }, "A type holding any name outside the seven of JSON Schema makes the node untyped, "
+       "with a list too: [\"any\", \"null\"] does not become null only.")
     add("hash_order_code_points", {
         "type": "object",
         "properties": {"\uff21": string, "\U0001d7d8": integer, "z": string},
@@ -538,6 +544,11 @@ def get_projection_case_list():
         "projected as untyped ones (2.5 scaled, 5 as is). Checking arguments against the "
         "schema is the server's job.",
         case_schema={"type": "object", "properties": {"anything": True, "nothing": False}})
+    add("non_standard_type_name", {"count": 2.5, "flag": "yes"},
+        "A node typed by a name outside JSON Schema (\"int\", \"bool\") is untyped: any "
+        "value projects, none is refused as wrong_type.",
+        case_schema={"type": "object", "properties": {"count": {"type": "int"},
+                                                      "flag": {"type": "bool"}}})
     add("number_too_precise", {"amount": 0.0000001},
         "More than six decimals cannot be projected: the call is refused, never rounded.",
         unprojectable(ts.TOO_PRECISE))
@@ -620,8 +631,7 @@ def get_compilation_case_list():
         "allow-list; each policy starts with its schema binding. A required constraint is a "
         "check guarded by its tool, with the listing alternative.")
     add("equals_optional_integer", [c("equals", ["count"], value=3, required=False)],
-        "An optional constraint is a reject if on a present value that fails it, plus the "
-        "container rule.")
+        "An optional constraint is a reject if on a present value that fails it.")
     add("equals_boolean", [c("equals", ["flag"], value=True)], "A boolean value.")
     add("equals_date_time", [c("equals", ["when"], value="2026-01-01T12:00:00+02:00")],
         "A value on a date-time argument is a date, in UTC.")
@@ -635,6 +645,8 @@ def get_compilation_case_list():
     add("at_most_required_integer", [c("at_most", ["count"], max=10)], "An integer bound.")
     add("at_most_optional_number", [c("at_most", ["amount"], max="100.25", required=False)],
         "A decimal bound given as a string, in millionths.")
+    add("at_most_number_canonical_readback", [c("at_most", ["amount"], max="007.50")],
+        "The bound reads back as a canonical decimal string: \"7.5\".")
     add("at_least_required_number", [c("at_least", ["amount"], min="-0.5")],
         "A negative bound.")
     add("at_least_optional_integer", [c("at_least", ["count"], min=1, required=False)],
@@ -653,12 +665,11 @@ def get_compilation_case_list():
                               before="2026-12-31T23:59:59Z")],
         "Both bounds.")
     add("all_items_in_strings", [c("all_items_in", ["strings"], values=["b", "a"])],
-        "A reject if on any item outside the set (selected by path prefix), and a reject if "
-        "on any container under the path but the array itself.")
+        "A reject if on any item outside the set (selected by path prefix).")
     add("all_items_in_numbers", [c("all_items_in", ["numbers"], values=[1, 2.5])],
         "Item values typed by items: millionths.")
     add("forbid_integer", [c("forbid", ["count"], value=0)],
-        "A reject if on the value, plus the container rule.")
+        "A reject if on the value.")
     add("forbid_number", [c("forbid", ["amount"], value=1.5)],
         "A number in millionths; it reads back in real units.")
     add("forbid_string", [c("forbid", ["text"], value="admin")],
@@ -670,8 +681,8 @@ def get_compilation_case_list():
                                                   include_subdomains=True, required=False)],
         "Several domains, subdomains allowed; optional form negates the whole expression.")
     add("email_in_domain_items", [c("email_in_domain", ["strings"], domains=["example.com"])],
-        "On an array of strings: every item, the item container rule, the array required, "
-        "and MaxItems(path, 20) added because the policy has no item bound.")
+        "On an array of strings: every item, the array required, and MaxItems(path, 20) "
+        "added because the policy has no item bound.")
     add("email_in_domain_items_optional_bounded", [
         c("email_in_domain", ["strings"], domains=["example.com"], required=False),
         c("max_items", ["strings"], max=5)],
@@ -980,6 +991,15 @@ def get_rejection_case_list():
             "compile", "not_scalar", "AllItemsIn needs scalar items.", "scalar-typed",
             {"type": "object", "properties": {"lines": {"type": "array", "items": {
                 "type": "object"}}}})
+    add_one("wrong_type_all_items_in_one_or_many", c("all_items_in", ["to"], values=["a"]),
+            "compile", "wrong_type", "AllItemsIn needs an array-only argument: on string | "
+            "string[], a string would be no item, and nothing would check it.",
+            "array argument", {"type": "object", "properties": {"to": {
+                "type": ["string", "array"], "items": {"type": "string"}}}})
+    add_one("untyped_non_standard_type_name", c("at_most", ["count"], max=1), "compile",
+            "untyped_argument", "A node typed by a name outside JSON Schema (\"int\") is "
+            "untyped.", "scalar-typed", {"type": "object", "properties": {"count": {
+                "type": "int"}}})
     add_one("no_bounds", c("date_range", ["when"]), "compile", "no_bounds",
             "A DateRange without after or before.", "without bounds")
     add_one("sub_second_bound", c("date_range", ["when"], after="2026-01-01T00:00:00.5Z"),
@@ -1292,6 +1312,15 @@ def get_authorization_case_list():
         ("at_bound", {"strings": ["a", "b"]}, "allow", "Two items."),
         ("over", {"strings": ["a", "b", "c"]}, "deny", "An item at index 2."),
     ])
+    object_list_schema = {"type": "object", "properties": {"lines": {
+        "type": "array", "items": {"type": "object"}}}}
+    object_list_token = get_grant([get_policy([c("max_items", ["lines"], max=2)])],
+                                  schema=object_list_schema)
+    add("max_items_objects_at_bound", object_list_token, {"lines": [{}, {"a": 1}]},
+        "Two objects.", "allow", schema=object_list_schema)
+    add("max_items_objects_over", object_list_token, {"lines": [{}, {}, {"a": 1}]},
+        "An object at index 2 leaves only mcp:arg_container: the container rule of MaxItems "
+        "denies it.", "deny", schema=object_list_schema)
     add_kind("nested", [c("at_most", ["filter", "limit"], max=5)], [
         ("below", {"filter": {"limit": 5}}, "allow", "A nested argument."),
         ("missing_parent", {}, "deny", "Required: its parent must be present too."),
