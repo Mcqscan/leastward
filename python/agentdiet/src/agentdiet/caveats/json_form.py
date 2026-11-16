@@ -36,7 +36,9 @@ Implementation details:
       digits, `NaN` or `Infinity`. The `max` of `max_length` and `max_items` is an
       integer. Other values are passed
       as decoded; unit conversion against the schema happens when the
-      policy is compiled, as for Python-built constraints.
+      policy is compiled, as for Python-built constraints. `values` mixing
+      booleans and numbers is refused, before any schema is read: a Python
+      set would merge `true` with `1`, dropping one of them.
     - Keys other than the ones above are refused
       (`TOOL_POLICY_KEY_SET`, `CONSTRAINT_KEY_SET_BY_TYPE`): a typo such as
       `"constriants"` or `"maximum"` would otherwise drop a restriction
@@ -522,6 +524,10 @@ def _get_value_set(json_dict):
     for value in value_list:
         if isinstance(value, (dict, list)) or value is None:
             raise PolicyFormatError("'values' items must be strings, numbers or booleans")
+
+    # a Python set merges true with 1 and false with 0
+    if cv.is_boolean_number_mix(value_list):
+        raise PolicyFormatError("'values' must not mix booleans and numbers")
     return set(value_list)
 
 

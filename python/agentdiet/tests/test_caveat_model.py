@@ -573,6 +573,9 @@ def compile_one(constraint):
     (lambda: cv.AtMost(["status_list", -1], 5), errors.INVALID_PARAMETER),
     (lambda: cv.AtMost(["status_list", 2**53], 5), errors.INVALID_PARAMETER),
     (lambda: cv.AtMost(["status_list", True], 5), errors.INVALID_PARAMETER),
+    # a Python set merges True with 1: a mix would lose a value
+    (lambda: cv.OneOf(["limit"], {True, 2}), errors.INVALID_PARAMETER),
+    (lambda: cv.AllItemsIn(["status_list"], [False, Decimal("0.5")]), errors.INVALID_PARAMETER),
     (lambda: compile_one(cv.Between(["limit"], 10, 1)), errors.EMPTY_RANGE),
     (lambda: compile_one(cv.Between(["amount"], Decimal("1.5"), Decimal("1.25"))),
      errors.EMPTY_RANGE),

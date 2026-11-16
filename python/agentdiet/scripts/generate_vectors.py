@@ -866,6 +866,14 @@ def get_rejection_case_list():
                 "is refused.", "not a decimal")
     add_one("json_empty_values", c("one_of", ["status"], values=[]), "policy", "json_form",
             "An empty set of values.", "non-empty list")
+    add_one("json_values_mix_boolean_number", c("one_of", ["count"], values=[1, True]),
+            "policy", "json_form", "Values mixing booleans and numbers are refused before "
+            "any schema is read: true and 1 are distinct values, which some sets merge.",
+            "mix booleans and numbers")
+    add_one("json_all_items_in_mix_boolean_number",
+            c("all_items_in", ["numbers"], values=[False, 0]), "policy", "json_form",
+            "Likewise for all_items_in: false and 0 together are refused.",
+            "mix booleans and numbers")
     add_one("json_null_value", c("equals", ["text"], value=None), "policy", "json_form",
             "A null value (null is never a constraint value).", "string, number or boolean")
     add_one("json_empty_path", c("equals", [], value=1), "policy", "json_form",

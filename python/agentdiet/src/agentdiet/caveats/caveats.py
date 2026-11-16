@@ -64,7 +64,10 @@ Implementation details:
       another type never equals a projected argument, so `Forbid(["count"],
       "0")` on an integer would never fire and `Equals` would deny every
       call. Numeric bounds need an `integer` / `number` argument too. Such
-      constraints raise `ValueError`.
+      constraints raise `ValueError`. A value set (`OneOf`, `AllItemsIn`)
+      holding both a boolean and a number raises it too
+      (`is_boolean_number_mix`): Python sets merge `True` with 1, and
+      Biscuit parameters cannot write a set holding both.
     - bounds and values the projection refuses (an integer beyond +-(2^53 -
       1), a number beyond int64 once scaled, a date-time that is not RFC
       3339 or is before 1970) raise `ValueError`, like the call arguments
@@ -430,6 +433,7 @@ class OneOf:
     def __post_init__(self):
         _check_path(self.path_list)
         _check_values(self.value_set)
+        _check_value_mix(self.value_set)
 
     def compile(self, schema_dict):
         sub_schema_dict = _get_scalar_schema(schema_dict, self.path_list)
@@ -622,6 +626,7 @@ class AllItemsIn:
     def __post_init__(self):
         _check_path(self.path_list)
         _check_values(self.value_set)
+        _check_value_mix(self.value_set)
 
     def compile(self, schema_dict):
         sub_schema_dict = _get_argument_schema(schema_dict, self.path_list)
@@ -1281,6 +1286,20 @@ def check_text(value, label):
                                                 f"line break: {value!r}")
 
 
+def is_boolean_number_mix(value_iterable):
+    """Return whether values hold both a boolean and a number.
+
+    Python sets merge `True` with 1 and `False` with 0, and Biscuit
+    parameters cannot write a set holding both, so such sets are refused
+    rather than losing a value.
+    """
+    value_list = list(value_iterable)
+    has_boolean = any(isinstance(value, bool) for value in value_list)
+    has_number = any(isinstance(value, (int, float, Decimal)) and not isinstance(value, bool)
+                     for value in value_list)
+    return has_boolean and has_number
+
+
 def format_path(path_list):
     """Return an argument path for messages: `to`, `filters.max_price`, `to[1]`."""
     text = ""
@@ -1341,6 +1360,13 @@ def _check_values(value_iterable):
     """Raise ValueError if a string value holds an unsafe character."""
     for value in value_iterable:
         check_text(value, "string value")
+
+
+def _check_value_mix(value_iterable):
+    """Raise ValueError if a value set mixes booleans and numbers."""
+    if is_boolean_number_mix(value_iterable):
+        raise er.PolicyError(er.INVALID_PARAMETER,
+                             "a value set must not mix booleans and numbers")
 
 
 def _get_argument_schema(schema_dict, path_list):
