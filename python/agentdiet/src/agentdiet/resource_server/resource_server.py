@@ -600,8 +600,6 @@ def _explain_failed_check(origin, source, schema_by_tool_dict, arguments_dict):
         return f"{where}: {recognized.constraint.explain_violation(value)}"
     if recognized.kind == dc.COMPILER:
         return f"{where}: the token was compiled by an outdated issuer; get a new token"
-    if recognized.kind == dc.EXPIRY:
-        return f"{where}: the token expired"
     if recognized.kind == dc.PROJECTION:
         return f"{where}: the token needs a newer version of this server's authorizer"
     if recognized.kind == dc.SCHEMA_BINDING:
@@ -613,8 +611,12 @@ def _explain_failed_check(origin, source, schema_by_tool_dict, arguments_dict):
         tool_list = [tool for _, tool in recognized.tool_pair_list]
         return f"{where}: only the tools {cv.quote_value(tool_list)} are allowed"
 
-    path = cv.format_path(recognized.path_list)
-    return f"{where}: `{path}` is missing; this grant requires it"
+    if recognized.kind == dc.REQUIRED_ARRAY:
+        path = cv.format_path(recognized.path_list)
+        return f"{where}: `{path}` is missing; this grant requires it"
+
+    # an expiry check: authorize_call raises a token error before any reason
+    return f"{where}: this check failed: {cv.quote_value(source)}"
 
 
 def _join_messages(message_list):
