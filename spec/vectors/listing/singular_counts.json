@@ -1,0 +1,202 @@
+{
+  "name": "singular_counts",
+  "input": {
+    "token": "EuAGCvMFCgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2VydmVyCgFzCghtY3A6dG9vbAoBdAoKbWNwOnNjaGVtYQogY2E1Yjg2ZjE5Y2FkNGZiNzFhNWZiODcwOGNmMDc5ZTcKB21jcDphcmcKB3N0cmluZ3MKBGl0ZW0KEW1jcDphcmdfY29udGFpbmVyCglpdGVtX2tpbmQKBHRleHQKC21jcDpsaXN0aW5nCgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgGIgkKBwiACBICEAIiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAEKBBoCCAMybgpSCgIIGxIICIYIEgMIhwgSCAiICBIDCIkIGjgKBQoDCIcICgUKAxiCCAoEGgIIFgoWIhQSBQoDCIkIEgUKAxiDCBIEGgIIFgoEGgIIGAoEEgIIAQoYCgIIGxISCIoIEgMYgggSAxiDCBIDGIsIMjMKLwoCCBsSCAiGCBIDGIIIEggIiAgSAxiDCBIVCIwIEgtKCQoDGI0ICgIQARIDCI4IEAIyMwovCgIIGxIICIYIEgMYgggSCAiICBIDGIMIEhUIjwgSC0oJCgMYjQgKAhABEgMIkAgQAjKXAQpSCgIIGxIICIYIEgMIhwgSCAiICBIDCIkIGjgKBQoDCIcICgUKAxiCCAoEGgIIFgoWIhQSBQoDCIkIEgUKAxiDCBIEGgIIFgoEGgIIGAoEEgIIAQoyCgIIGxIRCIwIEgdKBQoDGJEIEgMIhQgaGQoFCgMIhQgKBBICCAIKBAoCEAEKBBoCCAIKDQoCCBsSBwiSCBICMAEyKAomCgIIGxIHCAUSAwiJCBoXCgUKAwiJCAoICgYggJy42AYKBBoCCAIyEAoOCgIIGxIICJMIEgMYlAgSJAgAEiAWZaKrCQuKeUKMUazwQq_0VIholryPGzrohj5RG8oITRpAB7gj_MPIrBmZZaNinsko7wNQIPlFzuZDC1jw8cyV7ejl9d7olFPFQ5T0U651RhqnKlqL70pEW_VeRxO8R5eJCSgBIiIKIMP_DVhd4WgBh0yApLZ_uVcrwDwh73GKCF5pjW77VJKQ",
+    "blocks": [
+      "ad:compiler(2);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 1;\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg([\"strings\", 1], $item);\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg_container([\"strings\", 1], $item_kind);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"text\"], $v), $v.length() <= 1 or mcp:listing(true);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n"
+    ],
+    "server": "example",
+    "tools": [
+      {
+        "name": "tool",
+        "description": "Does things.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string",
+              "description": "free text"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "open",
+                "closed",
+                "shipped"
+              ]
+            },
+            "count": {
+              "type": "integer"
+            },
+            "amount": {
+              "type": "number"
+            },
+            "flag": {
+              "type": "boolean"
+            },
+            "when": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "to": {
+              "type": "string",
+              "format": "email"
+            },
+            "url": {
+              "type": "string",
+              "format": "uri"
+            },
+            "file": {
+              "type": "string"
+            },
+            "branch": {
+              "type": "string"
+            },
+            "strings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "numbers": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            },
+            "filter": {
+              "type": "object",
+              "properties": {
+                "limit": {
+                  "type": "integer"
+                },
+                "region": {
+                  "type": "string"
+                }
+              }
+            },
+            "page": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "text"
+          ]
+        }
+      },
+      {
+        "name": "other",
+        "description": "Does other things.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    ],
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp"
+  },
+  "expected": {
+    "tools": [
+      {
+        "name": "tool",
+        "description": "Does things.\n\nLimits of this token (calls outside them are refused):\n- `strings`: at most 1 item\n- `text`: at most 1 byte long (UTF-8) (required)",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string",
+              "description": "free text"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "open",
+                "closed",
+                "shipped"
+              ]
+            },
+            "count": {
+              "type": "integer"
+            },
+            "amount": {
+              "type": "number"
+            },
+            "flag": {
+              "type": "boolean"
+            },
+            "when": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "to": {
+              "type": "string",
+              "format": "email"
+            },
+            "url": {
+              "type": "string",
+              "format": "uri"
+            },
+            "file": {
+              "type": "string"
+            },
+            "branch": {
+              "type": "string"
+            },
+            "strings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 1
+            },
+            "numbers": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            },
+            "filter": {
+              "type": "object",
+              "properties": {
+                "limit": {
+                  "type": "integer"
+                },
+                "region": {
+                  "type": "string"
+                }
+              }
+            },
+            "page": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "text"
+          ]
+        }
+      }
+    ]
+  },
+  "notes": "A count of 1 is singular: \"1 item\", \"1 byte\"."
+}

@@ -100,6 +100,9 @@ Implementation details:
       - `MaxLength` counts UTF-8 bytes: Biscuit's `.length()` does.
       - `accepts(value)` gives the same decision in Python, used to find
         the failing item of an array in refusal messages.
+      - `describe(is_array=True)` adds "(every item)", for callers that
+        know the argument is an array (the constraint does not: it reads
+        the schema only when compiled).
     - `MaxItems` rejects an item or a container at index `max_count`;
       indexes are contiguous, so that exists only with more items (an
       object or array at that index leaves only `mcp:arg_container`). Its
@@ -250,7 +253,9 @@ Usage tips:
         expired = any(cv.is_expiry_check(check) for check in failed_check_list)
 
     cv.EmailInDomain(["to"], ["foo.com"]).describe()
-    # '`to`: one bare email address in foo.com (for an array: every item) (required)'
+    # '`to`: one bare email address in foo.com (required)'
+    cv.EmailInDomain(["cc"], ["foo.com"]).describe(is_array=True)
+    # '`cc`: one bare email address in foo.com (every item) (required)'
     cv.AtMost(["limit"], 5).to_schema_fragment()
     # {'maximum': 5}
 """
@@ -728,9 +733,8 @@ class EmailInDomain:
     def accepts(self, value):
         return gr.matches(self._pattern, value)
 
-    def describe(self):
-        return _describe(self.path_list, self._get_requirement(), self.required,
-                         allow_array=True)
+    def describe(self, is_array=False):
+        return _describe(self.path_list, self._get_requirement(), self.required, is_array)
 
     def to_schema_fragment(self):
         return None
@@ -856,9 +860,8 @@ class UrlHostIn:
     def accepts(self, value):
         return gr.matches(self._pattern, value)
 
-    def describe(self):
-        return _describe(self.path_list, self._get_requirement(), self.required,
-                         allow_array=True)
+    def describe(self, is_array=False):
+        return _describe(self.path_list, self._get_requirement(), self.required, is_array)
 
     def to_schema_fragment(self):
         return None
@@ -927,9 +930,8 @@ class PathBeneath:
     def accepts(self, value):
         return gr.matches(self._pattern, value)
 
-    def describe(self):
-        return (_describe(self.path_list, self._get_requirement(), self.required,
-                          allow_array=True)
+    def describe(self, is_array=False):
+        return (_describe(self.path_list, self._get_requirement(), self.required, is_array)
                 + f"; holds only if the server does not follow symlinks out of "
                   f"{quote_value(self.root)}")
 
@@ -988,9 +990,8 @@ class NamePrefix:
         return (gr.matches(self._pattern, value) and ".." not in value
                 and "//" not in value and not value.endswith(".lock"))
 
-    def describe(self):
-        return _describe(self.path_list, self._get_requirement(), self.required,
-                         allow_array=True)
+    def describe(self, is_array=False):
+        return _describe(self.path_list, self._get_requirement(), self.required, is_array)
 
     def to_schema_fragment(self):
         return None
@@ -1044,7 +1045,7 @@ class MaxLength:
                         hint="shorten it", accepts=self.accepts)
 
     def _get_requirement(self):
-        return f"at most {self.max_length} bytes long (UTF-8)"
+        return f"at most {_count(self.max_length, 'byte')} long (UTF-8)"
 
 
 @dataclass(frozen=True)
@@ -1077,7 +1078,7 @@ class MaxItems:
                            {"path": item_path_list})]
 
     def describe(self):
-        return f"`{format_path(self.path_list)}`: at most {self.max_count} items"
+        return f"`{format_path(self.path_list)}`: at most {_count(self.max_count, 'item')}"
 
     def to_schema_fragment(self):
         return {"maxItems": self.max_count}
@@ -1085,9 +1086,10 @@ class MaxItems:
     def explain_violation(self, value):
         path = format_path(self.path_list)
         if isinstance(value, list):
-            return (f"`{path}` has {len(value)} items, more than {self.max_count}; "
-                    f"send at most {self.max_count}, in several calls if needed")
-        return f"`{path}` must have at most {self.max_count} items"
+            return (f"`{path}` has {_count(len(value), 'item')}, more than "
+                    f"{self.max_count}; send at most {self.max_count}, in several calls "
+                    f"if needed")
+        return f"`{path}` must have at most {_count(self.max_count, 'item')}"
 
 
 def compile_caveat_block(tool_policy_list, schema_by_tool_dict, expires_at=None):
@@ -1637,13 +1639,19 @@ def _sort_values(value_iterable):
     return sorted(value_iterable, key=lambda value: (type(value).__name__, repr(value)))
 
 
+def _count(count, noun):
+    """Return `1 noun` or `N nouns`."""
+    return f"{count} {noun}" if count == 1 else f"{count} {noun}s"
+
+
 def _render_value(value):
     """Return value as JSON-like text: numbers bare, strings quoted and escaped."""
     # without an exponent: 1E+2 reads as 100
     if isinstance(value, Decimal):
         return format(value, "f")
     if isinstance(value, datetime):
-        return value.isoformat()
+        text = value.isoformat()
+        return text.removesuffix("+00:00") + "Z" if text.endswith("+00:00") else text
     if isinstance(value, (set, frozenset)):
         value = _sort_values(value)
     if isinstance(value, (list, tuple)):
@@ -1667,11 +1675,14 @@ def _get_domain_text(domain_list, include_subdomains):
     return text
 
 
-def _describe(path_list, requirement, required, allow_array=False):
-    """Return `path`: requirement, with the array and required notes."""
+def _describe(path_list, requirement, required, is_array=False):
+    """Return `path`: requirement, with the array and required notes.
+
+    is_array: the argument is an array whose items the constraint checks.
+    """
     text = f"`{format_path(path_list)}`: {requirement}"
-    if allow_array:
-        text += " (for an array: every item)"
+    if is_array:
+        text += " (every item)"
     return text + (" (required)" if required else " (when present)")
 
 

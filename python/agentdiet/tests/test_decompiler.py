@@ -321,7 +321,7 @@ def get_message_list(constraint, arguments_dict, projected_dict=None, extra_fact
     (cv.DateRange(["since"], after=datetime(2026, 1, 1, tzinfo=UTC)),
      {"since": "2025-01-01T00:00:00Z"},
      ('`since` = "2025-01-01T00:00:00Z" is not a date-time at or after '
-      '2026-01-01T00:00:00+00:00')),
+      '2026-01-01T00:00:00Z')),
     (cv.Forbid(["limit"], 7), {"limit": 7}, "`limit` = 7 is forbidden"),
     (cv.AllItemsIn(["prices"], {Decimal("1.5")}), {"prices": [1.5, 3]},
      "`prices[1]` = 3 is not one of [1.5]"),

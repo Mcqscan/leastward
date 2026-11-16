@@ -1611,8 +1611,9 @@ def get_listing_case_list():
         c("max_length", ["text"], max=100),
         c("date_range", ["when"], after="2026-01-01T00:00:00Z")])]),
         "String grammars, byte lengths and dates have no keyword: description lines, and "
-        "required where they are required (the array of an item constraint too). The "
-        "description cap is raised so that no line is left out.",
+        "required where they are required (the array of an item constraint too: its line "
+        "says required, and every item). The description cap is raised so that no line is "
+        "left out.",
         description_max_length=2000)
     add("forbid_and_email_list", get_grant([get_policy([
         c("forbid", ["count"], value=0),
@@ -1620,6 +1621,9 @@ def get_listing_case_list():
           include_subdomains=True, required=False)])]),
         "Forbid and EmailListInDomain have no keyword: description lines only, with "
         "\"anything but\" and \"(or a subdomain)\".")
+    add("singular_counts", get_grant([get_policy([c("max_items", ["strings"], max=1),
+                                                  c("max_length", ["text"], max=1)])]),
+        "A count of 1 is singular: \"1 item\", \"1 byte\".")
     add("nullable_argument", get_grant([get_policy([c("at_most", ["page"], max=50,
                                                       required=False)])]),
         "maximum next to the nullable anyOf (it applies to numbers only).")
