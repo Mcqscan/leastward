@@ -106,13 +106,14 @@
       }
     ],
     "time": "2026-06-01T00:00:00Z",
-    "resource": "https://mcp.example.com/mcp"
+    "resource": "https://mcp.example.com/mcp",
+    "description_max_length": 2000
   },
   "expected": {
     "tools": [
       {
         "name": "tool",
-        "description": "Does things.\n\nLimits of this token (calls outside them are refused):\n- `strings`: one bare email address in example.com (for an array: every item) (when present)\n- `strings`: at most 20 items\n- `url`: a URL (https) on example.com, without user info (for an array: every item) (when present)\n- `file`: \"/data\" or an absolute path beneath it, without `.` or `..` segments, `//`, `\\` or a trailing slash (for an array: every item) (required); holds only if the server does not follow symlinks out of \"/data\"\n- (and 3 more)",
+        "description": "Does things.\n\nLimits of this token (calls outside them are refused):\n- `strings`: one bare email address in example.com (for an array: every item) (when present)\n- `strings`: at most 20 items\n- `url`: a URL (https) on example.com, without user info (for an array: every item) (when present)\n- `file`: \"/data\" or an absolute path beneath it, without `.` or `..` segments, `//`, `\\` or a trailing slash (for an array: every item) (required); holds only if the server does not follow symlinks out of \"/data\"\n- `branch`: a name starting with \"agent/\", made of letters, digits, `.`, `_`, `/` and `-`, without `..`, `//` or a `.lock` suffix (for an array: every item) (when present)\n- `text`: at most 100 bytes long (UTF-8) (required)\n- `when`: a date-time at or after 2026-01-01T00:00:00+00:00 (required)",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -201,5 +202,5 @@
       }
     ]
   },
-  "notes": "String grammars, byte lengths and dates have no keyword: description lines, and required where they are required (the array of an item constraint too)."
+  "notes": "String grammars, byte lengths and dates have no keyword: description lines, and required where they are required (the array of an item constraint too). The description cap is raised so that no line is left out."
 }

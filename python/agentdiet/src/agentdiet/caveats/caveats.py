@@ -47,10 +47,17 @@ Implementation details:
       sub-second part); a bound with microseconds raises `ValueError`
       instead of being truncated, which would loosen `after`. Call
       arguments are not checked: their sub-seconds are truncated.
-    - numeric values and bounds need an `integer` / `number` argument:
-      without that type, the projection of a call's number depends on its
+    - a value (`Equals`, `OneOf`, `AllItemsIn`, `Forbid`) needs its JSON type
+      in the argument's type set (a string a `string` argument, a boolean a
+      `boolean` one, a number an `integer` / `number` one): a value of
+      another type never equals a projected argument, so `Forbid(["count"],
+      "0")` on an integer would never fire and `Equals` would deny every
+      call. Numeric bounds need an `integer` / `number` argument too.
+      Without that type, the projection of a call's number depends on its
       JSON form (`5` -> 5, `5.0` -> 5000000), so `Forbid(["x"], 5)` would be
       bypassed by `5.0`. Such constraints raise `ValueError`.
+    - bounds and values outside the signed 64-bit range once projected
+      raise `ValueError`, like the call arguments they compare with.
     - `required=True` (default) compiles to `check if`: a missing argument
       denies (fail-closed). `required=False` ("if present, then ...")
       compiles to `reject if <present> and !(<constraint>)`. `check all` is
@@ -1353,14 +1360,23 @@ def _get_string_kind(schema_dict, path_list, allow_array):
 
 
 def _convert_value(value, schema_dict, path_list):
-    """Convert value like a projected argument; numbers need a numeric type.
+    """Convert value like a projected argument; its JSON type must be the argument's.
 
-    Without `integer` / `number` in the schema, a call's `5` projects to 5
-    but `5.0` to 5000000, so a numeric value could be bypassed.
+    A value of another type never equals a projected argument. Numbers need
+    `integer` / `number`: without it, a call's `5` projects to 5 but `5.0`
+    to 5000000, so a numeric value could be bypassed.
     """
-    is_number = isinstance(value, (int, float, Decimal)) and not isinstance(value, bool)
-    if is_number and not ts.get_type_set(schema_dict) & {"integer", "number"}:
-        raise ValueError(f"numeric value needs an integer/number argument: {path_list!r}")
+    # bool must be tested before int: bool is a subclass of int
+    if isinstance(value, bool):
+        kind, type_set, expected = "boolean", {"boolean"}, "a boolean"
+    elif isinstance(value, (int, float, Decimal)):
+        kind, type_set, expected = "numeric", {"integer", "number"}, "an integer/number"
+    else:
+        # strings, and datetimes (date-time strings)
+        kind, type_set, expected = "string", {"string"}, "a string"
+    if not ts.get_type_set(schema_dict) & type_set:
+        raise ValueError(f"{kind} value needs {expected} argument: {path_list!r}")
+
     return ts.convert_leaf_value(value, schema_dict)
 
 

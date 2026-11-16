@@ -15,7 +15,9 @@ Implementation details:
       1. local references are inlined: `{"$ref": "#/$defs/Filter"}` (nested
          models; any `#/...` JSON pointer, or `#`) is replaced by its target,
          merged with sibling annotations (`title`, `description`,
-         `default`, ...). A `$ref` with other siblings, an external or
+         `default`, ...). A pointer token indexes an array only when it is
+         ASCII digits without a leading zero (`0`, `12`; not `01`, `١` or
+         `²`), as RFC 6901 says. A `$ref` with other siblings, an external or
          dangling reference, a reference already being expanded on the
          current path (recursive models: the deeper levels), and every
          reference past `_MAX_REF_EXPANSION_COUNT` expansions per schema
@@ -96,7 +98,8 @@ Implementation details:
       `NUMBER_SCALE` (10^6): `12.5` -> `12500000`. Caveats compare against
       scaled literals, e.g. `$a <= {cap}` with `cap = 100 * NUMBER_SCALE`.
       Values with more than 6 decimals or outside the signed 64-bit range
-      raise `ValueError` (no silent rounding, which could pass a cap). Under
+      (scaled or not: an integer beyond int64 too) raise `ValueError` (no
+      silent rounding, which could pass a cap). Under
       an `integer`-only schema, integral floats (`5.0`) become plain ints and
       non-integral ones raise `ValueError`. `Decimal` values follow the same
       rules as floats.
@@ -106,7 +109,10 @@ Implementation details:
       zero-offset tzinfo objects) are converted to the same instant in UTC.
       Aware `datetime` values (constraint bounds) are converted the same way.
     - sub-schemas come from `properties`, then `additionalProperties`, then
-      `items`; a missing sub-schema is an empty dict.
+      `items`; a missing sub-schema, or one that is not an object (the
+      boolean schemas `true` and `false`), is an empty dict: its leaves are
+      projected as untyped ones. Checking arguments against the schema is
+      the server's job.
     - default policies: allow when the token grants `right(server, tool)`,
       otherwise deny.
     - all dynamic values go through biscuit_auth parameters (no string
@@ -213,6 +219,9 @@ _ANNOTATION_KEY_SET = {"title", "description", "default", "examples", "deprecate
                        "readOnly", "writeOnly", "$comment"}
 # $ref expansions per normalized schema, against exponential blow-up
 _MAX_REF_EXPANSION_COUNT = 1000
+
+# an array index in a JSON pointer (RFC 6901): ASCII digits, no leading zero
+_ARRAY_INDEX_PATTERN = re.compile(r"0|[1-9][0-9]*")
 
 _COMPILER_CHECK_CODE = "check if ad:compiler($v), $v >= {min_version}"
 _COMPILER_CHECK_PATTERN = re.compile(r"check if ad:compiler\(\$v\), \$v >= -?\d+")
@@ -426,6 +435,8 @@ def get_fact_list(server_name, tool_name, arguments_dict, schema_dict, now=None)
         TypeError: A leaf has an unsupported JSON type.
     """
     schema_dict = normalize_schema(schema_dict)
+    if not isinstance(schema_dict, dict):
+        schema_dict = {}
     fact_list = _get_context_fact_list(server_name, tool_name, _hash_summary(schema_dict), now)
     for key, value in arguments_dict.items():
         child_schema_dict = _get_property_schema(schema_dict, key)
@@ -528,8 +539,8 @@ def convert_leaf_value(value, schema_dict):
 
     Raises:
         ValueError: A number has more than 6 decimals or overflows int64
-            once scaled, an `integer` schema gets a non-integral value, or
-            a date-time has no timezone.
+            (once scaled, or as an integer), an `integer` schema gets a
+            non-integral value, or a date-time has no timezone.
         TypeError: The value has an unsupported type.
     """
     # bool must be tested before int: bool is a subclass of int
@@ -539,10 +550,10 @@ def convert_leaf_value(value, schema_dict):
         type_set = get_type_set(schema_dict)
         if "number" not in type_set:
             if isinstance(value, int):
-                return value
+                return _check_int64(value)
             if "integer" in type_set:
                 # JSON parsers may decode an integer-typed `5.0` as a float
-                return _to_integral(value)
+                return _check_int64(_to_integral(value))
         # biscuit has no float type: fixed-point integer in millionths
         return _scale_number(value)
     if isinstance(value, datetime):
@@ -610,7 +621,8 @@ class _RefResolver:
             token = unquote(token).replace("~1", "/").replace("~0", "~")
             if isinstance(node, dict) and token in node:
                 node = node[token]
-            elif isinstance(node, list) and token.isdigit() and int(token) < len(node):
+            elif (isinstance(node, list) and _ARRAY_INDEX_PATTERN.fullmatch(token)
+                  and int(token) < len(node)):
                 node = node[int(token)]
             else:
                 return None
@@ -756,14 +768,16 @@ def _get_context_fact_list(server_name, tool_name, schema_hash, now):
 
 
 def _get_property_schema(schema_dict, key):
-    """Return the sub-schema of an object property, or an empty dict."""
+    """Return the sub-schema of an object property, or an empty dict.
+
+    A sub-schema that is not an object (`true`, `false`) is an empty dict.
+    """
     property_dict = schema_dict.get("properties", {})
     if key in property_dict:
-        return property_dict[key]
-    additional = schema_dict.get("additionalProperties")
-    if isinstance(additional, dict):
-        return additional
-    return {}
+        sub_schema_dict = property_dict[key]
+    else:
+        sub_schema_dict = schema_dict.get("additionalProperties")
+    return sub_schema_dict if isinstance(sub_schema_dict, dict) else {}
 
 
 def _get_item_schema(schema_dict):
@@ -792,6 +806,13 @@ def _parse_date_time(value):
     if parsed.tzinfo is None:
         raise ValueError(f"date-time without timezone: {value!r}")
     return parsed.astimezone(UTC)
+
+
+def _check_int64(value):
+    """Return an int within the signed 64-bit range, or raise ValueError."""
+    if not _INT64_MIN <= value <= _INT64_MAX:
+        raise ValueError(f"integer out of int64 range: {value!r}")
+    return value
 
 
 def _to_integral(value):

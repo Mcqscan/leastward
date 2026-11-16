@@ -145,7 +145,7 @@
   },
   "expected": {
     "stage": "compile",
-    "class": "untyped_argument"
+    "class": "unknown_path"
   },
-  "notes": "patternProperties is not read: the key is unknown."
+  "notes": "patternProperties is not read: the key is an unknown path."
 }

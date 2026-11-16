@@ -145,7 +145,7 @@
   },
   "expected": {
     "stage": "compile",
-    "class": "untyped_argument"
+    "class": "unknown_path"
   },
-  "notes": "prefixItems types nothing: the items of the array are unknown."
+  "notes": "prefixItems types nothing: the items of the array are unknown paths."
 }

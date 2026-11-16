@@ -1,0 +1,97 @@
+{
+  "name": "ref_pointer_array_index",
+  "input": {
+    "schema": {
+      "type": "object",
+      "properties": {
+        "u": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "a": {
+          "$ref": "#/properties/u/anyOf/1"
+        },
+        "b": {
+          "$ref": "#/properties/u/anyOf/01"
+        },
+        "c": {
+          "$ref": "#/properties/u/anyOf/١"
+        },
+        "d": {
+          "$ref": "#/properties/u/anyOf/²"
+        }
+      }
+    }
+  },
+  "expected": {
+    "normalized": {
+      "type": "object",
+      "properties": {
+        "u": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "a": {
+          "type": "integer"
+        },
+        "b": {
+          "$ref": "#/properties/u/anyOf/01"
+        },
+        "c": {
+          "$ref": "#/properties/u/anyOf/١"
+        },
+        "d": {
+          "$ref": "#/properties/u/anyOf/²"
+        }
+      }
+    },
+    "summary": [
+      {
+        "path": [
+          "u"
+        ],
+        "type": []
+      },
+      {
+        "path": [
+          "a"
+        ],
+        "type": [
+          "integer"
+        ]
+      },
+      {
+        "path": [
+          "b"
+        ],
+        "type": []
+      },
+      {
+        "path": [
+          "c"
+        ],
+        "type": []
+      },
+      {
+        "path": [
+          "d"
+        ],
+        "type": []
+      }
+    ],
+    "schema_hash": "4c6fa26f9bce46f680f83ce8ec4572b0"
+  },
+  "notes": "A pointer token indexes an array only as ASCII digits without a leading zero (RFC 6901): 1 resolves; 01, the Arabic-Indic digit one and the superscript two do not, and stay untyped."
+}

@@ -99,5 +99,5 @@
     "outcome": "denied",
     "reason": "issuer grant: `count` = 11 is not at most 10"
   },
-  "notes": "An optional constraint: \"must be\"."
+  "notes": "An optional constraint: the reason states the value and the requirement, as for a required one."
 }

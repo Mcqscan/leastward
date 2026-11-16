@@ -103,5 +103,5 @@
       }
     ]
   },
-  "notes": "An explicit null denies (comparison type error)."
+  "notes": "An explicit null denies: null == \"hello\" is false, so the check is reported as failed."
 }

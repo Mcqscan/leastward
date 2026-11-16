@@ -145,7 +145,7 @@
   },
   "expected": {
     "stage": "compile",
-    "class": "untyped_argument"
+    "class": "unknown_path"
   },
-  "notes": "items as a list (a tuple) types nothing."
+  "notes": "items as a list (a tuple) types nothing: the items of the array are unknown paths."
 }

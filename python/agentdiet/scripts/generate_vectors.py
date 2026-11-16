@@ -266,6 +266,16 @@ def get_normalization_case_list():
                        "c": {"$ref": "#/$defs/e~0f"}},
         "$defs": {"a/b": integer, "c%d": string, "e~f": {"type": "boolean"}},
     }, "Pointer tokens are percent-decoded, then ~1 becomes / and ~0 becomes ~.")
+    add("ref_pointer_array_index", {
+        "type": "object",
+        "properties": {"u": {"anyOf": [string, integer]},
+                       "a": {"$ref": "#/properties/u/anyOf/1"},
+                       "b": {"$ref": "#/properties/u/anyOf/01"},
+                       "c": {"$ref": "#/properties/u/anyOf/\u0661"},
+                       "d": {"$ref": "#/properties/u/anyOf/\u00b2"}},
+    }, "A pointer token indexes an array only as ASCII digits without a leading zero (RFC "
+       "6901): 1 resolves; 01, the Arabic-Indic digit one and the superscript two do not, "
+       "and stay untyped.")
     add("ref_chain", {
         "type": "object",
         "properties": {"a": {"$ref": "#/$defs/A"}},
@@ -442,10 +452,10 @@ def get_projection_case_list():
         "$defs": {"Model": {"type": "object", "properties": {"rate": {"type": "number"}}}},
     }
 
-    def add(name, arguments, notes, expect=None):
+    def add(name, arguments, notes, expect=None, case_schema=schema):
         case = {"name": name, "notes": notes,
                 "input": {"server": SERVER, "tool": TOOL, "arguments": arguments,
-                          "schema": schema, "time": NOW}}
+                          "schema": case_schema, "time": NOW}}
         if expect is not None:
             case["expect"] = expect
         case_list.append(case)
@@ -467,8 +477,8 @@ def get_projection_case_list():
     add("number_negative", {"amount": -0.5}, "Negative numbers are scaled: -500000.")
     add("number_large", {"amount": 9223372036854},
         "Near the upper limit (2^63 - 1 millionths is 9223372036854.775807): "
-        "9223372036854000000. JSON numbers are read as doubles, so a value with more "
-        "significant digits than a double holds is rounded before it is projected.")
+        "9223372036854000000. The value is exact in a double, so parsers that read JSON "
+        "numbers as doubles project it the same.")
     add("integer_or_number", {"both": 3},
         "A type list holding number scales, even for an integer value.")
     add("boolean", {"flag": True}, "Booleans are projected as is.")
@@ -504,11 +514,22 @@ def get_projection_case_list():
         "A leaf with no schema written 5.0 is a float, so scaled: 5000000. The projection of "
         "untyped numbers depends on their JSON text, which is why no numeric constraint "
         "compiles on an untyped argument.")
+    add("boolean_sub_schema", {"anything": 2.5, "nothing": 5},
+        "A sub-schema that is not an object (true, false) types nothing: its leaves are "
+        "projected as untyped ones (2.5 scaled, 5 as is). Checking arguments against the "
+        "schema is the server's job.",
+        case_schema={"type": "object", "properties": {"anything": True, "nothing": False}})
     add("number_too_precise", {"amount": 0.0000001},
         "More than six decimals cannot be projected: the call is refused, never rounded.",
         unprojectable)
     add("number_out_of_range", {"amount": 9223372036855},
         "Out of the signed 64-bit range once scaled: refused.", unprojectable)
+    add("integer_out_of_range", {"count": 2**63},
+        "2^63, one above the signed 64-bit maximum (exact in a double): refused.",
+        unprojectable)
+    add("untyped_integer_out_of_range", {"other": 2**64},
+        "An untyped integer stays an integer, so it must fit in 64 bits too: 2^64 is "
+        "refused.", unprojectable)
     add("integer_not_integral", {"count": 2.5},
         "A non-integral number under an integer-only schema: refused.", unprojectable)
     add("date_time_without_offset", {"when": "2026-01-01T12:00:00"},
@@ -820,21 +841,23 @@ def get_rejection_case_list():
         ("external_ref", ["external"], "An external $ref is not resolved."),
         ("ref_with_sibling", ["ref_sibling"], "A $ref beside a non-annotation keyword."),
         ("all_of", ["all_of"], "An allOf of two branches."),
-        ("recursive_ref", ["tree", "child", "size"], ("The second level of a recursive $ref "
-                                                      "is not inlined.")),
     ]:
         add_one(f"untyped_{name}", c("at_most", path, max=1), "compile", "untyped_argument",
                 f"{notes} The node stays untyped: no constraint compiles on it.",
-                "unknown argument path" if name == "recursive_ref" else "scalar-typed",
-                untyped_schema)
+                "scalar-typed", untyped_schema)
+    # below an untyped node, no path is known
+    add_one("untyped_recursive_ref", c("at_most", ["tree", "child", "size"], max=1),
+            "compile", "unknown_path", "The second level of a recursive $ref is not inlined: "
+            "it stays untyped, so the paths below it are unknown.", "unknown argument path",
+            untyped_schema)
     add_one("untyped_tuple_item", c("at_most", ["tuple", 0], max=1), "compile",
-            "untyped_argument", "prefixItems types nothing: the items of the array are "
-            "unknown.", "unknown argument path", untyped_schema)
+            "unknown_path", "prefixItems types nothing: the items of the array are unknown "
+            "paths.", "unknown argument path", untyped_schema)
     add_one("untyped_tuple_items", c("at_most", ["tuple_items", 0], max=1), "compile",
-            "untyped_argument", "items as a list (a tuple) types nothing.",
-            "unknown argument path", untyped_schema)
+            "unknown_path", "items as a list (a tuple) types nothing: the items of the array "
+            "are unknown paths.", "unknown argument path", untyped_schema)
     add_one("untyped_pattern_properties", c("at_most", ["pattern", "x1"], max=1), "compile",
-            "untyped_argument", "patternProperties is not read: the key is unknown.",
+            "unknown_path", "patternProperties is not read: the key is an unknown path.",
             "unknown argument path", untyped_schema)
     add_one("untyped_union_beside_type", c("at_most", ["union_typed_parent"], max=1),
             "compile", "not_scalar", "A union beside type is not merged: the node is an "
@@ -852,6 +875,18 @@ def get_rejection_case_list():
     add_one("wrong_type_number_value_on_string", c("equals", ["text"], value=5), "compile",
             "wrong_type", "A numeric value needs a numeric argument (untyped numbers project "
             "by their JSON text).", "integer/number")
+    add_one("wrong_type_string_value_on_integer", c("forbid", ["count"], value="0"),
+            "compile", "wrong_type", "A string value never equals an integer argument: the "
+            "Forbid would never fire.", "string value needs a string argument")
+    add_one("wrong_type_boolean_value_on_string", c("equals", ["text"], value=True),
+            "compile", "wrong_type", "A boolean value needs a boolean argument.",
+            "boolean value needs a boolean argument")
+    add_one("wrong_type_string_value_on_boolean", c("one_of", ["flag"], values=["true"]),
+            "compile", "wrong_type", "A string value needs a string argument, \"true\" "
+            "included.", "string value needs a string argument")
+    add_one("wrong_type_number_item_on_strings", c("all_items_in", ["strings"], values=[1]),
+            "compile", "wrong_type", "AllItemsIn values have the items' type.",
+            "numeric value needs an integer/number argument")
     add_one("wrong_type_date_range_on_string", c("date_range", ["text"],
                                                  after="2026-01-01T00:00:00Z"),
             "compile", "wrong_type", "DateRange needs format: date-time.", "date-time")
@@ -885,6 +920,12 @@ def get_rejection_case_list():
     add_one("unprojectable_integer_value", c("equals", ["count"], value=2.5), "compile",
             "unprojectable_value", "A non-integral value on an integer argument.",
             "non-integral")
+    add_one("unprojectable_integer_bound", c("at_most", ["count"], max=2**63), "compile",
+            "unprojectable_value", "A bound of 2^63 on an integer argument, one above the "
+            "signed 64-bit maximum.", "int64")
+    add_one("unprojectable_integer_value_out_of_range", c("equals", ["count"], value=2**63),
+            "compile", "unprojectable_value", "A value of 2^63 on an integer argument.",
+            "int64")
     add_one("invalid_date_value", c("equals", ["when"], value="tomorrow"), "compile",
             "unprojectable_value", "A value that is not a date-time on a date-time argument.",
             "")
@@ -1117,7 +1158,8 @@ def get_authorization_case_list():
         ("equal", {"text": text}, "allow", "The value equals."),
         ("different", {"text": "bye"}, "deny", "Another value fails the check."),
         ("missing", {}, "deny", "A required argument that is absent denies."),
-        ("null", {"text": None}, "deny", "An explicit null denies (comparison type error)."),
+        ("null", {"text": None}, "deny", ("An explicit null denies: null == \"hello\" is "
+                                          "false, so the check is reported as failed.")),
         ("listing", None, "allow", "A listing passes required constraints (mcp:listing)."),
     ])
     add_kind("equals_optional", [c("equals", ["count"], value=3, required=False)], [
@@ -1370,7 +1412,9 @@ def get_listing_case_list():
         c("max_length", ["text"], max=100),
         c("date_range", ["when"], after="2026-01-01T00:00:00Z")])]),
         "String grammars, byte lengths and dates have no keyword: description lines, and "
-        "required where they are required (the array of an item constraint too).")
+        "required where they are required (the array of an item constraint too). The "
+        "description cap is raised so that no line is left out.",
+        description_max_length=2000)
     add("nullable_argument", get_grant([get_policy([c("at_most", ["page"], max=50,
                                                       required=False)])]),
         "maximum next to the nullable anyOf (it applies to numbers only).")
@@ -1455,7 +1499,8 @@ def get_refusal_case_list():
                             "evaluation, so no failed check is reported and the reason "
                             "falls back to the tool not being granted.")
     add_one("optional_violation", c("at_most", ["count"], max=10, required=False),
-            {"count": 11}, "An optional constraint: \"must be\".")
+            {"count": 11}, "An optional constraint: the reason states the value and the "
+                          "requirement, as for a required one.")
     add_one("container", c("at_most", ["count"], max=10, required=False), {"count": [1]},
             "A container in place of a value.")
     add_one("one_of", c("one_of", ["status"], values=["shipped", "open"]),

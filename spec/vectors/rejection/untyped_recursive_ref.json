@@ -146,7 +146,7 @@
   },
   "expected": {
     "stage": "compile",
-    "class": "untyped_argument"
+    "class": "unknown_path"
   },
-  "notes": "The second level of a recursive $ref is not inlined. The node stays untyped: no constraint compiles on it."
+  "notes": "The second level of a recursive $ref is not inlined: it stays untyped, so the paths below it are unknown."
 }
