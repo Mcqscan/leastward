@@ -23,6 +23,8 @@ matters; the commits hold the implementation details.
 - An argument that cannot be projected raises `ts.ProjectionError`, with a
   `code` (`wrong_type`, `too_precise`, `out_of_range`,
   `invalid_date_time`) and the argument's path.
+- `rs.verify_token` takes an optional `now`, the time of its expiry check,
+  so verification can be replayed or checked against vectors.
 
 #### Changed
 
@@ -57,6 +59,8 @@ matters; the commits hold the implementation details.
 - The compiler refuses a value (`Equals`, `OneOf`, `AllItemsIn`, `Forbid`)
   whose JSON type is not in the argument's type set: `Forbid(["count"],
   "0")` on an integer compiled to a check that never fired.
+- `rs.get_user` returns a user only when it is a string: `user(5)` in an
+  authority block read as `"5"`.
 
 #### Fixed
 
@@ -77,6 +81,13 @@ matters; the commits hold the implementation details.
   replaces 62 decompilation cases cut from compiled blocks; decompilation
   keeps the fixed shapes, units without a schema and the checks that must
   not be recognised.
+- A ninth family of vectors, `verification`, pins what a resource server
+  reads from a token before any call: the compiler version and the expiry
+  as token errors (an outdated compiler, a token without `ad:compiler`
+  passing, expiry from any block, expiry before the compiler version),
+  `catalog` and `catalog_index` from the authority block only, and the
+  `user`. Signature checks and key trust stay out: they are Biscuit's and
+  the deployment's.
 
 ## 2026-11-13
 
