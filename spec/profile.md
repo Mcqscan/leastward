@@ -26,7 +26,7 @@ To be written: the scope, the roles an implementation conforms as (compiler, aut
 
 The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD", "SHOULD NOT", "RECOMMENDED", "NOT RECOMMENDED", "MAY", and "OPTIONAL" in this document are to be interpreted as described in BCP 14 ([RFC 2119](https://www.rfc-editor.org/rfc/rfc2119), [RFC 8174](https://www.rfc-editor.org/rfc/rfc8174)) when, and only when, they appear in all capitals, as shown here.
 
-- Grammars are written in ABNF ([RFC 5234](https://www.rfc-editor.org/rfc/rfc5234)), with `%x` code points standing for Unicode scalar values where the text is Unicode. Regular expressions that the compiler writes into blocks are quoted as data, in `code`; they are not grammars of this document.
+- Grammars are written in ABNF ([RFC 5234](https://www.rfc-editor.org/rfc/rfc5234)), with `%x` code points standing for Unicode scalar values where the text is Unicode. Quoted strings in a grammar are case-sensitive, as `%s"..."` of [RFC 7405](https://www.rfc-editor.org/rfc/rfc7405) is: a grammar admits both cases of a letter only where it lists both (`"T" / "t"`). Regular expressions that the compiler writes into blocks are quoted as data, in `code`; they are not grammars of this document.
 - "Character" means a Unicode scalar value; lengths in characters count scalar values, not UTF-16 code units or bytes, unless the text says bytes.
 - "Code point order" compares two strings scalar value by scalar value, a shorter string first when it is a prefix of the other.
 - A **vector** is named `family/case`: the file `vectors/<family>/<case>.json`. A rule followed by vector names is pinned by those cases; an implementation that passes them shows the behaviour the rule describes.
@@ -53,7 +53,7 @@ The authorizer adds these facts for a call or a listing (chapter 4, chapter 7):
 | `mcp:resource(U)` | The canonical URI of the called endpoint ([RFC 8707](https://www.rfc-editor.org/rfc/rfc8707)), a string. |
 | `mcp:arg(PATH, V)` | One per leaf of the call's arguments: its path (section 2.3) and its value (section 4.3). |
 | `mcp:arg_container(PATH, K)` | One per object or array below the root of the arguments; `K` is `"object"` or `"array"`. |
-| `mcp:listing(true)` | Present when filtering `tools/list`: is the tool allowed whatever its arguments (section 7.4)? Never on a `tools/call`. |
+| `mcp:listing(true)` | Present when filtering `tools/list`, where the authorizer asks whether the tool is allowed whatever its arguments (section 7.4). Never on a `tools/call`. |
 
 The compiler writes these facts in a grant block (section 6.1):
 
@@ -65,7 +65,7 @@ The compiler writes these facts in a grant block (section 6.1):
 
 The issuer mode (chapter 9) adds `catalog(S)` and `catalog_index(true)` to the authority block of catalog tokens; section 7.2 says how they are read.
 
-Predicates whose names start with `mcp:` or `ad:` are reserved by the profile. An authorizer MUST NOT add facts of these predicates other than the ones above, and MUST NOT add `mcp:listing(true)` when it authorizes a call.
+The profile reserves the predicates whose names start with `mcp:` or `ad:`, and `time`, `right`, `user`, `catalog` and `catalog_index`: the authorizer's queries (section 7.2) and its allow policy read them, so another fact of one of them could grant or change authority. An authorizer MUST NOT add facts of reserved predicates other than its own facts of the first table, nor rules whose head is a reserved predicate, and MUST NOT add `mcp:listing(true)` when it authorizes a call.
 
 ### 2.3 Paths
 
@@ -89,7 +89,7 @@ Biscuit has no fractional numbers. A JSON number is projected (section 4.3) in o
 
 A JSON number is read as the IEEE 754 binary64 value nearest to its text, and its decimal value is the shortest decimal that converts back to that binary64 value (as ECMAScript's `Number::toString` and Python's `repr` of a float give it). A number is **integral** when its value has no fractional part: `5`, `5.0` and `1e2` are integral.
 
-Note: an implementation MAY read integers exactly instead; the two readings differ only beyond 2^53, which both refuse.
+Note: an implementation MAY read integer texts (digits with an optional `-`, no fraction, no exponent) exactly instead; the two readings differ only beyond 2^53 − 1, which both refuse. Other texts MUST be read as binary64: `9007199254740991.4` is integral in binary64, not in an exact reading.
 
 ### 2.5 Dates
 
@@ -142,6 +142,8 @@ The tool's `inputSchema` is the **root**. Each object node is normalised in thre
 3. **Recurse** into the members of `properties` that are objects (when `properties` is an object), into `additionalProperties` when it is an object, and into `items` when it is an object, with the set of references of this node. Nothing else is visited: `$defs` and other members stay as they are in the result.
    - `normalization/additional_properties`
    - `normalization/array_items`
+
+The nodes are normalised depth first, each in the order of the steps: its references, then the branches of its union in order, then the members of `properties` in schema order, then `additionalProperties`, then `items`. The budget is spent in that order, so the order decides which references are expanded once it runs out. Expansions made in the branches of a union that is left as it was (step 2) stay spent.
 
 Note: a root that is not an object (not valid MCP, but possible from a non-conforming server, e.g. the boolean schema `true`) is left as it is: its summary is empty, and the projection reads every argument as untyped (`normalization/non_object_schema`).
 
@@ -227,7 +229,7 @@ Vectors:
 
 ### 3.7 What is not read
 
-These keywords are not typing sources, in version 0 of the profile: `prefixItems` and an array-valued `items` (tuples), `patternProperties`, `const`, `enum`, `not`, `if` / `then` / `else`, `dependentSchemas`, `$dynamicRef`, `$recursiveRef`, `$anchor`, `$id`, unions with more than one typed branch (the "one or many" `string | string[]` among them, `normalization/one_or_many`), and `allOf` with several branches. A node typed only through them is untyped. A later version of the profile may read more, with a new projection version.
+These keywords are not typing sources in this version of the profile: `prefixItems` and an array-valued `items` (tuples), `patternProperties`, `const`, `enum`, `not`, `if` / `then` / `else`, `dependentSchemas`, `$dynamicRef`, `$recursiveRef`, `$anchor`, `$id`, unions with more than one typed branch (the "one or many" `string | string[]` among them, `normalization/one_or_many`), and `allOf` with several branches. A node typed only through them is untyped. A later version of the profile may read more, with a new projection version.
 
 Vectors:
 
@@ -417,7 +419,7 @@ Parameters are checked when a constraint is created, before any schema is read. 
   - `rejection/json_decimal_spaces`
   - `rejection/json_decimal_underscore`
 - Counts (`max` of `max_length` and `max_items`) are non-negative integers (`rejection/json_negative_count`).
-- Date-time bounds and values are RFC 3339 strings (section 4.4).
+- Date-time bounds (`after`, `before` of `date_range`) are strings. Whether a bound or a value is an RFC 3339 date-time is checked against the schema (section 5.3, `unprojectable_value`).
 - **Parameter rule** (`parameter_rule`): no string written into a block holds `"` (U+0022), `\` (U+005C), or a mandatory line break of Unicode ([UAX #14](https://www.unicode.org/reports/tr14/), classes BK, CR, LF, NL: U+000A to U+000D, U+0085, U+2028, U+2029). It applies to server and tool names, string path steps, string values of `equals`, `one_of`, `all_items_in` and `forbid`, the `user` of a grant block, and the URI of the audience check. Other characters are written as they are: non-ASCII, `;`, tabs. The parameters of the typed string constraints are restricted further by their grammars (section 5.5).
   - `rejection/parameter_rule_server`
   - `rejection/parameter_rule_tool`
@@ -457,7 +459,7 @@ When a policy is compiled, its tool's schema is normalised (chapter 3), and each
    - `rejection/not_scalar_object`
    - `rejection/not_scalar_array`
    - `rejection/not_scalar_one_or_many`
-3. each value and bound is converted like an argument at that node (sections 4.3 and 4.4), after a check of its JSON type: a string value needs `string` in the type set, a boolean `boolean`, a number `integer` or `number` (`wrong_type`). A value or bound the projection would refuse is `unprojectable_value`. A date-time value or bound with a non-zero fraction of a second is `sub_second_date_time`, never truncated.
+3. each value and bound is converted like an argument at that node (sections 4.3 and 4.4), after a check of its JSON type: a string value needs `string` in the type set, a boolean `boolean`, a number `integer` or `number` (`wrong_type`). A bound written as a decimal string (section 5.2) is a number here, not a string. A value or bound the projection would refuse is `unprojectable_value`. A date-time value or bound with a non-zero fraction of a second is `sub_second_date_time`, never truncated.
    - `rejection/wrong_type_string_value_on_integer`
    - `rejection/wrong_type_string_value_on_boolean`
    - `rejection/wrong_type_boolean_value_on_string`
@@ -502,15 +504,15 @@ Every constraint compiles to one or more **conditions**. A condition is either a
 | `date_range` | `after`, `before` (at least one), `required` | `format: date-time` | as `at_least`, `at_most` or `between`, with dates | likewise |
 | `forbid` | `value` | any scalar type | none | `mcp:arg(PATH, VALUE)` |
 
-- An explicit `null` where any other constraint of this table applies denies the call: comparing `null` is an evaluation error, and both forms fail closed on it (section 7.3) (`authorization/nullable_optional_null`).
+- An explicit `null` on a nullable argument denies the call under every other constraint of this table, in one of two ways:
+  - `equals`: `null` is unequal to the value, so the condition fails like any other value, and the refusal explains the `null` (section 8.7);
+  - `one_of`, `at_most`, `at_least`, `between` and `date_range`: comparing `null` is an evaluation error, and both forms fail closed on it (section 7.3) (`authorization/nullable_optional_null`).
 - `forbid` passes an absent argument, and denies only the one value: an explicit `null` on a nullable argument passes (`authorization/forbid_nullable_null`).
 - `between` and `date_range` with the lower bound above the upper one, compared in projected units, are `empty_range`; equal bounds compile. A `date_range` without bounds is `no_bounds` (`rejection/no_bounds`); on an argument without `format: date-time` it is `wrong_type` (`rejection/wrong_type_date_range_on_string`). Numeric bounds on an argument without `integer` or `number` are `wrong_type` (`rejection/wrong_type_bound_on_string`).
   - `rejection/empty_range_between`
   - `rejection/empty_range_between_number`
   - `rejection/empty_range_date_range`
   - `authorization/between_equal_bounds_equal`
-
-(decisions)
 
 Vectors:
 
@@ -577,15 +579,11 @@ Vectors:
 | `all_items_in` | `values` (non-empty) | scalar-typed (else as section 5.3) | `reject`: `mcp:arg($p, $v)`, `$p.starts_with(PATH), !SET.contains($v)` |
 | `max_items` | `max` (a count `N`) | any | `reject`: `mcp:arg(PATH_N, $item)`; `reject`: `mcp:arg_container(PATH_N, $item_kind)` |
 
-Vectors:
-
-- the argument:
+- An argument whose type set, `null` aside, is not exactly `{array}` is refused as said above; so are `all_items_in` items that are not scalar-typed, as section 5.3 says.
   - `rejection/wrong_type_all_items_in_on_string`
   - `rejection/wrong_type_all_items_in_one_or_many`
   - `rejection/wrong_type_max_items_on_string`
-- `all_items_in`:
   - `rejection/wrong_type_all_items_in_objects`
-
 - `all_items_in` passes an absent or empty array, and checks every leaf below the array's path; the values are converted at the node of `items`.
   - `compilation/all_items_in_strings`
   - `compilation/all_items_in_numbers`
@@ -601,14 +599,7 @@ Vectors:
   - `authorization/max_items_objects_at_bound`
   - `authorization/max_items_objects_over`
 
-**Typed string constraints**, on a **string argument**: a type set that is `{string}`, `null` aside, without `format: date-time`. Except `email_list_in_domain` and `max_length`, they also apply to an **array of strings**: a type set that is `{array}`, `null` aside, whose `items` is a string argument (else `wrong_type` or `untyped_argument`).
-
-Vectors:
-
-- `rejection/wrong_type_string_type_on_integer`
-- `rejection/wrong_type_string_type_on_date_time`
-- `rejection/wrong_type_email_list_on_array`
-- `rejection/wrong_type_max_length_on_array`
+**Typed string constraints**, on a **string argument**: a type set that is `{string}`, `null` aside, without `format: date-time`. Except `email_list_in_domain` and `max_length`, they also apply to an **array of strings**: a type set that is `{array}`, `null` aside, whose `items` is a string argument.
 
 | Type | Parameters | Expression `E` on `$v` |
 | --- | --- | --- |
@@ -619,42 +610,39 @@ Vectors:
 | `name_prefix` | `prefix`, `required` | `$v.matches(PATTERN) && !$v.contains("..") && !$v.contains("//") && !$v.ends_with(".lock")` |
 | `max_length` | `max` (a count `N`, in UTF-8 bytes), `required` | `$v.length() <= N` |
 
-`PATTERN` is built from the parameters as section 5.5 says. The conditions:
+`PATTERN` is built from the parameters as section 5.5 says. The expression always uses `.matches()` positively and is negated as a whole: Biscuit evaluates an invalid pattern to false, so an invalid pattern denies instead of allowing. The conditions:
 
 - on a string argument: required, `exists`: `mcp:arg(PATH, $v)`, `E`; optional, `reject`: `mcp:arg(PATH, $v)`, `!(E)`;
-- on an array of strings: `reject`: `mcp:arg($p, $v)`, `$p.starts_with(PATH), !(E)`, then, when required, `exists`: `mcp:arg_container(PATH, $k)`, `$k == "array"` (the array must be present). An empty array passes. The item bound of section 5.6 follows.
-
-On an array, every item is checked, and the item bound applies. `.length()` counts UTF-8 bytes. The expression always uses `.matches()` positively and is negated as a whole: Biscuit evaluates an invalid pattern to false, so an invalid pattern denies instead of allowing.
-
-Vectors:
-
-- `authorization/email_in_domain_items_match`
-- `authorization/email_in_domain_items_one_bad`
-- `authorization/email_in_domain_items_too_many`
-- `authorization/max_length_ascii`
-- `authorization/max_length_multibyte`
-
-Vectors:
-
-- `compilation/email_in_domain_required`
-- `compilation/email_in_domain_optional_subdomains`
-- `compilation/email_in_domain_items`
-- `compilation/email_in_domain_items_optional_bounded`
-- `compilation/email_list_in_domain_required`
-- `compilation/email_list_in_domain_optional`
-- `compilation/url_host_in_required`
-- `compilation/url_host_in_optional_schemes_ports`
-- `compilation/url_host_in_port_without_default`
-- `compilation/url_host_in_items`
-- `compilation/path_beneath_required`
-- `compilation/path_beneath_optional`
-- `compilation/path_beneath_root`
-- `compilation/path_beneath_items`
-- `compilation/name_prefix_required`
-- `compilation/name_prefix_optional`
-- `compilation/name_prefix_items`
-- `compilation/max_length_required`
-- `compilation/max_length_optional`
+  - `compilation/email_in_domain_required`
+  - `compilation/email_in_domain_optional_subdomains`
+  - `compilation/email_list_in_domain_required`
+  - `compilation/email_list_in_domain_optional`
+  - `compilation/url_host_in_required`
+  - `compilation/url_host_in_optional_schemes_ports`
+  - `compilation/url_host_in_port_without_default`
+  - `compilation/path_beneath_required`
+  - `compilation/path_beneath_optional`
+  - `compilation/path_beneath_root`
+  - `compilation/name_prefix_required`
+  - `compilation/name_prefix_optional`
+  - `compilation/max_length_required`
+  - `compilation/max_length_optional`
+  - `authorization/max_length_ascii`
+  - `authorization/max_length_multibyte`
+- on an array of strings: `reject`: `mcp:arg($p, $v)`, `$p.starts_with(PATH), !(E)`, which checks every item, then, when required, `exists`: `mcp:arg_container(PATH, $k)`, `$k == "array"` (the array must be present). An empty array passes. The item bound of section 5.6 follows;
+  - `compilation/email_in_domain_items`
+  - `compilation/email_in_domain_items_optional_bounded`
+  - `compilation/url_host_in_items`
+  - `compilation/path_beneath_items`
+  - `compilation/name_prefix_items`
+  - `authorization/email_in_domain_items_match`
+  - `authorization/email_in_domain_items_one_bad`
+  - `authorization/email_in_domain_items_too_many`
+- on another argument: `wrong_type`, or `untyped_argument` when it is untyped.
+  - `rejection/wrong_type_string_type_on_integer`
+  - `rejection/wrong_type_string_type_on_date_time`
+  - `rejection/wrong_type_email_list_on_array`
+  - `rejection/wrong_type_max_length_on_array`
 
 ### 5.5 Grammars of the typed strings
 
@@ -704,14 +692,14 @@ Each typed string constraint accepts a strict grammar that common parsers read o
   - `authorization/path_beneath_filesystem_root_dot_segment`
   - `authorization/path_beneath_filesystem_root_dot_dot`
   - `authorization/path_beneath_filesystem_root_double_slash`
-- `name_prefix`: the prefix, then letters, digits, `.`, `_`, `/` and `-`, with no `..`, no `//` and no `.lock` suffix anywhere in the name.
+- `name_prefix`: the prefix, then letters, digits, `.`, `_`, `/` and `-`, with no `..` and no `//` anywhere in the name, and not ending in `.lock`.
   - `authorization/name_prefix_match`
   - `authorization/name_prefix_other`
   - `authorization/name_prefix_dot_dot`
   - `authorization/name_prefix_double_slash`
   - `authorization/name_prefix_lock`
 
-**Parameters.** Checked when the constraint is created; a violation is `parameter_grammar`:
+**Parameters.** Checked when the constraint is created; a violation is `parameter_grammar`, except that in the JSON form an empty list is `json_form` (chapter 11), checked first:
 
 - `domains` and `hosts`: a non-empty array of domains. A domain is ASCII (international domains in A-labels, `xn--...`; not decoded), at most 253 characters, made of labels of 1 to 63 letters, digits and hyphens, neither starting nor ending with a hyphen, separated by `.`, without a trailing dot, its last label starting with a letter. Domains are written in lower case, duplicates removed, in their first order.
   - `rejection/grammar_domain_unicode`
@@ -750,7 +738,7 @@ Each typed string constraint accepts a strict grammar that common parsers read o
 
 The `PORT` part of `url_host_in`: without `ports`, `(?::[1-9][0-9]*)?`; with `ports` listing the default port of every scheme (80 for `http` and `ws`, 443 for `https` and `wss`; other schemes have none), `(?::(?:p1|p2|...))?`; otherwise `:(?:p1|p2|...)`, the port required. Ports are written in their order.
 
-Biscuit's `.matches()` evaluates a pattern with Rust's `regex` crate and searches the whole string. The patterns use only constructs that Rust's `regex`, ECMAScript and Python's `re` read alike: ASCII character classes, non-capturing groups, alternation, `*`, `+`, `?`, and the anchors `^` and `$` (end of text only, without a multi-line flag). Letters are matched in either case by classes (`[Ee]`), never by a case-insensitive flag, which would fold non-ASCII characters (the Kelvin sign) onto ASCII letters. A compiler SHOULD test each pattern it builds against a sample the pattern must accept, in Biscuit, before writing it: Biscuit gives no error for an invalid pattern.
+Biscuit's `.matches()` evaluates a pattern with Rust's `regex` crate and searches the whole string. The patterns use only constructs that Rust's `regex`, ECMAScript and Python's `re` read alike: ASCII character classes, non-capturing groups, alternation, `*`, `+`, `?`, and the anchor `^`, without a multi-line flag. They end with the anchor `$`, which is the end of the text in Rust's `regex` and ECMAScript; in some engines (Python's `re`, PCRE) it also matches before a final line feed. A reader that decides with such an engine whether a constraint accepts a string (section 8.7) MUST match the whole string (`re.fullmatch` in Python), or use the end-of-text anchor (`\Z` in Python, `\z` in PCRE) in place of `$`: `alice@example.com\n` is refused (`authorization/email_in_domain_trailing_newline`). Letters are matched in either case by classes (`[Ee]`), never by a case-insensitive flag, which would fold non-ASCII characters (the Kelvin sign) onto ASCII letters. A compiler SHOULD test each pattern it builds against a sample the pattern must accept, in Biscuit, before writing it: Biscuit gives no error for an invalid pattern.
 
 ### 5.6 Cost model
 
@@ -967,18 +955,20 @@ An authorizer authorizes a `tools/call` with:
   - `authorization/without_compiler`
 - the policies, in this order: `allow if mcp:server($s), mcp:tool($t), right($s, $t)`, then `deny if true` (`authorization/no_right`).
 
-The deployment MAY add facts of other predicates (for example, server-side state that its own checks read) and checks of its own; they see the authority block and the authorizer only.
+The deployment MAY add facts and rules of predicates that are not reserved (section 2.2), for example server-side state that its own checks read, and checks of its own; they see the authority block and the authorizer only.
 
-The call is allowed when every check of the authorizer and of every block passes and the allow policy matches. It is denied otherwise, and also when the evaluation stops on an error: an expression that meets a value of a type it cannot compare (a `null` against a bound, a pattern applied to `null`) aborts the authorization, and so does a limit (section 7.5). An authorizer MUST treat any error of the authorization as a denial.
-
-A call with an unprojectable argument (section 4.5) is denied before any authorizer is built.
-
-When a failed check has the expiry shape, the call is answered as a token error (`token expired`), not as a refusal. Section 8.4 gives the reason of a refusal.
+The call is allowed when every check of the authorizer and of every block passes and the allow policy matches: a caveat block narrows what the grant block allows, an audience check denies the calls to other endpoints, and a required constraint denies a call without its argument.
 
 Vectors:
 
-- `refusal/expired`
-- `refusal/caveat_expired`
+- `authorization/caveat_allows_within`
+- `authorization/caveat_narrows`
+- `authorization/other_audience`
+- `authorization/nested_below`
+- `authorization/nested_missing_parent`
+- `authorization/equals_required_missing`
+
+It is denied otherwise, and also when the evaluation stops on an error: an expression that meets a value of a type it cannot compare (a `null` against a bound, a pattern applied to `null`) aborts the authorization, and so does a limit (section 7.5). An authorizer MUST treat any error of the authorization as a denial. A call with an unprojectable argument (section 4.5) is denied before any authorizer is built.
 
 Facts written in an appended block are visible to that block's own checks only: they cannot pass a check of an earlier block, nor be read by the authorizer's policies.
 
@@ -991,23 +981,21 @@ Vectors:
 - `authorization/appended_listing_fact_after_caveat`
 - `authorization/appended_right_does_not_grant`
 
+When a failed check has the expiry shape, the call is answered as a token error (`token expired`), not as a refusal. Section 8.4 gives the reason of a refusal.
+
 Vectors:
 
-- `authorization/caveat_allows_within`
-- `authorization/caveat_narrows`
-- `authorization/other_audience`
-- `authorization/nested_below`
-- `authorization/nested_missing_parent`
-- `authorization/equals_required_missing`
+- `refusal/expired`
+- `refusal/caveat_expired`
 
 ### 7.4 Listing
 
-To list tools, the authorizer asks, per tool, whether it is allowed whatever its arguments: the context facts of section 4.1 for that tool (no `mcp:arg`, no `mcp:arg_container`), `mcp:resource`, and `mcp:listing(true)`, with the same check and policies as a call.
+To list tools, the authorizer asks, per tool, whether it is allowed whatever its arguments: the context facts of section 4.1 for that tool (no `mcp:arg`, no `mcp:arg_container`) and `mcp:listing(true)`, with the same check and policies as a call.
 
 - The **listed tools** of a server are its granted tools (section 7.2) that pass this question. Tools removed by a caveat block, and tools whose schema changed since the token was compiled, are not listed.
   - `listing/hidden_by_caveat`
   - `listing/hidden_by_drift`
-- **Unknown tools.** A call of a tool the token does not list is answered as a call of an unknown tool, so that a caveat block's removal of a tool does not tell the holder the tool exists. One case is answered as a refusal instead: when the tool is granted and the only failed checks of the listing question are schema bindings of that tool, the reason is the schema change (section 8.4), so that the holder gets a new token.
+- **Unknown tools.** Before it authorizes a call, an authorizer SHOULD ask the listing question for the called tool, and answer a call of a tool the token does not list as a call of an unknown tool, so that a caveat block's removal of a tool does not tell the holder the tool exists. One case is answered as a refusal instead: when the tool is granted and the only failed checks of the listing question are schema bindings of that tool, the reason is the schema change (section 8.4), so that the holder gets a new token. An authorizer that does not ask the question refuses such calls with the reasons of section 8.4.
   - `refusal/tool_allow_list_unknown`
   - `refusal/schema_drift_and_caveat`
   - `refusal/schema_drift_before_call`
@@ -1097,7 +1085,7 @@ The guarded conditions, each in its `exists` form (written `exists`) or its `rej
 | `exists` `mcp:arg(PATH, $v)`, `SET.contains($v)`; `reject` with `!(SET.contains($v))` | `one_of` |
 | `exists` `mcp:arg(PATH, $v)`, `$v >= MIN`; `reject` with `!($v >= MIN)` | `at_least`, or `date_range` with `after` when `MIN` is a date |
 | `exists` `mcp:arg(PATH, $v)`, `$v <= MAX`; `reject` with `!($v <= MAX)` | `at_most`, or `date_range` with `before` |
-| `exists` `mcp:arg(PATH, $v)`, `$v >= MIN && $v <= MAX`; `reject` with `!($v >= MIN && $v <= MAX)` | `between`, or `date_range` with both when a bound is a date |
+| `exists` `mcp:arg(PATH, $v)`, `$v >= MIN && $v <= MAX`; `reject` with `!($v >= MIN && $v <= MAX)` | `between` when both bounds are integers, `date_range` with both when both are dates; one date and one integer is unrecognised |
 | `exists` `mcp:arg(PATH, $v)`, `E`; `reject` `mcp:arg(PATH, $v)`, `!(E)`; `reject` `mcp:arg($p, $v)`, `$p.starts_with(PATH), !(E)` | the typed string constraint of `E`; the last form on the items of an array |
 | `reject` `mcp:arg($p, $v)`, `$p.starts_with(PATH), !SET.contains($v)` | `all_items_in` |
 | `reject` `mcp:arg(PATH, VALUE)` | `forbid` |
@@ -1141,12 +1129,13 @@ Each message starts with where the check comes from: `server` for the authorizer
 | unrecognised | `this check failed: Q`, `Q` the quoted check |
 | `constraint` | the constraint's explanation (section 8.7), with the argument's value at its path in the call |
 | `compiler` | `the token was compiled by an outdated issuer; get a new token` |
-| `expiry` | `the token expired` |
 | `projection` | `the token needs a newer version of this server's authorizer` |
 | `schema_binding` | `the schema of the tool Q changed since the token was issued; get a new token`, `Q` the quoted tool name |
 | `resource` | `the token is for another server` |
-| `tool_allow` | `only the tools Q are allowed`, `Q` the quoted list of the tool names, in order |
+| `tool_allow` | `only the tools Q are allowed`, `Q` the quoted list of the tool names of all its pairs, in order, those of other servers included |
 | `required_array` | `` `P` is missing; this grant requires it `` |
+
+A failed `expiry` check gets no message: the call is a token error (section 7.3). The `compiler`, `projection`, `resource` and `tool_allow` checks pass for every tool the token lists, so they fail at a call only at an authorizer that does not ask the listing question first (section 7.4).
 
 Vectors:
 
@@ -1166,14 +1155,14 @@ Vectors:
 
 The messages are joined by line feeds into at most `REASON_LENGTH` = 300 characters:
 
-1. when there are `M` > 1 messages, the first is cut to `300 − len("\n(and M−1 more)")` characters, when longer, by keeping its first characters but three and appending `...`; a single message is cut to 300 likewise;
+1. the first message is cut to `L` characters when longer: its first `L − 3` characters, then `...`; `L` is `300 − len("\n(and M−1 more)")` when there are `M` > 1 messages, and 300 for a single message;
 2. each next message, the `k`-th of `M` (from 2), is appended after a line feed when the text, the line feed, the message and, if messages remain after it, `\n(and R more)` (`R` the number remaining after it) fit in 300 characters; otherwise the text ends with `\n(and R' more)`, `R'` the number of messages not written, and no further message is tried.
 
-**Other denials.** These take precedence over failed checks, in this order:
+**Other denials.** Three denials report no failed check, and get a fixed text instead, tried in this order:
 
 1. stopped at a limit (section 7.5): `the call is too large for the token's checks (time limit reached); send fewer items per call`;
 2. stopped on an evaluation error (a value a check cannot compare): `an argument has a value the token's checks cannot compare (a null, or another type than the check's); send a value of the type the check expects` (`refusal/null_numeric_bound`);
-3. no failed check, when the token has no right for the tool: `the token does not grant the tool Q`, `Q` the quoted tool name (`refusal/no_right`);
+3. denied without a failed check, the allow policy not matching (the token has no right for the tool): `the token does not grant the tool Q`, `Q` the quoted tool name (`refusal/no_right`).
 
 **Unprojectable arguments** (section 4.5) are refused before any check, with one text per code, `P` the argument's path (section 8.6) and `TYPES` its node's type set in code point order joined by ` or `:
 
@@ -1186,26 +1175,30 @@ The messages are joined by line feeds into at most `REASON_LENGTH` = 300 charact
 
 Vectors:
 
-- `refusal/null_value`
-- `refusal/container`
-- `refusal/forbid_string_for_integer`
-- `refusal/forbid_null`
-- `refusal/max_items_scalar`
-- `refusal/max_items_object`
-- `refusal/max_items_null`
-- `refusal/all_items_in_nested`
-- `refusal/email_in_domain_items_scalar`
-- `refusal/non_integral_for_integer`
-- `refusal/too_precise`
-- `refusal/out_of_range`
-- `refusal/invalid_date_time`
-- `refusal/date_before_1970`
+- `wrong_type`, whatever the constraint on the argument:
+  - `refusal/null_value`
+  - `refusal/container`
+  - `refusal/non_integral_for_integer`
+  - `refusal/forbid_string_for_integer`
+  - `refusal/forbid_null`
+  - `refusal/max_items_scalar`
+  - `refusal/max_items_object`
+  - `refusal/max_items_null`
+  - `refusal/all_items_in_nested`
+  - `refusal/email_in_domain_items_scalar`
+- `too_precise`:
+  - `refusal/too_precise`
+- `out_of_range`:
+  - `refusal/out_of_range`
+  - `refusal/date_before_1970`
+- `invalid_date_time`:
+  - `refusal/invalid_date_time`
 
 A token error (an expired token, section 7.3) is not a refusal: its text is that of section 7.1.
 
 ### 8.5 Listings
 
-A server MAY show the token's constraints in `tools/list`, so that the model's first call already satisfies them. The listing stays informational: calls are still authorized against the token. It has two parts, each on by default and each switched off by the operator: a suffix to each tool's description, and JSON Schema keywords added to a copy of each tool's `inputSchema`. Its inputs: the token, the server, the tools the token lists (section 7.4), in the server's order, and a maximum length for the suffix, `DESCRIPTION_MAX_LENGTH` = 600 characters by default.
+A server MAY show the token's constraints in `tools/list`, so that the model's first call already satisfies them. The listing stays informational: calls are still authorized against the token. It has two parts, each on by default, which the operator can switch off: a suffix to each tool's description, and JSON Schema keywords added to a copy of each tool's `inputSchema`. Its inputs: the token, the server, the tools the token lists (section 7.4), in the server's order, and a maximum length for the suffix, `DESCRIPTION_MAX_LENGTH` = 600 characters by default.
 
 Vectors:
 
@@ -1276,7 +1269,7 @@ Vectors:
 ### 8.6 Quoting
 
 - A **path** in a text is written from its steps: a string step as it is, after a `.` unless it is the first; an integer step as `[` the index `]`. `["filter", "limit"]` is `filter.limit`, `["to", 1]` is `to[1]`.
-- A **quoted value** `Q` is the value's text, cut to `QUOTE_LENGTH` = 80 characters by keeping its first 77 and appending `...` when longer:
+- A **quoted value** `Q` is the value's text, cut to `QUOTE_LENGTH` = 80 characters by keeping its first 77 and appending `...` when longer. The text of the value is:
   - a string: JSON, with `"`, `\`, and the characters below U+0020 escaped (`\"`, `\\`, `\b`, `\f`, `\n`, `\r`, `\t`, others as `\u00xx`), and every character above U+007F escaped as `\uxxxx` in lower-case hexadecimal (characters beyond U+FFFF as their UTF-16 surrogate pair);
     - `refusal/wrong_value`
     - `refusal/wrong_value_long`
@@ -1286,7 +1279,7 @@ Vectors:
     - `refusal/number_units`
   - `true`, `false`, `null`;
   - a date-time read back from a block: `YYYY-MM-DDThh:mm:ssZ`, unquoted (`refusal/date_range`);
-  - a list or a set: `[`, the quoted items joined by `, `, `]`; the items of a set ordered: booleans (`false` first), numbers in numeric order, strings in code point order, date-times in time order.
+  - a list or a set: `[`, the texts of its items joined by `, `, `]`, the whole text then cut as one value (items are not cut on their own); the items of a set ordered: booleans (`false` first), numbers in numeric order, strings in code point order, date-times in time order.
     - `refusal/one_of`
     - `refusal/one_of_numeric_order`
     - `refusal/one_of_string_order`
@@ -1325,7 +1318,7 @@ Each constraint has a **requirement** `R`, a **description** for listings, and a
   - `refusal/all_items_in_date_times`
   - `refusal/email_in_domain_items`
 - another object or array: `` `P` must be a single value: R ``;
-- a value the constraint accepts (for the typed string constraints: the denial came from another check): `` `P` must be R ``.
+- for a typed string constraint, a string it accepts (the denial came from another check): `` `P` must be R ``. The value and bound constraints have no such case: a value they would accept still gets the common case.
 
 Vectors of the common case:
 
@@ -1340,7 +1333,7 @@ Vectors of the common case:
 - `refusal/max_length`
 - `refusal/optional_violation`
 
-A typed string constraint **accepts** a string its grammar accepts (section 5.5; `max_length`: at most `N` UTF-8 bytes). `all_items_in` accepts an item equal to one of its values as a JSON value (numbers by value, booleans only as booleans), a date-time string when it names the same instant, in whole seconds, as a value.
+A typed string constraint **accepts** a string its grammar accepts (section 5.5; `max_length`: at most `N` UTF-8 bytes). For the items of an array, `all_items_in` accepts an item equal to one of its values as a JSON value (numbers by value, booleans only as booleans), a date-time string when it names the same instant, in whole seconds, as a value.
 
 Two types explain differently: `forbid`: an object or array, `` `P` must be a single value ``; otherwise `` `P` = Q(V) is forbidden `` (`refusal/forbid`). `max_items`: an array of `K` items, `` `P` has COUNT_K, more than N; send at most N, in several calls if needed ``; otherwise `` `P` must have at most COUNT_N `` (`refusal/max_items`).
 
