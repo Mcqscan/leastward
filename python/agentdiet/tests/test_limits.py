@@ -4,7 +4,7 @@ Intention:
     `agentdiet.tool_schema` get the explicit time limit
     `ts.AUTHORIZER_MAX_TIME` instead of biscuit's 1 ms default; extra
     authorizer checks (`extra_check_list`) apply to calls and listings; and
-    a block at the compiler's regex cost budget (`cv.MAX_PATTERN_COST_US`,
+    a block at the compiler's regex cost budget (`cv.MAX_PATTERN_COST`,
     three arrays of addresses) is authorized within the time limit, with
     margin, so the compiler's cost estimate is not too optimistic.
 
@@ -63,9 +63,9 @@ def test_extra_checks_apply_to_calls_and_listings(key_pair):
 
 def test_block_at_the_cost_budget_stays_within_the_time_limit(key_pair):
     domain_list = ["foo.com", "bar.org"]
-    cost_us = (cv.PATTERN_BASE_COST_US + cv.PATTERN_CHARACTER_COST_US
+    cost = (cv.PATTERN_BASE_COST + cv.PATTERN_CHARACTER_COST
                * len(gr.build_email_pattern(domain_list, False)))
-    max_count = int(cv.MAX_PATTERN_COST_US // (cost_us * len(ARRAY_NAME_LIST)))
+    max_count = cv.MAX_PATTERN_COST // (cost * len(ARRAY_NAME_LIST))
     constraint_list = []
     for name in ARRAY_NAME_LIST:
         constraint_list += [cv.EmailInDomain([name], domain_list),

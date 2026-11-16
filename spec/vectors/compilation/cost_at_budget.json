@@ -1,0 +1,362 @@
+{
+  "name": "cost_at_budget",
+  "input": {
+    "block": "caveat",
+    "policies": [
+      {
+        "server": "example",
+        "tool": "tool",
+        "constraints": [
+          {
+            "type": "name_prefix",
+            "path": [
+              "strings"
+            ],
+            "prefix": "ab/"
+          },
+          {
+            "type": "max_items",
+            "path": [
+              "strings"
+            ],
+            "max": 240
+          }
+        ]
+      },
+      {
+        "server": "example",
+        "tool": "other",
+        "constraints": [
+          {
+            "type": "name_prefix",
+            "path": [
+              "strings"
+            ],
+            "prefix": "abcde/"
+          },
+          {
+            "type": "max_items",
+            "path": [
+              "strings"
+            ],
+            "max": 40
+          }
+        ]
+      }
+    ],
+    "schemas": [
+      {
+        "server": "example",
+        "tool": "tool",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string",
+              "description": "free text"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "open",
+                "closed",
+                "shipped"
+              ]
+            },
+            "count": {
+              "type": "integer"
+            },
+            "amount": {
+              "type": "number"
+            },
+            "flag": {
+              "type": "boolean"
+            },
+            "when": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "to": {
+              "type": "string",
+              "format": "email"
+            },
+            "url": {
+              "type": "string",
+              "format": "uri"
+            },
+            "file": {
+              "type": "string"
+            },
+            "branch": {
+              "type": "string"
+            },
+            "strings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "numbers": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            },
+            "filter": {
+              "type": "object",
+              "properties": {
+                "limit": {
+                  "type": "integer"
+                },
+                "region": {
+                  "type": "string"
+                }
+              }
+            },
+            "page": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "text"
+          ]
+        }
+      },
+      {
+        "server": "example",
+        "tool": "other",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string",
+              "description": "free text"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "open",
+                "closed",
+                "shipped"
+              ]
+            },
+            "count": {
+              "type": "integer"
+            },
+            "amount": {
+              "type": "number"
+            },
+            "flag": {
+              "type": "boolean"
+            },
+            "when": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "to": {
+              "type": "string",
+              "format": "email"
+            },
+            "url": {
+              "type": "string",
+              "format": "uri"
+            },
+            "file": {
+              "type": "string"
+            },
+            "branch": {
+              "type": "string"
+            },
+            "strings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "numbers": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            },
+            "filter": {
+              "type": "object",
+              "properties": {
+                "limit": {
+                  "type": "integer"
+                },
+                "region": {
+                  "type": "string"
+                }
+              }
+            },
+            "page": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "text"
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "block_source": "check if mcp:projection($v), $v >= 1;\ncheck if mcp:server(\"example\"), mcp:tool(\"tool\") or mcp:server(\"example\"), mcp:tool(\"other\");\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg($p, $v), $p.starts_with([\"strings\"]), !($v.matches(\"^ab/[A-Za-z0-9._/-]*$\") && !$v.contains(\"..\") && !$v.contains(\"//\") && !$v.ends_with(\".lock\"));\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg_container([\"strings\"], $k), $k == \"array\" or mcp:listing(true);\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg([\"strings\", 240], $item);\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg_container([\"strings\", 240], $item_kind);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"other\") or mcp:schema(\"example\", \"other\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\nreject if mcp:server(\"example\"), mcp:tool(\"other\"), mcp:arg($p, $v), $p.starts_with([\"strings\"]), !($v.matches(\"^abcde/[A-Za-z0-9._/-]*$\") && !$v.contains(\"..\") && !$v.contains(\"//\") && !$v.ends_with(\".lock\"));\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"other\") or mcp:arg_container([\"strings\"], $k), $k == \"array\" or mcp:listing(true);\nreject if mcp:server(\"example\"), mcp:tool(\"other\"), mcp:arg([\"strings\", 40], $item);\nreject if mcp:server(\"example\"), mcp:tool(\"other\"), mcp:arg_container([\"strings\", 40], $item_kind);\n",
+    "recognized": [
+      {
+        "kind": "projection"
+      },
+      {
+        "kind": "tool_allow",
+        "tools": [
+          [
+            "example",
+            "tool"
+          ],
+          [
+            "example",
+            "other"
+          ]
+        ]
+      },
+      {
+        "kind": "schema_binding",
+        "server": "example",
+        "tool": "tool",
+        "schema_hash": "ca5b86f19cad4fb71a5fb8708cf079e7"
+      },
+      {
+        "kind": "constraint",
+        "server": "example",
+        "tool": "tool",
+        "path": [
+          "strings"
+        ],
+        "constraint": {
+          "type": "name_prefix",
+          "path": [
+            "strings"
+          ],
+          "prefix": "ab/",
+          "required": false
+        }
+      },
+      {
+        "kind": "required_array",
+        "server": "example",
+        "tool": "tool",
+        "path": [
+          "strings"
+        ]
+      },
+      {
+        "kind": "constraint",
+        "server": "example",
+        "tool": "tool",
+        "path": [
+          "strings"
+        ],
+        "constraint": {
+          "type": "max_items",
+          "path": [
+            "strings"
+          ],
+          "max": 240
+        }
+      },
+      {
+        "kind": "constraint",
+        "server": "example",
+        "tool": "tool",
+        "path": [
+          "strings"
+        ],
+        "constraint": {
+          "type": "max_items",
+          "path": [
+            "strings"
+          ],
+          "max": 240
+        }
+      },
+      {
+        "kind": "schema_binding",
+        "server": "example",
+        "tool": "other",
+        "schema_hash": "ca5b86f19cad4fb71a5fb8708cf079e7"
+      },
+      {
+        "kind": "constraint",
+        "server": "example",
+        "tool": "other",
+        "path": [
+          "strings"
+        ],
+        "constraint": {
+          "type": "name_prefix",
+          "path": [
+            "strings"
+          ],
+          "prefix": "abcde/",
+          "required": false
+        }
+      },
+      {
+        "kind": "required_array",
+        "server": "example",
+        "tool": "other",
+        "path": [
+          "strings"
+        ]
+      },
+      {
+        "kind": "constraint",
+        "server": "example",
+        "tool": "other",
+        "path": [
+          "strings"
+        ],
+        "constraint": {
+          "type": "max_items",
+          "path": [
+            "strings"
+          ],
+          "max": 40
+        }
+      },
+      {
+        "kind": "constraint",
+        "server": "example",
+        "tool": "other",
+        "path": [
+          "strings"
+        ],
+        "constraint": {
+          "type": "max_items",
+          "path": [
+            "strings"
+          ],
+          "max": 40
+        }
+      }
+    ]
+  },
+  "notes": "Costs are integers: 240 items x (2800 + 36 x 21) + 40 items x (2800 + 36 x 24) = 1000000, exactly the budget of a block, compiles. Summed in floating point, in microseconds, it would round above 10000."
+}

@@ -607,16 +607,16 @@ def test_matches_is_never_negated_alone(constraint_list, expected):
 
 # regex cost budget
 
-def get_cost_us(pattern):
-    """Return the compiler's estimate for one evaluation of pattern."""
-    return cv.PATTERN_BASE_COST_US + cv.PATTERN_CHARACTER_COST_US * len(pattern)
+def get_cost(pattern):
+    """Return the compiler's estimate for one evaluation of pattern (1/100 us)."""
+    return cv.PATTERN_BASE_COST + cv.PATTERN_CHARACTER_COST * len(pattern)
 
 
-EMAIL_COST_US = get_cost_us(gr.build_email_pattern(["foo.com"], False))
+EMAIL_COST = get_cost(gr.build_email_pattern(["foo.com"], False))
 
 
 def test_pattern_cost_counts_strings():
-    count = int(cv.MAX_PATTERN_COST_US // EMAIL_COST_US)
+    count = int(cv.MAX_PATTERN_COST // EMAIL_COST)
     constraint_list = [cv.EmailInDomain([f"string_{index}"], ["foo.com"])
                        for index in range(count)]
     compile_source(constraint_list)
@@ -627,7 +627,7 @@ def test_pattern_cost_counts_strings():
 
 def test_pattern_cost_counts_array_items():
     # each array at the default item bound
-    count = int(cv.MAX_PATTERN_COST_US // (EMAIL_COST_US * cv.DEFAULT_MAX_ITEMS))
+    count = int(cv.MAX_PATTERN_COST // (EMAIL_COST * cv.DEFAULT_MAX_ITEMS))
     constraint_list = [cv.EmailInDomain([f"array_{index}"], ["foo.com"])
                        for index in range(count)]
     compile_source(constraint_list)
@@ -636,7 +636,7 @@ def test_pattern_cost_counts_array_items():
 
 
 def test_pattern_cost_uses_explicit_max_items():
-    count = int(cv.MAX_PATTERN_COST_US // get_cost_us(
+    count = int(cv.MAX_PATTERN_COST // get_cost(
         gr.build_url_pattern(["foo.com"], False, ["https"], None)))
     compile_source([cv.UrlHostIn(["values"], ["foo.com"]), cv.MaxItems(["values"], count)])
     with pytest.raises(ValueError, match="ms per call"):
@@ -646,7 +646,7 @@ def test_pattern_cost_uses_explicit_max_items():
 
 def test_pattern_cost_grows_with_the_pattern():
     domain_list = [f"domain{index}.com" for index in range(20)]
-    count = int(cv.MAX_PATTERN_COST_US // get_cost_us(
+    count = int(cv.MAX_PATTERN_COST // get_cost(
         gr.build_email_pattern(domain_list, False)))
     assert cv.DEFAULT_MAX_ITEMS <= count < 2 * cv.DEFAULT_MAX_ITEMS
     compile_source([cv.EmailInDomain(["values"], domain_list)])

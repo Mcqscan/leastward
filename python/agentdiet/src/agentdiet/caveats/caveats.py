@@ -113,9 +113,10 @@ Implementation details:
       checks never read like another constraint's.
     - a regex condition is evaluated once per string, or once per item of
       an array, and Biscuit compiles the pattern at every evaluation: about
-      `PATTERN_BASE_COST_US` plus `PATTERN_CHARACTER_COST_US` per character
-      of the pattern (measured 2026-11-09: 58 us for one domain, 335 us for
-      twenty). Authorization blocks the event loop of the gateway or the
+      `PATTERN_BASE_COST` plus `PATTERN_CHARACTER_COST` per character of
+      the pattern, in hundredths of a microsecond (measured 2026-11-09: 58
+      us for one domain, 335 us for twenty). Costs are integers, so every
+      implementation sums them exactly. Authorization blocks the event loop of the gateway or the
       server (biscuit keeps the GIL), so the compiler bounds the worst case
       of each block:
       - a string type on an array needs a `MaxItems` on the same path in
@@ -123,7 +124,7 @@ Implementation details:
         added when the policy has none;
       - the estimated cost of the block's regex conditions (per condition:
         the cost of one evaluation, times the item bound for an array)
-        must not exceed `MAX_PATTERN_COST_US` (10 ms), otherwise compiling
+        must not exceed `MAX_PATTERN_COST` (10 ms), otherwise compiling
         raises `ValueError`.
       The estimate is deterministic, so the same policy always compiles or
       always fails, whatever the host's load. Several blocks add up; the
@@ -282,10 +283,11 @@ COMPILER_VERSION = 2
 # checks of a compiled block read; checked by every compiled block
 REQUIRED_PROJECTION_VERSION = 1
 # estimated cost of one regex evaluation (the pattern is compiled each
-# time), and the most the regex checks of one block may cost per call
-PATTERN_BASE_COST_US = 28
-PATTERN_CHARACTER_COST_US = 0.36
-MAX_PATTERN_COST_US = 10_000
+# time), and the most the regex checks of one block may cost per call, in
+# hundredths of a microsecond: integers, summed exactly
+PATTERN_BASE_COST = 2800
+PATTERN_CHARACTER_COST = 36
+MAX_PATTERN_COST = 1_000_000
 # item bound added to an array checked by a string type without MaxItems
 DEFAULT_MAX_ITEMS = 20
 QUOTE_LENGTH = 80
@@ -1116,7 +1118,7 @@ def compile_caveat_block(tool_policy_list, schema_by_tool_dict, expires_at=None)
     Raises:
         ValueError: `tool_policy_list` is empty, a tool has no schema, a
             constraint does not fit its argument's schema, the block's
-            regex checks could cost more than `MAX_PATTERN_COST_US` per
+            regex checks could cost more than `MAX_PATTERN_COST` per
             call, or `expires_at` is not an aware datetime.
     """
     if not tool_policy_list:
@@ -1154,7 +1156,7 @@ def compile_grant_block(tool_policy_list, schema_by_tool_dict, expires_at=None, 
         ValueError: `tool_policy_list` is empty (the token would grant no
             tool), a tool has no schema, a constraint does not fit its
             argument's schema, the block's regex checks could cost more
-            than `MAX_PATTERN_COST_US` per call, `expires_at` is not an
+            than `MAX_PATTERN_COST` per call, `expires_at` is not an
             aware datetime, or `user` is not a non-empty string.
     """
     if not tool_policy_list:
@@ -1334,9 +1336,9 @@ class _Condition:
     predicate_code: str
     expression_code: str
     parameter_dict: dict
-    # estimated cost of one evaluation of its regex (0: none), evaluated
-    # once per item of item_path_list if set
-    pattern_cost_us: float = 0
+    # estimated cost of one evaluation of its regex, in hundredths of a
+    # microsecond (0: none), evaluated once per item of item_path_list if set
+    pattern_cost: int = 0
     item_path_list: list | None = None
 
 
@@ -1468,7 +1470,7 @@ def _convert_value_set(value_set, schema_dict, path_list):
 
 
 def _make_value_condition(path_list, expression_code, parameter_dict, required,
-                          pattern_cost_us=0):
+                          pattern_cost=0):
     """Return the conditions on the single argument at path_list (as $v).
 
     required: the argument must exist and satisfy the expression; otherwise
@@ -1476,27 +1478,27 @@ def _make_value_condition(path_list, expression_code, parameter_dict, required,
     """
     if required:
         return [_Condition(_EXISTS, ARG_PREDICATE, expression_code,
-                           {"path": list(path_list), **parameter_dict}, pattern_cost_us)]
+                           {"path": list(path_list), **parameter_dict}, pattern_cost)]
     return [_Condition(_REJECT, ARG_PREDICATE, f"!({expression_code})",
-                       {"path": list(path_list), **parameter_dict}, pattern_cost_us)]
+                       {"path": list(path_list), **parameter_dict}, pattern_cost)]
 
 
 def _make_string_conditions(schema_dict, path_list, expression_code, parameter_dict,
                             required, allow_array):
     """Return the conditions of a typed string constraint (see the module docstring)."""
-    pattern_cost_us = 0
+    pattern_cost = 0
     if "pattern" in parameter_dict:
-        pattern_cost_us = (PATTERN_BASE_COST_US
-                           + PATTERN_CHARACTER_COST_US * len(parameter_dict["pattern"]))
+        pattern_cost = (PATTERN_BASE_COST
+                        + PATTERN_CHARACTER_COST * len(parameter_dict["pattern"]))
     if _get_string_kind(schema_dict, path_list, allow_array) == "string":
         return _make_value_condition(path_list, expression_code, parameter_dict, required,
-                                     pattern_cost_us)
+                                     pattern_cost)
 
     # every item
     condition_list = [
         _Condition(_REJECT, ITEM_PREDICATE,
                    f"{ITEM_PREFIX_EXPRESSION}!({expression_code})",
-                   {"prefix": list(path_list), **parameter_dict}, pattern_cost_us,
+                   {"prefix": list(path_list), **parameter_dict}, pattern_cost,
                    list(path_list)),
     ]
     if required:
@@ -1551,7 +1553,7 @@ def _get_tool_allow_check(tool_policy_list):
 def _get_check_list(tool_policy_list, schema_by_tool_dict, expires_at):
     """Return the schema and constraint checks of all policies, and the expiry."""
     check_list = []
-    cost_us = 0
+    cost = 0
     for tool_policy in tool_policy_list:
         key = (tool_policy.server_name, tool_policy.tool_name)
         if key not in schema_by_tool_dict:
@@ -1566,16 +1568,16 @@ def _get_check_list(tool_policy_list, schema_by_tool_dict, expires_at):
         condition_list = []
         for constraint in tool_policy.constraint_list:
             condition_list += constraint.compile(schema_dict)
-        condition_list, policy_cost_us = _bound_pattern_cost(
+        condition_list, policy_cost = _bound_pattern_cost(
             tool_policy.constraint_list, condition_list, schema_dict)
-        cost_us += policy_cost_us
+        cost += policy_cost
         check_list += [_make_guarded_check(condition, *key) for condition in condition_list]
 
-    if cost_us > MAX_PATTERN_COST_US:
+    if cost > MAX_PATTERN_COST:
         raise er.PolicyError(er.COST_LIMIT,
                              f"the regex checks of one block could take about "
-                             f"{cost_us / 1000:.1f} ms per call, more than "
-                             f"{MAX_PATTERN_COST_US / 1000:g} ms: lower max_items, list fewer "
+                             f"{cost / 100_000:.1f} ms per call, more than "
+                             f"{MAX_PATTERN_COST / 100_000:g} ms: lower max_items, list fewer "
                              f"domains or hosts, or use fewer typed constraints")
     if expires_at is not None:
         if not isinstance(expires_at, datetime) or expires_at.tzinfo is None:
@@ -1587,7 +1589,9 @@ def _get_check_list(tool_policy_list, schema_by_tool_dict, expires_at):
 
 
 def _bound_pattern_cost(constraint_list, condition_list, schema_dict):
-    """Return (conditions with item bounds added, worst-case regex cost in us).
+    """Return (conditions with item bounds added, worst-case regex cost).
+
+    The cost is in hundredths of a microsecond.
 
     Arrays checked item by item by a regex condition get
     `MaxItems(path, DEFAULT_MAX_ITEMS)` unless the policy bounds them.
@@ -1600,20 +1604,20 @@ def _bound_pattern_cost(constraint_list, condition_list, schema_dict):
                                           max_count_by_path.get(path, constraint.max_count))
 
     added_condition_list = []
-    cost_us = 0
+    cost = 0
     for condition in condition_list:
-        if not condition.pattern_cost_us:
+        if not condition.pattern_cost:
             continue
         if condition.item_path_list is None:
-            cost_us += condition.pattern_cost_us
+            cost += condition.pattern_cost
             continue
         path = tuple(condition.item_path_list)
         if path not in max_count_by_path:
             max_count_by_path[path] = DEFAULT_MAX_ITEMS
             added_condition_list += MaxItems(list(path), DEFAULT_MAX_ITEMS).compile(schema_dict)
-        cost_us += condition.pattern_cost_us * max_count_by_path[path]
+        cost += condition.pattern_cost * max_count_by_path[path]
 
-    return condition_list + added_condition_list, cost_us
+    return condition_list + added_condition_list, cost
 
 
 def _make_guarded_check(condition, server_name, tool_name):

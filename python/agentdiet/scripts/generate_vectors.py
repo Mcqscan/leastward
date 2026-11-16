@@ -812,23 +812,40 @@ def get_compilation_case_list():
         "policies": [get_policy([c("email_in_domain", ["strings"], domains=["example.com"]),
                                  c("max_items", ["strings"], max=COST_MAX_ITEMS)])],
         "schemas": get_schema_list()}}
-    cost_case["notes"] = (f"Cost of the block: {COST_MAX_ITEMS} items x (28 + 0.36 x "
+    cost_case["notes"] = (f"Cost of the block: {COST_MAX_ITEMS} items x (2800 + 36 x "
                           f"{EMAIL_PATTERN_LENGTH} pattern characters) = "
-                          f"{get_cost(COST_MAX_ITEMS):.2f} us, under the 10000 us budget.")
+                          f"{get_cost(COST_MAX_ITEMS)}, under the budget of 1000000 "
+                          f"(hundredths of a microsecond).")
     case_list.append(cost_case)
+
+    # two patterns whose costs sum to the budget exactly; in floating point
+    # (0.28 and 0.0036 per microsecond) the sum rounds above it
+    short_prefix, long_prefix = "ab/", "abcde/"
+    short_length = len(cv.NamePrefix(["x"], short_prefix)._pattern)
+    long_length = len(cv.NamePrefix(["x"], long_prefix)._pattern)
+    case_list.append({"name": "cost_at_budget", "notes": (
+        f"Costs are integers: 240 items x (2800 + 36 x {short_length}) + 40 items x (2800 + "
+        f"36 x {long_length}) = {get_cost(240, short_length) + get_cost(40, long_length)}, "
+        f"exactly the budget of a block, compiles. Summed in floating point, in "
+        f"microseconds, it would round above 10000."), "input": {
+            "block": "caveat",
+            "policies": [get_policy([c("name_prefix", ["strings"], prefix=short_prefix),
+                                     c("max_items", ["strings"], max=240)]),
+                         get_policy([c("name_prefix", ["strings"], prefix=long_prefix),
+                                     c("max_items", ["strings"], max=40)], tool=OTHER_TOOL)],
+            "schemas": get_schema_list(SCHEMA, SCHEMA)}})
     return case_list
 
 
 EMAIL_PATTERN_LENGTH = len(cv.EmailInDomain(["x"], ["example.com"])._pattern)
 # the most items an EmailInDomain of one domain may check within a block's budget
-COST_MAX_ITEMS = int(cv.MAX_PATTERN_COST_US
-                     // (cv.PATTERN_BASE_COST_US
-                         + cv.PATTERN_CHARACTER_COST_US * EMAIL_PATTERN_LENGTH))
+COST_MAX_ITEMS = cv.MAX_PATTERN_COST // (cv.PATTERN_BASE_COST
+                                        + cv.PATTERN_CHARACTER_COST * EMAIL_PATTERN_LENGTH)
 
 
 def get_cost(item_count, pattern_length=EMAIL_PATTERN_LENGTH):
     """Return the estimated cost of one string type on item_count items, as the compiler does."""
-    return (cv.PATTERN_BASE_COST_US + cv.PATTERN_CHARACTER_COST_US * pattern_length) * item_count
+    return (cv.PATTERN_BASE_COST + cv.PATTERN_CHARACTER_COST * pattern_length) * item_count
 
 
 # ---------------------------------------------------------------- rejection
@@ -1130,9 +1147,9 @@ def get_rejection_case_list():
     case_list[-1]["input"]["policies"] = [get_policy([
         c("email_in_domain", ["strings"], domains=["example.com"]),
         c("max_items", ["strings"], max=over_count)])]
-    case_list[-1]["notes"] = (f"{over_count} items x (28 + 0.36 x {EMAIL_PATTERN_LENGTH}) = "
-                              f"{get_cost(over_count):.2f} us, over the 10000 us budget of a "
-                              f"block.")
+    case_list[-1]["notes"] = (f"{over_count} items x (2800 + 36 x {EMAIL_PATTERN_LENGTH}) = "
+                              f"{get_cost(over_count)}, over the budget of a block, 1000000 "
+                              f"(hundredths of a microsecond).")
     add("cost_summed_over_policies", [
         get_policy([c("email_in_domain", ["strings"], domains=["example.com"]),
                     c("max_items", ["strings"], max=100)]),
@@ -1141,17 +1158,17 @@ def get_rejection_case_list():
     ], "compile", "cost_limit", "", "regex checks")
     case_list[-1]["input"]["schemas"] = get_schema_list(SCHEMA, SCHEMA)
     url_length = len(cv.UrlHostIn(["x"], ["example.com"])._pattern)
-    case_list[-1]["notes"] = (f"Each policy is under the budget ({get_cost(100):.2f} and "
-                              f"{get_cost(100, url_length):.2f} us), their sum is over it: "
-                              f"the budget is per block.")
+    case_list[-1]["notes"] = (f"Each policy is under the budget ({get_cost(100)} and "
+                              f"{get_cost(100, url_length)}), their sum is over it: the "
+                              f"budget is per block.")
     add("cost_default_item_bound", [get_policy([
         c("email_in_domain", ["strings"], domains=[f"d{index}.example.com"
                                                    for index in range(40)]),
     ])], "compile", "cost_limit", "", "regex checks")
     long_length = len(cv.EmailInDomain(["x"], [f"d{index}.example.com"
                                                for index in range(40)])._pattern)
-    case_list[-1]["notes"] = (f"No MaxItems: the default bound of 20 items applies, 20 x (28 "
-                              f"+ 0.36 x {long_length}) = {get_cost(20, long_length):.2f} us, "
+    case_list[-1]["notes"] = (f"No MaxItems: the default bound of 20 items applies, 20 x "
+                              f"(2800 + 36 x {long_length}) = {get_cost(20, long_length)}, "
                               f"over the budget.")
 
     # blocks

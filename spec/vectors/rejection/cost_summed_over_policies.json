@@ -225,5 +225,5 @@
     "stage": "compile",
     "class": "cost_limit"
   },
-  "notes": "Each policy is under the budget (5896.00 and 6688.00 us), their sum is over it: the budget is per block."
+  "notes": "Each policy is under the budget (589600 and 668800), their sum is over it: the budget is per block."
 }

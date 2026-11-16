@@ -206,5 +206,5 @@
       }
     ]
   },
-  "notes": "Cost of the block: 169 items x (28 + 0.36 x 86 pattern characters) = 9964.24 us, under the 10000 us budget."
+  "notes": "Cost of the block: 169 items x (2800 + 36 x 86 pattern characters) = 996424, under the budget of 1000000 (hundredths of a microsecond)."
 }

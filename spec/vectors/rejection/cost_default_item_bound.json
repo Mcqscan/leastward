@@ -162,5 +162,5 @@
     "stage": "compile",
     "class": "cost_limit"
   },
-  "notes": "No MaxItems: the default bound of 20 items applies, 20 x (28 + 0.36 x 2073) = 15485.60 us, over the budget."
+  "notes": "No MaxItems: the default bound of 20 items applies, 20 x (2800 + 36 x 2073) = 1548560, over the budget."
 }
