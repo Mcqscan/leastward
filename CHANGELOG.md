@@ -60,11 +60,21 @@ matters; the commits hold the implementation details.
   as `"constriants"` or `"maximum"` used to drop a restriction silently.
 - `json_form.get_argument_list` is derived from the argument summary; its
   output is unchanged.
+- The compiler refuses a value (`Equals`, `OneOf`, `AllItemsIn`, `Forbid`)
+  whose JSON type is not in the argument's type set: `Forbid(["count"],
+  "0")` on an integer compiled to a check that never fired.
 
 #### Fixed
 
 - An expiry with a UTC offset other than zero (`+02:00`) made compiling a
   block raise inside biscuit; it is now written in UTC.
+- A boolean sub-schema (`"x": true` in `properties`) made the projection
+  raise `AttributeError`; its leaves are now projected as untyped ones.
+- An integer beyond the signed 64-bit range raised `TypeError` inside
+  biscuit: as an argument it is now unprojectable (`ValueError`, the call
+  is refused), as a bound or value the compiler refuses it.
+- `$ref` pointers read `01`, `١` and `²` as array indexes (`²` raised
+  `ValueError`); only ASCII digits without a leading zero index now.
 - A decompiler test compared the `repr()` of sets and failed for some hash
   seeds.
 
