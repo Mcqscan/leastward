@@ -102,7 +102,7 @@
         "check": "check if mcp:resource(\"https://mcp.example.com/mcp\")"
       }
     ],
-    "reason": "issuer grant: the token is for another server"
+    "token_error": "token is for another server"
   },
-  "notes": "Another endpoint: the audience check fails."
+  "notes": "Another endpoint: the audience check fails, which a resource server answers as a token error (HTTP 401), as for expiry."
 }

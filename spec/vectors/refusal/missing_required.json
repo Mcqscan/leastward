@@ -95,7 +95,7 @@
   },
   "expected": {
     "outcome": "denied",
-    "reason": "issuer grant: `text` is missing; this grant requires it: equal to \"hello\""
+    "reason": "issuer grant: `text` is missing; this token requires it: equal to \"hello\""
   },
   "notes": "A required argument is missing."
 }

@@ -7,7 +7,8 @@
       "check if time($t), $t < 2026-01-01T00:00:00Z;\n"
     ],
     "operation": "verify_token",
-    "time": "2026-06-01T00:00:00Z"
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp"
   },
   "expected": {
     "outcome": "verified"

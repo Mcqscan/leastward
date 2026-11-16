@@ -25,6 +25,13 @@ matters; the commits hold the implementation details.
   `invalid_date_time`) and the argument's path.
 - `rs.verify_token` takes an optional `now`, the time of its expiry check,
   so verification can be replayed or checked against vectors.
+- `ts.parse_request_body` and `ts.read_call_params` read a request for an
+  authorizer and raise `ts.InvalidRequestError` for what two parsers could
+  read apart: an object with two members of the same name, a string or
+  member name holding a lone UTF-16 surrogate, and `tools/call` params
+  whose `arguments` is present but not an object (`null` included).
+  `ts.get_fact_list` checks the arguments and the tool name again. Such a
+  request is answered as an invalid request, never as a refusal.
 
 #### Changed
 
@@ -99,8 +106,72 @@ matters; the commits hold the implementation details.
   every string argument). `describe` of the string types takes
   `is_array`.
 
+- Refusal reasons and listing descriptions write numbers by their value,
+  positionally: `2` for a JSON `2.0`, `0.00001` for `1e-05`, never an
+  exponent. They used Python's rendering, which an implementation reading
+  JSON numbers as doubles cannot reproduce.
+- Values listed in "one of [...]" (reasons, descriptions) and in listing
+  `enum` / `items.enum` are ordered booleans, numbers in numeric order,
+  strings by code point, then date-times: `[9, 10]`, was `[10, 9]`.
+- The cost of a block's patterns is counted in integer hundredths of a
+  microsecond, so the sum is exact in every language:
+  `cv.PATTERN_BASE_COST` (2800), `cv.PATTERN_CHARACTER_COST` (36) and
+  `cv.MAX_PATTERN_COST` (1 000 000) replace the `_US` constants. A block
+  whose costs add up to the budget exactly now compiles; in floating
+  point the sum could round above it.
+
+- A token bound to another endpoint is a token error (`token is for
+  another server`, HTTP 401), found at verification as expiry is
+  (`rs.verify_token` and `rs.verify_authorization` take the endpoint's
+  `resource_uri`) and again at listings and calls. It used to list no
+  tool and make every call an unknown tool, so the client never learned
+  to get a new token.
+- When several arguments cannot be projected, the one reported is the
+  first in a fixed order (depth first, keys in code point order, a
+  container before its items), not the first in the parser's member
+  order, so the reason names the same argument in every implementation.
+- `values` of `one_of` and `all_items_in` must be of one kind: strings,
+  numbers or booleans (`json_form`; `invalid_parameter` for `OneOf` and
+  `AllItemsIn`). A string mixed with a number used to compile, then fail
+  in Biscuit, which holds one type of term per set.
+  `cv.is_boolean_number_mix` is now `cv.has_mixed_kinds`.
+- `AtMost`, `AtLeast` and `Between` need an argument typed `integer`
+  and / or `number` only (`null` aside), and `DateRange` a `string`
+  argument with `format: date-time` (`wrong_type`). On `["string",
+  "integer"]`, a bound compiled and then denied every string with an
+  evaluation error.
+- In the JSON form, counts, path indexes and ports are integral JSON
+  numbers read by value: `5.0` is 5, as a parser reading numbers as
+  doubles sees it. Counts are at most 2^53 - 1 (`max_items` writes the
+  index of its count), in the JSON form and in `MaxItems` and
+  `MaxLength`.
+- The parameter rule also refuses a lone UTF-16 surrogate in a string
+  written into a block (`parameter_rule`).
+- Refusal reasons for a missing required argument say "this token
+  requires it" (was "this grant requires it", also for checks of an
+  attenuation block). An item that is an object or an array, under a
+  constraint on items, gets "`P[i]` must be a single value: ..." instead
+  of Python's rendering of the object.
+- The embedded server (`ServerAuthorization`) verifies the token's
+  audience against its endpoint: a token bound to another endpoint is
+  rejected (HTTP 401). `tools/call` params are read with
+  `ts.read_call_params`: a lone surrogate in the tool name or the
+  arguments, or `"arguments": null`, is -32602.
+
 #### Fixed
 
+- A recursive `$ref` behind a nullable union was expanded one level deeper
+  than the plain `$ref` (`head.next.next`): the merged node's children
+  were normalized twice, the second time without the references inlined
+  in the union's branch. Branches now get references and unions only, and
+  the merged node keeps the branch's references, so both forms give the
+  same summary.
+- A `$ref` pointer token with a `%` not followed by two hex digits
+  (`%zz`) was kept as is, and percent-encoded bytes that are not UTF-8
+  (`%ff`) were replaced with U+FFFD: such a token no longer resolves.
+- A JSON number beyond binary64 (`1e400`) is `out_of_range` on any node;
+  under `integer` it was refused as `wrong_type`.
+- A lone surrogate in an argument raised `TypeError` inside biscuit.
 - A boolean sub-schema (`"x": true` in `properties`) made the projection
   raise `AttributeError`; its leaves are now projected as untyped ones.
 - An integer beyond the signed 64-bit range raised `TypeError` inside
@@ -122,16 +193,74 @@ matters; the commits hold the implementation details.
   schema, read in the new units: a bound of 100 on an integer read "at
   most 0.0001" once the argument was a number. Those checks are left out;
   the schema change is the reason.
+- A date-time with offset minutes over 59 (`+05:60`) was accepted, read
+  as the next hour; RFC 3339 allows minutes 00 to 59 only, and such a
+  value is now unprojectable (`invalid_date_time`), like other offsets
+  outside the grammar.
+- `values` holding both a boolean and a number (`one_of` with `[1, true]`)
+  silently lost one of them: a Python set merges `true` with `1`. The JSON
+  form now refuses such a list (`json_form`), and `OneOf` and `AllItemsIn`
+  refuse such a set (`invalid_parameter`).
+- The refusal of an `AllItemsIn` on date-time items named the first item
+  even when it was in the set: items are now compared as instants, so the
+  reason names the first item outside the set.
+- The decompiler read checks with values or bounds no compiler writes as
+  constraints: a date bound with an integer bound became a `date_range`
+  "between 2026-01-01T00:00:00Z and 5", and a string bound, a boolean
+  bound, a `null` or an array value were read too. Values must be
+  strings, integers, booleans or dates, sets non-empty, and bounds
+  integers or dates of one kind; other checks are unrecognised.
 
-### Repository
+### gateway
 
 #### Changed
 
+- A token bound to another endpoint gets HTTP 401 (`invalid_token`,
+  "token is for another server") at every method, instead of an empty
+  tool list and "unknown tool" errors.
+- A body with two members of the same name is an invalid request (-32600;
+  was a parse error, -32700), as is a string holding a lone UTF-16
+  surrogate; `NaN` and `Infinity` stay parse errors. Both checks come from
+  `ts.parse_request_body`.
+
+### Repository
+
+#### Added
+
+- `spec/profile.md`, the profile's text, as a draft of version 0.1:
+  vocabulary and encodings, schema reading (normalisation, argument
+  summary, schema hash), the projection of a call, the constraints with
+  their parameters, compiled conditions, grammars and cost model, grant
+  and caveat blocks, authorization and listing, and reading blocks back
+  for refusal reasons and listings, each rule naming the vectors that pin
+  it. `spec/rationale.md` explains the choices it makes: the type check
+  instead of validation, the ranges of numbers and dates, the parameter
+  rule, the schema hash, blocks, and the texts for the agent.
+- Vectors for the fixes and changes above (570 cases): offset minutes,
+  value sets mixing booleans and numbers, a block exactly at the cost
+  budget, numbers and value order in reasons and listings, date-time
+  items in a refusal, a null under `equals`, and checks whose values,
+  bounds or sets no compiler writes (read back as unrecognised); then a
+  recursive reference behind a nullable union, invalid percent-encoding in
+  pointers, which unprojectable argument is reported, invalid requests
+  (duplicate names, lone surrogates, `null` arguments, given as the raw
+  request text), `1e400`, sets of more than one kind, counts read by
+  value, bounds on mixed type sets, `null` on nullable arrays, an object
+  item in a refusal, and the audience as a token error.
+
+#### Changed
+
+- Version 0.1 of the profile stays open until its text is complete: the
+  vectors added or changed today after the freeze are part of it, and
+  `spec/vectors/VERSION` is unchanged.
 - The vectors are frozen as version 0.1 (`spec/vectors/VERSION`): from
   now on, a change in a vector is a profile change and bumps the version.
 - Authorization vectors of denied calls also pin what the resource server
   tells the caller: the refusal `reason`, or `token_error` for an expired
-  token.
+  token or one for another endpoint.
+- Projection vectors of unprojectable calls pin the `path` of the value
+  reported, not only its code; verification vectors give the endpoint
+  (`resource`) the token is verified for.
 - The vectors cover what no case exercised (511 cases, 465 before): the
   subdomain branches of the email and URL grammars at the label boundary
   (`evilexample.com`), `PathBeneath` on `/` and with `.`, empty and

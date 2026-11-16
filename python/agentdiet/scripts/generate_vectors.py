@@ -36,8 +36,13 @@ Implementation details:
         (its summary has over a thousand entries); for an edit case, both
         hashes and whether they are equal;
       - projection: the facts of a call (`ts.get_fact_list`), rendered,
-        sorted (order is not normative), or `error: "unprojectable"` and
-        the `code` of the refusal (`ts.PROJECTION_ERROR_CODE_LIST`);
+        sorted (order is not normative), or `error: "unprojectable"`, the
+        `code` of the refusal (`ts.PROJECTION_ERROR_CODE_LIST`) and the
+        `path` of the value reported; a case whose input is the raw text
+        of a `tools/call` request (`request`: duplicate member names,
+        `1e400` and escaped surrogates do not survive a parsed value) is
+        read with `ts.parse_request_body` and `ts.read_call_params` first,
+        and gives `error: "invalid_request"` when the request is refused;
       - compilation: `block_source` of the compiled block (a grant block
         as the authority block, a caveat block appended to a token with an
         empty authority block), and `recognized`, what each of its
@@ -54,8 +59,8 @@ Implementation details:
         `listing.annotate_tool_list` shows them;
       - refusal: the outcome of `rs.authorize_call` (or `rs.is_tool_listed`)
         and its reason text;
-      - verification: by `operation`, `rs.verify_token` at `time`
-        (`verified`, or `token_error` and its text), `rs.has_catalog_access`
+      - verification: by `operation`, `rs.verify_token` at `time` for the
+        endpoint `resource` (`verified`, or `token_error` and its text), `rs.has_catalog_access`
         or `rs.has_catalog_index_access` (`allowed`), or `rs.get_user`
         (`user`); the issuer is the test key, trusted for every server with
         catalog facts (`get_vector_issuer`), and verification runs without
@@ -71,6 +76,9 @@ Implementation details:
       any vector file is a profile change and bumps it.
     - files of a family that are not in the case list are deleted; the
       directories hold nothing else.
+    - a lone UTF-16 surrogate in a case (a value that must be refused) is
+      written as its `\\uXXXX` escape (`to_text`): it is not Unicode text,
+      and cannot be written raw in UTF-8.
 
 Usage tips:
     # from the repository root
@@ -83,6 +91,7 @@ import argparse
 import copy
 import hashlib
 import json
+import re
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -335,6 +344,45 @@ def get_normalization_case_list():
         "$defs": {"Filter": {"type": "object", "properties": {"limit": integer}}},
     }, "Union branches are normalized first: Pydantic's optional nested model becomes a "
        "nullable object with its properties.")
+    node_defs = {"Node": {"type": "object", "properties": {"next": {"$ref": "#/$defs/Node"}}}}
+    add("ref_recursive_in_nullable_union", {
+        "type": "object",
+        "properties": {"head": {"anyOf": [{"$ref": "#/$defs/Node"}, null]}},
+        "$defs": node_defs,
+    }, "A recursive reference behind a nullable union: the merged node takes the references "
+       "expanded in its typed branch, and its children are normalized once, so head.next "
+       "stays a $ref, as without the union. Normalizing the children again, with the "
+       "references of the union's node only, would expand head.next one level more.",
+        expect={"summary": [{"path": ["head"], "type": ["null", "object"]},
+                            {"path": ["head", "next"], "type": []}]})
+    add("ref_recursive_in_nested_union", {
+        "type": "object",
+        "properties": {"head": {"anyOf": [{"anyOf": [{"$ref": "#/$defs/Node"}, null]},
+                                          null]}},
+        "$defs": node_defs,
+    }, "A union inside the typed branch of a union: the references the inner collapse "
+       "expanded are those of the merged node too, so head.next stays a $ref.",
+        expect={"summary": [{"path": ["head"], "type": ["null", "object"]},
+                            {"path": ["head", "next"], "type": []}]})
+    add("ref_with_type_in_union_branch", {
+        "type": "object",
+        "properties": {"filter": {"anyOf": [{"$ref": "#/$defs/Filter", "type": "object"},
+                                            null]}},
+        "$defs": {"Filter": {"type": "object", "properties": {"limit": integer}}},
+    }, "A branch whose $ref has a sibling other than an annotation keeps its $ref "
+       "(section 3.1, step 1), and still collapses on its own type: a nullable object "
+       "without properties. Steps 1 and 2 are not run again on the merged node.",
+        expect={"summary": [{"path": ["filter"], "type": ["null", "object"]}]})
+    add("ref_pointer_invalid_percent", {
+        "type": "object",
+        "properties": {"a": {"$ref": "#/$defs/a%zz"}, "b": {"$ref": "#/$defs/%ff"},
+                       "c": {"$ref": "#/$defs/%C3%A9"}},
+        "$defs": {"a%zz": integer, "\u00ff": integer, "\u00e9": integer},
+    }, "A % not followed by two hex digits (%zz), or percent-encoded bytes that are not "
+       "UTF-8 (%ff), leave the reference unresolved: a and b stay untyped. %C3%A9 is the "
+       "UTF-8 of e with an acute accent: c resolves.",
+        expect={"summary": [{"path": ["a"], "type": []}, {"path": ["b"], "type": []},
+                            {"path": ["c"], "type": ["integer"]}]})
     budget_defs = {f"L{index}": {"type": "object", "properties": {
         "x": {"$ref": f"#/$defs/L{index + 1}"}, "y": {"$ref": f"#/$defs/L{index + 1}"},
     }} for index in range(10)}
@@ -498,8 +546,20 @@ def get_projection_case_list():
             case["expect"] = expect
         case_list.append(case)
 
-    def unprojectable(code):
-        return {"error": "unprojectable", "code": code}
+    def unprojectable(code, path=None):
+        expected = {"error": "unprojectable", "code": code}
+        if path is not None:
+            expected["path"] = path
+        return expected
+
+    def add_request(name, request, notes, expect, case_schema=schema):
+        """Add a case whose input is the raw text of a tools/call request."""
+        case_list.append({"name": name, "notes": notes, "expect": expect, "input": {
+            "server": SERVER, "request": request, "schema": case_schema, "time": NOW}})
+
+    def get_request(params_text):
+        return '{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": ' \
+               + params_text + '}'
 
     add("no_arguments", {},
         "Context facts only: mcp:server, mcp:tool, time, mcp:projection(1) and "
@@ -614,6 +674,9 @@ def get_projection_case_list():
         unprojectable(ts.INVALID_DATE_TIME))
     add("date_time_offset_without_colon", {"when": "2026-01-01T12:00:00+0100"},
         "An offset without its colon: refused.", unprojectable(ts.INVALID_DATE_TIME))
+    add("date_time_offset_minutes_60", {"when": "2026-01-01T12:00:00+05:60"},
+        "Offset minutes go from 00 to 59 (RFC 3339): +05:60 is refused, not read as "
+        "+06:00.", unprojectable(ts.INVALID_DATE_TIME))
     add("date_time_comma_fraction", {"when": "2026-01-01T12:00:00,5Z"},
         "A comma before the fraction: refused.", unprojectable(ts.INVALID_DATE_TIME))
     add("date_time_leap_second", {"when": "2016-12-31T23:59:60Z"},
@@ -625,6 +688,70 @@ def get_projection_case_list():
     add("date_time_before_1970", {"when": "1969-12-31T23:59:59Z"},
         "Datalog dates count seconds from 1970: an earlier date is refused.",
         unprojectable(ts.OUT_OF_RANGE))
+
+    # which unprojectable value is reported
+    order_schema = {"type": "object", "properties": {
+        "\uff01": {"type": "integer"},
+        "\U0001f600": {"type": "number"},
+        "a": {"type": "object", "properties": {"x": {"type": "number"},
+                                               "y": {"type": "integer"}}},
+        "b": {"type": "integer"},
+    }}
+    add("order_code_points", {"\U0001f600": 0.1234567, "\uff01": "x"},
+        "Two unprojectable values: the first in code point order of the keys is reported. "
+        "U+FF01 comes before U+1F600 in code point order; in UTF-16 code units (JavaScript's "
+        "default sort) U+1F600 (D83D DE00) would come first.",
+        unprojectable(ts.WRONG_TYPE, ["\uff01"]), case_schema=order_schema)
+    add("order_depth_first", {"b": "x", "a": {"y": 1, "x": 0.1234567}},
+        "Depth first: the members of a are projected before b, so a.x (more than 6 "
+        "decimals) is reported, not b (a string under integer).",
+        unprojectable(ts.TOO_PRECISE, ["a", "x"]), case_schema=order_schema)
+    add("order_container_first", {"a": [0.1234567]},
+        "A container's own type is checked before its children: an array where an object "
+        "is typed is reported, not the number in it.",
+        unprojectable(ts.WRONG_TYPE, ["a"]), case_schema=order_schema)
+
+    # the request around the arguments
+    add_request("number_beyond_binary64", get_request(
+        '{"name": "tool", "arguments": {"count": 1e400}}'),
+        "A number beyond the binary64 range is out_of_range on any node, checked before the "
+        "type check: not wrong_type under integer.", unprojectable(ts.OUT_OF_RANGE, ["count"]))
+    add_request("request_duplicate_argument", get_request(
+        '{"name": "tool", "arguments": {"count": 1, "count": 500}}'),
+        "Two members of the same name: parsers keep the first, the last, or refuse, so the "
+        "authorizer and the server could read different values. An invalid request, "
+        "before any projection.", {"error": "invalid_request"})
+    add_request("request_duplicate_tool_name", get_request(
+        '{"name": "tool", "name": "other", "arguments": {}}'),
+        "Duplicate names anywhere in the body, the tool's name included.",
+        {"error": "invalid_request"})
+    add_request("request_surrogate_value", get_request(
+        '{"name": "tool", "arguments": {"text": "a\\ud800"}}'),
+        "A string holding a lone UTF-16 surrogate is not Unicode text: an invalid request. "
+        "The JSON grammar allows the escape, and common parsers accept it.",
+        {"error": "invalid_request"})
+    add_request("request_surrogate_key", get_request(
+        '{"name": "tool", "arguments": {"\\udc00": 1}}'),
+        "A member name holding a lone surrogate: an invalid request.",
+        {"error": "invalid_request"})
+    add_request("request_surrogate_tool_name", get_request(
+        '{"name": "to\\ud800ol", "arguments": {}}'),
+        "The tool's name holding a lone surrogate: an invalid request.",
+        {"error": "invalid_request"})
+    add_request("request_surrogate_pair", get_request(
+        '{"name": "tool", "arguments": {"text": "\\ud83d\\ude00"}}'),
+        "A surrogate pair is one character (U+1F600): projected.",
+        {"facts": sorted(str(fact) for fact in ts.get_fact_list(
+            SERVER, TOOL, {"text": "\U0001f600"}, schema, now=parse_time(NOW)))})
+    add_request("request_arguments_absent", get_request('{"name": "tool"}'),
+        "Absent arguments are the empty object: context facts only.",
+        {"facts": sorted(str(fact) for fact in ts.get_fact_list(
+            SERVER, TOOL, {}, schema, now=parse_time(NOW)))})
+    add_request("request_arguments_null", get_request('{"name": "tool", "arguments": null}'),
+        "Explicit null arguments are an invalid request, not the empty object.",
+        {"error": "invalid_request"})
+    add_request("request_arguments_array", get_request('{"name": "tool", "arguments": [1]}'),
+        "Arguments that are not an object: an invalid request.", {"error": "invalid_request"})
     return case_list
 
 
@@ -755,6 +882,16 @@ def get_compilation_case_list():
         "Each constraint compiles on its own, in policy order.")
     add("max_items_zero", [c("max_items", ["strings"], max=0)],
         "MaxItems 0: any item, at index 0, is rejected; an empty array passes.")
+    add("integral_numbers_read_by_value",
+        [c("max_items", ["strings"], max=2.0), c("max_length", ["text"], max=10.0),
+         c("url_host_in", ["url"], hosts=["example.com"], ports=[8443.0]),
+         c("at_most", ["numbers", 1.0], max=5)],
+        "Counts, ports and path indexes are integral JSON numbers, read by value: 2.0, 10.0, "
+        "8443.0 and the index 1.0 compile as 2, 10, 8443 and 1, as a parser reading numbers "
+        "as doubles sees them.")
+    add("decimal_string_by_value", [c("at_most", ["count"], max="5.0000000")],
+        "A decimal string is read by its exact value: \"5.0000000\" is integral, so it "
+        "compiles on an integer argument, and its trailing zeros are not decimals.")
     add("additional_properties_path", [c("at_most", ["labels", "any_key"], max=5)],
         "A key outside properties follows additionalProperties.", schemas=[
             {"server": SERVER, "tool": TOOL, "schema": {"type": "object", "properties": {
@@ -809,23 +946,40 @@ def get_compilation_case_list():
         "policies": [get_policy([c("email_in_domain", ["strings"], domains=["example.com"]),
                                  c("max_items", ["strings"], max=COST_MAX_ITEMS)])],
         "schemas": get_schema_list()}}
-    cost_case["notes"] = (f"Cost of the block: {COST_MAX_ITEMS} items x (28 + 0.36 x "
+    cost_case["notes"] = (f"Cost of the block: {COST_MAX_ITEMS} items x (2800 + 36 x "
                           f"{EMAIL_PATTERN_LENGTH} pattern characters) = "
-                          f"{get_cost(COST_MAX_ITEMS):.2f} us, under the 10000 us budget.")
+                          f"{get_cost(COST_MAX_ITEMS)}, under the budget of 1000000 "
+                          f"(hundredths of a microsecond).")
     case_list.append(cost_case)
+
+    # two patterns whose costs sum to the budget exactly; in floating point
+    # (0.28 and 0.0036 per microsecond) the sum rounds above it
+    short_prefix, long_prefix = "ab/", "abcde/"
+    short_length = len(cv.NamePrefix(["x"], short_prefix)._pattern)
+    long_length = len(cv.NamePrefix(["x"], long_prefix)._pattern)
+    case_list.append({"name": "cost_at_budget", "notes": (
+        f"Costs are integers: 240 items x (2800 + 36 x {short_length}) + 40 items x (2800 + "
+        f"36 x {long_length}) = {get_cost(240, short_length) + get_cost(40, long_length)}, "
+        f"exactly the budget of a block, compiles. Summed in floating point, in "
+        f"microseconds, it would round above 10000."), "input": {
+            "block": "caveat",
+            "policies": [get_policy([c("name_prefix", ["strings"], prefix=short_prefix),
+                                     c("max_items", ["strings"], max=240)]),
+                         get_policy([c("name_prefix", ["strings"], prefix=long_prefix),
+                                     c("max_items", ["strings"], max=40)], tool=OTHER_TOOL)],
+            "schemas": get_schema_list(SCHEMA, SCHEMA)}})
     return case_list
 
 
 EMAIL_PATTERN_LENGTH = len(cv.EmailInDomain(["x"], ["example.com"])._pattern)
 # the most items an EmailInDomain of one domain may check within a block's budget
-COST_MAX_ITEMS = int(cv.MAX_PATTERN_COST_US
-                     // (cv.PATTERN_BASE_COST_US
-                         + cv.PATTERN_CHARACTER_COST_US * EMAIL_PATTERN_LENGTH))
+COST_MAX_ITEMS = cv.MAX_PATTERN_COST // (cv.PATTERN_BASE_COST
+                                        + cv.PATTERN_CHARACTER_COST * EMAIL_PATTERN_LENGTH)
 
 
 def get_cost(item_count, pattern_length=EMAIL_PATTERN_LENGTH):
     """Return the estimated cost of one string type on item_count items, as the compiler does."""
-    return (cv.PATTERN_BASE_COST_US + cv.PATTERN_CHARACTER_COST_US * pattern_length) * item_count
+    return (cv.PATTERN_BASE_COST + cv.PATTERN_CHARACTER_COST * pattern_length) * item_count
 
 
 # ---------------------------------------------------------------- rejection
@@ -863,12 +1017,37 @@ def get_rejection_case_list():
                 "is refused.", "not a decimal")
     add_one("json_empty_values", c("one_of", ["status"], values=[]), "policy", "json_form",
             "An empty set of values.", "non-empty list")
+    one_kind = "strings only, numbers only or booleans only"
+    add_one("json_values_mix_boolean_number", c("one_of", ["count"], values=[1, True]),
+            "policy", "json_form", "Values mixing booleans and numbers are refused before "
+            "any schema is read: true and 1 are distinct values, which some sets merge.",
+            one_kind)
+    add_one("json_all_items_in_mix_boolean_number",
+            c("all_items_in", ["numbers"], values=[False, 0]), "policy", "json_form",
+            "Likewise for all_items_in: false and 0 together are refused.", one_kind)
+    add_one("json_values_mix_string_number", c("one_of", ["count"], values=["x", 1]),
+            "policy", "json_form", "Values mixing strings and numbers are refused before any "
+            "schema is read: a Biscuit set holds one type of term, so no block could be "
+            "written, whatever the argument's type set.", one_kind)
+    add_one("json_all_items_in_mix_string_boolean",
+            c("all_items_in", ["strings"], values=["x", True]), "policy", "json_form",
+            "Likewise for all_items_in: a string and a boolean together are refused.",
+            one_kind)
     add_one("json_null_value", c("equals", ["text"], value=None), "policy", "json_form",
             "A null value (null is never a constraint value).", "string, number or boolean")
     add_one("json_empty_path", c("equals", [], value=1), "policy", "json_form",
             "An empty path.", "'path'")
+    count_range = "an integer from 0 to 2^53 - 1"
     add_one("json_negative_count", c("max_items", ["strings"], max=-1), "policy", "json_form",
-            "A negative item count.", "non-negative integer")
+            "A negative item count.", count_range)
+    add_one("json_count_out_of_range", c("max_items", ["strings"], max=2**53), "policy",
+            "json_form", "A count of 2^53: counts are in [0, 2^53 - 1], the range of path "
+            "indexes, since max_items writes the index of its count.", count_range)
+    add_one("json_count_not_integral", c("max_length", ["text"], max=2.5), "policy",
+            "json_form", "A count that is not integral.", count_range)
+    add_one("json_count_boolean", c("max_items", ["strings"], max=True), "policy",
+            "json_form", "A boolean is not a count, although some languages read true as "
+            "the integer 1.", count_range)
     add_one("json_negative_index", c("at_most", ["numbers", -1], max=5), "policy",
             "json_form", "A negative path index: the projection never emits one, so the "
             "constraint would deny every call (required) or never fire (optional).", "'path'")
@@ -916,6 +1095,12 @@ def get_rejection_case_list():
     add("parameter_rule_resource", [get_policy()], "resource", "parameter_rule",
         "The audience URI of the grant.", "must not contain", block="grant",
         resource='https://mcp.example.com/"mcp')
+    add_one("parameter_rule_value_surrogate", c("equals", ["text"], value="a\ud800b"),
+            "policy", "parameter_rule", "A string value holding a lone UTF-16 surrogate "
+            "(U+D800) is not Unicode text: refused, so that no block holds one.",
+            "Unicode text")
+    add("parameter_rule_tool_surrogate", [get_policy(tool="to\udc00ol")], "policy",
+        "parameter_rule", "A tool name holding a lone surrogate.", "Unicode text")
 
     # grammars of the typed string constraints
     add_one("grammar_domain_unicode", c("email_in_domain", ["to"], domains=["exämple.com"]),
@@ -1011,7 +1196,7 @@ def get_rejection_case_list():
             {"type": "object", "properties": {"to": {"type": ["string", "array"],
                                                      "items": {"type": "string"}}}})
     add_one("wrong_type_bound_on_string", c("at_most", ["text"], max=5), "compile",
-            "wrong_type", "A numeric bound on a string.", "integer/number")
+            "wrong_type", "A numeric bound on a string.", "integer or number only")
     add_one("wrong_type_number_value_on_string", c("equals", ["text"], value=5), "compile",
             "wrong_type", "A numeric value needs an integer or number argument: it never "
             "equals a string.", "integer/number")
@@ -1030,6 +1215,20 @@ def get_rejection_case_list():
     add_one("wrong_type_date_range_on_string", c("date_range", ["text"],
                                                  after="2026-01-01T00:00:00Z"),
             "compile", "wrong_type", "DateRange needs format: date-time.", "date-time")
+    mixed_schema = {"type": "object", "properties": {
+        "code": {"type": ["string", "integer"]},
+        "stamp": {"type": "integer", "format": "date-time"},
+        "size": {"type": ["integer", "number", "null"]},
+    }}
+    add_one("wrong_type_bound_on_string_or_integer", c("at_most", ["code"], max=5), "compile",
+            "wrong_type", "A numeric bound needs an argument typed integer or number only, "
+            "null aside: on [\"string\", \"integer\"], a string could only deny, with an "
+            "evaluation error.", "integer or number only", schema=mixed_schema)
+    add_one("wrong_type_date_range_on_integer", c("date_range", ["stamp"],
+                                                  after="2026-01-01T00:00:00Z"),
+            "compile", "wrong_type", "DateRange needs a string argument with format: "
+            "date-time; an integer with that format is projected as an integer, which no "
+            "date bound can compare.", "date-time string", schema=mixed_schema)
     add_one("wrong_type_string_type_on_integer", c("email_in_domain", ["count"],
                                                    domains=["example.com"]),
             "compile", "wrong_type", "A string grammar on an integer.", "string argument")
@@ -1119,9 +1318,9 @@ def get_rejection_case_list():
     case_list[-1]["input"]["policies"] = [get_policy([
         c("email_in_domain", ["strings"], domains=["example.com"]),
         c("max_items", ["strings"], max=over_count)])]
-    case_list[-1]["notes"] = (f"{over_count} items x (28 + 0.36 x {EMAIL_PATTERN_LENGTH}) = "
-                              f"{get_cost(over_count):.2f} us, over the 10000 us budget of a "
-                              f"block.")
+    case_list[-1]["notes"] = (f"{over_count} items x (2800 + 36 x {EMAIL_PATTERN_LENGTH}) = "
+                              f"{get_cost(over_count)}, over the budget of a block, 1000000 "
+                              f"(hundredths of a microsecond).")
     add("cost_summed_over_policies", [
         get_policy([c("email_in_domain", ["strings"], domains=["example.com"]),
                     c("max_items", ["strings"], max=100)]),
@@ -1130,17 +1329,17 @@ def get_rejection_case_list():
     ], "compile", "cost_limit", "", "regex checks")
     case_list[-1]["input"]["schemas"] = get_schema_list(SCHEMA, SCHEMA)
     url_length = len(cv.UrlHostIn(["x"], ["example.com"])._pattern)
-    case_list[-1]["notes"] = (f"Each policy is under the budget ({get_cost(100):.2f} and "
-                              f"{get_cost(100, url_length):.2f} us), their sum is over it: "
-                              f"the budget is per block.")
+    case_list[-1]["notes"] = (f"Each policy is under the budget ({get_cost(100)} and "
+                              f"{get_cost(100, url_length)}), their sum is over it: the "
+                              f"budget is per block.")
     add("cost_default_item_bound", [get_policy([
         c("email_in_domain", ["strings"], domains=[f"d{index}.example.com"
                                                    for index in range(40)]),
     ])], "compile", "cost_limit", "", "regex checks")
     long_length = len(cv.EmailInDomain(["x"], [f"d{index}.example.com"
                                                for index in range(40)])._pattern)
-    case_list[-1]["notes"] = (f"No MaxItems: the default bound of 20 items applies, 20 x (28 "
-                              f"+ 0.36 x {long_length}) = {get_cost(20, long_length):.2f} us, "
+    case_list[-1]["notes"] = (f"No MaxItems: the default bound of 20 items applies, 20 x "
+                              f"(2800 + 36 x {long_length}) = {get_cost(20, long_length)}, "
                               f"over the budget.")
 
     # blocks
@@ -1225,6 +1424,32 @@ def get_decompilation_case_list():
         ("without_listing_alternative", (f'check if {guard} or mcp:arg(["count"], $v), '
                                         f"$v <= 10"),
          "A required constraint without the listing alternative."),
+        ("string_bound", (f'check if {guard} or mcp:arg(["count"], $v), $v >= "5" or '
+                         f"mcp:listing(true)"),
+         "A bound is an integer or a date, never a string, even a decimal one."),
+        ("boolean_bound", (f'check if {guard} or mcp:arg(["count"], $v), $v <= true or '
+                          f"mcp:listing(true)"),
+         "A boolean bound."),
+        ("date_and_integer_bounds", (f'check if {guard} or mcp:arg(["when"], $v), '
+                                    f"$v >= 2026-01-01T00:00:00Z && $v <= 5 or "
+                                    f"mcp:listing(true)"),
+         "Bounds of two kinds: neither between nor date_range."),
+        ("null_value", (f'check if {guard} or mcp:arg(["text"], $v), $v == null or '
+                       f"mcp:listing(true)"),
+         "A null value: values are strings, integers, booleans or dates."),
+        ("array_value", (f'check if {guard} or mcp:arg(["text"], $v), $v == [1, 2] or '
+                        f"mcp:listing(true)"),
+         "An array value."),
+        ("forbid_null", (f'reject if mcp:server("{SERVER}"), mcp:tool("{TOOL}"), '
+                        f'mcp:arg(["count"], null)'),
+         "The Forbid shape with a null value."),
+        ("empty_set", (f'check if {guard} or mcp:arg(["text"], $v), {{,}}.contains($v) or '
+                      f"mcp:listing(true)"),
+         "Biscuit renders an empty set {,}, which is no literal of the grammar."),
+        ("empty_map", (f'check if {guard} or mcp:arg(["text"], $v), {{}}.contains($v) or '
+                      f"mcp:listing(true)"),
+         ("Biscuit renders an empty map {}, which reads as a set without items: a set "
+          "read back is not empty.")),
     ]:
         add(name, check, notes, expect=unrecognized)
 
@@ -1464,6 +1689,27 @@ def get_authorization_case_list():
                                          "is a type error, Biscuit aborts the evaluation, so "
                                          "the call is denied with no failed check.")),
     ])
+    add_kind("equals_nullable", [c("equals", ["page"], value=1, required=False)], [
+        ("null", {"page": None}, "deny", ("An explicit null under a nullable type: null == 1 "
+                                         "is false, not a type error, so the check fails "
+                                         "and its reason explains the null.")),
+    ])
+    nullable_array_schema = {"type": "object", "properties": {
+        "tags": {"type": ["array", "null"], "items": {"type": "string"}}}}
+    for name, constraint, decision, notes in [
+        ("all_items_in_nullable_null", c("all_items_in", ["tags"], values=["a"]), "deny",
+         ("An explicit null on a nullable array: all_items_in reads it as an item at the "
+          "array's own path, and set membership of null is an evaluation error: denied.")),
+        ("email_in_domain_items_nullable_null",
+         c("email_in_domain", ["tags"], domains=["example.com"], required=False), "deny",
+         ("A typed string constraint on the items: a pattern applied to null is an "
+          "evaluation error: denied.")),
+        ("max_items_nullable_null", c("max_items", ["tags"], max=1), "allow",
+         ("max_items reads only the item at its index: an explicit null has none, and "
+          "passes, like an absent array.")),
+    ]:
+        add(name, get_grant([get_policy([constraint])], schema=nullable_array_schema),
+            {"tags": None}, notes, decision, schema=nullable_array_schema)
     add_kind("forbid_nullable", [c("forbid", ["page"], value=0)], [
         ("null", {"page": None}, "allow", ("An explicit null under a nullable type is not "
                                           "the forbidden value.")),
@@ -1507,7 +1753,8 @@ def get_authorization_case_list():
         [c("at_most", ["count"], max=100, required=False)])], expires_at="2026-05-01T00:00:00Z")),
         {"count": 1}, "A caveat block's own expiry.", "deny")
     add("other_audience", grant, {"count": 1}, "Another endpoint: the audience check "
-        "fails.", "deny", resource=OTHER_RESOURCE)
+        "fails, which a resource server answers as a token error (HTTP 401), as for "
+        "expiry.", "deny", resource=OTHER_RESOURCE)
     add("outdated_compiler", {"grant_source": f'ad:compiler(1);\nright("{SERVER}", "{TOOL}");',
                               "blocks": []}, {"count": 1}, "A token of compiler 1: the "
         "authorizer's compiler check fails.", "deny")
@@ -1597,6 +1844,10 @@ def get_listing_case_list():
         "A set is intersected with the server's enum, in the server's order.")
     add("const", get_grant([get_policy([c("equals", ["text"], value="hello")])]),
         "A single value is written as const.")
+    add("enum_value_order", get_grant([get_policy([c("one_of", ["count"],
+                                                     values=[10, 9, 100])])]),
+        "Values are listed in numeric order (9, 10, 100), not in the order of their text, "
+        "in the enum and in the description.")
     add("no_common_value", with_blocks(
         get_grant([get_policy([c("one_of", ["status"], values=["open"])])]),
         get_caveat([get_policy([c("one_of", ["status"], values=["closed"])])])),
@@ -1743,6 +1994,15 @@ def get_refusal_case_list():
             {"status": "closed"}, "The set, sorted.")
     add_one("number_units", c("at_most", ["amount"], max="100.25"), {"amount": 200},
             "The bound in real units, as written in the policy.")
+    add_one("number_written_by_value", c("at_most", ["amount"], max=1), {"amount": 2.0},
+            "A number is written by its value, not its JSON text: 2.0 is written 2, as a "
+            "language reading JSON numbers as doubles writes it.")
+    add_one("number_without_exponent", c("at_least", ["amount"], min=1), {"amount": 0.00001},
+            "A number is written positionally, never with an exponent: 0.00001.")
+    add_one("one_of_numeric_order", c("one_of", ["count"], values=[10, 9, 100]),
+            {"count": 5}, "Numbers in numeric order, not in the order of their text.")
+    add_one("one_of_string_order", c("one_of", ["text"], values=["it's", "abc"]),
+            {"text": "x"}, "Strings in code point order.")
     add_one("at_least", c("at_least", ["count"], min=1), {"count": 0}, "Lower bound.")
     add_one("between", c("between", ["amount"], min="0.5", max=2), {"amount": 3},
             "Both bounds.")
@@ -1750,6 +2010,28 @@ def get_refusal_case_list():
             {"when": "2025-01-01T00:00:00Z"}, "Dates as read back: UTC, with an offset.")
     add_one("all_items_in", c("all_items_in", ["strings"], values=["a", "b"]),
             {"strings": ["a", "c"]}, "The first item outside the set is named.")
+    date_schema = {"type": "object", "properties": {
+        "dates": {"type": "array", "items": {"type": "string", "format": "date-time"}}}}
+    add("all_items_in_date_times", get_grant([get_policy([
+        c("all_items_in", ["dates"], values=["2026-01-01T00:00:00Z"])])], schema=date_schema),
+        {"dates": ["2026-01-01T01:00:00+01:00", "2027-01-01T00:00:00Z"]},
+        "Date-time items are compared as instants: the first item names the allowed instant "
+        "with another offset, so the second one is named.", "denied", schema=date_schema)
+    untyped_items_schema = {"type": "object", "properties": {"u": {"type": "array"}}}
+    add("all_items_in_object_item", with_blocks(get_grant([get_policy()],
+                                                          schema=untyped_items_schema), {
+        "source": f'reject if mcp:server("{SERVER}"), mcp:tool("{TOOL}"), mcp:arg($p, $v), '
+                  '$p.starts_with(["u"]), !{"a"}.contains($v);'}),
+        {"u": [{"k": "v"}]}, "A hand-written all_items_in on untyped items: an item that is "
+        "an object is not quoted, the reason asks for a single value.", "denied",
+        schema=untyped_items_schema)
+    nullable_array_schema = {"type": "object", "properties": {
+        "tags": {"type": ["array", "null"], "items": {"type": "string"}}}}
+    add("required_array_null", get_grant([get_policy([
+        c("email_in_domain", ["tags"], domains=["example.com"])])], schema=nullable_array_schema),
+        {"tags": None}, "A required array sent as null: the item check meets null, an "
+        "evaluation error, which aborts before the required_array failure is reported: the "
+        "generic reason.", "denied", schema=nullable_array_schema)
     add_one("all_items_in_nested", c("all_items_in", ["strings"], values=["a"]),
             {"strings": [["a"]]}, "A nested array where the items are strings: the "
                                   "projection refuses it.")
@@ -1792,7 +2074,9 @@ def get_refusal_case_list():
         "unknown_tool", schema=OTHER_SCHEMA, tool=OTHER_TOOL, operation="is_tool_listed")
     add("no_right", get_grant([get_policy()]), {"text": "x"}, "No right, no failed check.",
         "denied", schema=OTHER_SCHEMA, tool=OTHER_TOOL)
-    add("other_audience", grant, {}, "Another endpoint.", "denied", resource=OTHER_RESOURCE)
+    add("other_audience", grant, {}, "Another endpoint: a token error (HTTP 401), as for "
+        "expiry, so that the client gets a token for this endpoint.", "token_error",
+        resource=OTHER_RESOURCE)
     add("newer_projection", with_blocks(grant, {"source": "check if mcp:projection($v), "
                                                           "$v >= 2;"}), {},
         "A block needing a newer projection.", "denied")
@@ -1847,10 +2131,10 @@ def get_verification_case_list():
         case_list.append({"name": name, "notes": notes, "token": token, "expect": expect,
                           "input": {"operation": operation, **input_dict}})
 
-    def add_verify(name, token, notes, reason, time=NOW):
+    def add_verify(name, token, notes, reason, time=NOW, resource=RESOURCE):
         expect = {"outcome": "verified"} if reason == verified else {
             "outcome": "token_error", "reason": reason}
-        add(name, token, notes, "verify_token", expect, time=time)
+        add(name, token, notes, "verify_token", expect, time=time, resource=resource)
 
     def source(text, *block_text_list):
         return {"grant_source": text, "blocks": [{"source": block_text}
@@ -1888,6 +2172,30 @@ def get_verification_case_list():
     expiry_check = get_grant_statement_list()[-2]
     add_verify("expired_and_outdated", source(f"ad:compiler(1);\n{right}\n{expiry_check};"),
                "Expiry is checked before the compiler version.", expired, time=AFTER_EXPIRY)
+
+    # the audience, as a token error
+    other_audience = "token is for another server"
+    audience_check = get_grant_statement_list()[-1]
+    add_verify("same_audience", grant, "The grant's audience check names the endpoint: "
+               "verified.", verified)
+    add_verify("other_audience", grant, "The grant is bound to another endpoint: a token "
+               "error (HTTP 401), so that the client gets a token for this one.",
+               other_audience, resource=OTHER_RESOURCE)
+    add_verify("appended_other_audience", with_blocks(grant, {
+        "source": f'check if mcp:resource("{OTHER_RESOURCE}");'}),
+        "An audience check of the same shape in an appended block counts too: a holder can "
+        "bind a delegated token to fewer endpoints, and only gets their own token refused.",
+        other_audience)
+    add_verify("audience_other_shape", with_blocks(grant, {
+        "source": f'check if mcp:resource($u), $u == "{OTHER_RESOURCE}";'}),
+        "A check on mcp:resource in another shape that fails is not an audience check: "
+        "verification passes, and calls are denied by the check.", verified)
+    add_verify("expired_and_other_audience", grant, "Expiry is checked before the audience.",
+               expired, time=AFTER_EXPIRY, resource=OTHER_RESOURCE)
+    add_verify("other_audience_and_outdated",
+               source(f"ad:compiler(1);\n{right}\n{audience_check};"),
+               "The audience is checked before the compiler version.", other_audience,
+               resource=OTHER_RESOURCE)
 
     # catalog facts count from the authority block only
     for name, token, server, allowed, notes in [
@@ -2024,11 +2332,17 @@ def compute_normalization(case_input, case):
 
 def compute_projection(case_input, _):
     try:
-        fact_list = ts.get_fact_list(case_input["server"], case_input["tool"],
-                                     case_input["arguments"], case_input["schema"],
-                                     now=parse_time(case_input["time"]))
+        if "request" in case_input:
+            body = ts.parse_request_body(case_input["request"])
+            tool, arguments = ts.read_call_params(body["params"])
+        else:
+            tool, arguments = case_input["tool"], case_input["arguments"]
+        fact_list = ts.get_fact_list(case_input["server"], tool, arguments,
+                                     case_input["schema"], now=parse_time(case_input["time"]))
+    except ts.InvalidRequestError:
+        return {"error": "invalid_request"}
     except ts.ProjectionError as error:
-        return {"error": "unprojectable", "code": error.code}
+        return {"error": "unprojectable", "code": error.code, "path": error.path_list}
     return {"facts": sorted(str(fact) for fact in fact_list)}
 
 
@@ -2183,6 +2497,7 @@ def compute_verification(case_input, _):
     if operation == "verify_token":
         try:
             rs.verify_token(case_input["token"], {None: issuer},
+                            resource_uri=case_input["resource"],
                             now=parse_time(case_input["time"]))
         except rs.TokenError as error:
             return {"outcome": "token_error", "reason": str(error)}
@@ -2221,8 +2536,14 @@ COMPUTE_BY_FAMILY = {
 
 
 def to_text(value):
-    """Return the text of a vector file: indented JSON, non-ASCII as is."""
-    return json.dumps(value, indent=2, ensure_ascii=False) + "\n"
+    """Return the text of a vector file: indented JSON, non-ASCII as is.
+
+    A lone UTF-16 surrogate (in a case that must be refused) is not
+    Unicode text: it is written as its `\\uXXXX` escape, which JSON
+    parsers read back as that surrogate.
+    """
+    text = json.dumps(value, indent=2, ensure_ascii=False)
+    return re.sub("[\ud800-\udfff]", lambda match: f"\\u{ord(match.group()):04x}", text) + "\n"
 
 
 def get_key_text():

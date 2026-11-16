@@ -462,13 +462,17 @@ def test_audience_bound_token_works_on_its_server(gateway, make_token):
     assert message["result"].get("isError") is not True
 
 
-def test_audience_bound_token_is_refused_on_other_server(gateway, make_token):
+def test_audience_bound_token_is_401_on_other_server(gateway, make_token):
     token = make_token([QUERY_POLICY, cv.ToolPolicy("billing", "query_orders", [])],
                        resource=f"{PUBLIC_BASE_URL}/billing/mcp")
-    assert _get_tool_name_list(mcp_post(gateway, "tools/list", {}, token)) == []
-    response, message = call_tool(gateway, token, "query_orders", {"customer": "alice"})
-    assert response.status_code == 400
-    assert message["error"]["code"] == -32602
+    for response in [mcp_post(gateway, "tools/list", {}, token),
+                     mcp_post(gateway, "tools/call",
+                              {"name": "query_orders", "arguments": {"customer": "alice"}},
+                              token)]:
+        assert response.status_code == 401
+        www_authenticate = response.headers["www-authenticate"]
+        assert 'error="invalid_token"' in www_authenticate
+        assert "token is for another server" in www_authenticate
 
 
 def test_call_is_logged_with_user(gateway, make_token, caplog):
@@ -669,15 +673,15 @@ def test_mcp_name_header_mismatch_is_rejected(gateway, make_token):
     assert response.json()["error"]["code"] == -32020
 
 
-def test_duplicate_json_keys_are_rejected(gateway, make_token):
+def test_duplicate_json_keys_are_an_invalid_request(gateway, make_token):
     body = ('{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {'
             '"name": "query_orders", "arguments": {"customer": "alice", "amount": 1, '
             '"amount": 500}, ' + _META + '}}')
     response = mcp_post(gateway, "tools/call", {"name": "query_orders"},
                         make_token([QUERY_POLICY]), body=body)
     assert response.status_code == 400
-    assert response.json()["error"]["code"] == -32700
-    assert "duplicate key 'amount'" in response.json()["error"]["message"]
+    assert response.json()["error"]["code"] == -32600
+    assert "duplicate member name 'amount'" in response.json()["error"]["message"]
 
 
 def test_nan_is_rejected(gateway, make_token):
@@ -688,7 +692,7 @@ def test_nan_is_rejected(gateway, make_token):
                         make_token([QUERY_POLICY]), body=body)
     assert response.status_code == 400
     assert response.json()["error"]["code"] == -32700
-    assert "invalid constant NaN" in response.json()["error"]["message"]
+    assert "not JSON: NaN" in response.json()["error"]["message"]
 
 
 def test_notification_is_rejected(gateway, make_token):
@@ -750,7 +754,9 @@ def test_non_tool_method_with_passthrough_is_forwarded(gateway, make_token, upst
 def test_passthrough_refuses_token_bound_to_other_server(gateway, make_token, upstream):
     token = make_token([QUERY_POLICY, cv.ToolPolicy("billing", "query_orders", [])],
                        resource=f"{PUBLIC_BASE_URL}/orders/mcp")
-    _assert_passthrough_refused(gateway, token, upstream)
+    response = mcp_post(gateway, "resources/read", {"uri": "orders://all"}, token,
+                        server="billing")
+    assert response.status_code == 401
 
 
 def test_passthrough_refuses_token_without_rights_on_server(gateway, make_token, upstream):

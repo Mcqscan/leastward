@@ -1,0 +1,46 @@
+{
+  "name": "order_container_first",
+  "input": {
+    "server": "example",
+    "tool": "tool",
+    "arguments": {
+      "a": [
+        0.1234567
+      ]
+    },
+    "schema": {
+      "type": "object",
+      "properties": {
+        "！": {
+          "type": "integer"
+        },
+        "😀": {
+          "type": "number"
+        },
+        "a": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "integer"
+            }
+          }
+        },
+        "b": {
+          "type": "integer"
+        }
+      }
+    },
+    "time": "2026-06-01T00:00:00Z"
+  },
+  "expected": {
+    "error": "unprojectable",
+    "code": "wrong_type",
+    "path": [
+      "a"
+    ]
+  },
+  "notes": "A container's own type is checked before its children: an array where an object is typed is reported, not the number in it."
+}

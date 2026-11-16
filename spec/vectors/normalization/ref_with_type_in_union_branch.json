@@ -1,0 +1,68 @@
+{
+  "name": "ref_with_type_in_union_branch",
+  "input": {
+    "schema": {
+      "type": "object",
+      "properties": {
+        "filter": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Filter",
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "$defs": {
+        "Filter": {
+          "type": "object",
+          "properties": {
+            "limit": {
+              "type": "integer"
+            }
+          }
+        }
+      }
+    }
+  },
+  "expected": {
+    "normalized": {
+      "type": "object",
+      "properties": {
+        "filter": {
+          "$ref": "#/$defs/Filter",
+          "type": [
+            "null",
+            "object"
+          ]
+        }
+      },
+      "$defs": {
+        "Filter": {
+          "type": "object",
+          "properties": {
+            "limit": {
+              "type": "integer"
+            }
+          }
+        }
+      }
+    },
+    "summary": [
+      {
+        "path": [
+          "filter"
+        ],
+        "type": [
+          "null",
+          "object"
+        ]
+      }
+    ],
+    "schema_hash": "71793dd112004f8cc181ec9cb4765136"
+  },
+  "notes": "A branch whose $ref has a sibling other than an annotation keeps its $ref (section 3.1, step 1), and still collapses on its own type: a nullable object without properties. Steps 1 and 2 are not run again on the merged node."
+}

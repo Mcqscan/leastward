@@ -101,7 +101,10 @@
   },
   "expected": {
     "error": "unprojectable",
-    "code": "out_of_range"
+    "code": "out_of_range",
+    "path": [
+      "amount"
+    ]
   },
   "notes": "Out of the signed 64-bit range once scaled: refused."
 }

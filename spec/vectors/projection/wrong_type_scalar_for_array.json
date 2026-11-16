@@ -101,7 +101,10 @@
   },
   "expected": {
     "error": "unprojectable",
-    "code": "wrong_type"
+    "code": "wrong_type",
+    "path": [
+      "numbers"
+    ]
   },
   "notes": "A scalar where an array is typed."
 }

@@ -1,0 +1,36 @@
+{
+  "name": "email_in_domain_items_nullable_null",
+  "input": {
+    "token": "EvQGCocGCgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2VydmVyCgFzCghtY3A6dG9vbAoBdAoKbWNwOnNjaGVtYQogMjI3YmM3ZGY1ZGNiODdhMjgwOWUwN2RiZDAwZDcwOWQKB21jcDphcmcKAXAKBHRhZ3MKVl5bQS1aYS16MC05XystXSsoPzpcLltBLVphLXowLTlfKy1dKykqQCg_OltFZV1bWHhdW0FhXVtNbV1bUHBdW0xsXVtFZV1cLltDY11bT29dW01tXSkkCgRpdGVtChFtY3A6YXJnX2NvbnRhaW5lcgoJaXRlbV9raW5kCgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgGIgkKBwiACBICEAIiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAEKBBoCCAMybgpSCgIIGxIICIYIEgMIhwgSCAiICBIDCIkIGjgKBQoDCIcICgUKAxiCCAoEGgIIFgoWIhQSBQoDCIkIEgUKAxiDCBIEGgIIFgoEGgIIGAoEEgIIAQoYCgIIGxISCIoIEgMYgggSAxiDCBIDGIsIMmcKYwoCCBsSCAiGCBIDGIIIEggIiAgSAxiDCBINCIwIEgMIjQgSAwiFCBoYCgUKAwiNCAoJCgdKBQoDGI4ICgQaAggGGiAKBQoDCIUICgUKAxiPCAoEGgIICAoEEgIIAQoEEgIIABACMjMKLwoCCBsSCAiGCBIDGIIIEggIiAgSAxiDCBIVCIwIEgtKCQoDGI4ICgIQFBIDCJAIEAIyMwovCgIIGxIICIYIEgMYgggSCAiICBIDGIMIEhUIkQgSC0oJCgMYjggKAhAUEgMIkggQAjIoCiYKAggbEgcIBRIDCIkIGhcKBQoDCIkICggKBiCAnLjYBgoEGgIIAjIQCg4KAggbEggIkwgSAxiUCBIkCAASIL4ynPMd3yQFfFOtGXJVthRJmI-fnZbtcJClYBklXHtpGkBMRDoX5gTYHM4lf0bEhlBRNLgrRTE9xHSMB8HAWCTvYPQ99EO3bqC6AOmo68J5ZpFH0jrkRLKgT09zUjWKz88KKAEiIgogxdroyiRX6B0w-2-fPuHYPwmfMFLMUY3jBzDtUoZFihc=",
+    "blocks": [
+      "ad:compiler(2);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 1;\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"227bc7df5dcb87a2809e07dbd00d709d\");\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg($p, $v), $p.starts_with([\"tags\"]), !($v.matches(\"^[A-Za-z0-9_+-]+(?:\\.[A-Za-z0-9_+-]+)*@(?:[Ee][Xx][Aa][Mm][Pp][Ll][Ee]\\.[Cc][Oo][Mm])$\"));\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg([\"tags\", 20], $item);\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg_container([\"tags\", 20], $item_kind);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n"
+    ],
+    "server": "example",
+    "tool": "tool",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "tags": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp",
+    "arguments": {
+      "tags": null
+    }
+  },
+  "expected": {
+    "decision": "deny",
+    "failed_checks": [],
+    "reason": "an argument has a value the token's checks cannot compare (a null, or another type than the check's); send a value of the type the check expects"
+  },
+  "notes": "A typed string constraint on the items: a pattern applied to null is an evaluation error: denied."
+}

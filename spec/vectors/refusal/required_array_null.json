@@ -1,0 +1,36 @@
+{
+  "name": "required_array_null",
+  "input": {
+    "token": "EqAICrMHCgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2VydmVyCgFzCghtY3A6dG9vbAoBdAoKbWNwOnNjaGVtYQogMjI3YmM3ZGY1ZGNiODdhMjgwOWUwN2RiZDAwZDcwOWQKB21jcDphcmcKAXAKBHRhZ3MKVl5bQS1aYS16MC05XystXSsoPzpcLltBLVphLXowLTlfKy1dKykqQCg_OltFZV1bWHhdW0FhXVtNbV1bUHBdW0xsXVtFZV1cLltDY11bT29dW01tXSkkChFtY3A6YXJnX2NvbnRhaW5lcgoBawoFYXJyYXkKC21jcDpsaXN0aW5nCgRpdGVtCglpdGVtX2tpbmQKDG1jcDpyZXNvdXJjZQobaHR0cHM6Ly9tY3AuZXhhbXBsZS5jb20vbWNwGAYiCQoHCIAIEgIQAiIJCgcIChIDGIEIIg4KDAgEEgMYgggSAxiDCDIlCiMKAggbEggIhAgSAwiFCBoTCgUKAwiFCAoECgIQAQoEGgIIAzJuClIKAggbEggIhggSAwiHCBIICIgIEgMIiQgaOAoFCgMIhwgKBQoDGIIICgQaAggWChYiFBIFCgMIiQgSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBChgKAggbEhIIiggSAxiCCBIDGIMIEgMYiwgyZwpjCgIIGxIICIYIEgMYgggSCAiICBIDGIMIEg0IjAgSAwiNCBIDCIUIGhgKBQoDCI0ICgkKB0oFCgMYjggKBBoCCAYaIAoFCgMIhQgKBQoDGI8ICgQaAggICgQSAggBCgQSAggAEAIykgEKUgoCCBsSCAiGCBIDCIcIEggIiAgSAwiJCBo4CgUKAwiHCAoFCgMYgggKBBoCCBYKFiIUEgUKAwiJCBIFCgMYgwgSBBoCCBYKBBoCCBgKBBICCAEKLQoCCBsSEQiQCBIHSgUKAxiOCBIDCJEIGhQKBQoDCJEICgUKAxiSCAoEGgIIFQoNCgIIGxIHCJMIEgIwATIzCi8KAggbEggIhggSAxiCCBIICIgIEgMYgwgSFQiMCBILSgkKAxiOCAoCEBQSAwiUCBACMjMKLwoCCBsSCAiGCBIDGIIIEggIiAgSAxiDCBIVCJAIEgtKCQoDGI4ICgIQFBIDCJUIEAIyKAomCgIIGxIHCAUSAwiJCBoXCgUKAwiJCAoICgYggJy42AYKBBoCCAIyEAoOCgIIGxIICJYIEgMYlwgSJAgAEiDF_ph8No5k1ySzJJGGwrbkUW1RReU52uJcT5yUcj_DNBpAsuCB5RLqoIxrCvBrmQNIHSGUgZDqRKzfUlHZcPh8a1mRvq1leHivDhL6qCP2EMMOPVYX_8wvbXrCcFGs78EIBCgBIiIKIFmq2NrMSEBWozNeOsgT3QyVcbHtbX6DypuPmj_iO1Nv",
+    "blocks": [
+      "ad:compiler(2);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 1;\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"227bc7df5dcb87a2809e07dbd00d709d\");\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg($p, $v), $p.starts_with([\"tags\"]), !($v.matches(\"^[A-Za-z0-9_+-]+(?:\\.[A-Za-z0-9_+-]+)*@(?:[Ee][Xx][Aa][Mm][Pp][Ll][Ee]\\.[Cc][Oo][Mm])$\"));\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg_container([\"tags\"], $k), $k == \"array\" or mcp:listing(true);\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg([\"tags\", 20], $item);\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg_container([\"tags\", 20], $item_kind);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n"
+    ],
+    "operation": "call",
+    "server": "example",
+    "tool": "tool",
+    "arguments": {
+      "tags": null
+    },
+    "schema": {
+      "type": "object",
+      "properties": {
+        "tags": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp"
+  },
+  "expected": {
+    "outcome": "denied",
+    "reason": "an argument has a value the token's checks cannot compare (a null, or another type than the check's); send a value of the type the check expects"
+  },
+  "notes": "A required array sent as null: the item check meets null, an evaluation error, which aborts before the required_array failure is reported: the generic reason."
+}

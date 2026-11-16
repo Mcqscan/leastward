@@ -101,7 +101,10 @@
   },
   "expected": {
     "error": "unprojectable",
-    "code": "invalid_date_time"
+    "code": "invalid_date_time",
+    "path": [
+      "when"
+    ]
   },
   "notes": "A leap second (allowed by RFC 3339) has no instant to project: refused."
 }

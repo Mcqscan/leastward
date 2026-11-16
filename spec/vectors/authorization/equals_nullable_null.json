@@ -1,0 +1,108 @@
+{
+  "name": "equals_nullable_null",
+  "input": {
+    "token": "EvQECocECgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2VydmVyCgFzCghtY3A6dG9vbAoBdAoKbWNwOnNjaGVtYQogY2E1Yjg2ZjE5Y2FkNGZiNzFhNWZiODcwOGNmMDc5ZTcKB21jcDphcmcKBHBhZ2UKDG1jcDpyZXNvdXJjZQobaHR0cHM6Ly9tY3AuZXhhbXBsZS5jb20vbWNwGAYiCQoHCIAIEgIQAiIJCgcIChIDGIEIIg4KDAgEEgMYgggSAxiDCDIlCiMKAggbEggIhAgSAwiFCBoTCgUKAwiFCAoECgIQAQoEGgIIAzJuClIKAggbEggIhggSAwiHCBIICIgIEgMIiQgaOAoFCgMIhwgKBQoDGIIICgQaAggWChYiFBIFCgMIiQgSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBChgKAggbEhIIiggSAxiCCBIDGIMIEgMYiwgyUApMCgIIGxIICIYIEgMYgggSCAiICBIDGIMIEhEIjAgSB0oFCgMYjQgSAwiFCBofCgUKAwiFCAoECgIQAQoEGgIIFQoEEgIIAQoEEgIIABACMigKJgoCCBsSBwgFEgMIiQgaFwoFCgMIiQgKCAoGIICcuNgGCgQaAggCMhAKDgoCCBsSCAiOCBIDGI8IEiQIABIgJJtjMuxHi-lYos2mG_5eLxHfly34WsXwJ51xYmuu1hkaQMXNhZAWBuMoBIaNEvhzDekvUuvTQ9rX8_z8-sg0TOTjnRbealsJT-IZ2F3uUCXSguCHsEOXr-65wU-YB_oaiQQoASIiCiDRiqkJfUe7FTRuRKKeWMmIjCP58GWQz6I91ar8yicIhw==",
+    "blocks": [
+      "ad:compiler(2);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 1;\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg([\"page\"], $v), !($v == 1);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n"
+    ],
+    "server": "example",
+    "tool": "tool",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "free text"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "open",
+            "closed",
+            "shipped"
+          ]
+        },
+        "count": {
+          "type": "integer"
+        },
+        "amount": {
+          "type": "number"
+        },
+        "flag": {
+          "type": "boolean"
+        },
+        "when": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "to": {
+          "type": "string",
+          "format": "email"
+        },
+        "url": {
+          "type": "string",
+          "format": "uri"
+        },
+        "file": {
+          "type": "string"
+        },
+        "branch": {
+          "type": "string"
+        },
+        "strings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "numbers": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "filter": {
+          "type": "object",
+          "properties": {
+            "limit": {
+              "type": "integer"
+            },
+            "region": {
+              "type": "string"
+            }
+          }
+        },
+        "page": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "text"
+      ]
+    },
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp",
+    "arguments": {
+      "page": null
+    }
+  },
+  "expected": {
+    "decision": "deny",
+    "failed_checks": [
+      {
+        "origin": 0,
+        "check": "reject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg([\"page\"], $v), !($v == 1)"
+      }
+    ],
+    "reason": "issuer grant: `page` is null; it must be equal to 1"
+  },
+  "notes": "An explicit null under a nullable type: null == 1 is false, not a type error, so the check fails and its reason explains the null."
+}

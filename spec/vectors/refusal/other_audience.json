@@ -94,8 +94,8 @@
     "resource": "https://other.example.com/mcp"
   },
   "expected": {
-    "outcome": "denied",
-    "reason": "issuer grant: the token is for another server"
+    "outcome": "token_error",
+    "reason": "token is for another server"
   },
-  "notes": "Another endpoint."
+  "notes": "Another endpoint: a token error (HTTP 401), as for expiry, so that the client gets a token for this endpoint."
 }

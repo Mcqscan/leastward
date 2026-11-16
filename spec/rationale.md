@@ -147,3 +147,60 @@ Answer for version 0: **from the text the Biscuit library renders** (`block_sour
    - a statement that matches no compiled shape (a block written by hand, or a crafted one) is shown as "other checks", never read as a constraint, and nothing read back is used to allow a call.
 
 Cost accepted: each implementation carries the statement grammar and the shape matcher, and a change in Biscuit's rendering means a profile update (new vectors, a profile version), not a silent change in behaviour.
+
+## Projection: a type check instead of validation
+
+Question: must an authorizer validate a call's arguments against the tool's `inputSchema` before projecting them?
+
+Answer: **no**. The projection checks the JSON type of every typed argument itself, and a value whose type is not in its node's type set makes the call unprojectable (`wrong_type`), refused before any check. Validation stays a deployment's option.
+
+- Full JSON Schema validators differ: dialects, `format` assertions, `pattern` engines, and how far they follow references. Making one a precondition would make the decision depend on which validator an implementation picked, which no vector can pin.
+- Without any check, a value of another type reaches the checks and slips past them: a string `"0"` under `integer` never equals the `forbid` value `0`, an object where an array is typed leaves no item for `max_items` to count. The compiler used to write container rules for these cases; they were dropped once the projection refused such values, since no conforming authorizer could reach them and a rule no vector exercises is one a second implementation can get wrong unnoticed.
+- The type check is the one part of validation the checks depend on, and it is deterministic. An integral number is both `integer` and `number`, as in JSON Schema, so `5.0` passes under `integer`.
+- **Which value is reported.** A call with several unprojectable values is refused for one of them, and the reason names its path, byte for byte. The order of an object's members cannot decide: ECMAScript's `JSON.parse` moves keys that look like array indexes (`"1"`) ahead of the others, so an implementation would need its own parser to keep the text's order. Keys are taken in code point order instead, which every language can sort, with care in ECMAScript, whose default sort compares UTF-16 code units.
+
+## Requests the authorizer refuses to read
+
+- **Duplicate member names.** RFC 8259 leaves an object with two members of the same name to the parser, and parsers differ: Python's `json` and `JSON.parse` keep the last, others keep the first or refuse. An authorizer that reads one value and a server that reads the other would authorize one call and run another, the tool's name included. Refusing the body is the only rule that leaves no second reading; it binds whoever parses the bytes, since a parsed value has lost the duplicate.
+- **Lone surrogates.** The JSON grammar allows `"\ud800"`, and both `json.loads` and `JSON.parse` return a string holding it, but it is not Unicode text: Biscuit strings (Rust's `String`) cannot hold it, and implementations would fail in different places, or replace it with U+FFFD and compare another value. The authorizer refuses the request, and the compiler refuses such a parameter (the parameter rule).
+- **`arguments: null`.** MCP sends an object or nothing. Reading `null` as the empty object would be a guess that another implementation need not make; refusing it is the rule both can follow.
+
+## Numbers, dates and the ranges they are projected in
+
+- **Integers within ±(2^53 − 1).** JavaScript, and many JSON parsers elsewhere, read every JSON number as an IEEE 754 double, which is exact for integers up to 2^53. Beyond, two implementations would project different integers from the same text. Refusing them (`out_of_range`) is the only rule both can follow. Scaled numbers stay within the signed 64-bit range of Biscuit integers; at six decimals that is about ±9.2 × 10^12, well inside the exact range of a double, so reading the text as a double loses nothing that the projection keeps.
+- **Integral numbers by value.** `5.0` is projected as the integer 5 when the node has no `number`, whatever its text: a language that reads JSON numbers as doubles cannot tell `5.0` from `5`.
+- **Beyond binary64.** `1e400` is valid JSON that parsers read as infinite (or refuse). It is `out_of_range` on any node, checked before the type check: an infinite value is not integral, so under `integer` it would otherwise be a `wrong_type` that names the wrong cause.
+- **Six decimals, never rounded.** Biscuit has no fractional numbers. A value with more decimals is refused (`too_precise`) rather than rounded, since rounding could pass a bound the value does not meet.
+- **Dates from 1970 to 9999.** Biscuit dates count whole seconds from 1970-01-01T00:00:00Z, unsigned; earlier dates have no representation, and years after 9999 have no RFC 3339 form. Fractions of a second are truncated for arguments, as Biscuit does, but refused in constraint values and bounds (`sub_second_date_time`): truncating a bound would loosen it, and an `equals` on a truncated value would pass a call later in the same second.
+- **Strict RFC 3339.** Date-time parsers accept many variants of ISO 8601 (no offset, a space for `T`, an offset without its colon, offset minutes past 59). Each variant one implementation accepts and another refuses is a call allowed by one and refused by the other, so the profile accepts the RFC 3339 grammar only.
+
+## Compiled text: the parameter rule
+
+Biscuit renders strings without escaping them, and the profile reads blocks back from that text (see "Reading blocks back"). The compiler therefore refuses, in every string it writes, the characters that would make the text ambiguous: `"` (it would end the literal), `\` (a reader could take it for an escape), and the mandatory line breaks of Unicode's line breaking algorithm (UAX #14, classes BK, CR, LF and NL), since a text editor, a log viewer or a reader splitting lines with its language's own rules may break a statement at any of them. Other characters, `;`, tabs and non-ASCII included, are written as they are: the statement grammar handles them, and refusing them would refuse legitimate values.
+
+## The schema hash
+
+- **What it covers.** The summary holds only what the compiler reads: paths, type sets and `format`. Editing a description, `enum` or bounds keeps tokens valid; a change in what a bound means (an `integer` becoming a `number`, whose values are scaled) retires them.
+- **Entry order.** Entries are sorted by the canonical JSON of their path, compared by code points. Python and JavaScript sort strings differently (code points against UTF-16 code units) for characters beyond U+FFFF, so the order is stated rather than inherited from a language; `normalization/hash_order_code_points` holds a name where the two orders differ. The serialization itself is RFC 8785's; for the summary, whose object keys are ASCII, it is also what `JSON.stringify` and Python's `json.dumps` with sorted keys and no spaces give.
+- **16 bytes.** The hash is compared, not used as a key: 128 bits leave no practical collision, and keep the check short.
+
+## Blocks
+
+- **No empty blocks.** A caveat block without policies would allow no tool, and a grant block without policies would grant none: both are almost certainly mistakes, refused as `empty_block`.
+- **No merging.** A policy given twice compiles twice. Merging policies would need rules for combining constraints (two bounds, two sets) that every implementation would have to reproduce; writing each policy as it is keeps the text a direct function of the input.
+- **Sets in the rendered text.** Biscuit renders the strings of a set in the order of the token's symbol table, not by value: its default symbols first, then the strings already in the token, then the new ones. The text of a caveat block thus depends on the token it is appended to, and the vectors fix that token (an empty authority block). Readers accept set items in any order.
+- **One kind of value per set.** The JSON form refuses `values` holding more than one kind (strings, numbers, booleans). A Biscuit set holds terms of one type ("set elements must have the same type"), so `one_of` with `["x", 1]` on a `["string", "integer"]` argument would pass the schema checks and then fail to build. Python sets also merge `true` with `1` and `false` with `0`, silently dropping a value.
+- **Bounds on one type.** `at_most`, `at_least` and `between` need an argument typed `integer` and / or `number` only, and `date_range` a date-time string. On `["string", "integer"]`, a bound compiles but a string can only deny, with an evaluation error whose reason says nothing about the bound; refusing the policy tells its author instead.
+- **Integer costs.** The cost model is stated in hundredths of a microsecond, so that the sum of a block is exact in every language: summed as floating-point microseconds, two patterns can add up to just above the budget when their exact sum is the budget (`compilation/cost_at_budget`).
+
+## The audience as a token error
+
+A token bound to another endpoint used to fail its audience check at every listing and call: the tool list was empty and every call an unknown tool, so a client had no sign that it needed a new token. MCP authorization answers a token issued for another audience as an invalid token (HTTP 401), which is what makes a client get a new one; the schema binding had an exception in the listing for the same reason. A failed check of exactly the audience shape is therefore a token error, found at verification as expiry is. With `mcp:resource(U)` among the facts, such a check fails only when it names another endpoint. A holder who appends an audience check of their own only gets their own token refused.
+
+## Texts for the agent
+
+Refusal reasons and listing descriptions are read by models, which act on them; two implementations that word them differently would teach the same model different things. The texts are therefore normative, byte for byte, as the vectors pin them. Where a text depends on a value, the profile writes it from the value, not from Python's rendering of it:
+
+- **numbers by value**, positionally: `2` for a JSON `2.0`, `0.00001` for `1e-05`. A language reading JSON numbers as doubles cannot tell `2.0` from `2`, and the thresholds at which languages switch to an exponent differ;
+- **values in a fixed order**: booleans, numbers in numeric order, strings by code point, date-times in time order. Python's former order (type name, then `repr`) put 10 before 9 and depended on Python's quoting of strings;
+- **quoted strings escape every non-ASCII character**, so a value cannot carry text that looks like something else (a right-to-left override, a line separator) into the reason.

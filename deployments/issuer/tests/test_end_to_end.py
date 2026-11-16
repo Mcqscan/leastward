@@ -204,12 +204,16 @@ def test_issued_token_is_enforced_by_gateway(issuer, gateway_url):
 def test_token_does_not_work_on_other_server(issuer, gateway_url):
     token = get_token(issuer, f"{gateway_url}/orders/mcp",
                       [{"server": "orders", "tool": "count_orders"}])
+    # bound to the orders endpoint: a token error elsewhere, so the client
+    # gets a new token
     with httpx.Client(base_url=gateway_url) as gateway:
-        assert list_tools(gateway, token, server="billing") == []
-        response, message = call_tool(gateway, token, "count_orders", {"region": "eu"},
-                                      server="billing")
-        assert response.status_code == 400
-        assert message["error"]["code"] == -32602
+        for method, params_dict in [("tools/list", {}),
+                                    ("tools/call", {"name": "count_orders",
+                                                    "arguments": {"region": "eu"}})]:
+            response = gateway_test_support.mcp_post(gateway, method, params_dict, token,
+                                                     server="billing")
+            assert response.status_code == 401
+            assert "token is for another server" in response.headers["www-authenticate"]
 
 
 def test_consent_shows_tools_read_from_embedded_server(issuer, embedded_url):
@@ -240,8 +244,9 @@ def test_issued_token_is_enforced_by_embedded_server(issuer, embedded_url, gatew
         assert message["result"]["isError"] is True
         assert "call denied by token" in message["result"]["content"][0]["text"]
 
-    # no right on the gateway's `orders`: the tool is unknown there
+    # bound to the embedded server's endpoint: a token error at the gateway
     with httpx.Client(base_url=gateway_url) as gateway:
-        response, message = call_tool(gateway, token, "query_orders", {"customer": "alice"})
-        assert response.status_code == 400
-        assert message["error"]["code"] == -32602
+        response = gateway_test_support.mcp_post(
+            gateway, "tools/call", {"name": "query_orders", "arguments": {"customer": "alice"}},
+            token, server="orders")
+        assert response.status_code == 401

@@ -103,7 +103,11 @@
   },
   "expected": {
     "error": "unprojectable",
-    "code": "wrong_type"
+    "code": "wrong_type",
+    "path": [
+      "filter",
+      "limit"
+    ]
   },
   "notes": "Below the root too: a string where an integer is typed."
 }

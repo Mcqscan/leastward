@@ -1,0 +1,103 @@
+{
+  "name": "request_duplicate_tool_name",
+  "input": {
+    "server": "example",
+    "request": "{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"tools/call\", \"params\": {\"name\": \"tool\", \"name\": \"other\", \"arguments\": {}}}",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "count": {
+          "type": "integer"
+        },
+        "amount": {
+          "type": "number"
+        },
+        "both": {
+          "type": [
+            "integer",
+            "number"
+          ]
+        },
+        "flag": {
+          "type": "boolean"
+        },
+        "text": {
+          "type": "string"
+        },
+        "when": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "page": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "price": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "filter": {
+          "type": "object",
+          "properties": {
+            "limit": {
+              "type": "integer"
+            }
+          }
+        },
+        "numbers": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "quantity": {
+                "type": "number"
+              }
+            }
+          }
+        },
+        "labels": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          }
+        },
+        "model": {
+          "$ref": "#/$defs/Model"
+        }
+      },
+      "$defs": {
+        "Model": {
+          "type": "object",
+          "properties": {
+            "rate": {
+              "type": "number"
+            }
+          }
+        }
+      }
+    },
+    "time": "2026-06-01T00:00:00Z"
+  },
+  "expected": {
+    "error": "invalid_request"
+  },
+  "notes": "Duplicate names anywhere in the body, the tool's name included."
+}

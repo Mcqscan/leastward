@@ -517,7 +517,7 @@ def test_invalid_user_is_rejected(user):
         pytest.param(cv.AllItemsIn(["customer"], {"x"}), id="all-items-on-string"),
         # numbers on non-numeric arguments: `5` and `5.0` project differently
         pytest.param(cv.Equals(["untyped"], 5), id="equals-number-on-untyped"),
-        pytest.param(cv.OneOf(["untyped"], {5, "x"}), id="one-of-number-on-untyped"),
+        pytest.param(cv.OneOf(["untyped"], {5, 6}), id="one-of-number-on-untyped"),
         pytest.param(cv.Forbid(["untyped"], Decimal(5)), id="forbid-number-on-untyped"),
         pytest.param(cv.Forbid(["customer"], 5), id="forbid-number-on-string"),
         pytest.param(cv.AllItemsIn(["untyped_list"], {5}), id="all-items-number-on-untyped"),
@@ -573,6 +573,9 @@ def compile_one(constraint):
     (lambda: cv.AtMost(["status_list", -1], 5), errors.INVALID_PARAMETER),
     (lambda: cv.AtMost(["status_list", 2**53], 5), errors.INVALID_PARAMETER),
     (lambda: cv.AtMost(["status_list", True], 5), errors.INVALID_PARAMETER),
+    # a Python set merges True with 1: a mix would lose a value
+    (lambda: cv.OneOf(["limit"], {True, 2}), errors.INVALID_PARAMETER),
+    (lambda: cv.AllItemsIn(["status_list"], [False, Decimal("0.5")]), errors.INVALID_PARAMETER),
     (lambda: compile_one(cv.Between(["limit"], 10, 1)), errors.EMPTY_RANGE),
     (lambda: compile_one(cv.Between(["amount"], Decimal("1.5"), Decimal("1.25"))),
      errors.EMPTY_RANGE),

@@ -103,7 +103,10 @@
   },
   "expected": {
     "error": "unprojectable",
-    "code": "wrong_type"
+    "code": "wrong_type",
+    "path": [
+      "numbers"
+    ]
   },
   "notes": "An object where an array is typed."
 }

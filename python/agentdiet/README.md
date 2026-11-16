@@ -322,9 +322,9 @@ are combined with AND.
 - **Cost.** A typed string constraint on an array needs a bound on its size:
   without a `MaxItems` on the same path in the same policy, the compiler adds
   `MaxItems(path, 20)` (`cv.DEFAULT_MAX_ITEMS`). A block whose patterns could
-  take more than about 10 ms per call (`cv.MAX_PATTERN_COST_US`; about 28 µs
-  plus 0.36 µs per pattern character, per string or item) raises
-  `ValueError`.
+  take more than about 10 ms per call (`cv.MAX_PATTERN_COST`; about 28 µs
+  plus 0.36 µs per pattern character, per string or item, counted in
+  integer hundredths of a microsecond) raises `ValueError`.
 - **Messages.** Every constraint has `describe()` (one line in plain words)
   and `explain_violation(value)` (what is wrong and how to fix the call),
   used in refusal reasons, and `to_schema_fragment()` (JSON Schema keywords

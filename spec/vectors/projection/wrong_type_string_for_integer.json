@@ -101,7 +101,10 @@
   },
   "expected": {
     "error": "unprojectable",
-    "code": "wrong_type"
+    "code": "wrong_type",
+    "path": [
+      "count"
+    ]
   },
   "notes": "A typed argument must have a JSON type of its type set: a string under integer is refused."
 }

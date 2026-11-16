@@ -1,0 +1,37 @@
+{
+  "name": "all_items_in_date_times",
+  "input": {
+    "token": "EpAFCqMECgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2VydmVyCgFzCghtY3A6dG9vbAoBdAoKbWNwOnNjaGVtYQogMzg0OWU5NTQ4MTM1ZDg3NjYxMWI0ODE5YTY3NzQ2OGEKB21jcDphcmcKAXAKBWRhdGVzCgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgGIgkKBwiACBICEAIiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAEKBBoCCAMybgpSCgIIGxIICIYIEgMIhwgSCAiICBIDCIkIGjgKBQoDCIcICgUKAxiCCAoEGgIIFgoWIhQSBQoDCIkIEgUKAxiDCBIEGgIIFgoEGgIIGAoEEgIIAQoYCgIIGxISCIoIEgMYgggSAxiDCBIDGIsIMmgKZAoCCBsSCAiGCBIDGIIIEggIiAgSAxiDCBINCIwIEgMIjQgSAwiFCBoYCgUKAwiNCAoJCgdKBQoDGI4ICgQaAggGGiEKDAoKOggKBiCA8tbKBgoFCgMIhQgKBBoCCAUKBBICCAAQAjIoCiYKAggbEgcIBRIDCIkIGhcKBQoDCIkICggKBiCAnLjYBgoEGgIIAjIQCg4KAggbEggIjwgSAxiQCBIkCAASIHfS0K9txickSDHkUq6TrRFFhbgLPm50AZ78OcMsYe2bGkDWcX4qrLkcPkOzwbAPqBCcDEDqhW19vbZxRFzrWoZ-C0xO6DPuME2pjPcaxt3hvUOuE0hZTLN-X9cNbRX2anQIKAEiIgogWAedKln1xGokpUnLVmZDPAe9hxNjVtyU4J639upL7f0=",
+    "blocks": [
+      "ad:compiler(2);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 1;\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"3849e9548135d876611b4819a677468a\");\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg($p, $v), $p.starts_with([\"dates\"]), !{2026-01-01T00:00:00Z}.contains($v);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n"
+    ],
+    "operation": "call",
+    "server": "example",
+    "tool": "tool",
+    "arguments": {
+      "dates": [
+        "2026-01-01T01:00:00+01:00",
+        "2027-01-01T00:00:00Z"
+      ]
+    },
+    "schema": {
+      "type": "object",
+      "properties": {
+        "dates": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      }
+    },
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp"
+  },
+  "expected": {
+    "outcome": "denied",
+    "reason": "issuer grant: `dates[1]` = \"2027-01-01T00:00:00Z\" is not one of [2026-01-01T00:00:00Z]"
+  },
+  "notes": "Date-time items are compared as instants: the first item names the allowed instant with another offset, so the second one is named."
+}

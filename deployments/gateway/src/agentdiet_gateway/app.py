@@ -42,11 +42,15 @@ Implementation details:
          requires validating it, and agents are not browsers);
       3. token (see `agentdiet.resource_server`): 401 with `WWW-Authenticate: Bearer
          resource_metadata="<metadata URL>", error="invalid_token"`, also
-         for an expired token (any method); without `Authorization` header,
-         `resource_metadata` only (no error code, RFC 6750);
-      4. body: one JSON-RPC request object; duplicate keys and NaN /
-         Infinity are rejected, so the gateway and the server cannot read
-         different values from the same bytes;
+         for an expired token and a token bound to another endpoint (its
+         audience check fails against the endpoint's URI), any method;
+         without `Authorization` header, `resource_metadata` only (no
+         error code, RFC 6750);
+      4. body: one JSON-RPC request object, read by
+         `ts.parse_request_body`: NaN / Infinity are a parse error (-32700);
+         two members of the same name in one object, or a string holding a
+         UTF-16 surrogate, are an invalid request (-32600), so the gateway
+         and the server cannot read different values from the same bytes;
       5. routing headers (`MCP-Protocol-Version`, `Mcp-Method`, `Mcp-Name`)
          against the body and the `_meta` envelope, with the SDK's
          validation ladder;
@@ -69,7 +73,10 @@ Implementation details:
         its issuer has `catalog: true`, in one page, with `cacheScope:
         "private"` since the list depends on the token. Calls are still
         checked against the cached, unannotated schemas.
-      - `tools/call`: an unknown tool, or one `tools/list` would not show
+      - `tools/call`: params of the wrong shape (`ts.read_call_params`: a
+        `name` that is not a string, `arguments` present but not an
+        object, `null` included) get -32602 (invalid params). An unknown
+        tool, or one `tools/list` would not show
         (ungranted, removed by a caveat block), gets JSON-RPC error -32602
         (unknown tool); one hidden only because its schema changed since
         the token was compiled gets a tool result with `isError: true`
@@ -89,8 +96,8 @@ Implementation details:
         fact, server, tool and outcome; the arguments are not logged.
       - any other method: forwarded when the server has `passthrough` and
         the token lists at least one of its tools
-        (`resource_server.may_use_passthrough`: audience, rights, caveat
-        blocks; catalog facts do not count), else 404 with -32601 (method
+        (`resource_server.may_use_passthrough`: rights, caveat blocks;
+        catalog facts do not count), else 404 with -32601 (method
         not found, or not allowed by the token). The token cannot restrict
         the forwarded methods themselves.
     - forwarding is the upstream's (`Upstream.forward`, overridden for
@@ -109,7 +116,6 @@ Usage tips:
     uvicorn.run(create_app(config), host="127.0.0.1", port=8100)
 """
 
-import json
 import logging
 from contextlib import asynccontextmanager
 
@@ -127,6 +133,11 @@ from agentdiet.resource_server.resource_server import (
     is_tool_listed,
     may_use_passthrough,
     verify_authorization,
+)
+from agentdiet.tool_schema.tool_schema import (
+    InvalidRequestError,
+    parse_request_body,
+    read_call_params,
 )
 from jsonschema.exceptions import best_match
 from mcp.shared.inbound import (
@@ -182,13 +193,13 @@ def create_app(config):
         if "origin" in request.headers:
             return Response(status_code=403)
         resource_metadata_url = config.get_resource_metadata_url(upstream.config.name)
+        resource_uri = config.get_resource_uri(upstream.config.name)
         try:
             token, issuer = verify_authorization(request.headers.getlist("authorization"),
                                                  config.issuer_by_key_id_dict,
-                                                 upstream.config.name)
+                                                 upstream.config.name, resource_uri)
         except TokenError as error:
             return _unauthorized_response(error, resource_metadata_url)
-        resource_uri = config.get_resource_uri(upstream.config.name)
 
         body_dict = _parse_body(await request.body())
         if isinstance(body_dict, InboundLadderRejection):
@@ -324,11 +335,10 @@ async def _handle_tools_call(request, request_id, body_dict, upstream, token, re
     Raises:
         TokenError: The token expired.
     """
-    params_dict = body_dict["params"]
-    tool_name = params_dict.get("name")
-    if not isinstance(tool_name, str):
-        return _error_response(request_id, InboundLadderRejection(
-            INVALID_PARAMS, "params.name must be a string"))
+    try:
+        tool_name, arguments_dict = read_call_params(body_dict["params"])
+    except InvalidRequestError as error:
+        return _error_response(request_id, InboundLadderRejection(INVALID_PARAMS, str(error)))
     entry = upstream.tool_by_name_dict.get(tool_name)
     try:
         is_listed = entry is not None and is_tool_listed(
@@ -341,12 +351,6 @@ async def _handle_tools_call(request, request_id, body_dict, upstream, token, re
         _log_call(token, upstream, tool_name, "unknown tool")
         return _error_response(request_id, InboundLadderRejection(
             INVALID_PARAMS, f"Unknown tool: {tool_name}"))
-    arguments_dict = params_dict.get("arguments")
-    if arguments_dict is None:
-        arguments_dict = {}
-    if not isinstance(arguments_dict, dict):
-        return _error_response(request_id, InboundLadderRejection(
-            INVALID_PARAMS, "params.arguments must be an object"))
 
     schema_dict = entry.tool_dict["inputSchema"]
     rejection = validate_mcp_param_headers(schema_dict, arguments_dict, request.headers)
@@ -388,8 +392,9 @@ async def _forward(request, body_dict, upstream, token):
 def _parse_body(raw_body):
     """Parse one JSON-RPC request object, or return the rejection."""
     try:
-        body_dict = json.loads(raw_body, object_pairs_hook=_reject_duplicate_keys,
-                               parse_constant=_reject_constant)
+        body_dict = parse_request_body(raw_body)
+    except InvalidRequestError as error:
+        return InboundLadderRejection(INVALID_REQUEST, f"Invalid request: {error}")
     except ValueError as error:
         return InboundLadderRejection(PARSE_ERROR, f"Parse error: {error}")
     if not isinstance(body_dict, dict) or body_dict.get("jsonrpc") != "2.0":
@@ -402,21 +407,6 @@ def _parse_body(raw_body):
         return InboundLadderRejection(INVALID_REQUEST, "expected a request with a string or "
                                                        "integer id; notifications are not accepted")
     return body_dict
-
-
-def _reject_duplicate_keys(pair_list):
-    """object_pairs_hook for json.loads that rejects duplicate keys."""
-    object_dict = {}
-    for key, value in pair_list:
-        if key in object_dict:
-            raise ValueError(f"duplicate key {key!r}")
-        object_dict[key] = value
-    return object_dict
-
-
-def _reject_constant(name):
-    """parse_constant hook for json.loads that rejects NaN and Infinity."""
-    raise ValueError(f"invalid constant {name}")
 
 
 def _get_server_info_meta(upstream):

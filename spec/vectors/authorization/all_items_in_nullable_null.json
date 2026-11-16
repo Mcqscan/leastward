@@ -1,0 +1,36 @@
+{
+  "name": "all_items_in_nullable_null",
+  "input": {
+    "token": "Eo8FCqIECgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2VydmVyCgFzCghtY3A6dG9vbAoBdAoKbWNwOnNjaGVtYQogMjI3YmM3ZGY1ZGNiODdhMjgwOWUwN2RiZDAwZDcwOWQKB21jcDphcmcKAXAKBHRhZ3MKAWEKDG1jcDpyZXNvdXJjZQobaHR0cHM6Ly9tY3AuZXhhbXBsZS5jb20vbWNwGAYiCQoHCIAIEgIQAiIJCgcIChIDGIEIIg4KDAgEEgMYgggSAxiDCDIlCiMKAggbEggIhAgSAwiFCBoTCgUKAwiFCAoECgIQAQoEGgIIAzJuClIKAggbEggIhggSAwiHCBIICIgIEgMIiQgaOAoFCgMIhwgKBQoDGIIICgQaAggWChYiFBIFCgMIiQgSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBChgKAggbEhIIiggSAxiCCBIDGIMIEgMYiwgyZQphCgIIGxIICIYIEgMYgggSCAiICBIDGIMIEg0IjAgSAwiNCBIDCIUIGhgKBQoDCI0ICgkKB0oFCgMYjggKBBoCCAYaHgoJCgc6BQoDGI8ICgUKAwiFCAoEGgIIBQoEEgIIABACMigKJgoCCBsSBwgFEgMIiQgaFwoFCgMIiQgKCAoGIICcuNgGCgQaAggCMhAKDgoCCBsSCAiQCBIDGJEIEiQIABIgjcaXmmqstUeZ1LUPEjcDqs7Mz8fiWKmIA8PAGkRtPQEaQE1lmxyIYfmlDXHhG_BCBGOqn94ucM-P6weIg4Qk66QbCugs3u6JJBIjOqaOG8fwD6GoUacHmAMz0KTr3sl2gAcoASIiCiA2aAw8MfX7fjul7n2Kc9oDXjqY7NqrDgrGgJS-L_nk0g==",
+    "blocks": [
+      "ad:compiler(2);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 1;\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"227bc7df5dcb87a2809e07dbd00d709d\");\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg($p, $v), $p.starts_with([\"tags\"]), !{\"a\"}.contains($v);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n"
+    ],
+    "server": "example",
+    "tool": "tool",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "tags": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp",
+    "arguments": {
+      "tags": null
+    }
+  },
+  "expected": {
+    "decision": "deny",
+    "failed_checks": [],
+    "reason": "an argument has a value the token's checks cannot compare (a null, or another type than the check's); send a value of the type the check expects"
+  },
+  "notes": "An explicit null on a nullable array: all_items_in reads it as an item at the array's own path, and set membership of null is an evaluation error: denied."
+}

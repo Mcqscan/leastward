@@ -103,7 +103,10 @@
   },
   "expected": {
     "error": "unprojectable",
-    "code": "wrong_type"
+    "code": "wrong_type",
+    "path": [
+      "count"
+    ]
   },
   "notes": "An array where an integer is typed."
 }

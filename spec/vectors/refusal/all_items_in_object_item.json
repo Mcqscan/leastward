@@ -1,0 +1,35 @@
+{
+  "name": "all_items_in_object_item",
+  "input": {
+    "token": "EpMECqYDCgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2VydmVyCgFzCghtY3A6dG9vbAoBdAoKbWNwOnNjaGVtYQogNzRiMDEwZDg0ZjYxYjc0ZGVmYTRjNzNmODM1MmZmMzIKDG1jcDpyZXNvdXJjZQobaHR0cHM6Ly9tY3AuZXhhbXBsZS5jb20vbWNwGAYiCQoHCIAIEgIQAiIJCgcIChIDGIEIIg4KDAgEEgMYgggSAxiDCDIlCiMKAggbEggIhAgSAwiFCBoTCgUKAwiFCAoECgIQAQoEGgIIAzJuClIKAggbEggIhggSAwiHCBIICIgIEgMIiQgaOAoFCgMIhwgKBQoDGIIICgQaAggWChYiFBIFCgMIiQgSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBChgKAggbEhIIiggSAxiCCBIDGIMIEgMYiwgyKAomCgIIGxIHCAUSAwiJCBoXCgUKAwiJCAoICgYggJy42AYKBBoCCAIyEAoOCgIIGxIICIwIEgMYjQgSJAgAEiCq-M4nevYY1P7DUN35iQz88viQQMOnm4zfSfiFgw6adxpA0hZfXLoV20bZYodsPi31EeUN69VQJN10JqanWwA4k_g3i-JbfHJYOk3GhdXmmKYOLBSPiv8cCgWd3WW-FCkLBigBGucBCnsKB21jcDphcmcKAXAKAXUKAWEYBjJlCmEKAggbEggIhggSAxiCCBIICIgIEgMYgwgSDQiOCBIDCI8IEgMIhQgaGAoFCgMIjwgKCQoHSgUKAxiQCAoEGgIIBhoeCgkKBzoFCgMYkQgKBQoDCIUICgQaAggFCgQSAggAEAISJAgAEiAPQbbJZSXHUkwZyruqclMHTbqqHI20wqa5sixnqWmzcBpArWwW08xVCv-cEsBrErgU-xdNtelrHRV7Fl2R72Ohr_X4uj0TXOJJONBqxW8wwzcMT0d4jcbMUuK1Egkt6eDfACgBIiIKICyFb_lWPRlL2CdjxyVe2FkXW_wqRxj5hRplNiTlmjKi",
+    "blocks": [
+      "ad:compiler(2);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 1;\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"74b010d84f61b74defa4c73f8352ff32\");\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
+      "reject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg($p, $v), $p.starts_with([\"u\"]), !{\"a\"}.contains($v);\n"
+    ],
+    "operation": "call",
+    "server": "example",
+    "tool": "tool",
+    "arguments": {
+      "u": [
+        {
+          "k": "v"
+        }
+      ]
+    },
+    "schema": {
+      "type": "object",
+      "properties": {
+        "u": {
+          "type": "array"
+        }
+      }
+    },
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp"
+  },
+  "expected": {
+    "outcome": "denied",
+    "reason": "attenuation block 1: `u[0]` must be a single value: one of [\"a\"]"
+  },
+  "notes": "A hand-written all_items_in on untyped items: an item that is an object is not quoted, the reason asks for a single value."
+}

@@ -257,8 +257,21 @@ def test_listed_tools_respect_audience(make_token, issuer_by_key_id_dict):
     assert rs.get_listed_tool_set(token, "orders", ORDERS_TOOL_LIST,
                                   RESOURCE_URI) == {"query_orders"}
     other_uri = "https://mcp.example/other/mcp"
-    assert rs.get_listed_tool_set(token, "orders", ORDERS_TOOL_LIST, other_uri) == set()
-    assert not rs.may_use_passthrough(token, "orders", ORDERS_TOOL_LIST, other_uri)
+    with pytest.raises(rs.TokenError, match=rs.OTHER_AUDIENCE_TEXT):
+        rs.get_listed_tool_set(token, "orders", ORDERS_TOOL_LIST, other_uri)
+    with pytest.raises(rs.TokenError, match=rs.OTHER_AUDIENCE_TEXT):
+        rs.may_use_passthrough(token, "orders", ORDERS_TOOL_LIST, other_uri)
+
+
+def test_verification_rejects_a_token_for_another_endpoint(make_token, issuer_by_key_id_dict):
+    token_b64 = make_token([QUERY_POLICY], resource=RESOURCE_URI)
+
+    rs.verify_token(token_b64, issuer_by_key_id_dict, "orders", RESOURCE_URI)
+    # without the endpoint's URI, no audience check
+    rs.verify_token(token_b64, issuer_by_key_id_dict, "orders")
+    with pytest.raises(rs.TokenError, match=rs.OTHER_AUDIENCE_TEXT):
+        rs.verify_token(token_b64, issuer_by_key_id_dict, "orders",
+                        "https://mcp.example/other/mcp")
 
 
 def test_catalog_access_needs_fact_and_issuer_trust(issuer_key_pair, other_key_pair,
@@ -337,7 +350,7 @@ def test_authorize_call_respects_audience(make_token, issuer_by_key_id_dict):
     token, _ = rs.verify_token(make_token([QUERY_POLICY], resource=RESOURCE_URI),
                                issuer_by_key_id_dict, "orders")
 
-    with pytest.raises(rs.CallDeniedError):
+    with pytest.raises(rs.TokenError, match=rs.OTHER_AUDIENCE_TEXT):
         rs.authorize_call(token, "orders", "query_orders", {"customer": "alice"},
                           QUERY_SCHEMA, "https://mcp.example/other/mcp")
 

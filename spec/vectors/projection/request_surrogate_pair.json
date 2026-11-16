@@ -1,0 +1,110 @@
+{
+  "name": "request_surrogate_pair",
+  "input": {
+    "server": "example",
+    "request": "{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"tools/call\", \"params\": {\"name\": \"tool\", \"arguments\": {\"text\": \"\\ud83d\\ude00\"}}}",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "count": {
+          "type": "integer"
+        },
+        "amount": {
+          "type": "number"
+        },
+        "both": {
+          "type": [
+            "integer",
+            "number"
+          ]
+        },
+        "flag": {
+          "type": "boolean"
+        },
+        "text": {
+          "type": "string"
+        },
+        "when": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "page": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "price": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "filter": {
+          "type": "object",
+          "properties": {
+            "limit": {
+              "type": "integer"
+            }
+          }
+        },
+        "numbers": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "quantity": {
+                "type": "number"
+              }
+            }
+          }
+        },
+        "labels": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          }
+        },
+        "model": {
+          "$ref": "#/$defs/Model"
+        }
+      },
+      "$defs": {
+        "Model": {
+          "type": "object",
+          "properties": {
+            "rate": {
+              "type": "number"
+            }
+          }
+        }
+      }
+    },
+    "time": "2026-06-01T00:00:00Z"
+  },
+  "expected": {
+    "facts": [
+      "mcp:arg([\"text\"], \"😀\")",
+      "mcp:projection(1)",
+      "mcp:schema(\"example\", \"tool\", \"e40fd02eea0c5ed4919bf1dd5ea8725d\")",
+      "mcp:server(\"example\")",
+      "mcp:tool(\"tool\")",
+      "time(2026-06-01T00:00:00Z)"
+    ]
+  },
+  "notes": "A surrogate pair is one character (U+1F600): projected."
+}

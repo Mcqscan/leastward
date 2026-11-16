@@ -33,10 +33,17 @@ Implementation details:
       number or a decimal string, so `"0.1"` stays exact. A decimal string
       is ASCII digits with an optional leading `-` and an optional
       fraction (`.` then ASCII digits): no spaces, `_`, exponent, other
-      digits, `NaN` or `Infinity`. The `max` of `max_length` and `max_items` is an
-      integer. Other values are passed
-      as decoded; unit conversion against the schema happens when the
-      policy is compiled, as for Python-built constraints.
+      digits, `NaN` or `Infinity`; it is read by its exact value
+      (`"1.0000000"` is integral). Counts (the `max` of `max_length` and
+      `max_items`, from 0 to 2^53 - 1), path indexes and ports are
+      integral JSON numbers, read by value: `5.0` is 5, as a parser
+      reading numbers as doubles sees it; booleans are refused. Other
+      values are passed as decoded; unit conversion against the schema
+      happens when the policy is compiled, as for Python-built
+      constraints. `values` holding more than one kind of value (strings,
+      numbers, booleans) is refused, before any schema is read: a Biscuit
+      set holds one type of term, and a Python set would merge `true`
+      with `1`.
     - Keys other than the ones above are refused
       (`TOOL_POLICY_KEY_SET`, `CONSTRAINT_KEY_SET_BY_TYPE`): a typo such as
       `"constriants"` or `"maximum"` would otherwise drop a restriction
@@ -117,6 +124,7 @@ Usage tips:
 """
 
 import json
+import math
 import re
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
@@ -466,9 +474,9 @@ def _get_bool(json_dict, key, default):
 
 
 def _get_count(json_dict, key):
-    value = json_dict.get(key)
-    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-        raise PolicyFormatError(f"'{key}' must be a non-negative integer")
+    value = _to_integer(json_dict.get(key))
+    if value is None or not 0 <= value <= ts.MAX_SAFE_INTEGER:
+        raise PolicyFormatError(f"'{key}' must be an integer from 0 to 2^53 - 1")
     return value
 
 
@@ -477,11 +485,10 @@ def _get_port_list(json_dict, key):
         return None
     value_list = json_dict[key]
     is_valid = (isinstance(value_list, list) and value_list
-                and all(isinstance(value, int) and not isinstance(value, bool)
-                        for value in value_list))
+                and all(_to_integer(value) is not None for value in value_list))
     if not is_valid:
         raise PolicyFormatError(f"'{key}' must be a non-empty list of integers")
-    return value_list
+    return [_to_integer(value) for value in value_list]
 
 
 def _get_path(json_dict):
@@ -493,13 +500,29 @@ def _get_path(json_dict):
     if not is_valid:
         raise PolicyFormatError("'path' must be a non-empty list of keys / indexes "
                                 "(integers from 0 to 2^53 - 1)")
-    return path_list
+    return [step if isinstance(step, str) else _to_integer(step) for step in path_list]
 
 
 def _is_index(step):
     """Return whether a path step is an index the projection can emit."""
-    return (isinstance(step, int) and not isinstance(step, bool)
-            and 0 <= step <= ts.MAX_SAFE_INTEGER)
+    index = _to_integer(step)
+    return index is not None and 0 <= index <= ts.MAX_SAFE_INTEGER
+
+
+def _to_integer(value):
+    """Return an integral JSON number as an int (`5.0` is 5), or None.
+
+    By value, as the projection reads numbers: a parser reading JSON
+    numbers as doubles cannot tell `5.0` from `5`. Booleans are not
+    numbers, although Python's `True` is an int.
+    """
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float) and math.isfinite(value) and value.is_integer():
+        return int(value)
+    return None
 
 
 def _get_required(json_dict):
@@ -522,6 +545,11 @@ def _get_value_set(json_dict):
     for value in value_list:
         if isinstance(value, (dict, list)) or value is None:
             raise PolicyFormatError("'values' items must be strings, numbers or booleans")
+
+    # a Biscuit set holds one type of term; a Python set also merges true
+    # with 1 and false with 0
+    if cv.has_mixed_kinds(value_list):
+        raise PolicyFormatError("'values' must be strings only, numbers only or booleans only")
     return set(value_list)
 
 

@@ -63,8 +63,14 @@ Implementation details:
       `boolean` one, a number an `integer` / `number` one): a value of
       another type never equals a projected argument, so `Forbid(["count"],
       "0")` on an integer would never fire and `Equals` would deny every
-      call. Numeric bounds need an `integer` / `number` argument too. Such
-      constraints raise `ValueError`.
+      call. Numeric bounds need an argument typed `integer` and / or
+      `number` only (`null` aside), and `DateRange` a `string` argument
+      with `format: date-time`: on another type of the argument, a value
+      could only deny, with an evaluation error. Such constraints raise
+      `ValueError`. A value set (`OneOf`, `AllItemsIn`) holding more than
+      one kind of value (strings, numbers, booleans) raises it too
+      (`has_mixed_kinds`): Biscuit sets hold one type of term, and Python
+      sets merge `True` with 1.
     - bounds and values the projection refuses (an integer beyond +-(2^53 -
       1), a number beyond int64 once scaled, a date-time that is not RFC
       3339 or is before 1970) raise `ValueError`, like the call arguments
@@ -110,9 +116,10 @@ Implementation details:
       checks never read like another constraint's.
     - a regex condition is evaluated once per string, or once per item of
       an array, and Biscuit compiles the pattern at every evaluation: about
-      `PATTERN_BASE_COST_US` plus `PATTERN_CHARACTER_COST_US` per character
-      of the pattern (measured 2026-11-09: 58 us for one domain, 335 us for
-      twenty). Authorization blocks the event loop of the gateway or the
+      `PATTERN_BASE_COST` plus `PATTERN_CHARACTER_COST` per character of
+      the pattern, in hundredths of a microsecond (measured 2026-11-09: 58
+      us for one domain, 335 us for twenty). Costs are integers, so every
+      implementation sums them exactly. Authorization blocks the event loop of the gateway or the
       server (biscuit keeps the GIL), so the compiler bounds the worst case
       of each block:
       - a string type on an array needs a `MaxItems` on the same path in
@@ -120,7 +127,7 @@ Implementation details:
         added when the policy has none;
       - the estimated cost of the block's regex conditions (per condition:
         the cost of one evaluation, times the item bound for an array)
-        must not exceed `MAX_PATTERN_COST_US` (10 ms), otherwise compiling
+        must not exceed `MAX_PATTERN_COST` (10 ms), otherwise compiling
         raises `ValueError`.
       The estimate is deterministic, so the same policy always compiles or
       always fails, whatever the host's load. Several blocks add up; the
@@ -195,8 +202,10 @@ Implementation details:
       path steps, string values of `Equals`, `OneOf`, `AllItemsIn` and
       `Forbid`, `user`, the URI of `get_resource_check`) is refused when
       created if it holds `"`, `\\` or a line break (`UNSAFE_CHARACTERS`,
-      `check_text`): Biscuit renders strings unescaped, so such a string
-      would make the text of the block ambiguous. With this rule, every
+      `check_text`), or a UTF-16 surrogate (not Unicode text; Biscuit
+      strings cannot hold one): Biscuit renders strings unescaped, so a
+      quote or a line break would make the text of the block ambiguous.
+      With this rule, every
       compiled statement renders as one line ending in `;`, every string
       in it is `"` followed by characters other than `"` up to the next
       `"`, and the text of a compiled block splits into its statements
@@ -206,7 +215,12 @@ Implementation details:
       hold `\\`, written by the compiler only.
     - messages quote values with `quote_value` (JSON, at most
       `QUOTE_LENGTH` characters), so a parameter written by another holder
-      reaches the model as quoted data, never as free text.
+      reaches the model as quoted data, never as free text. Numbers are
+      written by value, not by their JSON text, so that a language reading
+      JSON numbers as doubles writes the same: positionally, without an
+      exponent, integral ones without a fraction (`2.0` as 2, `1e-05` as
+      0.00001). Sets and `enum` lists are ordered booleans, numbers
+      (numerically), strings (by code point), date-times.
     - `to_schema_fragment()` gives the JSON Schema keywords of a constraint
       for a listing that shows the token's constraints
       (`agentdiet.resource_server.listing`), never stricter than the
@@ -279,10 +293,11 @@ COMPILER_VERSION = 2
 # checks of a compiled block read; checked by every compiled block
 REQUIRED_PROJECTION_VERSION = 1
 # estimated cost of one regex evaluation (the pattern is compiled each
-# time), and the most the regex checks of one block may cost per call
-PATTERN_BASE_COST_US = 28
-PATTERN_CHARACTER_COST_US = 0.36
-MAX_PATTERN_COST_US = 10_000
+# time), and the most the regex checks of one block may cost per call, in
+# hundredths of a microsecond: integers, summed exactly
+PATTERN_BASE_COST = 2800
+PATTERN_CHARACTER_COST = 36
+MAX_PATTERN_COST = 1_000_000
 # item bound added to an array checked by a string type without MaxItems
 DEFAULT_MAX_ITEMS = 20
 QUOTE_LENGTH = 80
@@ -430,6 +445,7 @@ class OneOf:
     def __post_init__(self):
         _check_path(self.path_list)
         _check_values(self.value_set)
+        _check_value_mix(self.value_set)
 
     def compile(self, schema_dict):
         sub_schema_dict = _get_scalar_schema(schema_dict, self.path_list)
@@ -622,6 +638,7 @@ class AllItemsIn:
     def __post_init__(self):
         _check_path(self.path_list)
         _check_values(self.value_set)
+        _check_value_mix(self.value_set)
 
     def compile(self, schema_dict):
         sub_schema_dict = _get_argument_schema(schema_dict, self.path_list)
@@ -1111,7 +1128,7 @@ def compile_caveat_block(tool_policy_list, schema_by_tool_dict, expires_at=None)
     Raises:
         ValueError: `tool_policy_list` is empty, a tool has no schema, a
             constraint does not fit its argument's schema, the block's
-            regex checks could cost more than `MAX_PATTERN_COST_US` per
+            regex checks could cost more than `MAX_PATTERN_COST` per
             call, or `expires_at` is not an aware datetime.
     """
     if not tool_policy_list:
@@ -1149,7 +1166,7 @@ def compile_grant_block(tool_policy_list, schema_by_tool_dict, expires_at=None, 
         ValueError: `tool_policy_list` is empty (the token would grant no
             tool), a tool has no schema, a constraint does not fit its
             argument's schema, the block's regex checks could cost more
-            than `MAX_PATTERN_COST_US` per call, `expires_at` is not an
+            than `MAX_PATTERN_COST` per call, `expires_at` is not an
             aware datetime, or `user` is not a non-empty string.
     """
     if not tool_policy_list:
@@ -1276,9 +1293,24 @@ def check_text(value, label):
         ValueError: value is a string holding a character of
             `UNSAFE_CHARACTERS`.
     """
-    if isinstance(value, str) and any(character in UNSAFE_CHARACTERS for character in value):
+    if not isinstance(value, str):
+        return
+    if any(character in UNSAFE_CHARACTERS for character in value):
         raise er.PolicyError(er.PARAMETER_RULE, f"{label} must not contain '\"', '\\' or a "
                                                 f"line break: {value!r}")
+    if ts.holds_surrogate(value):
+        raise er.PolicyError(er.PARAMETER_RULE, f"{label} must be Unicode text, without a "
+                                                f"UTF-16 surrogate: {value!r}")
+
+
+def has_mixed_kinds(value_iterable):
+    """Return whether values hold more than one kind: strings, numbers, booleans.
+
+    Biscuit sets hold one type of term. Date-time strings (and `datetime`
+    values) are strings here: on a date-time argument they all become
+    dates. Python sets also merge `True` with 1 and `False` with 0.
+    """
+    return len({_get_value_kind(value) for value in value_iterable}) > 1
 
 
 def format_path(path_list):
@@ -1315,9 +1347,9 @@ class _Condition:
     predicate_code: str
     expression_code: str
     parameter_dict: dict
-    # estimated cost of one evaluation of its regex (0: none), evaluated
-    # once per item of item_path_list if set
-    pattern_cost_us: float = 0
+    # estimated cost of one evaluation of its regex, in hundredths of a
+    # microsecond (0: none), evaluated once per item of item_path_list if set
+    pattern_cost: int = 0
     item_path_list: list | None = None
 
 
@@ -1341,6 +1373,23 @@ def _check_values(value_iterable):
     """Raise ValueError if a string value holds an unsafe character."""
     for value in value_iterable:
         check_text(value, "string value")
+
+
+def _check_value_mix(value_iterable):
+    """Raise ValueError if a value set holds more than one kind of value."""
+    if has_mixed_kinds(value_iterable):
+        raise er.PolicyError(er.INVALID_PARAMETER, "a value set must hold strings only, "
+                                                   "numbers only or booleans only")
+
+
+def _get_value_kind(value):
+    """Return the kind of a value in a set: "boolean", "number" or "string"."""
+    # bool must be tested before int: bool is a subclass of int
+    if isinstance(value, bool):
+        return "boolean"
+    if isinstance(value, (int, float, Decimal)):
+        return "number"
+    return "string"
 
 
 def _get_argument_schema(schema_dict, path_list):
@@ -1442,7 +1491,7 @@ def _convert_value_set(value_set, schema_dict, path_list):
 
 
 def _make_value_condition(path_list, expression_code, parameter_dict, required,
-                          pattern_cost_us=0):
+                          pattern_cost=0):
     """Return the conditions on the single argument at path_list (as $v).
 
     required: the argument must exist and satisfy the expression; otherwise
@@ -1450,27 +1499,27 @@ def _make_value_condition(path_list, expression_code, parameter_dict, required,
     """
     if required:
         return [_Condition(_EXISTS, ARG_PREDICATE, expression_code,
-                           {"path": list(path_list), **parameter_dict}, pattern_cost_us)]
+                           {"path": list(path_list), **parameter_dict}, pattern_cost)]
     return [_Condition(_REJECT, ARG_PREDICATE, f"!({expression_code})",
-                       {"path": list(path_list), **parameter_dict}, pattern_cost_us)]
+                       {"path": list(path_list), **parameter_dict}, pattern_cost)]
 
 
 def _make_string_conditions(schema_dict, path_list, expression_code, parameter_dict,
                             required, allow_array):
     """Return the conditions of a typed string constraint (see the module docstring)."""
-    pattern_cost_us = 0
+    pattern_cost = 0
     if "pattern" in parameter_dict:
-        pattern_cost_us = (PATTERN_BASE_COST_US
-                           + PATTERN_CHARACTER_COST_US * len(parameter_dict["pattern"]))
+        pattern_cost = (PATTERN_BASE_COST
+                        + PATTERN_CHARACTER_COST * len(parameter_dict["pattern"]))
     if _get_string_kind(schema_dict, path_list, allow_array) == "string":
         return _make_value_condition(path_list, expression_code, parameter_dict, required,
-                                     pattern_cost_us)
+                                     pattern_cost)
 
     # every item
     condition_list = [
         _Condition(_REJECT, ITEM_PREDICATE,
                    f"{ITEM_PREFIX_EXPRESSION}!({expression_code})",
-                   {"prefix": list(path_list), **parameter_dict}, pattern_cost_us,
+                   {"prefix": list(path_list), **parameter_dict}, pattern_cost,
                    list(path_list)),
     ]
     if required:
@@ -1485,12 +1534,15 @@ def _make_bound_condition(schema_dict, path_list, min_value, max_value, required
     if min_value is None and max_value is None:
         raise er.PolicyError(er.NO_BOUNDS, f"bound constraint without bounds: {path_list!r}")
     sub_schema_dict = _get_scalar_schema(schema_dict, path_list)
-    if is_date and sub_schema_dict.get("format") != "date-time":
+    type_set = ts.get_type_set(sub_schema_dict) - {"null"}
+    # a value of another type of the argument could only deny, with an
+    # evaluation error
+    if is_date and (type_set != {"string"} or sub_schema_dict.get("format") != "date-time"):
         raise er.PolicyError(er.WRONG_TYPE,
-                             f"DateRange needs a date-time argument: {path_list!r}")
-    if not is_date and not ts.get_type_set(sub_schema_dict) & {"integer", "number"}:
-        raise er.PolicyError(er.WRONG_TYPE,
-                             f"numeric bound needs an integer/number argument: {path_list!r}")
+                             f"DateRange needs a date-time string argument: {path_list!r}")
+    if not is_date and not type_set <= {"integer", "number"}:
+        raise er.PolicyError(er.WRONG_TYPE, f"numeric bound needs an argument typed integer "
+                                            f"or number only: {path_list!r}")
 
     expression_list = []
     parameter_dict = {}
@@ -1525,7 +1577,7 @@ def _get_tool_allow_check(tool_policy_list):
 def _get_check_list(tool_policy_list, schema_by_tool_dict, expires_at):
     """Return the schema and constraint checks of all policies, and the expiry."""
     check_list = []
-    cost_us = 0
+    cost = 0
     for tool_policy in tool_policy_list:
         key = (tool_policy.server_name, tool_policy.tool_name)
         if key not in schema_by_tool_dict:
@@ -1540,16 +1592,16 @@ def _get_check_list(tool_policy_list, schema_by_tool_dict, expires_at):
         condition_list = []
         for constraint in tool_policy.constraint_list:
             condition_list += constraint.compile(schema_dict)
-        condition_list, policy_cost_us = _bound_pattern_cost(
+        condition_list, policy_cost = _bound_pattern_cost(
             tool_policy.constraint_list, condition_list, schema_dict)
-        cost_us += policy_cost_us
+        cost += policy_cost
         check_list += [_make_guarded_check(condition, *key) for condition in condition_list]
 
-    if cost_us > MAX_PATTERN_COST_US:
+    if cost > MAX_PATTERN_COST:
         raise er.PolicyError(er.COST_LIMIT,
                              f"the regex checks of one block could take about "
-                             f"{cost_us / 1000:.1f} ms per call, more than "
-                             f"{MAX_PATTERN_COST_US / 1000:g} ms: lower max_items, list fewer "
+                             f"{cost / 100_000:.1f} ms per call, more than "
+                             f"{MAX_PATTERN_COST / 100_000:g} ms: lower max_items, list fewer "
                              f"domains or hosts, or use fewer typed constraints")
     if expires_at is not None:
         if not isinstance(expires_at, datetime) or expires_at.tzinfo is None:
@@ -1561,7 +1613,9 @@ def _get_check_list(tool_policy_list, schema_by_tool_dict, expires_at):
 
 
 def _bound_pattern_cost(constraint_list, condition_list, schema_dict):
-    """Return (conditions with item bounds added, worst-case regex cost in us).
+    """Return (conditions with item bounds added, worst-case regex cost).
+
+    The cost is in hundredths of a microsecond.
 
     Arrays checked item by item by a regex condition get
     `MaxItems(path, DEFAULT_MAX_ITEMS)` unless the policy bounds them.
@@ -1574,20 +1628,20 @@ def _bound_pattern_cost(constraint_list, condition_list, schema_dict):
                                           max_count_by_path.get(path, constraint.max_count))
 
     added_condition_list = []
-    cost_us = 0
+    cost = 0
     for condition in condition_list:
-        if not condition.pattern_cost_us:
+        if not condition.pattern_cost:
             continue
         if condition.item_path_list is None:
-            cost_us += condition.pattern_cost_us
+            cost += condition.pattern_cost
             continue
         path = tuple(condition.item_path_list)
         if path not in max_count_by_path:
             max_count_by_path[path] = DEFAULT_MAX_ITEMS
             added_condition_list += MaxItems(list(path), DEFAULT_MAX_ITEMS).compile(schema_dict)
-        cost_us += condition.pattern_cost_us * max_count_by_path[path]
+        cost += condition.pattern_cost * max_count_by_path[path]
 
-    return condition_list + added_condition_list, cost_us
+    return condition_list + added_condition_list, cost
 
 
 def _make_guarded_check(condition, server_name, tool_name):
@@ -1606,9 +1660,11 @@ def _require_bool(value, name):
 
 
 def _require_count(value, name):
-    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+    # max_items writes the index of its count: the range of path indexes
+    if isinstance(value, bool) or not isinstance(value, int) \
+            or not 0 <= value <= ts.MAX_SAFE_INTEGER:
         raise er.PolicyError(er.INVALID_PARAMETER,
-                             f"{name} must be a non-negative integer: {value!r}")
+                             f"{name} must be an integer in [0, 2^53 - 1]: {value!r}")
 
 
 def _to_schema_number(value):
@@ -1638,8 +1694,42 @@ def _to_schema_value_list(value_list):
 
 
 def _sort_values(value_iterable):
-    """Return values in a stable order for messages (mixed types by their repr)."""
-    return sorted(value_iterable, key=lambda value: (type(value).__name__, repr(value)))
+    """Return values in the order of messages and listings.
+
+    Booleans (false first), then numbers in numeric order, then strings in
+    code point order, then date-times in time order.
+    """
+    return sorted(value_iterable, key=_get_value_order)
+
+
+def _get_value_order(value):
+    """Return the sort key of one value (see `_sort_values`)."""
+    if isinstance(value, bool):
+        return 0, value
+    if isinstance(value, (int, float, Decimal)):
+        return 1, _to_exact_decimal(value)
+    if isinstance(value, str):
+        return 2, value
+    if isinstance(value, datetime):
+        return 3, value
+    return 4, repr(value)
+
+
+def _to_exact_decimal(value):
+    """Return a number as a Decimal; a float as its shortest decimal (`repr`)."""
+    if isinstance(value, Decimal):
+        return value
+    return Decimal(repr(value)) if isinstance(value, float) else Decimal(value)
+
+
+def _render_number(value):
+    """Return a number positionally: integral values without a fraction, no exponent."""
+    decimal_value = _to_exact_decimal(value)
+    if not decimal_value.is_finite():
+        return str(value)
+    if decimal_value == decimal_value.to_integral_value():
+        return str(int(decimal_value))
+    return format(decimal_value.normalize(), "f")
 
 
 def _count(count, noun):
@@ -1649,9 +1739,9 @@ def _count(count, noun):
 
 def _render_value(value):
     """Return value as JSON-like text: numbers bare, strings quoted and escaped."""
-    # without an exponent: 1E+2 reads as 100
-    if isinstance(value, Decimal):
-        return format(value, "f")
+    # bool is a subclass of int: rendered by json.dumps
+    if isinstance(value, (int, float, Decimal)) and not isinstance(value, bool):
+        return _render_number(value)
     if isinstance(value, datetime):
         text = value.isoformat()
         return text.removesuffix("+00:00") + "Z" if text.endswith("+00:00") else text
@@ -1663,11 +1753,21 @@ def _render_value(value):
 
 
 def _is_same_value(value, allowed):
-    """Return whether a JSON value equals an allowed value in real units."""
+    """Return whether a JSON value equals an allowed value in real units.
+
+    A date-time string equals an allowed date-time when it names the same
+    instant, in whole seconds, as the projection reads it.
+    """
     if isinstance(value, bool) or isinstance(allowed, bool):
         return value is allowed
     if isinstance(value, (int, float)) and isinstance(allowed, (int, float, Decimal)):
         return Decimal(str(value)) == Decimal(str(allowed))
+    if isinstance(value, str) and isinstance(allowed, datetime):
+        try:
+            instant = ts.convert_leaf_value(value, {"format": "date-time"})
+        except ts.ProjectionError:
+            return False
+        return instant.replace(microsecond=0) == allowed
     return value == allowed
 
 
@@ -1702,14 +1802,16 @@ def _explain(path_list, value, requirement, required, hint="", item_accepts=None
     suffix = f"; {hint}" if hint else ""
     if value is MISSING:
         if required:
-            return f"`{path}` is missing; this grant requires it: {requirement}"
+            return f"`{path}` is missing; this token requires it: {requirement}"
         return f"`{path}` must be {requirement}"
     if value is None:
         return f"`{path}` is null; it must be {requirement}"
 
     if isinstance(value, list) and item_accepts is not None:
         for index, item in enumerate(value):
-            if isinstance(item, (dict, list)) or not item_accepts(item):
+            if isinstance(item, (dict, list)):
+                return f"`{path}[{index}]` must be a single value: {requirement}"
+            if not item_accepts(item):
                 return (f"`{path}[{index}]` = {quote_value(item)} is not "
                         f"{requirement}{suffix}")
         return f"`{path}`: every item must be {requirement}"

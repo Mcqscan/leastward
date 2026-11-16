@@ -1,0 +1,78 @@
+{
+  "name": "ref_recursive_in_nullable_union",
+  "input": {
+    "schema": {
+      "type": "object",
+      "properties": {
+        "head": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Node"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "$defs": {
+        "Node": {
+          "type": "object",
+          "properties": {
+            "next": {
+              "$ref": "#/$defs/Node"
+            }
+          }
+        }
+      }
+    }
+  },
+  "expected": {
+    "normalized": {
+      "type": "object",
+      "properties": {
+        "head": {
+          "type": [
+            "null",
+            "object"
+          ],
+          "properties": {
+            "next": {
+              "$ref": "#/$defs/Node"
+            }
+          }
+        }
+      },
+      "$defs": {
+        "Node": {
+          "type": "object",
+          "properties": {
+            "next": {
+              "$ref": "#/$defs/Node"
+            }
+          }
+        }
+      }
+    },
+    "summary": [
+      {
+        "path": [
+          "head"
+        ],
+        "type": [
+          "null",
+          "object"
+        ]
+      },
+      {
+        "path": [
+          "head",
+          "next"
+        ],
+        "type": []
+      }
+    ],
+    "schema_hash": "43932fd0dd3fd0ccb0044c676dfe5e98"
+  },
+  "notes": "A recursive reference behind a nullable union: the merged node takes the references expanded in its typed branch, and its children are normalized once, so head.next stays a $ref, as without the union. Normalizing the children again, with the references of the union's node only, would expand head.next one level more."
+}

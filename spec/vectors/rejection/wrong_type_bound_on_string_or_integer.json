@@ -1,0 +1,66 @@
+{
+  "name": "wrong_type_bound_on_string_or_integer",
+  "input": {
+    "block": "caveat",
+    "policies": [
+      {
+        "server": "example",
+        "tool": "tool",
+        "constraints": [
+          {
+            "type": "at_most",
+            "path": [
+              "code"
+            ],
+            "max": 5
+          }
+        ]
+      }
+    ],
+    "schemas": [
+      {
+        "server": "example",
+        "tool": "tool",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
+            "stamp": {
+              "type": "integer",
+              "format": "date-time"
+            },
+            "size": {
+              "type": [
+                "integer",
+                "number",
+                "null"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "server": "example",
+        "tool": "other",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "stage": "compile",
+    "class": "wrong_type"
+  },
+  "notes": "A numeric bound needs an argument typed integer or number only, null aside: on [\"string\", \"integer\"], a string could only deny, with an evaluation error."
+}

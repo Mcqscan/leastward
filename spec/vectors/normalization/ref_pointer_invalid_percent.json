@@ -1,0 +1,81 @@
+{
+  "name": "ref_pointer_invalid_percent",
+  "input": {
+    "schema": {
+      "type": "object",
+      "properties": {
+        "a": {
+          "$ref": "#/$defs/a%zz"
+        },
+        "b": {
+          "$ref": "#/$defs/%ff"
+        },
+        "c": {
+          "$ref": "#/$defs/%C3%A9"
+        }
+      },
+      "$defs": {
+        "a%zz": {
+          "type": "integer"
+        },
+        "ÿ": {
+          "type": "integer"
+        },
+        "é": {
+          "type": "integer"
+        }
+      }
+    }
+  },
+  "expected": {
+    "normalized": {
+      "type": "object",
+      "properties": {
+        "a": {
+          "$ref": "#/$defs/a%zz"
+        },
+        "b": {
+          "$ref": "#/$defs/%ff"
+        },
+        "c": {
+          "type": "integer"
+        }
+      },
+      "$defs": {
+        "a%zz": {
+          "type": "integer"
+        },
+        "ÿ": {
+          "type": "integer"
+        },
+        "é": {
+          "type": "integer"
+        }
+      }
+    },
+    "summary": [
+      {
+        "path": [
+          "a"
+        ],
+        "type": []
+      },
+      {
+        "path": [
+          "b"
+        ],
+        "type": []
+      },
+      {
+        "path": [
+          "c"
+        ],
+        "type": [
+          "integer"
+        ]
+      }
+    ],
+    "schema_hash": "9f5ebd94988bfbf4384e9be2dae6d2db"
+  },
+  "notes": "A % not followed by two hex digits (%zz), or percent-encoded bytes that are not UTF-8 (%ff), leave the reference unresolved: a and b stay untyped. %C3%A9 is the UTF-8 of e with an acute accent: c resolves."
+}
