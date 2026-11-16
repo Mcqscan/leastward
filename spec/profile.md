@@ -505,7 +505,7 @@ Every constraint compiles to one or more **conditions**. A condition is either a
 | `forbid` | `value` | any scalar type | none | `mcp:arg(PATH, VALUE)` |
 
 - An explicit `null` on a nullable argument denies the call under every other constraint of this table, in one of two ways:
-  - `equals`: `null` is unequal to the value, so the condition fails like any other value, and the refusal explains the `null` (section 8.7);
+  - `equals`: `null` is unequal to the value, so the condition fails like any other value, and the refusal explains the `null` (section 8.7) (`authorization/equals_nullable_null`);
   - `one_of`, `at_most`, `at_least`, `between` and `date_range`: comparing `null` is an evaluation error, and both forms fail closed on it (section 7.3) (`authorization/nullable_optional_null`).
 - `forbid` passes an absent argument, and denies only the one value: an explicit `null` on a nullable argument passes (`authorization/forbid_nullable_null`).
 - `between` and `date_range` with the lower bound above the upper one, compared in projected units, are `empty_range`; equal bounds compile. A `date_range` without bounds is `no_bounds` (`rejection/no_bounds`); on an argument without `format: date-time` it is `wrong_type` (`rejection/wrong_type_date_range_on_string`). Numeric bounds on an argument without `integer` or `number` are `wrong_type` (`rejection/wrong_type_bound_on_string`).
@@ -1103,6 +1103,12 @@ The guard's `S` and `T` MUST be strings and `PATH` a non-empty array. Then:
 - **Patterns.** `E` is `$v.matches(PATTERN)`, the `name_prefix` expression with its pattern, or `$v.length() <= N` (`max_length`). A `PATTERN` reads as the typed string constraint whose normalised parameters build exactly that text (section 5.5): `email_in_domain`, `email_list_in_domain` (not in the items form), `url_host_in` or `path_beneath` for `.matches`, `name_prefix` for its own expression. There is at most one; when there is none, the check is unrecognised. So only patterns a compiler writes are recognised.
 - **Units.** With the tool's schema, a value or bound read as an integer at a path whose node (section 3.4, in the normalised schema; for `all_items_in`, the node of `items`) has `number` in its type set is divided by 10^6, exactly: the value in real units. Without the schema, values stay in projected units (`decompilation/projected_units_without_schema`). In the JSON form, a bound read back is written as an integer when integral, else as its shortest decimal string (`compilation/at_most_number_canonical_readback`).
 - **Parameters.** The constraint read back MUST satisfy the parameter rules of its type (sections 5.2 and 5.5), else the check is unrecognised: a hand-written string holding `\` or a line break matches a shape but is not read as a constraint (`decompilation/backslash_in_string`). A value read back (`VALUE`, the items of `SET`) is a string, an integer, a boolean or a date, and a set is not empty; a bound (`MIN`, `MAX`) is an integer or a date, both bounds of one kind. Any other literal (`null`, an array, a string or boolean bound such as `$v >= "5"`) makes the check unrecognised.
+  - `decompilation/string_bound`
+  - `decompilation/boolean_bound`
+  - `decompilation/date_and_integer_bounds`
+  - `decompilation/null_value`
+  - `decompilation/array_value`
+  - `decompilation/forbid_null`
 
 A check that matches no shape, or whose values fail these rules, is **unrecognised**: it is never read as a constraint.
 

@@ -1253,6 +1253,25 @@ def get_decompilation_case_list():
         ("without_listing_alternative", (f'check if {guard} or mcp:arg(["count"], $v), '
                                         f"$v <= 10"),
          "A required constraint without the listing alternative."),
+        ("string_bound", (f'check if {guard} or mcp:arg(["count"], $v), $v >= "5" or '
+                         f"mcp:listing(true)"),
+         "A bound is an integer or a date, never a string, even a decimal one."),
+        ("boolean_bound", (f'check if {guard} or mcp:arg(["count"], $v), $v <= true or '
+                          f"mcp:listing(true)"),
+         "A boolean bound."),
+        ("date_and_integer_bounds", (f'check if {guard} or mcp:arg(["when"], $v), '
+                                    f"$v >= 2026-01-01T00:00:00Z && $v <= 5 or "
+                                    f"mcp:listing(true)"),
+         "Bounds of two kinds: neither between nor date_range."),
+        ("null_value", (f'check if {guard} or mcp:arg(["text"], $v), $v == null or '
+                       f"mcp:listing(true)"),
+         "A null value: values are strings, integers, booleans or dates."),
+        ("array_value", (f'check if {guard} or mcp:arg(["text"], $v), $v == [1, 2] or '
+                        f"mcp:listing(true)"),
+         "An array value."),
+        ("forbid_null", (f'reject if mcp:server("{SERVER}"), mcp:tool("{TOOL}"), '
+                        f'mcp:arg(["count"], null)'),
+         "The Forbid shape with a null value."),
     ]:
         add(name, check, notes, expect=unrecognized)
 
@@ -1491,6 +1510,11 @@ def get_authorization_case_list():
         ("null", {"page": None}, "deny", ("An explicit null under a nullable type: null <= 50 "
                                          "is a type error, Biscuit aborts the evaluation, so "
                                          "the call is denied with no failed check.")),
+    ])
+    add_kind("equals_nullable", [c("equals", ["page"], value=1, required=False)], [
+        ("null", {"page": None}, "deny", ("An explicit null under a nullable type: null == 1 "
+                                         "is false, not a type error, so the check fails "
+                                         "and its reason explains the null.")),
     ])
     add_kind("forbid_nullable", [c("forbid", ["page"], value=0)], [
         ("null", {"page": None}, "allow", ("An explicit null under a nullable type is not "
