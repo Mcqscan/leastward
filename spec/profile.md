@@ -1036,7 +1036,7 @@ array       = "[" [scalar *(", " scalar)] "]"
 set         = "{" [scalar *(", " scalar)] "}"
 ```
 
-A string literal is `"` followed by any characters but `"` up to the next `"`: the parameter rule makes this exact for compiled blocks. Its value is the text between the quotes, with nothing unescaped. A hand-written string holding `"` does not read as one literal. A date is the instant it names, in UTC. The items of an array or a set are separated by `, ` exactly; the items of a set may come in any order (section 6.6).
+A string literal is `"` followed by any characters but `"` up to the next `"`: the parameter rule makes this exact for compiled blocks. Its value is the text between the quotes, with nothing unescaped. A hand-written string holding `"` does not read as one literal. A date is the instant it names, in UTC. The items of an array or a set are separated by `, ` exactly; the items of a set may come in any order (section 6.6). Biscuit renders an empty set `{,}`, which is not a literal, and an empty map `{}`, which reads as a set without items; neither is read as a constraint (section 8.3).
 
 Vectors:
 
@@ -1109,6 +1109,8 @@ The guard's `S` and `T` MUST be strings and `PATH` a non-empty array. Then:
   - `decompilation/null_value`
   - `decompilation/array_value`
   - `decompilation/forbid_null`
+  - `decompilation/empty_set`
+  - `decompilation/empty_map`
 
 A check that matches no shape, or whose values fail these rules, is **unrecognised**: it is never read as a constraint.
 

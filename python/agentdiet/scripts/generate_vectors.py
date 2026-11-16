@@ -1272,6 +1272,13 @@ def get_decompilation_case_list():
         ("forbid_null", (f'reject if mcp:server("{SERVER}"), mcp:tool("{TOOL}"), '
                         f'mcp:arg(["count"], null)'),
          "The Forbid shape with a null value."),
+        ("empty_set", (f'check if {guard} or mcp:arg(["text"], $v), {{,}}.contains($v) or '
+                      f"mcp:listing(true)"),
+         "Biscuit renders an empty set {,}, which is no literal of the grammar."),
+        ("empty_map", (f'check if {guard} or mcp:arg(["text"], $v), {{}}.contains($v) or '
+                      f"mcp:listing(true)"),
+         ("Biscuit renders an empty map {}, which reads as a set without items: a set "
+          "read back is not empty.")),
     ]:
         add(name, check, notes, expect=unrecognized)
 

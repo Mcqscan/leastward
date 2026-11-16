@@ -167,10 +167,11 @@ matters; the commits hold the implementation details.
   it. `spec/rationale.md` explains the choices it makes: the type check
   instead of validation, the ranges of numbers and dates, the parameter
   rule, the schema hash, blocks, and the texts for the agent.
-- Vectors for the fixes and changes above (522 cases): offset minutes,
+- Vectors for the fixes and changes above (531 cases): offset minutes,
   value sets mixing booleans and numbers, a block exactly at the cost
   budget, numbers and value order in reasons and listings, date-time
-  items in a refusal.
+  items in a refusal, a null under `equals`, and checks whose values,
+  bounds or sets no compiler writes (read back as unrecognised).
 
 #### Changed
 
