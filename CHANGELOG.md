@@ -99,6 +99,20 @@ matters; the commits hold the implementation details.
   every string argument). `describe` of the string types takes
   `is_array`.
 
+- Refusal reasons and listing descriptions write numbers by their value,
+  positionally: `2` for a JSON `2.0`, `0.00001` for `1e-05`, never an
+  exponent. They used Python's rendering, which an implementation reading
+  JSON numbers as doubles cannot reproduce.
+- Values listed in "one of [...]" (reasons, descriptions) and in listing
+  `enum` / `items.enum` are ordered booleans, numbers in numeric order,
+  strings by code point, then date-times: `[9, 10]`, was `[10, 9]`.
+- The cost of a block's patterns is counted in integer hundredths of a
+  microsecond, so the sum is exact in every language:
+  `cv.PATTERN_BASE_COST` (2800), `cv.PATTERN_CHARACTER_COST` (36) and
+  `cv.MAX_PATTERN_COST` (1 000 000) replace the `_US` constants. A block
+  whose costs add up to the budget exactly now compiles; in floating
+  point the sum could round above it.
+
 #### Fixed
 
 - A boolean sub-schema (`"x": true` in `properties`) made the projection
@@ -122,11 +136,41 @@ matters; the commits hold the implementation details.
   schema, read in the new units: a bound of 100 on an integer read "at
   most 0.0001" once the argument was a number. Those checks are left out;
   the schema change is the reason.
+- A date-time with offset minutes over 59 (`+05:60`) was accepted, read
+  as the next hour; RFC 3339 allows minutes 00 to 59 only, and such a
+  value is now unprojectable (`invalid_date_time`), like other offsets
+  outside the grammar.
+- `values` holding both a boolean and a number (`one_of` with `[1, true]`)
+  silently lost one of them: a Python set merges `true` with `1`. The JSON
+  form now refuses such a list (`json_form`), and `OneOf` and `AllItemsIn`
+  refuse such a set (`invalid_parameter`).
+- The refusal of an `AllItemsIn` on date-time items named the first item
+  even when it was in the set: items are now compared as instants, so the
+  reason names the first item outside the set.
 
 ### Repository
 
+#### Added
+
+- `spec/profile.md`, the profile's text, as a draft of version 0.1:
+  vocabulary and encodings, schema reading (normalisation, argument
+  summary, schema hash), the projection of a call, the constraints with
+  their parameters, compiled conditions, grammars and cost model, grant
+  and caveat blocks, authorization and listing, and reading blocks back
+  for refusal reasons and listings, each rule naming the vectors that pin
+  it. `spec/rationale.md` explains the choices it makes: the type check
+  instead of validation, the ranges of numbers and dates, the parameter
+  rule, the schema hash, blocks, and the texts for the agent.
+- Vectors for the fixes and changes above (522 cases): offset minutes,
+  value sets mixing booleans and numbers, a block exactly at the cost
+  budget, numbers and value order in reasons and listings, date-time
+  items in a refusal.
+
 #### Changed
 
+- Version 0.1 of the profile stays open until its text is complete: the
+  vectors added or changed today after the freeze are part of it, and
+  `spec/vectors/VERSION` is unchanged.
 - The vectors are frozen as version 0.1 (`spec/vectors/VERSION`): from
   now on, a change in a vector is a profile change and bumps the version.
 - Authorization vectors of denied calls also pin what the resource server
