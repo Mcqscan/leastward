@@ -1,0 +1,14 @@
+{
+  "name": "catalog_index_string",
+  "input": {
+    "token": "Eo0BCiMKDWNhdGFsb2dfaW5kZXgKBHRydWUYAyIKCggIgAgSAxiBCBIkCAASIGJO21nMZo2ByYaZlvxtFLz0V8Zf3hb6HxSLg6rv32VCGkAiZcwloUvrdtmWOSDe56ll-mN14H3n41IBn2KUROsK_XXdBjbt6p75v4ogHE68rOE7D8PZYuhyTAT0HQYKCAMFIiIKINnX8Z72r8YxtHEENp3tX9QO-8-mzHEGH4mZfxzDcm19",
+    "blocks": [
+      "catalog_index(\"true\");\n"
+    ],
+    "operation": "has_catalog_index_access"
+  },
+  "expected": {
+    "allowed": false
+  },
+  "notes": "Only the boolean true counts, not the string."
+}

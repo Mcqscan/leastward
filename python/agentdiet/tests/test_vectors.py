@@ -49,7 +49,16 @@ Implementation details:
       - refusal: `rs.authorize_call` (or `rs.is_tool_listed` when
         `operation` says so): `allowed`, `denied` with the reason of
         `CallDeniedError`, `token_error` with the text of `TokenError`, or
-        `listed` / `unknown_tool`.
+        `listed` / `unknown_tool`;
+      - verification: what a resource server reads from a token before any
+        call, by `operation`: `rs.verify_token` at `time` (`verified`, or
+        `token_error` with the text of `TokenError`), `rs.has_catalog_access`
+        for `server` and `rs.has_catalog_index_access` (`allowed`), or
+        `rs.get_user` (`user`, null for none). Signature checks and key
+        trust are left out (Biscuit's and the deployment's): the runner
+        trusts the test key, under the root key id None the tokens carry,
+        for every server and with catalog facts, and verifies without a
+        server.
 
 Usage tips:
     uv run pytest tests/test_vectors.py -v
@@ -79,7 +88,7 @@ from biscuit_auth import (
 
 VECTOR_DIR = Path(__file__).resolve().parents[3] / "spec" / "vectors"
 FAMILY_LIST = ["normalization", "projection", "compilation", "authorization", "decompilation",
-               "listing", "refusal", "rejection"]
+               "listing", "refusal", "verification", "rejection"]
 CASE_KEY_LIST = ["name", "input", "expected", "notes"]
 
 _KEY_DICT = json.loads((VECTOR_DIR / "keys.json").read_text())
@@ -268,6 +277,31 @@ def test_listing(case):
     annotated_list = listing.annotate_tool_list(token, case_input["server"], tool_list,
                                                 **option_dict)
     assert annotated_list == case["expected"]["tools"]
+
+
+@pytest.mark.parametrize("case", load_case_list("verification"))
+def test_verification(case):
+    case_input, expected = case["input"], case["expected"]
+    issuer = rs.TrustedIssuer("vectors", None, PUBLIC_KEY, frozenset(), catalog=True)
+    operation = case_input["operation"]
+    if operation == "verify_token":
+        try:
+            rs.verify_token(case_input["token"], {None: issuer},
+                            now=parse_time(case_input["time"]))
+        except rs.TokenError as error:
+            assert expected == {"outcome": "token_error", "reason": str(error)}
+            return
+        assert expected == {"outcome": "verified"}
+        return
+
+    token = load_token(case_input)
+    if operation == "has_catalog_access":
+        assert expected == {"allowed": rs.has_catalog_access(token, issuer,
+                                                             case_input["server"])}
+    elif operation == "has_catalog_index_access":
+        assert expected == {"allowed": rs.has_catalog_index_access(token, issuer)}
+    else:
+        assert expected == {"user": rs.get_user(token)}
 
 
 @pytest.mark.parametrize("case", load_case_list("refusal"))

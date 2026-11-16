@@ -1,0 +1,14 @@
+{
+  "name": "user_two",
+  "input": {
+    "token": "Eq0BCkMKBWFsaWNlCgNib2IKB2V4YW1wbGUKBHRvb2wYAyIJCgcIChIDGIAIIgkKBwgKEgMYgQgiDgoMCAQSAxiCCBIDGIMIEiQIABIgHhSqeeesA6u2wI6ZP3jJOMgNJNsJgyPqarclpguV3ZgaQNZR55hIemUmZj-EIofCmGWm0HHi42yjifgRsyQ0YfaYFk2Q0tPH_pR0w4tbBuVUriC7wN72grDCEY1RMFWakwciIgoge9Oe2A7__zrNPh0kJnOd7wTk8PkktrmRhd_e6bPXcg0=",
+    "blocks": [
+      "user(\"alice\");\nuser(\"bob\");\nright(\"example\", \"tool\");\n"
+    ],
+    "operation": "get_user"
+  },
+  "expected": {
+    "user": null
+  },
+  "notes": "Two users: none (not exactly one)."
+}

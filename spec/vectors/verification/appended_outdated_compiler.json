@@ -1,0 +1,16 @@
+{
+  "name": "appended_outdated_compiler",
+  "input": {
+    "token": "EpMECqYDCgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2VydmVyCgFzCghtY3A6dG9vbAoBdAoKbWNwOnNjaGVtYQogY2E1Yjg2ZjE5Y2FkNGZiNzFhNWZiODcwOGNmMDc5ZTcKDG1jcDpyZXNvdXJjZQobaHR0cHM6Ly9tY3AuZXhhbXBsZS5jb20vbWNwGAYiCQoHCIAIEgIQAiIJCgcIChIDGIEIIg4KDAgEEgMYgggSAxiDCDIlCiMKAggbEggIhAgSAwiFCBoTCgUKAwiFCAoECgIQAQoEGgIIAzJuClIKAggbEggIhggSAwiHCBIICIgIEgMIiQgaOAoFCgMIhwgKBQoDGIIICgQaAggWChYiFBIFCgMIiQgSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBChgKAggbEhIIiggSAxiCCBIDGIMIEgMYiwgyKAomCgIIGxIHCAUSAwiJCBoXCgUKAwiJCAoICgYggJy42AYKBBoCCAIyEAoOCgIIGxIICIwIEgMYjQgSJAgAEiD4jD-2eZvwynh879ouXmt893OfUVR_GafcKRSVzo9giBpAxC2n1RMnB2NmkV0Y0dccOPuUYpu8yjZK1YTGNr8MKC42IG6Xb3pMRrha-9x5d0O3QuIdW7_pHeYrqP9lKxH5CygBGnkKDRgDIgkKBwiACBICEAESJAgAEiDzTDt-Hg29bcFBERdJWXNwPcVWXIBAhmAvSfcDBhqEqRpArEtYwqrOScfWVltnOJV-kUEscwN4qDS3-H45zJzmqA46nCx0nzJibiVoEOJXY1tLJh2Sms1K-q5Dt_R0nQYYDCgBIiIKIGnWgKa18HC7QGT02ahl_7kJcCvcZ6L7ZN-PB6LcoCzl",
+    "blocks": [
+      "ad:compiler(2);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 1;\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
+      "ad:compiler(1);\n"
+    ],
+    "operation": "verify_token",
+    "time": "2026-06-01T00:00:00Z"
+  },
+  "expected": {
+    "outcome": "verified"
+  },
+  "notes": "ad:compiler is read from the authority block only: an appended one changes nothing."
+}

@@ -1,0 +1,14 @@
+{
+  "name": "user_absent",
+  "input": {
+    "token": "EosBCiEKB2V4YW1wbGUKBHRvb2wYAyIOCgwIBBIDGIAIEgMYgQgSJAgAEiDayLAolWOuhjZWYnuUrmoKbiCRNivBpbARS4UuWzwmUhpAE9hZOZopAwVqh_zJ8dltz60GePvw9GXVen2kOLDq-ldPfldVss23bKdVxs38Byhw4j3ur58TclSyHpNsyIiBCCIiCiBypzzfl5OMJHtn-XvpCeZwzkhfcYbf87YfYhqL7WA2QQ==",
+    "blocks": [
+      "right(\"example\", \"tool\");\n"
+    ],
+    "operation": "get_user"
+  },
+  "expected": {
+    "user": null
+  },
+  "notes": "No user fact: none."
+}

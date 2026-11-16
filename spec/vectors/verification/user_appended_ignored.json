@@ -1,0 +1,15 @@
+{
+  "name": "user_appended_ignored",
+  "input": {
+    "token": "EpMECqYDCgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2VydmVyCgFzCghtY3A6dG9vbAoBdAoKbWNwOnNjaGVtYQogY2E1Yjg2ZjE5Y2FkNGZiNzFhNWZiODcwOGNmMDc5ZTcKDG1jcDpyZXNvdXJjZQobaHR0cHM6Ly9tY3AuZXhhbXBsZS5jb20vbWNwGAYiCQoHCIAIEgIQAiIJCgcIChIDGIEIIg4KDAgEEgMYgggSAxiDCDIlCiMKAggbEggIhAgSAwiFCBoTCgUKAwiFCAoECgIQAQoEGgIIAzJuClIKAggbEggIhggSAwiHCBIICIgIEgMIiQgaOAoFCgMIhwgKBQoDGIIICgQaAggWChYiFBIFCgMIiQgSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBChgKAggbEhIIiggSAxiCCBIDGIMIEgMYiwgyKAomCgIIGxIHCAUSAwiJCBoXCgUKAwiJCAoICgYggJy42AYKBBoCCAIyEAoOCgIIGxIICIwIEgMYjQgSJAgAEiBo15hnyqIJFCodd4tX-5ehBhqdViTFdSnt7Rzy1HitHxpAH0MNySVTiwhwKm32VnDpfBCUDNpyRjmiNPhdvkS2VBYW3Jb7BAwjEz6mv6mVJuw_i32mw9DudowUW0U3KXHLBigBGoIBChYKB21hbGxvcnkYAyIJCgcIChIDGI4IEiQIABIgIDP4pJkl5XQBKS3_D_cCfGQoDY4s5qj_YdBqJoclaY0aQHnDX3mQ6c6dsV9FwbK7rUtKrh0We31e-pjEz2h1EFHFejfY2qbTTdLRSEO2Ijmc10G1gN_4gK8OUTBonwN-FwUoASIiCiAnvWYgFg9_nAcQe5p7N0lOc4Ee8vU9EE-SrgiK2hwLhg==",
+    "blocks": [
+      "ad:compiler(2);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 1;\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
+      "user(\"mallory\");\n"
+    ],
+    "operation": "get_user"
+  },
+  "expected": {
+    "user": "alice"
+  },
+  "notes": "An appended user fact neither replaces nor adds to the authority block's."
+}

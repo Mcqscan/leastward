@@ -6,8 +6,8 @@ Intention:
     and `notes`, plus `spec/vectors/keys.json`, the fixed test key pair the
     tokens are signed with. Families: `normalization`, `projection`,
     `compilation`, `authorization`, `decompilation`, `listing`, `refusal`,
-    `rejection`. The case list below is the source; `expected` is what the
-    reference computes for each input. The runner,
+    `verification`, `rejection`. The case list below is the source;
+    `expected` is what the reference computes for each input. The runner,
     `tests/test_vectors.py`, checks the files with no other knowledge.
 
 Implementation details:
@@ -52,6 +52,12 @@ Implementation details:
         `listing.annotate_tool_list` shows them;
       - refusal: the outcome of `rs.authorize_call` (or `rs.is_tool_listed`)
         and its reason text;
+      - verification: by `operation`, `rs.verify_token` at `time`
+        (`verified`, or `token_error` and its text), `rs.has_catalog_access`
+        or `rs.has_catalog_index_access` (`allowed`), or `rs.get_user`
+        (`user`); the issuer is the test key, trusted for every server with
+        catalog facts (`get_vector_issuer`), and verification runs without
+        a server: key trust is deployment configuration, not profile;
       - rejection: the stage that refuses (`policy`: the JSON form and the
         constraints' own parameter checks; `resource`: the audience check;
         `compile`: compiling against the schemas) and the class of the
@@ -96,7 +102,7 @@ from biscuit_auth import (
 
 VECTOR_DIR = Path(__file__).resolve().parents[3] / "spec" / "vectors"
 FAMILY_LIST = ["normalization", "projection", "compilation", "authorization", "decompilation",
-               "listing", "refusal", "rejection"]
+               "listing", "refusal", "verification", "rejection"]
 KEY_SEED_TEXT = "agentdiet profile vectors: test key, public, never trusted"
 
 PRIVATE_KEY = PrivateKey.from_bytes(hashlib.sha256(KEY_SEED_TEXT.encode()).digest(),
@@ -1621,6 +1627,105 @@ def get_refusal_case_list():
     return case_list
 
 
+# ---------------------------------------------------------------- verification
+
+
+def get_verification_case_list():
+    """Return the cases of what a resource server reads from a token before any call."""
+    case_list = []
+    grant = get_grant([get_policy()])
+    right = f'right("{SERVER}", "{TOOL}");'
+    verified = "verified"
+    outdated = rs.OUTDATED_COMPILER_TEXT
+    expired = "token expired"
+
+    def add(name, token, notes, operation, expect, **input_dict):
+        case_list.append({"name": name, "notes": notes, "token": token, "expect": expect,
+                          "input": {"operation": operation, **input_dict}})
+
+    def add_verify(name, token, notes, reason, time=NOW):
+        expect = {"outcome": "verified"} if reason == verified else {
+            "outcome": "token_error", "reason": reason}
+        add(name, token, notes, "verify_token", expect, time=time)
+
+    def source(text, *block_text_list):
+        return {"grant_source": text, "blocks": [{"source": block_text}
+                                                 for block_text in block_text_list]}
+
+    # verification: the compiler version and the expiry, as token errors
+    add_verify("compiled_grant", grant, "A grant of the current compiler, before its expiry.",
+               verified)
+    add_verify("outdated_compiler", source(f"ad:compiler(1);\n{right}"),
+               "An authority block naming only older compilers is a token error: the holder "
+               "must get a new token.", outdated)
+    add_verify("without_compiler", source(f'catalog("{SERVER}");'),
+               "A token without ad:compiler passes verification (e.g. a catalog token); its "
+               "calls and listings are denied by the authorizer's compiler check.", verified)
+    add_verify("recent_among_versions", source(f"ad:compiler(1);\nad:compiler(2);\n{right}"),
+               "One version at or above the minimum is enough.", verified)
+    add_verify("appended_outdated_compiler", with_blocks(grant, {"source": "ad:compiler(1);"}),
+               "ad:compiler is read from the authority block only: an appended one changes "
+               "nothing.", verified)
+    add_verify("appended_compiler_does_not_renew", source(f"ad:compiler(1);\n{right}",
+                                                          "ad:compiler(2);"),
+               "An appended ad:compiler(2) does not renew an outdated token.", outdated)
+    add_verify("expired", grant, "After the expiry of the grant: a token error, not a "
+               "denial.", expired, time=AFTER_EXPIRY)
+    add_verify("at_expiry", grant, "At the expiry instant: the check is inclusive.", verified,
+               time=EXPIRES_AT)
+    add_verify("caveat_expired", with_blocks(get_grant([get_policy()], expires_at=None),
+                                             get_caveat([get_policy()], expires_at=NOW)),
+               "An appended block may shorten the lifetime: its expiry is a token error too.",
+               expired, time=AFTER_EXPIRY)
+    add_verify("expiry_other_shape", with_blocks(grant, {
+        "source": "check if time($t), $t < 2026-01-01T00:00:00Z;"}),
+        "A time check in another shape (strict comparison) that fails is not an expiry: "
+        "verification passes, and calls are denied by the check.", verified)
+    expiry_check = get_grant_statement_list()[-2]
+    add_verify("expired_and_outdated", source(f"ad:compiler(1);\n{right}\n{expiry_check};"),
+               "Expiry is checked before the compiler version.", expired, time=AFTER_EXPIRY)
+
+    # catalog facts count from the authority block only
+    for name, token, server, allowed, notes in [
+        ("catalog_granted", source(f'catalog("{SERVER}");'), SERVER, True,
+         "catalog(server) in the authority block: the holder may list every tool."),
+        ("catalog_other_server", source(f'catalog("{SERVER}");'), "elsewhere", False,
+         "Only for the server it names."),
+        ("catalog_absent", grant, SERVER, False, "A grant without catalog."),
+        ("catalog_appended", with_blocks(grant, {"source": f'catalog("{SERVER}");'}), SERVER,
+         False, "catalog in an appended block counts for nothing."),
+    ]:
+        add(name, token, notes, "has_catalog_access", {"allowed": allowed}, server=server)
+    for name, token, allowed, notes in [
+        ("catalog_index_granted", source("catalog_index(true);"), True,
+         "catalog_index(true) in the authority block lets the holder list the servers."),
+        ("catalog_index_false", source("catalog_index(false);"), False,
+         "false grants nothing."),
+        ("catalog_index_string", source('catalog_index("true");'), False,
+         "Only the boolean true counts, not the string."),
+        ("catalog_index_appended", with_blocks(grant, {"source": "catalog_index(true);"}),
+         False, "catalog_index in an appended block counts for nothing."),
+    ]:
+        add(name, token, notes, "has_catalog_index_access", {"allowed": allowed})
+
+    # the user of the authority block
+    for name, token, user, notes in [
+        ("user_compiled", get_grant([get_policy()], user="alice@example.com"),
+         "alice@example.com", "The user(...) fact the compiler writes."),
+        ("user_absent", source(right), None, "No user fact: none."),
+        ("user_two", source(f'user("alice");\nuser("bob");\n{right}'), None,
+         "Two users: none (not exactly one)."),
+        ("user_not_string", source(f"user(5);\n{right}"), None,
+         "A user that is not a string: none."),
+        ("user_appended_ignored", with_blocks(grant, {"source": 'user("mallory");'}), "alice",
+         "An appended user fact neither replaces nor adds to the authority block's."),
+        ("user_appended_only", source(right, 'user("mallory");'), None,
+         "An appended user fact alone gives no user."),
+    ]:
+        add(name, token, notes, "get_user", {"user": user})
+    return case_list
+
+
 # ---------------------------------------------------------------- machinery
 
 
@@ -1837,6 +1942,35 @@ def compute_refusal(case_input, _):
     return {"outcome": "allowed"}
 
 
+def get_vector_issuer():
+    """Return the issuer the vectors trust: the test key, for any server, with catalog facts.
+
+    Which key is trusted for which server is deployment configuration, not
+    profile: verification runs without a server, so the trust check is
+    skipped. Tokens carry no root key id (None).
+    """
+    return rs.TrustedIssuer("vectors", None, PUBLIC_KEY, frozenset(), catalog=True)
+
+
+def compute_verification(case_input, _):
+    issuer = get_vector_issuer()
+    operation = case_input["operation"]
+    if operation == "verify_token":
+        try:
+            rs.verify_token(case_input["token"], {None: issuer},
+                            now=parse_time(case_input["time"]))
+        except rs.TokenError as error:
+            return {"outcome": "token_error", "reason": str(error)}
+        return {"outcome": "verified"}
+
+    token = load_token(case_input["token"])
+    if operation == "has_catalog_access":
+        return {"allowed": rs.has_catalog_access(token, issuer, case_input["server"])}
+    if operation == "has_catalog_index_access":
+        return {"allowed": rs.has_catalog_index_access(token, issuer)}
+    return {"user": rs.get_user(token)}
+
+
 CASE_LIST_BY_FAMILY = {
     "normalization": get_normalization_case_list,
     "projection": get_projection_case_list,
@@ -1845,6 +1979,7 @@ CASE_LIST_BY_FAMILY = {
     "decompilation": get_decompilation_case_list,
     "listing": get_listing_case_list,
     "refusal": get_refusal_case_list,
+    "verification": get_verification_case_list,
     "rejection": get_rejection_case_list,
 }
 COMPUTE_BY_FAMILY = {
@@ -1855,6 +1990,7 @@ COMPUTE_BY_FAMILY = {
     "decompilation": compute_decompilation,
     "listing": compute_listing,
     "refusal": compute_refusal,
+    "verification": compute_verification,
     "rejection": compute_rejection,
 }
 

@@ -1,0 +1,17 @@
+{
+  "name": "appended_compiler_does_not_renew",
+  "input": {
+    "token": "EqMBCjkKC2FkOmNvbXBpbGVyCgdleGFtcGxlCgR0b29sGAMiCQoHCIAIEgIQASIOCgwIBBIDGIEIEgMYgggSJAgAEiD24yZ3kKKGfyWA358M6HbQDolglNDr4gVvYynph_pC5RpAB_oVeOIsF2XmShI6CEd1fobR7-X-NXBdspvlIywc5R-7qms3K3ctUYByfA770DJbQ6TiS8wXhK0wzO7NKUhoBxp3Cg0YAyIJCgcIgAgSAhACEiQIABIg7fQkNIUamt17Ym0mWT1AXHrDKReTKaUPGGD2v83YASEaQDEE4fsHhJY4Up0qm2Ze8BYOFgSiWQL8oloP3Sxt5mBaK_bw9hNNOqbPIFb4jX4lxHrs-E2NmYcLbzDOpVkKwA0iIgog65q7j7uSwDSGHhloYYRZnu8H0d8GblaGyUcxj4rYuyY=",
+    "blocks": [
+      "ad:compiler(1);\nright(\"example\", \"tool\");\n",
+      "ad:compiler(2);\n"
+    ],
+    "operation": "verify_token",
+    "time": "2026-06-01T00:00:00Z"
+  },
+  "expected": {
+    "outcome": "token_error",
+    "reason": "token compiled by an outdated issuer; get a new token"
+  },
+  "notes": "An appended ad:compiler(2) does not renew an outdated token."
+}

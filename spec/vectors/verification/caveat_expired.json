@@ -1,0 +1,17 @@
+{
+  "name": "caveat_expired",
+  "input": {
+    "token": "EukDCvwCCgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2VydmVyCgFzCghtY3A6dG9vbAoBdAoKbWNwOnNjaGVtYQogY2E1Yjg2ZjE5Y2FkNGZiNzFhNWZiODcwOGNmMDc5ZTcKDG1jcDpyZXNvdXJjZQobaHR0cHM6Ly9tY3AuZXhhbXBsZS5jb20vbWNwGAYiCQoHCIAIEgIQAiIJCgcIChIDGIEIIg4KDAgEEgMYgggSAxiDCDIlCiMKAggbEggIhAgSAwiFCBoTCgUKAwiFCAoECgIQAQoEGgIIAzJuClIKAggbEggIhggSAwiHCBIICIgIEgMIiQgaOAoFCgMIhwgKBQoDGIIICgQaAggWChYiFBIFCgMIiQgSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBChgKAggbEhIIiggSAxiCCBIDGIMIEgMYiwgyEAoOCgIIGxIICIwIEgMYjQgSJAgAEiB2Wgv7E0Pt3e8G4nIbVcZPtWjERgMDyOJ-Xeh8iwK6gBpA_JUI04IteZRQsmHVfbJQquYdRS37evAHYRSRfaiX3N2G7GBslroDq4Q-ohPed7ffU6YzKJGAWToQLj6E5ApyAygBGswCCt8BGAYyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAEKBBoCCAMyGgoYCgIIGxIICIYIEgMYgggSCAiICBIDGIMIMm4KUgoCCBsSCAiGCBIDCIcIEggIiAgSAwiJCBo4CgUKAwiHCAoFCgMYgggKBBoCCBYKFiIUEgUKAwiJCBIFCgMYgwgSBBoCCBYKBBoCCBgKBBICCAEKGAoCCBsSEgiKCBIDGIIIEgMYgwgSAxiLCDIoCiYKAggbEgcIBRIDCIkIGhcKBQoDCIkICggKBiCAl_PQBgoEGgIIAhIkCAASIBZZQuxYFpSjot11iFiwJErYv5oDyWDdK2GSHBI6EUkGGkBMDQzZekXhCfNJOilitP2JCeFIwVImX_3mGjbP0a1oOxu7v40vbxnkYo1Kapgl2-QQtZIp5krRGV0GkDLMB8sPKAEiIgoghBxs5LspECuI9A9LTI5-vNQjmwi8teopwuMpvFysJKw=",
+    "blocks": [
+      "ad:compiler(2);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 1;\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
+      "check if mcp:projection($v), $v >= 1;\ncheck if mcp:server(\"example\"), mcp:tool(\"tool\");\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\ncheck if time($t), $t <= 2026-06-01T00:00:00Z;\n"
+    ],
+    "operation": "verify_token",
+    "time": "2027-01-01T00:00:00Z"
+  },
+  "expected": {
+    "outcome": "token_error",
+    "reason": "token expired"
+  },
+  "notes": "An appended block may shorten the lifetime: its expiry is a token error too."
+}

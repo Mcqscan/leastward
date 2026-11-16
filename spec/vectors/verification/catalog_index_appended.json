@@ -1,0 +1,15 @@
+{
+  "name": "catalog_index_appended",
+  "input": {
+    "token": "EpMECqYDCgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2VydmVyCgFzCghtY3A6dG9vbAoBdAoKbWNwOnNjaGVtYQogY2E1Yjg2ZjE5Y2FkNGZiNzFhNWZiODcwOGNmMDc5ZTcKDG1jcDpyZXNvdXJjZQobaHR0cHM6Ly9tY3AuZXhhbXBsZS5jb20vbWNwGAYiCQoHCIAIEgIQAiIJCgcIChIDGIEIIg4KDAgEEgMYgggSAxiDCDIlCiMKAggbEggIhAgSAwiFCBoTCgUKAwiFCAoECgIQAQoEGgIIAzJuClIKAggbEggIhggSAwiHCBIICIgIEgMIiQgaOAoFCgMIhwgKBQoDGIIICgQaAggWChYiFBIFCgMIiQgSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBChgKAggbEhIIiggSAxiCCBIDGIMIEgMYiwgyKAomCgIIGxIHCAUSAwiJCBoXCgUKAwiJCAoICgYggJy42AYKBBoCCAIyEAoOCgIIGxIICIwIEgMYjQgSJAgAEiDNzEuMCWbs5DRorSyA7njgGb5BCQ3QmdlmvdwZPRC79hpAuJCFajmivI3ueSxeVQzr_22CkY0rzXxVKl6JiRjrkZiJ_K1LbzO4LAGO29hWSAosj2IHWHZ9THSfEaf4riETDSgBGogBChwKDWNhdGFsb2dfaW5kZXgYAyIJCgcIjggSAjABEiQIABIg9JoyzSiM3taFg3TM_INFdKN_tJrva8pSBreMdWxdHdcaQO2pzvwFRjlh-vNtk4Ypj09BTyYvQwa09Zr4VAbE1fI9sH1OgtVHaJ0rFePv1vvsFx3zQ0BtnNggPUgVfnTrtAIoASIiCiAvrZHNgdazuAbaf-g2BRk--0W5CYdRndxx4rmG2JVD4g==",
+    "blocks": [
+      "ad:compiler(2);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 1;\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
+      "catalog_index(true);\n"
+    ],
+    "operation": "has_catalog_index_access"
+  },
+  "expected": {
+    "allowed": false
+  },
+  "notes": "catalog_index in an appended block counts for nothing."
+}

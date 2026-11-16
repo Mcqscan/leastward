@@ -67,7 +67,8 @@ Implementation details:
     - catalog facts count only for issuers trusted with `catalog=True`.
     - `get_user` reads the `user(<user>)` fact of the authority block, which
       only the issuer can write: attenuated tokens keep it, appended blocks
-      cannot change it.
+      cannot change it. Only a string counts, and only when it is the one
+      user of the block.
     - `authorize_call` runs `agentdiet.tool_schema.authorize_call` with the
       default policies. A denial, or an argument that cannot be projected
       into facts, raises `CallDeniedError` with a reason for the agent, and
@@ -103,9 +104,9 @@ Implementation details:
     - `max_time` (calls, listings, passthrough) is the authorizer's time
       limit; None means `ts.AUTHORIZER_MAX_TIME`. The expiry check keeps the
       default: it runs no argument check.
-    - `now` (calls, listings, passthrough) fixes the time of the
-      authorization (`ts.authorize_call`); None means the current time.
-      Token verification always uses the current time.
+    - `now` (verification, calls, listings, passthrough) fixes the time of
+      the authorization (`ts.authorize_call`) or of the expiry check; None
+      means the current time.
     - no revocation check yet (see the root TODO.md).
 
 Usage tips:
@@ -234,7 +235,7 @@ def verify_authorization(authorization_list, issuer_by_key_id_dict, server_name=
     return verify_token(token_b64, issuer_by_key_id_dict, server_name)
 
 
-def verify_token(token_b64, issuer_by_key_id_dict, server_name=None):
+def verify_token(token_b64, issuer_by_key_id_dict, server_name=None, now=None):
     """Verify a base64 token and check its issuer may grant the server.
 
     Args:
@@ -243,6 +244,8 @@ def verify_token(token_b64, issuer_by_key_id_dict, server_name=None):
             root key id.
         server_name (str | None): Name of the called server; None skips the
             issuer trust check, for requests not aimed at one server.
+        now (datetime | None): Aware time of the expiry check; None means
+            the current time.
 
     Returns:
         tuple[Biscuit, TrustedIssuer]: The verified token and its issuer.
@@ -269,7 +272,7 @@ def verify_token(token_b64, issuer_by_key_id_dict, server_name=None):
     if server_name is not None and server_name not in issuer.server_set:
         raise TokenError("token issuer is not trusted for this server")
 
-    _check_expiry(token)
+    _check_expiry(token, now)
     _check_compiler_version(token)
     return token, issuer
 
@@ -408,13 +411,13 @@ def has_catalog_index_access(token, issuer):
 
 
 def get_user(token):
-    """Return the `user` fact of the authority block, or None if not exactly one."""
+    """Return the `user` of the authority block, or None unless it is exactly one string."""
     authorizer = AuthorizerBuilder().build(token)
     fact_list = authorizer.query(Rule("subject($user) <- user($user)"))
     user_set = {fact.terms[0] for fact in fact_list}
-    if len(user_set) != 1:
+    if len(user_set) != 1 or not isinstance(next(iter(user_set)), str):
         return None
-    return str(next(iter(user_set)))
+    return next(iter(user_set))
 
 
 def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict, resource_uri,
@@ -507,9 +510,11 @@ def is_expired(token):
     return False
 
 
-def _check_expiry(token):
-    """Raise TokenError if an expiry check of the token fails now."""
-    builder = ts.build_authorizer_builder([Fact("time({now})", {"now": datetime.now(tz=UTC)})],
+def _check_expiry(token, now=None):
+    """Raise TokenError if an expiry check of the token fails at now (None: the current time)."""
+    if now is None:
+        now = datetime.now(tz=UTC)
+    builder = ts.build_authorizer_builder([Fact("time({now})", {"now": now.astimezone(UTC)})],
                                           [Policy("allow if true")])
     try:
         builder.build(token).authorize()

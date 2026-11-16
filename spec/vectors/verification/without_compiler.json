@@ -1,0 +1,15 @@
+{
+  "name": "without_compiler",
+  "input": {
+    "token": "EooBCiAKB2NhdGFsb2cKB2V4YW1wbGUYAyIKCggIgAgSAxiBCBIkCAASIEZqI-rpHG0M34qBDxGkamrqATnWhV0B8IczQtaq2JwHGkDL5vV84mgqvJfioJc-V0CiK3WZXWYfHJTCydJddwgMt8tqr5qFEIZEpEyQwHgPciCOPyUckUu37VrG7GBRgKcOIiIKIIINkjhLVoxHiHoqD1VoBex8GrRqP8wKMfU-qGwn9RNo",
+    "blocks": [
+      "catalog(\"example\");\n"
+    ],
+    "operation": "verify_token",
+    "time": "2026-06-01T00:00:00Z"
+  },
+  "expected": {
+    "outcome": "verified"
+  },
+  "notes": "A token without ad:compiler passes verification (e.g. a catalog token); its calls and listings are denied by the authorizer's compiler check."
+}
