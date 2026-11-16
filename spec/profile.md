@@ -2,7 +2,7 @@
 
 Version 0.1, **draft**: chapters 1, 9, 10 and 11 are not written yet, and the text may change until the version is final. The conformance vectors of this version are in [`vectors/`](vectors/) (`vectors/VERSION`). The reasons behind the rules are in [`rationale.md`](rationale.md), which is not normative.
 
-The profile says how an MCP (Model Context Protocol) `tools/call` is authorized with a Biscuit token: how a call becomes facts, how a tool's input schema is read, what each constraint compiles to, how a block is read back for refusals and listings, and which limits apply. Two implementations that follow it accept and refuse the same calls with the same tokens, and explain their refusals in the same words.
+The profile says how an MCP (Model Context Protocol) `tools/call` is authorized with a Biscuit token: how a call becomes facts, how a tool's input schema is read, what each constraint compiles to, how a block is read back for refusals and listings, and which limits apply. Two different implementations (e.g., *Python* and *TypeScript*) that follow it accept and refuse the same calls with the same tokens, and explain their refusals in the same words.
 
 ## Contents
 
@@ -47,7 +47,7 @@ The authorizer adds these facts for a call or a listing (chapter 4, chapter 7):
 | --- | --- |
 | `mcp:server(S)` | The name of the called MCP server, a string. |
 | `mcp:tool(T)` | The name of the called tool, a string. |
-| `time(D)` | The time of the call, a date. |
+| `time(D)` | The time of the request being authorized (a call, or a listing), a date in UTC, in whole seconds. |
 | `mcp:projection(N)` | The projection version of the authorizer, an integer: `1` in this version. |
 | `mcp:schema(S, T, H)` | The schema hash (section 3.6) of the called tool's current input schema. |
 | `mcp:resource(U)` | The canonical URI of the called endpoint ([RFC 8707](https://www.rfc-editor.org/rfc/rfc8707)), a string. |
