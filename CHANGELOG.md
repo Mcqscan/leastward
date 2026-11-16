@@ -8,6 +8,76 @@ changes are grouped by subproject, then by type (Added, Changed, Removed,
 Fixed, Security). Each entry says what now behaves differently and why it
 matters; the commits hold the implementation details.
 
+## 2026-11-16
+
+### python/agentdiet
+
+#### Added
+
+- Every refusal of a policy carries an error code: `errors.PolicyError` (a
+  `ValueError`; `json_form.PolicyFormatError` is one) has a `code` such as
+  `unknown_path`, `untyped_argument`, `wrong_type` or
+  `unprojectable_value` (`errors.CODE_LIST`), so the issuer, Studio and
+  other implementations can tell the reasons apart without reading the
+  message. Messages are unchanged.
+- An argument that cannot be projected raises `ts.ProjectionError`, with a
+  `code` (`wrong_type`, `too_precise`, `out_of_range`,
+  `invalid_date_time`) and the argument's path.
+
+#### Changed
+
+- The projection checks the JSON type of every typed argument: a string
+  under `integer`, a `null` under a type without `null`, or an object where
+  an array is typed now makes the call unprojectable, refused before any
+  check runs. Wrong-typed values used to reach the checks, where `Forbid`
+  and `MaxItems` let them through; a server no longer needs to validate
+  arguments against the `inputSchema` before authorizing (the gateway and
+  the embedded server still do, for `enum` and `pattern`).
+- An integral number on an argument without `number` in its type is
+  projected as an integer whatever its JSON text (`5.0` as 5, like `5`),
+  so implementations that read JSON numbers as doubles project the same.
+  Integers must be within +-(2^53 - 1), the ones a double holds exactly;
+  larger ones are refused, as arguments and as bounds or values.
+- Date-times must be RFC 3339: a space separator, the basic format
+  (`20260101T120000Z`), week dates, an offset without its colon or a comma
+  before the fraction, all accepted until now, are refused; `t` and `z` in
+  lower case are now accepted. Dates before 1970 are refused.
+- A decimal string in the JSON form (`min`, `max`) is ASCII digits with an
+  optional `-` and fraction only: `" 5 "`, `"1_0"`, `"1e3"`, `"NaN"` and
+  non-ASCII digits used to be read by Python's `Decimal`.
+- `json_form.constraint_to_json` writes a non-integral bound as a decimal
+  string (`"12.5"`), exact: as a JSON number, `9223372036854.775807` read
+  back as `9223372036854.775`.
+- The reason given for a call with an argument that cannot be projected is
+  one fixed text per cause, naming the argument (e.g. "argument rejected:
+  `count` must be of type integer, as the tool's schema says"), instead of
+  Python's exception text. A call where a check meets a value it cannot
+  compare (a `null` against a bound) gets a reason of its own instead of
+  "the token does not grant the tool".
+- The compiler refuses a value (`Equals`, `OneOf`, `AllItemsIn`, `Forbid`)
+  whose JSON type is not in the argument's type set: `Forbid(["count"],
+  "0")` on an integer compiled to a check that never fired.
+
+#### Fixed
+
+- A boolean sub-schema (`"x": true` in `properties`) made the projection
+  raise `AttributeError`; its leaves are now projected as untyped ones.
+- An integer beyond the signed 64-bit range raised `TypeError` inside
+  biscuit.
+- `$ref` pointers read `01`, `١` and `²` as array indexes (`²` raised
+  `ValueError`); only ASCII digits without a leading zero index now.
+
+### Repository
+
+#### Changed
+
+- The vectors pin the class of every rejection (the error code) and the
+  code of every unprojectable call, which runners now compare. Compilation
+  cases also say what each statement of the block reads back as, which
+  replaces 62 decompilation cases cut from compiled blocks; decompilation
+  keeps the fixed shapes, units without a schema and the checks that must
+  not be recognised.
+
 ## 2026-11-13
 
 ### python/agentdiet
@@ -60,21 +130,11 @@ matters; the commits hold the implementation details.
   as `"constriants"` or `"maximum"` used to drop a restriction silently.
 - `json_form.get_argument_list` is derived from the argument summary; its
   output is unchanged.
-- The compiler refuses a value (`Equals`, `OneOf`, `AllItemsIn`, `Forbid`)
-  whose JSON type is not in the argument's type set: `Forbid(["count"],
-  "0")` on an integer compiled to a check that never fired.
 
 #### Fixed
 
 - An expiry with a UTC offset other than zero (`+02:00`) made compiling a
   block raise inside biscuit; it is now written in UTC.
-- A boolean sub-schema (`"x": true` in `properties`) made the projection
-  raise `AttributeError`; its leaves are now projected as untyped ones.
-- An integer beyond the signed 64-bit range raised `TypeError` inside
-  biscuit: as an argument it is now unprojectable (`ValueError`, the call
-  is refused), as a bound or value the compiler refuses it.
-- `$ref` pointers read `01`, `١` and `²` as array indexes (`²` raised
-  `ValueError`); only ASCII digits without a leading zero index now.
 - A decompiler test compared the `repr()` of sets and failed for some hash
   seeds.
 
