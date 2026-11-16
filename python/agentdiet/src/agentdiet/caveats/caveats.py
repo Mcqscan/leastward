@@ -1732,11 +1732,21 @@ def _render_value(value):
 
 
 def _is_same_value(value, allowed):
-    """Return whether a JSON value equals an allowed value in real units."""
+    """Return whether a JSON value equals an allowed value in real units.
+
+    A date-time string equals an allowed date-time when it names the same
+    instant, in whole seconds, as the projection reads it.
+    """
     if isinstance(value, bool) or isinstance(allowed, bool):
         return value is allowed
     if isinstance(value, (int, float)) and isinstance(allowed, (int, float, Decimal)):
         return Decimal(str(value)) == Decimal(str(allowed))
+    if isinstance(value, str) and isinstance(allowed, datetime):
+        try:
+            instant = ts.convert_leaf_value(value, {"format": "date-time"})
+        except ts.ProjectionError:
+            return False
+        return instant.replace(microsecond=0) == allowed
     return value == allowed
 
 

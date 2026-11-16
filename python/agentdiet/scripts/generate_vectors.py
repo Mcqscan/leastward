@@ -1791,6 +1791,13 @@ def get_refusal_case_list():
             {"when": "2025-01-01T00:00:00Z"}, "Dates as read back: UTC, with an offset.")
     add_one("all_items_in", c("all_items_in", ["strings"], values=["a", "b"]),
             {"strings": ["a", "c"]}, "The first item outside the set is named.")
+    date_schema = {"type": "object", "properties": {
+        "dates": {"type": "array", "items": {"type": "string", "format": "date-time"}}}}
+    add("all_items_in_date_times", get_grant([get_policy([
+        c("all_items_in", ["dates"], values=["2026-01-01T00:00:00Z"])])], schema=date_schema),
+        {"dates": ["2026-01-01T01:00:00+01:00", "2027-01-01T00:00:00Z"]},
+        "Date-time items are compared as instants: the first item names the allowed instant "
+        "with another offset, so the second one is named.", "denied", schema=date_schema)
     add_one("all_items_in_nested", c("all_items_in", ["strings"], values=["a"]),
             {"strings": [["a"]]}, "A nested array where the items are strings: the "
                                   "projection refuses it.")
