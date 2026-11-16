@@ -86,6 +86,9 @@ matters; the commits hold the implementation details.
   projection emits, in the JSON form and in the constructors: a negative
   index made a required constraint deny every call and an optional one
   restrict nothing.
+- `compile_grant_block` refuses an empty policy list (`empty_block`), as
+  `compile_caveat_block` does: the token would grant no tool. The issuer
+  already refused to issue one.
 - Listing descriptions and refusal reasons write UTC dates with `Z`
   (`2026-01-01T00:00:00Z`, was `+00:00`), as everywhere else, and a count
   of one in the singular ("at most 1 byte", "at most 1 item").
@@ -114,11 +117,19 @@ matters; the commits hold the implementation details.
   compile time.
 - A path index beyond the signed 64-bit range raised `TypeError` inside
   biscuit.
+- The refusal reason of a call to a tool whose schema changed also
+  explained the argument checks of the blocks compiled against the old
+  schema, read in the new units: a bound of 100 on an integer read "at
+  most 0.0001" once the argument was a number. Those checks are left out;
+  the schema change is the reason.
 
 ### Repository
 
 #### Changed
 
+- Authorization vectors of denied calls also pin what the resource server
+  tells the caller: the refusal `reason`, or `token_error` for an expired
+  token.
 - The vectors cover what no case exercised (511 cases, 465 before): the
   subdomain branches of the email and URL grammars at the label boundary
   (`evilexample.com`), `PathBeneath` on `/` and with `.`, empty and
@@ -126,8 +137,8 @@ matters; the commits hold the implementation details.
   0.5 s after the expiry, a date 0.999 s past `before`), the scoping of
   checks to their tool and server, `mcp:arg`, `mcp:schema`,
   `mcp:projection` and `mcp:listing` facts in appended blocks, compiled
-  text with non-ASCII characters, tabs, `.` and `/` in names, a grant
-  without policies and a duplicate policy, property names needing JSON
+  text with non-ASCII characters, tabs, `.` and `/` in names, a duplicate
+  policy, property names needing JSON
   escapes in the schema hash, and the listing and refusal lines of
   `Forbid`, `EmailListInDomain` and subdomains.
 - The vectors pin the class of every rejection (the error code) and the
