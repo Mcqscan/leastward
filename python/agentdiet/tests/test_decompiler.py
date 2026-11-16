@@ -6,8 +6,10 @@ Intention:
     recognized from its Datalog source with its server, tool, path and
     parameters (values in real units with the tool's schema, projected
     without); tool allow-list, expiry, compiler version, projection
-    version, audience and required arrays are recognized too; checks of other shapes (raw Datalog, a foreign
-    pattern, a string containing `"`) are not; a recognized shape from a
+    version, audience and required arrays are recognized too; checks of
+    other shapes (raw Datalog, a foreign pattern, a string containing `"`,
+    values and bounds no compiler writes, such as `null`, an array, a
+    string bound or a date with an integer) are not; a recognized shape from a
     forged block renders its values as quoted data. Every violation of
     every type, in a real refusal, gives its recognized message, and values
     are quoted within `QUOTE_LENGTH`.
@@ -212,6 +214,13 @@ _GUARD = f'mcp:server("{SERVER_NAME}"), mcp:tool("{TOOL_NAME}")'
     f'reject if {_GUARD}, mcp:arg(["to", "x"], $item)',
     'reject if mcp:server(1), mcp:tool("send"), mcp:arg(["status"], "x")',
     "check if mcp:server(\"a\"), mcp:tool(\"b\") or mcp:server(\"c\")",
+    # literals no compiler writes as values or bounds
+    f'reject if {_GUARD}, mcp:arg(["d"], $v), !($v >= 2026-01-01T00:00:00Z && $v <= 5)',
+    f'reject if {_GUARD}, mcp:arg(["d"], $v), !($v >= "a")',
+    f'reject if {_GUARD}, mcp:arg(["d"], $v), !($v <= true)',
+    f'reject if {_GUARD}, mcp:arg(["d"], $v), !($v == null)',
+    f'reject if {_GUARD}, mcp:arg(["d"], $v), !($v == [1, 2])',
+    f'reject if {_GUARD}, mcp:arg(["d"], null)',
 ])
 def test_other_shapes_are_not_recognized(source):
     assert dc.recognize_check(source) is None

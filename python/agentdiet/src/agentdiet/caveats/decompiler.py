@@ -30,7 +30,11 @@ Implementation details:
       (`grammars.parse_*_pattern`, which re-renders the pattern and
       compares), so only patterns the compiler writes are recognized.
     - values of value and bound constraints are projected values (numbers
-      of `number` arguments in millionths). With the tool's `inputSchema`,
+      of `number` arguments in millionths). A value must be a string, an
+      integer, a boolean or a date, and a set must not be empty; bounds
+      must be integers or dates, both of one kind. Other literals (`null`,
+      arrays, a string bound, a date with an integer) are not compiled
+      shapes, so the check is not recognized. With the tool's `inputSchema`,
       they are converted back to real units (`Decimal`); without it, they
       stay projected.
     - an `items` variant (every item of an array) comes back with
@@ -276,11 +280,15 @@ def _build_value(expression_code, variant):
             return _to_real_value(value, schema_dict, path_list)
 
         if expression_code == cv.EQUALS_EXPRESSION:
+            _check_value(parameter_dict["value"])
             constraint = cv.Equals(path_list, real(parameter_dict["value"]), required)
         elif expression_code == cv.ONE_OF_EXPRESSION:
+            _check_value_set(parameter_dict["value_set"])
             constraint = cv.OneOf(path_list, {real(value) for value in
                                               parameter_dict["value_set"]}, required)
         else:
+            _check_bounds([parameter_dict[name] for name in ("min_value", "max_value")
+                           if name in parameter_dict])
             min_value = parameter_dict.get("min_value")
             max_value = parameter_dict.get("max_value")
             if isinstance(min_value, datetime) or isinstance(max_value, datetime):
@@ -339,8 +347,34 @@ def _build_pattern_constraint(path_list, pattern, required, variant):
     raise ValueError("unknown pattern")
 
 
+def _check_value(value):
+    """Raise TypeError unless value is a literal a compiled value can be."""
+    if not isinstance(value, (str, int, datetime)):
+        raise TypeError(f"not a constraint value: {value!r}")
+
+
+def _check_value_set(value_set):
+    """Raise ValueError or TypeError unless value_set holds compiled values."""
+    if not isinstance(value_set, set) or not value_set:
+        raise ValueError(f"not a constraint value set: {value_set!r}")
+    for value in value_set:
+        _check_value(value)
+
+
+def _check_bounds(bound_list):
+    """Raise TypeError or ValueError unless the bounds are integers or dates of one kind."""
+    is_date_set = set()
+    for bound in bound_list:
+        if isinstance(bound, bool) or not isinstance(bound, (int, datetime)):
+            raise TypeError(f"not a bound: {bound!r}")
+        is_date_set.add(isinstance(bound, datetime))
+    if len(is_date_set) > 1:
+        raise ValueError("a date bound with an integer bound")
+
+
 def _build_all_items_in(parameter_dict, schema_dict):
     path_list = _get_path(parameter_dict, "prefix")
+    _check_value_set(parameter_dict["value_set"])
     value_set = {_to_real_value(value, schema_dict, path_list + [0])
                  for value in parameter_dict["value_set"]}
     return CONSTRAINT, path_list, cv.AllItemsIn(path_list, value_set)
@@ -348,6 +382,7 @@ def _build_all_items_in(parameter_dict, schema_dict):
 
 def _build_forbid(parameter_dict, schema_dict):
     path_list = _get_path(parameter_dict, "path")
+    _check_value(parameter_dict["value"])
     value = _to_real_value(parameter_dict["value"], schema_dict, path_list)
     return CONSTRAINT, path_list, cv.Forbid(path_list, value)
 

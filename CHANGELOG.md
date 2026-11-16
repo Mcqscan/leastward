@@ -147,6 +147,12 @@ matters; the commits hold the implementation details.
 - The refusal of an `AllItemsIn` on date-time items named the first item
   even when it was in the set: items are now compared as instants, so the
   reason names the first item outside the set.
+- The decompiler read checks with values or bounds no compiler writes as
+  constraints: a date bound with an integer bound became a `date_range`
+  "between 2026-01-01T00:00:00Z and 5", and a string bound, a boolean
+  bound, a `null` or an array value were read too. Values must be
+  strings, integers, booleans or dates, sets non-empty, and bounds
+  integers or dates of one kind; other checks are unrecognised.
 
 ### Repository
 
