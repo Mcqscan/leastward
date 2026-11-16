@@ -86,6 +86,15 @@ matters; the commits hold the implementation details.
   projection emits, in the JSON form and in the constructors: a negative
   index made a required constraint deny every call and an optional one
   restrict nothing.
+- Listing descriptions and refusal reasons write UTC dates with `Z`
+  (`2026-01-01T00:00:00Z`, was `+00:00`), as everywhere else, and a count
+  of one in the singular ("at most 1 byte", "at most 1 item").
+- In listings, a string type on an array argument is described as required
+  when its array is ("(required)", was "(when present)", although the
+  array was added to `required`), and "(every item)" is shown only when
+  the argument is an array ("(for an array: every item)" was shown on
+  every string argument). `describe` of the string types takes
+  `is_array`.
 
 #### Fixed
 
