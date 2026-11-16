@@ -1102,7 +1102,7 @@ The guard's `S` and `T` MUST be strings and `PATH` a non-empty array. Then:
 - **Required.** The `exists` form reads as required, the `reject` forms as optional; the items form of a typed string constraint reads as optional, since whether its array is required is the separate `required_array` check.
 - **Patterns.** `E` is `$v.matches(PATTERN)`, the `name_prefix` expression with its pattern, or `$v.length() <= N` (`max_length`). A `PATTERN` reads as the typed string constraint whose normalised parameters build exactly that text (section 5.5): `email_in_domain`, `email_list_in_domain` (not in the items form), `url_host_in` or `path_beneath` for `.matches`, `name_prefix` for its own expression. There is at most one; when there is none, the check is unrecognised. So only patterns a compiler writes are recognised.
 - **Units.** With the tool's schema, a value or bound read as an integer at a path whose node (section 3.4, in the normalised schema; for `all_items_in`, the node of `items`) has `number` in its type set is divided by 10^6, exactly: the value in real units. Without the schema, values stay in projected units (`decompilation/projected_units_without_schema`). In the JSON form, a bound read back is written as an integer when integral, else as its shortest decimal string (`compilation/at_most_number_canonical_readback`).
-- **Parameters.** The constraint read back MUST satisfy the parameter rules of its type (sections 5.2 and 5.5), else the check is unrecognised: a hand-written string holding `\` or a line break matches a shape but is not read as a constraint (`decompilation/backslash_in_string`).
+- **Parameters.** The constraint read back MUST satisfy the parameter rules of its type (sections 5.2 and 5.5), else the check is unrecognised: a hand-written string holding `\` or a line break matches a shape but is not read as a constraint (`decompilation/backslash_in_string`). A value read back (`VALUE`, the items of `SET`) is a string, an integer, a boolean or a date, and a set is not empty; a bound (`MIN`, `MAX`) is an integer or a date, both bounds of one kind. Any other literal (`null`, an array, a string or boolean bound such as `$v >= "5"`) makes the check unrecognised.
 
 A check that matches no shape, or whose values fail these rules, is **unrecognised**: it is never read as a constraint.
 
@@ -1135,7 +1135,7 @@ Each message starts with where the check comes from: `server` for the authorizer
 | `tool_allow` | `only the tools Q are allowed`, `Q` the quoted list of the tool names of all its pairs, in order, those of other servers included |
 | `required_array` | `` `P` is missing; this grant requires it `` |
 
-A failed `expiry` check gets no message: the call is a token error (section 7.3). The `compiler`, `projection`, `resource` and `tool_allow` checks pass for every tool the token lists, so they fail at a call only at an authorizer that does not ask the listing question first (section 7.4).
+A failed `expiry` check gets no message: the call is a token error (section 7.3). The `compiler`, `projection`, `resource` and `tool_allow` checks pass for every tool the token lists, and the allow policy matches for it, so these messages and `the token does not grant the tool` (below) are given at a call only by an authorizer that does not ask the listing question first (section 7.4).
 
 Vectors:
 
