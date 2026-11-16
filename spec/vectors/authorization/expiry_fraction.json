@@ -1,0 +1,102 @@
+{
+  "name": "expiry_fraction",
+  "input": {
+    "token": "Ep4GCrEFCgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKBW90aGVyCg5tY3A6cHJvamVjdGlvbgoBdgoKbWNwOnNlcnZlcgoBcwoIbWNwOnRvb2wKAXQKCm1jcDpzY2hlbWEKIGNhNWI4NmYxOWNhZDRmYjcxYTVmYjg3MDhjZjA3OWU3CgdtY3A6YXJnCgVjb3VudAogNTcyMDNhMjNjNDlkYzEyZGZlZTQ4YjMzNWQ2YWMwZjMKDG1jcDpyZXNvdXJjZQobaHR0cHM6Ly9tY3AuZXhhbXBsZS5jb20vbWNwGAYiCQoHCIAIEgIQAiIJCgcIChIDGIEIIg4KDAgEEgMYgggSAxiDCCIOCgwIBBIDGIIIEgMYhAgyJQojCgIIGxIICIUIEgMIhggaEwoFCgMIhggKBAoCEAEKBBoCCAMybgpSCgIIGxIICIcIEgMIiAgSCAiJCBIDCIoIGjgKBQoDCIgICgUKAxiCCAoEGgIIFgoWIhQSBQoDCIoIEgUKAxiDCBIEGgIIFgoEGgIIGAoEEgIIAQoYCgIIGxISCIsIEgMYgggSAxiDCBIDGIwIMlAKTAoCCBsSCAiHCBIDGIIIEggIiQgSAxiDCBIRCI0IEgdKBQoDGI4IEgMIhggaHwoFCgMIhggKBAoCEGQKBBoCCAIKBBICCAEKBBICCAAQAjJuClIKAggbEggIhwgSAwiICBIICIkIEgMIiggaOAoFCgMIiAgKBQoDGIIICgQaAggWChYiFBIFCgMIiggSBQoDGIQIEgQaAggWCgQaAggYCgQSAggBChgKAggbEhIIiwgSAxiCCBIDGIQIEgMYjwgyKAomCgIIGxIHCAUSAwiKCBoXCgUKAwiKCAoICgYggJy42AYKBBoCCAIyEAoOCgIIGxIICJAIEgMYkQgSJAgAEiClIzktcQT_IKU3jFO_RF0cA9jocsK-Qi161Z0-cLho9BpAbrYAN1J6Ol3hrrnNXRKYmdmA74q05uOVs05zObQIqnEUdxDdiwdgmlRLcKrEhKkhoEAtZEFRiuSyMX0mV-KKASgBIiIKIAvO250cUs7a-GQPQTU7alqttSrEkzPS6B6w_lPMVp82",
+    "blocks": [
+      "ad:compiler(2);\nuser(\"alice\");\nright(\"example\", \"tool\");\nright(\"example\", \"other\");\ncheck if mcp:projection($v), $v >= 1;\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg([\"count\"], $v), !($v <= 100);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"other\") or mcp:schema(\"example\", \"other\", \"57203a23c49dc12dfee48b335d6ac0f3\");\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n"
+    ],
+    "server": "example",
+    "tool": "tool",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "free text"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "open",
+            "closed",
+            "shipped"
+          ]
+        },
+        "count": {
+          "type": "integer"
+        },
+        "amount": {
+          "type": "number"
+        },
+        "flag": {
+          "type": "boolean"
+        },
+        "when": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "to": {
+          "type": "string",
+          "format": "email"
+        },
+        "url": {
+          "type": "string",
+          "format": "uri"
+        },
+        "file": {
+          "type": "string"
+        },
+        "branch": {
+          "type": "string"
+        },
+        "strings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "numbers": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "filter": {
+          "type": "object",
+          "properties": {
+            "limit": {
+              "type": "integer"
+            },
+            "region": {
+              "type": "string"
+            }
+          }
+        },
+        "page": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "text"
+      ]
+    },
+    "time": "2026-12-01T00:00:00.5Z",
+    "resource": "https://mcp.example.com/mcp",
+    "arguments": {
+      "count": 1
+    }
+  },
+  "expected": {
+    "decision": "allow",
+    "failed_checks": []
+  },
+  "notes": "0.5 s after the expiry: the time is truncated to whole seconds, so the check passes."
+}

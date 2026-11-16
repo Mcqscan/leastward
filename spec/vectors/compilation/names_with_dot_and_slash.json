@@ -1,0 +1,148 @@
+{
+  "name": "names_with_dot_and_slash",
+  "input": {
+    "block": "caveat",
+    "policies": [
+      {
+        "server": "mcp.example.com/v1",
+        "tool": "files.read/all",
+        "constraints": [
+          {
+            "type": "at_most",
+            "path": [
+              "count"
+            ],
+            "max": 5
+          }
+        ]
+      }
+    ],
+    "schemas": [
+      {
+        "server": "mcp.example.com/v1",
+        "tool": "files.read/all",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string",
+              "description": "free text"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "open",
+                "closed",
+                "shipped"
+              ]
+            },
+            "count": {
+              "type": "integer"
+            },
+            "amount": {
+              "type": "number"
+            },
+            "flag": {
+              "type": "boolean"
+            },
+            "when": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "to": {
+              "type": "string",
+              "format": "email"
+            },
+            "url": {
+              "type": "string",
+              "format": "uri"
+            },
+            "file": {
+              "type": "string"
+            },
+            "branch": {
+              "type": "string"
+            },
+            "strings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "numbers": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            },
+            "filter": {
+              "type": "object",
+              "properties": {
+                "limit": {
+                  "type": "integer"
+                },
+                "region": {
+                  "type": "string"
+                }
+              }
+            },
+            "page": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "text"
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "block_source": "check if mcp:projection($v), $v >= 1;\ncheck if mcp:server(\"mcp.example.com/v1\"), mcp:tool(\"files.read/all\");\ncheck if mcp:server($s), mcp:tool($t), ($s != \"mcp.example.com/v1\" || $t != \"files.read/all\") or mcp:schema(\"mcp.example.com/v1\", \"files.read/all\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\ncheck if mcp:server($s), mcp:tool($t), ($s != \"mcp.example.com/v1\" || $t != \"files.read/all\") or mcp:arg([\"count\"], $v), $v <= 5 or mcp:listing(true);\n",
+    "recognized": [
+      {
+        "kind": "projection"
+      },
+      {
+        "kind": "tool_allow",
+        "tools": [
+          [
+            "mcp.example.com/v1",
+            "files.read/all"
+          ]
+        ]
+      },
+      {
+        "kind": "schema_binding",
+        "server": "mcp.example.com/v1",
+        "tool": "files.read/all",
+        "schema_hash": "ca5b86f19cad4fb71a5fb8708cf079e7"
+      },
+      {
+        "kind": "constraint",
+        "server": "mcp.example.com/v1",
+        "tool": "files.read/all",
+        "path": [
+          "count"
+        ],
+        "constraint": {
+          "type": "at_most",
+          "path": [
+            "count"
+          ],
+          "max": 5,
+          "required": true
+        }
+      }
+    ]
+  },
+  "notes": "Server and tool names with . and / are written as they are."
+}

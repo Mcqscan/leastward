@@ -110,6 +110,17 @@ matters; the commits hold the implementation details.
 
 #### Changed
 
+- The vectors cover what no case exercised (511 cases, 465 before): the
+  subdomain branches of the email and URL grammars at the label boundary
+  (`evilexample.com`), `PathBeneath` on `/` and with `.`, empty and
+  dot-started segments, the truncation of times to whole seconds (a call
+  0.5 s after the expiry, a date 0.999 s past `before`), the scoping of
+  checks to their tool and server, `mcp:arg`, `mcp:schema`,
+  `mcp:projection` and `mcp:listing` facts in appended blocks, compiled
+  text with non-ASCII characters, tabs, `.` and `/` in names, a grant
+  without policies and a duplicate policy, property names needing JSON
+  escapes in the schema hash, and the listing and refusal lines of
+  `Forbid`, `EmailListInDomain` and subdomains.
 - The vectors pin the class of every rejection (the error code) and the
   code of every unprojectable call, which runners now compare. Compilation
   cases also say what each statement of the block reads back as, which

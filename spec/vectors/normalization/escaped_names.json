@@ -1,0 +1,105 @@
+{
+  "name": "escaped_names",
+  "input": {
+    "schema": {
+      "type": "object",
+      "properties": {
+        "a\"b": {
+          "type": "string"
+        },
+        "c\\d": {
+          "type": "string"
+        },
+        "e\bf": {
+          "type": "string"
+        },
+        "g\u001fh": {
+          "type": "string"
+        },
+        "ij": {
+          "type": "string"
+        },
+        "k l": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "expected": {
+    "normalized": {
+      "type": "object",
+      "properties": {
+        "a\"b": {
+          "type": "string"
+        },
+        "c\\d": {
+          "type": "string"
+        },
+        "e\bf": {
+          "type": "string"
+        },
+        "g\u001fh": {
+          "type": "string"
+        },
+        "ij": {
+          "type": "string"
+        },
+        "k l": {
+          "type": "string"
+        }
+      }
+    },
+    "summary": [
+      {
+        "path": [
+          "a\"b"
+        ],
+        "type": [
+          "string"
+        ]
+      },
+      {
+        "path": [
+          "c\\d"
+        ],
+        "type": [
+          "string"
+        ]
+      },
+      {
+        "path": [
+          "e\bf"
+        ],
+        "type": [
+          "string"
+        ]
+      },
+      {
+        "path": [
+          "g\u001fh"
+        ],
+        "type": [
+          "string"
+        ]
+      },
+      {
+        "path": [
+          "ij"
+        ],
+        "type": [
+          "string"
+        ]
+      },
+      {
+        "path": [
+          "k l"
+        ],
+        "type": [
+          "string"
+        ]
+      }
+    ],
+    "schema_hash": "4002922707e966a2b44800bcd8be3dab"
+  },
+  "notes": "Names needing JSON escapes enter the hash input as canonical JSON writes them: \\\" and \\\\, the short escape \\b, other control characters as \\u001f (lower-case hex); U+007F and U+2028 are not escaped."
+}
