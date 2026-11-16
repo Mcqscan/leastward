@@ -1625,6 +1625,10 @@ def get_listing_case_list():
         "A set is intersected with the server's enum, in the server's order.")
     add("const", get_grant([get_policy([c("equals", ["text"], value="hello")])]),
         "A single value is written as const.")
+    add("enum_value_order", get_grant([get_policy([c("one_of", ["count"],
+                                                     values=[10, 9, 100])])]),
+        "Values are listed in numeric order (9, 10, 100), not in the order of their text, "
+        "in the enum and in the description.")
     add("no_common_value", with_blocks(
         get_grant([get_policy([c("one_of", ["status"], values=["open"])])]),
         get_caveat([get_policy([c("one_of", ["status"], values=["closed"])])])),
@@ -1771,6 +1775,15 @@ def get_refusal_case_list():
             {"status": "closed"}, "The set, sorted.")
     add_one("number_units", c("at_most", ["amount"], max="100.25"), {"amount": 200},
             "The bound in real units, as written in the policy.")
+    add_one("number_written_by_value", c("at_most", ["amount"], max=1), {"amount": 2.0},
+            "A number is written by its value, not its JSON text: 2.0 is written 2, as a "
+            "language reading JSON numbers as doubles writes it.")
+    add_one("number_without_exponent", c("at_least", ["amount"], min=1), {"amount": 0.00001},
+            "A number is written positionally, never with an exponent: 0.00001.")
+    add_one("one_of_numeric_order", c("one_of", ["count"], values=[10, 9, 100]),
+            {"count": 5}, "Numbers in numeric order, not in the order of their text.")
+    add_one("one_of_string_order", c("one_of", ["text"], values=["it's", "abc"]),
+            {"text": "x"}, "Strings in code point order.")
     add_one("at_least", c("at_least", ["count"], min=1), {"count": 0}, "Lower bound.")
     add_one("between", c("between", ["amount"], min="0.5", max=2), {"amount": 3},
             "Both bounds.")

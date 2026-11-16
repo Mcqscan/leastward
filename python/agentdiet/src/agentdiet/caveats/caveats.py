@@ -210,7 +210,12 @@ Implementation details:
       hold `\\`, written by the compiler only.
     - messages quote values with `quote_value` (JSON, at most
       `QUOTE_LENGTH` characters), so a parameter written by another holder
-      reaches the model as quoted data, never as free text.
+      reaches the model as quoted data, never as free text. Numbers are
+      written by value, not by their JSON text, so that a language reading
+      JSON numbers as doubles writes the same: positionally, without an
+      exponent, integral ones without a fraction (`2.0` as 2, `1e-05` as
+      0.00001). Sets and `enum` lists are ordered booleans, numbers
+      (numerically), strings (by code point), date-times.
     - `to_schema_fragment()` gives the JSON Schema keywords of a constraint
       for a listing that shows the token's constraints
       (`agentdiet.resource_server.listing`), never stricter than the
@@ -1668,8 +1673,42 @@ def _to_schema_value_list(value_list):
 
 
 def _sort_values(value_iterable):
-    """Return values in a stable order for messages (mixed types by their repr)."""
-    return sorted(value_iterable, key=lambda value: (type(value).__name__, repr(value)))
+    """Return values in the order of messages and listings.
+
+    Booleans (false first), then numbers in numeric order, then strings in
+    code point order, then date-times in time order.
+    """
+    return sorted(value_iterable, key=_get_value_order)
+
+
+def _get_value_order(value):
+    """Return the sort key of one value (see `_sort_values`)."""
+    if isinstance(value, bool):
+        return 0, value
+    if isinstance(value, (int, float, Decimal)):
+        return 1, _to_exact_decimal(value)
+    if isinstance(value, str):
+        return 2, value
+    if isinstance(value, datetime):
+        return 3, value
+    return 4, repr(value)
+
+
+def _to_exact_decimal(value):
+    """Return a number as a Decimal; a float as its shortest decimal (`repr`)."""
+    if isinstance(value, Decimal):
+        return value
+    return Decimal(repr(value)) if isinstance(value, float) else Decimal(value)
+
+
+def _render_number(value):
+    """Return a number positionally: integral values without a fraction, no exponent."""
+    decimal_value = _to_exact_decimal(value)
+    if not decimal_value.is_finite():
+        return str(value)
+    if decimal_value == decimal_value.to_integral_value():
+        return str(int(decimal_value))
+    return format(decimal_value.normalize(), "f")
 
 
 def _count(count, noun):
@@ -1679,9 +1718,9 @@ def _count(count, noun):
 
 def _render_value(value):
     """Return value as JSON-like text: numbers bare, strings quoted and escaped."""
-    # without an exponent: 1E+2 reads as 100
-    if isinstance(value, Decimal):
-        return format(value, "f")
+    # bool is a subclass of int: rendered by json.dumps
+    if isinstance(value, (int, float, Decimal)) and not isinstance(value, bool):
+        return _render_number(value)
     if isinstance(value, datetime):
         text = value.isoformat()
         return text.removesuffix("+00:00") + "Z" if text.endswith("+00:00") else text
