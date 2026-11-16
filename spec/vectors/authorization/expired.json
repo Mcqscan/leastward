@@ -101,7 +101,8 @@
         "origin": 0,
         "check": "check if time($t), $t <= 2026-12-01T00:00:00Z"
       }
-    ]
+    ],
+    "token_error": "token expired"
   },
   "notes": "After the expiry: the expiry check fails."
 }

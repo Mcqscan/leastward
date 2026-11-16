@@ -43,7 +43,9 @@ Implementation details:
         empty authority block), and `recognized`, what each of its
         statements reads back as (as for decompilation);
       - authorization: `allow` or `deny`, with the failed checks (block
-        index or `authorizer`, source), sorted;
+        index or `authorizer`, source), sorted; a denied call also has
+        what `rs.authorize_call` tells its caller: `reason` (the text of
+        `CallDeniedError`) or `token_error` (an expired token);
       - decompilation: what `decompiler.recognize_check` reads in one check
         (the constraint in its JSON form), or `null`, for checks no
         compilation case holds; for a `statements` case,
@@ -64,6 +66,9 @@ Implementation details:
         refusal, the `code` of its `errors.PolicyError`
         (`errors.CODE_LIST`); a refusal of another class, or another
         message than the case expects, fails the generation.
+    - `spec/vectors/VERSION` (`0.1`), the version of the frozen case list,
+      is written by hand, not by this script: once it is set, a change in
+      any vector file is a profile change and bumps it.
     - files of a family that are not in the case list are deleted; the
       directories hold nothing else.
 
@@ -380,6 +385,13 @@ def get_normalization_case_list():
     add("non_ascii_names", {
         "type": "object", "properties": {"prénom": string, "名前": string},
     }, "Non-ASCII names enter the hash input as they are (UTF-8), not escaped.")
+    add("escaped_names", {
+        "type": "object",
+        "properties": {'a"b': string, "c\\d": string, "e\bf": string, "g\x1fh": string,
+                       "i\x7fj": string, "k\u2028l": string},
+    }, "Names needing JSON escapes enter the hash input as canonical JSON writes them: \\\" "
+       "and \\\\, the short escape \\b, other control characters as \\u001f (lower-case "
+       "hex); U+007F and U+2028 are not escaped.")
     add("sort_by_path_text", {
         "type": "object",
         "properties": {"b": {"type": "object", "properties": {"a": string}}, "a": string,
@@ -423,6 +435,9 @@ def get_normalization_case_list():
                             "limit", {"$ref": "#/$defs/Limit", "title": "Limit"}))),
         True, "Moving an argument's schema behind a local $ref gives the same normalized "
               "summary.")
+    add_edit("hash_kept_by_additional_properties_false", base, edited(
+        lambda schema: schema.__setitem__("additionalProperties", False)),
+        True, "additionalProperties: false types no argument: no summary entry.")
     add_edit("hash_changed_by_added_argument", base, edited(set_property("note", string)),
              False, "Adding an argument changes the hash.")
     add_edit("hash_changed_by_removed_argument", base, edited(
@@ -738,6 +753,16 @@ def get_compilation_case_list():
                                              c("at_most", ["count"], max=10,
                                                required=False)],
         "Each constraint compiles on its own, in policy order.")
+    add("max_items_zero", [c("max_items", ["strings"], max=0)],
+        "MaxItems 0: any item, at index 0, is rejected; an empty array passes.")
+    add("additional_properties_path", [c("at_most", ["labels", "any_key"], max=5)],
+        "A key outside properties follows additionalProperties.", schemas=[
+            {"server": SERVER, "tool": TOOL, "schema": {"type": "object", "properties": {
+                "labels": {"type": "object", "additionalProperties": {"type": "integer"}}}}}])
+    add("string_characters", [c("equals", ["text"], value="caf\u00e9; a\tb \U0001f600")],
+        "Non-ASCII characters, ; and a tab are written in the string literal as they are.")
+    add("set_numeric_order", [c("one_of", ["count"], values=[10, 9, 100])],
+        "A set of integers renders in numeric order, not as text (\"10\" < \"9\").")
     add("policy_without_constraints", [],
         "A policy without constraints: projection, allow-list and schema binding only.")
     case_list.append({"name": "two_policies", "notes": "The allow-list has one alternative "
@@ -745,6 +770,19 @@ def get_compilation_case_list():
                           "block": "caveat",
                           "policies": [get_policy([c("at_most", ["count"], max=5)]),
                                        get_policy([], tool=OTHER_TOOL)],
+                          "schemas": get_schema_list()}})
+    odd_server, odd_tool = "mcp.example.com/v1", "files.read/all"
+    case_list.append({"name": "names_with_dot_and_slash", "notes": "Server and tool names "
+                      "with . and / are written as they are.", "input": {
+                          "block": "caveat",
+                          "policies": [get_policy([c("at_most", ["count"], max=5)],
+                                                  server=odd_server, tool=odd_tool)],
+                          "schemas": [{"server": odd_server, "tool": odd_tool,
+                                       "schema": SCHEMA}]}})
+    case_list.append({"name": "duplicate_policy", "notes": "The same policy twice compiles "
+                      "twice: two rights, each check twice. Nothing is merged.", "input": {
+                          "block": "grant",
+                          "policies": [get_policy([c("at_most", ["count"], max=5)])] * 2,
                           "schemas": get_schema_list()}})
     case_list.append({"name": "caveat_with_expiry", "notes": "The expiry check ends the block, "
                       "in whole seconds, UTC.", "input": {
@@ -831,6 +869,24 @@ def get_rejection_case_list():
             "An empty path.", "'path'")
     add_one("json_negative_count", c("max_items", ["strings"], max=-1), "policy", "json_form",
             "A negative item count.", "non-negative integer")
+    add_one("json_negative_index", c("at_most", ["numbers", -1], max=5), "policy",
+            "json_form", "A negative path index: the projection never emits one, so the "
+            "constraint would deny every call (required) or never fire (optional).", "'path'")
+    add_one("json_index_out_of_range", c("at_most", ["numbers", 2**53], max=5), "policy",
+            "json_form", "A path index of 2^53: indexes are integers from 0 to 2^53 - 1, as "
+            "projected.", "'path'")
+    add_one("json_missing_path", {"type": "equals", "value": 1}, "policy", "json_form",
+            "A constraint without a path.", "'path'")
+    add_one("json_missing_value", c("equals", ["text"]), "policy", "json_form",
+            "Equals without a value.", "missing 'value'")
+    add_one("json_required_not_boolean", c("equals", ["text"], value="x", required="yes"),
+            "policy", "json_form", "required must be a boolean: \"yes\" is not read as true.",
+            "boolean")
+    add_one("json_empty_schemes", c("url_host_in", ["url"], hosts=["example.com"], schemes=[]),
+            "policy", "json_form", "An empty scheme list would allow no URL.", "non-empty list")
+    add_one("json_empty_ports", c("url_host_in", ["url"], hosts=["example.com"], ports=[]),
+            "policy", "json_form", "An empty port list would allow no URL (leave ports out for "
+            "any port).", "non-empty list")
     add("json_empty_server", [get_policy(server="")], "policy", "json_form",
         "An empty server name.", "non-empty string")
 
@@ -867,6 +923,9 @@ def get_rejection_case_list():
     add_one("grammar_domain_numeric_label", c("url_host_in", ["url"], hosts=["10.0.0.1"]),
             "policy", "parameter_grammar", "The last label must start with a letter (IPv4 "
             "literals are refused).", "")
+    add_one("grammar_domain_long_label", c("email_in_domain", ["to"],
+                                           domains=["a" * 64 + ".com"]),
+            "policy", "parameter_grammar", "A label of 64 characters: at most 63.", "")
     add_one("grammar_domain_trailing_dot", c("email_in_domain", ["to"],
                                              domains=["example.com."]),
             "policy", "parameter_grammar", "No trailing dot.", "")
@@ -1002,9 +1061,36 @@ def get_rejection_case_list():
                 "type": "int"}}})
     add_one("no_bounds", c("date_range", ["when"]), "compile", "no_bounds",
             "A DateRange without after or before.", "without bounds")
-    add_one("sub_second_bound", c("date_range", ["when"], after="2026-01-01T00:00:00.5Z"),
-            "compile", "sub_second_bound", "Dates are whole seconds: truncating after would "
-            "loosen it.", "sub-second")
+    add_one("empty_range_between", c("between", ["count"], min=10, max=1), "compile",
+            "empty_range", "A lower bound above the upper bound: no call could pass.",
+            "lower bound above")
+    add_one("empty_range_between_number", c("between", ["amount"], min="1.5", max="1.25"),
+            "compile", "empty_range", "Bounds are compared as numbers, not as text.",
+            "lower bound above")
+    add_one("empty_range_date_range", c("date_range", ["when"],
+                                        after="2026-01-01T23:00:00-02:00",
+                                        before="2026-01-02T00:00:00Z"),
+            "compile", "empty_range", "Date bounds are compared as instants, not as text: "
+            "after, 23:00 at -02:00, is 01:00 UTC the next day, an hour past before.",
+            "lower bound above")
+    sub_second = "2026-01-01T12:00:00.5Z"
+    add_one("sub_second_date_range_bound", c("date_range", ["when"], after=sub_second),
+            "compile", "sub_second_date_time", "Dates are whole seconds: truncating after "
+            "would loosen it.", "sub-second")
+    add_one("sub_second_equals", c("equals", ["when"], value=sub_second), "compile",
+            "sub_second_date_time", "Truncated, the value would also pass a call later in the "
+            "same second.", "sub-second")
+    add_one("sub_second_one_of", c("one_of", ["when"], values=["2026-01-01T12:00:00Z",
+                                                                sub_second]),
+            "compile", "sub_second_date_time", "One value of the set with a fraction.",
+            "sub-second")
+    add_one("sub_second_forbid", c("forbid", ["when"], value=sub_second), "compile",
+            "sub_second_date_time", "Truncated, the value would also forbid the rest of the "
+            "second.", "sub-second")
+    add_one("sub_second_all_items_in", c("all_items_in", ["dates"], values=[sub_second]),
+            "compile", "sub_second_date_time", "An item value with a fraction.", "sub-second",
+            {"type": "object", "properties": {"dates": {
+                "type": "array", "items": {"type": "string", "format": "date-time"}}}})
     add_one("unprojectable_bound", c("at_most", ["amount"], max="0.0000001"), "compile",
             "unprojectable_value", "A bound with seven decimals.", "millionths")
     add_one("unprojectable_integer_value", c("equals", ["count"], value=2.5), "compile",
@@ -1060,6 +1146,9 @@ def get_rejection_case_list():
     # blocks
     add("empty_caveat_block", [], "compile", "empty_block",
         "A caveat block needs at least one policy.", "at least one")
+    add("empty_grant_block", [], "compile", "empty_block",
+        "A grant block needs at least one policy: without a right, it would grant no tool.",
+        "at least one", block="grant")
     add("naive_expiry", [get_policy()], "compile", "bad_expiry",
         "An expiry without an offset.", "aware datetime", expires_at="2026-12-01T00:00:00")
     return case_list
@@ -1181,8 +1270,8 @@ def get_authorization_case_list():
     c = get_constraint
 
     def add(name, token, arguments, notes, decision, schema=SCHEMA, tool=TOOL, time=NOW,
-            resource=RESOURCE):
-        call_input = {"server": SERVER, "tool": tool, "schema": schema, "time": time,
+            resource=RESOURCE, server=SERVER):
+        call_input = {"server": server, "tool": tool, "schema": schema, "time": time,
                       "resource": resource}
         if arguments is None:
             call_input["listing"] = True
@@ -1235,12 +1324,20 @@ def get_authorization_case_list():
         ("below", {"count": 0}, "deny", "Below."),
         ("above", {"count": 11}, "deny", "Above."),
     ])
+    add_kind("between_equal_bounds", [c("between", ["count"], min=5, max=5)], [
+        ("equal", {"count": 5}, "allow", "Equal bounds compile: only that value passes."),
+        ("other", {"count": 6}, "deny", "Any other value."),
+    ])
     add_kind("date_range", [c("date_range", ["when"], after="2026-01-01T00:00:00Z",
                               before="2026-12-31T23:59:59Z")], [
         ("inside", {"when": "2026-03-01T10:00:00+01:00"}, "allow", "Inside, with an offset."),
         ("boundary", {"when": "2026-01-01T01:00:00+01:00"}, "allow", ("The lower bound, "
                                                                      "written with an offset.")),
         ("before", {"when": "2025-12-31T23:59:59Z"}, "deny", "One second before."),
+        ("upper_fraction", {"when": "2026-12-31T23:59:59.999Z"}, "allow", ("0.999 s past "
+                                                                         "before: truncated "
+                                                                         "to the bound.")),
+        ("after_upper", {"when": "2027-01-01T00:00:00Z"}, "deny", "One second after before."),
     ])
     add_kind("all_items_in", [c("all_items_in", ["strings"], values=["a", "b"])], [
         ("members", {"strings": ["a", "b", "a"]}, "allow", "Every item is in the set."),
@@ -1262,6 +1359,16 @@ def get_authorization_case_list():
         ("trailing_newline", {"to": "alice@example.com\n"}, "deny", ("$ matches at the end of "
                                                                     "the text only.")),
     ])
+    add_kind("email_in_domain_subdomains", [c("email_in_domain", ["to"],
+                                              domains=["example.com"],
+                                              include_subdomains=True)], [
+        ("domain", {"to": "a@example.com"}, "allow", "The domain itself."),
+        ("subdomain", {"to": "a@mail.example.com"}, "allow", "A subdomain."),
+        ("deep_subdomain", {"to": "a@a.b.example.com"}, "allow", "Any depth."),
+        ("label_boundary", {"to": "a@evilexample.com"}, "deny", ("A subdomain ends with a "
+                                                                ".: evilexample.com is "
+                                                                "another domain.")),
+    ])
     add_kind("email_in_domain_items", [c("email_in_domain", ["strings"],
                                          domains=["example.com"])], [
         ("match", {"strings": ["a@example.com", "b@example.com"]}, "allow", "Every item."),
@@ -1275,6 +1382,9 @@ def get_authorization_case_list():
          "Comma, then at most one space."),
         ("semicolon", {"to": "a@example.com;b@example.com"}, "deny", ("Other separators are "
                                                                      "refused.")),
+        ("one_outside", {"to": "a@example.com, b@evil.com"}, "deny", ("One address outside "
+                                                                     "the domain.")),
+        ("trailing_comma", {"to": "a@example.com,"}, "deny", "A trailing comma."),
     ])
     add_kind("url_host_in", [c("url_host_in", ["url"], hosts=["example.com"])], [
         ("match", {"url": "https://EXAMPLE.com:8443/a?b#c"}, "allow", ("Any port without a "
@@ -1284,6 +1394,14 @@ def get_authorization_case_list():
         ("scheme", {"url": "http://example.com/"}, "deny", "https only by default."),
         ("backslash", {"url": "https://example.com\\@evil.com/"}, "deny", ("No \\ before the "
                                                                           "path.")),
+    ])
+    add_kind("url_host_in_subdomains", [c("url_host_in", ["url"], hosts=["example.com"],
+                                          include_subdomains=True)], [
+        ("host", {"url": "https://example.com/"}, "allow", "The host itself."),
+        ("subdomain", {"url": "https://api.example.com/x"}, "allow", "A subdomain."),
+        ("label_boundary", {"url": "https://evilexample.com/"}, "deny", ("evilexample.com is "
+                                                                        "another domain.")),
+        ("suffix", {"url": "https://example.com.evil.com/"}, "deny", "Anchored after the host."),
     ])
     add_kind("url_host_in_ports", [c("url_host_in", ["url"], hosts=["example.com"],
                                      ports=[8443])], [
@@ -1297,12 +1415,27 @@ def get_authorization_case_list():
         ("dot_dot", {"file": "/data/../etc"}, "deny", "No .. segment."),
         ("sibling", {"file": "/data2/x"}, "deny", "A sibling directory sharing the prefix."),
         ("trailing_slash", {"file": "/data/a/"}, "deny", "No trailing slash."),
+        ("dot_segment", {"file": "/data/./a"}, "deny", "No . segment."),
+        ("empty_segment", {"file": "/data//a"}, "deny", "No empty segment (//)."),
+        ("dot_file", {"file": "/data/.git/config"}, "allow", ("A segment starting with a dot "
+                                                             "other than . and ..")),
+        ("dot_dot_name", {"file": "/data/..a/..."}, "allow", ("..a and ... are names, not "
+                                                             "the parent.")),
+    ])
+    add_kind("path_beneath_filesystem_root", [c("path_beneath", ["file"], root="/")], [
+        ("root", {"file": "/"}, "allow", "The root itself."),
+        ("beneath", {"file": "/etc/hosts"}, "allow", "Any absolute path."),
+        ("double_slash", {"file": "//etc"}, "deny", "No empty segment, even first."),
+        ("dot_segment", {"file": "/./etc"}, "deny", "No . segment."),
+        ("dot_dot", {"file": "/.."}, "deny", "No .. segment."),
+        ("relative", {"file": "etc"}, "deny", "Absolute only."),
     ])
     add_kind("name_prefix", [c("name_prefix", ["branch"], prefix="agent/")], [
         ("match", {"branch": "agent/fix-1"}, "allow", "Under the prefix."),
         ("dot_dot", {"branch": "agent/../main"}, "deny", "No .. anywhere."),
         ("lock", {"branch": "agent/x.lock"}, "deny", "No .lock suffix."),
         ("other", {"branch": "main"}, "deny", "Another name."),
+        ("double_slash", {"branch": "agent//x"}, "deny", "No // anywhere."),
     ])
     add_kind("max_length", [c("max_length", ["text"], max=5, required=False)], [
         ("ascii", {"text": "abcde"}, "allow", "Five bytes."),
@@ -1365,6 +1498,9 @@ def get_authorization_case_list():
         "block is not seen by the checks of the grant block.", "deny")
     add("expired", grant, {"count": 1}, "After the expiry: the expiry check fails.", "deny",
         time=AFTER_EXPIRY)
+    add("expiry_fraction", grant, {"count": 1}, "0.5 s after the expiry: the time is "
+        "truncated to whole seconds, so the check passes.", "allow",
+        time=EXPIRES_AT.replace("Z", ".5Z"))
     add("at_expiry", grant, {"count": 1}, "At the expiry instant: the check is inclusive.",
         "allow", time=EXPIRES_AT)
     add("caveat_expired", with_blocks(grant, get_caveat([get_policy(
@@ -1392,6 +1528,29 @@ def get_authorization_case_list():
     edited["properties"]["status"]["enum"].append("lost")
     add("schema_edit_kept", grant, {"count": 1}, "Description and enum edits keep the "
         "binding.", "allow", schema=edited)
+    scoped = get_grant([get_policy([c("equals", ["text"], value=text)]),
+                        get_policy(tool=OTHER_TOOL)])
+    add("other_tool_not_bound", scoped, {"text": "bye"}, "A check is guarded by its tool: "
+        "the other tool's argument of the same name is not constrained.", "allow",
+        schema=OTHER_SCHEMA, tool=OTHER_TOOL)
+    add("same_tool_other_server", scoped, {"text": text}, "A right names its server: the same "
+        "tool name on another server is not granted.", "deny", server="other.example.com")
+    add("appended_arg_fact_ignored", with_blocks(scoped, {
+        "source": f'mcp:arg(["text"], "{text}");'}), {}, "An mcp:arg fact in an appended "
+        "block does not supply a missing argument to the grant's checks.", "deny")
+    add("appended_schema_fact_ignored", with_blocks(scoped, {
+        "source": f'mcp:schema("{SERVER}", "{TOOL}", "{ts.get_schema_hash(drifted)}");'}),
+        {"text": text}, "An mcp:schema fact with the drifted schema's hash in an appended "
+        "block does not pass the grant's schema binding.", "deny", schema=drifted)
+    add("appended_projection_fact_ignored", with_blocks(
+        grant, {"source": "mcp:projection(2);"},
+        {"source": "check if mcp:projection($v), $v >= 2;"}), {"count": 1},
+        "mcp:projection(2) in an appended block does not pass a later block's projection "
+        "check: only the authorizer's projection counts.", "deny")
+    add("appended_listing_fact_after_caveat", with_blocks(
+        scoped, get_caveat([get_policy([c("max_length", ["text"], max=3)])]),
+        {"source": "mcp:listing(true);"}), {"text": "hello"}, "mcp:listing(true) in a later "
+        "block does not pass the checks of an earlier caveat block.", "deny")
     add("listing_ignores_optional", narrowed, None, "A listing passes required checks and "
         "matches no reject if.", "allow")
     return case_list
@@ -1457,9 +1616,19 @@ def get_listing_case_list():
         c("max_length", ["text"], max=100),
         c("date_range", ["when"], after="2026-01-01T00:00:00Z")])]),
         "String grammars, byte lengths and dates have no keyword: description lines, and "
-        "required where they are required (the array of an item constraint too). The "
-        "description cap is raised so that no line is left out.",
+        "required where they are required (the array of an item constraint too: its line "
+        "says required, and every item). The description cap is raised so that no line is "
+        "left out.",
         description_max_length=2000)
+    add("forbid_and_email_list", get_grant([get_policy([
+        c("forbid", ["count"], value=0),
+        c("email_list_in_domain", ["to"], domains=["example.com", "example.org"],
+          include_subdomains=True, required=False)])]),
+        "Forbid and EmailListInDomain have no keyword: description lines only, with "
+        "\"anything but\" and \"(or a subdomain)\".")
+    add("singular_counts", get_grant([get_policy([c("max_items", ["strings"], max=1),
+                                                  c("max_length", ["text"], max=1)])]),
+        "A count of 1 is singular: \"1 item\", \"1 byte\".")
     add("nullable_argument", get_grant([get_policy([c("at_most", ["page"], max=50,
                                                       required=False)])]),
         "maximum next to the nullable anyOf (it applies to numbers only).")
@@ -1587,6 +1756,9 @@ def get_refusal_case_list():
     add_one("forbid", c("forbid", ["count"], value=0), {"count": 0}, "A forbidden value.")
     add_one("email_in_domain", c("email_in_domain", ["to"], domains=["example.com"]),
             {"to": "alice@evil.com"}, "With a hint built from the first domain.")
+    add_one("email_in_domain_subdomains", c("email_in_domain", ["to"],
+                                            domains=["example.com"], include_subdomains=True),
+            {"to": "alice@evilexample.com"}, "Subdomains allowed: \"(or a subdomain)\".")
     add_one("email_in_domain_items", c("email_in_domain", ["strings"],
                                        domains=["example.com"]),
             {"strings": ["a@example.com", "b@evil.com"]}, "The failing item is named.")
@@ -1912,8 +2084,29 @@ def compute_authorization(case_input, _):
         failed_list = [{"origin": origin, "check": source}
                        for origin, source in ts.get_failed_check_detail_list(error)]
         failed_list.sort(key=lambda failed: (str(failed["origin"]), failed["check"]))
-        return {"decision": "deny", "failed_checks": failed_list}
+        return {"decision": "deny", "failed_checks": failed_list,
+                **get_call_refusal(case_input)}
+    if not case_input.get("listing") and get_call_refusal(case_input):
+        raise AssertionError(f"allowed by ts.authorize_call, refused by rs: {case_input!r}")
     return {"decision": "allow", "failed_checks": []}
+
+
+def get_call_refusal(case_input):
+    """Return what a resource server says of a call: `reason` or `token_error`, or {}.
+
+    Empty for a listing (a hidden tool has no reason) and an allowed call.
+    """
+    if case_input.get("listing"):
+        return {}
+    try:
+        rs.authorize_call(load_token(case_input["token"]), case_input["server"],
+                          case_input["tool"], case_input["arguments"], case_input["schema"],
+                          case_input["resource"], now=parse_time(case_input["time"]))
+    except rs.CallDeniedError as error:
+        return {"reason": str(error)}
+    except rs.TokenError as error:
+        return {"token_error": str(error)}
+    return {}
 
 
 def get_recognized_json(recognized):

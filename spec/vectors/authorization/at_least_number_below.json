@@ -101,7 +101,8 @@
         "origin": 0,
         "check": "check if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"amount\"], $v), $v >= -500000 or mcp:listing(true)"
       }
-    ]
+    ],
+    "reason": "issuer grant: `amount` = -0.6 is not at least -0.5"
   },
   "notes": "Below."
 }

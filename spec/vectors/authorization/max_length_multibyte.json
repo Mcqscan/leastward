@@ -101,7 +101,8 @@
         "origin": 0,
         "check": "reject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg([\"text\"], $v), !($v.length() <= 5)"
       }
-    ]
+    ],
+    "reason": "issuer grant: `text` = \"\\u00e9\\u00e9\\u00e9\" is not at most 5 bytes long (UTF-8); shorten it"
   },
   "notes": "Three characters, six UTF-8 bytes."
 }

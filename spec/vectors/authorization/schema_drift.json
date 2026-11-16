@@ -105,7 +105,8 @@
         "origin": 0,
         "check": "reject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg([\"count\"], $v), !($v <= 100)"
       }
-    ]
+    ],
+    "reason": "issuer grant: the schema of the tool \"tool\" changed since the token was issued; get a new token"
   },
   "notes": "The tool's schema changed (count is now a number): the schema binding fails."
 }

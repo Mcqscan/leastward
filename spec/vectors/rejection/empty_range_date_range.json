@@ -1,5 +1,5 @@
 {
-  "name": "sub_second_bound",
+  "name": "empty_range_date_range",
   "input": {
     "block": "caveat",
     "policies": [
@@ -12,7 +12,8 @@
             "path": [
               "when"
             ],
-            "after": "2026-01-01T00:00:00.5Z"
+            "after": "2026-01-01T23:00:00-02:00",
+            "before": "2026-01-02T00:00:00Z"
           }
         ]
       }
@@ -119,7 +120,7 @@
   },
   "expected": {
     "stage": "compile",
-    "class": "sub_second_bound"
+    "class": "empty_range"
   },
-  "notes": "Dates are whole seconds: truncating after would loosen it."
+  "notes": "Date bounds are compared as instants, not as text: after, 23:00 at -02:00, is 01:00 UTC the next day, an hour past before."
 }

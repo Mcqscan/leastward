@@ -104,7 +104,8 @@
         "origin": 0,
         "check": "reject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg($p, $v), $p.starts_with([\"strings\"]), !{\"a\", \"b\"}.contains($v)"
       }
-    ]
+    ],
+    "reason": "issuer grant: `strings[1]` = \"c\" is not one of [\"a\", \"b\"]"
   },
   "notes": "One item outside the set."
 }

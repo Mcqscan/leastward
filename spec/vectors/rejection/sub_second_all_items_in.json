@@ -1,0 +1,58 @@
+{
+  "name": "sub_second_all_items_in",
+  "input": {
+    "block": "caveat",
+    "policies": [
+      {
+        "server": "example",
+        "tool": "tool",
+        "constraints": [
+          {
+            "type": "all_items_in",
+            "path": [
+              "dates"
+            ],
+            "values": [
+              "2026-01-01T12:00:00.5Z"
+            ]
+          }
+        ]
+      }
+    ],
+    "schemas": [
+      {
+        "server": "example",
+        "tool": "tool",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "dates": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          }
+        }
+      },
+      {
+        "server": "example",
+        "tool": "other",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "stage": "compile",
+    "class": "sub_second_date_time"
+  },
+  "notes": "An item value with a fraction."
+}

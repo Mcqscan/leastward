@@ -104,7 +104,8 @@
         "origin": 0,
         "check": "reject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg($p, $v), $p.starts_with([\"strings\"]), !($v.matches(\"^[A-Za-z0-9_+-]+(?:\\.[A-Za-z0-9_+-]+)*@(?:[Ee][Xx][Aa][Mm][Pp][Ll][Ee]\\.[Cc][Oo][Mm])$\"))"
       }
-    ]
+    ],
+    "reason": "issuer grant: `strings[1]` = \"b@evil.com\" is not one bare email address in example.com; send one bare address per item or argument, e.g. name@example.com"
   },
   "notes": "One item fails."
 }

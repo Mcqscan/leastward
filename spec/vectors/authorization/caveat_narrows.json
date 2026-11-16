@@ -102,7 +102,8 @@
         "origin": 1,
         "check": "check if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"count\"], $v), $v <= 10 or mcp:listing(true)"
       }
-    ]
+    ],
+    "reason": "attenuation block 1: `count` = 50 is not at most 10"
   },
   "notes": "A caveat block narrows the grant."
 }

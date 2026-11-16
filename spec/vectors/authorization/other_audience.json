@@ -101,7 +101,8 @@
         "origin": 0,
         "check": "check if mcp:resource(\"https://mcp.example.com/mcp\")"
       }
-    ]
+    ],
+    "reason": "issuer grant: the token is for another server"
   },
   "notes": "Another endpoint: the audience check fails."
 }

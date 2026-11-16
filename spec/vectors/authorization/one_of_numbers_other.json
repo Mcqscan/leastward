@@ -101,7 +101,8 @@
         "origin": 0,
         "check": "reject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg([\"amount\"], $v), !({1000000, 2500000}.contains($v))"
       }
-    ]
+    ],
+    "reason": "issuer grant: `amount` = 2 is not one of [1, 2.5]"
   },
   "notes": "Not a member."
 }

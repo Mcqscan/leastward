@@ -123,7 +123,8 @@
         "origin": 0,
         "check": "reject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg([\"strings\", 20], $item)"
       }
-    ]
+    ],
+    "reason": "issuer grant: `strings` has 21 items, more than 20; send at most 20, in several calls if needed"
   },
   "notes": "21 items: the default item bound (20) added by the compiler."
 }

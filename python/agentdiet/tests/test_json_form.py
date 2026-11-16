@@ -197,6 +197,9 @@ def test_constraint_to_json_rejects_other_objects():
         pytest.param({"type": "path_beneath", "path": ["x"]}, id="missing-root"),
         pytest.param({"type": "max_length", "path": ["x"], "max": "10"}, id="max-as-string"),
         pytest.param({"type": "max_items", "path": ["x"], "max": -1}, id="negative-max"),
+        pytest.param({"type": "at_most", "path": ["x", -1], "max": 1}, id="negative-index"),
+        pytest.param({"type": "at_most", "path": ["x", 2**53], "max": 1},
+                     id="index-out-of-range"),
     ],
 )
 def test_constraint_from_json_rejects(json_dict):

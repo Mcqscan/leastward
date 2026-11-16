@@ -55,7 +55,9 @@ Implementation details:
       token has one, the description of every listed tool ends with
       `OTHER_CHECKS_LINE`.
     - description: `DESCRIPTION_HEADER`, then one line per constraint
-      (`describe()`), grouped by argument in order of first appearance,
+      (`describe()`, with `is_array=True` for a string type whose argument
+      the schema types as an array), grouped by argument in order of first
+      appearance,
       duplicates removed; a line for an argument whose `const` / `enum`
       values have no value in common; at most `description_max_length`
       characters, the lines left out counted as `(and N more)`. Appended to
@@ -71,6 +73,9 @@ Implementation details:
         to numbers and arrays only, and the token denies `null`);
       - a required constraint adds the name to `required` at every step of
         the path (the check needs the leaf, so its parents too);
+      - a string type on an array reads back optional: its item check is a
+        `reject if`, and "required" is a separate `required_array` check.
+        Such a constraint is described as required when its array is;
       - several constraints on one argument, and the server's own
         keywords, are intersected: smallest `maximum` and `maxItems`,
         largest `minimum`, `const` / `enum` values in common (JSON
@@ -88,6 +93,7 @@ Usage tips:
 """
 
 import copy
+import dataclasses
 import json
 
 from agentdiet.caveats import caveats as cv
@@ -101,6 +107,8 @@ DESCRIPTION_MAX_LENGTH = 600
 
 _CHECK_PREFIXES = ("check if ", "check all ", "reject if ")
 _COMBINATOR_KEY_SET = frozenset({"$ref", "anyOf", "oneOf", "allOf"})
+# the string types that check every item of an array argument
+_ITEM_STRING_TYPES = (cv.EmailInDomain, cv.UrlHostIn, cv.PathBeneath, cv.NamePrefix)
 
 
 def annotate_tool_list(token, server_name, tool_dict_list, description=True, keywords=True,
@@ -132,8 +140,10 @@ def annotate_tool_list(token, server_name, tool_dict_list, description=True, key
     annotated_tool_list = []
     for tool_dict in tool_dict_list:
         tool_name = tool_dict["name"]
-        constraint_list = constraint_by_tool_dict.get(tool_name, [])
         required_path_list = required_by_tool_dict.get(tool_name, [])
+        required_path_set = {tuple(path_list) for path_list in required_path_list}
+        constraint_list = [_mark_required(constraint, required_path_set)
+                           for constraint in constraint_by_tool_dict.get(tool_name, [])]
         if not constraint_list and not required_path_list and not has_other_check:
             annotated_tool_list.append(tool_dict)
             continue
@@ -145,7 +155,8 @@ def annotate_tool_list(token, server_name, tool_dict_list, description=True, key
             _add_keywords(schema_dict, limit_by_path_dict, required_path_list)
             annotated_dict["inputSchema"] = schema_dict
 
-        line_list = _get_line_list(constraint_list, limit_by_path_dict, has_other_check)
+        line_list = _get_line_list(constraint_list, limit_by_path_dict, has_other_check,
+                                   tool_dict.get("inputSchema"))
         if description and line_list:
             suffix = _build_suffix(line_list, description_max_length)
             text = tool_dict.get("description")
@@ -190,6 +201,14 @@ def _read_token(token, schema_by_tool_dict):
                     recognized.path_list)
 
     return constraint_by_tool_dict, required_by_tool_dict, has_other_check
+
+
+def _mark_required(constraint, required_path_set):
+    """Return a string type on an array as required when its array is required."""
+    if (not isinstance(constraint, _ITEM_STRING_TYPES) or constraint.required
+            or tuple(constraint.path_list) not in required_path_set):
+        return constraint
+    return dataclasses.replace(constraint, required=True)
 
 
 def _get_limit_by_path_dict(constraint_list):
@@ -331,11 +350,15 @@ def _is_number(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
-def _get_line_list(constraint_list, limit_by_path_dict, has_other_check):
+def _get_line_list(constraint_list, limit_by_path_dict, has_other_check, schema_dict):
     """Return the description lines: constraints by argument, then notices."""
+    normalized_dict = ts.normalize_schema(schema_dict) if isinstance(schema_dict, dict) else {}
     line_by_path_dict = {path: [] for path in limit_by_path_dict}
     for constraint in constraint_list:
-        line = constraint.describe()
+        if isinstance(constraint, _ITEM_STRING_TYPES):
+            line = constraint.describe(is_array=_is_array(normalized_dict, constraint.path_list))
+        else:
+            line = constraint.describe()
         path_line_list = line_by_path_dict[tuple(constraint.path_list)]
         if line not in path_line_list:
             path_line_list.append(line)
@@ -351,6 +374,13 @@ def _get_line_list(constraint_list, limit_by_path_dict, has_other_check):
     if has_other_check:
         line_list.append(OTHER_CHECKS_LINE)
     return line_list
+
+
+def _is_array(schema_dict, path_list):
+    """Return whether the schema types the argument at path_list as an array."""
+    sub_schema_dict = ts.get_sub_schema(schema_dict, path_list)
+    return (sub_schema_dict is not None
+            and ts.get_type_set(sub_schema_dict) - {"null"} == {"array"})
 
 
 def _build_suffix(line_list, max_length):

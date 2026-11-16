@@ -97,7 +97,7 @@
   },
   "expected": {
     "outcome": "denied",
-    "reason": "issuer grant: `when` = \"2025-01-01T00:00:00Z\" is not a date-time at or after 2026-01-01T00:00:00+00:00"
+    "reason": "issuer grant: `when` = \"2025-01-01T00:00:00Z\" is not a date-time at or after 2026-01-01T00:00:00Z"
   },
   "notes": "Dates as read back: UTC, with an offset."
 }

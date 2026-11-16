@@ -102,7 +102,8 @@
         "origin": 1,
         "check": "check if time($t), $t <= 2026-05-01T00:00:00Z"
       }
-    ]
+    ],
+    "token_error": "token expired"
   },
   "notes": "A caveat block's own expiry."
 }

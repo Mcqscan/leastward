@@ -1,0 +1,81 @@
+{
+  "name": "additional_properties_path",
+  "input": {
+    "block": "caveat",
+    "policies": [
+      {
+        "server": "example",
+        "tool": "tool",
+        "constraints": [
+          {
+            "type": "at_most",
+            "path": [
+              "labels",
+              "any_key"
+            ],
+            "max": 5
+          }
+        ]
+      }
+    ],
+    "schemas": [
+      {
+        "server": "example",
+        "tool": "tool",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "labels": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "block_source": "check if mcp:projection($v), $v >= 1;\ncheck if mcp:server(\"example\"), mcp:tool(\"tool\");\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ed84caa1bcd803406d1e1e4f64ca835c\");\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"labels\", \"any_key\"], $v), $v <= 5 or mcp:listing(true);\n",
+    "recognized": [
+      {
+        "kind": "projection"
+      },
+      {
+        "kind": "tool_allow",
+        "tools": [
+          [
+            "example",
+            "tool"
+          ]
+        ]
+      },
+      {
+        "kind": "schema_binding",
+        "server": "example",
+        "tool": "tool",
+        "schema_hash": "ed84caa1bcd803406d1e1e4f64ca835c"
+      },
+      {
+        "kind": "constraint",
+        "server": "example",
+        "tool": "tool",
+        "path": [
+          "labels",
+          "any_key"
+        ],
+        "constraint": {
+          "type": "at_most",
+          "path": [
+            "labels",
+            "any_key"
+          ],
+          "max": 5,
+          "required": true
+        }
+      }
+    ]
+  },
+  "notes": "A key outside properties follows additionalProperties."
+}

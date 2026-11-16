@@ -102,7 +102,7 @@
   },
   "expected": {
     "outcome": "denied",
-    "reason": "issuer grant: `text` = \"x\" is not equal to \"hello\"\nissuer grant: `count` = 2 is not at most 1\nissuer grant: `status` = \"closed\" is not one of [\"open\"]\nissuer grant: `branch` = \"abc\" is not at most 1 bytes long (UTF-8); shorten it\n(and 2 more)"
+    "reason": "issuer grant: `text` = \"x\" is not equal to \"hello\"\nissuer grant: `count` = 2 is not at most 1\nissuer grant: `status` = \"closed\" is not one of [\"open\"]\nissuer grant: `branch` = \"abc\" is not at most 1 byte long (UTF-8); shorten it\n(and 2 more)"
   },
   "notes": "One line per failed check, in the authorizer's order, joined within 300 characters; the rest counted."
 }

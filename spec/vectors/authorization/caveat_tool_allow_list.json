@@ -29,7 +29,8 @@
         "origin": 1,
         "check": "check if mcp:server(\"example\"), mcp:tool(\"tool\")"
       }
-    ]
+    ],
+    "reason": "attenuation block 1: only the tools [\"tool\"] are allowed"
   },
   "notes": "A tool without a policy in the caveat block is denied by its allow-list."
 }

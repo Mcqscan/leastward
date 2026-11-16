@@ -101,7 +101,8 @@
         "origin": 0,
         "check": "reject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg([\"count\"], $v), !($v == 3)"
       }
-    ]
+    ],
+    "reason": "issuer grant: `count` = 4 is not equal to 3"
   },
   "notes": "A present value that fails it denies."
 }

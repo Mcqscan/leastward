@@ -23,7 +23,8 @@
   },
   "expected": {
     "decision": "deny",
-    "failed_checks": []
+    "failed_checks": [],
+    "reason": "the token does not grant the tool \"other\""
   },
   "notes": "A tool without a right: no policy allows, no check fails."
 }

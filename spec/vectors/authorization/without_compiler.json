@@ -101,7 +101,8 @@
         "origin": "authorizer",
         "check": "check if ad:compiler($v), $v >= 2"
       }
-    ]
+    ],
+    "reason": "server: the token was compiled by an outdated issuer; get a new token"
   },
   "notes": "A token without ad:compiler: the compiler check fails."
 }

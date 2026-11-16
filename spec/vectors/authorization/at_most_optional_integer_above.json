@@ -101,7 +101,8 @@
         "origin": 0,
         "check": "reject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg([\"count\"], $v), !($v <= 10)"
       }
-    ]
+    ],
+    "reason": "issuer grant: `count` = 11 is not at most 10"
   },
   "notes": "Above."
 }

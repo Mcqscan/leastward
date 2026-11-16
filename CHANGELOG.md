@@ -74,6 +74,30 @@ matters; the commits hold the implementation details.
   "0")` on an integer compiled to a check that never fired.
 - `rs.get_user` returns a user only when it is a string: `user(5)` in an
   authority block read as `"5"`.
+- The compiler refuses a date-time value with a fraction of a second in
+  `Equals`, `OneOf`, `Forbid` and `AllItemsIn`, as it did for `DateRange`
+  bounds: truncated to whole seconds, `Equals` also passed a call later in
+  the same second. The code `sub_second_bound` is now
+  `sub_second_date_time`.
+- The compiler refuses a `Between` or `DateRange` whose lower bound is
+  above the upper one, compared in projected units (code `empty_range`):
+  it compiled to a check no call could pass.
+- Path indexes must be integers from 0 to 2^53 - 1, the indexes the
+  projection emits, in the JSON form and in the constructors: a negative
+  index made a required constraint deny every call and an optional one
+  restrict nothing.
+- `compile_grant_block` refuses an empty policy list (`empty_block`), as
+  `compile_caveat_block` does: the token would grant no tool. The issuer
+  already refused to issue one.
+- Listing descriptions and refusal reasons write UTC dates with `Z`
+  (`2026-01-01T00:00:00Z`, was `+00:00`), as everywhere else, and a count
+  of one in the singular ("at most 1 byte", "at most 1 item").
+- In listings, a string type on an array argument is described as required
+  when its array is ("(required)", was "(when present)", although the
+  array was added to `required`), and "(every item)" is shown only when
+  the argument is an array ("(for an array: every item)" was shown on
+  every string argument). `describe` of the string types takes
+  `is_array`.
 
 #### Fixed
 
@@ -91,11 +115,34 @@ matters; the commits hold the implementation details.
   `OverflowError`, which `rs.authorize_call` did not catch; such a call is
   now refused as out of range, and such a `DateRange` bound is refused at
   compile time.
+- A path index beyond the signed 64-bit range raised `TypeError` inside
+  biscuit.
+- The refusal reason of a call to a tool whose schema changed also
+  explained the argument checks of the blocks compiled against the old
+  schema, read in the new units: a bound of 100 on an integer read "at
+  most 0.0001" once the argument was a number. Those checks are left out;
+  the schema change is the reason.
 
 ### Repository
 
 #### Changed
 
+- The vectors are frozen as version 0.1 (`spec/vectors/VERSION`): from
+  now on, a change in a vector is a profile change and bumps the version.
+- Authorization vectors of denied calls also pin what the resource server
+  tells the caller: the refusal `reason`, or `token_error` for an expired
+  token.
+- The vectors cover what no case exercised (511 cases, 465 before): the
+  subdomain branches of the email and URL grammars at the label boundary
+  (`evilexample.com`), `PathBeneath` on `/` and with `.`, empty and
+  dot-started segments, the truncation of times to whole seconds (a call
+  0.5 s after the expiry, a date 0.999 s past `before`), the scoping of
+  checks to their tool and server, `mcp:arg`, `mcp:schema`,
+  `mcp:projection` and `mcp:listing` facts in appended blocks, compiled
+  text with non-ASCII characters, tabs, `.` and `/` in names, a duplicate
+  policy, property names needing JSON
+  escapes in the schema hash, and the listing and refusal lines of
+  `Forbid`, `EmailListInDomain` and subdomains.
 - The vectors pin the class of every rejection (the error code) and the
   code of every unprojectable call, which runners now compare. Compilation
   cases also say what each statement of the block reads back as, which

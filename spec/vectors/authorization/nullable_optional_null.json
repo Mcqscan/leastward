@@ -96,7 +96,8 @@
   },
   "expected": {
     "decision": "deny",
-    "failed_checks": []
+    "failed_checks": [],
+    "reason": "an argument has a value the token's checks cannot compare (a null, or another type than the check's); send a value of the type the check expects"
   },
   "notes": "An explicit null under a nullable type: null <= 50 is a type error, Biscuit aborts the evaluation, so the call is denied with no failed check."
 }

@@ -197,8 +197,30 @@ def test_types_without_keywords_get_the_description_only():
 
     assert tool["inputSchema"] == SCHEMA
     assert tool["description"].endswith(_suffix(
-        "`to`: one bare email address in foo.com (for an array: every item) (when present)",
-        "`since`: a date-time at or after 2026-01-01T00:00:00+00:00 (when present)"))
+        "`to`: one bare email address in foo.com (when present)",
+        "`since`: a date-time at or after 2026-01-01T00:00:00Z (when present)"))
+
+
+@pytest.mark.parametrize(("required", "note"), [(True, "required"), (False, "when present")])
+def test_string_type_on_an_array_describes_every_item(required, note):
+    # the item check reads back optional: required comes from the array check
+    tool = _annotate(_make_token([cv.EmailInDomain(["tags"], ["foo.com"], required=required)]))[0]
+
+    assert tool["description"].endswith(_suffix(
+        f"`tags`: one bare email address in foo.com (every item) ({note})",
+        "`tags`: at most 20 items"))
+    assert ("tags" in tool["inputSchema"].get("required", [])) == required
+
+
+@pytest.mark.parametrize(("constraint", "line"), [
+    (cv.MaxLength(["to"], 1), "`to`: at most 1 byte long (UTF-8) (required)"),
+    (cv.MaxItems(["tags"], 1), "`tags`: at most 1 item"),
+    (cv.MaxItems(["tags"], 0), "`tags`: at most 0 items"),
+])
+def test_counts_of_one_are_singular(constraint, line):
+    tool = _annotate(_make_token([constraint]))[0]
+
+    assert tool["description"].endswith(_suffix(line))
 
 
 def test_duplicate_lines_are_removed():

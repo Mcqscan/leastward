@@ -102,7 +102,8 @@
         "origin": 0,
         "check": "check if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"text\"], $v), $v == \"hello\" or mcp:listing(true)"
       }
-    ]
+    ],
+    "reason": "issuer grant: `text` = \"bye\" is not equal to \"hello\""
   },
   "notes": "mcp:listing(true) in an appended block is not seen by the checks of the grant block."
 }

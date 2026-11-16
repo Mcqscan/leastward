@@ -101,7 +101,8 @@
         "origin": 0,
         "check": "check if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"count\"], $v), $v >= 1 && $v <= 10 or mcp:listing(true)"
       }
-    ]
+    ],
+    "reason": "issuer grant: `count` = 0 is not between 1 and 10"
   },
   "notes": "Below."
 }
