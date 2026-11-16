@@ -614,6 +614,9 @@ def get_projection_case_list():
         unprojectable(ts.INVALID_DATE_TIME))
     add("date_time_offset_without_colon", {"when": "2026-01-01T12:00:00+0100"},
         "An offset without its colon: refused.", unprojectable(ts.INVALID_DATE_TIME))
+    add("date_time_offset_minutes_60", {"when": "2026-01-01T12:00:00+05:60"},
+        "Offset minutes go from 00 to 59 (RFC 3339): +05:60 is refused, not read as "
+        "+06:00.", unprojectable(ts.INVALID_DATE_TIME))
     add("date_time_comma_fraction", {"when": "2026-01-01T12:00:00,5Z"},
         "A comma before the fraction: refused.", unprojectable(ts.INVALID_DATE_TIME))
     add("date_time_leap_second", {"when": "2016-12-31T23:59:60Z"},

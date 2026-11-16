@@ -124,8 +124,9 @@ Implementation details:
       zero-offset tzinfo objects) are converted to the same instant in UTC.
       Aware `datetime` values (constraint bounds) are converted the same way.
       The string must be an RFC 3339 date-time (`YYYY-MM-DDThh:mm:ss`, an
-      optional fraction, then `Z` or `+hh:mm` / `-hh:mm`; `T` and `Z` in
-      either case), else `INVALID_DATE_TIME`; the fraction is truncated
+      optional fraction, then `Z` or `+hh:mm` / `-hh:mm`, offset hours 00
+      to 23 and minutes 00 to 59; `T` and `Z` in either case), else
+      `INVALID_DATE_TIME`; the fraction is truncated
       to whole seconds. Dates before 1970-01-01T00:00:00Z are
       `OUT_OF_RANGE` (Datalog dates count seconds from then), and so is an
       instant whose UTC date falls after year 9999 (e.g.
@@ -254,7 +255,7 @@ MAX_SAFE_INTEGER = 2**53 - 1
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 # RFC 3339, section 5.6
 _DATE_TIME_PATTERN = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}"
-                                r"(?:\.[0-9]+)?(?:[Zz]|[+-][0-9]{2}:[0-9]{2})")
+                                r"(?:\.[0-9]+)?(?:[Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])")
 
 _UNION_KEY_LIST = ["anyOf", "oneOf", "allOf"]
 # keywords a merged union branch must not contradict in its parent
