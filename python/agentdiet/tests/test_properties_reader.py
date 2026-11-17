@@ -129,8 +129,9 @@ def check_reads_as_itself(statement):
         block = cv.compile_caveat_block(policy_list, schema_by_tool)
     except errors.PolicyError as error:
         if error.code == errors.UNKNOWN_PATH:
-            # a path the schema does not have: read as written, never compiled
-            path_text = json.dumps(recognized.path_list, ensure_ascii=False)
+            # a path the schema does not have: read as written, never compiled;
+            # max_items writes the path followed by an index, hence the prefix
+            path_text = json.dumps(recognized.path_list, ensure_ascii=False)[:-1]
             assert path_text in statement, (path_text, statement)
             return
         assert error.code in (errors.INVALID_PARAMETER, errors.PARAMETER_RULE), statement
@@ -146,6 +147,7 @@ def check_reads_as_itself(statement):
 @given(statement=st.one_of(compiled_statements(), mutated_statements(), edge_text(max_size=40)))
 @example(statement='reject if mcp:server("s"), mcp:tool("t"), mcp:arg($p, $v), '
                    '$p.starts_with(["trs"]), !{"a"}.contains($v)')
+@example(statement='reject if mcp:server("s"), mcp:tool("t"), mcp:arg(["trs", 0], $item)')
 def test_statements_read_as_themselves(statement):
     check_reads_as_itself(statement)
 
