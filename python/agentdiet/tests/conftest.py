@@ -4,7 +4,7 @@ Intention:
     settings profiles of the property tests.
 
 Implementation details:
-    - `default`: about 100 examples per property, no deadline (Biscuit
+    - `default`: 100 examples per property, no deadline (Biscuit
       authorizations vary in time with the host's load), the example
       database on, so a failure found once is tried first on the next run.
     - `long`: 10 000 examples per property, for runs by hand before a

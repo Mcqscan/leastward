@@ -103,13 +103,13 @@ def test_hash_is_kept_by_unread_keywords(schema):
         ts.get_schema_hash(schema)
 
 
-@given(schema=schemas(), name=st.sampled_from(["A", "B", "C"]))
-def test_hash_is_kept_by_a_reference_replaced_with_its_target(schema, name):
-    target = schema.get("$defs", {}).get(name)
-    assume(isinstance(target, dict) and "$ref" not in json.dumps(target))
+@given(schema=schemas(), data=st.data())
+def test_hash_is_kept_by_a_reference_replaced_with_its_target(schema, data):
+    target = data.draw(typed_schemas().map(lambda root: root["properties"].get("a", root)))
     with_ref = copy.deepcopy(schema)
-    with_ref["properties"]["r"] = {"$ref": f"#/$defs/{name}"}
-    inlined = copy.deepcopy(schema)
+    with_ref.setdefault("$defs", {})["T"] = copy.deepcopy(target)
+    inlined = copy.deepcopy(with_ref)
+    with_ref["properties"]["r"] = {"$ref": "#/$defs/T"}
     inlined["properties"]["r"] = copy.deepcopy(target)
     assert ts.get_schema_hash(with_ref) == ts.get_schema_hash(inlined)
 
