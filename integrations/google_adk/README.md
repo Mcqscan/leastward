@@ -315,7 +315,11 @@ What is enforced and what is not:
   model that grants all tools without constraints gets a sub-agent as
   powerful as the root token. Each granted block is logged as Datalog, so
   you can review what the model chose:
-  `grep -A10 "granted block" /tmp/agents_log/agent.latest.log`.
+  `grep -A10 "granted block" /tmp/agents_log/agent.latest.log`. Every
+  appended block is also a `block_appended` audit event (profile chapter
+  10) naming the sub-agent, its policies and the token's revocation ids,
+  on the `agentdiet.audit` logger; `TokenAttenuator(login, emitter=...)`
+  sends them elsewhere.
 - **Missing arguments:** a constraint denies calls that omit its argument,
   even when the tool has a default (e.g. `at_most` on `limit` refuses
   `notes_list()` without `limit`), unless the constraint has

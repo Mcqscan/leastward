@@ -116,7 +116,7 @@ From the repository root:
 
 ```bash
 docker compose -f demo/compose.yaml up --build -d
-docker compose -f demo/compose.yaml logs -f gateway issuer   # call and issuance logs
+docker compose -f demo/compose.yaml logs -f gateway issuer   # audit events
 docker compose -f demo/compose.yaml down                     # stop (notes are lost)
 ```
 

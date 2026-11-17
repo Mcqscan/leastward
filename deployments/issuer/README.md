@@ -59,8 +59,11 @@ AD_ISSUER_IDP_CLIENT_SECRET=<secret> \
 
 The secrets are read from the variables the configuration names
 (`session_secret_env`, `idp.client_secret_env`, and `private_key_env` for a
-key not in a file). Issued tokens (user, client, server, tools, expiry,
-revocation ids) and failed logins are logged to stderr at INFO level.
+key not in a file). Issued tokens, catalog tokens included, are audit events
+(`token_issued`, profile chapter 10: client, server, tools, approved
+policies, expiry, revocation ids, user), written with failed logins to
+stderr at INFO level. `audit_fail_closed` (optional, default `false`) answers
+`server_error` instead of a token whose event could not be recorded.
 
 ## Configuration
 

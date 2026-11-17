@@ -63,6 +63,7 @@ Use [example config](gateway_config_example.json):
   "listing_constraint_description": true,
   "listing_constraint_keywords": true,
   "listing_constraint_description_max_length": 600,
+  "audit_fail_closed": false,
   "issuers": {
     "issuer": {
       "root_key_id": 1,
@@ -75,7 +76,8 @@ Use [example config](gateway_config_example.json):
     "orders": {
       "url": "http://10.0.0.5:9000/mcp",
       "bearer_token_env": "ORDERS_TOKEN",
-      "passthrough": false
+      "passthrough": false,
+      "audit_arguments": false
     },
     "inventory": {
       "url": "http://10.0.0.6:9000/mcp",
@@ -131,6 +133,9 @@ Use [example config](gateway_config_example.json):
   server's own schema and decided by the token. Hand-written Datalog is not
   shown: a token with such checks gets "this token has other checks that
   may refuse some calls" on every tool.
+- **Audit.** `audit_fail_closed` (optional, default `false`) refuses a
+  request (JSON-RPC `-32603`) whose audit event the sink could not take,
+  instead of logging the failure and serving it.
 - **Issuers.** `root_key_id` must be unique across issuers. An issuer is
   trusted only for the servers it lists: a token from `issuer` is refused
   (401) on any other server, whatever it grants. `catalog` (optional,
@@ -149,6 +154,9 @@ Use [example config](gateway_config_example.json):
   restrict these methods themselves**: such a token uses them in full, even
   one attenuated to a single tool. Leave it off unless the server's
   non-tool surface is harmless.
+- `audit_arguments` (optional, default `false`): copy the arguments of this
+  server's calls into their audit events, next to their hash. They may
+  hold the users' data.
 - `protocol_versions` (optional, default `["2026-07-28"]`), `session`,
   `max_sessions`, `max_sessions_per_user`, `session_idle_seconds`: for
   servers on older revisions, see [Older servers](#older-servers).
@@ -292,8 +300,11 @@ and gets a token bound to that server.
 - On 401 with `error="invalid_token"` (e.g. `token expired`), get a new
   token: MCP clients run the OAuth flow again (see
   [OAuth discovery](#oauth-discovery)).
-- Each `tools/call` decision is logged (INFO, logger `agentdiet_gateway.app`)
-  with the `user` fact of the token's first block, server, tool and outcome.
+- Each `tools/list` answered, `tools/call` decided and token rejected is an
+  audit event (profile chapter 10, `agentdiet.audit`), written as one JSON
+  line at INFO on the `agentdiet.audit` logger, with the token's revocation
+  ids and `user`; call arguments are hashed. `create_app(config,
+  audit_sink=...)` sends them elsewhere.
 
 ## Catalog tokens
 
