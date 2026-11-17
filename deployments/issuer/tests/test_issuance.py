@@ -4,8 +4,10 @@ Intention:
     and carries its root key id, holds the `user` fact, works only on the
     server its resource URI names, allows calls within the user's approved
     choices and denies the rest, lists only the approved tools, expires,
-    and refuses inconsistent input (no rights, approvals outside the
-    rights, nothing approved, past or naive expiry).
+    refuses inconsistent input (no rights, approvals outside the rights,
+    nothing approved, past or naive expiry), and emits `token_issued` audit
+    events (catalog tokens included; no token when a fail-closed sink
+    fails).
 
 Implementation details:
     - calls are authorized as the gateway does: `ts.authorize_call` /
@@ -16,12 +18,13 @@ Usage tips:
     uv run pytest tests/test_issuance.py -v
 """
 
-import logging
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from agentdiet.audit import audit
 from agentdiet.caveats import caveats as cv
 from agentdiet.tool_schema import tool_schema as ts
+from agentdiet_issuer.catalog import make_catalog_index_token, make_catalog_token
 from agentdiet_issuer.config_loader import load_config
 from agentdiet_issuer.issuance import issue_token
 from agentdiet_issuer.policy import get_rights
@@ -110,12 +113,52 @@ def test_token_expires(config):
                for check in ts.get_failed_check_list(error_info.value))
 
 
-def test_issuance_is_logged(config, caplog):
-    caplog.set_level(logging.INFO, logger="agentdiet_issuer.issuance")
-    token = issue(config, [QUERY_ALICE])
-    message = caplog.records[-1].getMessage()
-    assert "user='alice' client='inspector' server='orders' tools=['query_orders']" in message
-    assert token.revocation_ids[0] in message
+def test_issuance_emits_token_issued(config):
+    event_list = []
+    expires_at = datetime(2030, 1, 1, 12, 0, 0, 500000, tzinfo=UTC)
+    token = issue_token(config.get_active_signing_key(), "inspector", "alice", "orders",
+                        config.get_resource_uri("orders"), RIGHT_LIST, [QUERY_ALICE],
+                        SCHEMA_BY_TOOL_DICT, expires_at,
+                        emitter=audit.Emitter(audit.ISSUER, config.public_url,
+                                              sink=event_list.append))
+    (event,) = event_list
+    assert event["event"] == "token_issued"
+    assert event["emitter"]["kind"] == "issuer"
+    assert event["token"] == {"revocation_ids": token.revocation_ids, "user": "alice",
+                              "issuer_key_id": config.get_active_signing_key().root_key_id,
+                              "mode": "issuer"}
+    assert (event["client"], event["server"]) == ("inspector", "orders")
+    assert event["tools"] == ["query_orders", "refund_order"]
+    assert event["policies"] == [{"server": "orders", "tool": "query_orders", "constraints": [
+        {"type": "equals", "path": ["customer"], "value": "alice", "required": True}]}]
+    assert event["expires_at"] == "2030-01-01T12:00:00Z"
+
+
+def test_failing_sink_refuses_issuance_when_fail_closed(config):
+    def fail(_event):
+        raise RuntimeError("collector down")
+
+    emitter = audit.Emitter(audit.ISSUER, config.public_url, sink=fail, fail_closed=True)
+    with pytest.raises(audit.AuditError):
+        issue_token(config.get_active_signing_key(), "inspector", "alice", "orders",
+                    config.get_resource_uri("orders"), RIGHT_LIST, [QUERY_ALICE],
+                    SCHEMA_BY_TOOL_DICT, datetime.now(tz=UTC) + timedelta(hours=1),
+                    emitter=emitter)
+
+
+@pytest.mark.parametrize("server_name", ["orders", None])
+def test_catalog_tokens_emit_token_issued(config, server_name):
+    event_list = []
+    emitter = audit.Emitter(audit.ISSUER, config.public_url, sink=event_list.append)
+    if server_name is None:
+        make_catalog_index_token(config.get_active_signing_key(), emitter=emitter)
+    else:
+        make_catalog_token(server_name, config.get_active_signing_key(), emitter=emitter)
+    (event,) = event_list
+    assert (event["client"], event["server"], event["tools"]) == (None, server_name, [])
+    assert event["token"]["user"] is None
+    key = "catalog" if server_name else "catalog_index"
+    assert event[key] is True
 
 
 @pytest.mark.parametrize(("right_list", "approved_policy_list", "match"), [

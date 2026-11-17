@@ -10,7 +10,9 @@ Intention:
     and keywords switched separately), the audience fact (`mcp:resource`),
     protected resource metadata (RFC 9728, readable from any origin) and its
     URL in 401 challenges,
-    user logging, token verification, expiry (401 on every method) and
+    audit events (call decisions, listings, token rejections, argument
+    copies on opt-in, a failing sink logged or, fail-closed, refusing the
+    call), token verification, expiry (401 on every method) and
     issuer trust, attenuation, protocol validation (including `Mcp-Param-*`
     headers), passthrough of non-tool methods (only for tokens listing a
     tool of the server: audience, rights, caveats; not catalog tokens),
@@ -392,23 +394,20 @@ def test_call_failing_caveat_is_tool_error(gateway, make_token, upstream):
 def test_configured_time_limit_is_used(config_dict, write_config, make_token, upstream,
                                        monkeypatch):
     seen_list = []
+    original = app_module.decide_call
 
-    # the app passes max_time as the last positional argument
-    def record(original):
-        def wrapper(*args):
-            seen_list.append(args[-1])
-            return original(*args)
-        return wrapper
+    # the app passes max_time as the seventh positional argument
+    def record(*args, **kwargs):
+        seen_list.append(args[6])
+        return original(*args, **kwargs)
 
-    monkeypatch.setattr(app_module, "authorize_call", record(app_module.authorize_call))
-    monkeypatch.setattr(app_module, "is_tool_listed", record(app_module.is_tool_listed))
+    monkeypatch.setattr(app_module, "decide_call", record)
     config_dict["authorizer_max_time_ms"] = 50
     with TestClient(create_app(load_config(write_config(config_dict)))) as client:
         _, message = call_tool(client, make_token([QUERY_POLICY]), "query_orders",
                                {"customer": "alice"})
     assert message["result"]["isError"] is False
-    # listing check of the called tool, then the call itself
-    assert seen_list == [timedelta(milliseconds=50)] * 2
+    assert seen_list == [timedelta(milliseconds=50)]
 
 
 def test_call_with_wrong_argument_type_is_tool_error(gateway, make_token):
@@ -475,14 +474,105 @@ def test_audience_bound_token_is_401_on_other_server(gateway, make_token):
         assert "token is for another server" in www_authenticate
 
 
-def test_call_is_logged_with_user(gateway, make_token, caplog):
-    caplog.set_level(logging.INFO, logger="agentdiet_gateway.app")
-    call_tool(gateway, make_token([QUERY_POLICY], user="alice"), "query_orders",
-              {"customer": "alice", "amount": 500})
-    message_list = [record.getMessage() for record in caplog.records
-                    if record.name == "agentdiet_gateway.app"]
-    assert message_list == [("tools/call user='alice' server='orders' tool='query_orders': "
-                             "denied by token")]
+# audit events
+
+@pytest.fixture
+def audited(config_dict, write_config, upstream):
+    """Return a gateway client and the list of audit events it emits."""
+    def start(sink=None, fail_closed=False, audit_arguments=False):
+        event_list = []
+        config_dict["audit_fail_closed"] = fail_closed
+        config_dict["servers"]["orders"]["audit_arguments"] = audit_arguments
+        app = create_app(load_config(write_config(config_dict)),
+                         audit_sink=sink or event_list.append)
+        return TestClient(app), event_list
+    return start
+
+
+def test_denied_call_emits_call_decided(audited, make_token):
+    client, event_list = audited()
+    with client:
+        call_tool(client, make_token([QUERY_POLICY], user="alice"), "query_orders",
+                  {"customer": "alice", "amount": 500})
+    (event,) = event_list
+    assert event["event"] == "call_decided"
+    assert event["emitter"] == {"kind": "gateway", "name": PUBLIC_BASE_URL, "profile": "0.1"}
+    assert event["token"]["user"] == "alice"
+    assert event["token"]["issuer_key_id"] == 1
+    assert event["call"]["tool"] == "query_orders"
+    assert "arguments" not in event["call"]
+    assert len(event["call"]["arguments_hash"]) == 64
+    assert (event["decision"], event["cause"]) == ("deny", "checks")
+    assert event["failed_checks"] == [{"origin": 0, "type": "at_most", "path": ["amount"],
+                                       "reason": "`amount` = 500 is not at most 100"}]
+    assert event["reason"] == "issuer grant: `amount` = 500 is not at most 100"
+
+
+def test_allowed_call_emits_and_copies_arguments_on_opt_in(audited, make_token):
+    client, event_list = audited(audit_arguments=True)
+    with client:
+        call_tool(client, make_token([QUERY_POLICY]), "query_orders", {"customer": "alice"})
+    (event,) = event_list
+    assert event["decision"] == "allow"
+    assert event["call"]["arguments"] == {"customer": "alice"}
+
+
+def test_unknown_tool_call_emits_without_reason(audited, make_token):
+    client, event_list = audited()
+    with client:
+        call_tool(client, make_token([QUERY_POLICY]), "delete_orders", {"customer": "bob"})
+    (event,) = event_list
+    assert (event["decision"], event["cause"]) == ("deny", "unknown_tool")
+    assert "reason" not in event
+
+
+def test_listing_emits_listing_served(audited, make_token):
+    client, event_list = audited()
+    with client:
+        mcp_post(client, "tools/list", {}, make_token([QUERY_POLICY, COUNT_POLICY]))
+    (event,) = event_list
+    assert event["event"] == "listing_served"
+    assert event["tools"] == ["query_orders", "count_orders"]
+    assert event["catalog"] is False
+
+
+def test_rejected_tokens_emit_token_rejected(audited, make_token):
+    client, event_list = audited()
+    with client:
+        mcp_post(client, "tools/list", {}, make_token([QUERY_POLICY], expires_at=EXPIRED_AT))
+        mcp_post(client, "tools/list", {}, "garbage")
+        mcp_post(client, "tools/list", {}, None)
+    expired, malformed = event_list
+    assert (expired["class"], expired["server"]) == ("expired", "orders")
+    assert expired["token"]["issuer_key_id"] == 1
+    assert malformed["class"] == "malformed_or_untrusted"
+    assert "token" not in malformed
+
+
+def test_failing_sink_is_logged_and_the_call_served(audited, make_token, caplog):
+    def fail(_event):
+        raise RuntimeError("collector down")
+
+    client, _ = audited(sink=fail)
+    with client:
+        _, message = call_tool(client, make_token([QUERY_POLICY]), "query_orders",
+                               {"customer": "alice"})
+    assert message["result"]["isError"] is False
+    assert any(record.name == "agentdiet.audit" for record in caplog.records)
+
+
+def test_failing_sink_refuses_the_call_when_fail_closed(audited, make_token, upstream):
+    def fail(_event):
+        raise RuntimeError("collector down")
+
+    client, _ = audited(sink=fail, fail_closed=True)
+    with client:
+        upstream["header_log_list"].clear()
+        _, message = call_tool(client, make_token([QUERY_POLICY]), "query_orders",
+                               {"customer": "alice"})
+    assert message["error"]["code"] == -32603
+    assert not [header_dict for header_dict in upstream["header_log_list"]
+                if header_dict.get("mcp-method") == "tools/call"]
 
 
 # expiry

@@ -76,8 +76,15 @@ Implementation details:
         (`resource_server.get_denial_reason`), so the model can adjust its
         call. Authorizations use `authorizer_max_time`. A token that expired
         since it was verified is such a refusal too (the middleware cannot
-        answer HTTP). Each decision is logged (INFO) with the token's
-        `user`, never the arguments.
+        answer HTTP).
+      - audit events (`agentdiet.audit`, emitter `server` named by the
+        resource URI, sink `audit_sink`, default the `agentdiet.audit`
+        logger): `token_rejected` for every token error (in the verifier,
+        and when a token expires during a request), `listing_served` per
+        `tools/list`, `call_decided` per `tools/call` reaching a decision
+        (`rs.decide_call`), arguments hashed, copied with
+        `audit_arguments`; emitted before the tool runs. With
+        `audit_fail_closed`, a sink failure answers -32603.
       - any other request (prompts, resources, completion, subscriptions,
         ping): -32601, as the gateway answers without passthrough. A
         server that wants unchecked methods serves them outside this
@@ -128,6 +135,7 @@ from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 from referencing import Registry
 from referencing.exceptions import Unresolvable
 
+from agentdiet.audit import audit
 from agentdiet.resource_server import listing
 from agentdiet.resource_server import resource_server as rs
 from agentdiet.tool_schema import tool_schema as ts
@@ -180,12 +188,20 @@ class ServerAuthorization:
             keywords to each listed `inputSchema`.
         listing_constraint_description_max_length (int): Characters of the
             description suffix.
+        audit_sink (Callable[[dict], None] | None): Receives each audit
+            event (`agentdiet.audit`); None writes them to the
+            `agentdiet.audit` logger.
+        audit_arguments (bool): Copy the arguments of calls into their
+            `call_decided` events, next to their hash.
+        audit_fail_closed (bool): Refuse a request whose audit event the
+            sink could not take (-32603), instead of logging the failure.
     """
 
     def __init__(self, server_name, resource_uri, authorization_server, issuer_by_key_id_dict,
                  authorizer_max_time=None, listing_constraint_description=True,
                  listing_constraint_keywords=True,
-                 listing_constraint_description_max_length=listing.DESCRIPTION_MAX_LENGTH):
+                 listing_constraint_description_max_length=listing.DESCRIPTION_MAX_LENGTH,
+                 audit_sink=None, audit_arguments=False, audit_fail_closed=False):
         max_length = listing_constraint_description_max_length
         if isinstance(max_length, bool) or not isinstance(max_length, int) or max_length <= 0:
             raise ValueError("listing_constraint_description_max_length must be a positive "
@@ -199,6 +215,9 @@ class ServerAuthorization:
         self.listing_constraint_keywords = listing_constraint_keywords
         self.listing_constraint_description_max_length = (
             listing_constraint_description_max_length)
+        self.audit_arguments = audit_arguments
+        self.emitter = audit.Emitter(audit.SERVER, resource_uri, sink=audit_sink,
+                                     fail_closed=audit_fail_closed)
         self.token_verifier = _TokenVerifier(self)
         self.auth_settings = AuthSettings(issuer_url=authorization_server,
                                           resource_server_url=resource_uri,
@@ -226,6 +245,19 @@ class ServerAuthorization:
                                         self.resource_uri)
         return VerifiedToken(token, issuer, rs.get_user(token))
 
+    def emit_rejection(self, error, verified=None):
+        """Emit the token_rejected event of a TokenError; a refused request needs no more."""
+        token, issuer = error.token, error.issuer
+        if token is None and verified is not None:
+            token, issuer = verified.token, verified.issuer
+        try:
+            self.emitter.token_rejected(error.rejection_class, self.server_name,
+                                        self.resource_uri, token,
+                                        None if issuer is None else issuer.root_key_id)
+        # the request is refused anyway
+        except audit.AuditError:
+            pass
+
 
 class _TokenVerifier:
     """The SDK's TokenVerifier, on AgentDiet tokens."""
@@ -240,7 +272,7 @@ class _TokenVerifier:
         try:
             verified = self.authorization.verify(token)
         except rs.TokenError as error:
-            logger.info("token rejected: %s", error)
+            self.authorization.emit_rejection(error)
             return None
         return AccessToken(token=token, client_id=verified.user or "", scopes=[],
                            subject=verified.user)
@@ -265,10 +297,14 @@ class _AuthorizationMiddleware:
         verified = self._get_verified_token(ctx)
         if ctx.method == "server/discover":
             return _reduce_discover_result(await self._call(ctx, call_next, verified))
-        if ctx.method == "tools/list":
-            return await self._list_tools(ctx, call_next, verified)
-        if ctx.method == "tools/call":
-            return await self._call_tool(ctx, call_next, verified)
+        try:
+            if ctx.method == "tools/list":
+                return await self._list_tools(ctx, call_next, verified)
+            if ctx.method == "tools/call":
+                return await self._call_tool(ctx, call_next, verified)
+        # fail-closed audit: the event of this request could not be recorded
+        except audit.AuditError:
+            raise MCPError(INTERNAL_ERROR, "the request could not be audited") from None
         raise MCPError(METHOD_NOT_FOUND, f"Method not found: {ctx.method}")
 
     def _get_verified_token(self, ctx):
@@ -280,6 +316,7 @@ class _AuthorizationMiddleware:
             return self.authorization.verify(user.access_token.token)
         # expired since the SDK verified it
         except rs.TokenError as error:
+            self.authorization.emit_rejection(error)
             raise MCPError(INVALID_REQUEST, f"token rejected: {error}") from None
 
     async def _list_tools(self, ctx, call_next, verified):
@@ -287,13 +324,16 @@ class _AuthorizationMiddleware:
         result_dict = _get_wire_result(await self._call(ctx, call_next, verified))
         tool_list = result_dict.get("tools", [])
         authorization = self.authorization
-        if not rs.has_catalog_access(verified.token, verified.issuer, authorization.server_name):
+        is_catalog = rs.has_catalog_access(verified.token, verified.issuer,
+                                           authorization.server_name)
+        if not is_catalog:
             try:
                 listed_tool_set = rs.get_listed_tool_set(
                     verified.token, authorization.server_name,
                     {tool["name"]: tool.get("inputSchema") for tool in tool_list},
                     authorization.resource_uri, authorization.authorizer_max_time)
             except rs.TokenError as error:
+                authorization.emit_rejection(error, verified)
                 raise MCPError(INVALID_REQUEST, f"token rejected: {error}") from None
             tool_list = [tool for tool in tool_list if tool["name"] in listed_tool_set]
             tool_list = listing.annotate_tool_list(
@@ -302,50 +342,44 @@ class _AuthorizationMiddleware:
                 authorization.listing_constraint_keywords,
                 authorization.listing_constraint_description_max_length)
 
+        authorization.emitter.listing_served(
+            verified.token, verified.issuer.root_key_id, authorization.server_name,
+            authorization.resource_uri, [tool["name"] for tool in tool_list], catalog=is_catalog)
         return {**result_dict, "tools": tool_list, "cacheScope": "private"}
 
     async def _call_tool(self, ctx, call_next, verified):
-        """Authorize a tools/call and run it, or refuse it."""
+        """Authorize a tools/call and run it, or refuse it.
+
+        Raises:
+            audit.AuditError: The fail-closed audit sink failed.
+        """
         try:
             tool_name, arguments_dict = ts.read_call_params(ctx.params or {})
         except ts.InvalidRequestError as error:
             raise MCPError(INVALID_PARAMS, str(error)) from None
         schema_dict = await self._get_input_schema(tool_name)
+        authorization = self.authorization
         try:
-            is_listed = schema_dict is not None and rs.is_tool_listed(
-                verified.token, self.authorization.server_name, tool_name, schema_dict,
-                self.authorization.resource_uri, self.authorization.authorizer_max_time)
+            decision = rs.decide_call(verified.token, authorization.server_name, tool_name,
+                                      arguments_dict, schema_dict, authorization.resource_uri,
+                                      authorization.authorizer_max_time,
+                                      validate=lambda arguments: _validate(schema_dict,
+                                                                           arguments))
+        # the middleware cannot answer HTTP: a tool error says so
         except rs.TokenError as error:
-            self._log_call(verified, tool_name, "token expired")
+            authorization.emit_rejection(error, verified)
             return _tool_error_result(f"token rejected: {error}")
-        except rs.CallDeniedError as denied:
-            self._log_call(verified, tool_name, "tool schema changed")
-            return _tool_error_result(f"call denied by token: {denied}")
-        if not is_listed:
-            self._log_call(verified, tool_name, "unknown tool")
+        authorization.emitter.call_decided(
+            verified.token, verified.issuer.root_key_id, authorization.server_name, tool_name,
+            authorization.resource_uri, arguments_dict, decision,
+            copy_arguments=authorization.audit_arguments)
+
+        if decision.cause == rs.UNKNOWN_TOOL:
             raise MCPError(INVALID_PARAMS, f"Unknown tool: {tool_name}")
-
-        try:
-            validator = validator_for(schema_dict)(schema_dict, registry=Registry())
-            error = best_match(validator.iter_errors(arguments_dict))
-        except Unresolvable as unresolvable:
-            self._log_call(verified, tool_name, "unresolvable schema")
-            return _tool_error_result(f"tool schema cannot be resolved: {unresolvable}")
-        if error is not None:
-            self._log_call(verified, tool_name, "invalid arguments")
-            return _tool_error_result(f"invalid arguments: {error.message}")
-
-        try:
-            rs.authorize_call(verified.token, self.authorization.server_name, tool_name,
-                              arguments_dict, schema_dict, self.authorization.resource_uri,
-                              self.authorization.authorizer_max_time)
-        except rs.TokenError as error:
-            self._log_call(verified, tool_name, "token expired")
-            return _tool_error_result(f"token rejected: {error}")
-        except rs.CallDeniedError as denied:
-            self._log_call(verified, tool_name, "denied by token")
-            return _tool_error_result(f"call denied by token: {denied}")
-        self._log_call(verified, tool_name, "allowed")
+        if decision.cause == rs.VALIDATION:
+            return _tool_error_result(decision.reason)
+        if not decision.is_allowed:
+            return _tool_error_result(f"call denied by token: {decision.reason}")
         return await self._call(ctx, call_next, verified)
 
     async def _get_input_schema(self, tool_name):
@@ -363,12 +397,6 @@ class _AuthorizationMiddleware:
             return await call_next(ctx)
         finally:
             _verified_token_var.reset(reset_token)
-
-    def _log_call(self, verified, tool_name, outcome):
-        """Log one tools/call decision with the token's user."""
-        logger.info("tools/call user=%r server=%r tool=%r: %s", verified.user,
-                    self.authorization.server_name, tool_name, outcome)
-
 
 def _reduce_discover_result(result):
     """Return a discover result limited to tools and 2026-07-28 revisions."""
@@ -391,6 +419,16 @@ def _get_wire_result(result):
     if not isinstance(result, Mapping):
         raise MCPError(INTERNAL_ERROR, "unexpected result shape from the server")
     return dict(result)
+
+
+def _validate(schema_dict, arguments_dict):
+    """Return the refusal text of arguments the tool's schema rejects, or None."""
+    try:
+        validator = validator_for(schema_dict)(schema_dict, registry=Registry())
+        error = best_match(validator.iter_errors(arguments_dict))
+    except Unresolvable as unresolvable:
+        return f"tool schema cannot be resolved: {unresolvable}"
+    return None if error is None else f"invalid arguments: {error.message}"
 
 
 def _tool_error_result(message):

@@ -42,6 +42,7 @@ Usage tips:
 
 from pathlib import Path
 
+from agentdiet.audit.audit import ISSUER, Emitter
 from starlette.applications import Starlette
 from starlette.datastructures import MutableHeaders
 from starlette.middleware import Middleware
@@ -78,7 +79,7 @@ class FrameDenyMiddleware:
         await self.app(scope, receive, send_with_headers)
 
 
-def create_app(config, studio_dir=None, client_resolver=None):
+def create_app(config, studio_dir=None, client_resolver=None, audit_sink=None):
     """Return the issuer ASGI app.
 
     Args:
@@ -88,18 +89,24 @@ def create_app(config, studio_dir=None, client_resolver=None):
         client_resolver (ClientMetadataResolver | None): Resolver of client
             metadata documents; None makes one that fetches them from the
             network (tests pass one with a mock connection pool).
+        audit_sink (Callable[[dict], None] | None): Receives each audit
+            event (`token_issued`, catalog tokens included); None writes them
+            to the `agentdiet.audit` logger.
 
     Raises:
         RuntimeError: `studio_dir` has no `index.html`.
     """
     store = oauth.AuthorizationStore(config)
+    emitter = Emitter(ISSUER, config.public_url, sink=audit_sink,
+                      fail_closed=config.audit_fail_closed)
     catalog = Catalog(
         config.gateway.url if config.gateway is not None else None, config.tools_file,
         config.get_active_signing_key(), cache_seconds=GATEWAY_CACHE_SECONDS,
         resource_server_url_by_name_dict={
             name: resource_server.url
             for name, resource_server in config.resource_server_by_name_dict.items()
-            if resource_server.url is not None})
+            if resource_server.url is not None},
+        emitter=emitter)
     idp_client = login.create_idp_client(config)
     if client_resolver is None:
         client_resolver = ClientMetadataResolver()
@@ -110,7 +117,7 @@ def create_app(config, studio_dir=None, client_resolver=None):
     app = Starlette(
         routes=[
             Route("/jwks.json", allow_any_origin(handle_jwks, "GET"), methods=["GET", "OPTIONS"]),
-            *oauth.get_route_list(config, store, catalog, client_resolver),
+            *oauth.get_route_list(config, store, catalog, client_resolver, emitter),
             *login.get_route_list(config, store, idp_client),
             *consent_api.get_route_list(config, store),
             *_get_consent_page_route_list(studio_dir),

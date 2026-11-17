@@ -13,6 +13,7 @@ Implementation details:
          "listing_constraint_description": true,
          "listing_constraint_keywords": true,
          "listing_constraint_description_max_length": 600,
+         "audit_fail_closed": false,
          "issuers": {"<issuer>": {"root_key_id": 1,
                                   "public_key": "ed25519/<hex>",
                                   "servers": ["<server>", ...],
@@ -20,6 +21,7 @@ Implementation details:
          "servers": {"<server>": {"url": "<Streamable HTTP endpoint>",
                                   "bearer_token_env": "<VAR>",
                                   "passthrough": false,
+                                  "audit_arguments": false,
                                   "protocol_versions": ["2026-07-28"],
                                   "session": "per_token",
                                   "max_sessions": 100,
@@ -59,6 +61,13 @@ Implementation details:
       `inputSchema`, `listing_constraint_description_max_length` (optional
       positive integer, default 600) caps the description suffix. Both off
       lists the servers' tools unchanged.
+    - audit events (`agentdiet.audit`): `audit_fail_closed` (optional
+      boolean, default false) refuses a request whose audit event the sink
+      could not take (JSON-RPC internal error) instead of logging the
+      failure and serving it; `audit_arguments` (optional boolean per
+      server, default false) copies the arguments of that server's calls
+      into their `call_decided` events, next to their hash. Loaded as
+      `GatewayConfig.audit_fail_closed` and `ServerConfig.audit_arguments`.
     - a token selects its issuer by its `root_key_id` (a u32 set by the issuer
       when building the token), so ids are unique across issuers. An issuer
       may only grant the servers it lists, which must all be configured.
@@ -176,6 +185,7 @@ class ServerConfig:
     passthrough: bool
     # handshake revisions: None for a 2026-07-28 server
     handshake: HandshakeConfig | None = None
+    audit_arguments: bool = False
 
     @property
     def uses_handshake(self):
@@ -195,6 +205,7 @@ class GatewayConfig:
     listing_constraint_description: bool = True
     listing_constraint_keywords: bool = True
     listing_constraint_description_max_length: int = DESCRIPTION_MAX_LENGTH
+    audit_fail_closed: bool = False
 
     def get_resource_uri(self, server_name):
         """Return the canonical resource URI of a server's endpoint."""
@@ -224,7 +235,8 @@ def load_config(path):
     with path.open(encoding="utf-8") as config_file:
         data_dict = json.load(config_file)
     _check_object(data_dict, {"public_base_url", "authorization_server", "issuers", "servers"},
-                  {"authorizer_max_time_ms", *_LISTING_DEFAULT_DICT}, f"{path}")
+                  {"authorizer_max_time_ms", "audit_fail_closed", *_LISTING_DEFAULT_DICT},
+                  f"{path}")
     public_base_url = _load_canonical_url(data_dict["public_base_url"], "public_base_url",
                                           f"{path}")
     authorization_server = _load_canonical_url(data_dict["authorization_server"],
@@ -235,6 +247,9 @@ def load_config(path):
     if isinstance(max_time_ms, bool) or not isinstance(max_time_ms, int) or max_time_ms <= 0:
         raise ConfigError(f"{path}: 'authorizer_max_time_ms' must be a positive integer")
     listing_dict = _load_listing_settings(data_dict, f"{path}")
+    audit_fail_closed = data_dict.get("audit_fail_closed", False)
+    if not isinstance(audit_fail_closed, bool):
+        raise ConfigError(f"{path}: 'audit_fail_closed' must be a boolean")
 
     server_by_name_dict = {}
     for name, entry_dict in _get_object(data_dict, "servers", f"{path}").items():
@@ -250,7 +265,7 @@ def load_config(path):
         issuer_by_key_id_dict[issuer.root_key_id] = issuer
     return GatewayConfig(public_base_url, authorization_server, issuer_by_key_id_dict,
                          server_by_name_dict, timedelta(milliseconds=max_time_ms),
-                         **listing_dict)
+                         **listing_dict, audit_fail_closed=audit_fail_closed)
 
 
 def _load_listing_settings(data_dict, where):
@@ -292,13 +307,17 @@ def _load_server(name, entry_dict, where):
     if not _SERVER_NAME_PATTERN.fullmatch(name):
         raise ConfigError(f"{where}: name must only use letters, digits and . _ ~ -")
     _check_object(entry_dict, {"url"},
-                  {"bearer_token_env", "passthrough", *_HANDSHAKE_KEY_SET}, where)
+                  {"bearer_token_env", "passthrough", "audit_arguments", *_HANDSHAKE_KEY_SET},
+                  where)
     url = entry_dict["url"]
     if not isinstance(url, str) or not url.startswith(("http://", "https://")):
         raise ConfigError(f"{where}: 'url' must be an http(s) URL")
     passthrough = entry_dict.get("passthrough", False)
     if not isinstance(passthrough, bool):
         raise ConfigError(f"{where}: 'passthrough' must be a boolean")
+    audit_arguments = entry_dict.get("audit_arguments", False)
+    if not isinstance(audit_arguments, bool):
+        raise ConfigError(f"{where}: 'audit_arguments' must be a boolean")
     handshake = _load_handshake_config(entry_dict, where)
 
     bearer_token = None
@@ -309,7 +328,7 @@ def _load_server(name, entry_dict, where):
         bearer_token = os.environ.get(token_env)
         if not bearer_token:
             raise ConfigError(f"{where}: environment variable {token_env} is not set")
-    return ServerConfig(name, url, bearer_token, passthrough, handshake)
+    return ServerConfig(name, url, bearer_token, passthrough, handshake, audit_arguments)
 
 
 # handshake revisions (servers before 2026-07-28)

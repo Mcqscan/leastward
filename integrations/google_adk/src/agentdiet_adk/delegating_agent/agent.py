@@ -34,9 +34,10 @@ Implementation details:
       `../gateway_tokens.py`): a mismatch is a configuration error and
       raises `SubAgentConfigError`, not an error for the model.
     - tokens travel only in the `Authorization` header, never in the
-      models' context. Each task block (from `policies`) is logged
-      (`logging`, INFO) as Datalog, to see what the model chose; the token
-      itself is not logged.
+      models' context. Each appended block emits a `block_appended` audit
+      event naming its sub-agent (see `../gateway_tokens.py`); each task
+      block (from `policies`) is also logged (`logging`, INFO) as Datalog,
+      to see what the model chose; the token itself is not logged.
     - errors the model can fix (unknown agent, malformed or ill-fitting
       policies) are returned as `{"error": ...}`; connection errors raise.
 
@@ -133,7 +134,8 @@ class Delegator:
             self._token_by_agent_dict = {}
         token = self._token_by_agent_dict.get(spec.name)
         if token is None:
-            token = await self.attenuator.attenuate(root_token, spec.policy_list)
+            token = await self.attenuator.attenuate(root_token, spec.policy_list,
+                                                    agent=spec.name)
             self._token_by_agent_dict[spec.name] = token
         return token
 
@@ -168,7 +170,8 @@ class Delegator:
                 if outside_list:
                     return {"error": f"{agent_name} cannot use {outside_list}, only "
                                      f"{spec.tool_name_list}"}
-                token = await self.attenuator.attenuate(token, task_policy_list)
+                token = await self.attenuator.attenuate(token, task_policy_list,
+                                                        agent=agent_name)
                 tool_name_list = [policy.tool_name for policy in task_policy_list]
                 logger.info("task block for %s, task %r:\n%s", agent_name, task,
                             token.block_source(token.block_count() - 1))
