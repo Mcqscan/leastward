@@ -19,12 +19,14 @@ Implementation details:
         text (set items in any order, section 6.6). A crafted statement
         reads as the check it is, or as nothing. Server and tool names the
         compiler refuses (empty, or with a character of the parameter rule)
-        are read exactly as written, though they cannot be recompiled.
+        are read exactly as written, though they cannot be recompiled; so
+        is a path the schema does not have.
 
 Usage tips:
     uv run pytest tests/test_properties_reader.py
 """
 
+import json
 import re
 
 from agentdiet.caveats import caveats as cv
@@ -32,7 +34,7 @@ from agentdiet.caveats import decompiler as dc
 from agentdiet.caveats import errors
 from agentdiet.tool_schema import tool_schema as ts
 from biscuit_auth import BiscuitBuilder, BlockBuilder, Check, DataLogError, KeyPair
-from hypothesis import assume, event, given
+from hypothesis import assume, event, example, given
 from hypothesis import strategies as st
 from strategies import UNSAFE_CHARACTER_LIST, edge_text
 from test_properties_compiler import SCHEMA, SCHEMA_BY_TOOL, compile_or_none, policies
@@ -126,6 +128,11 @@ def check_reads_as_itself(statement):
             policy_list = [cv.ToolPolicy(*pair_list[0], [recognized.constraint])]
         block = cv.compile_caveat_block(policy_list, schema_by_tool)
     except errors.PolicyError as error:
+        if error.code == errors.UNKNOWN_PATH:
+            # a path the schema does not have: read as written, never compiled
+            path_text = json.dumps(recognized.path_list, ensure_ascii=False)
+            assert path_text in statement, (path_text, statement)
+            return
         assert error.code in (errors.INVALID_PARAMETER, errors.PARAMETER_RULE), statement
         for name in (name for pair in pair_list for name in pair):
             assert f'"{name}"' in statement, (name, statement)
@@ -137,6 +144,8 @@ def check_reads_as_itself(statement):
 
 
 @given(statement=st.one_of(compiled_statements(), mutated_statements(), edge_text(max_size=40)))
+@example(statement='reject if mcp:server("s"), mcp:tool("t"), mcp:arg($p, $v), '
+                   '$p.starts_with(["trs"]), !{"a"}.contains($v)')
 def test_statements_read_as_themselves(statement):
     check_reads_as_itself(statement)
 

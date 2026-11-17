@@ -23,7 +23,7 @@ import re
 from agentdiet.caveats import caveats as cv
 from agentdiet.resource_server import listing
 from agentdiet.resource_server import resource_server as rs
-from hypothesis import given
+from hypothesis import example, given
 from hypothesis import strategies as st
 from jsonschema.validators import validator_for
 from test_properties_compiler import (
@@ -50,6 +50,12 @@ def annotate(token, max_length=listing.DESCRIPTION_MAX_LENGTH):
 
 
 @given(grant=policies(), caveat=policies(), arguments=calls())
+# `strs` and `nstrs` share one `items` dict: a deep copy kept it shared, and
+# the keyword of `strs` appeared on `nstrs`
+@example(grant={"server": SERVER_NAME, "tool": TOOL_NAME, "constraints": []},
+         caveat={"server": SERVER_NAME, "tool": TOOL_NAME, "constraints": [
+             {"type": "all_items_in", "path": ["strs"], "values": ["a"]}]},
+         arguments={"nstrs": ["b"]})
 def test_allowed_calls_validate_against_the_annotated_schema(grant, caveat, arguments):
     token = grant_token([grant])
     block = compile_or_none([caveat], "caveat")
