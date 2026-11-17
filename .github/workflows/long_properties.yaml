@@ -1,9 +1,12 @@
 # Long run of the property tests of python/agentdiet: 10 000 examples per
 # property (HYPOTHESIS_PROFILE=long), the differential tests included.
-# About an hour; too long for the pre-push hook, so it runs when a release
-# tag is pushed, and by hand:
+# About half an hour on a GitHub runner; too long for the pre-push hook, so
+# it runs when a release tag is pushed, and by hand:
 #   gh workflow run long_properties.yaml --ref <branch>
 # It reports and blocks nothing: a pushed tag cannot be held back.
+# One step per target, each run even when an earlier one failed, with -v:
+# the step list shows which target is running and, from the previous run,
+# how long each takes; the live log shows each test as it finishes.
 
 name: long property tests
 
@@ -19,13 +22,39 @@ jobs:
   long-properties:
     runs-on: ubuntu-latest
     timeout-minutes: 180
+    defaults:
+      run:
+        working-directory: python/agentdiet
+    env:
+      HYPOTHESIS_PROFILE: long
+      ALL: differential or not differential
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
       - name: Install the workspace
+        working-directory: .
         run: uv sync --locked --all-packages
-      - name: Property tests, long
-        working-directory: python/agentdiet
-        env:
-          HYPOTHESIS_PROFILE: long
-        run: uv run pytest -m "differential or not differential"
+      - name: "Properties: request reading"
+        if: ${{ !cancelled() }}
+        run: uv run pytest -v -m "$ALL" tests/test_properties_request.py
+      - name: "Properties: projection"
+        if: ${{ !cancelled() }}
+        run: uv run pytest -v -m "$ALL" tests/test_properties_projection.py
+      - name: "Properties: schema reading"
+        if: ${{ !cancelled() }}
+        run: uv run pytest -v -m "$ALL" tests/test_properties_schema.py
+      - name: "Properties: JSON form and compiler"
+        if: ${{ !cancelled() }}
+        run: uv run pytest -v -m "$ALL" tests/test_properties_compiler.py
+      - name: "Properties: typed-string grammars"
+        if: ${{ !cancelled() }}
+        run: uv run pytest -v -m "$ALL" tests/test_properties_grammars.py
+      - name: "Properties: reading blocks back"
+        if: ${{ !cancelled() }}
+        run: uv run pytest -v -m "$ALL" tests/test_properties_reader.py
+      - name: "Properties: listings"
+        if: ${{ !cancelled() }}
+        run: uv run pytest -v -m "$ALL" tests/test_properties_listing.py
+      - name: The rest of the suite
+        if: ${{ !cancelled() }}
+        run: uv run pytest -v -m "$ALL" --ignore-glob "tests/test_properties_*.py"
