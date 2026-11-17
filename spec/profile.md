@@ -1617,4 +1617,114 @@ An emitter hands each event to a function the deployment chooses (a log, a queue
 
 ## 11. JSON form of policies and the argument list
 
-To be written.
+This chapter is for compilers, which read policies in a JSON form, and for readers and emitters, which write policies back in it (section 8.3, chapter 10). Section 11.4, on the arguments a planner may constrain, is informative.
+
+### 11.1 Tool policies
+
+A list of tool policies is a JSON array of objects. A tool policy has the members:
+
+- `server`, `tool`: the server and tool names, non-empty strings (`rejection/json_empty_server`);
+- `constraints`: an array of constraints (section 11.2), all of which apply; an absent `constraints` is the empty array, a policy that allows its tool with any arguments (section 6.3).
+
+Any other member is refused, as in every object of the form (`rejection/json_unknown_policy_key`): a misspelt member would otherwise drop a restriction without a word.
+
+### 11.2 Constraints
+
+A constraint is an object with a `type`, a `path` and the members of its type, and no other member (`rejection/json_unknown_constraint_key`). An unknown `type` is refused (`rejection/json_unknown_type`).
+
+| `type` | Members besides `type` and `path` |
+| --- | --- |
+| `equals` | `value`, `required` |
+| `one_of` | `values`, `required` |
+| `at_most` | `max` (a bound), `required` |
+| `at_least` | `min` (a bound), `required` |
+| `between` | `min`, `max` (bounds), `required` |
+| `date_range` | `after`, `before`, `required` |
+| `all_items_in` | `values` |
+| `forbid` | `value` |
+| `email_in_domain` | `domains`, `include_subdomains`, `required` |
+| `email_list_in_domain` | `domains`, `include_subdomains`, `required` |
+| `url_host_in` | `hosts`, `include_subdomains`, `schemes`, `ports`, `required` |
+| `path_beneath` | `root`, `required` |
+| `name_prefix` | `prefix`, `required` |
+| `max_length` | `max` (a count, in UTF-8 bytes), `required` |
+| `max_items` | `max` (a count) |
+
+The members, with the JSON values they take (section 5.2 gives their rules):
+
+| Member | Value | When absent |
+| --- | --- | --- |
+| `path` | a non-empty array of strings and integral numbers in [0, 2^53 − 1] | refused |
+| `required` | a boolean | `true` |
+| `value` | a string, a number or a boolean | refused |
+| `values` | a non-empty array of strings, numbers or booleans, of one kind | refused |
+| `min`, `max` (bounds) | a number, or a decimal string (section 5.2) | refused |
+| `max` (counts) | an integral number in [0, 2^53 − 1] | refused |
+| `after`, `before` | an RFC 3339 date-time string, or `null` | `null`; at least one is set (`no_bounds`) |
+| `domains`, `hosts` | a non-empty array of non-empty strings | refused |
+| `schemes` | a non-empty array of non-empty strings | `["https"]` |
+| `include_subdomains` | a boolean | `false` |
+| `ports` | a non-empty array of integral numbers, or `null` | `null`: any port (section 5.5) |
+| `root`, `prefix` | a non-empty string | refused |
+
+Vectors:
+
+- `rejection/json_missing_path`
+- `rejection/json_empty_path`
+- `rejection/json_required_not_boolean`
+- `rejection/json_missing_value`
+- `rejection/json_null_value`
+- `rejection/json_empty_values`
+- `rejection/json_bad_decimal`
+- `rejection/json_count_boolean`
+- `rejection/json_empty_ports`
+- `rejection/json_empty_schemes`
+
+A malformed form is refused with the code `json_form`; a well-formed parameter that its constraint refuses has that constraint's code (`parameter_rule`, `parameter_grammar`; section 5.7). Each rejection vector has one fault; when a policy has several, which one is reported is not specified. The schema is not read here: whether a value fits its argument is checked when the policy is compiled (section 5.3).
+
+### 11.3 Written form
+
+An implementation that writes policies in the JSON form (an emitter in `policies`, chapter 10; a reader describing a constraint read back, section 8.3) writes them so that reading them again gives the same policies, and two implementations write the same JSON value:
+
+- a tool policy has its three members, `constraints` included when empty;
+- a constraint has every member of its type, defaults included, except `after`, `before` and `ports`, which are written only when set;
+- `values` are in the order of section 8.6: booleans (`false` first), numbers in numeric order, strings in code point order, date-times in time order. A value is written once.
+  - `compilation/set_numeric_order`
+  - `compilation/set_string_order`
+- bounds (`min`, `max` of `at_most`, `at_least`, `between`) are written as integers when integral, otherwise as decimal strings in their shortest exact form: no exponent, no `+`, no leading zero but the one before the point of a value below 1, no trailing zero in the fraction (`"7.5"` for `"007.50"`, `"0.25"`);
+  - `compilation/at_most_number_canonical_readback`
+  - `compilation/decimal_string_by_value`
+- `value` and `values` are JSON numbers, not decimal strings, which would read back as strings (section 5.3); a number read back from a block in real units (section 8.3) is written as the binary64 nearest to it;
+- a date-time read back from a block is written `YYYY-MM-DDThh:mm:ssZ`; a date-time given as a string is written as given;
+  - `compilation/date_range_both`
+- counts, ports and path indexes are integers.
+
+Vectors:
+
+- `audit/issued`
+- `audit/appended`
+
+### 11.4 The argument list (informative)
+
+A program that helps a person or a model write policies (a consent page, a planner that asks for a narrower token) needs to know, for each tool, which arguments a constraint can target and which constraints make sense there. The reference offers such a list, derived from the argument summary (section 3.5), so that it names exactly the paths the schema hash binds; this section describes it. It is not part of conformance: an implementation may offer another, or none.
+
+An argument is offered when its path is made of property names only, every node before it is typed `object`, and its **kind** is one of these, read from its type set without `null`:
+
+| Kind | Type set | Constraint types offered |
+| --- | --- | --- |
+| `string` | `{string}`, without `format: date-time` | `equals`, `one_of`, `email_in_domain`, `email_list_in_domain`, `url_host_in`, `path_beneath`, `name_prefix`, `max_length` |
+| `date-time` | `{string}`, with `format: date-time` | `date_range` |
+| `integer` | `{integer}` | `equals`, `one_of`, `at_most`, `at_least`, `between`, `forbid` |
+| `number` | `{number}` or `{integer, number}` | as `integer` |
+| `boolean` | `{boolean}` | `equals` |
+| `array` | `{array}`, whose items are of kind `string`, `integer`, `number` or `boolean` (the item kind) | `all_items_in`, `max_items`; for items of kind `string`, also `email_in_domain`, `url_host_in`, `path_beneath`, `name_prefix` |
+
+Objects are not offered (their properties are), nor untyped arguments, paths through `additionalProperties`, or arrays of objects or arrays. `forbid` is not offered on strings, where a variant of the value (letter case, spaces) passes it; a policy may still use it.
+
+Each argument has its `path`, `kind`, `item_kind` for arrays, `format` (or `item_format`) when the schema gives one, its `description`, the offered `constraint_types`, and `suggested_types`: constraint types to propose first, each with the reason for it, in this order and each type once:
+
+- `format`: `email` and `idn-email` suggest `email_in_domain` and `email_list_in_domain`; `uri`, `iri` and `url` suggest `url_host_in`;
+- `name`: the argument's last path step, split into words (`snake_case`, `camelCase`). `to`, `cc`, `bcc`, words starting with `recipient`, `email` suggest the email constraints; `url`, `uri`, `link`, `endpoint`, `href`, words starting with `webhook` suggest `url_host_in`; `path`, `dir`, `directory`, `folder`, words starting with `file` suggest `path_beneath`; `branch`, `ref`, `head`, `base` suggest `name_prefix`;
+- `kind`: `one_of` for strings, `at_most` for numbers, `equals` for booleans, `date_range` for date-times, `all_items_in` and `max_items` for arrays.
+
+For an array, only the suggestions among its offered types are kept. A suggestion never applies a constraint by itself. The same list lets a program warn, before a token is issued, about arguments with a `format` or `name` suggestion that no constraint but a size bound (`max_items`, `max_length`) restricts: "`cc` looks like a recipient and is not limited".

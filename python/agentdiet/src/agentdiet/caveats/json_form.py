@@ -61,7 +61,9 @@ Implementation details:
       to show or compare a constraint read back from a block
       (`agentdiet.caveats.decompiler`): every key of its type, defaults
       included (`ports` and the bounds of `date_range` only when set);
-      `values` sorted by their JSON text; bounds (`min`, `max`) as an int
+      `values` in the order of refusals and listings (`cv.sort_values`:
+      booleans, numbers by value, strings by code point, date-times by
+      time); bounds (`min`, `max`) as an int
       when integral, otherwise as a canonical decimal string, exact
       (`"12.5"`, and `"7.5"` for `"007.50"`); values as JSON numbers (a
       decimal string would read as a string value: on a number argument,
@@ -125,7 +127,6 @@ Usage tips:
     #   "suggested_types": [{"type": "email_in_domain", "reason": "name"}]}]
 """
 
-import json
 import math
 import re
 from datetime import UTC, datetime
@@ -607,10 +608,8 @@ def _decimal_to_json(value):
 def _value_to_json(value, sort=False):
     """Return a constraint field as a JSON value (see the module docstring)."""
     if isinstance(value, (set, frozenset, list, tuple)):
-        value_list = [_value_to_json(item) for item in value]
-        if sort:
-            value_list.sort(key=lambda item: json.dumps(item, sort_keys=True))
-        return value_list
+        item_list = cv.sort_values(value) if sort else value
+        return [_value_to_json(item) for item in item_list]
     if isinstance(value, Decimal):
         return int(value) if value == value.to_integral_value() else float(value)
     if isinstance(value, datetime):

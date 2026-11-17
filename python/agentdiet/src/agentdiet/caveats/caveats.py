@@ -457,14 +457,14 @@ class OneOf:
         return _describe(self.path_list, self._get_requirement(), self.required)
 
     def to_schema_fragment(self):
-        value_list = _to_schema_value_list(_sort_values(self.value_set))
+        value_list = _to_schema_value_list(sort_values(self.value_set))
         return None if value_list is None else {"enum": value_list}
 
     def explain_violation(self, value):
         return _explain(self.path_list, value, self._get_requirement(), self.required)
 
     def _get_requirement(self):
-        return f"one of {quote_value(_sort_values(self.value_set))}"
+        return f"one of {quote_value(sort_values(self.value_set))}"
 
 
 @dataclass(frozen=True)
@@ -659,7 +659,7 @@ class AllItemsIn:
         return f"`{format_path(self.path_list)}`: every item {self._get_requirement()}"
 
     def to_schema_fragment(self):
-        value_list = _to_schema_value_list(_sort_values(self.value_set))
+        value_list = _to_schema_value_list(sort_values(self.value_set))
         return None if value_list is None else {"items": {"enum": value_list}}
 
     def explain_violation(self, value):
@@ -667,7 +667,7 @@ class AllItemsIn:
                         item_accepts=self.accepts)
 
     def _get_requirement(self):
-        return f"one of {quote_value(_sort_values(self.value_set))}"
+        return f"one of {quote_value(sort_values(self.value_set))}"
 
 
 @dataclass(frozen=True)
@@ -1693,7 +1693,7 @@ def _to_schema_value_list(value_list):
     return schema_value_list
 
 
-def _sort_values(value_iterable):
+def sort_values(value_iterable):
     """Return values in the order of messages and listings.
 
     Booleans (false first), then numbers in numeric order, then strings in
@@ -1703,7 +1703,7 @@ def _sort_values(value_iterable):
 
 
 def _get_value_order(value):
-    """Return the sort key of one value (see `_sort_values`)."""
+    """Return the sort key of one value (see `sort_values`)."""
     if isinstance(value, bool):
         return 0, value
     if isinstance(value, (int, float, Decimal)):
@@ -1746,7 +1746,7 @@ def _render_value(value):
         text = value.isoformat()
         return text.removesuffix("+00:00") + "Z" if text.endswith("+00:00") else text
     if isinstance(value, (set, frozenset)):
-        value = _sort_values(value)
+        value = sort_values(value)
     if isinstance(value, (list, tuple)):
         return "[" + ", ".join(_render_value(item) for item in value) + "]"
     return json.dumps(value, ensure_ascii=True, default=str)
