@@ -129,6 +129,7 @@ Check that everything works (needs [uv](https://docs.astral.sh/uv/)):
 uv run demo/scripts/smoke_test.py                       # against notes
 uv run demo/scripts/smoke_test.py --server notes_2025   # against notes_2025
 uv run demo/scripts/smoke_test.py --server notes_embedded   # against notes_embedded
+uv run demo/scripts/smoke_test.py --wait 180            # right after up: wait until ready
 ```
 
 It plays the client and the user: discovery at the gateway, sign-in as
