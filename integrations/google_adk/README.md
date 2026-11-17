@@ -346,8 +346,9 @@ Each call is checked in layers; errors come back to the model as
 
 The typed models are checked explicitly in the tool, not only by ADK: when
 ADK cannot convert an argument to the model, it logs a warning and passes
-the raw dict through. `json_form` would then ignore a misspelled
-`constraints` key and grant the tool without constraints.
+the raw dict through, and its mistakes would get only `json_form`'s
+coarser errors. The JSON form itself is specified in chapter 11 of the
+[AgentDiet profile](../../spec/profile.md).
 
 Nothing checks the *meaning*: a model that pins the wrong note id gets a
 valid, wrong grant.
