@@ -414,7 +414,7 @@ Some requests are refused before any projection, as invalid requests: answered w
   - `projection/request_arguments_null`
   - `projection/request_arguments_array`
 
-These vectors give the raw text of a `tools/call` request (`input.request`), since a parsed value loses duplicate names and numbers beyond binary64.
+These vectors give the raw text of a `tools/call` request (`input.request`), since a parsed value loses duplicate names and numbers beyond binary64. An authorizer records such a refusal as a `request_rejected` audit event (section 10.9).
 
 ## 5. Constraints
 
@@ -1418,6 +1418,7 @@ This chapter is for **emitters**: issuers, authorizers and harnesses (programs t
 | `listing_served` | an authorizer | it answers `tools/list` |
 | `call_decided` | an authorizer | it decides on a `tools/call` (section 10.6) |
 | `token_rejected` | an authorizer | a request carries a token it rejects (section 10.8) |
+| `request_rejected` | an authorizer | it refuses a request with a verified token before any decision, because the request cannot be read safely (section 10.9) |
 
 An event has exactly the members this chapter gives it; their order is free. The `audit` vectors give, for each case, the event an emitter builds from the case's input, and compare it as a JSON value.
 
@@ -1428,7 +1429,7 @@ Every event has:
 - `event`: its kind;
 - `at`: the time of the event, RFC 3339 in UTC: `YYYY-MM-DDThh:mm:ss.sssZ`, milliseconds truncated, not rounded (`audit/call_allowed`, whose time is `2026-06-01T00:00:00.123456Z`);
 - `emitter`: an object with `kind` (`issuer`, `gateway`, `server` for an MCP server that authorizes its own calls, or `harness`), `name` and `profile` (`"0.1"`). The `name` identifies the emitter among the deployment's: the issuer's identifier (its OAuth `issuer` URL), the gateway's public base URL, the server's canonical URI, or a name the harness is given;
-- `token`, when the token is verified (every event but a `token_rejected` of class `malformed_or_untrusted`):
+- `token`, when the token is verified (every event but a `token_rejected` of class `malformed_or_untrusted`; always in a `request_rejected`):
   - `revocation_ids`: the token's revocation identifiers, one per block, in block order, in lower-case hexadecimal, as Biscuit gives them. Appending a block keeps the ids of the earlier blocks and adds one, so the ids of a token start with those of the token it was attenuated from: this is how events of one chain are joined;
   - `user`: the user of the authority block, read as section 7.2 says, or `null`;
   - `issuer_key_id`: the root key id the token was signed or verified with, an integer, or `null` when it has none;
@@ -1490,7 +1491,7 @@ Vectors:
 
 ### 10.6 `call_decided`
 
-An authorizer emits it for each `tools/call` it decides, before the call is forwarded or run. A request refused as invalid (section 4.6) is not decided and emits nothing; a token error emits `token_rejected` instead.
+An authorizer emits it for each `tools/call` it decides, before the call is forwarded or run. A request refused as invalid (section 4.6) is not decided: it emits `request_rejected` (section 10.9); a token error emits `token_rejected`.
 
 - `call`: an object with `server`, `tool`, `resource` (the canonical URI of the endpoint) and `arguments_hash` (section 10.7);
 - `decision`: `allow` or `deny`.
@@ -1578,7 +1579,39 @@ Vectors:
 - `audit/rejected_outdated_compiler`
 - `audit/verified_no_event`
 
-### 10.9 Delivery
+### 10.9 `request_rejected`
+
+An authorizer emits it when it refuses, before any decision, a request whose token it has verified, because the request cannot be read safely. Such a request is more often a probe than a mistake: duplicate member names and lone surrogates are how two parsers are made to read different values (section 4.6). The event has:
+
+- `class`, one of:
+
+  | Class | The request |
+  | --- | --- |
+  | `duplicate_name` | has two members of the same name in an object (section 4.6) |
+  | `surrogate` | has a lone surrogate in a tool name, member name or string (section 4.6) |
+  | `invalid_params` | has `tools/call` params of the wrong shape: `arguments` present but not an object, a `name` that is not a string (section 4.6), or params the deployment's protocol checks refuse |
+  | `parse_error` | has a body that is not JSON |
+  | `invalid_request` | has a JSON body that is not a request the authorizer accepts (not a JSON-RPC request object, a notification where a request is expected) |
+  | `header_mismatch` | has HTTP headers that disagree with its body (MCP's routing headers, `Mcp-Param-*` headers) |
+
+  The first three are the profile's (section 4.6); how a deployment parses a body and checks its headers is its own, so the last three have no vectors. When several apply, the first the authorizer finds is reported;
+- `server` and `resource`: the called server and the canonical URI of its endpoint;
+- `method`: the request's method, or `null` when the body could not be read (a duplicate name or a surrogate anywhere in the body, a body that is not JSON).
+
+Nothing of the body is copied. A request on a protocol revision the authorizer does not speak is not malformed, and emits nothing; neither does a request without a token (section 10.8), whose sender is unknown. An authorizer handed an already parsed request (section 4.6) reports only what it can see.
+
+Vectors:
+
+- `audit/request_duplicate_argument`
+- `audit/request_duplicate_tool_name`
+- `audit/request_surrogate_value`
+- `audit/request_surrogate_tool_name`
+- `audit/request_arguments_null`
+- `audit/request_arguments_array`
+- `audit/request_name_not_string`
+- `audit/request_valid`
+
+### 10.10 Delivery
 
 An emitter hands each event to a function the deployment chooses (a log, a queue, a collector); writing one JSON line per event to a log is a sensible default. Events are emitted before the call they record is forwarded or run, and before the token they record is handed out, so that a deployment can refuse a request whose event cannot be delivered. Whether it does is a deployment setting, not a conformance matter: the reference logs the failure and serves the request by default.
 

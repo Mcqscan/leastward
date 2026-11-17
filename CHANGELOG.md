@@ -23,6 +23,10 @@ matters; the commits hold the implementation details.
   JSON line on the `agentdiet.audit` logger; a failing sink is logged, or
   refuses the request when the emitter is fail-closed.
   `audit.append_caveat_block` appends a block and records who it is for.
+  A request with a verified token that cannot be read safely (duplicate
+  member names, lone surrogates, bad params, headers that disagree with
+  the body) is a `request_rejected` event: those are how parsers are made
+  to disagree. `ts.InvalidRequestError` has a `code` for it.
 - `rs.decide_call` takes the whole decision on a call as the gateway and
   the embedded server do (listing question, the deployment's validation,
   authorization) and returns a `CallDecision`. `CallDeniedError` says why
@@ -30,8 +34,9 @@ matters; the commits hold the implementation details.
   `TokenError` names its `rejection_class`.
 - `ts.to_canonical_json`, RFC 8785: member names in UTF-16 order, numbers
   as ECMAScript writes them. Schema hashes are unchanged.
-- The embedded server (`ServerAuthorization`) emits listing, call and
-  rejection events: `audit_sink`, `audit_arguments`, `audit_fail_closed`.
+- The embedded server (`ServerAuthorization`) emits listing, call,
+  rejection and invalid-params events: `audit_sink`, `audit_arguments`,
+  `audit_fail_closed`.
 
 #### Changed
 
@@ -43,8 +48,8 @@ matters; the commits hold the implementation details.
 
 #### Changed
 
-- Listings, call decisions and token rejections are audit events instead
-  of the `tools/call user=... server=... tool=...` log line, with the
+- Listings, call decisions, token rejections and invalid requests are audit
+  events instead of the `tools/call user=... server=... tool=...` log line, with the
   token's revocation ids and argument hashes. New settings:
   `audit_fail_closed` (refuse a request whose event could not be recorded,
   -32603) and `audit_arguments` per server (copy the arguments into the
@@ -75,9 +80,9 @@ matters; the commits hold the implementation details.
   members, the members of each kind, the argument hash and what it does
   not hide, the rejection classes, delivery left to deployments; with its
   rationale. Section 2.6 spells out the canonical JSON.
-- The `audit` vector family (34 cases, 604 in total): each kind of event,
-  every denial cause an authorizer reaches, the rejection classes, and the
-  argument hash (member order by UTF-16 code units, numbers by binary64
+- The `audit` vector family (42 cases, 612 in total): each kind of event,
+  every denial cause an authorizer reaches, the token and request
+  rejection classes of the profile, and the argument hash (member order by UTF-16 code units, numbers by binary64
   value, `null` beyond binary64).
 
 ## 2026-11-16
