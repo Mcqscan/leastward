@@ -44,6 +44,11 @@ Implementation details:
       the same checks pass against both.
     - prints one line per check; exits 1 on the first failure, with the
       reason.
+    - `--wait SECONDS` first waits until the demo is ready, for a demo just
+      started: the server's endpoint answers 401, the issuer serves its
+      authorization server metadata and Keycloak its OpenID configuration
+      (`--keycloak-url`), each polled every 2 seconds; exits 1 if one is
+      still not ready after SECONDS.
 
 Usage tips:
     # from the repository root, with the demo running
@@ -52,6 +57,7 @@ Usage tips:
                                                       # notes_list and notes_get
     uv run demo/scripts/smoke_test.py --server notes_2025   # the older server
     uv run demo/scripts/smoke_test.py --server notes_embedded   # no gateway
+    uv run demo/scripts/smoke_test.py --wait 180   # right after compose up
 """
 
 import argparse
@@ -62,6 +68,7 @@ import json
 import re
 import secrets
 import sys
+import time
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 import httpx
@@ -73,6 +80,7 @@ REDIRECT_URI = "http://127.0.0.1:8765/callback"
 SERVER_NAME_LIST = ["notes", "notes_2025", "notes_embedded"]
 EMBEDDED_SERVER_NAME = "notes_embedded"
 _MAX_REDIRECT_COUNT = 10
+_WAIT_INTERVAL_S = 2
 # the demo issuer's made-up signing key (demo/compose.yaml), root key id 1
 DEMO_SIGNING_KEY = "ed25519-private/" + "deadbeef" * 8
 OUTDATED_REASON = "token compiled by an outdated issuer; get a new token"
@@ -192,12 +200,41 @@ def call(client, resource_uri, token, method, params_dict):
     return response.status_code, json.loads(text)
 
 
+def get_resource_uri(gateway_url, embedded_url, server_name):
+    """Return the MCP endpoint of server_name."""
+    if server_name == EMBEDDED_SERVER_NAME:
+        return f"{embedded_url}/mcp"
+    return f"{gateway_url}/{server_name}/mcp"
+
+
+def wait_until_ready(resource_uri, issuer_url, keycloak_url, timeout_s):
+    """Poll the server, the issuer and Keycloak until each answers, or raise CheckError."""
+    probe_list = [
+        ("the server", lambda client: client.post(resource_uri, json={}).status_code == 401),
+        ("the issuer", lambda client: client.get(
+            f"{issuer_url}/.well-known/oauth-authorization-server").status_code == 200),
+        ("Keycloak", lambda client: client.get(
+            f"{keycloak_url}/.well-known/openid-configuration").status_code == 200),
+    ]
+    deadline = time.monotonic() + timeout_s
+    with httpx.Client(timeout=5) as client:
+        for name, is_ready in probe_list:
+            while True:
+                try:
+                    if is_ready(client):
+                        break
+                except httpx.HTTPError:
+                    pass
+                if time.monotonic() > deadline:
+                    raise CheckError(f"{name} is not ready after {timeout_s} s")
+                time.sleep(_WAIT_INTERVAL_S)
+
+            print(f"ok   {name} is ready")
+
+
 def run(gateway_url, embedded_url, issuer_url, server_name, user, password):
     """Run every check against server_name of the running demo."""
-    if server_name == EMBEDDED_SERVER_NAME:
-        resource_uri = f"{embedded_url}/mcp"
-    else:
-        resource_uri = f"{gateway_url}/{server_name}/mcp"
+    resource_uri = get_resource_uri(gateway_url, embedded_url, server_name)
     client = httpx.Client(follow_redirects=False, timeout=20)
 
     response = client.post(resource_uri, json={})
@@ -253,8 +290,15 @@ def main():
                         help="server to check (default: notes)")
     parser.add_argument("--user", default="alice", help="Keycloak user (default: alice)")
     parser.add_argument("--password", help="password (default: the user name)")
+    parser.add_argument("--keycloak-url", default="http://localhost:8080/realms/agentdiet",
+                        help="realm URL of Keycloak, for --wait")
+    parser.add_argument("--wait", type=int, metavar="SECONDS",
+                        help="first wait up to SECONDS for the demo to be ready")
     args = parser.parse_args()
     try:
+        if args.wait is not None:
+            wait_until_ready(get_resource_uri(args.gateway_url, args.embedded_url, args.server),
+                             args.issuer_url, args.keycloak_url, args.wait)
         run(args.gateway_url, args.embedded_url, args.issuer_url, args.server, args.user,
             args.password or args.user)
     except CheckError as error:

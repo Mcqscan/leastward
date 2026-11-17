@@ -5,6 +5,7 @@
   "listing_constraint_description": true,
   "listing_constraint_keywords": true,
   "listing_constraint_description_max_length": 600,
+  "audit_fail_closed": false,
   "issuers": {
     "issuer": {
       "root_key_id": 1,
@@ -20,7 +21,8 @@
     "orders": {
       "url": "http://10.0.0.5:9000/mcp",
       "bearer_token_env": "ORDERS_TOKEN",
-      "passthrough": false
+      "passthrough": false,
+      "audit_arguments": false
     },
     "inventory": {
       "url": "http://10.0.0.6:9000/mcp",

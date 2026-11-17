@@ -1,0 +1,33 @@
+{
+  "name": "rejected_malformed",
+  "input": {
+    "operation": "verify",
+    "emitter": {
+      "kind": "gateway",
+      "name": "https://mcp.example.com"
+    },
+    "time": "2026-06-01T00:00:00.123456Z",
+    "issuer_key_id": 7,
+    "server": "example",
+    "resource": "https://mcp.example.com/mcp",
+    "trusted_servers": [
+      "example"
+    ],
+    "raw_token": "not-a-token"
+  },
+  "expected": {
+    "event": {
+      "event": "token_rejected",
+      "at": "2026-06-01T00:00:00.123Z",
+      "emitter": {
+        "kind": "gateway",
+        "name": "https://mcp.example.com",
+        "profile": "0.1"
+      },
+      "class": "malformed_or_untrusted",
+      "server": "example",
+      "resource": "https://mcp.example.com/mcp"
+    }
+  },
+  "notes": "A token that does not decode: malformed_or_untrusted, no token member (nothing about it is verified)."
+}

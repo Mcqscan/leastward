@@ -22,8 +22,8 @@ Implementation details:
       `AD_ISSUER_STUDIO_DIR` (`studio/frontend/dist`; without it, the
       page answers 503) and runs uvicorn, host and port from
       `AD_ISSUER_HOST` / `AD_ISSUER_PORT` (defaults 127.0.0.1:8200). It
-      sends the issuer's own logs (issued tokens, failed logins) to stderr
-      at INFO level.
+      sends the issuer's own logs (audit events of issued tokens, failed
+      logins) to stderr at INFO level.
     - runtime dependencies: `agentdiet`, installed editable from
       `../../python/agentdiet`; `biscuit-python`; the `mcp` SDK (client for
       catalog reads); `starlette` and `uvicorn`; `authlib` with `httpx`
@@ -50,7 +50,7 @@ def main():
     path = os.environ.get("AD_ISSUER_CONFIG")
     if not path:
         raise SystemExit("AD_ISSUER_CONFIG is not set: path to the issuer configuration file")
-    # uvicorn configures only its own loggers: show the issuance log
+    # uvicorn configures only its own loggers: show the audit events
     logging.basicConfig(level=logging.INFO, format="%(levelname)s:     %(name)s: %(message)s")
     studio_dir = os.environ.get("AD_ISSUER_STUDIO_DIR") or None
     if studio_dir is None:

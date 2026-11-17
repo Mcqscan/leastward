@@ -17,7 +17,9 @@ Implementation details:
       `<gateway>/<server>/mcp` with a fresh `catalog(server)` token gives
       every tool of a server (the gateway allows no call with it). Both
       tokens are signed with the active signing key, carry its root key id,
-      and expire after `CATALOG_TOKEN_LIFETIME`. The gateway must list the
+      and expire after `CATALOG_TOKEN_LIFETIME`. Each emits a `token_issued`
+      audit event (`catalog` or `catalog_index` true) when the catalog has
+      an emitter. The gateway must list the
       issuer with `"catalog": true` and the servers.
     - resource server source (`resource_server_url_by_name_dict`, embedded
       servers with a `url`): `tools/list` on that URL with a fresh
@@ -65,6 +67,7 @@ import time
 from datetime import UTC, datetime, timedelta
 from urllib.parse import quote
 
+from agentdiet.audit import audit
 from biscuit_auth import BiscuitBuilder, Check
 from mcp import Client
 from mcp.client.streamable_http import create_mcp_http_client, streamable_http_client
@@ -89,7 +92,7 @@ class Catalog:
     """Tool descriptions of the servers, from the gateway, the servers and/or a file."""
 
     def __init__(self, gateway_url, tools_file, signing_key, cache_seconds=0,
-                 clock=time.monotonic, resource_server_url_by_name_dict=None):
+                 clock=time.monotonic, resource_server_url_by_name_dict=None, emitter=None):
         """Configure the sources.
 
         Args:
@@ -103,11 +106,14 @@ class Catalog:
             resource_server_url_by_name_dict (dict[str, str] | None): MCP
                 endpoints of embedded servers to read tools from, by server
                 name.
+            emitter (audit.Emitter | None): Emitter of the `token_issued`
+                events of catalog tokens; None emits none.
         """
         self.gateway_url = gateway_url
         self.resource_server_url_by_name_dict = resource_server_url_by_name_dict or {}
         self.tools_file = tools_file
         self.signing_key = signing_key
+        self.emitter = emitter
         self.cache_seconds = cache_seconds
         self.clock = clock
         self._entry_by_key_dict = {}
@@ -177,7 +183,7 @@ class Catalog:
 
     async def _fetch_gateway_server_list(self):
         """Return the names of the servers the gateway lists for this issuer."""
-        token = make_catalog_index_token(self.signing_key)
+        token = make_catalog_index_token(self.signing_key, emitter=self.emitter)
         where = f"gateway at {self.gateway_url}: cannot list servers"
         try:
             async with create_mcp_http_client(headers={"Authorization": f"Bearer {token}"}
@@ -202,7 +208,7 @@ class Catalog:
 
     async def _fetch_tool_list(self, server_name, url, auth_hint):
         """List every tool of a server at url with a catalog token."""
-        token = make_catalog_token(server_name, self.signing_key)
+        token = make_catalog_token(server_name, self.signing_key, emitter=self.emitter)
 
         # the SDK reports an HTTP 401 as a generic error, so record it here
         auth_status_list = []
@@ -245,43 +251,66 @@ def get_schema_by_tool_dict(server_name, tool_list):
             for tool_dict in tool_list}
 
 
-def make_catalog_token(server_name, signing_key, now=None):
+def make_catalog_token(server_name, signing_key, now=None, emitter=None):
     """Return a base64 token that lets the holder list every tool of a server.
 
     Args:
         server_name (str): Name of the server (gateway or embedded).
         signing_key (SigningKey): Key signing the token.
         now (datetime | None): Aware current time, for the expiry check.
+        emitter (audit.Emitter | None): Emitter of its `token_issued` event;
+            None emits none.
 
     Returns:
         str: The token, holding `catalog(server_name)` and expiring after
         `CATALOG_TOKEN_LIFETIME`.
+
+    Raises:
+        CatalogServerError: The fail-closed audit sink failed.
     """
-    return _make_token("catalog({server})", {"server": server_name}, signing_key, now)
+    return _make_token("catalog({server})", {"server": server_name}, signing_key, now,
+                       emitter, server_name)
 
 
-def make_catalog_index_token(signing_key, now=None):
+def make_catalog_index_token(signing_key, now=None, emitter=None):
     """Return a base64 token that lets the gateway list its servers for this key.
 
     Args:
         signing_key (SigningKey): Key signing the token.
         now (datetime | None): Aware current time, for the expiry check.
+        emitter (audit.Emitter | None): Emitter of its `token_issued` event;
+            None emits none.
 
     Returns:
         str: The token, holding `catalog_index(true)` and expiring after
         `CATALOG_TOKEN_LIFETIME`.
+
+    Raises:
+        CatalogServerError: The fail-closed audit sink failed.
     """
-    return _make_token("catalog_index(true)", None, signing_key, now)
+    return _make_token("catalog_index(true)", None, signing_key, now, emitter)
 
 
-def _make_token(source, parameter_dict, signing_key, now):
-    """Sign a short-lived token whose authority block holds source."""
+def _make_token(source, parameter_dict, signing_key, now, emitter, server_name=None):
+    """Sign a short-lived token whose authority block holds source, and emit its event.
+
+    `server_name` is the server of a catalog token; None for the index token.
+    """
     now = now if now is not None else datetime.now(tz=UTC)
+    expires_at = now + CATALOG_TOKEN_LIFETIME
     builder = BiscuitBuilder(source, parameter_dict)
     builder.add_check(Check("check if time($t), $t <= {expires_at}",
-                            {"expires_at": now + CATALOG_TOKEN_LIFETIME}))
+                            {"expires_at": expires_at}))
     builder.set_root_key_id(signing_key.root_key_id)
-    return builder.build(signing_key.private_key).to_base64()
+    token = builder.build(signing_key.private_key)
+    if emitter is not None:
+        try:
+            emitter.token_issued(token, signing_key.root_key_id, None, server_name, None, [],
+                                 [], expires_at, catalog=server_name is not None,
+                                 catalog_index=server_name is None)
+        except audit.AuditError as error:
+            raise CatalogServerError(f"catalog token not issued: {error}") from None
+    return token.to_base64()
 
 
 def _get_inline_tool_list(where, server_name, entry_dict):

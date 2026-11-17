@@ -41,9 +41,10 @@ Implementation details:
       (verification with the issuer's JWKS keys, schemas, offline
       attenuation, filtered toolsets, one-shot runs) is in
       `../gateway_tokens.py`. Nothing is fetched at import.
-    - each appended block is logged (`logging`, INFO) as Datalog, to see
-      what the model granted; the token itself never enters the models'
-      context nor the log.
+    - each appended block emits a `block_appended` audit event (agent
+      `SUB_AGENT_NAME`, see `../gateway_tokens.py`) and is logged
+      (`logging`, INFO) as Datalog, to see what the model granted; the
+      token itself never enters the models' context nor the log.
     - errors the model can fix (malformed policies, misspelled fields,
       unknown tools or
       arguments, constraints not fitting the schema) are returned as
@@ -120,7 +121,7 @@ class Spawner:
         try:
             policy_list = await self.attenuator.parse_policy_models(policies)
             token = await self.attenuator.attenuate(await self.attenuator.get_root_token(),
-                                                    policy_list)
+                                                    policy_list, agent=SUB_AGENT_NAME)
         except ValueError as error:
             return {"error": str(error)}
         tool_name_list = [policy.tool_name for policy in policy_list]

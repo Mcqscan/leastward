@@ -6,7 +6,7 @@ Intention:
     and `notes`, plus `spec/vectors/keys.json`, the fixed test key pair the
     tokens are signed with. Families: `normalization`, `projection`,
     `compilation`, `authorization`, `decompilation`, `listing`, `refusal`,
-    `verification`, `rejection`. The case list below is the source;
+    `verification`, `rejection`, `audit`. The case list below is the source;
     `expected` is what the reference computes for each input. The runner,
     `tests/test_vectors.py`, checks the files with no other knowledge.
 
@@ -70,7 +70,22 @@ Implementation details:
         `compile`: compiling against the schemas) and the class of the
         refusal, the `code` of its `errors.PolicyError`
         (`errors.CODE_LIST`); a refusal of another class, or another
-        message than the case expects, fails the generation.
+        message than the case expects, fails the generation;
+      - audit: `event`, the audit event (`agentdiet.audit.build_*`) of an
+        `operation` at `time`, by an `emitter`, with `issuer_key_id`:
+        `call` (`rs.decide_call`, then `call_decided`; arguments as JSON,
+        or as raw text, `arguments_text`, for numbers a parsed value
+        cannot hold), `listing` (`listing_served` of the tools a token
+        lists, in input order, every tool for a catalog token), `verify`
+        (`rs.verify_token` with an issuer trusted for `trusted_servers`:
+        `token_rejected`, or no event, `null`), `request` (a raw request,
+        `request`, read by `ts.parse_request_body` and, for `tools/call`,
+        `ts.read_call_params`: `request_rejected` with the code of their
+        `ts.InvalidRequestError`, or `null`), `issue` (`token_issued` of
+        a stored token) and `append` (`block_appended` of a stored child
+        token). `audit_expect` (not written) is the part of the event the
+        case is meant to show, and `hash_of` (not written) the canonical
+        text whose SHA-256 the arguments hash must be.
     - `spec/vectors/VERSION` (`0.1`), the version of the frozen case list,
       is written by hand, not by this script: once it is set, a change in
       any vector file is a profile change and bumps it.
@@ -96,6 +111,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+from agentdiet.audit import audit
 from agentdiet.caveats import caveats as cv
 from agentdiet.caveats import decompiler as dc
 from agentdiet.caveats import errors as er
@@ -116,7 +132,7 @@ from biscuit_auth import (
 
 VECTOR_DIR = Path(__file__).resolve().parents[3] / "spec" / "vectors"
 FAMILY_LIST = ["normalization", "projection", "compilation", "authorization", "decompilation",
-               "listing", "refusal", "verification", "rejection"]
+               "listing", "refusal", "verification", "rejection", "audit"]
 KEY_SEED_TEXT = "agentdiet profile vectors: test key, public, never trusted"
 
 PRIVATE_KEY = PrivateKey.from_bytes(hashlib.sha256(KEY_SEED_TEXT.encode()).digest(),
@@ -2241,6 +2257,236 @@ def get_verification_case_list():
 # ---------------------------------------------------------------- machinery
 
 
+# ---------------------------------------------------------------- audit
+
+AUDIT_TIME = "2026-06-01T00:00:00.123456Z"
+GATEWAY_EMITTER = {"kind": "gateway", "name": "https://mcp.example.com"}
+SERVER_EMITTER = {"kind": "server", "name": RESOURCE}
+ISSUER_EMITTER = {"kind": "issuer", "name": "https://issuer.example.com"}
+HARNESS_EMITTER = {"kind": "harness", "name": "planner"}
+ISSUER_KEY_ID = 7
+
+
+def get_audit_case_list():
+    """Return the cases of the audit events built for issuances, blocks, listings and calls."""
+    case_list = []
+    at_most_10 = get_policy([get_constraint("at_most", ["count"], max=10)])
+    grant = get_grant([get_policy([get_constraint("at_most", ["count"], max=100)])])
+    free_grant = get_grant([get_policy()])
+    two_tool_grant = get_grant([get_policy(), get_policy(tool=OTHER_TOOL)])
+
+    def add(name, notes, operation, emitter, token=None, expect=None, hash_of=None,
+            **input_dict):
+        case = {"name": name, "notes": notes, "audit_expect": expect or {},
+                "input": {"operation": operation, "emitter": emitter, "time": AUDIT_TIME,
+                          "issuer_key_id": ISSUER_KEY_ID, **input_dict}}
+        if token is not None:
+            case["token"] = token
+        if hash_of is not None:
+            case["hash_of"] = hash_of
+        case_list.append(case)
+
+    def add_call(name, notes, token, arguments=None, expect=None, tool=TOOL, schema=SCHEMA,
+                 emitter=GATEWAY_EMITTER, audit_arguments=False, arguments_text=None,
+                 hash_of=None):
+        input_dict = {"server": SERVER, "tool": tool, "schema": schema, "resource": RESOURCE,
+                      "audit_arguments": audit_arguments}
+        if arguments_text is not None:
+            input_dict["arguments_text"] = arguments_text
+        else:
+            input_dict["arguments"] = arguments
+        add(name, notes, "call", emitter, token, expect, hash_of, **input_dict)
+
+    # call_decided: decisions and causes
+    add_call("call_allowed", "An allowed call: the call's server, tool, endpoint and the hash "
+             "of its arguments, decision allow, nothing else.", grant, {"count": 5},
+             {"decision": "allow"}, hash_of='{"count":5}')
+    add_call("call_denied_by_caveat", "A call a caveat block refuses: cause checks, the reason "
+             "the agent got, and each failed check with its origin, type, path and own "
+             "message.", with_blocks(grant, get_caveat([at_most_10])), {"count": 50},
+             {"decision": "deny", "cause": "checks"})
+    add_call("call_denied_by_two_blocks", "Two failed checks, one per block, in the order "
+             "Biscuit reports them; the reason joins their messages.",
+             with_blocks(get_grant([get_policy([get_constraint("at_most", ["count"], max=20)])]),
+                         get_caveat([at_most_10])), {"count": 50}, {"cause": "checks"})
+    add_call("call_unrecognized_check", "A failed check no compiled shape matches: type "
+             "other, no path; its message quotes it.",
+             with_blocks(grant, {"source": 'check if mcp:arg(["count"], $v), $v < 3 '
+                                           'or mcp:listing(true);'}),
+             {"count": 5}, {"cause": "checks"})
+    add_call("call_required_array", "A required array missing from the call: type "
+             "required_array, with its path.", get_grant([get_policy([get_constraint(
+                 "email_in_domain", ["strings"], domains=["example.com"])])]), {},
+             {"cause": "checks"})
+    add_call("call_schema_changed", "The tool's schema changed since the token was "
+             "compiled (count became a number): cause schema_changed, the failed schema "
+             "bindings, and the reason telling to get a new token.",
+             with_blocks(grant, get_caveat([at_most_10])), {"count": 5},
+             {"cause": "schema_changed"},
+             schema={**SCHEMA, "properties": {**SCHEMA["properties"],
+                                              "count": {"type": "number"}}})
+    add_call("call_unknown_tool_not_granted", "A tool the token does not grant: cause "
+             "unknown_tool, no reason (the agent is answered as for an unknown tool), no "
+             "failed check.", grant, {}, {"cause": "unknown_tool", "failed_checks": []},
+             tool=OTHER_TOOL, schema=OTHER_SCHEMA)
+    add_call("call_unknown_tool_removed", "A granted tool a caveat block removes: "
+             "unknown_tool for the agent, the failed check of the listing question kept for "
+             "the operator.", with_blocks(get_grant([get_policy(), get_policy(tool=OTHER_TOOL)]),
+                                          get_caveat([get_policy()])), {},
+             {"cause": "unknown_tool"}, tool=OTHER_TOOL, schema=OTHER_SCHEMA)
+    add_call("call_unknown_tool_not_on_server", "A tool the server does not have (no "
+             "schema): unknown_tool.", grant, {}, {"cause": "unknown_tool"}, tool="missing",
+             schema=None)
+    add_call("call_unprojectable", "An unprojectable argument: cause unprojectable, with the "
+             "code and path of the value reported, and its fixed reason.", grant,
+             {"count": "5"}, {"cause": "unprojectable", "code": "wrong_type"})
+    add_call("call_evaluation_error", "A check meets a value it cannot compare (null against "
+             "a bound): cause evaluation_error, no failed check.",
+             get_grant([get_policy([get_constraint("at_most", ["page"], max=50,
+                                                   required=False)])]), {"page": None},
+             {"cause": "evaluation_error", "failed_checks": []})
+    add_call("call_arguments_copied", "The operator opted in for this server: the arguments "
+             "are copied next to their hash.", grant, {"count": 5, "text": "hello"},
+             {"decision": "allow"}, audit_arguments=True, emitter=SERVER_EMITTER)
+
+    # call_decided: arguments_hash, RFC 8785
+    add_call("hash_empty_arguments", "No arguments: the hash of {}.", free_grant, {},
+             {"decision": "allow"}, hash_of="{}")
+    add_call("hash_member_order", "Members sorted by name, whatever their order in the "
+             "request.", free_grant, arguments_text='{"text": "a", "count": 1}',
+             hash_of='{"count":1,"text":"a"}')
+    add_call("hash_member_order_utf16", "Names compared by UTF-16 code units: U+1F600 (a "
+             "surrogate pair, D83D DE00) sorts before U+FFFF, unlike in code point order.",
+             free_grant, arguments_text='{"\\uffff": 1, "\\ud83d\\ude00": 2}',
+             hash_of='{"\U0001f600":2,"￿":1}')
+    add_call("hash_strings", "Strings as JSON.stringify writes them: non-ASCII as is, "
+             "control characters escaped, U+2028 and DEL as is.", free_grant,
+             arguments_text='{"text": "\\u00e9\\n\\u0001\\u2028\\u007f\\"\\\\/"}',
+             hash_of='{"text":"é\\n\\u0001 \u007f\\"\\\\/"}')
+    add_call("hash_numbers", "Numbers by their binary64 value, as ECMAScript writes it: 1.0 "
+             "as 1, 1e2 as 100, -0 as 0, 1e21 with an exponent, 0.0000001 as 1e-7.",
+             free_grant,
+             arguments_text='{"amount": 1.0, "count": 1e2, "page": -0, "numbers": [1e21, '
+                            '0.0000001, 0.000001, 123.456]}',
+             hash_of='{"amount":1,"count":100,"numbers":[1e+21,1e-7,0.000001,123.456],'
+                     '"page":0}')
+    add_call("hash_integer_beyond_binary64", "An integer beyond 2^53 is hashed as the "
+             "binary64 nearest to it (9007199254740993 as 9007199254740992); the call itself "
+             "is out_of_range.", free_grant, arguments_text='{"count": 9007199254740993}',
+             hash_of='{"count":9007199254740992}',
+             expect={"cause": "unprojectable", "code": "out_of_range"})
+    add_call("hash_number_beyond_binary64", "A number beyond binary64 (1e400) cannot be "
+             "written by RFC 8785: the hash is null; the call is out_of_range.", free_grant,
+             arguments_text='{"amount": 1e400}',
+             expect={"cause": "unprojectable", "code": "out_of_range",
+                     "call": {"server": SERVER, "tool": TOOL, "resource": RESOURCE,
+                              "arguments_hash": None}})
+    add_call("hash_nested", "Objects and arrays at any depth, members sorted in each object.",
+             free_grant,
+             arguments_text='{"filter": {"region": "eu", "limit": 2}, "strings": ["b", "a"]}',
+             hash_of='{"filter":{"limit":2,"region":"eu"},"strings":["b","a"]}')
+
+    # listing_served
+    add("listing_served", "The tools a listing shows, in the server's order: a caveat block "
+        "removed one.", "listing", GATEWAY_EMITTER,
+        with_blocks(two_tool_grant, get_caveat([get_policy()])), {"tools": [TOOL]},
+        server=SERVER, resource=RESOURCE,
+        tools=[{"name": OTHER_TOOL, "schema": OTHER_SCHEMA}, {"name": TOOL, "schema": SCHEMA}])
+    add("listing_catalog", "A catalog token lists every tool: catalog true; its token has no "
+        "user.", "listing", GATEWAY_EMITTER,
+        {"grant_source": f'catalog("{SERVER}");', "blocks": []}, {"catalog": True},
+        server=SERVER, resource=RESOURCE,
+        tools=[{"name": TOOL, "schema": SCHEMA}, {"name": OTHER_TOOL, "schema": OTHER_SCHEMA}])
+    add("listing_empty", "A listing that shows nothing is still served: tools empty.",
+        "listing", SERVER_EMITTER, grant, {"tools": []}, server=SERVER, resource=RESOURCE,
+        tools=[{"name": TOOL, "schema": {**SCHEMA, "properties": {
+            **SCHEMA["properties"], "count": {"type": "number"}}}}])
+
+    # token_rejected
+    def add_verify(name, notes, token, expect, time=AUDIT_TIME, resource=RESOURCE, server=SERVER,
+                   trusted_servers=(SERVER,), **input_dict):
+        add(name, notes, "verify", GATEWAY_EMITTER, token, expect, server=server,
+            resource=resource, trusted_servers=list(trusted_servers), **input_dict)
+        case_list[-1]["input"]["time"] = time
+
+    add_verify("rejected_malformed", "A token that does not decode: malformed_or_untrusted, "
+               "no token member (nothing about it is verified).", None,
+               {"class": "malformed_or_untrusted"}, raw_token="not-a-token")
+    add_verify("rejected_untrusted_issuer", "A verified token whose issuer is not trusted for "
+               "the called server.", grant, {"class": "untrusted_issuer"},
+               trusted_servers=["elsewhere"])
+    add_verify("rejected_expired", "An expired token: its revocation ids and user are known.",
+               grant, {"class": "expired"}, time=AFTER_EXPIRY)
+    add_verify("rejected_other_audience", "A token bound to another endpoint.", grant,
+               {"class": "other_audience"}, resource=OTHER_RESOURCE)
+    add_verify("rejected_outdated_compiler", "A token of an outdated compiler.",
+               {"grant_source": f'ad:compiler(1);\nright("{SERVER}", "{TOOL}");',
+                "blocks": []}, {"class": "outdated_compiler"})
+    add_verify("verified_no_event", "A token that verifies emits no event.", grant, {},
+               no_event=True)
+
+    # request_rejected
+    def add_request(name, notes, params_text, expect, method="tools/call"):
+        request = ('{"jsonrpc": "2.0", "id": 1, "method": "' + method + '", "params": '
+                   + params_text + '}')
+        add(name, notes, "request", GATEWAY_EMITTER, grant, expect, server=SERVER,
+            resource=RESOURCE, request=request)
+
+    add_request("request_duplicate_argument", "Two members of the same name in the "
+                "arguments: duplicate_name; the body could not be read, so no method.",
+                '{"name": "tool", "arguments": {"count": 1, "count": 500}}',
+                {"class": "duplicate_name", "method": None})
+    add_request("request_duplicate_tool_name", "Two tool names: duplicate_name.",
+                '{"name": "tool", "name": "other", "arguments": {}}',
+                {"class": "duplicate_name"})
+    add_request("request_surrogate_value", "A lone surrogate in a value: surrogate.",
+                '{"name": "tool", "arguments": {"text": "\\ud800"}}', {"class": "surrogate"})
+    add_request("request_surrogate_tool_name", "A lone surrogate in the tool name: "
+                "surrogate.", '{"name": "to\\udc00ol", "arguments": {}}',
+                {"class": "surrogate"})
+    add_request("request_arguments_null", "arguments null: invalid_params, the method "
+                "known.", '{"name": "tool", "arguments": null}',
+                {"class": "invalid_params", "method": "tools/call"})
+    add_request("request_arguments_array", "arguments an array: invalid_params.",
+                '{"name": "tool", "arguments": [1]}', {"class": "invalid_params"})
+    add_request("request_name_not_string", "A tool name that is not a string: "
+                "invalid_params.", '{"name": 7, "arguments": {}}', {"class": "invalid_params"})
+    add_request("request_valid", "A request that reads: no request_rejected (it goes on "
+                "to a decision).", '{"name": "tool", "arguments": {"count": 1}}', {})
+    case_list[-1]["input"]["no_event"] = True
+
+    # token_issued
+    add("issued", "A token issued for a client: the grant's tools, the policies of the "
+        "issuer's caveat block in their JSON form (defaults written), the expiry in UTC.",
+        "issue", ISSUER_EMITTER, with_blocks(two_tool_grant, get_caveat([at_most_10])),
+        {"client": "inspector"}, client="inspector", server=SERVER, resource=RESOURCE,
+        tools=[TOOL, OTHER_TOOL], policies=[at_most_10],
+        expires_at="2026-12-01T02:00:00.900+02:00")
+    add("issued_catalog", "A catalog token: no client, no resource, no tools or policies, "
+        "catalog true.", "issue", ISSUER_EMITTER,
+        {"grant_source": f'catalog("{SERVER}");\ncheck if time($t), $t <= 2026-06-01T00:05:00Z;',
+         "blocks": []}, {"catalog": True}, client=None, server=SERVER, resource=None,
+        tools=[], policies=[], expires_at="2026-06-01T00:05:00Z", catalog=True)
+    add("issued_catalog_index", "A token listing the issuer's servers: no server, "
+        "catalog_index true.", "issue", ISSUER_EMITTER,
+        {"grant_source": "catalog_index(true);\ncheck if time($t), $t <= 2026-06-01T00:05:00Z;",
+         "blocks": []}, {"catalog_index": True}, client=None, server=None, resource=None,
+        tools=[], policies=[], expires_at="2026-06-01T00:05:00Z", catalog_index=True)
+
+    # block_appended
+    add("appended", "A caveat block appended by a harness for a sub-agent: block 1 of the "
+        "child token, whose revocation ids start with the parent's.", "append",
+        HARNESS_EMITTER, with_blocks(grant, get_caveat([at_most_10])), {"block": 1},
+        policies=[at_most_10], agent="reader")
+    add("appended_with_expiry", "A second appended block, with its own expiry; no agent "
+        "named.", "append", HARNESS_EMITTER,
+        with_blocks(grant, get_caveat([get_policy()]),
+                    get_caveat([at_most_10], expires_at="2026-06-01T01:00:00Z")),
+        {"block": 2, "agent": None, "expires_at": "2026-06-01T01:00:00Z"},
+        policies=[at_most_10], expires_at="2026-06-01T01:00:00Z")
+    return case_list
+
+
 def parse_time(text):
     """Return an RFC 3339 string as a datetime (aware when it has an offset)."""
     return datetime.fromisoformat(text)
@@ -2511,6 +2757,95 @@ def compute_verification(case_input, _):
     return {"user": rs.get_user(token)}
 
 
+def compute_audit(case_input, case):
+    emitter_dict = audit.get_emitter_dict(case_input["emitter"]["kind"],
+                                          case_input["emitter"]["name"])
+    now = parse_time(case_input["time"])
+    key_id = case_input["issuer_key_id"]
+    operation = case_input["operation"]
+    event = None
+    if operation == "verify":
+        issuer = rs.TrustedIssuer("vectors", key_id, PUBLIC_KEY,
+                                  frozenset(case_input["trusted_servers"]))
+        try:
+            rs.verify_token(case_input.get("raw_token", case_input.get("token")),
+                            {None: issuer}, case_input["server"], case_input["resource"], now)
+        except rs.TokenError as error:
+            event = audit.build_token_rejected(
+                emitter_dict, now, error.rejection_class, case_input["server"],
+                case_input["resource"], error.token,
+                None if error.issuer is None else error.issuer.root_key_id)
+    elif operation == "call":
+        token = load_token(case_input["token"])
+        arguments = (ts.parse_request_body(case_input["arguments_text"])
+                     if "arguments_text" in case_input else case_input["arguments"])
+        decision = rs.decide_call(token, case_input["server"], case_input["tool"], arguments,
+                                  case_input["schema"], case_input["resource"], now=now)
+        event = audit.build_call_decided(emitter_dict, now, token, key_id, case_input["server"],
+                                         case_input["tool"], case_input["resource"], arguments,
+                                         decision, case_input["audit_arguments"])
+    elif operation == "request":
+        token = load_token(case_input["token"])
+        event = get_request_rejected(emitter_dict, now, token, key_id, case_input)
+    elif operation == "listing":
+        token = load_token(case_input["token"])
+        server = case_input["server"]
+        schema_by_name = {tool["name"]: tool["schema"] for tool in case_input["tools"]}
+        is_catalog = rs.has_catalog_access(token, get_vector_issuer(), server)
+        listed_set = (set(schema_by_name) if is_catalog else
+                      rs.get_listed_tool_set(token, server, schema_by_name,
+                                             case_input["resource"], now=now))
+        event = audit.build_listing_served(
+            emitter_dict, now, token, key_id, server, case_input["resource"],
+            [tool["name"] for tool in case_input["tools"] if tool["name"] in listed_set],
+            catalog=is_catalog)
+    elif operation == "issue":
+        event = audit.build_token_issued(
+            emitter_dict, now, load_token(case_input["token"]), key_id, case_input["client"],
+            case_input["server"], case_input["resource"], case_input["tools"],
+            json_form.tool_policy_list_from_json(case_input["policies"]),
+            parse_time(case_input["expires_at"]), catalog=case_input.get("catalog", False),
+            catalog_index=case_input.get("catalog_index", False))
+    else:
+        expires_at = case_input.get("expires_at")
+        event = audit.build_block_appended(
+            emitter_dict, now, load_token(case_input["token"]), key_id,
+            json_form.tool_policy_list_from_json(case_input["policies"]),
+            agent=case_input.get("agent"),
+            expires_at=parse_time(expires_at) if expires_at else None)
+
+    name = case["name"]
+    if case_input.get("no_event"):
+        if event is not None:
+            raise AssertionError(f"audit/{name}: an event was emitted")
+    elif event is None:
+        raise AssertionError(f"audit/{name}: no event")
+    for key, value in case.get("audit_expect", {}).items():
+        if event.get(key) != value:
+            raise AssertionError(f"audit/{name}: {key} is {event.get(key)!r}, "
+                                 f"expected {value!r}")
+    if "hash_of" in case:
+        digest = hashlib.sha256(case["hash_of"].encode("utf-8")).hexdigest()
+        if event["call"]["arguments_hash"] != digest:
+            raise AssertionError(f"audit/{name}: the hash is not that of {case['hash_of']}")
+    return {"event": event}
+
+
+def get_request_rejected(emitter_dict, now, token, key_id, case_input):
+    """Return the request_rejected event of a raw request, or None when it reads."""
+    method = None
+    try:
+        body = ts.parse_request_body(case_input["request"])
+        method = body["method"]
+        if method == "tools/call":
+            ts.read_call_params(body["params"])
+    except ts.InvalidRequestError as error:
+        return audit.build_request_rejected(emitter_dict, now, token, key_id, error.code,
+                                            case_input["server"], case_input["resource"],
+                                            method)
+    return None
+
+
 CASE_LIST_BY_FAMILY = {
     "normalization": get_normalization_case_list,
     "projection": get_projection_case_list,
@@ -2521,6 +2856,7 @@ CASE_LIST_BY_FAMILY = {
     "refusal": get_refusal_case_list,
     "verification": get_verification_case_list,
     "rejection": get_rejection_case_list,
+    "audit": get_audit_case_list,
 }
 COMPUTE_BY_FAMILY = {
     "normalization": compute_normalization,
@@ -2532,6 +2868,7 @@ COMPUTE_BY_FAMILY = {
     "refusal": compute_refusal,
     "verification": compute_verification,
     "rejection": compute_rejection,
+    "audit": compute_audit,
 }
 
 

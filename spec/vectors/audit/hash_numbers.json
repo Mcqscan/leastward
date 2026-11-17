@@ -1,0 +1,137 @@
+{
+  "name": "hash_numbers",
+  "input": {
+    "token": "EpMECqYDCgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2VydmVyCgFzCghtY3A6dG9vbAoBdAoKbWNwOnNjaGVtYQogY2E1Yjg2ZjE5Y2FkNGZiNzFhNWZiODcwOGNmMDc5ZTcKDG1jcDpyZXNvdXJjZQobaHR0cHM6Ly9tY3AuZXhhbXBsZS5jb20vbWNwGAYiCQoHCIAIEgIQAiIJCgcIChIDGIEIIg4KDAgEEgMYgggSAxiDCDIlCiMKAggbEggIhAgSAwiFCBoTCgUKAwiFCAoECgIQAQoEGgIIAzJuClIKAggbEggIhggSAwiHCBIICIgIEgMIiQgaOAoFCgMIhwgKBQoDGIIICgQaAggWChYiFBIFCgMIiQgSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBChgKAggbEhIIiggSAxiCCBIDGIMIEgMYiwgyKAomCgIIGxIHCAUSAwiJCBoXCgUKAwiJCAoICgYggJy42AYKBBoCCAIyEAoOCgIIGxIICIwIEgMYjQgSJAgAEiBgJ9qYnwnPAuwiriH4hbOQdg9WWZNhQ6i5k-KJ3KneVhpAYbtMDV_z9L8WSmHHdLT6U8kHYp486FahJvxdJJFlRJEW5nlCxYbo7w_RlzQIRUehCOANNCLMsMSUaI_4Hva8AigBIiIKIJc5wfTTfyogn74DBi4jlZjH0AWSpjh1BPsBBi9RPoss",
+    "blocks": [
+      "ad:compiler(2);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 1;\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n"
+    ],
+    "operation": "call",
+    "emitter": {
+      "kind": "gateway",
+      "name": "https://mcp.example.com"
+    },
+    "time": "2026-06-01T00:00:00.123456Z",
+    "issuer_key_id": 7,
+    "server": "example",
+    "tool": "tool",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "free text"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "open",
+            "closed",
+            "shipped"
+          ]
+        },
+        "count": {
+          "type": "integer"
+        },
+        "amount": {
+          "type": "number"
+        },
+        "flag": {
+          "type": "boolean"
+        },
+        "when": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "to": {
+          "type": "string",
+          "format": "email"
+        },
+        "url": {
+          "type": "string",
+          "format": "uri"
+        },
+        "file": {
+          "type": "string"
+        },
+        "branch": {
+          "type": "string"
+        },
+        "strings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "numbers": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "filter": {
+          "type": "object",
+          "properties": {
+            "limit": {
+              "type": "integer"
+            },
+            "region": {
+              "type": "string"
+            }
+          }
+        },
+        "page": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "text"
+      ]
+    },
+    "resource": "https://mcp.example.com/mcp",
+    "audit_arguments": false,
+    "arguments_text": "{\"amount\": 1.0, \"count\": 1e2, \"page\": -0, \"numbers\": [1e21, 0.0000001, 0.000001, 123.456]}"
+  },
+  "expected": {
+    "event": {
+      "event": "call_decided",
+      "at": "2026-06-01T00:00:00.123Z",
+      "emitter": {
+        "kind": "gateway",
+        "name": "https://mcp.example.com",
+        "profile": "0.1"
+      },
+      "token": {
+        "revocation_ids": [
+          "61bb4c0d5ff3f4bf164a61c774b4fa53c907629e3ce856a126fc5d249165449116e67942c586e8ef0fd19734084547a108e00d3422ccb0c494688ff81ef6bc02"
+        ],
+        "user": "alice",
+        "issuer_key_id": 7,
+        "mode": "issuer"
+      },
+      "call": {
+        "server": "example",
+        "tool": "tool",
+        "resource": "https://mcp.example.com/mcp",
+        "arguments_hash": "c66aa40ffb4db8174c079258a64358c1bd80bc5f67311b3776bb36b746d28c38"
+      },
+      "decision": "deny",
+      "cause": "unprojectable",
+      "reason": "argument rejected: `numbers[0]` is out of the range the token's checks can compare",
+      "failed_checks": [],
+      "code": "out_of_range",
+      "path": [
+        "numbers",
+        0
+      ]
+    }
+  },
+  "notes": "Numbers by their binary64 value, as ECMAScript writes it: 1.0 as 1, 1e2 as 100, -0 as 0, 1e21 with an exponent, 0.0000001 as 1e-7."
+}

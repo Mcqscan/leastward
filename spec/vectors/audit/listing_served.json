@@ -1,0 +1,143 @@
+{
+  "name": "listing_served",
+  "input": {
+    "token": "ErwFCs8ECgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKBW90aGVyCg5tY3A6cHJvamVjdGlvbgoBdgoKbWNwOnNlcnZlcgoBcwoIbWNwOnRvb2wKAXQKCm1jcDpzY2hlbWEKIGNhNWI4NmYxOWNhZDRmYjcxYTVmYjg3MDhjZjA3OWU3CiA1NzIwM2EyM2M0OWRjMTJkZmVlNDhiMzM1ZDZhYzBmMwoMbWNwOnJlc291cmNlChtodHRwczovL21jcC5leGFtcGxlLmNvbS9tY3AYBiIJCgcIgAgSAhACIgkKBwgKEgMYgQgiDgoMCAQSAxiCCBIDGIMIIg4KDAgEEgMYgggSAxiECDIlCiMKAggbEggIhQgSAwiGCBoTCgUKAwiGCAoECgIQAQoEGgIIAzJuClIKAggbEggIhwgSAwiICBIICIkIEgMIiggaOAoFCgMIiAgKBQoDGIIICgQaAggWChYiFBIFCgMIiggSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBChgKAggbEhIIiwgSAxiCCBIDGIMIEgMYjAgybgpSCgIIGxIICIcIEgMIiAgSCAiJCBIDCIoIGjgKBQoDCIgICgUKAxiCCAoEGgIIFgoWIhQSBQoDCIoIEgUKAxiECBIEGgIIFgoEGgIIGAoEEgIIAQoYCgIIGxISCIsIEgMYgggSAxiECBIDGI0IMigKJgoCCBsSBwgFEgMIiggaFwoFCgMIiggKCAoGIICcuNgGCgQaAggCMhAKDgoCCBsSCAiOCBIDGI8IEiQIABIg5uRue_J70Dq5nlPy0d3SRWmSt8m8E1kCH-s4XGhqLbcaQBgEbzeFq2L_o2aC3kelY0OLccOMZTcZDeKarL3hLzX_Ujv0SKUpuUW7Jmy-MbB_BM7i5InsQ-u3sfcvdq_H4wsoARqiAgq1ARgGMiUKIwoCCBsSCAiFCBIDCIYIGhMKBQoDCIYICgQKAhABCgQaAggDMhoKGAoCCBsSCAiHCBIDGIIIEggIiQgSAxiDCDJuClIKAggbEggIhwgSAwiICBIICIkIEgMIiggaOAoFCgMIiAgKBQoDGIIICgQaAggWChYiFBIFCgMIiggSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBChgKAggbEhIIiwgSAxiCCBIDGIMIEgMYjAgSJAgAEiBUD6h8831Yf6-PbFjk37xDZtGZJeMBcjR2zCwJ6oeFgxpA7rhjSwYtHxD58_lzFEVxfFt1KW8j_KJ1spOx9_316WlXgYwtZNBaRKAHLzas9OIWiWtKcqC0VFyq92uBtt6QDSgBIiIKIKx7zhwd7m9XWnhukBw11UZQqS7qKSyEoDewICnVLQfy",
+    "blocks": [
+      "ad:compiler(2);\nuser(\"alice\");\nright(\"example\", \"tool\");\nright(\"example\", \"other\");\ncheck if mcp:projection($v), $v >= 1;\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"other\") or mcp:schema(\"example\", \"other\", \"57203a23c49dc12dfee48b335d6ac0f3\");\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
+      "check if mcp:projection($v), $v >= 1;\ncheck if mcp:server(\"example\"), mcp:tool(\"tool\");\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\n"
+    ],
+    "operation": "listing",
+    "emitter": {
+      "kind": "gateway",
+      "name": "https://mcp.example.com"
+    },
+    "time": "2026-06-01T00:00:00.123456Z",
+    "issuer_key_id": 7,
+    "server": "example",
+    "resource": "https://mcp.example.com/mcp",
+    "tools": [
+      {
+        "name": "other",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      {
+        "name": "tool",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string",
+              "description": "free text"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "open",
+                "closed",
+                "shipped"
+              ]
+            },
+            "count": {
+              "type": "integer"
+            },
+            "amount": {
+              "type": "number"
+            },
+            "flag": {
+              "type": "boolean"
+            },
+            "when": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "to": {
+              "type": "string",
+              "format": "email"
+            },
+            "url": {
+              "type": "string",
+              "format": "uri"
+            },
+            "file": {
+              "type": "string"
+            },
+            "branch": {
+              "type": "string"
+            },
+            "strings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "numbers": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            },
+            "filter": {
+              "type": "object",
+              "properties": {
+                "limit": {
+                  "type": "integer"
+                },
+                "region": {
+                  "type": "string"
+                }
+              }
+            },
+            "page": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "text"
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "event": {
+      "event": "listing_served",
+      "at": "2026-06-01T00:00:00.123Z",
+      "emitter": {
+        "kind": "gateway",
+        "name": "https://mcp.example.com",
+        "profile": "0.1"
+      },
+      "token": {
+        "revocation_ids": [
+          "18046f3785ab62ffa36682de47a563438b71c38c6537190de29aacbde12f35ff523bf448a529b945bb266cbe31b07f04cee2e489ec43ebb7b1f72f76afc7e30b",
+          "eeb8634b062d1f10f9f3f9731445717c5b75296f23fca275b293b1f7fdf5e96957818c2d64d05a44a0072f36acf4e216896b4a72a0b4545caaf76b81b6de900d"
+        ],
+        "user": "alice",
+        "issuer_key_id": 7,
+        "mode": "issuer"
+      },
+      "server": "example",
+      "resource": "https://mcp.example.com/mcp",
+      "tools": [
+        "tool"
+      ],
+      "catalog": false
+    }
+  },
+  "notes": "The tools a listing shows, in the server's order: a caveat block removed one."
+}

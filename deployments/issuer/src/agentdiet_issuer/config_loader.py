@@ -19,6 +19,7 @@ Implementation details:
          "tools_file": "tools.json",
          "policy_file": "rights.json",
          "max_lifetime_seconds": 86400,
+         "audit_fail_closed": false,
          "session_secret_env": "AD_ISSUER_SESSION_SECRET",
          "idp": {"issuer": "https://idp.example.com/realms/agentdiet",
                  "client_id": "ad-issuer",
@@ -154,6 +155,7 @@ class IssuerConfig:
     session_secret: str = field(repr=False)
     idp: IdpConfig
     client_by_id_dict: dict
+    audit_fail_closed: bool = False
 
     def get_active_signing_key(self):
         """Return the signing key that signs new tokens."""
@@ -200,7 +202,8 @@ def load_config(path):
     where = f"{path}"
     _check_object(data_dict, {"public_url", "signing_keys", "max_lifetime_seconds",
                               "session_secret_env", "idp"},
-                  {"gateway", "resource_servers", "tools_file", "policy_file", "clients"}, where)
+                  {"gateway", "resource_servers", "tools_file", "policy_file", "clients",
+                   "audit_fail_closed"}, where)
     base_dir = path.parent
 
     public_url = _load_canonical_url(data_dict["public_url"], "public_url", where)
@@ -236,9 +239,12 @@ def load_config(path):
                           f"{_SESSION_SECRET_MIN_LENGTH} characters")
     idp = _load_idp(data_dict["idp"], f"{where}: idp")
     client_by_id_dict = _load_client_dict(data_dict.get("clients", []), where)
+    audit_fail_closed = data_dict.get("audit_fail_closed", False)
+    if not isinstance(audit_fail_closed, bool):
+        raise ConfigError(f"{where}: 'audit_fail_closed' must be a boolean")
     return IssuerConfig(public_url, signing_key_list, gateway, resource_server_by_name_dict,
                         tools_file, rights_policy, max_lifetime_seconds, session_secret, idp,
-                        client_by_id_dict)
+                        client_by_id_dict, audit_fail_closed)
 
 
 def _load_signing_key_list(value, base_dir, where):

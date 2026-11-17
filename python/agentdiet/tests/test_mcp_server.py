@@ -8,7 +8,8 @@ Intention:
     arguments, with the reason for the agent), the time limit of
     authorizations, the verified token in tool handlers, refused non-tool
     methods and older protocol revisions, the fail-closed verifier
-    before `protect()`, and the validation of the listing settings (the
+    before `protect()`, audit events (calls, listings, rejections, invalid params, argument
+    copies, a fail-closed sink), and the validation of the listing settings (the
     annotated listing itself: tests/test_listing.py, and the gateway's
     conformance tests).
 
@@ -88,13 +89,24 @@ def other_key_pair():
     return KeyPair()
 
 
-@pytest.fixture
-def authorization(issuer_key_pair, other_key_pair):
-    return ServerAuthorization("orders", RESOURCE_URI, AUTHORIZATION_SERVER, {
+def get_issuer_by_key_id_dict(issuer_key_pair, other_key_pair):
+    return {
         1: TrustedIssuer("issuer", 1, issuer_key_pair.public_key, frozenset({"orders"}),
                          catalog=True),
         2: TrustedIssuer("other", 2, other_key_pair.public_key, frozenset({"billing"})),
-    })
+    }
+
+
+@pytest.fixture
+def audit_event_list():
+    return []
+
+
+@pytest.fixture
+def authorization(issuer_key_pair, other_key_pair, audit_event_list):
+    return ServerAuthorization("orders", RESOURCE_URI, AUTHORIZATION_SERVER,
+                               get_issuer_by_key_id_dict(issuer_key_pair, other_key_pair),
+                               audit_sink=audit_event_list.append)
 
 
 @pytest.fixture
@@ -393,3 +405,75 @@ def test_authorizer_max_time_is_used(issuer_key_pair, other_key_pair, make_token
                                         make_token([QUERY_POLICY])))
     # every listing authorization stops at the limit: no tool listed
     assert message["result"]["tools"] == []
+
+
+# audit events
+
+def test_call_emits_call_decided(client, make_token, audit_event_list):
+    call_tool(client, make_token([QUERY_POLICY], user="alice"), "query_orders",
+              {"customer": "alice", "amount": 500})
+
+    (event,) = [event for event in audit_event_list if event["event"] == "call_decided"]
+    assert event["emitter"] == {"kind": "server", "name": RESOURCE_URI, "profile": "0.1"}
+    assert event["token"]["user"] == "alice"
+    assert (event["decision"], event["cause"]) == ("deny", "checks")
+    assert event["failed_checks"][0]["type"] == "at_most"
+    assert "arguments" not in event["call"]
+
+
+def test_listing_emits_listing_served(client, make_token, audit_event_list):
+    list_tool_names(client, make_token([QUERY_POLICY, WHOAMI_POLICY]))
+
+    (event,) = [event for event in audit_event_list if event["event"] == "listing_served"]
+    assert event["tools"] == ["query_orders", "whoami"]
+    assert event["server"] == "orders"
+
+
+def test_rejected_token_emits_token_rejected(client, make_token, audit_event_list):
+    mcp_post(client, "tools/list", {},
+             make_token([QUERY_POLICY], expires_at=datetime.now(UTC) - timedelta(minutes=1)))
+
+    (event,) = audit_event_list
+    assert (event["event"], event["class"]) == ("token_rejected", "expired")
+    assert event["token"]["issuer_key_id"] == 1
+
+
+def test_invalid_params_emit_request_rejected(client, make_token, audit_event_list):
+    mcp_post(client, "tools/call", {"name": "query_orders", "arguments": None},
+             make_token([QUERY_POLICY]))
+
+    (event,) = [event for event in audit_event_list if event["event"] == "request_rejected"]
+    assert (event["class"], event["method"]) == ("invalid_params", "tools/call")
+
+
+def test_arguments_are_copied_on_opt_in(issuer_key_pair, other_key_pair, make_token):
+    event_list = []
+    authorization = ServerAuthorization(
+        "orders", RESOURCE_URI, AUTHORIZATION_SERVER,
+        get_issuer_by_key_id_dict(issuer_key_pair, other_key_pair),
+        audit_sink=event_list.append, audit_arguments=True)
+    app = make_server(authorization).streamable_http_app(
+        transport_security=_NO_REBINDING_PROTECTION)
+    with TestClient(app) as test_client:
+        call_tool(test_client, make_token([QUERY_POLICY]), "query_orders", {"customer": "bob"})
+
+    (event,) = event_list
+    assert event["call"]["arguments"] == {"customer": "bob"}
+
+
+def test_failing_sink_refuses_the_call_when_fail_closed(issuer_key_pair, other_key_pair,
+                                                        make_token):
+    def fail(_event):
+        raise RuntimeError("collector down")
+
+    authorization = ServerAuthorization(
+        "orders", RESOURCE_URI, AUTHORIZATION_SERVER,
+        get_issuer_by_key_id_dict(issuer_key_pair, other_key_pair), audit_sink=fail,
+        audit_fail_closed=True)
+    app = make_server(authorization).streamable_http_app(
+        transport_security=_NO_REBINDING_PROTECTION)
+    with TestClient(app) as test_client:
+        message = call_tool(test_client, make_token([QUERY_POLICY]), "query_orders",
+                            {"customer": "bob"})
+
+    assert message["error"]["code"] == -32603

@@ -1,0 +1,44 @@
+{
+  "name": "rejected_outdated_compiler",
+  "input": {
+    "token": "EqMBCjkKC2FkOmNvbXBpbGVyCgdleGFtcGxlCgR0b29sGAMiCQoHCIAIEgIQASIOCgwIBBIDGIEIEgMYgggSJAgAEiBI4W14OlVOPG39625KHR0PI6flgoy4svBgcbee2WY5yhpATzPlFCqjYEhSkotE-2-XQBqrF3mY20x2dncM8JfrAP4rt5TLAPdP6sU0BFyCAxK2yVUxUrY7GeLXT8qflTeeAiIiCiB2RtEAfP4u_SN7lVUA6X29L7ozqijzdcg_PdPgqRfDhQ==",
+    "blocks": [
+      "ad:compiler(1);\nright(\"example\", \"tool\");\n"
+    ],
+    "operation": "verify",
+    "emitter": {
+      "kind": "gateway",
+      "name": "https://mcp.example.com"
+    },
+    "time": "2026-06-01T00:00:00.123456Z",
+    "issuer_key_id": 7,
+    "server": "example",
+    "resource": "https://mcp.example.com/mcp",
+    "trusted_servers": [
+      "example"
+    ]
+  },
+  "expected": {
+    "event": {
+      "event": "token_rejected",
+      "at": "2026-06-01T00:00:00.123Z",
+      "emitter": {
+        "kind": "gateway",
+        "name": "https://mcp.example.com",
+        "profile": "0.1"
+      },
+      "token": {
+        "revocation_ids": [
+          "4f33e5142aa3604852928b44fb6f97401aab177998db4c7676770cf097eb00fe2bb794cb00f74feac534045c820312b6c9553152b63b19e2d74fca9f95379e02"
+        ],
+        "user": null,
+        "issuer_key_id": 7,
+        "mode": "issuer"
+      },
+      "class": "outdated_compiler",
+      "server": "example",
+      "resource": "https://mcp.example.com/mcp"
+    }
+  },
+  "notes": "A token of an outdated compiler."
+}

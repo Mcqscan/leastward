@@ -1,0 +1,50 @@
+{
+  "name": "issued_catalog_index",
+  "input": {
+    "token": "ErMBCkkKDWNhdGFsb2dfaW5kZXgKAXQYAyIJCgcIgAgSAjABMigKJgoCCBsSBwgFEgMIgQgaFwoFCgMIgQgKCAoGIKyZ89AGCgQaAggCEiQIABIgEH4qkCXWRG0wtPMuShCTdgi14IWTCB2OgrocWFkgtRkaQA9mpRng303kiDYfArO_L8a5h3u_-CIjAOSRceJai_fCigO_UrcwfSbuThEzGqW5piZmqbnRUPPHSwxrd1rHXwwiIgogamgxyVv5ZK5Kd6cWDOqkQOcTow6xu88T7l68UxxaStM=",
+    "blocks": [
+      "catalog_index(true);\ncheck if time($t), $t <= 2026-06-01T00:05:00Z;\n"
+    ],
+    "operation": "issue",
+    "emitter": {
+      "kind": "issuer",
+      "name": "https://issuer.example.com"
+    },
+    "time": "2026-06-01T00:00:00.123456Z",
+    "issuer_key_id": 7,
+    "client": null,
+    "server": null,
+    "resource": null,
+    "tools": [],
+    "policies": [],
+    "expires_at": "2026-06-01T00:05:00Z",
+    "catalog_index": true
+  },
+  "expected": {
+    "event": {
+      "event": "token_issued",
+      "at": "2026-06-01T00:00:00.123Z",
+      "emitter": {
+        "kind": "issuer",
+        "name": "https://issuer.example.com",
+        "profile": "0.1"
+      },
+      "token": {
+        "revocation_ids": [
+          "0f66a519e0df4de488361f02b3bf2fc6b9877bbff8222300e49171e25a8bf7c28a03bf52b7307d26ee4e11331aa5b9a62666a9b9d150f3c74b0c6b775ac75f0c"
+        ],
+        "user": null,
+        "issuer_key_id": 7,
+        "mode": "issuer"
+      },
+      "client": null,
+      "server": null,
+      "resource": null,
+      "tools": [],
+      "policies": [],
+      "expires_at": "2026-06-01T00:05:00Z",
+      "catalog_index": true
+    }
+  },
+  "notes": "A token listing the issuer's servers: no server, catalog_index true."
+}

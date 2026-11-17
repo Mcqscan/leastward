@@ -80,7 +80,7 @@ Implementation details:
         (ungranted, removed by a caveat block), gets JSON-RPC error -32602
         (unknown tool); one hidden only because its schema changed since
         the token was compiled gets a tool result with `isError: true`
-        saying so and to get a new token (`resource_server.is_tool_listed`).
+        saying so and to get a new token (`resource_server.decide_call`).
         Then `Mcp-Param-*` headers must match the
         arguments (400 otherwise), the arguments must validate against
         the `inputSchema` and pass the token's checks; a failure there is
@@ -92,8 +92,21 @@ Implementation details:
       - listing and call authorizations get `mcp:resource(<uri>)`, the
         endpoint's canonical URI (`<public_base_url>/<server>/mcp`), and the
         configured time limit (`authorizer_max_time_ms`).
-      - each `tools/call` decision is logged (INFO) with the token's `user`
-        fact, server, tool and outcome; the arguments are not logged.
+      - audit events (`agentdiet.audit`, emitter `gateway` named by
+        `public_base_url`, sink given to `create_app`, default the
+        `agentdiet.audit` logger): `token_rejected` for every token error of
+        an MCP endpoint (none without `Authorization` header, none on
+        `GET /servers`), `listing_served` per `tools/list`, `call_decided`
+        per `tools/call` that reaches a decision (`resource_server.decide_call`:
+        unknown tool, schema changed, validation, the token's checks), its
+        arguments hashed, copied only with the server's `audit_arguments`.
+        A request refused before any decision because it cannot be read
+        safely emits `request_rejected` (`agentdiet.audit` classes:
+        duplicate names, surrogates, params, a body that is not JSON or
+        not a JSON-RPC request, headers that disagree with the body); one
+        on a protocol revision the gateway does not speak emits nothing.
+        An event is emitted before the call is forwarded; with
+        `audit_fail_closed`, a sink failure answers -32603 instead.
       - any other method: forwarded when the server has `passthrough` and
         the token lists at least one of its tools
         (`resource_server.may_use_passthrough`: rights, caveat blocks;
@@ -120,20 +133,22 @@ import logging
 from contextlib import asynccontextmanager
 
 import anyio
+from agentdiet.audit import audit
+from agentdiet.audit.audit import GATEWAY, AuditError, Emitter
 from agentdiet.resource_server.listing import annotate_tool_list
 from agentdiet.resource_server.resource_server import (
-    CallDeniedError,
+    UNKNOWN_TOOL,
+    VALIDATION,
     MissingTokenError,
     TokenError,
-    authorize_call,
+    decide_call,
     get_listed_tool_set,
-    get_user,
     has_catalog_access,
     has_catalog_index_access,
-    is_tool_listed,
     may_use_passthrough,
     verify_authorization,
 )
+from agentdiet.tool_schema import tool_schema as ts
 from agentdiet.tool_schema.tool_schema import (
     InvalidRequestError,
     parse_request_body,
@@ -150,6 +165,7 @@ from mcp.shared.inbound import (
 from mcp_types import SERVER_INFO_META_KEY
 from mcp_types.jsonrpc import (
     HEADER_MISMATCH,
+    INTERNAL_ERROR,
     INVALID_PARAMS,
     INVALID_REQUEST,
     METHOD_NOT_FOUND,
@@ -170,8 +186,24 @@ _ANY_ORIGIN_HEADER_DICT = {"Access-Control-Allow-Origin": "*"}
 _PREFLIGHT_MAX_AGE_S = 600
 
 
-def create_app(config):
-    """Return the gateway ASGI app for a validated GatewayConfig."""
+class _RequestRejected(Exception):
+    """A tools/call refused as an invalid request after the listing check (no decision)."""
+
+    def __init__(self, rejection):
+        super().__init__(rejection.message)
+        self.rejection = rejection
+
+
+def create_app(config, audit_sink=None):
+    """Return the gateway ASGI app for a validated GatewayConfig.
+
+    Args:
+        config (GatewayConfig): The configuration.
+        audit_sink (Callable[[dict], None] | None): Receives each audit
+            event; None writes them to the `agentdiet.audit` logger.
+    """
+    emitter = Emitter(GATEWAY, config.public_base_url, sink=audit_sink,
+                      fail_closed=config.audit_fail_closed)
     upstream_by_name_dict = {
         # handshake revisions: older servers through initialize
         name: (HandshakeUpstream if server_config.uses_handshake else Upstream)(server_config)
@@ -199,39 +231,53 @@ def create_app(config):
                                                  config.issuer_by_key_id_dict,
                                                  upstream.config.name, resource_uri)
         except TokenError as error:
+            _emit_rejection(emitter, error, upstream.config.name, resource_uri)
             return _unauthorized_response(error, resource_metadata_url)
 
-        body_dict = _parse_body(await request.body())
+        def reject(request_id, rejection, request_class, method=None):
+            if request_class is not None:
+                _emit_request_rejection(emitter, token, issuer, request_class,
+                                        upstream.config.name, resource_uri, method)
+            return _error_response(request_id, rejection)
+
+        body_dict, request_class = _parse_body(await request.body())
         if isinstance(body_dict, InboundLadderRejection):
-            return _error_response(None, body_dict)
+            return reject(None, body_dict, request_class)
         request_id = body_dict["id"]
+        method = body_dict["method"]
         duplicated_header = find_duplicated_routing_header(request.headers.items())
         if duplicated_header is not None:
-            return _error_response(request_id, InboundLadderRejection(
-                HEADER_MISMATCH, f"{duplicated_header} header appears more than once"))
+            return reject(request_id, InboundLadderRejection(
+                HEADER_MISMATCH, f"{duplicated_header} header appears more than once"),
+                audit.HEADER_MISMATCH, method)
         route = classify_inbound_request(
             body_dict, headers={key.lower(): value for key, value in request.headers.items()},
             supported_modern_versions=MODERN_PROTOCOL_VERSIONS)
         if isinstance(route, InboundLadderRejection):
-            return _error_response(request_id, route)
+            return reject(request_id, route, _get_rejection_class(route), method)
 
-        method = body_dict["method"]
         if method == "server/discover":
             return _result_response(request_id, _get_discover_result(upstream))
         try:
             max_time = config.authorizer_max_time
             if method == "tools/list":
                 return _handle_tools_list(request_id, body_dict, upstream, token, issuer,
-                                          resource_uri, config)
+                                          resource_uri, config, emitter)
             if method == "tools/call":
                 return await _handle_tools_call(request, request_id, body_dict, upstream,
-                                                token, resource_uri, max_time)
+                                                token, issuer, resource_uri, max_time, emitter,
+                                                reject)
             is_forwarded = upstream.config.passthrough and may_use_passthrough(
                 token, upstream.config.name, _get_schema_by_tool_name_dict(upstream),
                 resource_uri, max_time)
         # the token expired since it was verified
         except TokenError as error:
+            _emit_rejection(emitter, error, upstream.config.name, resource_uri, token, issuer)
             return _unauthorized_response(error, resource_metadata_url)
+        # fail-closed audit: the event of this request could not be recorded
+        except AuditError:
+            return _error_response(request_id, InboundLadderRejection(
+                INTERNAL_ERROR, "the request could not be audited"))
         if is_forwarded:
             return await _forward(request, body_dict, upstream, token)
         if upstream.config.passthrough:
@@ -303,12 +349,19 @@ def _get_schema_by_tool_name_dict(upstream):
             for name, entry in upstream.tool_by_name_dict.items()}
 
 
-def _handle_tools_list(request_id, body_dict, upstream, token, issuer, resource_uri, config):
-    """Answer tools/list with the cached tools the token allows or catalogs."""
+def _handle_tools_list(request_id, body_dict, upstream, token, issuer, resource_uri, config,
+                       emitter):
+    """Answer tools/list with the cached tools the token allows or catalogs.
+
+    Raises:
+        TokenError: The token expired, or is bound to another endpoint.
+        AuditError: The fail-closed audit sink failed.
+    """
     if body_dict["params"].get("cursor") is not None:
         return _error_response(request_id, InboundLadderRejection(INVALID_PARAMS,
                                                                   "Invalid cursor"))
-    if has_catalog_access(token, issuer, upstream.config.name):
+    is_catalog = has_catalog_access(token, issuer, upstream.config.name)
+    if is_catalog:
         tool_list = [entry.tool_dict for entry in upstream.tool_by_name_dict.values()]
     else:
         listed_tool_set = get_listed_tool_set(token, upstream.config.name,
@@ -320,6 +373,8 @@ def _handle_tools_list(request_id, body_dict, upstream, token, issuer, resource_
                                        config.listing_constraint_description,
                                        config.listing_constraint_keywords,
                                        config.listing_constraint_description_max_length)
+    emitter.listing_served(token, issuer.root_key_id, upstream.config.name, resource_uri,
+                           [tool_dict["name"] for tool_dict in tool_list], catalog=is_catalog)
     return _result_response(request_id, {
         "tools": tool_list,
         "ttlMs": upstream.tool_list_ttl_ms,
@@ -328,56 +383,90 @@ def _handle_tools_list(request_id, body_dict, upstream, token, issuer, resource_
     })
 
 
-async def _handle_tools_call(request, request_id, body_dict, upstream, token, resource_uri,
-                             max_time):
+async def _handle_tools_call(request, request_id, body_dict, upstream, token, issuer,
+                             resource_uri, max_time, emitter, reject):
     """Authorize a tools/call and forward it, or refuse it.
 
+    `reject(request_id, rejection, request_class, method)` answers an
+    invalid request and emits its `request_rejected` event.
+
     Raises:
-        TokenError: The token expired.
+        TokenError: The token expired, or is bound to another endpoint.
+        AuditError: The fail-closed audit sink failed.
     """
     try:
         tool_name, arguments_dict = read_call_params(body_dict["params"])
     except InvalidRequestError as error:
-        return _error_response(request_id, InboundLadderRejection(INVALID_PARAMS, str(error)))
+        return reject(request_id, InboundLadderRejection(INVALID_PARAMS, str(error)),
+                      error.code, "tools/call")
     entry = upstream.tool_by_name_dict.get(tool_name)
+    schema_dict = None if entry is None else entry.tool_dict["inputSchema"]
+
+    def validate(arguments):
+        rejection = validate_mcp_param_headers(schema_dict, arguments, request.headers)
+        if rejection is not None:
+            raise _RequestRejected(rejection)
+        try:
+            error = best_match(entry.validator.iter_errors(arguments))
+        except Unresolvable as unresolvable:
+            return f"tool schema cannot be resolved: {unresolvable}"
+        return None if error is None else f"invalid arguments: {error.message}"
+
     try:
-        is_listed = entry is not None and is_tool_listed(
-            token, upstream.config.name, tool_name, entry.tool_dict["inputSchema"],
-            resource_uri, max_time)
-    except CallDeniedError as denied:
-        _log_call(token, upstream, tool_name, "tool schema changed")
-        return _tool_error_response(request_id, f"call denied by token: {denied}")
-    if not is_listed:
-        _log_call(token, upstream, tool_name, "unknown tool")
+        decision = decide_call(token, upstream.config.name, tool_name, arguments_dict,
+                               schema_dict, resource_uri, max_time, validate=validate)
+    except _RequestRejected as rejected:
+        return reject(request_id, rejected.rejection, _get_rejection_class(rejected.rejection),
+                      "tools/call")
+    emitter.call_decided(token, issuer.root_key_id, upstream.config.name, tool_name,
+                         resource_uri, arguments_dict, decision,
+                         copy_arguments=upstream.config.audit_arguments)
+
+    if decision.cause == UNKNOWN_TOOL:
         return _error_response(request_id, InboundLadderRejection(
             INVALID_PARAMS, f"Unknown tool: {tool_name}"))
-
-    schema_dict = entry.tool_dict["inputSchema"]
-    rejection = validate_mcp_param_headers(schema_dict, arguments_dict, request.headers)
-    if rejection is not None:
-        return _error_response(request_id, rejection)
-    try:
-        error = best_match(entry.validator.iter_errors(arguments_dict))
-    except Unresolvable as unresolvable:
-        _log_call(token, upstream, tool_name, "unresolvable schema")
-        return _tool_error_response(request_id, f"tool schema cannot be resolved: {unresolvable}")
-    if error is not None:
-        _log_call(token, upstream, tool_name, "invalid arguments")
-        return _tool_error_response(request_id, f"invalid arguments: {error.message}")
-    try:
-        authorize_call(token, upstream.config.name, tool_name, arguments_dict, schema_dict,
-                       resource_uri, max_time)
-    except CallDeniedError as denied:
-        _log_call(token, upstream, tool_name, "denied by token")
-        return _tool_error_response(request_id, f"call denied by token: {denied}")
-    _log_call(token, upstream, tool_name, "allowed")
+    if decision.cause == VALIDATION:
+        return _tool_error_response(request_id, decision.reason)
+    if not decision.is_allowed:
+        return _tool_error_response(request_id, f"call denied by token: {decision.reason}")
     return await _forward(request, body_dict, upstream, token)
 
 
-def _log_call(token, upstream, tool_name, outcome):
-    """Log one tools/call decision with the token's user."""
-    logger.info("tools/call user=%r server=%r tool=%r: %s", get_user(token),
-                upstream.config.name, tool_name, outcome)
+def _get_rejection_class(rejection):
+    """Return the request_rejected class of a ladder rejection, or None for no event.
+
+    A protocol revision the gateway does not speak is not a malformed
+    request: no event.
+    """
+    if rejection.code == HEADER_MISMATCH:
+        return audit.HEADER_MISMATCH
+    if rejection.code == INVALID_PARAMS:
+        return ts.INVALID_PARAMS
+    return None
+
+
+def _emit_request_rejection(emitter, token, issuer, request_class, server_name, resource_uri,
+                            method):
+    """Emit the request_rejected event of an invalid request; it is refused anyway."""
+    try:
+        emitter.request_rejected(token, issuer.root_key_id, request_class, server_name,
+                                 resource_uri, method)
+    except AuditError:
+        pass
+
+
+def _emit_rejection(emitter, error, server_name, resource_uri, token=None, issuer=None):
+    """Emit the token_rejected event of a TokenError, if it names a class."""
+    if error.rejection_class is None:
+        return
+    if error.token is not None:
+        token, issuer = error.token, error.issuer
+    try:
+        emitter.token_rejected(error.rejection_class, server_name, resource_uri, token,
+                               None if issuer is None else issuer.root_key_id)
+    # the request is refused anyway
+    except AuditError:
+        pass
 
 
 async def _forward(request, body_dict, upstream, token):
@@ -390,23 +479,31 @@ async def _forward(request, body_dict, upstream, token):
 
 
 def _parse_body(raw_body):
-    """Parse one JSON-RPC request object, or return the rejection."""
+    """Parse one JSON-RPC request object.
+
+    Returns:
+        tuple: `(body_dict, None)`, or the rejection and its
+        request_rejected class.
+    """
     try:
         body_dict = parse_request_body(raw_body)
     except InvalidRequestError as error:
-        return InboundLadderRejection(INVALID_REQUEST, f"Invalid request: {error}")
+        return InboundLadderRejection(INVALID_REQUEST, f"Invalid request: {error}"), error.code
     except ValueError as error:
-        return InboundLadderRejection(PARSE_ERROR, f"Parse error: {error}")
+        return InboundLadderRejection(PARSE_ERROR, f"Parse error: {error}"), audit.PARSE_ERROR
     if not isinstance(body_dict, dict) or body_dict.get("jsonrpc") != "2.0":
-        return InboundLadderRejection(INVALID_REQUEST, "expected one JSON-RPC 2.0 request object")
+        return (InboundLadderRejection(INVALID_REQUEST, "expected one JSON-RPC 2.0 request "
+                                                        "object"), audit.INVALID_REQUEST)
     if not isinstance(body_dict.get("method"), str):
-        return InboundLadderRejection(INVALID_REQUEST, "expected a request with a string method")
+        return (InboundLadderRejection(INVALID_REQUEST, "expected a request with a string "
+                                                        "method"), audit.INVALID_REQUEST)
     request_id = body_dict.get("id")
     # bool is an int subclass: reject it explicitly
     if isinstance(request_id, bool) or not isinstance(request_id, (str, int)):
-        return InboundLadderRejection(INVALID_REQUEST, "expected a request with a string or "
-                                                       "integer id; notifications are not accepted")
-    return body_dict
+        return (InboundLadderRejection(INVALID_REQUEST, "expected a request with a string or "
+                                                        "integer id; notifications are not "
+                                                        "accepted"), audit.INVALID_REQUEST)
+    return body_dict, None
 
 
 def _get_server_info_meta(upstream):

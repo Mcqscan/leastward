@@ -97,6 +97,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qs, parse_qsl, urlencode, urlsplit, urlunsplit
 
+from agentdiet.audit.audit import AuditError
 from starlette.responses import JSONResponse, PlainTextResponse, RedirectResponse
 from starlette.routing import Route
 
@@ -314,7 +315,7 @@ class AuthorizationStore:
                 del self._grant_by_code_dict[code]
 
 
-def get_route_list(config, store, catalog, client_resolver):
+def get_route_list(config, store, catalog, client_resolver, emitter=None):
     """Return the routes of the authorization server."""
 
     async def handle_metadata(_request):
@@ -441,11 +442,14 @@ def get_route_list(config, store, catalog, client_resolver):
             token = issue_token(config.get_active_signing_key(), grant.client_id, grant.user,
                                 grant.server_name, grant.resource_uri, grant.right_list,
                                 grant.approved_policy_list, grant.schema_by_tool_dict,
-                                expires_at)
+                                expires_at, emitter)
         # validated at approval: a failure here is a server bug
         except ValueError:
             logger.exception("cannot issue an approved token")
             return _token_error("server_error", "cannot issue the token", status_code=500)
+        # fail-closed audit: no token without its event
+        except AuditError:
+            return _token_error("server_error", "cannot audit the token", status_code=500)
         return JSONResponse({"access_token": token.to_base64(), "token_type": "Bearer",
                              "expires_in": grant.lifetime_seconds},
                             headers=_NO_STORE_HEADER_DICT)

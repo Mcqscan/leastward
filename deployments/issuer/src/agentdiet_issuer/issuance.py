@@ -18,8 +18,11 @@ Implementation details:
       caveat block cannot widen a token, but a mismatch is a caller bug);
       at least one tool must be approved.
     - `issue_token` signs the root block with the active key, sets its root
-      key id, appends the caveat block and logs user, client, server, tools,
-      expiry and revocation ids on the `agentdiet_issuer.issuance` logger.
+      key id, appends the caveat block and emits a `token_issued` audit event
+      (`agentdiet.audit`: client, server, resource, the granted tools, the
+      approved policies, expiry, revocation ids, user) before returning the
+      token; a fail-closed emitter whose sink fails raises `AuditError`, and
+      no token is handed out.
     - the same builders serve the consent page's dry run, signed by a
       throwaway key.
     - errors raise `ValueError` (from the framework's compiler, or for
@@ -28,16 +31,14 @@ Implementation details:
 Usage tips:
     token = issue_token(config.get_active_signing_key(), "inspector", "alice", "orders",
                         config.get_resource_uri("orders"), right_list,
-                        approved_policy_list, schema_by_tool_dict, expires_at)
+                        approved_policy_list, schema_by_tool_dict, expires_at,
+                        emitter=audit.Emitter(audit.ISSUER, config.public_url))
     token.to_base64()
 """
 
-import logging
 from datetime import UTC, datetime
 
 from agentdiet.caveats import caveats as cv
-
-logger = logging.getLogger(__name__)
 
 
 def build_root_block(user, resource_uri, right_list, schema_by_tool_dict, expires_at):
@@ -89,20 +90,23 @@ def build_caveat_block(approved_policy_list, right_list, schema_by_tool_dict):
 
 
 def issue_token(signing_key, client_id, user, server_name, resource_uri, right_list,
-                approved_policy_list, schema_by_tool_dict, expires_at):
+                approved_policy_list, schema_by_tool_dict, expires_at, emitter=None):
     """Sign a token for one user, one client and one server.
 
     Args:
         signing_key (SigningKey): The active signing key.
-        client_id (str): OAuth client the token is issued to, for the log.
+        client_id (str): OAuth client the token is issued to, for the
+            audit event.
         user (str): Subject of the token (the IdP `sub`).
-        server_name (str): Gateway name of the server, for the log.
+        server_name (str): Gateway name of the server.
         resource_uri (str): Canonical URI of the server's endpoint.
         right_list (list[ToolPolicy]): The user's rights on the server.
         approved_policy_list (list[ToolPolicy]): The user's approved
             choices.
         schema_by_tool_dict (dict): `(server, tool) -> inputSchema`.
         expires_at (datetime): Aware expiry, in the future.
+        emitter (audit.Emitter | None): Emitter of the `token_issued`
+            event; None emits none (e.g. tests).
 
     Returns:
         Biscuit: The token: root block and caveat block.
@@ -110,6 +114,7 @@ def issue_token(signing_key, client_id, user, server_name, resource_uri, right_l
     Raises:
         ValueError: See `build_root_block` and `build_caveat_block`, or
             `expires_at` is not an aware datetime in the future.
+        audit.AuditError: The fail-closed audit sink failed.
     """
     if not isinstance(expires_at, datetime) or expires_at.tzinfo is None:
         raise ValueError(f"expires_at must be an aware datetime: {expires_at!r}")
@@ -119,8 +124,8 @@ def issue_token(signing_key, client_id, user, server_name, resource_uri, right_l
     block = build_caveat_block(approved_policy_list, right_list, schema_by_tool_dict)
     builder.set_root_key_id(signing_key.root_key_id)
     token = builder.build(signing_key.private_key).append(block)
-    logger.info("issued token: user=%r client=%r server=%r tools=%s expires_at=%s "
-                "revocation_ids=%s", user, client_id, server_name,
-                [tool_policy.tool_name for tool_policy in approved_policy_list],
-                expires_at.isoformat(), token.revocation_ids)
+    if emitter is not None:
+        emitter.token_issued(token, signing_key.root_key_id, client_id, server_name,
+                             resource_uri, [right.tool_name for right in right_list],
+                             approved_policy_list, expires_at)
     return token

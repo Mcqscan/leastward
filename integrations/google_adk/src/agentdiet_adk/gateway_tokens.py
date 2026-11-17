@@ -20,8 +20,14 @@ Implementation details:
       one expired), the keys are fetched again, so key rotation is
       followed. The server's tools are fetched through the gateway with the
       root token on first use and cached: their `inputSchema`s are needed
-      to compile policies. Attenuation is offline: `compile_caveat_block`
-      from the `agentdiet` framework, then `Biscuit.append`.
+      to compile policies. Attenuation is offline:
+      `agentdiet.audit.append_caveat_block` compiles the caveat block,
+      appends it and emits a `block_appended` audit event naming the agent
+      that asked (`agent`), the policies and the child token's revocation
+      ids, through the attenuator's emitter (`harness` kind, named
+      `HARNESS_NAME` unless one is given; default sink: the
+      `agentdiet.audit` logger). The root key id of the event is the one
+      the root token was verified with.
     - policies written by a model are typed tool parameters,
       `list[ToolConstraintsModel]` (framework `policy_models`, a policy
       without `server`): ADK puts their JSON schema in the function
@@ -53,12 +59,13 @@ Implementation details:
 Usage tips:
     attenuator = TokenAttenuator(login_from_env())
     policy_list = await attenuator.parse_policy_models([{"tool": "notes_get"}])
-    token = await attenuator.attenuate(await attenuator.get_root_token(), policy_list)
+    token = await attenuator.attenuate(await attenuator.get_root_token(), policy_list,
+                                       agent="reader")
 """
 
 import os
 
-from agentdiet.caveats import caveats as cv
+from agentdiet.audit import audit
 from agentdiet.caveats import json_form
 from agentdiet.caveats.policy_models import ToolConstraintsModel, policy_list_to_json
 from biscuit_auth import AuthorizerBuilder, Biscuit, Rule
@@ -81,6 +88,9 @@ POLICIES_HELP = (
     "than exact values; `list_server_tools` gives each argument's "
     "`suggested_types`."
 )
+
+# name of the attenuator's default audit emitter
+HARNESS_NAME = "agentdiet_adk"
 
 _POLICY_MODEL_LIST_ADAPTER = TypeAdapter(list[ToolConstraintsModel])
 
@@ -115,11 +125,13 @@ def make_toolset(gateway_url, token_b64, tool_name_list=None):
 class TokenAttenuator:
     """Narrows the root token to tool policies on the gateway's server."""
 
-    def __init__(self, login):
+    def __init__(self, login, emitter=None):
         self.login = login
         self.gateway_url = login.gateway_url
+        self.emitter = emitter or audit.Emitter(audit.HARNESS, HARNESS_NAME)
         self._root_token_b64 = None
         self._root_token = None
+        self._root_key_id = None
         self._server_name = None
         self._mcp_tool_list = None
 
@@ -128,7 +140,14 @@ class TokenAttenuator:
         token_b64 = await self.login.get_access_token()
         if token_b64 != self._root_token_b64:
             key_provider = await self.login.get_issuer_key_provider()
-            token = Biscuit.from_base64(token_b64, key_provider)
+            root_key_id_list = []
+
+            def record_key_id(root_key_id):
+                root_key_id_list.append(root_key_id)
+                return key_provider(root_key_id)
+
+            token = Biscuit.from_base64(token_b64, record_key_id)
+            self._root_key_id = root_key_id_list[-1]
             self._server_name = get_server_name(token)
             self._root_token = token
             self._root_token_b64 = token_b64
@@ -177,10 +196,14 @@ class TokenAttenuator:
         return json_form.get_unconstrained_argument_list(policy_list,
                                                          await self.get_schema_by_tool_dict())
 
-    async def attenuate(self, token, policy_list):
-        """Return `token` with a caveat block allowing only `policy_list`."""
-        block = cv.compile_caveat_block(policy_list, await self.get_schema_by_tool_dict())
-        return token.append(block)
+    async def attenuate(self, token, policy_list, agent=None):
+        """Return `token` with a caveat block allowing only `policy_list`.
+
+        Emits `block_appended` with `agent`, the sub-agent the block is for.
+        """
+        return audit.append_caveat_block(token, policy_list,
+                                         await self.get_schema_by_tool_dict(), self.emitter,
+                                         issuer_key_id=self._root_key_id, agent=agent)
 
 
 async def run_sub_agent(name, model, instruction, gateway_url, token, tool_name_list, task,

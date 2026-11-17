@@ -1,0 +1,75 @@
+{
+  "name": "appended_with_expiry",
+  "input": {
+    "token": "EsQFCtcECgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2VydmVyCgFzCghtY3A6dG9vbAoBdAoKbWNwOnNjaGVtYQogY2E1Yjg2ZjE5Y2FkNGZiNzFhNWZiODcwOGNmMDc5ZTcKB21jcDphcmcKBWNvdW50CgttY3A6bGlzdGluZwoMbWNwOnJlc291cmNlChtodHRwczovL21jcC5leGFtcGxlLmNvbS9tY3AYBiIJCgcIgAgSAhACIgkKBwgKEgMYgQgiDgoMCAQSAxiCCBIDGIMIMiUKIwoCCBsSCAiECBIDCIUIGhMKBQoDCIUICgQKAhABCgQaAggDMm4KUgoCCBsSCAiGCBIDCIcIEggIiAgSAwiJCBo4CgUKAwiHCAoFCgMYgggKBBoCCBYKFiIUEgUKAwiJCBIFCgMYgwgSBBoCCBYKBBoCCBgKBBICCAEKGAoCCBsSEgiKCBIDGIIIEgMYgwgSAxiLCDKRAQpSCgIIGxIICIYIEgMIhwgSCAiICBIDCIkIGjgKBQoDCIcICgUKAxiCCAoEGgIIFgoWIhQSBQoDCIkIEgUKAxiDCBIEGgIIFgoEGgIIGAoEEgIIAQosCgIIGxIRCIwIEgdKBQoDGI0IEgMIhQgaEwoFCgMIhQgKBAoCEGQKBBoCCAIKDQoCCBsSBwiOCBICMAEyKAomCgIIGxIHCAUSAwiJCBoXCgUKAwiJCAoICgYggJy42AYKBBoCCAIyEAoOCgIIGxIICI8IEgMYkAgSJAgAEiB5Bm9kyYOm9pWY3coQlJ-fuu-ZFsDQ6j1Oz6jeOweNyhpAwdrq7fUl_bK5P_DyNYiKDURSl9SrdxrOyvFpV23bLoIpLA_zpySB94pDA_hc2HF5EdpWh82wJBE28It2s7_tDygBGqICCrUBGAYyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAEKBBoCCAMyGgoYCgIIGxIICIYIEgMYgggSCAiICBIDGIMIMm4KUgoCCBsSCAiGCBIDCIcIEggIiAgSAwiJCBo4CgUKAwiHCAoFCgMYgggKBBoCCBYKFiIUEgUKAwiJCBIFCgMYgwgSBBoCCBYKBBoCCBgKBBICCAEKGAoCCBsSEgiKCBIDGIIIEgMYgwgSAxiLCBIkCAASIMJryazsehkfDf6scuz8TvtuVxtTaYHGUMZ7zCblqtoXGkBSTVTe48Mqui0OdwuV50THfiIF2LyS_fT0QDzbb8F-FfM4Mgwoh9q9t_Dqt4qkfMGy9PmUxhcpAO7_s5_Ma1UEKAEa4AMK8wIYBjIlCiMKAggbEggIhAgSAwiFCBoTCgUKAwiFCAoECgIQAQoEGgIIAzIaChgKAggbEggIhggSAxiCCBIICIgIEgMYgwgybgpSCgIIGxIICIYIEgMIhwgSCAiICBIDCIkIGjgKBQoDCIcICgUKAxiCCAoEGgIIFgoWIhQSBQoDCIkIEgUKAxiDCBIEGgIIFgoEGgIIGAoEEgIIAQoYCgIIGxISCIoIEgMYgggSAxiDCBIDGIsIMpEBClIKAggbEggIhggSAwiHCBIICIgIEgMIiQgaOAoFCgMIhwgKBQoDGIIICgQaAggWChYiFBIFCgMIiQgSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBCiwKAggbEhEIjAgSB0oFCgMYjQgSAwiFCBoTCgUKAwiFCAoECgIQCgoEGgIIAgoNCgIIGxIHCI4IEgIwATIoCiYKAggbEgcIBRIDCIkIGhcKBQoDCIkICggKBiCQs_PQBgoEGgIIAhIkCAASIPVCo9K4w6Aau4FFLdPiKDNWoI3WE4Ev2ZgGXZE53_jmGkAgXj0UX1aPkhBP9KH5zbKbVLs0CsGenPRtrR4WYsGxmlqrLWj_LrO6pjp6UZoB5FKcksm49blSo74mrmmj-6wNKAEiIgogIOxw-LKSPsfq-_WDxzpBgYVnW9fg5kpOlXQefQMLptk=",
+    "blocks": [
+      "ad:compiler(2);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 1;\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"count\"], $v), $v <= 100 or mcp:listing(true);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
+      "check if mcp:projection($v), $v >= 1;\ncheck if mcp:server(\"example\"), mcp:tool(\"tool\");\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\n",
+      "check if mcp:projection($v), $v >= 1;\ncheck if mcp:server(\"example\"), mcp:tool(\"tool\");\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"count\"], $v), $v <= 10 or mcp:listing(true);\ncheck if time($t), $t <= 2026-06-01T01:00:00Z;\n"
+    ],
+    "operation": "append",
+    "emitter": {
+      "kind": "harness",
+      "name": "planner"
+    },
+    "time": "2026-06-01T00:00:00.123456Z",
+    "issuer_key_id": 7,
+    "policies": [
+      {
+        "server": "example",
+        "tool": "tool",
+        "constraints": [
+          {
+            "type": "at_most",
+            "path": [
+              "count"
+            ],
+            "max": 10
+          }
+        ]
+      }
+    ],
+    "expires_at": "2026-06-01T01:00:00Z"
+  },
+  "expected": {
+    "event": {
+      "event": "block_appended",
+      "at": "2026-06-01T00:00:00.123Z",
+      "emitter": {
+        "kind": "harness",
+        "name": "planner",
+        "profile": "0.1"
+      },
+      "token": {
+        "revocation_ids": [
+          "c1daeaedf525fdb2b93ff0f235888a0d445297d4ab771acecaf169576ddb2e82292c0ff3a72481f78a4303f85cd8717911da5687cdb0241136f08b76b3bfed0f",
+          "524d54dee3c32aba2d0e770b95e744c77e2205d8bc92fdf4f4403cdb6fc17e15f338320c2887dabdb7f0eab78aa47cc1b2f4f994c6172900eeffb39fcc6b5504",
+          "205e3d145f568f92104ff4a1f9cdb29b54bb340ac19e9cf46dad1e1662c1b19a5aab2d68ff2eb3baa63a7a519a01e4529c92c9b8f5b952a3be26ae69a3fbac0d"
+        ],
+        "user": "alice",
+        "issuer_key_id": 7,
+        "mode": "issuer"
+      },
+      "block": 2,
+      "policies": [
+        {
+          "server": "example",
+          "tool": "tool",
+          "constraints": [
+            {
+              "type": "at_most",
+              "path": [
+                "count"
+              ],
+              "max": 10,
+              "required": true
+            }
+          ]
+        }
+      ],
+      "agent": null,
+      "expires_at": "2026-06-01T01:00:00Z"
+    }
+  },
+  "notes": "A second appended block, with its own expiry; no agent named."
+}

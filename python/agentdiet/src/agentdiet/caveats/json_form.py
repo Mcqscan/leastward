@@ -66,7 +66,9 @@ Implementation details:
       (`"12.5"`, and `"7.5"` for `"007.50"`); values as JSON numbers (a
       decimal string would read as a string value: on a number argument,
       the compiler refuses it); dates as RFC 3339 strings, UTC ones with
-      `Z`.
+      `Z`. `tool_policy_to_json()` does the same for a tool policy
+      (`server`, `tool`, `constraints`), e.g. for audit events, and
+      `get_constraint_type()` gives the `type` of a constraint object.
     - `get_argument_list()` lists the argument paths a constraint can
       target, each with a `kind`, its `format` (and `item_format` for
       arrays) when the schema declares one, the constraint types offered
@@ -247,23 +249,34 @@ def constraint_from_json(json_dict):
         raise PolicyFormatError(f"{constraint_type}: {error}", _get_code(error)) from None
 
 
+def tool_policy_to_json(tool_policy):
+    """Return the JSON form of one ToolPolicy (see the module docstring)."""
+    return {"server": tool_policy.server_name, "tool": tool_policy.tool_name,
+            "constraints": [constraint_to_json(constraint)
+                            for constraint in tool_policy.constraint_list]}
+
+
+def get_constraint_type(constraint):
+    """Return the `type` of a constraint object in the JSON form, e.g. `at_most`."""
+    for constraint_type, (constraint_class, _) in _FIELD_BY_TYPE.items():
+        if type(constraint) is constraint_class:
+            return constraint_type
+    raise TypeError(f"not a constraint: {constraint!r}")
+
+
 def constraint_to_json(constraint):
     """Return the JSON form of one constraint object (see the module docstring)."""
-    for constraint_type, (constraint_class, key_list) in _FIELD_BY_TYPE.items():
-        if type(constraint) is not constraint_class:
+    constraint_type = get_constraint_type(constraint)
+    json_dict = {"type": constraint_type, "path": list(constraint.path_list)}
+    for key, attribute in _FIELD_BY_TYPE[constraint_type][1]:
+        value = getattr(constraint, attribute)
+        if value is None and key in ("after", "before", "ports"):
             continue
-        json_dict = {"type": constraint_type, "path": list(constraint.path_list)}
-        for key, attribute in key_list:
-            value = getattr(constraint, attribute)
-            if value is None and key in ("after", "before", "ports"):
-                continue
-            if key in ("min", "max") and isinstance(value, Decimal):
-                json_dict[key] = _decimal_to_json(value)
-            else:
-                json_dict[key] = _value_to_json(value, sort=key == "values")
-        return json_dict
-
-    raise TypeError(f"not a constraint: {constraint!r}")
+        if key in ("min", "max") and isinstance(value, Decimal):
+            json_dict[key] = _decimal_to_json(value)
+        else:
+            json_dict[key] = _value_to_json(value, sort=key == "values")
+    return json_dict
 
 
 def get_argument_list(schema_dict):

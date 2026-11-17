@@ -1,6 +1,6 @@
 # The AgentDiet profile
 
-Version 0.1, **draft**: chapters 1, 9, 10 and 11 are not written yet, and the text may change until the version is final. The conformance vectors of this version are in [`vectors/`](vectors/) (`vectors/VERSION`). The reasons behind the rules are in [`rationale.md`](rationale.md), which is not normative.
+Version 0.1, **draft**: chapters 1, 9 and 11 are not written yet, and the text may change until the version is final. The conformance vectors of this version are in [`vectors/`](vectors/) (`vectors/VERSION`). The reasons behind the rules are in [`rationale.md`](rationale.md), which is not normative.
 
 The profile says how an MCP (Model Context Protocol) `tools/call` is authorized with a Biscuit token: how a call becomes facts, how a tool's input schema is read, what each constraint compiles to, how a block is read back for refusals and listings, and which limits apply. Two different implementations (e.g., *Python* and *TypeScript*) that follow it accept and refuse the same calls with the same tokens, and explain their refusals in the same words.
 
@@ -20,7 +20,7 @@ The profile says how an MCP (Model Context Protocol) `tools/call` is authorized 
 
 ## 1. Scope and conformance
 
-To be written: the scope, the roles an implementation conforms as (compiler, authorizer, reader) with the vector families of each, and versions.
+To be written: the scope, the roles an implementation conforms as (compiler, authorizer, reader, emitter) with the vector families of each, and versions.
 
 ### 1.1 Conventions
 
@@ -99,7 +99,7 @@ A string argument whose schema node has `"format": "date-time"` is projected as 
 
 ### 2.6 Canonical JSON
 
-Where the profile hashes JSON, it serializes it with the JSON Canonicalization Scheme ([RFC 8785](https://www.rfc-editor.org/rfc/rfc8785)), then encodes the text in UTF-8.
+Where the profile hashes JSON, it serializes it with the JSON Canonicalization Scheme ([RFC 8785](https://www.rfc-editor.org/rfc/rfc8785)), then encodes the text in UTF-8: no white space, object members sorted by the UTF-16 code units of their names, strings escaped as ECMAScript's `JSON.stringify` escapes them (`"`, `\`, control characters), numbers written from their binary64 value as ECMAScript's `Number::toString` writes it. A JSON value holding a number beyond binary64 or a lone surrogate has no canonical form. The schema hash (section 3.6) and the hash of a call's arguments (section 10.7) use it.
 
 ## 3. Schema reading
 
@@ -414,7 +414,7 @@ Some requests are refused before any projection, as invalid requests: answered w
   - `projection/request_arguments_null`
   - `projection/request_arguments_array`
 
-These vectors give the raw text of a `tools/call` request (`input.request`), since a parsed value loses duplicate names and numbers beyond binary64.
+These vectors give the raw text of a `tools/call` request (`input.request`), since a parsed value loses duplicate names and numbers beyond binary64. An authorizer records such a refusal as a `request_rejected` audit event (section 10.9).
 
 ## 5. Constraints
 
@@ -1407,7 +1407,213 @@ To be written: the issuer mode, and the JWT-bound mode (specified, not yet imple
 
 ## 10. Audit events
 
-To be written.
+This chapter is for **emitters**: issuers, authorizers and harnesses (programs that append caveat blocks for agents) that record what they do with tokens. Each event is one JSON object, built the same way by every emitter, so that the delegation chain of a token and every decision on it can be read back from the events alone, whatever wrote them. How events are stored or sent is the deployment's (section 10.9).
+
+### 10.1 Kinds
+
+| Kind | Emitted by | When |
+| --- | --- | --- |
+| `token_issued` | an issuer | it signs a token |
+| `block_appended` | a harness | it appends a caveat block to a token |
+| `listing_served` | an authorizer | it answers `tools/list` |
+| `call_decided` | an authorizer | it decides on a `tools/call` (section 10.6) |
+| `token_rejected` | an authorizer | a request carries a token it rejects (section 10.8) |
+| `request_rejected` | an authorizer | it refuses a request with a verified token before any decision, because the request cannot be read safely (section 10.9) |
+
+An event has exactly the members this chapter gives it; their order is free. The `audit` vectors give, for each case, the event an emitter builds from the case's input, and compare it as a JSON value.
+
+### 10.2 Common members
+
+Every event has:
+
+- `event`: its kind;
+- `at`: the time of the event, RFC 3339 in UTC: `YYYY-MM-DDThh:mm:ss.sssZ`, milliseconds truncated, not rounded (`audit/call_allowed`, whose time is `2026-06-01T00:00:00.123456Z`);
+- `emitter`: an object with `kind` (`issuer`, `gateway`, `server` for an MCP server that authorizes its own calls, or `harness`), `name` and `profile` (`"0.1"`). The `name` identifies the emitter among the deployment's: the issuer's identifier (its OAuth `issuer` URL), the gateway's public base URL, the server's canonical URI, or a name the harness is given;
+- `token`, when the token is verified (every event but a `token_rejected` of class `malformed_or_untrusted`; always in a `request_rejected`):
+  - `revocation_ids`: the token's revocation identifiers, one per block, in block order, in lower-case hexadecimal, as Biscuit gives them. Appending a block keeps the ids of the earlier blocks and adds one, so the ids of a token start with those of the token it was attenuated from: this is how events of one chain are joined;
+  - `user`: the user of the authority block, read as section 7.2 says, or `null`;
+  - `issuer_key_id`: the root key id the token was signed or verified with, an integer, or `null` when it has none;
+  - `mode`: the authority mode (chapter 9), `issuer` in this version.
+
+Vectors:
+
+- `audit/appended`
+- `audit/appended_with_expiry`
+- `audit/listing_catalog`
+- `audit/rejected_malformed`
+
+### 10.3 `token_issued`
+
+The issuer emits it once the token is signed, before handing it out:
+
+- `client`: the OAuth client the token is issued to;
+- `server` and `resource`: the server the token is for and the canonical URI of its endpoint;
+- `tools`: the tools the grant block grants, in its order;
+- `policies`: the policies of the caveat block the issuer appends for the user's choices, in the JSON form of chapter 11, every key written (defaults included). The issuer's own caveat block is part of the issuance: it emits no `block_appended`;
+- `expires_at`: the token's expiry in UTC, `YYYY-MM-DDThh:mm:ssZ`, in whole seconds as compiled (section 6.4).
+
+A token that grants no call but reads a server's tools (a catalog token, chapter 9) has `client`, `resource` `null`, `tools` and `policies` empty, and `catalog`: `true` with its server, or `catalog_index`: `true` with `server` `null` for a token that lists the issuer's servers.
+
+Vectors:
+
+- `audit/issued`
+- `audit/issued_catalog`
+- `audit/issued_catalog_index`
+
+### 10.4 `block_appended`
+
+A harness emits it once it has appended a caveat block, before it hands the token to the agent:
+
+- `token`: the token after the append, the new block last;
+- `block`: the index of the new block. The token it was appended to is the one whose revocation ids are the first `block` of `token.revocation_ids`;
+- `policies`: the policies of the block, in the JSON form of chapter 11;
+- `agent`: who the block is for (a sub-agent's name), a string the harness chooses, or `null`;
+- `expires_at`, only when the block expires, as in `token_issued`.
+
+Vectors:
+
+- `audit/appended`
+- `audit/appended_with_expiry`
+
+### 10.5 `listing_served`
+
+An authorizer emits it for each `tools/list` it answers:
+
+- `server` and `resource`: the listed server and the canonical URI of the endpoint;
+- `tools`: the names of the listed tools (section 7.4), in the server's order, empty when none is;
+- `catalog`: `true` when the token's catalog access listed every tool of the server (section 7.2), else `false`.
+
+Vectors:
+
+- `audit/listing_served`
+- `audit/listing_empty`
+- `audit/listing_catalog`
+
+### 10.6 `call_decided`
+
+An authorizer emits it for each `tools/call` it decides, before the call is forwarded or run. A request refused as invalid (section 4.6) is not decided: it emits `request_rejected` (section 10.9); a token error emits `token_rejected`.
+
+- `call`: an object with `server`, `tool`, `resource` (the canonical URI of the endpoint) and `arguments_hash` (section 10.7);
+- `decision`: `allow` or `deny`.
+
+A denied call adds:
+
+- `cause`, one of:
+
+  | Cause | The call |
+  | --- | --- |
+  | `unknown_tool` | names a tool the token does not list (section 7.4), or one the server does not have |
+  | `schema_changed` | names a tool the token lists but for its schema bindings (section 7.4) |
+  | `validation` | fails the deployment's own validation (e.g. against the tool's schema), which the profile does not specify (section 4.2) |
+  | `unprojectable` | has an unprojectable argument (section 4.5) |
+  | `checks` | fails checks of the token or the authorizer |
+  | `evaluation_error` | stops the authorization on an evaluation error (section 7.3) |
+  | `limit` | stops the authorization at a limit (section 7.5) |
+  | `no_right` | is denied without a failed check (section 8.4) |
+
+- `reason`: the text the agent is told (section 8.4), without what a deployment puts before it; absent for `unknown_tool`, which is answered as a call of an unknown tool. For `validation`, the deployment's own text;
+- `failed_checks`: the failed checks, in the order Biscuit reports them (section 8.4), empty when there are none. For `unknown_tool`, those of the listing question of the called tool: the agent is not told, the operator is. Each is an object with:
+  - `origin`: the index of its block, or `"authorizer"`;
+  - `type`: what it reads as (section 8.3): the constraint type of a `constraint` (`at_most`, `email_in_domain`, ...), the kind of another recognised check (`required_array`, `schema_binding`, `tool_allow`, `compiler`, `projection`), or `other` for an unrecognised one;
+  - `path`: the argument's path, for a constraint and a required array only;
+  - `reason`: its message (section 8.4) without where it comes from, never cut. A constraint or required array of a block whose schema binding of the called tool failed has none (section 8.4: its values would be read in the wrong units);
+- for `unprojectable`, `code` and `path`: the code and the path of the value reported (section 4.5).
+
+Vectors:
+
+- `audit/call_allowed`
+- `audit/call_denied_by_caveat`
+- `audit/call_denied_by_two_blocks`
+- `audit/call_unrecognized_check`
+- `audit/call_required_array`
+- `audit/call_schema_changed`
+- `audit/call_unknown_tool_not_granted`
+- `audit/call_unknown_tool_removed`
+- `audit/call_unknown_tool_not_on_server`
+- `audit/call_unprojectable`
+- `audit/call_evaluation_error`
+
+### 10.7 Arguments
+
+`arguments_hash` is the SHA-256 of the call's arguments (an absent `arguments` is the empty object) serialized as canonical JSON (section 2.6), in lower-case hexadecimal: 64 characters. Members are sorted by the UTF-16 code units of their names, and numbers are written from their binary64 value, as ECMAScript writes it: `1.0` as `1`, `1e2` as `100`, `-0` as `0`, an integer beyond 2^53 as the binary64 nearest to it. A number beyond binary64 (`1e400`) cannot be serialized: `arguments_hash` is then `null`, and the call is denied as `out_of_range` (section 2.4).
+
+Vectors:
+
+- `audit/hash_empty_arguments`
+- `audit/hash_member_order`
+- `audit/hash_member_order_utf16`
+- `audit/hash_strings`
+- `audit/hash_numbers`
+- `audit/hash_nested`
+- `audit/hash_integer_beyond_binary64`
+- `audit/hash_number_beyond_binary64`
+
+The arguments themselves are not in the event. An operator MAY opt in, per server, to copy them: `call` then also has `arguments`, the arguments as the authorizer read them (`audit/call_arguments_copied`).
+
+Note: the hash is plain, not keyed. It shows that two calls had the same arguments, and that a call had arguments someone already knows; an argument with few possible values (a yes or no, a small identifier) can be found by hashing every candidate.
+
+### 10.8 `token_rejected`
+
+An authorizer emits it for each request whose token it rejects (section 7.1), with:
+
+- `class`, one of:
+
+  | Class | The token |
+  | --- | --- |
+  | `malformed_or_untrusted` | does not decode, or its signature does not verify with a key the deployment trusts; the request's `Authorization` header is not one `Bearer` token |
+  | `untrusted_issuer` | is signed by an issuer the deployment does not trust for the called server |
+  | `expired` | is expired (section 7.1) |
+  | `other_audience` | is bound to another endpoint (section 7.1) |
+  | `outdated_compiler` | was compiled by an outdated compiler (section 7.1) |
+
+- `server` and `resource`: the called server and the canonical URI of its endpoint, or `null` for a request not aimed at one.
+
+A token that expires between its verification and the decision on a call is rejected then, with this event. A request without an `Authorization` header emits nothing: it is how an MCP client starts the authorization flow.
+
+Vectors:
+
+- `audit/rejected_malformed`
+- `audit/rejected_untrusted_issuer`
+- `audit/rejected_expired`
+- `audit/rejected_other_audience`
+- `audit/rejected_outdated_compiler`
+- `audit/verified_no_event`
+
+### 10.9 `request_rejected`
+
+An authorizer emits it when it refuses, before any decision, a request whose token it has verified, because the request cannot be read safely. Such a request is more often a probe than a mistake: duplicate member names and lone surrogates are how two parsers are made to read different values (section 4.6). The event has:
+
+- `class`, one of:
+
+  | Class | The request |
+  | --- | --- |
+  | `duplicate_name` | has two members of the same name in an object (section 4.6) |
+  | `surrogate` | has a lone surrogate in a tool name, member name or string (section 4.6) |
+  | `invalid_params` | has `tools/call` params of the wrong shape: `arguments` present but not an object, a `name` that is not a string (section 4.6), or params the deployment's protocol checks refuse |
+  | `parse_error` | has a body that is not JSON |
+  | `invalid_request` | has a JSON body that is not a request the authorizer accepts (not a JSON-RPC request object, a notification where a request is expected) |
+  | `header_mismatch` | has HTTP headers that disagree with its body (MCP's routing headers, `Mcp-Param-*` headers) |
+
+  The first three are the profile's (section 4.6); how a deployment parses a body and checks its headers is its own, so the last three have no vectors. When several apply, the first the authorizer finds is reported;
+- `server` and `resource`: the called server and the canonical URI of its endpoint;
+- `method`: the request's method, or `null` when the body could not be read (a duplicate name or a surrogate anywhere in the body, a body that is not JSON).
+
+Nothing of the body is copied. A request on a protocol revision the authorizer does not speak is not malformed, and emits nothing; neither does a request without a token (section 10.8), whose sender is unknown. An authorizer handed an already parsed request (section 4.6) reports only what it can see.
+
+Vectors:
+
+- `audit/request_duplicate_argument`
+- `audit/request_duplicate_tool_name`
+- `audit/request_surrogate_value`
+- `audit/request_surrogate_tool_name`
+- `audit/request_arguments_null`
+- `audit/request_arguments_array`
+- `audit/request_name_not_string`
+- `audit/request_valid`
+
+### 10.10 Delivery
+
+An emitter hands each event to a function the deployment chooses (a log, a queue, a collector); writing one JSON line per event to a log is a sensible default. Events are emitted before the call they record is forwarded or run, and before the token they record is handed out, so that a deployment can refuse a request whose event cannot be delivered. Whether it does is a deployment setting, not a conformance matter: the reference logs the failure and serves the request by default.
 
 ## 11. JSON form of policies and the argument list
 

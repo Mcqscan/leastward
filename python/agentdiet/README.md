@@ -193,7 +193,14 @@ example.com; send one bare address per item or argument, e.g. name@example.com
 Checks the framework compiles are recognized (`agentdiet.caveats.decompiler`);
 others are quoted as Datalog. Values are quoted (80 characters at most), the
 reason is capped at 300 characters, and the raw Biscuit error is logged at
-INFO. A call that reaches the time limit is told to send fewer items.
+DEBUG. A call that reaches the time limit is told to send fewer items. The
+error also says why in fields: `cause` (`checks`, `unprojectable`, ...) and
+`failed_check_list` (origin, type, path and message of each failed check).
+
+`rs.decide_call` takes the whole decision as a gateway does: whether the
+token lists the tool (else `unknown_tool`, or `schema_changed`), an optional
+validation of yours, then `authorize_call`. Its `CallDecision` is what an
+audit event records (below).
 
 `agentdiet.resource_server.listing` shows the token's constraints in a
 listing, so the model's first call fits them:
@@ -240,6 +247,7 @@ authorization = ServerAuthorization(
     # authorizer_max_time=timedelta(...): optional, default 20 ms
     # listing_constraint_description, listing_constraint_keywords (True),
     # listing_constraint_description_max_length (600): constraint-aware listing
+    # audit_sink, audit_arguments, audit_fail_closed: audit events, see below
 mcp = MCPServer("notes", token_verifier=authorization.token_verifier,
                 auth=authorization.auth_settings)
 authorization.protect(mcp)         # tokens are rejected until then
@@ -254,6 +262,34 @@ app = mcp.streamable_http_app()    # endpoint path must match the URI's: /mcp
 Clients on protocol revisions before 2026-07-28 are refused, as by the
 gateway. Unlike the gateway, a rejected token's 401 does not say why (the SDK
 answers them all alike).
+
+### Audit events
+
+`agentdiet.audit` records what is done with tokens, in the profile's format
+([spec/profile.md](../../spec/profile.md), chapter 10): `token_issued`,
+`block_appended`, `listing_served`, `call_decided` and `token_rejected`,
+keyed by the token's revocation ids, so that a delegation chain and its
+decisions can be read back from the events alone. Arguments are hashed
+(SHA-256 of their RFC 8785 form), copied only on request.
+
+```python
+from agentdiet.audit import audit
+
+emitter = audit.Emitter(audit.GATEWAY, "https://gateway.example")
+# sink=callable: where events go, default one JSON line on the
+# "agentdiet.audit" logger; fail_closed=True raises AuditError when it fails
+decision = rs.decide_call(token, "orders", "query_orders", arguments, schema,
+                          resource_uri)
+emitter.call_decided(token, issuer.root_key_id, "orders", "query_orders",
+                     resource_uri, arguments, decision)
+
+# a harness appending a block for a sub-agent
+child = audit.append_caveat_block(token, policy_list, schema_by_tool_dict,
+                                  audit.Emitter(audit.HARNESS, "planner"),
+                                  issuer_key_id=1, agent="reader")
+```
+
+The embedded server, the gateway and the issuer emit their events already.
 
 ### Gateway: server sessions
 
