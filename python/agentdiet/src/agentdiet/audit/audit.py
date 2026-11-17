@@ -1,8 +1,8 @@
 """
 Intention:
     Audit events of the AgentDiet profile: one structured record per token
-    issued, caveat block appended, listing served, call decided and token
-    rejected, the same shape from every emitter (issuer, gateway, embedded
+    issued, caveat block appended, listing served, call decided, token
+    rejected and request rejected, the same shape from every emitter (issuer, gateway, embedded
     server, harness), so that the delegation chain and every decision can
     be read back from the events alone. Events are built here as plain
     JSON objects and handed to a callback (the sink) the operator chooses;
@@ -47,6 +47,15 @@ Implementation details:
       - `token_rejected`: `class`
         (`agentdiet.resource_server.REJECTION_CLASS_LIST`), `server`,
         `resource`; no `token` for `malformed_or_untrusted`.
+      - `request_rejected`: a request with a verified token, refused
+        before any decision because it cannot be read safely: `class`
+        (`REQUEST_REJECTION_CLASS_LIST`: `duplicate_name`, `surrogate`,
+        `invalid_params`, the codes of `ts.InvalidRequestError`;
+        `parse_error` for a body that is not JSON, `invalid_request` for
+        JSON that is not an acceptable JSON-RPC request, `header_mismatch`
+        for routing or `Mcp-Param-*` headers that disagree with the body),
+        `server`, `resource`, `method` (None when the body could not be
+        read). Nothing of the body is copied.
     - `arguments_hash`: SHA-256, lower-case hex, of the arguments as RFC
       8785 canonical JSON in UTF-8 (`ts.to_canonical_json`); None when an
       argument is a number beyond binary64, which RFC 8785 cannot write
@@ -111,6 +120,14 @@ BLOCK_APPENDED = "block_appended"
 LISTING_SERVED = "listing_served"
 CALL_DECIDED = "call_decided"
 TOKEN_REJECTED = "token_rejected"
+REQUEST_REJECTED = "request_rejected"
+
+# classes of a rejected request, after ts.INVALID_REQUEST_CODE_LIST
+PARSE_ERROR = "parse_error"
+INVALID_REQUEST = "invalid_request"
+HEADER_MISMATCH = "header_mismatch"
+REQUEST_REJECTION_CLASS_LIST = [*ts.INVALID_REQUEST_CODE_LIST, PARSE_ERROR, INVALID_REQUEST,
+                                HEADER_MISMATCH]
 
 # emitter kinds
 ISSUER = "issuer"
@@ -318,6 +335,30 @@ def build_token_rejected(emitter_dict, now, rejection_class, server_name, resour
     return event_dict
 
 
+def build_request_rejected(emitter_dict, now, token, issuer_key_id, request_class,
+                           server_name, resource_uri, method=None):
+    """Return a `request_rejected` event.
+
+    Args:
+        emitter_dict (dict): `get_emitter_dict` of the resource server.
+        now (datetime): Aware time of the event.
+        token (Biscuit): Verified token of the request.
+        issuer_key_id (int): Root key id it was verified with.
+        request_class (str): Why, one of `REQUEST_REJECTION_CLASS_LIST`.
+        server_name (str): Name of the called server.
+        resource_uri (str): Canonical URI of the endpoint.
+        method (str | None): The request's method; None when the body
+            could not be read.
+
+    Returns:
+        dict: The event.
+    """
+    event_dict = _build_event(REQUEST_REJECTED, emitter_dict, now, token, issuer_key_id)
+    event_dict.update({"class": request_class, "server": server_name,
+                       "resource": resource_uri, "method": method})
+    return event_dict
+
+
 class Emitter:
     """Builds audit events at the current time and hands them to a sink.
 
@@ -382,6 +423,11 @@ class Emitter:
         """Emit `build_token_rejected(...)` at the current time; return the event."""
         return self.emit(build_token_rejected(self.emitter_dict, _now(), *argument_list,
                                               **argument_dict))
+
+    def request_rejected(self, *argument_list, **argument_dict):
+        """Emit `build_request_rejected(...)` at the current time; return the event."""
+        return self.emit(build_request_rejected(self.emitter_dict, _now(), *argument_list,
+                                                **argument_dict))
 
 
 def append_caveat_block(token, policy_list, schema_by_tool_dict, emitter, issuer_key_id=None,

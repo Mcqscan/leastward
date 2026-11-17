@@ -10,7 +10,8 @@ Intention:
     and keywords switched separately), the audience fact (`mcp:resource`),
     protected resource metadata (RFC 9728, readable from any origin) and its
     URL in 401 challenges,
-    audit events (call decisions, listings, token rejections, argument
+    audit events (call decisions, listings, token rejections, invalid
+    requests, argument
     copies on opt-in, a failing sink logged or, fail-closed, refusing the
     call), token verification, expiry (401 on every method) and
     issuer trust, attenuation, protocol validation (including `Mcp-Param-*`
@@ -547,6 +548,42 @@ def test_rejected_tokens_emit_token_rejected(audited, make_token):
     assert expired["token"]["issuer_key_id"] == 1
     assert malformed["class"] == "malformed_or_untrusted"
     assert "token" not in malformed
+
+
+@pytest.mark.parametrize(("arguments_text", "header_dict", "request_class", "method"), [
+    ('{"amount": 1, "amount": 500}', None, "duplicate_name", None),
+    ('{"customer": "\\ud800"}', None, "surrogate", None),
+    ('null', None, "invalid_params", "tools/call"),
+    ('{"customer": "alice"}', {"Mcp-Name": "delete_orders"}, "header_mismatch", "tools/call"),
+    ('{"customer": "alice", "amount": NaN}', None, "parse_error", None),
+])
+def test_invalid_requests_emit_request_rejected(audited, make_token, arguments_text,
+                                                header_dict, request_class, method):
+    client, event_list = audited()
+    body = ('{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {'
+            '"name": "query_orders", "arguments": ' + arguments_text + ', ' + _META + '}}')
+    with client:
+        response = mcp_post(client, "tools/call", {"name": "query_orders"},
+                            make_token([QUERY_POLICY], user="alice"), body=body,
+                            header_dict=header_dict)
+    assert response.status_code == 400
+    (event,) = event_list
+    assert event["event"] == "request_rejected"
+    assert (event["class"], event["method"]) == (request_class, method)
+    assert event["token"]["user"] == "alice"
+    assert event["server"] == "orders"
+
+
+def test_unsupported_protocol_version_emits_nothing(audited, make_token):
+    client, event_list = audited()
+    body = ('{"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {"_meta": '
+            '{"io.modelcontextprotocol/protocolVersion": "2025-11-25", '
+            '"io.modelcontextprotocol/clientCapabilities": {}}}}')
+    with client:
+        response = mcp_post(client, "tools/list", {}, make_token([QUERY_POLICY]), body=body,
+                            header_dict={"MCP-Protocol-Version": "2025-11-25"})
+    assert response.json()["error"]["code"] == -32022
+    assert event_list == []
 
 
 def test_failing_sink_is_logged_and_the_call_served(audited, make_token, caplog):

@@ -78,7 +78,10 @@ Implementation details:
         cannot hold), `listing` (`listing_served` of the tools a token
         lists, in input order, every tool for a catalog token), `verify`
         (`rs.verify_token` with an issuer trusted for `trusted_servers`:
-        `token_rejected`, or no event, `null`), `issue` (`token_issued` of
+        `token_rejected`, or no event, `null`), `request` (a raw request,
+        `request`, read by `ts.parse_request_body` and, for `tools/call`,
+        `ts.read_call_params`: `request_rejected` with the code of their
+        `ts.InvalidRequestError`, or `null`), `issue` (`token_issued` of
         a stored token) and `append` (`block_appended` of a stored child
         token). `audit_expect` (not written) is the part of the event the
         case is meant to show, and `hash_of` (not written) the canonical
@@ -2422,6 +2425,36 @@ def get_audit_case_list():
     add_verify("verified_no_event", "A token that verifies emits no event.", grant, {},
                no_event=True)
 
+    # request_rejected
+    def add_request(name, notes, params_text, expect, method="tools/call"):
+        request = ('{"jsonrpc": "2.0", "id": 1, "method": "' + method + '", "params": '
+                   + params_text + '}')
+        add(name, notes, "request", GATEWAY_EMITTER, grant, expect, server=SERVER,
+            resource=RESOURCE, request=request)
+
+    add_request("request_duplicate_argument", "Two members of the same name in the "
+                "arguments: duplicate_name; the body could not be read, so no method.",
+                '{"name": "tool", "arguments": {"count": 1, "count": 500}}',
+                {"class": "duplicate_name", "method": None})
+    add_request("request_duplicate_tool_name", "Two tool names: duplicate_name.",
+                '{"name": "tool", "name": "other", "arguments": {}}',
+                {"class": "duplicate_name"})
+    add_request("request_surrogate_value", "A lone surrogate in a value: surrogate.",
+                '{"name": "tool", "arguments": {"text": "\\ud800"}}', {"class": "surrogate"})
+    add_request("request_surrogate_tool_name", "A lone surrogate in the tool name: "
+                "surrogate.", '{"name": "to\\udc00ol", "arguments": {}}',
+                {"class": "surrogate"})
+    add_request("request_arguments_null", "arguments null: invalid_params, the method "
+                "known.", '{"name": "tool", "arguments": null}',
+                {"class": "invalid_params", "method": "tools/call"})
+    add_request("request_arguments_array", "arguments an array: invalid_params.",
+                '{"name": "tool", "arguments": [1]}', {"class": "invalid_params"})
+    add_request("request_name_not_string", "A tool name that is not a string: "
+                "invalid_params.", '{"name": 7, "arguments": {}}', {"class": "invalid_params"})
+    add_request("request_valid", "A request that reads: no request_rejected (it goes on "
+                "to a decision).", '{"name": "tool", "arguments": {"count": 1}}', {})
+    case_list[-1]["input"]["no_event"] = True
+
     # token_issued
     add("issued", "A token issued for a client: the grant's tools, the policies of the "
         "issuer's caveat block in their JSON form (defaults written), the expiry in UTC.",
@@ -2751,6 +2784,9 @@ def compute_audit(case_input, case):
         event = audit.build_call_decided(emitter_dict, now, token, key_id, case_input["server"],
                                          case_input["tool"], case_input["resource"], arguments,
                                          decision, case_input["audit_arguments"])
+    elif operation == "request":
+        token = load_token(case_input["token"])
+        event = get_request_rejected(emitter_dict, now, token, key_id, case_input)
     elif operation == "listing":
         token = load_token(case_input["token"])
         server = case_input["server"]
@@ -2793,6 +2829,21 @@ def compute_audit(case_input, case):
         if event["call"]["arguments_hash"] != digest:
             raise AssertionError(f"audit/{name}: the hash is not that of {case['hash_of']}")
     return {"event": event}
+
+
+def get_request_rejected(emitter_dict, now, token, key_id, case_input):
+    """Return the request_rejected event of a raw request, or None when it reads."""
+    method = None
+    try:
+        body = ts.parse_request_body(case_input["request"])
+        method = body["method"]
+        if method == "tools/call":
+            ts.read_call_params(body["params"])
+    except ts.InvalidRequestError as error:
+        return audit.build_request_rejected(emitter_dict, now, token, key_id, error.code,
+                                            case_input["server"], case_input["resource"],
+                                            method)
+    return None
 
 
 CASE_LIST_BY_FAMILY = {

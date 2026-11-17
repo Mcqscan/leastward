@@ -81,7 +81,11 @@ Implementation details:
         (`rs.has_catalog_access`); `verify` runs `rs.verify_token` (the
         token, or `raw_token` that does not decode) with an issuer trusted
         for `trusted_servers`, for `server` and `resource`: a
-        `token_rejected` event, or `null` when it verifies; `issue` and
+        `token_rejected` event, or `null` when it verifies; `request`
+        reads the raw request text `request` with `ts.parse_request_body`
+        then, for `tools/call`, `ts.read_call_params`: a `request_rejected`
+        event with the code of their `ts.InvalidRequestError` (`method`
+        `null` when the body could not be read), or `null`; `issue` and
         `append` build `token_issued` and `block_appended` from a stored
         token and the operation's inputs.
 
@@ -409,6 +413,18 @@ def test_audit(case):
         event = audit.build_call_decided(emitter_dict, now, token, key_id, case_input["server"],
                                          case_input["tool"], case_input["resource"], arguments,
                                          decision, case_input["audit_arguments"])
+    elif operation == "request":
+        token = load_token(case_input)
+        method = None
+        try:
+            body = ts.parse_request_body(case_input["request"])
+            method = body["method"]
+            if method == "tools/call":
+                ts.read_call_params(body["params"])
+        except ts.InvalidRequestError as error:
+            event = audit.build_request_rejected(emitter_dict, now, token, key_id, error.code,
+                                                 case_input["server"], case_input["resource"],
+                                                 method)
     elif operation == "listing":
         token = load_token(case_input)
         server = case_input["server"]

@@ -300,8 +300,9 @@ and gets a token bound to that server.
 - On 401 with `error="invalid_token"` (e.g. `token expired`), get a new
   token: MCP clients run the OAuth flow again (see
   [OAuth discovery](#oauth-discovery)).
-- Each `tools/list` answered, `tools/call` decided and token rejected is an
-  audit event (profile chapter 10, `agentdiet.audit`), written as one JSON
+- Each `tools/list` answered, `tools/call` decided, token rejected and
+  invalid request (duplicate member names, lone surrogates, bad params or
+  headers) is an audit event (profile chapter 10, `agentdiet.audit`), written as one JSON
   line at INFO on the `agentdiet.audit` logger, with the token's revocation
   ids and `user`; call arguments are hashed. `create_app(config,
   audit_sink=...)` sends them elsewhere.

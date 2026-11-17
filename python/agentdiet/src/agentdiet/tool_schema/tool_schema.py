@@ -155,7 +155,8 @@ Implementation details:
       but not an object (`null` included), and surrogates in the name or
       the arguments; `get_fact_list` checks the arguments and the tool
       name again. All raise `InvalidRequestError`, answered as an invalid
-      request (a JSON-RPC error), never as a refusal. Only the component
+      request (a JSON-RPC error), never as a refusal; its `code` says which
+      (`duplicate_name`, `surrogate`, `invalid_params`), for audit events. Only the component
       that parses the body can see duplicate names: a server handed
       parsed params must run the tool on that same value.
     - sub-schemas come from `properties`, then `additionalProperties`, then
@@ -287,6 +288,11 @@ TOO_PRECISE = "too_precise"
 OUT_OF_RANGE = "out_of_range"
 INVALID_DATE_TIME = "invalid_date_time"
 PROJECTION_ERROR_CODE_LIST = [WRONG_TYPE, TOO_PRECISE, OUT_OF_RANGE, INVALID_DATE_TIME]
+# codes of InvalidRequestError
+DUPLICATE_NAME = "duplicate_name"
+SURROGATE = "surrogate"
+INVALID_PARAMS = "invalid_params"
+INVALID_REQUEST_CODE_LIST = [DUPLICATE_NAME, SURROGATE, INVALID_PARAMS]
 
 _INT64_MIN = -(2**63)
 _INT64_MAX = 2**63 - 1
@@ -350,7 +356,14 @@ class InvalidRequestError(ValueError):
     (value or member name) holding a UTF-16 surrogate, or `tools/call`
     params of the wrong shape. It is answered as an invalid request (a
     JSON-RPC error), never as a refusal of the token.
+
+    Attributes:
+        code (str): Which, one of `INVALID_REQUEST_CODE_LIST`.
     """
+
+    def __init__(self, message, code):
+        super().__init__(message)
+        self.code = code
 
 
 def parse_request_body(body):
@@ -370,7 +383,8 @@ def parse_request_body(body):
     value = json.loads(body, object_pairs_hook=_reject_duplicate_names,
                        parse_constant=_reject_constant)
     if holds_surrogate(value):
-        raise InvalidRequestError("a string of the request holds a UTF-16 surrogate")
+        raise InvalidRequestError("a string of the request holds a UTF-16 surrogate",
+                                  SURROGATE)
     return value
 
 
@@ -390,15 +404,15 @@ def read_call_params(params_dict):
             included), or the name or the arguments hold a surrogate.
     """
     if not isinstance(params_dict, dict):
-        raise InvalidRequestError("params must be an object")
+        raise InvalidRequestError("params must be an object", INVALID_PARAMS)
     tool_name = params_dict.get("name")
     if not isinstance(tool_name, str):
-        raise InvalidRequestError("params.name must be a string")
+        raise InvalidRequestError("params.name must be a string", INVALID_PARAMS)
     arguments_dict = params_dict.get("arguments", {})
     if not isinstance(arguments_dict, dict):
-        raise InvalidRequestError("params.arguments must be an object")
+        raise InvalidRequestError("params.arguments must be an object", INVALID_PARAMS)
     if holds_surrogate(tool_name) or holds_surrogate(arguments_dict):
-        raise InvalidRequestError("a string of the call holds a UTF-16 surrogate")
+        raise InvalidRequestError("a string of the call holds a UTF-16 surrogate", SURROGATE)
     return tool_name, arguments_dict
 
 
@@ -621,9 +635,9 @@ def get_fact_list(server_name, tool_name, arguments_dict, schema_dict, now=None)
         TypeError: A leaf has an unsupported JSON type.
     """
     if not isinstance(arguments_dict, dict):
-        raise InvalidRequestError("arguments must be an object")
+        raise InvalidRequestError("arguments must be an object", INVALID_PARAMS)
     if holds_surrogate(tool_name) or holds_surrogate(arguments_dict):
-        raise InvalidRequestError("a string of the call holds a UTF-16 surrogate")
+        raise InvalidRequestError("a string of the call holds a UTF-16 surrogate", SURROGATE)
 
     schema_dict = normalize_schema(schema_dict)
     if not isinstance(schema_dict, dict):
@@ -1170,7 +1184,7 @@ def _reject_duplicate_names(pair_list):
     object_dict = {}
     for key, value in pair_list:
         if key in object_dict:
-            raise InvalidRequestError(f"duplicate member name {key!r}")
+            raise InvalidRequestError(f"duplicate member name {key!r}", DUPLICATE_NAME)
         object_dict[key] = value
     return object_dict
 

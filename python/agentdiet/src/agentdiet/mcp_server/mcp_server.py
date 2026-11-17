@@ -83,7 +83,10 @@ Implementation details:
         and when a token expires during a request), `listing_served` per
         `tools/list`, `call_decided` per `tools/call` reaching a decision
         (`rs.decide_call`), arguments hashed, copied with
-        `audit_arguments`; emitted before the tool runs. With
+        `audit_arguments`; emitted before the tool runs. `request_rejected`
+        for `tools/call` params it refuses (`ts.read_call_params`); the SDK
+        parses the body and checks the headers, so it reports neither
+        duplicate names nor header mismatches. With
         `audit_fail_closed`, a sink failure answers -32603.
       - any other request (prompts, resources, completion, subscriptions,
         ping): -32601, as the gateway answers without passthrough. A
@@ -353,12 +356,19 @@ class _AuthorizationMiddleware:
         Raises:
             audit.AuditError: The fail-closed audit sink failed.
         """
+        authorization = self.authorization
         try:
             tool_name, arguments_dict = ts.read_call_params(ctx.params or {})
         except ts.InvalidRequestError as error:
+            try:
+                authorization.emitter.request_rejected(
+                    verified.token, verified.issuer.root_key_id, error.code,
+                    authorization.server_name, authorization.resource_uri, "tools/call")
+            # the request is refused anyway
+            except audit.AuditError:
+                pass
             raise MCPError(INVALID_PARAMS, str(error)) from None
         schema_dict = await self._get_input_schema(tool_name)
-        authorization = self.authorization
         try:
             decision = rs.decide_call(verified.token, authorization.server_name, tool_name,
                                       arguments_dict, schema_dict, authorization.resource_uri,

@@ -8,7 +8,7 @@ Intention:
     arguments, with the reason for the agent), the time limit of
     authorizations, the verified token in tool handlers, refused non-tool
     methods and older protocol revisions, the fail-closed verifier
-    before `protect()`, audit events (calls, listings, rejections, argument
+    before `protect()`, audit events (calls, listings, rejections, invalid params, argument
     copies, a fail-closed sink), and the validation of the listing settings (the
     annotated listing itself: tests/test_listing.py, and the gateway's
     conformance tests).
@@ -436,6 +436,14 @@ def test_rejected_token_emits_token_rejected(client, make_token, audit_event_lis
     (event,) = audit_event_list
     assert (event["event"], event["class"]) == ("token_rejected", "expired")
     assert event["token"]["issuer_key_id"] == 1
+
+
+def test_invalid_params_emit_request_rejected(client, make_token, audit_event_list):
+    mcp_post(client, "tools/call", {"name": "query_orders", "arguments": None},
+             make_token([QUERY_POLICY]))
+
+    (event,) = [event for event in audit_event_list if event["event"] == "request_rejected"]
+    assert (event["class"], event["method"]) == ("invalid_params", "tools/call")
 
 
 def test_arguments_are_copied_on_opt_in(issuer_key_pair, other_key_pair, make_token):
