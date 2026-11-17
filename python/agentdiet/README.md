@@ -468,6 +468,10 @@ profile, sections 2.4, 2.5 and 4.3.
   summary of each tool it names: adding, removing or retyping an argument,
   or changing its `format`, denies the tool until the token is reissued,
   even when the change would not affect the token's constraints.
+- **Nesting depth.** Request bodies nested deeper than 64 levels, and
+  parsed arguments deeper than 62, are invalid requests (`too_deep`);
+  schema nodes deeper than 64 levels are not read, so arguments there are
+  untyped and take no constraint.
 
 See [TODO.md](../../TODO.md#framework) for planned work.
 
@@ -475,4 +479,13 @@ See [TODO.md](../../TODO.md#framework) for planned work.
 
 ```bash
 uv run pytest
+```
+
+The property tests (`tests/test_properties_*.py`, Hypothesis) run with
+the suite, 100 examples each. Before a release, or after changing the code
+they cover, run them long, with the comparisons against other
+implementations (`-m differential`): 10 000 examples each, about an hour.
+
+```bash
+HYPOTHESIS_PROFILE=long uv run pytest -m "differential or not differential"
 ```

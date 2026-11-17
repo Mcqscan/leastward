@@ -112,7 +112,7 @@ from agentdiet.tool_schema import tool_schema as ts
 logger = logging.getLogger("agentdiet.audit")
 
 # version of the profile the events follow
-PROFILE_VERSION = "0.1"
+PROFILE_VERSION = "0.2"
 
 # event kinds
 TOKEN_ISSUED = "token_issued"

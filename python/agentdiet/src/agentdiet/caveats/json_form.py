@@ -236,7 +236,8 @@ def constraint_from_json(json_dict):
     """Return one constraint object from its JSON form."""
     _require_dict(json_dict, "constraint")
     constraint_type = json_dict.get("type")
-    if constraint_type not in _PARSER_BY_TYPE:
+    # a list or an object is unhashable: test the type before the lookup
+    if not isinstance(constraint_type, str) or constraint_type not in _PARSER_BY_TYPE:
         raise PolicyFormatError(f"unknown constraint type: {constraint_type!r}")
     _require_known_keys(json_dict, CONSTRAINT_KEY_SET_BY_TYPE[constraint_type],
                         constraint_type)

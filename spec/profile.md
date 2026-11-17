@@ -1,6 +1,6 @@
 # The AgentDiet profile
 
-Version 0.1, 2026-11-17. Copyright 2026 MCQ SAS. Editor: Konstantin Akhmadeev.
+Version 0.2, 2026-11-17. Copyright 2026 MCQ SAS. Editor: Konstantin Akhmadeev.
 
 The conformance vectors of this version are in [`vectors/`](vectors/) (`vectors/VERSION`); changes between versions are in [`CHANGELOG.md`](CHANGELOG.md). The reasons behind the rules are in [`rationale.md`](rationale.md), which is not normative.
 
@@ -63,11 +63,11 @@ The vectors show the rules; they do not replace them. A rule no vector pins (a S
 
 | Version | Value | Where it is written | Changes when |
 | --- | --- | --- | --- |
-| Profile | `0.1` | this document, `vectors/VERSION`, `emitter.profile` of audit events (section 10.2) | a vector or a normative rule changes |
+| Profile | `0.2` | this document, `vectors/VERSION`, `emitter.profile` of audit events (section 10.2) | a vector or a normative rule changes |
 | Compiler | `2` | `ad:compiler(2)` in grant blocks (section 6.1) | the compiled text changes so that an authorizer or a reader of the previous version would decide or read a block differently |
 | Projection | `1` | `mcp:projection(1)`, emitted by authorizers (section 2.2), and the projection check of every block (section 6.4) | the projection emits facts the previous version does not |
 
-Version 0.1 of the profile requires compiler 2 (`MIN_COMPILER_VERSION`, section 7.1) and projection 1. Blocks and authorizers use Biscuit's Datalog 3.3 (section 2.1), and blocks are compared in the rendering of biscuit-rust 6.0.0 (section 6.6).
+Version 0.2 of the profile requires compiler 2 (`MIN_COMPILER_VERSION`, section 7.1) and projection 1. Blocks and authorizers use Biscuit's Datalog 3.3 (section 2.1), and blocks are compared in the rendering of biscuit-rust 6.0.0 (section 6.6).
 
 After 0.1, every change to a vector or to a normative rule gives a new profile version, recorded in [`CHANGELOG.md`](CHANGELOG.md). Corrections that change no rule (wording, notes, examples, the rationale) do not. While the major version is 0, a new minor version may refuse what the previous one accepted; an implementation states the profile version it conforms to.
 
@@ -174,7 +174,12 @@ The compiler and the authorizer read the tool's `inputSchema`, as the server lis
 
 ### 3.1 Normalisation
 
-The tool's `inputSchema` is the **root**. Each object node is normalised in three steps, with the set of references being expanded on the current path (empty at the root) and an expansion budget shared by the whole schema, `MAX_REF_EXPANSION_COUNT` = 1000:
+The tool's `inputSchema` is the **root**. The **depth** of a node is 0 for the root, and one more than its parent's for a child through `properties`, `additionalProperties` or `items`, and for a branch of a union. A node at depth 64 (`MAX_DEPTH`, the limit of section 4.6) is not normalised: it is kept without its `properties`, `additionalProperties`, `items`, `anyOf`, `oneOf` and `allOf` members, any reference unexpanded and its other members as they are. So no argument path is longer than 64 steps, and reading a schema never goes deeper, whatever the schema's nesting.
+
+- `normalization/depth_limit`
+- `normalization/depth_limit_union`
+
+Every other object node is normalised in three steps, with the set of references being expanded on the current path (empty at the root) and an expansion budget shared by the whole schema, `MAX_REF_EXPANSION_COUNT` = 1000:
 
 1. **Inline references.** While the node has a `$ref` member whose value is a string, and:
    - the reference is not in the set being expanded,
@@ -217,7 +222,7 @@ The tool's `inputSchema` is the **root**. Each object node is normalised in thre
    - `normalization/additional_properties`
    - `normalization/array_items`
 
-The nodes are normalised depth first, each in the order of the steps: its references, then the branches of its union in order (their references and unions only), then the members of `properties` in schema order, then `additionalProperties`, then `items`. The budget is spent in that order, so the order decides which references are expanded once it runs out. Expansions made in branches that are dropped, or in a union that is left as it was (step 2), stay spent.
+The nodes are normalised depth first, each in the order of the steps: its references, then the branches of its union in order (their references and unions only), then the members of `properties` in schema order, then `additionalProperties`, then `items`. The budget is spent in that order, so the order decides which references are expanded once it runs out: a reader MUST keep the members of `properties` in the order of the schema's text. Expansions made in branches that are dropped, or in a union that is left as it was (step 2), stay spent.
 
 Note: a root that is not an object (not valid MCP, but possible from a non-conforming server, e.g. the boolean schema `true`) is left as it is: its summary is empty, and the projection reads every argument as untyped (`normalization/non_object_schema`).
 
@@ -286,7 +291,7 @@ The **schema hash** binds a token to the summary it was compiled against:
 2. serialize the sorted list as canonical JSON, in UTF-8;
 3. take the SHA-256 of these bytes, keep the first 16 bytes (`SCHEMA_HASH_LENGTH`), and write them in lower-case hexadecimal: 32 characters.
 
-The hash changes when a path is added or removed, or its type set or `format` changes, and does not change when properties are reordered or a reference is replaced by its target. Property names are written as they are, non-ASCII included. A schema that is not an object has an empty summary, whose hash is that of `[]`.
+The hash changes when a path is added or removed, or its type set or `format` changes, and does not change when properties are reordered or a reference is replaced by its target, as long as the expansion budget is not spent (section 3.1). Property names are written as they are, non-ASCII included. A schema that is not an object has an empty summary, whose hash is that of `[]`.
 
 Vectors:
 
@@ -477,6 +482,10 @@ Some requests are refused before any projection, as invalid requests: answered w
   - `projection/request_surrogate_value`
   - `projection/request_surrogate_key`
   - `projection/request_surrogate_tool_name`
+- **Depth.** A request body nested deeper than 64 levels (`MAX_DEPTH`): an object or an array is one level more than its deepest member, a scalar is none, so `[]` is 1 level and `{"a": []}` is 2. Parsers stop at different depths, some at a few hundred levels and some not at all, so an authorizer and the server could disagree on whether a request reads, and an authorizer that runs out of stack fails in a way of its own. The component that parses the body MUST refuse a deeper one, at any depth. An authorizer given an already parsed value MUST refuse `arguments` nested deeper than 62 levels (`MAX_DEPTH − 2`), their depth in a body at the limit. Arguments of real tools stay far below.
+  - `projection/request_depth_at_limit`
+  - `projection/request_too_deep`
+  - `projection/arguments_too_deep`
 - **Arguments.** `arguments` present but not an object, an explicit `null` included. An absent `arguments` is the empty object (`projection/request_arguments_absent`).
   - `projection/request_arguments_null`
   - `projection/request_arguments_array`
@@ -1470,7 +1479,7 @@ Two types explain differently: `forbid`: an object or array, `` `P` must be a si
 
 ## 9. Authority modes
 
-An authority mode says where a token's rights come from: who signs the authority block, what it may hold, and what the authorizer adds. Everything else (the projection, the caveat blocks, authorization, refusals, listings) is the same in every mode. Version 0.1 has one mode, the issuer mode; the JWT-bound mode (section 9.2) is specified at the level of its design and not yet part of conformance.
+An authority mode says where a token's rights come from: who signs the authority block, what it may hold, and what the authorizer adds. Everything else (the projection, the caveat blocks, authorization, refusals, listings) is the same in every mode. This version has one mode, the issuer mode; the JWT-bound mode (section 9.2) is specified at the level of its design and not yet part of conformance.
 
 ### 9.1 Issuer mode
 
@@ -1497,7 +1506,7 @@ Vectors:
 
 ### 9.2 JWT-bound mode
 
-Status: specified, not yet implemented. This section has no vectors and is not part of conformance to version 0.1; its details (the header carrying the Biscuit, the forms of `cnf` accepted, the scope map) come with its implementation, in a later profile version.
+Status: specified, not yet implemented. This section has no vectors and is not part of conformance to this version; its details (the header carrying the Biscuit, the forms of `cnf` accepted, the scope map) come with its implementation, in a later profile version.
 
 In this mode, the operator's own authorization server is the root of authority, and no AgentDiet issuer runs. A client presents two tokens:
 
@@ -1544,7 +1553,7 @@ Every event has:
 
 - `event`: its kind;
 - `at`: the time of the event, RFC 3339 in UTC: `YYYY-MM-DDThh:mm:ss.sssZ`, milliseconds truncated, not rounded (`audit/call_allowed`, whose time is `2026-06-01T00:00:00.123456Z`);
-- `emitter`: an object with `kind` (`issuer`, `gateway`, `server` for an MCP server that authorizes its own calls, or `harness`), `name` and `profile` (`"0.1"`). The `name` identifies the emitter among the deployment's: the issuer's identifier (its OAuth `issuer` URL), the gateway's public base URL, the server's canonical URI, or a name the harness is given;
+- `emitter`: an object with `kind` (`issuer`, `gateway`, `server` for an MCP server that authorizes its own calls, or `harness`), `name` and `profile` (`"0.2"`). The `name` identifies the emitter among the deployment's: the issuer's identifier (its OAuth `issuer` URL), the gateway's public base URL, the server's canonical URI, or a name the harness is given;
 - `token`, when the token is verified (every event but a `token_rejected` of class `malformed_or_untrusted`; always in a `request_rejected`):
   - `revocation_ids`: the token's revocation identifiers, one per block, in block order, in lower-case hexadecimal, as Biscuit gives them. Appending a block keeps the ids of the earlier blocks and adds one, so the ids of a token start with those of the token it was attenuated from: this is how events of one chain are joined;
   - `user`: the user of the authority block, read as section 7.2 says, or `null`;
@@ -1705,14 +1714,15 @@ An authorizer emits it when it refuses, before any decision, a request whose tok
   | --- | --- |
   | `duplicate_name` | has two members of the same name in an object (section 4.6) |
   | `surrogate` | has a lone surrogate in a tool name, member name or string (section 4.6) |
+  | `too_deep` | is nested deeper than `MAX_DEPTH`, or has `arguments` nested deeper than `MAX_DEPTH − 2` (section 4.6) |
   | `invalid_params` | has `tools/call` params of the wrong shape: `arguments` present but not an object, a `name` that is not a string (section 4.6), or params the deployment's protocol checks refuse |
   | `parse_error` | has a body that is not JSON |
   | `invalid_request` | has a JSON body that is not a request the authorizer accepts (not a JSON-RPC request object, a notification where a request is expected) |
   | `header_mismatch` | has HTTP headers that disagree with its body (MCP's routing headers, `Mcp-Param-*` headers) |
 
-  The first three are the profile's (section 4.6); how a deployment parses a body and checks its headers is its own, so the last three have no vectors. When several apply, the first the authorizer finds is reported;
+  The first four are the profile's (section 4.6); how a deployment parses a body and checks its headers is its own, so the last three have no vectors. When several apply, the first the authorizer finds is reported;
 - `server` and `resource`: the called server and the canonical URI of its endpoint;
-- `method`: the request's method, or `null` when the body could not be read (a duplicate name or a surrogate anywhere in the body, a body that is not JSON).
+- `method`: the request's method, or `null` when the body could not be read (a duplicate name, a surrogate or a nesting beyond `MAX_DEPTH` anywhere in the body, a body that is not JSON).
 
 Nothing of the body is copied. A request on a protocol revision the authorizer does not speak is not malformed, and emits nothing; neither does a request without a token (section 10.8), whose sender is unknown. An authorizer handed an already parsed request (section 4.6) reports only what it can see.
 
@@ -1722,6 +1732,7 @@ Vectors:
 - `audit/request_duplicate_tool_name`
 - `audit/request_surrogate_value`
 - `audit/request_surrogate_tool_name`
+- `audit/request_too_deep`
 - `audit/request_arguments_null`
 - `audit/request_arguments_array`
 - `audit/request_name_not_string`

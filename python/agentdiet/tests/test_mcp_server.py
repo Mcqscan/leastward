@@ -414,7 +414,7 @@ def test_call_emits_call_decided(client, make_token, audit_event_list):
               {"customer": "alice", "amount": 500})
 
     (event,) = [event for event in audit_event_list if event["event"] == "call_decided"]
-    assert event["emitter"] == {"kind": "server", "name": RESOURCE_URI, "profile": "0.1"}
+    assert event["emitter"] == {"kind": "server", "name": RESOURCE_URI, "profile": "0.2"}
     assert event["token"]["user"] == "alice"
     assert (event["decision"], event["cause"]) == ("deny", "checks")
     assert event["failed_checks"][0]["type"] == "at_most"

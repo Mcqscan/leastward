@@ -37,6 +37,11 @@ Implementation details:
          node takes the references expanded in its typed branch, and its
          children are normalized once, with them: normalizing a child
          twice would expand a recursive reference one level more.
+      Nodes at depth `MAX_DEPTH` (64; one level per step through
+      `properties`, `additionalProperties`, `items`, and per union
+      branch) are not normalized: they keep their other members but lose
+      their children and their union, so reading a schema never recurses
+      deeper, whatever its nesting.
       What is left as is stays untyped (fail closed: no numeric or date
       constraint compiles on it). `get_fact_list` applies it, and so do the
       compiler and `json_form`: the projection and the compiler must type
@@ -150,15 +155,21 @@ Implementation details:
       refuses a body with two members of the same name in one object (the
       authorizer and the server could read different values) or a string
       or member name holding a UTF-16 surrogate (not Unicode text; Biscuit
-      strings cannot hold one); `read_call_params` refuses `tools/call`
-      params whose `name` is not a string or whose `arguments` is present
-      but not an object (`null` included), and surrogates in the name or
-      the arguments; `get_fact_list` checks the arguments and the tool
-      name again. All raise `InvalidRequestError`, answered as an invalid
-      request (a JSON-RPC error), never as a refusal; its `code` says which
-      (`duplicate_name`, `surrogate`, `invalid_params`), for audit events. Only the component
-      that parses the body can see duplicate names: a server handed
-      parsed params must run the tool on that same value.
+      strings cannot hold one), and a body nested deeper than `MAX_DEPTH`
+      (64) levels, whatever its depth (`json.loads` raising
+      `RecursionError` included); parsed arguments deeper than
+      `MAX_ARGUMENTS_DEPTH` (62, their depth in a body at the limit) are
+      refused by `read_call_params` and `get_fact_list`;
+      `read_call_params` refuses `tools/call` params whose `name` is not a
+      string or whose `arguments` is present but not an object (`null`
+      included), and surrogates in the name or the arguments;
+      `get_fact_list` checks the arguments and the tool name again. All
+      raise `InvalidRequestError`, answered as an invalid request (a
+      JSON-RPC error), never as a refusal; its `code` says which
+      (`duplicate_name`, `surrogate`, `too_deep`, `invalid_params`), for
+      audit events. Only the component that parses the body can see
+      duplicate names: a server handed parsed params must run the tool on
+      that same value.
     - sub-schemas come from `properties`, then `additionalProperties`, then
       `items`; a missing sub-schema, or one that is not an object (the
       boolean schemas `true` and `false`), is an empty dict: its leaves are
@@ -291,8 +302,14 @@ PROJECTION_ERROR_CODE_LIST = [WRONG_TYPE, TOO_PRECISE, OUT_OF_RANGE, INVALID_DAT
 # codes of InvalidRequestError
 DUPLICATE_NAME = "duplicate_name"
 SURROGATE = "surrogate"
+TOO_DEEP = "too_deep"
 INVALID_PARAMS = "invalid_params"
-INVALID_REQUEST_CODE_LIST = [DUPLICATE_NAME, SURROGATE, INVALID_PARAMS]
+INVALID_REQUEST_CODE_LIST = [DUPLICATE_NAME, SURROGATE, TOO_DEEP, INVALID_PARAMS]
+
+# deepest nesting of a request body (an object or array is one level more
+# than its deepest member); the arguments sit two levels below the body
+MAX_DEPTH = 64
+MAX_ARGUMENTS_DEPTH = MAX_DEPTH - 2
 
 _INT64_MIN = -(2**63)
 _INT64_MAX = 2**63 - 1
@@ -306,6 +323,8 @@ _DATE_TIME_PATTERN = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2
 _UNION_KEY_LIST = ["anyOf", "oneOf", "allOf"]
 # keywords a merged union branch must not contradict in its parent
 _TYPING_KEY_SET = {"type", "format"}
+
+_CHILD_KEY_SET = {"properties", "additionalProperties", "items"}
 # keywords that may sit beside a $ref without changing what it types
 _ANNOTATION_KEY_SET = {"title", "description", "default", "examples", "deprecated",
                        "readOnly", "writeOnly", "$comment"}
@@ -377,11 +396,19 @@ def parse_request_body(body):
 
     Raises:
         InvalidRequestError: An object holds two members of the same name,
-            or a string holds a surrogate (see the module docstring).
+            the body is nested deeper than `MAX_DEPTH`, or a string holds a
+            surrogate (see the module docstring).
         ValueError: The body is not JSON (`NaN` and `Infinity` included).
     """
-    value = json.loads(body, object_pairs_hook=_reject_duplicate_names,
-                       parse_constant=_reject_constant)
+    try:
+        value = json.loads(body, object_pairs_hook=_reject_duplicate_names,
+                           parse_constant=_reject_constant)
+    except RecursionError:
+        raise InvalidRequestError(f"the request is nested deeper than {MAX_DEPTH} levels",
+                                  TOO_DEEP) from None
+    if get_depth(value) > MAX_DEPTH:
+        raise InvalidRequestError(f"the request is nested deeper than {MAX_DEPTH} levels",
+                                  TOO_DEEP)
     if holds_surrogate(value):
         raise InvalidRequestError("a string of the request holds a UTF-16 surrogate",
                                   SURROGATE)
@@ -401,7 +428,8 @@ def read_call_params(params_dict):
     Raises:
         InvalidRequestError: `params` is not an object, `name` is not a
             string, `arguments` is present but not an object (`null`
-            included), or the name or the arguments hold a surrogate.
+            included) or is nested deeper than `MAX_ARGUMENTS_DEPTH`, or the
+            name or the arguments hold a surrogate.
     """
     if not isinstance(params_dict, dict):
         raise InvalidRequestError("params must be an object", INVALID_PARAMS)
@@ -411,9 +439,24 @@ def read_call_params(params_dict):
     arguments_dict = params_dict.get("arguments", {})
     if not isinstance(arguments_dict, dict):
         raise InvalidRequestError("params.arguments must be an object", INVALID_PARAMS)
+    _check_arguments_depth(arguments_dict)
     if holds_surrogate(tool_name) or holds_surrogate(arguments_dict):
         raise InvalidRequestError("a string of the call holds a UTF-16 surrogate", SURROGATE)
     return tool_name, arguments_dict
+
+
+def get_depth(value):
+    """Return the nesting depth of a JSON value: 0 for a scalar, one more per object or array."""
+    depth = 0
+    pending_list = [(value, 1)]
+    while pending_list:
+        item, level = pending_list.pop()
+        if isinstance(item, dict):
+            item = list(item.values())
+        if isinstance(item, list):
+            depth = max(depth, level)
+            pending_list += [(child, level + 1) for child in item]
+    return depth
 
 
 def holds_surrogate(value):
@@ -628,14 +671,16 @@ def get_fact_list(server_name, tool_name, arguments_dict, schema_dict, now=None)
         below the root (see the module docstring).
 
     Raises:
-        InvalidRequestError: arguments_dict is not a dict, or the tool name
-            or the arguments hold a surrogate; checked before projecting.
+        InvalidRequestError: arguments_dict is not a dict, is nested deeper
+            than `MAX_ARGUMENTS_DEPTH`, or the tool name or the arguments
+            hold a surrogate; checked before projecting.
         ProjectionError: A value cannot be projected (see the module
             docstring): the first in the order of the projection.
         TypeError: A leaf has an unsupported JSON type.
     """
     if not isinstance(arguments_dict, dict):
         raise InvalidRequestError("arguments must be an object", INVALID_PARAMS)
+    _check_arguments_depth(arguments_dict)
     if holds_surrogate(tool_name) or holds_surrogate(arguments_dict):
         raise InvalidRequestError("a string of the call holds a UTF-16 surrogate", SURROGATE)
 
@@ -698,7 +743,7 @@ def normalize_schema(schema_dict):
     """
     if not isinstance(schema_dict, dict):
         return schema_dict
-    return _normalize(schema_dict, _RefResolver(schema_dict), ())
+    return _normalize(schema_dict, _RefResolver(schema_dict), (), 0)
 
 
 def get_argument_summary(schema_dict):
@@ -848,20 +893,28 @@ class _RefResolver:
         return node
 
 
-def _normalize(schema_dict, resolver, ref_tuple):
-    """Normalize one node; ref_tuple holds the references being expanded."""
-    schema_dict, ref_tuple = _normalize_node(schema_dict, resolver, ref_tuple)
+def _normalize(schema_dict, resolver, ref_tuple, depth):
+    """Normalize one node at depth; ref_tuple holds the references being expanded."""
+    if depth >= MAX_DEPTH:
+        return _truncate(schema_dict)
+    schema_dict, ref_tuple = _normalize_node(schema_dict, resolver, ref_tuple, depth)
     result_dict = dict(schema_dict)
     if isinstance(result_dict.get("properties"), dict):
         result_dict["properties"] = {
-            key: _normalize(sub_schema_dict, resolver, ref_tuple)
+            key: _normalize(sub_schema_dict, resolver, ref_tuple, depth + 1)
             if isinstance(sub_schema_dict, dict) else sub_schema_dict
             for key, sub_schema_dict in result_dict["properties"].items()
         }
     for key in ("additionalProperties", "items"):
         if isinstance(result_dict.get(key), dict):
-            result_dict[key] = _normalize(result_dict[key], resolver, ref_tuple)
+            result_dict[key] = _normalize(result_dict[key], resolver, ref_tuple, depth + 1)
     return result_dict
+
+
+def _truncate(schema_dict):
+    """Return a node at MAX_DEPTH as it is, without its children and its union."""
+    return {key: value for key, value in schema_dict.items()
+            if key not in _CHILD_KEY_SET and key not in _UNION_KEY_LIST}
 
 
 def _inline_ref(schema_dict, resolver, ref_tuple):
@@ -882,16 +935,16 @@ def _inline_ref(schema_dict, resolver, ref_tuple):
         ref_tuple = ref_tuple + (ref,)
 
 
-def _normalize_node(schema_dict, resolver, ref_tuple):
+def _normalize_node(schema_dict, resolver, ref_tuple, depth):
     """Inline the references of one node and collapse its union, not its children.
 
     Returns (node, the references expanded on its path, its own included).
     """
     schema_dict, ref_tuple = _inline_ref(schema_dict, resolver, ref_tuple)
-    return _collapse_union(schema_dict, resolver, ref_tuple)
+    return _collapse_union(schema_dict, resolver, ref_tuple, depth)
 
 
-def _collapse_union(schema_dict, resolver, ref_tuple):
+def _collapse_union(schema_dict, resolver, ref_tuple, depth):
     """Return (schema_dict with its nullable union merged, its references).
 
     Unchanged, with ref_tuple, when the union does not collapse. A merged
@@ -908,7 +961,12 @@ def _collapse_union(schema_dict, resolver, ref_tuple):
         return schema_dict, ref_tuple
     # references and unions first: a branch may be a reference; its
     # children are normalized once, below the merged node
-    branch_pair_list = [_normalize_node(branch, resolver, ref_tuple) for branch in branch_list]
+    # a branch is one level deeper than its node
+    if depth + 1 >= MAX_DEPTH:
+        branch_pair_list = [(_truncate(branch), ref_tuple) for branch in branch_list]
+    else:
+        branch_pair_list = [_normalize_node(branch, resolver, ref_tuple, depth + 1)
+                            for branch in branch_list]
     if union_key == "allOf":
         typed_pair_list = branch_pair_list
     else:
@@ -1177,6 +1235,13 @@ def _collect_arg_facts(value, schema_dict, path_list, fact_list):
         raise ProjectionError(error.code, f"argument {path_list!r}: {error}", path_list,
                               sorted(type_set)) from None
     fact_list.append(Fact("mcp:arg({path}, {value})", {"path": path_list, "value": leaf}))
+
+
+def _check_arguments_depth(arguments_dict):
+    """Refuse arguments nested deeper than they can be in a body within MAX_DEPTH."""
+    if get_depth(arguments_dict) > MAX_ARGUMENTS_DEPTH:
+        raise InvalidRequestError(f"the arguments are nested deeper than "
+                                  f"{MAX_ARGUMENTS_DEPTH} levels", TOO_DEEP)
 
 
 def _reject_duplicate_names(pair_list):

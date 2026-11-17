@@ -92,7 +92,6 @@ Usage tips:
                                            keywords=False, description_max_length=300)
 """
 
-import copy
 import dataclasses
 import json
 
@@ -151,7 +150,7 @@ def annotate_tool_list(token, server_name, tool_dict_list, description=True, key
         limit_by_path_dict = _get_limit_by_path_dict(constraint_list)
         annotated_dict = dict(tool_dict)
         if keywords and isinstance(tool_dict.get("inputSchema"), dict):
-            schema_dict = copy.deepcopy(tool_dict["inputSchema"])
+            schema_dict = _copy_json(tool_dict["inputSchema"])
             _add_keywords(schema_dict, limit_by_path_dict, required_path_list)
             annotated_dict["inputSchema"] = schema_dict
 
@@ -164,6 +163,20 @@ def annotate_tool_list(token, server_name, tool_dict_list, description=True, key
         annotated_tool_list.append(annotated_dict)
 
     return annotated_tool_list
+
+
+def _copy_json(value):
+    """Return a deep copy of a JSON value in which no two nodes are the same object.
+
+    `copy.deepcopy` keeps shared sub-schemas shared (a Python server may
+    build two arguments on one `items` dict), so a keyword written for one
+    argument would appear on the other.
+    """
+    if isinstance(value, dict):
+        return {key: _copy_json(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_copy_json(item) for item in value]
+    return value
 
 
 def _read_token(token, schema_by_tool_dict):

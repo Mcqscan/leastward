@@ -119,7 +119,7 @@
       "emitter": {
         "kind": "gateway",
         "name": "https://mcp.example.com",
-        "profile": "0.1"
+        "profile": "0.2"
       },
       "token": {
         "revocation_ids": [
