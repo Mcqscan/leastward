@@ -10,6 +10,7 @@ name: long property tests
 on:
   push:
     tags: ["v*"]
+    branches: [fuzzing]
   workflow_dispatch:
 
 permissions:
