@@ -477,7 +477,7 @@ def test_listing_uses_the_time_limit(make_token, issuer_by_key_id_dict):
 
 def test_denial_logs_the_raw_error(make_token, issuer_by_key_id_dict, caplog):
     token, _ = rs.verify_token(make_token([QUERY_POLICY]), issuer_by_key_id_dict, "orders")
-    with caplog.at_level("INFO", logger=rs.__name__):
+    with caplog.at_level("DEBUG", logger=rs.__name__):
         _get_denial_reason(token, "query_orders", {"customer": "alice", "amount": 500})
     (record,) = [record for record in caplog.records if record.name == rs.__name__]
     assert "call denied: server='orders' tool='query_orders'" in record.getMessage()

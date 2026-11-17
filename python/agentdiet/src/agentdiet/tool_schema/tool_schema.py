@@ -51,9 +51,9 @@ Implementation details:
       descriptions, `enum`, `required`, bounds and patterns are left out,
       so editing them changes nothing the compiler reads.
     - `get_schema_hash()` binds a token to that summary: entries sorted by
-      the canonical JSON of their path, the list as canonical JSON (keys
-      sorted, no spaces, non-ASCII characters as they are, UTF-8),
-      SHA-256, first 16 bytes in lower-case hex. Every projection (call or
+      the canonical JSON of their path (compared by code points), the list
+      as canonical JSON in UTF-8, SHA-256, first 16 bytes in lower-case
+      hex. Every projection (call or
       listing) gets `mcp:schema(server, tool, hash)` of the called tool,
       and every compiled `ToolPolicy` checks it (`agentdiet.caveats`): a
       token compiled against another summary (an argument added, removed,
@@ -201,6 +201,17 @@ Implementation details:
       `LIMIT_ERROR_TEXT`, `TYPE_ERROR_TEXT`, `JSON_TYPE_SET`, the projection
       error codes.
 
+    - `to_canonical_json()` is RFC 8785 (JSON Canonicalization Scheme), the
+      canonical JSON of the profile (schema hashes, audit argument hashes):
+      no white space; object members sorted by the UTF-16 code units of
+      their names; strings with `"`, `\\` and control characters escaped
+      as ECMAScript's `JSON.stringify` does them, everything else as is;
+      numbers as the binary64 nearest to them, written as ECMAScript's
+      `Number::toString` writes it (`1` for `1.0`, `1e+21`, `1e-7`, `0` for
+      `-0`). A number beyond binary64 (`1e400`, read as an infinity, or an
+      integer too large for a double) or a string holding a lone
+      surrogate cannot be written: `CanonicalJsonError`.
+
 Usage tips:
     from biscuit_auth import Biscuit
     from agentdiet.tool_schema import tool_schema as ts
@@ -238,6 +249,7 @@ Usage tips:
 
 import hashlib
 import json
+import math
 import re
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -325,6 +337,10 @@ class ProjectionError(ValueError):
         self.code = code
         self.path_list = path_list
         self.type_list = list(type_list)
+
+
+class CanonicalJsonError(ValueError):
+    """A JSON value RFC 8785 cannot write: a number beyond binary64, or a lone surrogate."""
 
 
 class InvalidRequestError(ValueError):
@@ -943,16 +959,47 @@ def _get_type_list(schema_dict):
     return list(dict.fromkeys(schema_type))
 
 
-def _to_canonical_json(value):
-    """Return value as canonical JSON: keys sorted, no spaces, non-ASCII as is."""
-    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+def to_canonical_json(value):
+    """Return a JSON value as RFC 8785 canonical JSON (see the module docstring).
+
+    Args:
+        value: A JSON value as `json.loads` returns it (dict, list, str,
+            int, float, bool, None).
+
+    Returns:
+        str: The canonical text; encode it in UTF-8 to hash it.
+
+    Raises:
+        CanonicalJsonError: A number beyond binary64, or a string holding a
+            lone surrogate.
+        TypeError: A value of no JSON type.
+    """
+    if value is None:
+        return "null"
+    if value is True:
+        return "true"
+    if value is False:
+        return "false"
+    if isinstance(value, (int, float)):
+        return _number_to_canonical_text(value)
+    if isinstance(value, str):
+        if holds_surrogate(value):
+            raise CanonicalJsonError("a string holds a lone surrogate")
+        return json.dumps(value, ensure_ascii=False)
+    if isinstance(value, list):
+        return "[" + ",".join(to_canonical_json(item) for item in value) + "]"
+    if isinstance(value, dict):
+        key_list = sorted(value, key=_get_utf16_sort_key)
+        return "{" + ",".join(f"{to_canonical_json(key)}:{to_canonical_json(value[key])}"
+                              for key in key_list) + "}"
+    raise TypeError(f"not a JSON value: {value!r}")
 
 
 def _hash_summary(schema_dict):
     """Return the schema hash of a normalized schema."""
     summary_list = sorted(_summarize(schema_dict),
-                          key=lambda entry: _to_canonical_json(entry["path"]))
-    digest = hashlib.sha256(_to_canonical_json(summary_list).encode("utf-8")).digest()
+                          key=lambda entry: to_canonical_json(entry["path"]))
+    digest = hashlib.sha256(to_canonical_json(summary_list).encode("utf-8")).digest()
     return digest[:SCHEMA_HASH_LENGTH].hex()
 
 
@@ -1136,3 +1183,48 @@ def _reject_constant(name):
 def _make_container_fact(path_list, kind):
     """Return the mcp:arg_container fact of an object or array at path_list."""
     return Fact("mcp:arg_container({path}, {kind})", {"path": path_list, "kind": kind})
+
+
+def _get_utf16_sort_key(name):
+    """Return the sort key of a member name in RFC 8785: its UTF-16 code units."""
+    if not isinstance(name, str):
+        raise TypeError(f"member name is not a string: {name!r}")
+    if holds_surrogate(name):
+        raise CanonicalJsonError("a member name holds a lone surrogate")
+    # big-endian bytes compare as the code units they encode
+    return name.encode("utf-16-be")
+
+
+def _number_to_canonical_text(value):
+    """Return a number as ECMAScript's Number::toString writes its binary64 value."""
+    try:
+        number = float(value)
+    except OverflowError:
+        raise CanonicalJsonError(f"number beyond binary64: {value!r}") from None
+    if not math.isfinite(number):
+        raise CanonicalJsonError(f"number beyond binary64: {value!r}")
+    if number == 0:
+        return "0"
+
+    # repr gives the shortest digits that read back as the same double
+    _, digit_tuple, exponent = Decimal(repr(abs(number))).as_tuple()
+    digit_list = list(digit_tuple)
+    while len(digit_list) > 1 and digit_list[-1] == 0:
+        digit_list.pop()
+        exponent += 1
+    digits = "".join(map(str, digit_list))
+    # ECMAScript's k (digit count) and n (position of the decimal point)
+    digit_count = len(digits)
+    point = exponent + digit_count
+
+    sign = "-" if number < 0 else ""
+    if digit_count <= point <= 21:
+        return sign + digits + "0" * (point - digit_count)
+    if 0 < point <= 21:
+        return f"{sign}{digits[:point]}.{digits[point:]}"
+    if -6 < point <= 0:
+        return f"{sign}0.{'0' * -point}{digits}"
+    exponent_text = f"{'+' if point - 1 >= 0 else '-'}{abs(point - 1)}"
+    if digit_count == 1:
+        return f"{sign}{digits}e{exponent_text}"
+    return f"{sign}{digits[0]}.{digits[1:]}e{exponent_text}"
