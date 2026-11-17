@@ -8,6 +8,78 @@ changes are grouped by subproject, then by type (Added, Changed, Removed,
 Fixed, Security). Each entry says what now behaves differently and why it
 matters; the commits hold the implementation details.
 
+## 2026-11-17
+
+### python/agentdiet
+
+#### Added
+
+- Audit events (`agentdiet.audit`): `token_issued`, `block_appended`,
+  `listing_served`, `call_decided` and `token_rejected`, one JSON object
+  each, keyed by the token's revocation ids, so a delegation chain and
+  every decision on it can be read back from the events alone. Call
+  arguments are hashed (SHA-256 of their RFC 8785 form) and copied only on
+  request. Events go to a sink of the deployment's choice, by default one
+  JSON line on the `agentdiet.audit` logger; a failing sink is logged, or
+  refuses the request when the emitter is fail-closed.
+  `audit.append_caveat_block` appends a block and records who it is for.
+- `rs.decide_call` takes the whole decision on a call as the gateway and
+  the embedded server do (listing question, the deployment's validation,
+  authorization) and returns a `CallDecision`. `CallDeniedError` says why
+  in fields (`cause`, `failed_check_list`, `code`, `path_list`), and
+  `TokenError` names its `rejection_class`.
+- `ts.to_canonical_json`, RFC 8785: member names in UTF-16 order, numbers
+  as ECMAScript writes them. Schema hashes are unchanged.
+- The embedded server (`ServerAuthorization`) emits listing, call and
+  rejection events: `audit_sink`, `audit_arguments`, `audit_fail_closed`.
+
+#### Changed
+
+- The raw Biscuit error of a denied call is logged at DEBUG (was INFO); the
+  decision itself is the `call_decided` event. The embedded server's own
+  decision and rejection log lines are gone.
+
+### gateway
+
+#### Changed
+
+- Listings, call decisions and token rejections are audit events instead
+  of the `tools/call user=... server=... tool=...` log line, with the
+  token's revocation ids and argument hashes. New settings:
+  `audit_fail_closed` (refuse a request whose event could not be recorded,
+  -32603) and `audit_arguments` per server (copy the arguments into the
+  events); `create_app(config, audit_sink=...)` sends events elsewhere.
+
+### issuer
+
+#### Changed
+
+- Each issued token, catalog tokens included, is a `token_issued` event
+  (client, server, granted tools, approved policies, expiry, revocation
+  ids) instead of the `issued token:` log line. `audit_fail_closed`
+  answers `server_error` instead of a token whose event could not be
+  recorded.
+
+### integrations/google_adk
+
+#### Changed
+
+- Each block the attenuator appends is a `block_appended` event naming the
+  sub-agent it is for.
+
+### Repository
+
+#### Added
+
+- Chapter 10 of `spec/profile.md`, the audit events: kinds, common
+  members, the members of each kind, the argument hash and what it does
+  not hide, the rejection classes, delivery left to deployments; with its
+  rationale. Section 2.6 spells out the canonical JSON.
+- The `audit` vector family (34 cases, 604 in total): each kind of event,
+  every denial cause an authorizer reaches, the rejection classes, and the
+  argument hash (member order by UTF-16 code units, numbers by binary64
+  value, `null` beyond binary64).
+
 ## 2026-11-16
 
 ### python/agentdiet
