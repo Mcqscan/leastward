@@ -1,6 +1,6 @@
 # AgentDiet profile: rationale
 
-Why the profile is written the way it is: the evaluations behind its choices, with what was measured and how to measure it again. Not normative; the profile text says what an implementation must do. Written for version 0.1 of the profile, against biscuit-python 0.4.0, biscuit-rust 6.0.0 and biscuit-cli 0.6.0.
+Why the profile is written the way it is: the evaluations behind its choices, with what was measured and how to measure it again. Not normative; the profile text says what an implementation must do. Written for version 0.1 of the profile and updated for 0.2, against biscuit-python 0.4.0, biscuit-rust 6.0.0 and biscuit-cli 0.6.0.
 
 ## Conformance: vectors, by role
 
@@ -180,6 +180,7 @@ Answer: **no**. The projection checks the JSON type of every typed argument itse
 
 - **Duplicate member names.** RFC 8259 leaves an object with two members of the same name to the parser, and parsers differ: Python's `json` and `JSON.parse` keep the last, others keep the first or refuse. An authorizer that reads one value and a server that reads the other would authorize one call and run another, the tool's name included. Refusing the body is the only rule that leaves no second reading; it binds whoever parses the bytes, since a parsed value has lost the duplicate.
 - **Lone surrogates.** The JSON grammar allows `"\ud800"`, and both `json.loads` and `JSON.parse` return a string holding it, but it is not Unicode text: Biscuit strings (Rust's `String`) cannot hold it, and implementations would fail in different places, or replace it with U+FFFD and compare another value. The authorizer refuses the request, and the compiler refuses such a parameter (the parameter rule).
+- **Nesting depth** (added in 0.2, found by property tests). Every reader of a JSON value recurses or keeps a stack, and stops somewhere: Python's `json` near 1000 levels, the reference's own walks near 330, serde_json at 128, some parsers never. Without a limit in the profile, the same body reads in one implementation and fails in another, and the failure is an exception of each implementation's own (a stack overflow, a 500) rather than a refusal. One limit, `MAX_DEPTH` = 64, applies to request bodies and to schema reading: far above real tools (arguments typed by Pydantic or zod models nest a few levels; free-form JSON documents passed as arguments a few tens at most), and far below where common readers break. Schemas are not refused for their depth: nodes below the limit are kept without children, so the arguments there are untyped and no constraint compiles on them.
 - **`arguments: null`.** MCP sends an object or nothing. Reading `null` as the empty object would be a guess that another implementation need not make; refusing it is the rule both can follow.
 
 ## Numbers, dates and the ranges they are projected in

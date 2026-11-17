@@ -497,7 +497,7 @@ def test_denied_call_emits_call_decided(audited, make_token):
                   {"customer": "alice", "amount": 500})
     (event,) = event_list
     assert event["event"] == "call_decided"
-    assert event["emitter"] == {"kind": "gateway", "name": PUBLIC_BASE_URL, "profile": "0.1"}
+    assert event["emitter"] == {"kind": "gateway", "name": PUBLIC_BASE_URL, "profile": "0.2"}
     assert event["token"]["user"] == "alice"
     assert event["token"]["issuer_key_id"] == 1
     assert event["call"]["tool"] == "query_orders"

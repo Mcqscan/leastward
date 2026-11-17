@@ -1,0 +1,553 @@
+{
+  "name": "depth_limit_union",
+  "input": {
+    "schema": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "allOf": [
+            {
+              "allOf": [
+                {
+                  "allOf": [
+                    {
+                      "allOf": [
+                        {
+                          "allOf": [
+                            {
+                              "allOf": [
+                                {
+                                  "allOf": [
+                                    {
+                                      "allOf": [
+                                        {
+                                          "allOf": [
+                                            {
+                                              "allOf": [
+                                                {
+                                                  "allOf": [
+                                                    {
+                                                      "allOf": [
+                                                        {
+                                                          "allOf": [
+                                                            {
+                                                              "allOf": [
+                                                                {
+                                                                  "allOf": [
+                                                                    {
+                                                                      "allOf": [
+                                                                        {
+                                                                          "allOf": [
+                                                                            {
+                                                                              "allOf": [
+                                                                                {
+                                                                                  "allOf": [
+                                                                                    {
+                                                                                      "allOf": [
+                                                                                        {
+                                                                                          "allOf": [
+                                                                                            {
+                                                                                              "allOf": [
+                                                                                                {
+                                                                                                  "allOf": [
+                                                                                                    {
+                                                                                                      "allOf": [
+                                                                                                        {
+                                                                                                          "allOf": [
+                                                                                                            {
+                                                                                                              "allOf": [
+                                                                                                                {
+                                                                                                                  "allOf": [
+                                                                                                                    {
+                                                                                                                      "allOf": [
+                                                                                                                        {
+                                                                                                                          "allOf": [
+                                                                                                                            {
+                                                                                                                              "allOf": [
+                                                                                                                                {
+                                                                                                                                  "allOf": [
+                                                                                                                                    {
+                                                                                                                                      "allOf": [
+                                                                                                                                        {
+                                                                                                                                          "allOf": [
+                                                                                                                                            {
+                                                                                                                                              "allOf": [
+                                                                                                                                                {
+                                                                                                                                                  "allOf": [
+                                                                                                                                                    {
+                                                                                                                                                      "allOf": [
+                                                                                                                                                        {
+                                                                                                                                                          "allOf": [
+                                                                                                                                                            {
+                                                                                                                                                              "allOf": [
+                                                                                                                                                                {
+                                                                                                                                                                  "allOf": [
+                                                                                                                                                                    {
+                                                                                                                                                                      "allOf": [
+                                                                                                                                                                        {
+                                                                                                                                                                          "allOf": [
+                                                                                                                                                                            {
+                                                                                                                                                                              "allOf": [
+                                                                                                                                                                                {
+                                                                                                                                                                                  "allOf": [
+                                                                                                                                                                                    {
+                                                                                                                                                                                      "allOf": [
+                                                                                                                                                                                        {
+                                                                                                                                                                                          "allOf": [
+                                                                                                                                                                                            {
+                                                                                                                                                                                              "allOf": [
+                                                                                                                                                                                                {
+                                                                                                                                                                                                  "allOf": [
+                                                                                                                                                                                                    {
+                                                                                                                                                                                                      "allOf": [
+                                                                                                                                                                                                        {
+                                                                                                                                                                                                          "allOf": [
+                                                                                                                                                                                                            {
+                                                                                                                                                                                                              "allOf": [
+                                                                                                                                                                                                                {
+                                                                                                                                                                                                                  "allOf": [
+                                                                                                                                                                                                                    {
+                                                                                                                                                                                                                      "allOf": [
+                                                                                                                                                                                                                        {
+                                                                                                                                                                                                                          "allOf": [
+                                                                                                                                                                                                                            {
+                                                                                                                                                                                                                              "allOf": [
+                                                                                                                                                                                                                                {
+                                                                                                                                                                                                                                  "allOf": [
+                                                                                                                                                                                                                                    {
+                                                                                                                                                                                                                                      "allOf": [
+                                                                                                                                                                                                                                        {
+                                                                                                                                                                                                                                          "allOf": [
+                                                                                                                                                                                                                                            {
+                                                                                                                                                                                                                                              "allOf": [
+                                                                                                                                                                                                                                                {
+                                                                                                                                                                                                                                                  "allOf": [
+                                                                                                                                                                                                                                                    {
+                                                                                                                                                                                                                                                      "allOf": [
+                                                                                                                                                                                                                                                        {
+                                                                                                                                                                                                                                                          "allOf": [
+                                                                                                                                                                                                                                                            {
+                                                                                                                                                                                                                                                              "allOf": [
+                                                                                                                                                                                                                                                                {
+                                                                                                                                                                                                                                                                  "allOf": [
+                                                                                                                                                                                                                                                                    {
+                                                                                                                                                                                                                                                                      "allOf": [
+                                                                                                                                                                                                                                                                        {
+                                                                                                                                                                                                                                                                          "allOf": [
+                                                                                                                                                                                                                                                                            {
+                                                                                                                                                                                                                                                                              "type": "string"
+                                                                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                                                                          ]
+                                                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                                                      ]
+                                                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                                                  ]
+                                                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                                                              ]
+                                                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                                                          ]
+                                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                                      ]
+                                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                                  ]
+                                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                                              ]
+                                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                                          ]
+                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                      ]
+                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                  ]
+                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                              ]
+                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                          ]
+                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                      ]
+                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                  ]
+                                                                                                                                                                                                                }
+                                                                                                                                                                                                              ]
+                                                                                                                                                                                                            }
+                                                                                                                                                                                                          ]
+                                                                                                                                                                                                        }
+                                                                                                                                                                                                      ]
+                                                                                                                                                                                                    }
+                                                                                                                                                                                                  ]
+                                                                                                                                                                                                }
+                                                                                                                                                                                              ]
+                                                                                                                                                                                            }
+                                                                                                                                                                                          ]
+                                                                                                                                                                                        }
+                                                                                                                                                                                      ]
+                                                                                                                                                                                    }
+                                                                                                                                                                                  ]
+                                                                                                                                                                                }
+                                                                                                                                                                              ]
+                                                                                                                                                                            }
+                                                                                                                                                                          ]
+                                                                                                                                                                        }
+                                                                                                                                                                      ]
+                                                                                                                                                                    }
+                                                                                                                                                                  ]
+                                                                                                                                                                }
+                                                                                                                                                              ]
+                                                                                                                                                            }
+                                                                                                                                                          ]
+                                                                                                                                                        }
+                                                                                                                                                      ]
+                                                                                                                                                    }
+                                                                                                                                                  ]
+                                                                                                                                                }
+                                                                                                                                              ]
+                                                                                                                                            }
+                                                                                                                                          ]
+                                                                                                                                        }
+                                                                                                                                      ]
+                                                                                                                                    }
+                                                                                                                                  ]
+                                                                                                                                }
+                                                                                                                              ]
+                                                                                                                            }
+                                                                                                                          ]
+                                                                                                                        }
+                                                                                                                      ]
+                                                                                                                    }
+                                                                                                                  ]
+                                                                                                                }
+                                                                                                              ]
+                                                                                                            }
+                                                                                                          ]
+                                                                                                        }
+                                                                                                      ]
+                                                                                                    }
+                                                                                                  ]
+                                                                                                }
+                                                                                              ]
+                                                                                            }
+                                                                                          ]
+                                                                                        }
+                                                                                      ]
+                                                                                    }
+                                                                                  ]
+                                                                                }
+                                                                              ]
+                                                                            }
+                                                                          ]
+                                                                        }
+                                                                      ]
+                                                                    }
+                                                                  ]
+                                                                }
+                                                              ]
+                                                            }
+                                                          ]
+                                                        }
+                                                      ]
+                                                    }
+                                                  ]
+                                                }
+                                              ]
+                                            }
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  },
+  "expected": {
+    "normalized": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "allOf": [
+            {
+              "allOf": [
+                {
+                  "allOf": [
+                    {
+                      "allOf": [
+                        {
+                          "allOf": [
+                            {
+                              "allOf": [
+                                {
+                                  "allOf": [
+                                    {
+                                      "allOf": [
+                                        {
+                                          "allOf": [
+                                            {
+                                              "allOf": [
+                                                {
+                                                  "allOf": [
+                                                    {
+                                                      "allOf": [
+                                                        {
+                                                          "allOf": [
+                                                            {
+                                                              "allOf": [
+                                                                {
+                                                                  "allOf": [
+                                                                    {
+                                                                      "allOf": [
+                                                                        {
+                                                                          "allOf": [
+                                                                            {
+                                                                              "allOf": [
+                                                                                {
+                                                                                  "allOf": [
+                                                                                    {
+                                                                                      "allOf": [
+                                                                                        {
+                                                                                          "allOf": [
+                                                                                            {
+                                                                                              "allOf": [
+                                                                                                {
+                                                                                                  "allOf": [
+                                                                                                    {
+                                                                                                      "allOf": [
+                                                                                                        {
+                                                                                                          "allOf": [
+                                                                                                            {
+                                                                                                              "allOf": [
+                                                                                                                {
+                                                                                                                  "allOf": [
+                                                                                                                    {
+                                                                                                                      "allOf": [
+                                                                                                                        {
+                                                                                                                          "allOf": [
+                                                                                                                            {
+                                                                                                                              "allOf": [
+                                                                                                                                {
+                                                                                                                                  "allOf": [
+                                                                                                                                    {
+                                                                                                                                      "allOf": [
+                                                                                                                                        {
+                                                                                                                                          "allOf": [
+                                                                                                                                            {
+                                                                                                                                              "allOf": [
+                                                                                                                                                {
+                                                                                                                                                  "allOf": [
+                                                                                                                                                    {
+                                                                                                                                                      "allOf": [
+                                                                                                                                                        {
+                                                                                                                                                          "allOf": [
+                                                                                                                                                            {
+                                                                                                                                                              "allOf": [
+                                                                                                                                                                {
+                                                                                                                                                                  "allOf": [
+                                                                                                                                                                    {
+                                                                                                                                                                      "allOf": [
+                                                                                                                                                                        {
+                                                                                                                                                                          "allOf": [
+                                                                                                                                                                            {
+                                                                                                                                                                              "allOf": [
+                                                                                                                                                                                {
+                                                                                                                                                                                  "allOf": [
+                                                                                                                                                                                    {
+                                                                                                                                                                                      "allOf": [
+                                                                                                                                                                                        {
+                                                                                                                                                                                          "allOf": [
+                                                                                                                                                                                            {
+                                                                                                                                                                                              "allOf": [
+                                                                                                                                                                                                {
+                                                                                                                                                                                                  "allOf": [
+                                                                                                                                                                                                    {
+                                                                                                                                                                                                      "allOf": [
+                                                                                                                                                                                                        {
+                                                                                                                                                                                                          "allOf": [
+                                                                                                                                                                                                            {
+                                                                                                                                                                                                              "allOf": [
+                                                                                                                                                                                                                {
+                                                                                                                                                                                                                  "allOf": [
+                                                                                                                                                                                                                    {
+                                                                                                                                                                                                                      "allOf": [
+                                                                                                                                                                                                                        {
+                                                                                                                                                                                                                          "allOf": [
+                                                                                                                                                                                                                            {
+                                                                                                                                                                                                                              "allOf": [
+                                                                                                                                                                                                                                {
+                                                                                                                                                                                                                                  "allOf": [
+                                                                                                                                                                                                                                    {
+                                                                                                                                                                                                                                      "allOf": [
+                                                                                                                                                                                                                                        {
+                                                                                                                                                                                                                                          "allOf": [
+                                                                                                                                                                                                                                            {
+                                                                                                                                                                                                                                              "allOf": [
+                                                                                                                                                                                                                                                {
+                                                                                                                                                                                                                                                  "allOf": [
+                                                                                                                                                                                                                                                    {
+                                                                                                                                                                                                                                                      "allOf": [
+                                                                                                                                                                                                                                                        {
+                                                                                                                                                                                                                                                          "allOf": [
+                                                                                                                                                                                                                                                            {
+                                                                                                                                                                                                                                                              "allOf": [
+                                                                                                                                                                                                                                                                {
+                                                                                                                                                                                                                                                                  "allOf": [
+                                                                                                                                                                                                                                                                    {
+                                                                                                                                                                                                                                                                      "allOf": [
+                                                                                                                                                                                                                                                                        {
+                                                                                                                                                                                                                                                                          "allOf": [
+                                                                                                                                                                                                                                                                            {
+                                                                                                                                                                                                                                                                              "type": "string"
+                                                                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                                                                          ]
+                                                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                                                      ]
+                                                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                                                  ]
+                                                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                                                              ]
+                                                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                                                          ]
+                                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                                      ]
+                                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                                  ]
+                                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                                              ]
+                                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                                          ]
+                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                      ]
+                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                  ]
+                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                              ]
+                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                          ]
+                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                      ]
+                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                  ]
+                                                                                                                                                                                                                }
+                                                                                                                                                                                                              ]
+                                                                                                                                                                                                            }
+                                                                                                                                                                                                          ]
+                                                                                                                                                                                                        }
+                                                                                                                                                                                                      ]
+                                                                                                                                                                                                    }
+                                                                                                                                                                                                  ]
+                                                                                                                                                                                                }
+                                                                                                                                                                                              ]
+                                                                                                                                                                                            }
+                                                                                                                                                                                          ]
+                                                                                                                                                                                        }
+                                                                                                                                                                                      ]
+                                                                                                                                                                                    }
+                                                                                                                                                                                  ]
+                                                                                                                                                                                }
+                                                                                                                                                                              ]
+                                                                                                                                                                            }
+                                                                                                                                                                          ]
+                                                                                                                                                                        }
+                                                                                                                                                                      ]
+                                                                                                                                                                    }
+                                                                                                                                                                  ]
+                                                                                                                                                                }
+                                                                                                                                                              ]
+                                                                                                                                                            }
+                                                                                                                                                          ]
+                                                                                                                                                        }
+                                                                                                                                                      ]
+                                                                                                                                                    }
+                                                                                                                                                  ]
+                                                                                                                                                }
+                                                                                                                                              ]
+                                                                                                                                            }
+                                                                                                                                          ]
+                                                                                                                                        }
+                                                                                                                                      ]
+                                                                                                                                    }
+                                                                                                                                  ]
+                                                                                                                                }
+                                                                                                                              ]
+                                                                                                                            }
+                                                                                                                          ]
+                                                                                                                        }
+                                                                                                                      ]
+                                                                                                                    }
+                                                                                                                  ]
+                                                                                                                }
+                                                                                                              ]
+                                                                                                            }
+                                                                                                          ]
+                                                                                                        }
+                                                                                                      ]
+                                                                                                    }
+                                                                                                  ]
+                                                                                                }
+                                                                                              ]
+                                                                                            }
+                                                                                          ]
+                                                                                        }
+                                                                                      ]
+                                                                                    }
+                                                                                  ]
+                                                                                }
+                                                                              ]
+                                                                            }
+                                                                          ]
+                                                                        }
+                                                                      ]
+                                                                    }
+                                                                  ]
+                                                                }
+                                                              ]
+                                                            }
+                                                          ]
+                                                        }
+                                                      ]
+                                                    }
+                                                  ]
+                                                }
+                                              ]
+                                            }
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "summary": [
+      {
+        "path": [
+          "x"
+        ],
+        "type": []
+      }
+    ],
+    "schema_hash": "3c704cc6c8a5756bfce57d7ad10f8f86"
+  },
+  "notes": "Union branches count as a level: 65 nested one-branch allOf reach MAX_DEPTH before the string, the innermost union at the limit is kept without its branches, so no union collapses and x is untyped."
+}

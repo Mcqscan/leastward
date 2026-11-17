@@ -86,7 +86,7 @@ Implementation details:
         token). `audit_expect` (not written) is the part of the event the
         case is meant to show, and `hash_of` (not written) the canonical
         text whose SHA-256 the arguments hash must be.
-    - `spec/vectors/VERSION` (`0.1`), the version of the frozen case list,
+    - `spec/vectors/VERSION` (`0.2`), the version of the frozen case list,
       is written by hand, not by this script: once it is set, a change in
       any vector file is a profile change and bumps it.
     - files of a family that are not in the case list are deleted; the
@@ -411,6 +411,26 @@ def get_normalization_case_list():
        "per schema; expansions past it are left as $ref (untyped), depth first in schema "
        "order. Only the hash is pinned (the summary has over a thousand entries).",
         hash_only=True)
+
+    def nest(depth, wrap, leaf):
+        node = leaf
+        for _ in range(depth):
+            node = wrap(node)
+        return node
+
+    add("depth_limit", {
+        "type": "object",
+        "properties": {"deep": nest(65, lambda node: {"type": "array", "items": node}, string)},
+    }, "Nodes deeper than MAX_DEPTH (64) are not read: the array at depth 64 is kept without "
+       "its items, so the summary ends with a path of 64 steps and the string below is not "
+       "in it.")
+    add("depth_limit_union", {
+        "type": "object",
+        "properties": {"x": nest(65, lambda node: {"allOf": [node]}, string)},
+    }, "Union branches count as a level: 65 nested one-branch allOf reach MAX_DEPTH before "
+       "the string, the innermost union at the limit is kept without its branches, so no "
+       "union collapses and x is untyped.",
+        expect={"summary": [{"path": ["x"], "type": []}]})
     add("additional_properties", {
         "type": "object",
         "properties": {"labels": {"type": "object", "additionalProperties": string}},
@@ -759,6 +779,22 @@ def get_projection_case_list():
         "A surrogate pair is one character (U+1F600): projected.",
         {"facts": sorted(str(fact) for fact in ts.get_fact_list(
             SERVER, TOOL, {"text": "\U0001f600"}, schema, now=parse_time(NOW)))})
+    deep_arguments = "[" * 61 + "]" * 61
+    add_request("request_depth_at_limit", get_request(
+        '{"name": "tool", "arguments": {"deep": ' + deep_arguments + '}}'),
+        "A body nested 64 levels deep (MAX_DEPTH): the body, params, arguments, then 61 "
+        "arrays. Read and projected.",
+        {"facts": sorted(str(fact) for fact in ts.get_fact_list(
+            SERVER, TOOL, {"deep": json.loads(deep_arguments)}, schema,
+            now=parse_time(NOW)))})
+    add_request("request_too_deep", get_request(
+        '{"name": "tool", "arguments": {"deep": [' + deep_arguments + ']}}'),
+        "A body nested 65 levels deep, one more than MAX_DEPTH: an invalid request. Parsers "
+        "stop at different depths, so the profile sets one.", {"error": "invalid_request"})
+    add("arguments_too_deep", {"deep": json.loads("[" + deep_arguments + "]")},
+        "Arguments already parsed (no request text), nested 63 levels deep: more than "
+        "MAX_DEPTH - 2, their depth in a body at the limit. An invalid request.",
+        {"error": "invalid_request"})
     add_request("request_arguments_absent", get_request('{"name": "tool"}'),
         "Absent arguments are the empty object: context facts only.",
         {"facts": sorted(str(fact) for fact in ts.get_fact_list(
@@ -2449,6 +2485,10 @@ def get_audit_case_list():
     add_request("request_surrogate_tool_name", "A lone surrogate in the tool name: "
                 "surrogate.", '{"name": "to\\udc00ol", "arguments": {}}',
                 {"class": "surrogate"})
+    add_request("request_too_deep", "A body nested deeper than MAX_DEPTH: too_deep; the body "
+                "could not be read, so no method.",
+                '{"name": "tool", "arguments": {"deep": ' + "[" * 62 + "]" * 62 + '}}',
+                {"class": "too_deep", "method": None})
     add_request("request_arguments_null", "arguments null: invalid_params, the method "
                 "known.", '{"name": "tool", "arguments": null}',
                 {"class": "invalid_params", "method": "tools/call"})

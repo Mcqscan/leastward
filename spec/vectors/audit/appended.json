@@ -37,7 +37,7 @@
       "emitter": {
         "kind": "harness",
         "name": "planner",
-        "profile": "0.1"
+        "profile": "0.2"
       },
       "token": {
         "revocation_ids": [

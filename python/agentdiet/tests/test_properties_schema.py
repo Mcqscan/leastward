@@ -18,6 +18,8 @@ Implementation details:
         the profile does not read (`enum`, `required`, bounds), and by a
         reference replaced with its target;
       - the hash changes when the type set of a summary path changes;
+      - schema reading is total at any nesting, and the summary holds no
+        path longer than `MAX_DEPTH` steps (section 3.1);
       - canonical JSON reads back as the value it was written from; in
         the `differential` tests it equals the `rfc8785` package's.
 
@@ -169,6 +171,36 @@ def fan_out_schema(width, depth):
 def test_reference_fan_out_stays_bounded(width, depth):
     schema = fan_out_schema(width, depth)
     assert size(ts.normalize_schema(schema)) <= (MAX_REF_EXPANSION_COUNT + 1) * size(schema)
+
+
+def nest(depth, wrap, leaf):
+    node = leaf
+    for _ in range(depth):
+        node = wrap(node)
+    return node
+
+
+WRAPPER_LIST = [
+    lambda node: {"type": "object", "properties": {"a": node}},
+    lambda node: {"type": "array", "items": node},
+    lambda node: {"type": "object", "additionalProperties": node},
+    lambda node: {"anyOf": [node, {"type": "null"}]},
+    lambda node: {"allOf": [node]},
+]
+
+
+@given(depth=st.sampled_from([1, 63, 64, 65, 200, 5000]),
+       wrap_list=st.lists(st.sampled_from(WRAPPER_LIST), min_size=1, max_size=3))
+def test_schema_depth_is_bounded(depth, wrap_list):
+    def wrap(node):
+        for item in wrap_list:
+            node = item(node)
+        return node
+
+    schema = {"type": "object", "properties": {"x": nest(depth, wrap, {"type": "string"})}}
+    summary = ts.get_argument_summary(schema)
+    ts.get_schema_hash(schema)
+    assert all(len(entry["path"]) <= ts.MAX_DEPTH for entry in summary)
 
 
 # canonical JSON

@@ -117,9 +117,12 @@ def json_trees(draw, max_leaves=12, surrogates=True, duplicates=True):
         st.sampled_from(["true", "false", "null"]).map(lambda literal: ("literal", literal)))
 
     def extend(children):
-        pair_list = st.lists(st.tuples(key, children), max_size=4)
         if duplicates:
-            pair_list = pair_list.flatmap(_with_duplicate)
+            pair_list = st.lists(st.tuples(key, children), max_size=4).flatmap(
+                _with_duplicate)
+        else:
+            pair_list = st.lists(st.tuples(key, children), max_size=4,
+                                 unique_by=lambda pair: join_pairs(pair[0]))
         return st.one_of(st.lists(children, max_size=4).map(lambda items: ("array", items)),
                          pair_list.map(lambda pairs: ("object", pairs)))
 

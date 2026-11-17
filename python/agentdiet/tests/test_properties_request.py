@@ -18,8 +18,9 @@ Implementation details:
         tree it was rendered from: one reading;
       - `read_call_params` refuses params of the wrong shape and returns
         the name and arguments of the others, `{}` for absent arguments;
-      - nesting deeper than any parser allows is refused with a documented
-        error, never a `RecursionError`.
+      - a body nested deeper than `MAX_DEPTH` is refused (`too_deep`),
+        whatever the depth, never with a `RecursionError`; so are parsed
+        arguments deeper than `MAX_ARGUMENTS_DEPTH`.
 
 Usage tips:
     uv run pytest tests/test_properties_request.py
@@ -56,6 +57,7 @@ def read_body(text):
 
 @given(tree=json_trees(), escape=escapers())
 def test_body_reading_refuses_duplicates_then_surrogates(tree, escape):
+    # drawn trees stay far within MAX_DEPTH
     text = render_json(tree, escape)
     outcome, result = read_body(text)
 
@@ -98,14 +100,52 @@ def test_call_params_are_read_or_refused(params):
     assert not ts.holds_surrogate(name) and not ts.holds_surrogate(arguments)
 
 
-# open finding: RecursionError from about 330 levels; the profile sets no limit
-@pytest.mark.parametrize("depth", [100, pytest.param(400, marks=pytest.mark.xfail(
-    strict=True, raises=RecursionError)), *[pytest.param(depth, marks=pytest.mark.xfail(
-        strict=True, raises=RecursionError)) for depth in (1000, 5000, 100_000)]])
-@pytest.mark.parametrize("shape", ["array", "object"])
-def test_deep_nesting_is_refused_with_a_documented_error(depth, shape):
+def nested_text(shape, depth):
     if shape == "array":
-        text = "[" * depth + "]" * depth
+        return "[" * depth + "]" * depth
+    return '{"a":' * (depth - 1) + "{}" + "}" * (depth - 1)
+
+
+@pytest.mark.parametrize("depth", [1, ts.MAX_DEPTH, ts.MAX_DEPTH + 1, 400, 1000, 100_000])
+@pytest.mark.parametrize("shape", ["array", "object"])
+def test_depth_beyond_the_limit_is_refused(depth, shape):
+    outcome, result = read_body(nested_text(shape, depth))
+    if depth <= ts.MAX_DEPTH:
+        assert outcome == "ok"
+        assert ts.get_depth(result) == depth
     else:
-        text = '{"a":' * depth + "1" + "}" * depth
-    read_body(text)
+        assert (outcome, result) == ("invalid", ts.TOO_DEEP)
+
+
+def nested_value(depth):
+    value = {}
+    for _ in range(depth - 1):
+        value = {"a": value}
+    return value
+
+
+@pytest.mark.parametrize("depth", [ts.MAX_ARGUMENTS_DEPTH, ts.MAX_ARGUMENTS_DEPTH + 1, 5000])
+def test_parsed_arguments_beyond_the_limit_are_refused(depth):
+    arguments = nested_value(depth)
+    if depth <= ts.MAX_ARGUMENTS_DEPTH:
+        assert ts.read_call_params({"name": "t", "arguments": arguments})[1] == arguments
+        ts.get_fact_list("s", "t", arguments, {"type": "object"})
+        return
+
+    for read in (lambda: ts.read_call_params({"name": "t", "arguments": arguments}),
+                 lambda: ts.get_fact_list("s", "t", arguments, {"type": "object"})):
+        with pytest.raises(ts.InvalidRequestError) as raised:
+            read()
+        assert raised.value.code == ts.TOO_DEEP
+
+
+@given(tree=json_trees(duplicates=False, surrogates=False), escape=escapers(),
+       wrap=st.integers(0, ts.MAX_DEPTH + 2))
+def test_depth_is_counted_on_the_whole_body(tree, escape, wrap):
+    text = "[" * wrap + render_json(tree, escape) + "]" * wrap
+    outcome, result = read_body(text)
+    depth = wrap + ts.get_depth(tree_to_value(tree))
+    if depth > ts.MAX_DEPTH:
+        assert (outcome, result) == ("invalid", ts.TOO_DEEP)
+    else:
+        assert outcome == "ok"
