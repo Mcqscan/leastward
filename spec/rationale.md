@@ -2,6 +2,23 @@
 
 Why the profile is written the way it is: the evaluations behind its choices, with what was measured and how to measure it again. Not normative; the profile text says what an implementation must do. Written for version 0.1 of the profile, against biscuit-python 0.4.0, biscuit-rust 6.0.0 and biscuit-cli 0.6.0.
 
+## Conformance: vectors, by role
+
+- **Vectors as the test of conformance.** Two implementations agree when they give the same results on the same inputs; prose read by two people does not guarantee that. Every normative rule names the cases that pin it, a test of the reference checks that every case is cited and every citation exists, and an implementation passes the vectors with nothing but their files: no access to the reference's code or its tests.
+- **Generated from the reference, checked against intent.** The cases are written by the Python generator, but each states the outcome it is meant to show (allowed, refused with a given code), and generation fails when the reference disagrees. So the vectors do not inherit a bug of the reference silently: reviewing the cases and writing the text found and fixed several before version 0.1 (a crash on a boolean sub-schema, a `forbid` that never fired, values ordered by Python's `repr`).
+- **Roles.** Few programs do everything: an issuer compiles, a gateway authorizes and explains, a harness appends blocks, a log collector reads events. Conformance per role lets each claim what it does, and the table of section 1.2 says which families test it.
+- **Tokens stored, not rebuilt.** Biscuit signs each block with a fresh key, so the same policies give a different token each time. The vectors keep the tokens, with the rendered text of each block beside them: a runner checks the text first, which catches a change in the library's rendering before it shows up as a puzzling difference elsewhere.
+
+## Versions: profile, compiler, projection
+
+Three numbers, because three things change at different paces and are checked in different places:
+
+- the **profile version** names the document and its vectors, which an implementation claims to conform to;
+- the **compiler version** is written in every grant block, so that a resource server can retire tokens whose compiled text it would read differently. Version 2 added the schema binding and the projection check to every block; tokens of compiler 1 are refused with a reason that says to get a new token, since they would otherwise lose their tools from listings without explanation;
+- the **projection version** is emitted by the authorizer and required by every block. Blocks use `reject if` for optional constraints, which passes when the fact it looks for is absent: a block relying on a fact an older authorizer does not emit would be satisfied by its absence. Requiring the projection version makes such an authorizer deny instead.
+
+No migration rules are given for earlier versions: no AgentDiet token was in circulation when version 0.1 was written.
+
 ## Schema reading: what public tool schemas look like
 
 Question: is the normalisation the profile specifies (local `$ref` inlined when its siblings are annotations only, an `anyOf` / `oneOf` with one typed branch besides `{"type": "null"}` branches merged into its parent, a one-branch `allOf` likewise, every other keyword ignored) enough to type the arguments of tools in use? And do the keywords it deliberately ignores as typing sources (`prefixItems` and tuple `items`, `patternProperties`, `const`, `enum`) matter in practice?
@@ -193,6 +210,10 @@ Biscuit renders strings without escaping them, and the profile reads blocks back
 - **Bounds on one type.** `at_most`, `at_least` and `between` need an argument typed `integer` and / or `number` only, and `date_range` a date-time string. On `["string", "integer"]`, a bound compiles but a string can only deny, with an evaluation error whose reason says nothing about the bound; refusing the policy tells its author instead.
 - **Integer costs.** The cost model is stated in hundredths of a microsecond, so that the sum of a block is exact in every language: summed as floating-point microseconds, two patterns can add up to just above the budget when their exact sum is the budget (`compilation/cost_at_budget`).
 
+## Limits: a cost model, not a clock
+
+Biscuit compiles a regular expression each time `.matches()` evaluates it, so the time of an authorization grows with the patterns of the token's blocks and the items they are applied to. The authorizer's time limit (section 7.5) bounds it, but a time limit depends on the host and its load: the same token would pass on one machine and fail on another, which no vector can pin. The compiler therefore bounds an estimate instead, computed from the patterns' lengths and the item bounds, with parameters measured on Python and biscuit-rust; a block is accepted or refused the same way everywhere. The time limit stays, as a deployment's safety net, outside conformance.
+
 ## The audience as a token error
 
 A token bound to another endpoint used to fail its audience check at every listing and call: the tool list was empty and every call an unknown tool, so a client had no sign that it needed a new token. MCP authorization answers a token issued for another audience as an invalid token (HTTP 401), which is what makes a client get a new one; the schema binding had an exception in the listing for the same reason. A failed check of exactly the audience shape is therefore a token error, found at verification as expiry is. With `mcp:resource(U)` among the facts, such a check fails only when it names another endpoint. A holder who appends an audience check of their own only gets their own token refused.
@@ -205,6 +226,14 @@ Refusal reasons and listing descriptions are read by models, which act on them; 
 - **values in a fixed order**: booleans, numbers in numeric order, strings by code point, date-times in time order. Python's former order (type name, then `repr`) put 10 before 9 and depended on Python's quoting of strings;
 - **quoted strings escape every non-ASCII character**, so a value cannot carry text that looks like something else (a right-to-left override, a line separator) into the reason.
 
+## Authority modes
+
+- **The issuer mode** is how AgentDiet started: an issuer signs a grant block for each user and server, compiled against the tools' schemas. It needs the issuer to read those schemas, hence catalog tokens: they grant no call, so an issuer that can read every server's tools still cannot call one, and they never leave the issuer.
+- **Audience by default.** MCP authorization asks resource servers to accept only tokens issued for them. The grant block already names its server in `right` facts, but server names are the deployment's labels; the audience check binds the token to the endpoint's canonical URI, which client and server agree on.
+- **The JWT-bound mode** lets an operator keep the authorization server it has: rights come from the JWT's scopes, and the Biscuit only subtracts. It is written at the level of its design in version 0.1, so that the rest of the profile (reserved predicates, the authorizer's facts, the `mode` of audit events) is shaped for it, and is not part of conformance until it is implemented and has vectors.
+- **An authority block that grants nothing.** In the JWT-bound mode the agent signs the authority block itself. Biscuit's authorizer policies read the authority block, so a `right` fact written there would grant a tool the JWT does not. Refusing every reserved fact and every rule in that block, rather than relying on the policies, keeps the allow policy the same in both modes.
+- **Binding by `jti` and `cnf`.** `ad:bound_jwt` ties the Biscuit to one JWT, and the `cnf` key ties both to the agent: a JWT without its Biscuit is refused, and a Biscuit cannot be moved to another JWT. Sub-agents get the pair, never the key, since the key could sign a new Biscuit without their blocks.
+
 ## Audit events
 
 - **Revocation ids as the key.** Biscuit gives every block a revocation id, and appending a block keeps the earlier ones, so the ids of an attenuated token start with those of its parent. Events written by different programs (the issuer, a harness, a gateway) join into one delegation chain on them, with no identifier of AgentDiet's own to issue and keep unique. For the same reason `block_appended` carries the child's ids and the index of the new block, not the parent's list as well: two lists that could disagree would need a rule for when they do.
@@ -216,3 +245,10 @@ Refusal reasons and listing descriptions are read by models, which act on them; 
 - **No event without a token.** An MCP client's first request carries no token, to learn where to get one; logging it as a rejection would fill the log with the normal flow.
 - **Invalid requests are recorded.** A request refused as invalid (section 4.6) reaches no decision, so neither `call_decided` nor `token_rejected` fits it. But its token is verified first, so its sender is known, and the refusals that section 4.6 adds are those an attacker uses to make two parsers disagree: an audit trail that left them out would miss the probes it exists to catch. They get their own kind, `request_rejected`, without anything of the body, which may be what the attack is made of. A request on another protocol revision is a client's version, not a probe, and is left out.
 - **Delivery left to deployments.** Where events go (a log, a queue, a collector) and what happens when they cannot be delivered are deployment choices with no effect on what two implementations decide; the profile fixes what an event says, and that it is emitted before the call runs or the token leaves, so that a deployment that must refuse unaudited requests can.
+
+## The JSON form
+
+- **Unknown members refused.** A policy is a restriction: a misspelt member (`"constriants"`, or `"maximum"` where the form says `max`) that was ignored would drop a restriction and still produce a valid token. Refusing every member the form does not define makes the mistake visible when the policy is written.
+- **Bounds as decimal strings.** A bound such as `0.1` has no exact binary64 value, and a language reading JSON numbers as doubles cannot tell `0.1` from its nearest double. A decimal string keeps the exact value, which the compiler scales by 10^6 without rounding. Values (`value`, `values`) stay JSON numbers: a decimal string there would be a string value, refused on a number argument.
+- **One written form.** Policies are written back in audit events and in what a reader reports, and compared as JSON values across implementations. Every member is written, defaults included, so that a reader of an event need not know the defaults, and values follow the order refusals and listings already use, since a set has no order of its own and Biscuit renders sets in symbol-table order.
+- **The argument list is informative.** It is advice for people and planners: which constraints make sense for an argument, which to propose first. Its name heuristics are English words chosen by hand, and two implementations offering different advice decide nothing differently. What it is derived from, the argument summary, is normative.

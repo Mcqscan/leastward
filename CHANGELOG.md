@@ -43,6 +43,11 @@ matters; the commits hold the implementation details.
 - The raw Biscuit error of a denied call is logged at DEBUG (was INFO); the
   decision itself is the `call_decided` event. The embedded server's own
   decision and rejection log lines are gone.
+- `json_form.constraint_to_json` writes `values` in the order refusals and
+  listings use (booleans, numbers by value, strings by code point,
+  date-times by time; `cv.sort_values`), not by their Python JSON text,
+  which put 10 before 9 and could not be reproduced in another language.
+  Audit events and constraints read back from blocks show it.
 
 ### gateway
 
@@ -84,6 +89,17 @@ matters; the commits hold the implementation details.
   every denial cause an authorizer reaches, the token and request
   rejection classes of the profile, and the argument hash (member order by UTF-16 code units, numbers by binary64
   value, `null` beyond binary64).
+- Version 0.1 of the profile is final: chapters 1 (scope, conformance by
+  role, versions, the vector files), 9 (the issuer mode and its catalog
+  tokens; the JWT-bound mode, specified but not yet part of conformance)
+  and 11 (the JSON form of policies, the form they are written back in,
+  and the argument list for planners, informative), the rest of the
+  rationale and `spec/CHANGELOG.md`.
+  From now on, any change to a vector or a normative rule makes a new
+  profile version. 613 cases, with `compilation/set_string_order`.
+- The READMEs point at the profile for what it specifies; statements it
+  contradicted are fixed (container checks, sub-second bounds, date-time
+  offsets, the issuer's grant block).
 
 ## 2026-11-16
 

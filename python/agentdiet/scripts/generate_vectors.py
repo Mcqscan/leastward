@@ -915,7 +915,12 @@ def get_compilation_case_list():
     add("string_characters", [c("equals", ["text"], value="caf\u00e9; a\tb \U0001f600")],
         "Non-ASCII characters, ; and a tab are written in the string literal as they are.")
     add("set_numeric_order", [c("one_of", ["count"], values=[10, 9, 100])],
-        "A set of integers renders in numeric order, not as text (\"10\" < \"9\").")
+        "A set of integers renders in numeric order, not as text (\"10\" < \"9\"); "
+        "its values read back in numeric order.")
+    add("set_string_order", [c("one_of", ["status"], values=["z\u00e9ro", "\u00e9t\u00e9",
+                                                               "zone", "Alpha"])],
+        "The strings of a set read back in code point order, not in the order of their "
+        "escaped JSON text (\\u00e9 sorts after z).")
     add("policy_without_constraints", [],
         "A policy without constraints: projection, allow-list and schema binding only.")
     case_list.append({"name": "two_policies", "notes": "The allow-list has one alternative "

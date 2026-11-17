@@ -10,7 +10,8 @@ Here is the summary of each:
 
 | Directory | Contents |
 | --------- | -------- |
-| [python/agentdiet](python/agentdiet) | core library `agentdiet`: caveat compiler, tool schemas, token verification and call authorization, embedded mode for MCP SDK servers |
+| [spec](spec) | the AgentDiet profile: how tool calls are authorized with Biscuit tokens, with its conformance vectors |
+| [python/agentdiet](python/agentdiet) | core library `agentdiet`, reference implementation of the profile: caveat compiler, tool schemas, token verification and call authorization, embedded mode for MCP SDK servers |
 | [deployments/issuer](deployments/issuer) | OAuth 2.1 authorization server that issues the tokens, with its consent page (React, [studio](deployments/issuer/studio)) |
 | [deployments/gateway](deployments/gateway) | MCP gateway: verifies and authorizes tokens, proxies to MCP servers |
 | [integrations](integrations) | integrations with agent frameworks (Google ADK) and an MCP server in embedded mode |

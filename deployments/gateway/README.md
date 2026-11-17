@@ -317,6 +317,8 @@ checks calls against) without holding a token that can call them. Like
 rights, the fact counts only in the authority block, so a holder cannot add
 it by attenuation. Its issuer must be trusted for the server and configured
 with `"catalog": true`; catalog facts from other issuers are ignored.
+Catalog tokens are part of the issuer mode of the
+[AgentDiet profile](../../spec/profile.md) (section 9.1).
 
 To find the servers in the first place, `GET /servers` with a token whose
 authority block holds `catalog_index(true)` answers

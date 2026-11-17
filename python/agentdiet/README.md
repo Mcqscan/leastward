@@ -11,8 +11,13 @@ checks each `tools/call` against the token before running it.
 
 ## How it works
 
+This package is the reference implementation of the
+[AgentDiet profile](../../spec/profile.md), which specifies all of the
+following so that implementations in other languages accept and refuse the
+same calls; it passes the profile's vectors (`tests/test_vectors.py`).
+
 1. **Projection.** A `tools/call` is turned into Datalog facts, typed by the
-   tool's `inputSchema`:
+   tool's `inputSchema` (profile, chapters 3 and 4):
 
    ```datalog
    mcp:server("orders.b.com");
@@ -20,27 +25,25 @@ checks each `tools/call` against the token before running it.
    time(2026-10-26T09:20:19Z);
    mcp:arg(["customer"], "alice");
    mcp:arg(["since"], 2026-01-01T00:00:00Z);
-   mcp:arg(["min_total"], 12500000);          // 12.5, see "Numbers"
+   mcp:arg(["min_total"], 12500000);          // 12.5, in millionths
    mcp:arg(["status_list", 0], "open");
    mcp:arg_container(["status_list"], "array");
    mcp:arg(["note"], null);
    ```
 
-   Every object or array below the root also gets an `mcp:arg_container`
-   fact, so a caveat can tell that a container was sent where a scalar is
-   expected (e.g. `{"amount": [20]}`), even an empty one.
+   A value whose JSON type the schema does not allow (a string under
+   `integer`, an object where a string is typed) is refused before any
+   check runs.
 
 2. **Caveats.** Constraints are written in Python (or JSON) and compiled into
    Biscuit checks over these facts, either in the token's first block (issuer)
-   or in an appended block (any holder).
+   or in an appended block (any holder) (chapters 5 and 6).
 
 3. **Authorization.** The server adds the projected facts and its policies to a
    Biscuit authorizer. The default policy allows a call when the token holds
    `right(server, tool)` and every check of every block passes; anything else
-   is denied.
-
-Only standard Datalog ends up in the token, so any Biscuit implementation can
-authorize it, provided it projects the same `mcp:*` facts.
+   is denied (chapter 7). Refusals and listings describe the token to the
+   agent by reading its blocks back (chapter 8).
 
 ## Install
 
@@ -163,7 +166,8 @@ rs.get_user(token)                                              # "alice"
 `verify_token` raises `TokenError` (answer 401), and so do listings and calls
 once the token expired. `verify_authorization` reads the token from the
 request's `Authorization` headers first (`MissingTokenError` without one).
-Validate arguments against the `inputSchema` before `authorize_call`.
+Validating arguments against the `inputSchema` is optional: the projection
+checks their JSON types itself (profile, section 4.2).
 
 Listings and calls also require the compiler version the issuer writes in
 its blocks (`ad:compiler`, checked by `ts.get_compiler_check()`): tokens
@@ -180,7 +184,7 @@ added, removed, retyped or its `format` changes, calls and listings of the
 tool deny until the token is reissued; descriptions, `enum`, `required` and
 bounds can change freely. `is_tool_listed` tells a call to such a tool from
 an unknown one: its `CallDeniedError` says the schema changed and to get a
-new token.
+new token (profile, sections 3.5, 3.6 and 7.4).
 
 `CallDeniedError` carries a reason for the model, one line per failed check,
 naming its block and what the argument must be:
@@ -196,6 +200,7 @@ reason is capped at 300 characters, and the raw Biscuit error is logged at
 DEBUG. A call that reaches the time limit is told to send fewer items. The
 error also says why in fields: `cause` (`checks`, `unprojectable`, ...) and
 `failed_check_list` (origin, type, path and message of each failed check).
+The texts are the profile's, byte for byte (section 8.4).
 
 `rs.decide_call` takes the whole decision as a gateway does: whether the
 token lists the tool (else `unknown_tool`, or `schema_changed`), an optional
@@ -221,8 +226,8 @@ the argument is reached through plain `properties`; several blocks and the
 server's own keywords are intersected. Constraints come from the checks the
 compiler writes, in the authority block and in appended blocks made of checks
 only. Other checks are not shown; a token with any gets "this token has other
-checks that may refuse some calls" on every tool. The listing informs only:
-validate calls against the server's own schema.
+checks that may refuse some calls" on every tool. The listing informs only;
+its rules are in section 8.5 of the profile.
 
 ### Embedded mode: an MCP SDK server without a gateway
 
@@ -267,8 +272,8 @@ answers them all alike).
 
 `agentdiet.audit` records what is done with tokens, in the profile's format
 ([spec/profile.md](../../spec/profile.md), chapter 10): `token_issued`,
-`block_appended`, `listing_served`, `call_decided` and `token_rejected`,
-keyed by the token's revocation ids, so that a delegation chain and its
+`block_appended`, `listing_served`, `call_decided`, `token_rejected` and
+`request_rejected`, keyed by the token's revocation ids, so that a delegation chain and its
 decisions can be read back from the events alone. Arguments are hashed
 (SHA-256 of their RFC 8785 form), copied only on request.
 
@@ -335,54 +340,27 @@ are combined with AND.
   argument.
 - **Typed strings.** `EmailInDomain`, `EmailListInDomain`, `UrlHostIn`,
   `PathBeneath` and `NamePrefix` accept only a strict grammar that common
-  parsers read one way, and refuse the rest:
-  - email: `local@domain`, the local part a dot-atom of `[A-Za-z0-9_+-]`;
-    no display name (`Bob <b@foo.com>`), comment, quoted local part, IP
-    literal or second address;
-  - URL: `scheme://host[:port]`, then the end or `/`, `?` or `#` and
-    printable ASCII without spaces; no user info (`https://foo.com@evil.com`),
-    IP literal, `%` or `\` before the path. With `port_list`, a URL without
-    a port passes only if every scheme's default port is listed;
-  - path: segments of `[A-Za-z0-9._ -]`, never `.` or `..`, no `//`, no
-    trailing slash. POSIX only. **A lexical check: it holds only if the
-    server does not follow symlinks out of `root`** (no symlinks under
-    `root`, the server confined at `root`, or a resolver such as `openat2`
-    with `RESOLVE_BENEATH`);
-  - name: the prefix, then letters, digits, `.`, `_`, `/` and `-`; no `..`,
-    no `//`, no `.lock` suffix (git branches `agent/`, resource names
-    `projects/p1/`).
-
-  Domains, hosts and schemes match in any letter case; parameters are ASCII
-  (international domains in their `xn--` form). On an array, every item must
-  match; an empty array passes.
+  parsers read one way (bare addresses, URLs without user info, absolute
+  POSIX paths without `.` or `..`), given in section 5.5 of the profile. On an
+  array, every item must match; an empty array passes. **`PathBeneath` is a
+  lexical check: it holds only if the server does not follow symlinks out of
+  `root`** (no symlinks under `root`, the server confined at `root`, or a
+  resolver such as `openat2` with `RESOLVE_BENEATH`).
 - **Cost.** A typed string constraint on an array needs a bound on its size:
   without a `MaxItems` on the same path in the same policy, the compiler adds
-  `MaxItems(path, 20)` (`cv.DEFAULT_MAX_ITEMS`). A block whose patterns could
-  take more than about 10 ms per call (`cv.MAX_PATTERN_COST`; about 28 µs
-  plus 0.36 µs per pattern character, per string or item, counted in
-  integer hundredths of a microsecond) raises `ValueError`.
+  `MaxItems(path, 20)` (`cv.DEFAULT_MAX_ITEMS`). A block whose patterns exceed
+  the cost budget (`cv.MAX_PATTERN_COST`, profile section 5.6) is refused.
 - **Messages.** Every constraint has `describe()` (one line in plain words)
   and `explain_violation(value)` (what is wrong and how to fix the call),
   used in refusal reasons, and `to_schema_fragment()` (JSON Schema keywords
-  never stricter than the check, or None), used in listings.
-- **Containers.** An object or array sent where a scalar is expected denies,
-  even an empty one and with `required=False`. `AllItemsIn` denies an object
-  in place of the array, and arrays or objects as items.
+  never stricter than the check, or None), used in listings. Their texts are
+  the profile's (sections 8.4 to 8.7).
 - **Units.** Values are given in real units and converted with the
   argument's schema. Use `Decimal`, not `float`, for fractional values.
-- **Validation.** Compiling raises `ValueError` when a constraint can't be
-  enforced as written: unknown path, numeric bound on a string, `AllItemsIn` on
-  a non-array, a numeric value on an argument whose schema has no `integer` or
-  `number` type, a scalar constraint (or `AllItemsIn` items) on an untyped
-  path or one that also allows `object` / `array` (e.g. `string | string[]`),
-  a missing tool schema, or a naive datetime.
-- **Strings written into blocks.** Server and tool names, argument path
-  steps and string values (`Equals`, `OneOf`, `AllItemsIn`, `Forbid`), the
-  grant's `user` and the audience URI may not hold `"`, `\` or a line break
-  (`cv.UNSAFE_CHARACTERS`): constructing the policy or constraint raises
-  `ValueError`. Biscuit renders strings unescaped, and blocks are read back
-  from that text for listings and refusals; with this rule every compiled
-  statement is one line and reads back exactly.
+- **Refusals.** Constructing or compiling a policy raises
+  `errors.PolicyError` (a `ValueError`) when it cannot be enforced as written
+  (unknown path, numeric bound on a string, a string holding `"`, `\` or a
+  line break, ...); its `code` is one of the profile's (section 5.7).
 - **Bindings.** Every block checks the authorizer's projection version, and
   every tool policy the tool's schema hash (see "Resource server").
 - **Expiry.** `expires_at` (aware `datetime`) adds an expiry check to the
@@ -403,26 +381,10 @@ For clients in other languages, policies can be sent as JSON and parsed with
 ]
 ```
 
-| `type`         | Fields                               |
-| -------------- | ------------------------------------ |
-| `equals`       | `path`, `value`, `required?`         |
-| `one_of`       | `path`, `values`, `required?`        |
-| `at_most`      | `path`, `max`, `required?`           |
-| `at_least`     | `path`, `min`, `required?`           |
-| `between`      | `path`, `min`, `max`, `required?`    |
-| `date_range`   | `path`, `after?`, `before?`, `required?` (RFC 3339) |
-| `all_items_in` | `path`, `values`                     |
-| `forbid`       | `path`, `value`                      |
-| `email_in_domain` | `path`, `domains`, `include_subdomains?`, `required?` |
-| `email_list_in_domain` | `path`, `domains`, `include_subdomains?`, `required?` |
-| `url_host_in`  | `path`, `hosts`, `include_subdomains?`, `schemes?`, `ports?`, `required?` |
-| `path_beneath` | `path`, `root`, `required?`          |
-| `name_prefix`  | `path`, `prefix`, `required?`        |
-| `max_length`   | `path`, `max`, `required?` (UTF-8 bytes) |
-| `max_items`    | `path`, `max`                        |
-
-`min` / `max` accept a number or a decimal string (`"0.1"` stays exact); the
-`max` of `max_length` and `max_items` is an integer.
+The keys of each constraint type, their defaults and the form in which
+policies are written back (`json_form.constraint_to_json`,
+`json_form.tool_policy_to_json`) are in chapter 11 of the profile. Bounds
+(`min`, `max`) accept a number or a decimal string (`"0.1"` stays exact).
 
 ```python
 from agentdiet.caveats import caveats as cv, json_form
@@ -435,9 +397,8 @@ Malformed input raises `json_form.PolicyFormatError` (a `ValueError`).
 
 `json_form` refuses unknown keys, of a policy or of a constraint type: a
 misspelled `"constriants"` or `"maximum"` is an error, not a restriction
-silently dropped. Strings holding `"`, `\` or a line break are refused too
-(see "Constraints"). The typed models below accept the same
-keys and give per-field errors to error-prone writers (API clients, LLMs).
+silently dropped. The typed models below accept the same keys and give
+per-field errors to error-prone writers (API clients, LLMs).
 
 ### Typed models
 
@@ -464,7 +425,8 @@ The models check the shape only: `json_form` and the compiler stay the
 authority on validity.
 
 `json_form.get_argument_list(input_schema)` lists the arguments of a tool
-that constraints can target, for building policy editors and for planners.
+that constraints can target, for building policy editors and for planners
+(profile, section 11.4, informative).
 Each entry has its `path`, `kind` (and `item_kind`), `format` (and
 `item_format`), the `constraint_types` offered for its kind, and
 `suggested_types`: ordered, each with its reason, from the schema's `format`
@@ -480,19 +442,12 @@ notices and a planner's log.
 
 ## Numbers and dates
 
-- A typed argument must have a JSON type of its type set: a string under
-  `integer`, or a `null` under a type without `null`, is rejected before
-  any check runs. An integral number (`5`, `5.0`) is both an `integer` and a
-  `number`.
-- Biscuit has no floats. Arguments typed `number` are stored as integers in
-  millionths (`ts.NUMBER_SCALE = 10**6`): `12.5` becomes `12500000`. Values
-  with more than 6 decimals, or outside the signed 64-bit range once scaled,
-  are rejected rather than rounded.
-- Other integral numbers are stored as integers, `5.0` as `5`, within
-  +-(2^53 - 1) (the integers a double holds exactly); `5.5` is rejected
-  under `integer`.
-- Strings with `format: date-time` become Datalog dates: RFC 3339 only, with
-  an offset, from 1970 on.
+Biscuit has no floats: arguments typed `number` are stored in millionths
+(`ts.NUMBER_SCALE = 10**6`), other integral numbers as integers within
++-(2^53 - 1), and `format: date-time` strings as dates (strict RFC 3339,
+from 1970 on). Values that do not fit (more than 6 decimals, out of range,
+another date syntax) are refused, never rounded. The rules are in the
+profile, sections 2.4, 2.5 and 4.3.
 
 ## Limitations
 
@@ -507,9 +462,8 @@ notices and a planner's log.
   with AND.
 - **Cumulative budgets** need server-side state (`extra_fact_list`); there is
   no standard fact format for it yet.
-- **Date-times must be in UTC.** Arguments or bounds with another offset
-  (e.g. `+02:00`) are rejected.
-- **Sub-second date bounds** are truncated to whole seconds.
+- **Whole seconds.** Date-time arguments are compared in whole seconds;
+  values and bounds with a fraction of a second are refused.
 - **Schema changes retire tokens.** A token is bound to the argument
   summary of each tool it names: adding, removing or retyping an argument,
   or changing its `format`, denies the tool until the token is reissued,

@@ -196,15 +196,22 @@ offline.
 ## Tokens
 
 The root block holds the operator's rights for the user on the server, the
-user, the expiry and the audience:
+user, a binding of each tool to its schema, the expiry and the audience:
 
 ```datalog
+ad:compiler(2);
 user("8fee2798-...");
 right("notes", "notes_list");
 right("notes", "notes_get");
+check if mcp:projection($v), $v >= 1;
+check if mcp:server($s), mcp:tool($t), ($s != "notes" || $t != "notes_list") or mcp:schema("notes", "notes_list", "...");
+check if mcp:server($s), mcp:tool($t), ($s != "notes" || $t != "notes_get") or mcp:schema("notes", "notes_get", "...");
 check if time($t), $t <= 2026-10-30T17:44:32Z;
 check if mcp:resource("https://gateway.example.com/notes/mcp");
 ```
+
+This is the grant block of the [AgentDiet profile](../../spec/profile.md)
+(sections 6.1 and 9.1), which says what each statement does.
 
 The caveat block holds the user's choices on the consent page: only the
 approved tools, with their argument constraints. One token per server: a

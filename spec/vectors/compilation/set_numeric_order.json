@@ -155,14 +155,14 @@
             "count"
           ],
           "values": [
+            9,
             10,
-            100,
-            9
+            100
           ],
           "required": true
         }
       }
     ]
   },
-  "notes": "A set of integers renders in numeric order, not as text (\"10\" < \"9\")."
+  "notes": "A set of integers renders in numeric order, not as text (\"10\" < \"9\"); its values read back in numeric order."
 }
