@@ -1,0 +1,358 @@
+"""
+Intention:
+    Property tests of the JSON form of policies and of the compiler
+    (chapters 5, 6 and 11 of the profile): generated policies, compiled
+    into blocks, authorized by Biscuit against generated calls.
+
+Implementation details:
+    - one tool with a schema holding every kind of argument (strings,
+      integers, numbers, booleans, date-times, nullable ones, arrays,
+      objects); constraints drawn in their JSON form with parameters from
+      small pools, so that calls often hit a value or a bound exactly.
+    - properties:
+      - reading the JSON form is total: policies, or `PolicyError` with a
+        code of `errors.CODE_LIST`, on any JSON;
+      - JSON form round trip: written then read, a policy is unchanged;
+      - compiling is total: a block, or `PolicyError` with a listed code;
+      - every statement of a compiled block is one line, every string
+        literal in it satisfies the parameter rule, and every statement
+        reads back as what was compiled (section 8.3);
+      - **Biscuit's decision equals the reference evaluator's**
+        (`reference_evaluator.py`, written from chapter 5): the call is
+        allowed exactly when it is projectable and passes every
+        constraint, through a grant block and through a caveat block;
+      - attenuation never widens: a token with a caveat block allows only
+        calls both its blocks' policies allow.
+
+Usage tips:
+    uv run pytest tests/test_properties_compiler.py
+"""
+
+import re
+from datetime import UTC, datetime
+
+from agentdiet.caveats import caveats as cv
+from agentdiet.caveats import decompiler as dc
+from agentdiet.caveats import errors, json_form
+from agentdiet.tool_schema import tool_schema as ts
+from biscuit_auth import AuthorizationError, KeyPair
+from hypothesis import event, example, given
+from hypothesis import strategies as st
+from reference_evaluator import passes
+from strategies import json_values
+
+SERVER_NAME = "s"
+TOOL_NAME = "t"
+NOW = datetime(2026, 11, 17, tzinfo=UTC)
+
+_STRING_ITEMS = {"type": "string"}
+SCHEMA = {"type": "object", "properties": {
+    "s": {"type": "string"},
+    "ns": {"type": ["string", "null"]},
+    "i": {"type": "integer"},
+    "ni": {"type": ["integer", "null"]},
+    "n": {"type": "number"},
+    "nn": {"type": ["number", "null"]},
+    "b": {"type": "boolean"},
+    "d": {"type": "string", "format": "date-time"},
+    "strs": {"type": "array", "items": _STRING_ITEMS},
+    "nstrs": {"type": ["array", "null"], "items": _STRING_ITEMS},
+    "ints": {"type": "array", "items": {"type": "integer"}},
+    "nums": {"type": "array", "items": {"type": "number"}},
+    "objs": {"type": "array", "items": {"type": "object",
+                                        "properties": {"k": {"type": "integer"}}}},
+    "o": {"type": "object", "properties": {"k": {"type": "integer"}, "s": {"type": "string"}},
+          "additionalProperties": {"type": "integer"}},
+}}
+SCHEMA_BY_TOOL = {(SERVER_NAME, TOOL_NAME): SCHEMA}
+
+_key_pair = KeyPair()
+
+# pools, so that calls hit values and bounds
+INTEGER_POOL = [-3, -1, 0, 1, 2, 5, 9, 10, 2**53 - 1]
+NUMBER_POOL = [-2.5, 0, 0.5, 1, 1.25, 7.5, 10, 0.000001, 1e-7, 12.000001]
+DECIMAL_POOL = ["-2.5", "0", "0.5", "1.25", "7.50", "10.000000", "0.000001"]
+STRING_POOL = ["a", "b", "ab", "", "é", "a;b", "x@foo.com", "x@bar.com", "x@sub.foo.com",
+               "x@foo.com, y@foo.com", "x@foo.com,", "https://foo.com/a", "http://foo.com",
+               "https://foo.com:8443/", "https://sub.foo.com", "/data", "/data/a", "/data/../x",
+               "/data//a", "agent/x", "agent/x.lock", "agent/../x", "Agent/x"]
+DATE_POOL = ["2026-01-01T00:00:00Z", "2026-06-01T12:00:00Z", "2026-06-01T12:00:00.9Z",
+             "2026-06-01T14:00:00+02:00", "2027-01-01T00:00:00Z", "1999-12-31T23:59:59Z"]
+DATE_BOUND_POOL = [date for date in DATE_POOL if "." not in date]
+
+STRING_PATHS = [["s"], ["ns"], ["o", "s"]]
+INTEGER_PATHS = [["i"], ["ni"], ["o", "k"], ["o", "x"], ["objs", 0, "k"], ["ints", 1]]
+NUMBER_PATHS = [["n"], ["nn"], ["nums", 0]]
+ARRAY_PATHS = [["strs"], ["nstrs"], ["ints"], ["nums"], ["objs"]]
+STRING_ARRAY_PATHS = [["strs"], ["nstrs"]]
+
+
+@st.composite
+def constraints(draw):
+    """Draw one constraint in its JSON form."""
+    required = draw(st.booleans())
+    kind = draw(st.sampled_from(["string", "integer", "number", "boolean", "date", "array",
+                                 "typed_string"]))
+    if kind == "string":
+        path = draw(st.sampled_from(STRING_PATHS))
+        value = st.sampled_from(STRING_POOL[:6])
+        return draw(st.one_of(
+            st.fixed_dictionaries({"type": st.just("equals"), "path": st.just(path),
+                                   "value": value, "required": st.just(required)}),
+            st.fixed_dictionaries({"type": st.just("one_of"), "path": st.just(path),
+                                   "values": st.lists(value, min_size=1, max_size=3,
+                                                      unique=True),
+                                   "required": st.just(required)}),
+            st.fixed_dictionaries({"type": st.just("forbid"), "path": st.just(path),
+                                   "value": value}),
+            st.fixed_dictionaries({"type": st.just("max_length"), "path": st.just(path),
+                                   "max": st.integers(0, 4), "required": st.just(required)})))
+    if kind in ("integer", "number"):
+        path = draw(st.sampled_from(INTEGER_PATHS if kind == "integer" else NUMBER_PATHS))
+        value = st.sampled_from(INTEGER_POOL if kind == "integer" else NUMBER_POOL)
+        bound = (value if kind == "integer"
+                 else st.one_of(value, st.sampled_from(DECIMAL_POOL)))
+        low, high = sorted(draw(st.lists(st.sampled_from(INTEGER_POOL if kind == "integer"
+                                                         else NUMBER_POOL),
+                                         min_size=2, max_size=2)))
+        return draw(st.one_of(
+            st.fixed_dictionaries({"type": st.just("equals"), "path": st.just(path),
+                                   "value": value, "required": st.just(required)}),
+            st.fixed_dictionaries({"type": st.just("one_of"), "path": st.just(path),
+                                   "values": st.lists(value, min_size=1, max_size=3,
+                                                      unique=True),
+                                   "required": st.just(required)}),
+            st.fixed_dictionaries({"type": st.just("forbid"), "path": st.just(path),
+                                   "value": value}),
+            st.fixed_dictionaries({"type": st.just("at_most"), "path": st.just(path),
+                                   "max": bound, "required": st.just(required)}),
+            st.fixed_dictionaries({"type": st.just("at_least"), "path": st.just(path),
+                                   "min": bound, "required": st.just(required)}),
+            st.just({"type": "between", "path": path, "min": low, "max": high,
+                     "required": required})))
+    if kind == "boolean":
+        return {"type": "equals", "path": ["b"], "value": draw(st.booleans()),
+                "required": required}
+    if kind == "date":
+        bound = st.sampled_from(DATE_BOUND_POOL)
+        return draw(st.one_of(
+            st.fixed_dictionaries({"type": st.just("date_range"), "path": st.just(["d"]),
+                                   "required": st.just(required)},
+                                  optional={"after": bound, "before": bound}),
+            st.fixed_dictionaries({"type": st.just("equals"), "path": st.just(["d"]),
+                                   "value": bound, "required": st.just(required)})))
+    if kind == "array":
+        path = draw(st.sampled_from(ARRAY_PATHS))
+        pool = {"strs": STRING_POOL[:6], "nstrs": STRING_POOL[:6], "ints": INTEGER_POOL,
+                "nums": NUMBER_POOL, "objs": None}[path[0]]
+        option_list = [st.just({"type": "max_items", "path": path,
+                                "max": draw(st.integers(0, 3))})]
+        if pool is not None:
+            option_list.append(st.fixed_dictionaries({
+                "type": st.just("all_items_in"), "path": st.just(path),
+                "values": st.lists(st.sampled_from(pool), min_size=1, max_size=3,
+                                   unique=True)}))
+        return draw(st.one_of(*option_list))
+
+    path = draw(st.sampled_from(STRING_PATHS + STRING_ARRAY_PATHS))
+    include = draw(st.booleans())
+    option_list = [
+        {"type": "email_in_domain", "path": path, "domains": ["foo.com"],
+         "include_subdomains": include, "required": required},
+        {"type": "url_host_in", "path": path, "hosts": ["Foo.com"],
+         "include_subdomains": include, "required": required,
+         **draw(st.sampled_from([{}, {"schemes": ["https", "http"]},
+                                 {"ports": [443, 8443]}]))},
+        {"type": "path_beneath", "path": path, "root": draw(st.sampled_from(["/data", "/"])),
+         "required": required},
+        {"type": "name_prefix", "path": path, "prefix": "agent/", "required": required},
+    ]
+    if path not in STRING_ARRAY_PATHS:
+        option_list.append({"type": "email_list_in_domain", "path": path,
+                            "domains": ["foo.com"], "include_subdomains": include,
+                            "required": required})
+    return draw(st.sampled_from(option_list))
+
+
+def policies(max_size=3):
+    return st.lists(constraints(), min_size=0, max_size=max_size).map(
+        lambda constraint_list: {"server": SERVER_NAME, "tool": TOOL_NAME,
+                                 "constraints": constraint_list})
+
+
+@st.composite
+def calls(draw):
+    """Draw arguments for SCHEMA, mostly of the right types, values from the pools."""
+    string = st.sampled_from(STRING_POOL)
+    integer = st.sampled_from(INTEGER_POOL) | st.integers(-5, 12)
+    number = st.sampled_from(NUMBER_POOL) | st.integers(-5, 12)
+    candidate_dict = {
+        "s": string, "ns": string | st.none(), "i": integer, "ni": integer | st.none(),
+        "n": number, "nn": number | st.none(), "b": st.booleans(),
+        "d": st.sampled_from(DATE_POOL),
+        "strs": st.lists(string, max_size=4) | st.lists(st.just("a"), min_size=19,
+                                                        max_size=22),
+        "nstrs": st.lists(string, max_size=4) | st.none(),
+        "ints": st.lists(integer, max_size=4), "nums": st.lists(number, max_size=4),
+        "objs": st.lists(st.fixed_dictionaries({}, optional={"k": integer}), max_size=4),
+        "o": st.fixed_dictionaries({}, optional={"k": integer, "s": string, "x": integer}),
+    }
+    arguments = {}
+    for name, strategy in candidate_dict.items():
+        if draw(st.integers(0, 2)):
+            arguments[name] = draw(strategy)
+    return arguments
+
+
+def compile_or_none(policy_list, block):
+    """Return the compiled block builder, or None for a refused policy."""
+    try:
+        parsed_list = json_form.tool_policy_list_from_json(policy_list)
+        if block == "grant":
+            return cv.compile_grant_block(parsed_list, SCHEMA_BY_TOOL)
+        return cv.compile_caveat_block(parsed_list, SCHEMA_BY_TOOL)
+    except errors.PolicyError as error:
+        assert error.code in errors.CODE_LIST
+        event(f"refused: {error.code}")
+        return None
+
+
+def grant_token(policy_list):
+    builder = compile_or_none(policy_list, "grant")
+    return None if builder is None else builder.build(_key_pair.private_key)
+
+
+def is_allowed(token, arguments):
+    try:
+        ts.authorize_call(token, SERVER_NAME, TOOL_NAME, arguments, SCHEMA, now=NOW)
+    except (AuthorizationError, ts.ProjectionError):
+        return False
+    return True
+
+
+def is_projectable(arguments):
+    try:
+        ts.get_fact_list(SERVER_NAME, TOOL_NAME, arguments, SCHEMA, now=NOW)
+    except ts.ProjectionError:
+        return False
+    return True
+
+
+def expected_decision(policy_list, arguments):
+    return is_projectable(arguments) and passes(policy_list, arguments, SCHEMA)
+
+
+# the JSON form
+
+@given(value=st.one_of(json_values(), st.lists(st.fixed_dictionaries(
+    {"server": st.text(max_size=3), "tool": st.text(max_size=3),
+     "constraints": st.lists(st.one_of(constraints(), st.dictionaries(
+         st.sampled_from(["type", "path", "value", "values", "min", "max", "required",
+                          "domains", "root", "prefix", "after", "before", "ports"]),
+         json_values(max_leaves=4))), max_size=2)}), max_size=2)))
+# an unhashable type raised TypeError in the lookup of its parser
+@example(value=[{"server": "0", "tool": "0", "constraints": [{"type": []}]}])
+def test_json_form_reading_is_total(value):
+    try:
+        json_form.tool_policy_list_from_json(value)
+    except errors.PolicyError as error:
+        assert error.code in errors.CODE_LIST
+
+
+@given(policy=policies())
+def test_json_form_round_trip(policy):
+    try:
+        parsed = json_form.tool_policy_from_json(policy)
+    except errors.PolicyError:
+        return
+    written = json_form.tool_policy_to_json(parsed)
+    assert json_form.tool_policy_from_json(written) == parsed
+    assert json_form.tool_policy_to_json(json_form.tool_policy_from_json(written)) == written
+
+
+# compiled text
+
+STRING_LITERAL_PATTERN = re.compile(r'"([^"]*)"')
+# patterns are built from parameters checked by their grammars, and hold `\.`
+PATTERN_CALL_PATTERN = re.compile(r'\.matches\("[^"]*"\)')
+
+
+def as_instants(value):
+    """Return a JSON value with date-time strings written as UTC instants."""
+    if isinstance(value, dict):
+        return {key: as_instants(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [as_instants(item) for item in value]
+    if isinstance(value, str) and DATE_TIME_PATTERN.fullmatch(value):
+        return datetime.fromisoformat(value).astimezone(UTC)
+    return value
+
+
+DATE_TIME_PATTERN = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})")
+
+
+@given(policy_list=st.lists(policies(), min_size=1, max_size=2))
+def test_compiled_statements_are_lines_that_read_back(policy_list):
+    token = grant_token(policy_list)
+    if token is None:
+        return
+    source = token.block_source(0)
+    statement_list = ts.get_block_statement_list(token)[0]
+    assert source.count("\n") == len(statement_list)
+    for statement in statement_list:
+        for literal in STRING_LITERAL_PATTERN.findall(PATTERN_CALL_PATTERN.sub("", statement)):
+            assert not set(literal) & set(cv.UNSAFE_CHARACTERS), statement
+
+    recognized_list = [dc.recognize_check(statement, SCHEMA_BY_TOOL)
+                       for statement in statement_list
+                       if statement.startswith(("check if", "reject if"))]
+    assert all(recognized is not None for recognized in recognized_list), statement_list
+
+    compiled_list = [as_instants(json_form.constraint_to_json(recognized.constraint))
+                     for recognized in recognized_list if recognized.kind == dc.CONSTRAINT]
+    for policy in policy_list:
+        for constraint in policy["constraints"]:
+            written = as_instants(json_form.constraint_to_json(
+                json_form.constraint_from_json(constraint)))
+            if written["type"] in ("email_in_domain", "url_host_in", "path_beneath",
+                                   "name_prefix") and written["path"] in STRING_ARRAY_PATHS:
+                # items read back optional; the required array is a check of its own
+                written = {**written, "required": False}
+            assert written in compiled_list, (written, compiled_list)
+
+
+# decisions
+
+@given(policy=policies(), arguments=calls())
+def test_grant_block_decision_equals_the_reference(policy, arguments):
+    token = grant_token([policy])
+    if token is None:
+        return
+    expected = expected_decision([policy], arguments)
+    event(f"expected {'allow' if expected else 'deny'}")
+    assert is_allowed(token, arguments) is expected, token.block_source(0)
+
+
+@given(policy=policies(), arguments=calls())
+def test_caveat_block_decision_equals_the_reference(policy, arguments):
+    block = compile_or_none([policy], "caveat")
+    if block is None:
+        return
+    base = cv.compile_grant_block([cv.ToolPolicy(SERVER_NAME, TOOL_NAME, [])], SCHEMA_BY_TOOL)
+    token = base.build(_key_pair.private_key).append(block)
+    assert is_allowed(token, arguments) is expected_decision([policy], arguments), \
+        token.block_source(1)
+
+
+@given(grant=policies(), caveat=policies(), arguments=calls())
+def test_attenuation_never_widens(grant, caveat, arguments):
+    token = grant_token([grant])
+    block = compile_or_none([caveat], "caveat")
+    if token is None or block is None:
+        return
+    attenuated = token.append(block)
+    if is_allowed(attenuated, arguments):
+        assert is_allowed(token, arguments)
+        assert expected_decision([caveat], arguments)
+    else:
+        assert not expected_decision([grant, caveat], arguments)

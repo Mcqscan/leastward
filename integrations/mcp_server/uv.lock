@@ -34,10 +34,12 @@ provides-extras = ["models", "server"]
 dev = [
     { name = "ada-url", specifier = "==4.0.0" },
     { name = "hypothesis", specifier = "==6.170.10" },
+    { name = "hypothesis-jsonschema", specifier = "==0.23.2" },
     { name = "jsonschema", specifier = ">=4.26.0" },
     { name = "mcp", specifier = ">=2.3.0" },
     { name = "pydantic", specifier = ">=2" },
     { name = "pytest", specifier = ">=8" },
+    { name = "rfc8785", specifier = "==0.1.4" },
 ]
 
 [[package]]
