@@ -1,0 +1,147 @@
+{
+  "name": "call_schema_changed",
+  "input": {
+    "token": "EsQFCtcECgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2VydmVyCgFzCghtY3A6dG9vbAoBdAoKbWNwOnNjaGVtYQogY2E1Yjg2ZjE5Y2FkNGZiNzFhNWZiODcwOGNmMDc5ZTcKB21jcDphcmcKBWNvdW50CgttY3A6bGlzdGluZwoMbWNwOnJlc291cmNlChtodHRwczovL21jcC5leGFtcGxlLmNvbS9tY3AYBiIJCgcIgAgSAhACIgkKBwgKEgMYgQgiDgoMCAQSAxiCCBIDGIMIMiUKIwoCCBsSCAiECBIDCIUIGhMKBQoDCIUICgQKAhABCgQaAggDMm4KUgoCCBsSCAiGCBIDCIcIEggIiAgSAwiJCBo4CgUKAwiHCAoFCgMYgggKBBoCCBYKFiIUEgUKAwiJCBIFCgMYgwgSBBoCCBYKBBoCCBgKBBICCAEKGAoCCBsSEgiKCBIDGIIIEgMYgwgSAxiLCDKRAQpSCgIIGxIICIYIEgMIhwgSCAiICBIDCIkIGjgKBQoDCIcICgUKAxiCCAoEGgIIFgoWIhQSBQoDCIkIEgUKAxiDCBIEGgIIFgoEGgIIGAoEEgIIAQosCgIIGxIRCIwIEgdKBQoDGI0IEgMIhQgaEwoFCgMIhQgKBAoCEGQKBBoCCAIKDQoCCBsSBwiOCBICMAEyKAomCgIIGxIHCAUSAwiJCBoXCgUKAwiJCAoICgYggJy42AYKBBoCCAIyEAoOCgIIGxIICI8IEgMYkAgSJAgAEiDlzfSn9wXcnR-G22Qpyz0ra0DXE7qwnUFpH3WYAE0_UhpA3QyInHpcpnXLbXBbIgMSo6waxHUbZOO07MmYOWKt3Hk-rKWw7F_m1wDpzwMU6EfIoG6PuX76AgZb-x6y5yUPACgBGrYDCskCGAYyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAEKBBoCCAMyGgoYCgIIGxIICIYIEgMYgggSCAiICBIDGIMIMm4KUgoCCBsSCAiGCBIDCIcIEggIiAgSAwiJCBo4CgUKAwiHCAoFCgMYgggKBBoCCBYKFiIUEgUKAwiJCBIFCgMYgwgSBBoCCBYKBBoCCBgKBBICCAEKGAoCCBsSEgiKCBIDGIIIEgMYgwgSAxiLCDKRAQpSCgIIGxIICIYIEgMIhwgSCAiICBIDCIkIGjgKBQoDCIcICgUKAxiCCAoEGgIIFgoWIhQSBQoDCIkIEgUKAxiDCBIEGgIIFgoEGgIIGAoEEgIIAQosCgIIGxIRCIwIEgdKBQoDGI0IEgMIhQgaEwoFCgMIhQgKBAoCEAoKBBoCCAIKDQoCCBsSBwiOCBICMAESJAgAEiCPn8VyTWidZE0Kkk_WOyYdOZ-p7PcXc35obvJEXnisHhpAEaV-Zh1cTObOvVa8DsXCNKMKEW9sZtHacuplz_l8MmSoAIJI3b7FPRCrU4WLvBS43w9y0Ppzm4xgE-vH7HDSBCgBIiIKILdJZFRWZRSkyg9BY0-nkVj4P7rpb_kHPx-byxmTvOsX",
+    "blocks": [
+      "ad:compiler(2);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 1;\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"count\"], $v), $v <= 100 or mcp:listing(true);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
+      "check if mcp:projection($v), $v >= 1;\ncheck if mcp:server(\"example\"), mcp:tool(\"tool\");\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"count\"], $v), $v <= 10 or mcp:listing(true);\n"
+    ],
+    "operation": "call",
+    "emitter": {
+      "kind": "gateway",
+      "name": "https://mcp.example.com"
+    },
+    "time": "2026-06-01T00:00:00.123456Z",
+    "issuer_key_id": 7,
+    "server": "example",
+    "tool": "tool",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "free text"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "open",
+            "closed",
+            "shipped"
+          ]
+        },
+        "count": {
+          "type": "number"
+        },
+        "amount": {
+          "type": "number"
+        },
+        "flag": {
+          "type": "boolean"
+        },
+        "when": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "to": {
+          "type": "string",
+          "format": "email"
+        },
+        "url": {
+          "type": "string",
+          "format": "uri"
+        },
+        "file": {
+          "type": "string"
+        },
+        "branch": {
+          "type": "string"
+        },
+        "strings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "numbers": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "filter": {
+          "type": "object",
+          "properties": {
+            "limit": {
+              "type": "integer"
+            },
+            "region": {
+              "type": "string"
+            }
+          }
+        },
+        "page": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "text"
+      ]
+    },
+    "resource": "https://mcp.example.com/mcp",
+    "audit_arguments": false,
+    "arguments": {
+      "count": 5
+    }
+  },
+  "expected": {
+    "event": {
+      "event": "call_decided",
+      "at": "2026-06-01T00:00:00.123Z",
+      "emitter": {
+        "kind": "gateway",
+        "name": "https://mcp.example.com",
+        "profile": "0.1"
+      },
+      "token": {
+        "revocation_ids": [
+          "dd0c889c7a5ca675cb6d705b220312a3ac1ac4751b64e3b4ecc9983962addc793eaca5b0ec5fe6d700e9cf0314e847c8a06e8fb97efa02065bfb1eb2e7250f00",
+          "11a57e661d5c4ce6cebd56bc0ec5c234a30a116f6c66d1da72ea65cff97c3264a8008248ddbec53d10ab53858bbc14b8df0f72d0fa739b8c6013ebc7ec70d204"
+        ],
+        "user": "alice",
+        "issuer_key_id": 7,
+        "mode": "issuer"
+      },
+      "call": {
+        "server": "example",
+        "tool": "tool",
+        "resource": "https://mcp.example.com/mcp",
+        "arguments_hash": "a7b59f14220279bf034e35863bb5c8f0e489b130e214b6eead2d04fe26f2ea8b"
+      },
+      "decision": "deny",
+      "cause": "schema_changed",
+      "reason": "issuer grant: the schema of the tool \"tool\" changed since the token was issued; get a new token\nattenuation block 1: the schema of the tool \"tool\" changed since the token was issued; get a new token",
+      "failed_checks": [
+        {
+          "origin": 0,
+          "type": "schema_binding",
+          "reason": "the schema of the tool \"tool\" changed since the token was issued; get a new token"
+        },
+        {
+          "origin": 1,
+          "type": "schema_binding",
+          "reason": "the schema of the tool \"tool\" changed since the token was issued; get a new token"
+        }
+      ]
+    }
+  },
+  "notes": "The tool's schema changed since the token was compiled (count became a number): cause schema_changed, the failed schema bindings, and the reason telling to get a new token."
+}

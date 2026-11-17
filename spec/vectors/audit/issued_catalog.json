@@ -1,0 +1,50 @@
+{
+  "name": "issued_catalog",
+  "input": {
+    "token": "ErcBCk0KB2NhdGFsb2cKB2V4YW1wbGUKAXQYAyIKCggIgAgSAxiBCDIoCiYKAggbEgcIBRIDCIIIGhcKBQoDCIIICggKBiCsmfPQBgoEGgIIAhIkCAASIGN5ZvyQPD0ngqUykjOma2Lm96w03d1clXlbkhkxyZj0GkDvFaihI0g-3DUqBleItcTV66teRnvmsHFVQeazTZM_DWnrahVHsbCxvktONF3STT3jhEzzFEhSIbskS7r2q0sHIiIKIFTP2UbWBRnnN2fLOJrvgnBb7pBrseAOX6ydHntmTE9F",
+    "blocks": [
+      "catalog(\"example\");\ncheck if time($t), $t <= 2026-06-01T00:05:00Z;\n"
+    ],
+    "operation": "issue",
+    "emitter": {
+      "kind": "issuer",
+      "name": "https://issuer.example.com"
+    },
+    "time": "2026-06-01T00:00:00.123456Z",
+    "issuer_key_id": 7,
+    "client": null,
+    "server": "example",
+    "resource": null,
+    "tools": [],
+    "policies": [],
+    "expires_at": "2026-06-01T00:05:00Z",
+    "catalog": true
+  },
+  "expected": {
+    "event": {
+      "event": "token_issued",
+      "at": "2026-06-01T00:00:00.123Z",
+      "emitter": {
+        "kind": "issuer",
+        "name": "https://issuer.example.com",
+        "profile": "0.1"
+      },
+      "token": {
+        "revocation_ids": [
+          "ef15a8a123483edc352a065788b5c4d5ebab5e467be6b0715541e6b34d933f0d69eb6a1547b1b0b1be4b4e345dd24d3de3844cf314485221bb244bbaf6ab4b07"
+        ],
+        "user": null,
+        "issuer_key_id": 7,
+        "mode": "issuer"
+      },
+      "client": null,
+      "server": "example",
+      "resource": null,
+      "tools": [],
+      "policies": [],
+      "expires_at": "2026-06-01T00:05:00Z",
+      "catalog": true
+    }
+  },
+  "notes": "A catalog token: no client, no resource, no tools or policies, catalog true."
+}

@@ -68,7 +68,22 @@ Implementation details:
         trust are left out (Biscuit's and the deployment's): the runner
         trusts the test key, under the root key id None the tokens carry,
         for every server and with catalog facts, and verifies without a
-        server.
+        server;
+      - audit: the event an emitter (`emitter`: kind and name) builds at
+        `time` for one `operation`, with the root key id `issuer_key_id`,
+        compared as a JSON value with `expected.event` (member order free):
+        `call` decides like a resource server (`rs.decide_call`: the
+        listing question, then the authorization; arguments from
+        `arguments`, or parsed from `arguments_text` by
+        `ts.parse_request_body`) and builds `call_decided`; `listing`
+        builds `listing_served` from the tools in input order that
+        `rs.get_listed_tool_set` lists, or all of them for a catalog token
+        (`rs.has_catalog_access`); `verify` runs `rs.verify_token` (the
+        token, or `raw_token` that does not decode) with an issuer trusted
+        for `trusted_servers`, for `server` and `resource`: a
+        `token_rejected` event, or `null` when it verifies; `issue` and
+        `append` build `token_issued` and `block_appended` from a stored
+        token and the operation's inputs.
 
 Usage tips:
     uv run pytest tests/test_vectors.py -v
@@ -80,6 +95,7 @@ from datetime import datetime
 from pathlib import Path
 
 import pytest
+from agentdiet.audit import audit
 from agentdiet.caveats import caveats as cv
 from agentdiet.caveats import decompiler as dc
 from agentdiet.caveats import errors, json_form
@@ -98,7 +114,7 @@ from biscuit_auth import (
 
 VECTOR_DIR = Path(__file__).resolve().parents[3] / "spec" / "vectors"
 FAMILY_LIST = ["normalization", "projection", "compilation", "authorization", "decompilation",
-               "listing", "refusal", "verification", "rejection"]
+               "listing", "refusal", "verification", "rejection", "audit"]
 CASE_KEY_LIST = ["name", "input", "expected", "notes"]
 
 _KEY_DICT = json.loads((VECTOR_DIR / "keys.json").read_text())
@@ -360,3 +376,67 @@ def test_refusal(case):
         assert expected == {"outcome": "token_error", "reason": str(error)}
         return
     assert expected == {"outcome": "allowed"}
+
+
+@pytest.mark.parametrize("case", load_case_list("audit"))
+def test_audit(case):
+    case_input, expected = case["input"], case["expected"]
+    emitter_dict = audit.get_emitter_dict(case_input["emitter"]["kind"],
+                                          case_input["emitter"]["name"])
+    now = parse_time(case_input["time"])
+    key_id = case_input["issuer_key_id"]
+    operation = case_input["operation"]
+    event = None
+    if operation == "verify":
+        issuer = rs.TrustedIssuer("vectors", key_id, PUBLIC_KEY,
+                                  frozenset(case_input["trusted_servers"]))
+        if "token" in case_input:
+            load_token(case_input)
+        try:
+            rs.verify_token(case_input.get("raw_token", case_input.get("token")),
+                            {None: issuer}, case_input["server"], case_input["resource"], now)
+        except rs.TokenError as error:
+            event = audit.build_token_rejected(
+                emitter_dict, now, error.rejection_class, case_input["server"],
+                case_input["resource"], error.token,
+                None if error.issuer is None else error.issuer.root_key_id)
+    elif operation == "call":
+        token = load_token(case_input)
+        arguments = (ts.parse_request_body(case_input["arguments_text"])
+                     if "arguments_text" in case_input else case_input["arguments"])
+        decision = rs.decide_call(token, case_input["server"], case_input["tool"], arguments,
+                                  case_input["schema"], case_input["resource"], now=now)
+        event = audit.build_call_decided(emitter_dict, now, token, key_id, case_input["server"],
+                                         case_input["tool"], case_input["resource"], arguments,
+                                         decision, case_input["audit_arguments"])
+    elif operation == "listing":
+        token = load_token(case_input)
+        server = case_input["server"]
+        schema_by_name = {tool["name"]: tool["schema"] for tool in case_input["tools"]}
+        catalog_issuer = rs.TrustedIssuer("vectors", key_id, PUBLIC_KEY, frozenset(),
+                                          catalog=True)
+        is_catalog = rs.has_catalog_access(token, catalog_issuer, server)
+        listed_set = (set(schema_by_name) if is_catalog else
+                      rs.get_listed_tool_set(token, server, schema_by_name,
+                                             case_input["resource"], now=now))
+        event = audit.build_listing_served(
+            emitter_dict, now, token, key_id, server, case_input["resource"],
+            [tool["name"] for tool in case_input["tools"] if tool["name"] in listed_set],
+            catalog=is_catalog)
+    elif operation == "issue":
+        event = audit.build_token_issued(
+            emitter_dict, now, load_token(case_input), key_id, case_input["client"],
+            case_input["server"], case_input["resource"], case_input["tools"],
+            json_form.tool_policy_list_from_json(case_input["policies"]),
+            parse_time(case_input["expires_at"]), catalog=case_input.get("catalog", False),
+            catalog_index=case_input.get("catalog_index", False))
+    else:
+        expires_at = case_input.get("expires_at")
+        event = audit.build_block_appended(
+            emitter_dict, now, load_token(case_input), key_id,
+            json_form.tool_policy_list_from_json(case_input["policies"]),
+            agent=case_input.get("agent"),
+            expires_at=parse_time(expires_at) if expires_at else None)
+
+    # through JSON, as the event is written: compared as a JSON value
+    assert json.loads(json.dumps(event)) == expected["event"]
