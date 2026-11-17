@@ -20,7 +20,15 @@ The profile says how an MCP (Model Context Protocol) `tools/call` is authorized 
 
 ## 1. Scope and conformance
 
-To be written: the scope, the roles an implementation conforms as (compiler, authorizer, reader, emitter) with the vector families of each, and versions.
+The profile covers the two MCP methods that tool rights are about, `tools/call` and `tools/list`: the facts of a call (chapters 2 to 4), the constraints and the blocks they compile to (chapters 5 and 6), the authorization of calls and listings (chapter 7), the texts that describe a token to its holder (chapter 8), where a token's authority comes from (chapter 9), the audit events (chapter 10), and the JSON form of policies (chapter 11).
+
+It does not cover:
+
+- other MCP methods (resources, prompts), except that an authorizer forwarding them asks for one listed tool (section 7.4);
+- how a client obtains a token (MCP authorization, OAuth flows, consent), and how a resource server decides which root keys it trusts and for which servers (section 7.1);
+- revocation, budgets and rate limits;
+- validation of arguments against the tool's schema beyond the type check of the projection (section 4.2), and anything about a tool's results;
+- time limits of an authorization (section 7.5) and the delivery of audit events (section 10.10), which are deployment settings.
 
 ### 1.1 Conventions
 
@@ -32,6 +40,63 @@ The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD", "S
 - A **vector** is named `family/case`: the file `vectors/<family>/<case>.json`. A rule followed by vector names is pinned by those cases; an implementation that passes them shows the behaviour the rule describes.
 - Datalog is written as the Biscuit library renders it (section 6.6). In templates, a name in capitals (`S`, `PATH`, `VALUE`) stands for a literal, written as section 6.6 says.
 - JSON values are those of [RFC 8259](https://www.rfc-editor.org/rfc/rfc8259). The order of an object's members is the order of the text the object was read from; where a rule depends on it, it says so.
+- Sections marked informative, notes ("Note:") and examples are not normative; neither is [`rationale.md`](rationale.md). Everything else is.
+
+### 1.2 Roles
+
+An implementation conforms in one or more **roles**. It conforms in a role when it follows the rules of that role's chapters and gives the expected result of every vector of that role's families (section 1.4).
+
+| Role | What it does | Chapters | Vector families |
+| --- | --- | --- | --- |
+| compiler | reads tool schemas and turns policies into grant and caveat blocks | 2, 3, 5, 6, 11 | `normalization`, `compilation` (`block_source`), `rejection` |
+| authorizer | verifies tokens, projects calls, decides calls and listings | 2, 3, 4, 7, 9 | `normalization`, `projection`, `verification`, `authorization` (`decision`, `failed_checks`) |
+| reader | describes a token to its holder: refusal reasons and listings | 8, 11 | `decompilation`, `compilation` (`recognized`), `authorization` (`reason`, `token_error`), `refusal`, `listing` |
+| emitter | builds audit events | 10, 11 | `audit` |
+
+An authorizer that answers a refused call with a reason, as section 8.4 says it does, is also a reader; one that records its decisions is also an emitter. An issuer is a compiler, and an emitter when it records issuances. A harness (a program that appends caveat blocks for agents) is a compiler, and an emitter when it records them.
+
+The vectors show the rules; they do not replace them. A rule no vector pins (a SHOULD, a requirement on what a deployment configures) is still part of its role, and a result the vectors give for one input does not license another rule for inputs they do not cover.
+
+### 1.3 Versions
+
+| Version | Value | Where it is written | Changes when |
+| --- | --- | --- | --- |
+| Profile | `0.1` | this document, `vectors/VERSION`, `emitter.profile` of audit events (section 10.2) | a vector or a normative rule changes |
+| Compiler | `2` | `ad:compiler(2)` in grant blocks (section 6.1) | the compiled text changes so that an authorizer or a reader of the previous version would decide or read a block differently |
+| Projection | `1` | `mcp:projection(1)`, emitted by authorizers (section 2.2), and the projection check of every block (section 6.4) | the projection emits facts the previous version does not |
+
+Version 0.1 of the profile requires compiler 2 (`MIN_COMPILER_VERSION`, section 7.1) and projection 1. Blocks and authorizers use Biscuit's Datalog 3.3 (section 2.1), and blocks are compared in the rendering of biscuit-rust 6.0.0 (section 6.6).
+
+After 0.1, every change to a vector or to a normative rule gives a new profile version, recorded in [`CHANGELOG.md`](CHANGELOG.md). Corrections that change no rule (wording, notes, examples, the rationale) do not. While the major version is 0, a new minor version may refuse what the previous one accepted; an implementation states the profile version it conforms to.
+
+### 1.4 Vectors
+
+The vectors are JSON files, `vectors/<family>/<case>.json`, each an object with `name` (the case's file name), `input`, `expected`, and `notes`, which says what the case shows and is not compared. `vectors/VERSION` holds the profile version. `vectors/keys.json` holds the Ed25519 test key pair that signs the vectors' tokens, raw bytes in hexadecimal; it is public, and an implementation MUST NOT trust it outside tests.
+
+Members common to several families:
+
+- `token`: a Biscuit token, URL-safe base64, signed with the test key, without root key id. Block keys are random, so a token is data: a runner reads it, never regenerates it.
+- `blocks`: the rendered text of each block of `token` (section 6.6). A runner compares it with its library's rendering, byte for byte, before anything else: a different rendering is a different profile.
+- `time`: the time of the request, RFC 3339; `resource`: the canonical URI of the called endpoint (section 4.1).
+- `schema`: a tool's `inputSchema`; `schemas`: a list of `server`, `tool`, `schema`.
+- `server`, `tool`, `arguments`: the called server, tool and arguments.
+
+What each family checks:
+
+| Family | Operation | `expected` |
+| --- | --- | --- |
+| `normalization` | read `schema` (chapter 3); `edited_schema`, when present, too | `normalized`, `summary`, `schema_hash` when given; `edited_schema_hash` and `same_hash` for an edit |
+| `projection` | project a call (chapter 4): `arguments`, or the raw text of a `tools/call` request in `request` (section 4.6) | `facts`, the rendered facts in any order; or `error`: `unprojectable` with `code` and `path` (section 4.5), or `invalid_request` |
+| `compilation` | compile `policies` (chapter 11) into a grant or a caveat block (`block`), the caveat block appended to a token whose authority block is empty | `block_source`, byte for byte; `recognized`, what each statement reads back as (section 8.3), `null` for a fact or an unrecognised check |
+| `rejection` | compile policies that are refused | `stage` (`policy`, `resource`, `compile`) and `class`, the code (section 5.7) |
+| `verification` | `operation`: verify the token (section 7.1), or read its user or catalog access (section 7.2); the runner trusts the test key for every server, with catalog access | `outcome` and `reason`, `allowed`, or `user` |
+| `authorization` | authorize a call, or a listing when `listing` is true (chapter 7) | `decision`; `failed_checks`, each `origin` (a block index or `authorizer`) and `check` (its text), in any order; for a denied call, `reason` (section 8.4) or `token_error` |
+| `decompilation` | read a `check` back with `schemas` (section 8.3), or split the blocks of a `token` (section 8.1) | `recognized`, or `statements` |
+| `listing` | list `tools` for a token (sections 7.4 and 8.5) | `tools`, as listed |
+| `refusal` | `operation`: decide a call as a resource server, or ask whether the token lists the tool (section 7.4) | `outcome` (`allowed`, `denied`, `token_error`, `listed`, `unknown_tool`) and `reason` |
+| `audit` | `operation` (`issue`, `append`, `listing`, `call`, `verify`, `request`) by an `emitter` at `time` (chapter 10) | `event`, compared as a JSON value, or `null` when none is emitted |
+
+The reference runner, `python/agentdiet/tests/test_vectors.py` in the source repository, reads nothing but the vector files and the implementation's public interface; it is the model for runners in other languages.
 
 ## 2. Vocabulary
 
@@ -67,7 +132,7 @@ The compiler writes these facts in a grant block (section 6.1):
 
 The issuer mode (chapter 9) adds `catalog(S)` and `catalog_index(true)` to the authority block of catalog tokens; section 7.2 says how they are read.
 
-The profile reserves the predicates whose names start with `mcp:` or `ad:`, and `time`, `right`, `user`, `catalog` and `catalog_index`: the authorizer's queries (section 7.2) and its allow policy read them, so another fact of one of them could grant or change authority. An authorizer MUST NOT add facts of reserved predicates other than its own facts of the first table, nor rules whose head is a reserved predicate, and MUST NOT add `mcp:listing(true)` when it authorizes a call.
+The profile reserves the predicates whose names start with `mcp:` or `ad:`, and `time`, `right`, `user`, `catalog` and `catalog_index`: the authorizer's queries (section 7.2) and its allow policy read them, so another fact of one of them could grant or change authority. An authorizer MUST NOT add facts of reserved predicates other than its own facts of the first table (and, in the JWT-bound mode, the `right` and `user` facts of section 9.2), nor rules whose head is a reserved predicate, and MUST NOT add `mcp:listing(true)` when it authorizes a call.
 
 ### 2.3 Paths
 
@@ -1403,7 +1468,56 @@ Two types explain differently: `forbid`: an object or array, `` `P` must be a si
 
 ## 9. Authority modes
 
-To be written: the issuer mode, and the JWT-bound mode (specified, not yet implemented).
+An authority mode says where a token's rights come from: who signs the authority block, what it may hold, and what the authorizer adds. Everything else (the projection, the caveat blocks, authorization, refusals, listings) is the same in every mode. Version 0.1 has one mode, the issuer mode; the JWT-bound mode (section 9.2) is specified at the level of its design and not yet part of conformance.
+
+### 9.1 Issuer mode
+
+The authority block is a grant block (section 6.1), signed by an **issuer** with a key the resource server trusts, under the key's root key id. The issuer is the root of authority: it decides which tools of which server a user may call, compiles them against the tools' schemas, and hands the token to the user's client. A token's rights are the `right` facts of its authority block (section 7.2); appended blocks only narrow them.
+
+- An issuer SHOULD bind each token to one endpoint with the audience check (section 6.4), the canonical URI of the server the token is for: MCP authorization requires a token issued for one audience, and without the check a token is accepted by every resource server that trusts the issuer for its tools' server. A token bound to another endpoint is a token error (section 7.1).
+- An issuer MAY append caveat blocks before it hands the token out (the user's choices on a consent page, for example); the token without them MUST NOT leave the issuer. Its `token_issued` event records them (section 10.3).
+- Which issuers a resource server trusts, for which servers, is the deployment's (section 7.1, step 1).
+
+**Catalog tokens.** An issuer compiles policies against the tools' current schemas, so it reads them from the resource servers, with tokens of its own that grant no call:
+
+- a **catalog token** for a server `S` has an authority block holding `catalog(S)` and an expiry check (section 6.4), and nothing else. A resource server that trusts the issuer with catalog access lists every tool of `S` for it (section 7.2) and allows no call, since the token has no `right` fact;
+- a **server list token** has `catalog_index(true)` instead: it lets the issuer ask a deployment which servers it is trusted for. How that list is served is the deployment's.
+
+An issuer SHOULD give them a short lifetime (the reference: minutes), and never hands them out. Resource servers count catalog facts only for issuers trusted with catalog access, and only in the authority block (section 7.2).
+
+Vectors:
+
+- `verification/catalog_granted`
+- `verification/catalog_other_server`
+- `verification/catalog_index_granted`
+- `audit/issued_catalog`
+- `audit/issued_catalog_index`
+
+### 9.2 JWT-bound mode
+
+Status: specified, not yet implemented. This section has no vectors and is not part of conformance to version 0.1; its details (the header carrying the Biscuit, the forms of `cnf` accepted, the scope map) come with its implementation, in a later profile version.
+
+In this mode, the operator's own authorization server is the root of authority, and no AgentDiet issuer runs. A client presents two tokens:
+
+- a **JWT access token** ([RFC 9068](https://www.rfc-editor.org/rfc/rfc9068)) issued by the operator's authorization server, whose scopes grant tools, and which is key-bound: its `cnf` claim ([RFC 7800](https://www.rfc-editor.org/rfc/rfc7800)) holds the agent's public key (`jwk`, an Ed25519 OKP key) or its thumbprint (`jkt`, [RFC 7638](https://www.rfc-editor.org/rfc/rfc7638), as DPoP uses it);
+- a **Biscuit** whose authority block is signed by that key, and which can only subtract.
+
+**Binding.** The Biscuit's authority block holds `ad:bound_jwt(J)`, `J` the JWT's `jti`, and is verified with the key of the JWT's `cnf`, not with a configured issuer key. The resource server verifies the JWT as its deployment says (signature, issuer, audience, expiry), then the Biscuit with that key, and accepts the pair only when the authority block holds exactly one `ad:bound_jwt` fact, equal to the JWT's `jti`.
+
+**Rights.** The authority block grants nothing: besides `ad:bound_jwt` and `ad:compiler`, it holds checks only, written as a caveat block's (section 6.2). The resource server MUST refuse a Biscuit whose authority block holds any other fact of a reserved predicate (section 2.2), or a rule: the agent signs that block, and the authorizer's allow policy reads `right` facts of the authority block. Instead, the authorizer adds, as its own facts:
+
+- `right(S, T)` for each tool the JWT's scopes grant, through a map from scopes to tools that the operator configures (or per-tool scopes, once MCP defines them);
+- `user(U)`, `U` the JWT's `sub`.
+
+The projection, the checks of every block, the policies of section 7.3, listings and refusals are those of the issuer mode.
+
+**Lifecycle.** Expiry, refresh and revocation are the JWT's: an expired JWT is a token error. The Biscuit may carry its own, shorter expiry (section 6.4).
+
+**Theft.** A stolen pair grants no more than the pair: its blocks still apply. A stolen JWT alone is refused, since no Biscuit bound to it can be signed without the key. The agent's private key stays with the agent that holds the JWT: a sub-agent receives the pair with blocks appended for it, never the key, with which it could sign a new Biscuit without those blocks.
+
+**Without `cnf`.** A resource server MAY accept a JWT that is not key-bound, with an optional Biscuit that restricts it, where theft resistance is not needed. This is a weaker variant: whoever holds the JWT can drop the Biscuit.
+
+Audit events of this mode have `token.mode` `jwt_bound` and `token.jti`, the JWT's `jti` (section 10.2).
 
 ## 10. Audit events
 
@@ -1433,7 +1547,7 @@ Every event has:
   - `revocation_ids`: the token's revocation identifiers, one per block, in block order, in lower-case hexadecimal, as Biscuit gives them. Appending a block keeps the ids of the earlier blocks and adds one, so the ids of a token start with those of the token it was attenuated from: this is how events of one chain are joined;
   - `user`: the user of the authority block, read as section 7.2 says, or `null`;
   - `issuer_key_id`: the root key id the token was signed or verified with, an integer, or `null` when it has none;
-  - `mode`: the authority mode (chapter 9), `issuer` in this version.
+  - `mode`: the authority mode (chapter 9), `issuer` in this version; `jwt_bound` for the mode of section 9.2, whose events also have `jti`, the JWT's `jti`.
 
 Vectors:
 
