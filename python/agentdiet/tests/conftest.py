@@ -7,8 +7,10 @@ Implementation details:
     - `default`: 100 examples per property, no deadline (Biscuit
       authorizations vary in time with the host's load), the example
       database on, so a failure found once is tried first on the next run.
-    - `long`: 10 000 examples per property, for runs by hand before a
-      release or after a change to the code a property covers.
+    - `long`: 10 000 examples per property, for runs before a release
+      (the pre-release workflow) or after a change to the code a property
+      covers. A failure prints a `@reproduce_failure(...)` line: pasted
+      over the test, it replays that exact input locally.
     - the profile is chosen by the `HYPOTHESIS_PROFILE` environment
       variable. Property tests take their example count from the profile:
       they set no `max_examples` of their own.
@@ -27,7 +29,7 @@ LONG_PROFILE = "long"
 
 settings.register_profile("default", max_examples=100, deadline=None,
                           suppress_health_check=[HealthCheck.too_slow])
-settings.register_profile(LONG_PROFILE, max_examples=10_000, deadline=None,
+settings.register_profile(LONG_PROFILE, max_examples=10_000, deadline=None, print_blob=True,
                           suppress_health_check=[HealthCheck.too_slow,
                                                  HealthCheck.data_too_large])
 settings.load_profile(os.environ.get("HYPOTHESIS_PROFILE", "default"))
