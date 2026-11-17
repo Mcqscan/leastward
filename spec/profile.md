@@ -1,6 +1,6 @@
 # The AgentDiet profile
 
-Version 0.1, **draft**: chapters 1, 9 and 11 are not written yet, and the text may change until the version is final. The conformance vectors of this version are in [`vectors/`](vectors/) (`vectors/VERSION`). The reasons behind the rules are in [`rationale.md`](rationale.md), which is not normative.
+Version 0.1, 2026-11-17. The conformance vectors of this version are in [`vectors/`](vectors/) (`vectors/VERSION`); changes between versions are in [`CHANGELOG.md`](CHANGELOG.md). The reasons behind the rules are in [`rationale.md`](rationale.md), which is not normative.
 
 The profile says how an MCP (Model Context Protocol) `tools/call` is authorized with a Biscuit token: how a call becomes facts, how a tool's input schema is read, what each constraint compiles to, how a block is read back for refusals and listings, and which limits apply. Two different implementations (e.g., *Python* and *TypeScript*) that follow it accept and refuse the same calls with the same tokens, and explain their refusals in the same words.
 
