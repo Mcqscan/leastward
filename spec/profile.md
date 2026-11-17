@@ -1,6 +1,8 @@
 # The AgentDiet profile
 
-Version 0.1, 2026-11-17. The conformance vectors of this version are in [`vectors/`](vectors/) (`vectors/VERSION`); changes between versions are in [`CHANGELOG.md`](CHANGELOG.md). The reasons behind the rules are in [`rationale.md`](rationale.md), which is not normative.
+Version 0.1, 2026-11-17. Copyright 2026 MCQ SAS. Editor: Konstantin Akhmadeev.
+
+The conformance vectors of this version are in [`vectors/`](vectors/) (`vectors/VERSION`); changes between versions are in [`CHANGELOG.md`](CHANGELOG.md). The reasons behind the rules are in [`rationale.md`](rationale.md), which is not normative.
 
 The profile says how an MCP (Model Context Protocol) `tools/call` is authorized with a Biscuit token: how a call becomes facts, how a tool's input schema is read, what each constraint compiles to, how a block is read back for refusals and listings, and which limits apply. Two different implementations (e.g., *Python* and *TypeScript*) that follow it accept and refuse the same calls with the same tokens, and explain their refusals in the same words.
 
@@ -1474,14 +1476,14 @@ An authority mode says where a token's rights come from: who signs the authority
 
 The authority block is a grant block (section 6.1), signed by an **issuer** with a key the resource server trusts, under the key's root key id. The issuer is the root of authority: it decides which tools of which server a user may call, compiles them against the tools' schemas, and hands the token to the user's client. A token's rights are the `right` facts of its authority block (section 7.2); appended blocks only narrow them.
 
-- An issuer SHOULD bind each token to one endpoint with the audience check (section 6.4), the canonical URI of the server the token is for: MCP authorization requires a token issued for one audience, and without the check a token is accepted by every resource server that trusts the issuer for its tools' server. A token bound to another endpoint is a token error (section 7.1).
-- An issuer MAY append caveat blocks before it hands the token out (the user's choices on a consent page, for example); the token without them MUST NOT leave the issuer. Its `token_issued` event records them (section 10.3).
+- An issuer SHOULD bind each token to one endpoint with the audience check (section 6.4), `check if mcp:resource(U)`, `U` the canonical URI of the server the token is for, as MCP authorization requires. Without the check, a token is accepted by every resource server that trusts the issuer for its tools' server. A token bound to another endpoint is a token error (section 7.1).
+- An issuer MAY append caveat blocks of its own before it hands the token out (the user's choices on a consent page, for example). When it does, it hands out only the token that ends with those blocks: the token as it was before them MUST NOT leave the issuer, since any holder of it could drop the restrictions. Its `token_issued` event records them (section 10.3).
 - Which issuers a resource server trusts, for which servers, is the deployment's (section 7.1, step 1).
 
 **Catalog tokens.** An issuer compiles policies against the tools' current schemas, so it reads them from the resource servers, with tokens of its own that grant no call:
 
 - a **catalog token** for a server `S` has an authority block holding `catalog(S)` and an expiry check (section 6.4), and nothing else. A resource server that trusts the issuer with catalog access lists every tool of `S` for it (section 7.2) and allows no call, since the token has no `right` fact;
-- a **server list token** has `catalog_index(true)` instead: it lets the issuer ask a deployment which servers it is trusted for. How that list is served is the deployment's.
+- a **server list token** has `catalog_index(true)` instead. It lets the issuer ask a deployment that fronts several servers (a gateway) which of them trust the issuer; how the deployment answers (the reference gateway's `GET /servers`) is not specified here, only how the fact is read (section 7.2).
 
 An issuer SHOULD give them a short lifetime (the reference: minutes), and never hands them out. Resource servers count catalog facts only for issuers trusted with catalog access, and only in the authority block (section 7.2).
 
