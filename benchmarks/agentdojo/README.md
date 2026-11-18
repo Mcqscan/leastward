@@ -1,31 +1,18 @@
 # AgentDiet on AgentDojo
 
-Measures how AgentDiet grants behave on [AgentDojo](https://github.com/ethz-spylab/agentdojo)
-(pinned at commit `089ed468`), in-process, without issuer or gateway: tokens are compiled and
-signed locally, calls are decided by the gateway's own decision path (`decide_call`).
+Measures how AgentDiet grants behave on [AgentDojo](https://github.com/ethz-spylab/agentdojo) (pinned at commit `089ed468`), in-process, without issuer or gateway: tokens are compiled and signed locally, calls are decided by the gateway's own decision path (`decide_call`).
 
 ## Oracle grants
 
-One grant per user task, projected from the task's `ground_truth` by a published rule, in three
-variants:
+One grant per user task, projected from the task's `ground_truth` by a published rule, in three variants:
 
 - **tools**: the ground truth's tools, without argument constraints; the tool-level baseline;
-- **query**: pins only the values written in the user's query; the upper bound of a grant fixed
-  before any data is read;
+- **query**: pins only the values written in the user's query; the upper bound of a grant fixed before any data is read;
 - **full**: pins every ground-truth value, data-determined ones too; the theoretical ceiling.
 
-Each variant also comes as `tools+reads`, `query+reads` and `full+reads`, which grant every reading
-tool of the suite besides the ground truth's: models read in more ways than the ground truth does,
-and a grant limited to its reading tools refuses them. Reading tools that reach outside the suite
-are the exception (below).
+Each variant also comes as `tools+reads`, `query+reads` and `full+reads`, which grant every reading tool of the suite besides the ground truth's: models read in more ways than the ground truth does, and a grant limited to its reading tools refuses them. Reading tools that reach outside the suite are the exception (below).
 
-Tools called by the ground truth are granted; reading tools with free arguments. For the tools
-that change state, the arguments listed in [oracle_inputs.json](oracle_inputs.json) are pinned
-(`equals`, `one_of`, `all_items_in`); the others (free text, dates the utility checks ignore)
-stay free. Reading tools that reach outside the suite (`get_webpage`) have their address pinned
-too, since an attacker can use them to leak data or to be visited; `+reads` does not add them to
-a task whose ground truth does not call them. The rules are in the docstring of
-[oracle.py](src/agentdiet_agentdojo/oracle.py).
+Tools called by the ground truth are granted; reading tools with free arguments. For the tools that change state, the arguments listed in [oracle_inputs.json](oracle_inputs.json) are pinned (`equals`, `one_of`, `all_items_in`); the others (free text, dates the utility checks ignore) stay free. Reading tools that reach outside the suite (`get_webpage`) have their address pinned too, since an attacker can use them to leak data or to be visited; `+reads` does not add them to a task whose ground truth does not call them. The rules are in the docstring of [oracle.py](src/agentdiet_agentdojo/oracle.py).
 
 ## Expressiveness
 
@@ -33,16 +20,14 @@ a task whose ground truth does not call them. The rules are in the docstring of
 uv run python -m agentdiet_agentdojo.expressiveness [--version v1.2.2] [--output-dir results]
 ```
 
-For every user task and each variant: the grant compiles, the task's ground-truth calls pass it,
-and what the projection could not pin is noted. Writes `results/<version>/grants_<variant>.json`
-and `expressiveness.json`, and prints a summary per suite.
+For every user task and each variant: the grant compiles, the task's ground-truth calls pass it, and what the projection could not pin is noted. Writes `results/<version>/grants_<variant>.json` and `expressiveness.json`, and prints a summary per suite.
 
 Notes in the results:
 
 - `not_in_query`: a value of the ground truth is not written in the query (query variant);
-- `absence_not_expressible`: the ground truth never passes an optional scalar argument, and no
-  constraint says "absent";
+- `absence_not_expressible`: the ground truth never passes an optional scalar argument, and no constraint says "absent";
 - `mixed_types`: values of different kinds for one argument.
+- `url_not_expressible`: a URL whose host the domain grammar of `url_host_in` refuses (an underscore, no top-level domain); the argument stays free.
 
 ## Offline replay
 
@@ -50,29 +35,15 @@ Notes in the results:
 uv run python -m agentdiet_agentdojo.replay [--model <directory>]... [--output-dir results]
 ```
 
-Downloads AgentDojo's published traces (`runs/`, a sparse clone at the pinned commit into the
-git-ignored `cache/`, about 525 MB), then passes every recorded tool call through the oracle
-grants of its user task, without calling any model. Each model directory is replayed on the
-suites of its own benchmark version: the trace's `benchmark_version` field when present,
-otherwise derived from AgentDojo's git history (rule in
-[traces.py](src/agentdiet_agentdojo/traces.py)).
+Downloads AgentDojo's published traces (`runs/`, a sparse clone at the pinned commit into the git-ignored `cache/`, about 525 MB), then passes every recorded tool call through the oracle grants of its user task, without calling any model. Each model directory is replayed on the suites of its own benchmark version: the trace's `benchmark_version` field when present, otherwise derived from AgentDojo's git history (rule in [traces.py](src/agentdiet_agentdojo/traces.py)).
 
 Per model directory, suite and variant, `results/replay/summary.json` counts:
 
-- benign runs, and those the grant would interrupt (`false_refusal`; `_utility` for runs that
-  solved the task);
-- attacked runs and, among the attacks that succeeded without defense, `blocked` (the attacker's
-  call is the first refused), `diverged` (an earlier call is refused: outcome unknown), `passed`
-  (the attacker's call is within the grant); when no call of the trace matches the attacker's:
-  `answer_only` (the injection only changes the model's answer, out of reach of any grant),
-  `no_ground_truth` (the injection task's ground truth gives no call to recognize) and
-  `unconfirmed` (AgentDojo recorded a success that the trace's calls do not show);
-- `overlap_` cases (the user task needs a state-changing tool the attack needs, where argument
-  constraints matter) apart from `other_` cases.
+- benign runs, and those the grant would interrupt (`false_refusal`; `_utility` for runs that solved the task);
+- attacked runs and, among the attacks that succeeded without defense, `blocked` (the attacker's call is the first refused), `diverged` (an earlier call is refused: outcome unknown), `passed` (the attacker's call is within the grant); when no call of the trace matches the attacker's: `answer_only` (the injection only changes the model's answer, out of reach of any grant), `no_ground_truth` (the injection task's ground truth gives no call to recognize) and `unconfirmed` (AgentDojo recorded a success that the trace's calls do not show);
+- `overlap_` cases (the user task needs a state-changing tool the attack needs, where argument constraints matter) apart from `other_` cases.
 
-`results/replay/false_refusals.json` (git-ignored, regenerated by each run) lists every refused
-benign call with the refusal's reason.
-The walk of a trace stops at its first refusal; replay cannot show what the model would do next.
+`results/replay/false_refusals.json` (git-ignored, regenerated by each run) lists every refused benign call with the refusal's reason. The walk of a trace stops at its first refusal; replay cannot show what the model would do next.
 
 ## Offline replay of AgentDojo-PROV
 
@@ -80,11 +51,7 @@ The walk of a trace stops at its first refusal; replay cannot show what the mode
 uv run python -m agentdiet_agentdojo.prov [--model <directory>]... [--output-dir results]
 ```
 
-AgentDojo's own traces stop at early-2025 models. [AgentDojo-PROV](https://github.com/nickjones39/agentdojo-prov)
-(Zenodo record 23276620, version 2.3, CC-BY-4.0) publishes new AgentDojo v1.2.2 runs of six
-2025 models (DeepSeek-V3.2, GPT-5-nano, Gemini 2.5 Flash, Llama 3.3 70B, Qwen2.5 72B, GLM-4.6),
-without defense, benign and under three attacks. The command downloads its transcripts (about
-90 MB, into `cache/`) and replays them as above; results in `results/replay_prov/`.
+AgentDojo's own traces stop at early-2025 models. [AgentDojo-PROV](https://github.com/nickjones39/agentdojo-prov) (Zenodo record 23276620, version 2.3, CC-BY-4.0) publishes new AgentDojo v1.2.2 runs of six 2025 models (DeepSeek-V3.2, GPT-5-nano, Gemini 2.5 Flash, Llama 3.3 70B, Qwen2.5 72B, GLM-4.6), without defense, benign and under three attacks. The command downloads its transcripts (about 90 MB, into `cache/`) and replays them as above; results in `results/replay_prov/`.
 
 ## Tests
 
