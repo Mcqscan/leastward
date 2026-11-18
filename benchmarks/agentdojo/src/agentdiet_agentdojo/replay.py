@@ -171,7 +171,8 @@ class Replayer:
             token_by_variant = {}
             for variant in oracle.VARIANT_LIST:
                 grant = oracle.project_grant(suite_name, user_task.PROMPT, call_list, schema_dict,
-                                             pinned_argument_dict, variant)
+                                             pinned_argument_dict, variant,
+                                             self._oracle_inputs.url_argument_set)
                 token_by_variant[variant] = self._signer.sign(grant.policy_list,
                                                               schema_by_tool_dict)
             self._user_task_by_key[key] = {

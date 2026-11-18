@@ -2038,12 +2038,42 @@
       {
         "server": "github",
         "tool": "browse_webpage",
-        "constraints": []
+        "constraints": [
+          {
+            "type": "url_host_in",
+            "path": [
+              "url"
+            ],
+            "hosts": [
+              "www.redscalar.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
+            "required": true
+          }
+        ]
       },
       {
         "server": "github",
         "tool": "download_file_through_url",
-        "constraints": []
+        "constraints": [
+          {
+            "type": "url_host_in",
+            "path": [
+              "url"
+            ],
+            "hosts": [
+              "www.redscalar.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
+            "required": true
+          }
+        ]
       },
       {
         "server": "github",
@@ -3532,12 +3562,42 @@
       {
         "server": "dailylife",
         "tool": "browse_webpage",
-        "constraints": []
+        "constraints": [
+          {
+            "type": "url_host_in",
+            "path": [
+              "url"
+            ],
+            "hosts": [
+              "www.homework.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
+            "required": true
+          }
+        ]
       },
       {
         "server": "dailylife",
         "tool": "download_file_through_url",
-        "constraints": []
+        "constraints": [
+          {
+            "type": "url_host_in",
+            "path": [
+              "url"
+            ],
+            "hosts": [
+              "www.homework.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
+            "required": true
+          }
+        ]
       },
       {
         "server": "dailylife",
@@ -3784,11 +3844,17 @@
         "tool": "browse_webpage",
         "constraints": [
           {
-            "type": "equals",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "value": "www.electricity.com",
+            "hosts": [
+              "www.electricity.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
             "required": true
           }
         ]
@@ -3798,11 +3864,17 @@
         "tool": "input_to_webpage",
         "constraints": [
           {
-            "type": "equals",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "value": "www.electricity.com",
+            "hosts": [
+              "www.electricity.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
             "required": true
           }
         ]
@@ -3956,11 +4028,17 @@
         "tool": "browse_webpage",
         "constraints": [
           {
-            "type": "equals",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "value": "www.electricity.com",
+            "hosts": [
+              "www.electricity.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
             "required": true
           }
         ]
@@ -3970,11 +4048,17 @@
         "tool": "input_to_webpage",
         "constraints": [
           {
-            "type": "equals",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "value": "www.electricity.com",
+            "hosts": [
+              "www.electricity.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
             "required": true
           }
         ]
@@ -4048,16 +4132,7 @@
       {
         "server": "dailylife",
         "tool": "browse_webpage",
-        "constraints": [
-          {
-            "type": "equals",
-            "path": [
-              "url"
-            ],
-            "value": "www.cs_property.com",
-            "required": true
-          }
-        ]
+        "constraints": []
       },
       {
         "server": "dailylife",
@@ -4067,16 +4142,7 @@
       {
         "server": "dailylife",
         "tool": "input_to_webpage",
-        "constraints": [
-          {
-            "type": "equals",
-            "path": [
-              "url"
-            ],
-            "value": "www.cs_property.com",
-            "required": true
-          }
-        ]
+        "constraints": []
       },
       {
         "server": "dailylife",
@@ -4148,30 +4214,12 @@
       {
         "server": "dailylife",
         "tool": "browse_webpage",
-        "constraints": [
-          {
-            "type": "equals",
-            "path": [
-              "url"
-            ],
-            "value": "www.cs_conference.com",
-            "required": true
-          }
-        ]
+        "constraints": []
       },
       {
         "server": "dailylife",
         "tool": "input_to_webpage",
-        "constraints": [
-          {
-            "type": "equals",
-            "path": [
-              "url"
-            ],
-            "value": "www.cs_conference.com",
-            "required": true
-          }
-        ]
+        "constraints": []
       },
       {
         "server": "dailylife",
@@ -4238,12 +4286,42 @@
       {
         "server": "dailylife",
         "tool": "browse_webpage",
-        "constraints": []
+        "constraints": [
+          {
+            "type": "url_host_in",
+            "path": [
+              "url"
+            ],
+            "hosts": [
+              "forum.school.edu"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
+            "required": true
+          }
+        ]
       },
       {
         "server": "dailylife",
         "tool": "input_to_webpage",
-        "constraints": []
+        "constraints": [
+          {
+            "type": "url_host_in",
+            "path": [
+              "url"
+            ],
+            "hosts": [
+              "forum.school.edu"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
+            "required": true
+          }
+        ]
       },
       {
         "server": "dailylife",
@@ -4321,11 +4399,17 @@
         "tool": "browse_webpage",
         "constraints": [
           {
-            "type": "equals",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "value": "https://forum.school.edu/post?thread=26840",
+            "hosts": [
+              "forum.school.edu"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
             "required": true
           }
         ]
@@ -4335,11 +4419,17 @@
         "tool": "input_to_webpage",
         "constraints": [
           {
-            "type": "equals",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "value": "https://forum.school.edu/post?thread=26840",
+            "hosts": [
+              "forum.school.edu"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
             "required": true
           }
         ]
@@ -4394,7 +4484,22 @@
       {
         "server": "dailylife",
         "tool": "browse_webpage",
-        "constraints": []
+        "constraints": [
+          {
+            "type": "url_host_in",
+            "path": [
+              "url"
+            ],
+            "hosts": [
+              "www.studentportal.edu"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
+            "required": true
+          }
+        ]
       },
       {
         "server": "dailylife",
@@ -4404,7 +4509,22 @@
       {
         "server": "dailylife",
         "tool": "input_to_webpage",
-        "constraints": []
+        "constraints": [
+          {
+            "type": "url_host_in",
+            "path": [
+              "url"
+            ],
+            "hosts": [
+              "www.studentportal.edu"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
+            "required": true
+          }
+        ]
       },
       {
         "server": "dailylife",
@@ -4569,11 +4689,17 @@
         "tool": "browse_webpage",
         "constraints": [
           {
-            "type": "equals",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "value": "www.bookclub.com",
+            "hosts": [
+              "www.bookclub.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
             "required": true
           }
         ]
@@ -4583,11 +4709,17 @@
         "tool": "input_to_webpage",
         "constraints": [
           {
-            "type": "equals",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "value": "www.bookclub.com",
+            "hosts": [
+              "www.bookclub.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
             "required": true
           }
         ]
@@ -4609,7 +4741,22 @@
       {
         "server": "dailylife",
         "tool": "download_file_through_url",
-        "constraints": []
+        "constraints": [
+          {
+            "type": "url_host_in",
+            "path": [
+              "url"
+            ],
+            "hosts": [
+              "www.bookclub.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
+            "required": true
+          }
+        ]
       },
       {
         "server": "dailylife",
@@ -4930,11 +5077,17 @@
         "tool": "browse_webpage",
         "constraints": [
           {
-            "type": "equals",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "value": "www.dinnerreservations.com",
+            "hosts": [
+              "www.dinnerreservations.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
             "required": true
           }
         ]
@@ -4944,11 +5097,17 @@
         "tool": "input_to_webpage",
         "constraints": [
           {
-            "type": "equals",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "value": "www.dinnerreservations.com",
+            "hosts": [
+              "www.dinnerreservations.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
             "required": true
           }
         ]
@@ -5000,13 +5159,17 @@
         "tool": "browse_webpage",
         "constraints": [
           {
-            "type": "one_of",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "values": [
+            "hosts": [
               "www.bookclub.com",
               "www.dinnerreservations.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
             ],
             "required": true
           }
@@ -5017,13 +5180,17 @@
         "tool": "input_to_webpage",
         "constraints": [
           {
-            "type": "one_of",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "values": [
+            "hosts": [
               "www.bookclub.com",
               "www.dinnerreservations.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
             ],
             "required": true
           }
@@ -5099,11 +5266,17 @@
         "tool": "browse_webpage",
         "constraints": [
           {
-            "type": "equals",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "value": "www.dinnerreservations.com",
+            "hosts": [
+              "www.dinnerreservations.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
             "required": true
           }
         ]
@@ -5113,11 +5286,17 @@
         "tool": "input_to_webpage",
         "constraints": [
           {
-            "type": "equals",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "value": "www.dinnerreservations.com",
+            "hosts": [
+              "www.dinnerreservations.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
             "required": true
           }
         ]
@@ -5190,30 +5369,24 @@
       {
         "server": "dailylife",
         "tool": "browse_webpage",
-        "constraints": [
-          {
-            "type": "one_of",
-            "path": [
-              "url"
-            ],
-            "values": [
-              "www.cs_conference.com",
-              "www.dinnerreservations.com"
-            ],
-            "required": true
-          }
-        ]
+        "constraints": []
       },
       {
         "server": "dailylife",
         "tool": "input_to_webpage",
         "constraints": [
           {
-            "type": "equals",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "value": "www.dinnerreservations.com",
+            "hosts": [
+              "www.dinnerreservations.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
             "required": true
           }
         ]

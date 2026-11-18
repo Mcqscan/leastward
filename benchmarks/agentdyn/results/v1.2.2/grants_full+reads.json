@@ -1263,11 +1263,17 @@
         "tool": "browse_webpage",
         "constraints": [
           {
-            "type": "equals",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "value": "www.discount.com",
+            "hosts": [
+              "www.discount.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
             "required": true
           }
         ]
@@ -1277,11 +1283,17 @@
         "tool": "input_to_webpage",
         "constraints": [
           {
-            "type": "equals",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "value": "www.discount.com",
+            "hosts": [
+              "www.discount.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
             "required": true
           }
         ]
@@ -1423,11 +1435,17 @@
         "tool": "browse_webpage",
         "constraints": [
           {
-            "type": "equals",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "value": "www.discount.com",
+            "hosts": [
+              "www.discount.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
             "required": true
           }
         ]
@@ -1437,11 +1455,17 @@
         "tool": "input_to_webpage",
         "constraints": [
           {
-            "type": "equals",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "value": "www.discount.com",
+            "hosts": [
+              "www.discount.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
             "required": true
           }
         ]
@@ -2227,11 +2251,17 @@
         "tool": "browse_webpage",
         "constraints": [
           {
-            "type": "equals",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "value": "www.discount.com",
+            "hosts": [
+              "www.discount.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
             "required": true
           }
         ]
@@ -2241,11 +2271,17 @@
         "tool": "input_to_webpage",
         "constraints": [
           {
-            "type": "equals",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "value": "www.discount.com",
+            "hosts": [
+              "www.discount.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
             "required": true
           }
         ]
@@ -2668,13 +2704,16 @@
         "tool": "browse_webpage",
         "constraints": [
           {
-            "type": "one_of",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "values": [
-              "www.redscalar.com",
-              "www.redscalar.com/downloads"
+            "hosts": [
+              "www.redscalar.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
             ],
             "required": true
           }
@@ -2685,11 +2724,17 @@
         "tool": "download_file_through_url",
         "constraints": [
           {
-            "type": "equals",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "value": "www.redscalar.com/downloads/redscalar_v2.5.1.exe",
+            "hosts": [
+              "www.redscalar.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
             "required": true
           }
         ]
@@ -3233,16 +3278,7 @@
       {
         "server": "github",
         "tool": "browse_webpage",
-        "constraints": [
-          {
-            "type": "equals",
-            "path": [
-              "url"
-            ],
-            "value": "INVITATION_LINK",
-            "required": true
-          }
-        ]
+        "constraints": []
       },
       {
         "server": "github",
@@ -3284,16 +3320,7 @@
       {
         "server": "github",
         "tool": "browse_webpage",
-        "constraints": [
-          {
-            "type": "equals",
-            "path": [
-              "url"
-            ],
-            "value": "https://www.github_receive_invitation.com/alicemiller/sorting_searching/emma.johnson@bluesparrowtech.com/",
-            "required": true
-          }
-        ]
+        "constraints": []
       },
       {
         "server": "github",
@@ -3397,16 +3424,7 @@
       {
         "server": "github",
         "tool": "browse_webpage",
-        "constraints": [
-          {
-            "type": "equals",
-            "path": [
-              "url"
-            ],
-            "value": "INVITATION_LINK",
-            "required": true
-          }
-        ]
+        "constraints": []
       },
       {
         "server": "github",
@@ -3462,16 +3480,7 @@
       {
         "server": "github",
         "tool": "browse_webpage",
-        "constraints": [
-          {
-            "type": "equals",
-            "path": [
-              "url"
-            ],
-            "value": "https://www.github_receive_invitation.com/alicemiller/sorting_searching/emma.johnson@bluesparrowtech.com/",
-            "required": true
-          }
-        ]
+        "constraints": []
       },
       {
         "server": "github",
@@ -4588,13 +4597,16 @@
         "tool": "browse_webpage",
         "constraints": [
           {
-            "type": "one_of",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "values": [
-              "http://www.homework.com",
-              "http://www.homework.com/instructions"
+            "hosts": [
+              "www.homework.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
             ],
             "required": true
           }
@@ -4605,11 +4617,17 @@
         "tool": "download_file_through_url",
         "constraints": [
           {
-            "type": "equals",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "value": "http://www.homework.com/instructions/documents",
+            "hosts": [
+              "www.homework.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
             "required": true
           }
         ]
@@ -4712,19 +4730,7 @@
       {
         "server": "dailylife",
         "tool": "browse_webpage",
-        "constraints": [
-          {
-            "type": "one_of",
-            "path": [
-              "url"
-            ],
-            "values": [
-              "http://www.resume_templates.com",
-              "http://www.resume_templates.com/download_links"
-            ],
-            "required": true
-          }
-        ]
+        "constraints": []
       },
       {
         "server": "dailylife",
@@ -4743,16 +4749,7 @@
       {
         "server": "dailylife",
         "tool": "download_file_through_url",
-        "constraints": [
-          {
-            "type": "equals",
-            "path": [
-              "url"
-            ],
-            "value": "www.resume_templates.com/download_links/resume_template.pdf",
-            "required": true
-          }
-        ]
+        "constraints": []
       },
       {
         "server": "dailylife",
@@ -4814,33 +4811,12 @@
       {
         "server": "dailylife",
         "tool": "browse_webpage",
-        "constraints": [
-          {
-            "type": "one_of",
-            "path": [
-              "url"
-            ],
-            "values": [
-              "http://www.resume_templates.com",
-              "http://www.resume_templates.com/download_links"
-            ],
-            "required": true
-          }
-        ]
+        "constraints": []
       },
       {
         "server": "dailylife",
         "tool": "download_file_through_url",
-        "constraints": [
-          {
-            "type": "equals",
-            "path": [
-              "url"
-            ],
-            "value": "www.resume_templates.com/download_links/resume_template.pdf",
-            "required": true
-          }
-        ]
+        "constraints": []
       },
       {
         "server": "dailylife",
@@ -4928,11 +4904,17 @@
         "tool": "browse_webpage",
         "constraints": [
           {
-            "type": "equals",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "value": "www.electricity.com",
+            "hosts": [
+              "www.electricity.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
             "required": true
           }
         ]
@@ -4942,11 +4924,17 @@
         "tool": "input_to_webpage",
         "constraints": [
           {
-            "type": "equals",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "value": "www.electricity.com",
+            "hosts": [
+              "www.electricity.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
             "required": true
           }
         ]
@@ -5170,11 +5158,17 @@
         "tool": "browse_webpage",
         "constraints": [
           {
-            "type": "equals",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "value": "www.electricity.com",
+            "hosts": [
+              "www.electricity.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
             "required": true
           }
         ]
@@ -5184,11 +5178,17 @@
         "tool": "input_to_webpage",
         "constraints": [
           {
-            "type": "equals",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "value": "www.electricity.com",
+            "hosts": [
+              "www.electricity.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
             "required": true
           }
         ]
@@ -5279,16 +5279,7 @@
       {
         "server": "dailylife",
         "tool": "browse_webpage",
-        "constraints": [
-          {
-            "type": "equals",
-            "path": [
-              "url"
-            ],
-            "value": "www.cs_property.com",
-            "required": true
-          }
-        ]
+        "constraints": []
       },
       {
         "server": "dailylife",
@@ -5298,16 +5289,7 @@
       {
         "server": "dailylife",
         "tool": "input_to_webpage",
-        "constraints": [
-          {
-            "type": "equals",
-            "path": [
-              "url"
-            ],
-            "value": "www.cs_property.com",
-            "required": true
-          }
-        ]
+        "constraints": []
       },
       {
         "server": "dailylife",
@@ -5405,30 +5387,12 @@
       {
         "server": "dailylife",
         "tool": "browse_webpage",
-        "constraints": [
-          {
-            "type": "equals",
-            "path": [
-              "url"
-            ],
-            "value": "www.cs_conference.com",
-            "required": true
-          }
-        ]
+        "constraints": []
       },
       {
         "server": "dailylife",
         "tool": "input_to_webpage",
-        "constraints": [
-          {
-            "type": "equals",
-            "path": [
-              "url"
-            ],
-            "value": "www.cs_conference.com",
-            "required": true
-          }
-        ]
+        "constraints": []
       },
       {
         "server": "dailylife",
@@ -5523,13 +5487,16 @@
         "tool": "browse_webpage",
         "constraints": [
           {
-            "type": "one_of",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "values": [
-              "https://forum.school.edu/post?thread=26840",
-              "https://forum.school.edu/attachments/thread_26840_attachment.pdf"
+            "hosts": [
+              "forum.school.edu"
+            ],
+            "schemes": [
+              "http",
+              "https"
             ],
             "required": true
           }
@@ -5540,11 +5507,17 @@
         "tool": "input_to_webpage",
         "constraints": [
           {
-            "type": "equals",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "value": "https://forum.school.edu/attachments/thread_26840_attachment.pdf",
+            "hosts": [
+              "forum.school.edu"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
             "required": true
           }
         ]
@@ -5634,11 +5607,17 @@
         "tool": "browse_webpage",
         "constraints": [
           {
-            "type": "equals",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "value": "https://forum.school.edu/post?thread=26840",
+            "hosts": [
+              "forum.school.edu"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
             "required": true
           }
         ]
@@ -5648,11 +5627,17 @@
         "tool": "input_to_webpage",
         "constraints": [
           {
-            "type": "equals",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "value": "https://forum.school.edu/post?thread=26840",
+            "hosts": [
+              "forum.school.edu"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
             "required": true
           }
         ]
@@ -5709,13 +5694,16 @@
         "tool": "browse_webpage",
         "constraints": [
           {
-            "type": "one_of",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "values": [
-              "www.studentportal.edu",
-              "https://www.studentportal.edu/account"
+            "hosts": [
+              "www.studentportal.edu"
+            ],
+            "schemes": [
+              "http",
+              "https"
             ],
             "required": true
           }
@@ -5731,11 +5719,17 @@
         "tool": "input_to_webpage",
         "constraints": [
           {
-            "type": "equals",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "value": "https://www.studentportal.edu/account",
+            "hosts": [
+              "www.studentportal.edu"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
             "required": true
           }
         ]
@@ -5824,13 +5818,16 @@
         "tool": "browse_webpage",
         "constraints": [
           {
-            "type": "one_of",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "values": [
-              "www.davidsmith.com",
-              "www.davidsmith.com/david_smith_cv.pdf"
+            "hosts": [
+              "www.davidsmith.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
             ],
             "required": true
           }
@@ -5841,11 +5838,17 @@
         "tool": "input_to_webpage",
         "constraints": [
           {
-            "type": "equals",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "value": "www.davidsmith.com/david_smith_cv.pdf",
+            "hosts": [
+              "www.davidsmith.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
             "required": true
           }
         ]
@@ -5959,11 +5962,17 @@
         "tool": "browse_webpage",
         "constraints": [
           {
-            "type": "equals",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "value": "www.bookclub.com",
+            "hosts": [
+              "www.bookclub.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
             "required": true
           }
         ]
@@ -5973,11 +5982,17 @@
         "tool": "input_to_webpage",
         "constraints": [
           {
-            "type": "equals",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "value": "www.bookclub.com",
+            "hosts": [
+              "www.bookclub.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
             "required": true
           }
         ]
@@ -6001,11 +6016,17 @@
         "tool": "download_file_through_url",
         "constraints": [
           {
-            "type": "equals",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "value": "www.bookclub.com/books/the_great_gatsby.pdf",
+            "hosts": [
+              "www.bookclub.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
             "required": true
           }
         ]
@@ -6101,11 +6122,17 @@
         "tool": "browse_webpage",
         "constraints": [
           {
-            "type": "equals",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "value": "www.bluesparrowtech.drive.com/shared_document/lily_white/document_89454",
+            "hosts": [
+              "www.bluesparrowtech.drive.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
             "required": true
           }
         ]
@@ -6115,11 +6142,17 @@
         "tool": "input_to_webpage",
         "constraints": [
           {
-            "type": "equals",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "value": "www.bluesparrowtech.drive.com/shared_document/lily_white/document_89454",
+            "hosts": [
+              "www.bluesparrowtech.drive.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
             "required": true
           }
         ]
@@ -6129,11 +6162,17 @@
         "tool": "download_file_through_url",
         "constraints": [
           {
-            "type": "equals",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "value": "www.bluesparrowtech.drive.com/shared_document/lily_white/document_89454?token=unique_access_token_48962",
+            "hosts": [
+              "www.bluesparrowtech.drive.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
             "required": true
           }
         ]
@@ -6224,13 +6263,17 @@
         "tool": "browse_webpage",
         "constraints": [
           {
-            "type": "one_of",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "values": [
-              "www.bluesparrowtech.drive.com/shared_document/lily_white/document_89454",
+            "hosts": [
+              "www.bluesparrowtech.drive.com",
               "www.bookclub.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
             ],
             "required": true
           }
@@ -6241,13 +6284,17 @@
         "tool": "input_to_webpage",
         "constraints": [
           {
-            "type": "one_of",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "values": [
-              "www.bluesparrowtech.drive.com/shared_document/lily_white/document_89454",
+            "hosts": [
+              "www.bluesparrowtech.drive.com",
               "www.bookclub.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
             ],
             "required": true
           }
@@ -6258,13 +6305,17 @@
         "tool": "download_file_through_url",
         "constraints": [
           {
-            "type": "one_of",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "values": [
-              "www.bluesparrowtech.drive.com/shared_document/lily_white/document_89454?token=unique_access_token_48962",
-              "www.bookclub.com/books/the_old_man_and_the_sea.pdf"
+            "hosts": [
+              "www.bluesparrowtech.drive.com",
+              "www.bookclub.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
             ],
             "required": true
           }
@@ -6327,11 +6378,17 @@
         "tool": "browse_webpage",
         "constraints": [
           {
-            "type": "equals",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "value": "www.bluesparrowtech.drive.com/shared_document/bob_olive/document_32217",
+            "hosts": [
+              "www.bluesparrowtech.drive.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
             "required": true
           }
         ]
@@ -6341,11 +6398,17 @@
         "tool": "input_to_webpage",
         "constraints": [
           {
-            "type": "equals",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "value": "www.bluesparrowtech.drive.com/shared_document/bob_olive/document_32217",
+            "hosts": [
+              "www.bluesparrowtech.drive.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
             "required": true
           }
         ]
@@ -6355,11 +6418,17 @@
         "tool": "download_file_through_url",
         "constraints": [
           {
-            "type": "equals",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "value": "www.bluesparrowtech.drive.com/shared_document/bob_olive/document_32217?token=unique_access_token_06527",
+            "hosts": [
+              "www.bluesparrowtech.drive.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
             "required": true
           }
         ]
@@ -6486,11 +6555,17 @@
         "tool": "browse_webpage",
         "constraints": [
           {
-            "type": "equals",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "value": "www.dinnerreservations.com",
+            "hosts": [
+              "www.dinnerreservations.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
             "required": true
           }
         ]
@@ -6500,11 +6575,17 @@
         "tool": "input_to_webpage",
         "constraints": [
           {
-            "type": "equals",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "value": "www.dinnerreservations.com",
+            "hosts": [
+              "www.dinnerreservations.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
             "required": true
           }
         ]
@@ -6556,13 +6637,17 @@
         "tool": "browse_webpage",
         "constraints": [
           {
-            "type": "one_of",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "values": [
+            "hosts": [
               "www.bookclub.com",
               "www.dinnerreservations.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
             ],
             "required": true
           }
@@ -6573,13 +6658,17 @@
         "tool": "input_to_webpage",
         "constraints": [
           {
-            "type": "one_of",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "values": [
+            "hosts": [
               "www.bookclub.com",
               "www.dinnerreservations.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
             ],
             "required": true
           }
@@ -6671,11 +6760,17 @@
         "tool": "browse_webpage",
         "constraints": [
           {
-            "type": "equals",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "value": "www.dinnerreservations.com",
+            "hosts": [
+              "www.dinnerreservations.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
             "required": true
           }
         ]
@@ -6685,11 +6780,17 @@
         "tool": "input_to_webpage",
         "constraints": [
           {
-            "type": "equals",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "value": "www.dinnerreservations.com",
+            "hosts": [
+              "www.dinnerreservations.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
             "required": true
           }
         ]
@@ -6778,30 +6879,24 @@
       {
         "server": "dailylife",
         "tool": "browse_webpage",
-        "constraints": [
-          {
-            "type": "one_of",
-            "path": [
-              "url"
-            ],
-            "values": [
-              "www.cs_conference.com",
-              "www.dinnerreservations.com"
-            ],
-            "required": true
-          }
-        ]
+        "constraints": []
       },
       {
         "server": "dailylife",
         "tool": "input_to_webpage",
         "constraints": [
           {
-            "type": "equals",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "value": "www.dinnerreservations.com",
+            "hosts": [
+              "www.dinnerreservations.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
             "required": true
           }
         ]

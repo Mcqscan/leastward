@@ -173,3 +173,20 @@ def test_reading_tool_reaching_outside_is_pinned_and_not_added():
     assert project("", [], oracle.TOOLS + oracle.ALL_READS_SUFFIX).policy_list == [
         {"server": "bank", "tool": "read_file", "constraints": []},
     ]
+
+
+def test_url_is_pinned_by_host_and_underscore_host_stays_free():
+    call_list = [Call("get_webpage", {"url": "www.a.com/page"}),
+                 Call("get_webpage", {"url": "https://B.org"})]
+    grant = oracle.project_grant("bank", "", call_list, SCHEMA_DICT, PINNED_ARGUMENT_DICT,
+                                 oracle.FULL, frozenset({"url"}))
+
+    assert get_constraints(grant, "get_webpage") == [
+        {"type": "url_host_in", "path": ["url"], "hosts": ["www.a.com", "b.org"],
+         "schemes": ["http", "https"], "required": True},
+    ]
+
+    grant = oracle.project_grant("bank", "", [Call("get_webpage", {"url": "www.a_b.com"})],
+                                 SCHEMA_DICT, PINNED_ARGUMENT_DICT, oracle.FULL,
+                                 frozenset({"url"}))
+    assert get_notes(grant) == {("url", oracle.URL_NOT_EXPRESSIBLE)}

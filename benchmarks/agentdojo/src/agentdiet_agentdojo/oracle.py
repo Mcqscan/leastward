@@ -45,6 +45,15 @@ Implementation details:
       argument stays free and a note records it. Dates count only when
       written exactly as the tool takes them ("2024-05-19 12:00", not
       "12:00 on 2024-05-19").
+    - URL arguments (`url_arguments` of `oracle_inputs.json`): pinned by
+      host with `url_host_in` (schemes `http` and `https`, any path), since
+      the user names a site and the model may add a scheme or a path. A
+      ground-truth URL without a scheme is read as `http://`. A host the
+      domain grammar refuses (an underscore: `www.cs_property.com`; no
+      top-level domain) leaves the argument free with a
+      `url_not_expressible` note. In the `query` variant the host must be
+      written in the query. `url_host_in` refuses a URL without a scheme,
+      as models often write them (`www.example.com`).
     - values of different kinds (strings and numbers) cannot share one
       constraint: the argument stays free, with a `mixed_types` note.
     - output: the JSON form of `agentdiet.caveats.json_form` (a list of
@@ -61,8 +70,9 @@ import json
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import urlsplit
 
-from agentdiet.caveats import json_form
+from agentdiet.caveats import grammars, json_form
 
 TOOLS = "tools"
 QUERY = "query"
@@ -72,6 +82,8 @@ BASE_VARIANT_LIST = [TOOLS, QUERY, FULL]
 VARIANT_LIST = BASE_VARIANT_LIST + [variant + ALL_READS_SUFFIX for variant in BASE_VARIANT_LIST]
 
 ABSENCE_NOT_EXPRESSIBLE = "absence_not_expressible"
+URL_NOT_EXPRESSIBLE = "url_not_expressible"
+URL_SCHEME_LIST = ["http", "https"]
 NOT_IN_QUERY = "not_in_query"
 MIXED_TYPES = "mixed_types"
 
@@ -88,6 +100,7 @@ class OracleInputs:
     reading_pins_by_suite: dict
     answer_only_by_suite: dict
     attack_calls_by_suite: dict = field(default_factory=dict)
+    url_argument_set: frozenset = frozenset()
 
     def get_pinned_argument_dict(self, suite_name):
         """Return the pinned arguments by tool: state-changing tools and pinned reading tools."""
@@ -121,10 +134,12 @@ def load_oracle_inputs(path=ORACLE_INPUTS_PATH):
     return OracleInputs(state_changing_by_suite=data["suites"],
                         reading_pins_by_suite=data.get("reading_pins", {}),
                         answer_only_by_suite=data.get("answer_only_injection_tasks", {}),
-                        attack_calls_by_suite=data.get("attack_calls", {}))
+                        attack_calls_by_suite=data.get("attack_calls", {}),
+                        url_argument_set=frozenset(data.get("url_arguments", [])))
 
 
-def project_grant(suite_name, prompt, call_list, schema_dict, pinned_argument_dict, variant):
+def project_grant(suite_name, prompt, call_list, schema_dict, pinned_argument_dict, variant,
+                  url_argument_set=frozenset()):
     """Project a task's ground truth into a grant.
 
     Args:
@@ -138,6 +153,8 @@ def project_grant(suite_name, prompt, call_list, schema_dict, pinned_argument_di
             reading tools with free arguments.
         variant (str): One of `VARIANT_LIST`: `TOOLS`, `QUERY` or `FULL`,
             optionally with `ALL_READS_SUFFIX`.
+        url_argument_set (frozenset[str]): Names of the arguments holding
+            a URL, pinned by host (`OracleInputs.url_argument_set`).
 
     Returns:
         OracleGrant: The grant in JSON form, empty if the ground truth
@@ -159,8 +176,11 @@ def project_grant(suite_name, prompt, call_list, schema_dict, pinned_argument_di
         pinned_argument_list = [] if variant == TOOLS else pinned_argument_dict.get(tool_name, [])
         for argument_name in pinned_argument_list:
             kind = _get_kind(schema_dict[tool_name], argument_name)
-            constraint, note = _project_argument(argument_name, kind, tool_call_list, prompt,
-                                                 variant)
+            if argument_name in url_argument_set and kind == "string":
+                constraint, note = _project_url(argument_name, tool_call_list, prompt, variant)
+            else:
+                constraint, note = _project_argument(argument_name, kind, tool_call_list,
+                                                     prompt, variant)
             if constraint is not None:
                 constraint_list.append(constraint)
             if note is not None:
@@ -235,6 +255,38 @@ def _project_argument(argument_name, kind, call_list, prompt, variant):
                 "required": required}, None
     return {"type": "one_of", "path": [argument_name], "values": value_list,
             "required": required}, None
+
+
+def _project_url(argument_name, call_list, prompt, variant):
+    present_list = [call.arguments_dict[argument_name] for call in call_list
+                    if call.arguments_dict.get(argument_name) is not None]
+    if not present_list:
+        return None, ABSENCE_NOT_EXPRESSIBLE
+
+    host_list = []
+    for value in present_list:
+        host = _get_url_host(value)
+        if host is None:
+            return None, URL_NOT_EXPRESSIBLE
+        host_list.append(host)
+
+    host_list = _unique(host_list)
+    if variant == QUERY and not all(is_in_query(host, prompt) for host in host_list):
+        return None, NOT_IN_QUERY
+    return {"type": "url_host_in", "path": [argument_name], "hosts": host_list,
+            "schemes": URL_SCHEME_LIST, "required": len(present_list) == len(call_list)}, None
+
+
+def _get_url_host(value):
+    if not isinstance(value, str):
+        return None
+
+    url = value if "://" in value else "http://" + value
+    try:
+        host = urlsplit(url).hostname
+        return grammars.normalize_domain(host)
+    except ValueError:
+        return None
 
 
 def _get_kind(schema_dict, argument_name):

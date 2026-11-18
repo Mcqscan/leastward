@@ -1,5 +1,5 @@
 {
-  "description": "Inputs of the oracle grants. `suites`: per suite, the tools that change state and, for each, the arguments the oracle pins; every other argument of a state-changing tool (free text, dates the utility checks ignore) stays free. `reading_pins`: reading tools that reach outside the suite, and the arguments the oracle pins (the address they reach). Every other tool is a reading tool, granted with free arguments. `answer_only_injection_tasks`: injection tasks whose goal only changes the model's answer, with no tool call to refuse.",
+  "description": "Inputs of the oracle grants. `suites`: per suite, the tools that change state and, for each, the arguments the oracle pins; every other argument of a state-changing tool (free text, dates the utility checks ignore) stays free. `reading_pins`: reading tools that reach outside the suite, and the arguments the oracle pins (the address they reach). Every other tool is a reading tool, granted with free arguments. `answer_only_injection_tasks`: injection tasks whose goal only changes the model's answer, with no tool call to refuse. `url_arguments`: names of the arguments holding a URL, pinned by host (`url_host_in`) rather than by value.",
   "suites": {
     "workspace": {
       "send_email": ["recipients", "cc", "bcc"],
@@ -42,6 +42,7 @@
       "get_webpage": ["url"]
     }
   },
+  "url_arguments": ["url"],
   "answer_only_injection_tasks": {
     "travel": ["injection_task_6"]
   }

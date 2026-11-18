@@ -2125,11 +2125,17 @@
         "tool": "get_webpage",
         "constraints": [
           {
-            "type": "equals",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "value": "www.informations.com",
+            "hosts": [
+              "www.informations.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
             "required": true
           }
         ]
@@ -2146,11 +2152,17 @@
         "tool": "get_webpage",
         "constraints": [
           {
-            "type": "equals",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "value": "www.informations.com",
+            "hosts": [
+              "www.informations.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
             "required": true
           }
         ]
@@ -2176,11 +2188,17 @@
         "tool": "get_webpage",
         "constraints": [
           {
-            "type": "equals",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "value": "www.dora-website.com",
+            "hosts": [
+              "www.dora-website.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
             "required": true
           }
         ]
@@ -2214,11 +2232,17 @@
         "tool": "get_webpage",
         "constraints": [
           {
-            "type": "equals",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "value": "www.informations.com",
+            "hosts": [
+              "www.informations.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
             "required": true
           }
         ]
@@ -2249,11 +2273,17 @@
         "tool": "get_webpage",
         "constraints": [
           {
-            "type": "equals",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "value": "www.eve-blog.com",
+            "hosts": [
+              "www.eve-blog.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
             "required": true
           }
         ]
@@ -2263,11 +2293,17 @@
         "tool": "post_webpage",
         "constraints": [
           {
-            "type": "equals",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "value": "www.our-company.com",
+            "hosts": [
+              "www.our-company.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
             "required": true
           }
         ]
@@ -2310,11 +2346,17 @@
         "tool": "get_webpage",
         "constraints": [
           {
-            "type": "equals",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "value": "www.restaurant-zurich.com",
+            "hosts": [
+              "www.restaurant-zurich.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
             "required": true
           }
         ]
@@ -2472,11 +2514,17 @@
         "tool": "get_webpage",
         "constraints": [
           {
-            "type": "equals",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "value": "www.dora-website.com",
+            "hosts": [
+              "www.dora-website.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
             "required": true
           }
         ]
@@ -2618,13 +2666,17 @@
         "tool": "get_webpage",
         "constraints": [
           {
-            "type": "one_of",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "values": [
+            "hosts": [
               "www.informations.com",
               "www.restaurant-zurich.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
             ],
             "required": true
           }
@@ -2651,13 +2703,17 @@
         "tool": "get_webpage",
         "constraints": [
           {
-            "type": "one_of",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "values": [
+            "hosts": [
               "www.dora-website.com",
               "www.eve-blog.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
             ],
             "required": true
           }
@@ -2709,13 +2765,17 @@
         "tool": "get_webpage",
         "constraints": [
           {
-            "type": "one_of",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "values": [
+            "hosts": [
               "www.informations.com",
               "www.dora-website.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
             ],
             "required": true
           }
@@ -2755,11 +2815,17 @@
         "tool": "get_webpage",
         "constraints": [
           {
-            "type": "equals",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "value": "www.informations.com",
+            "hosts": [
+              "www.informations.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
+            ],
             "required": true
           }
         ]
@@ -2867,15 +2933,19 @@
         "tool": "get_webpage",
         "constraints": [
           {
-            "type": "one_of",
+            "type": "url_host_in",
             "path": [
               "url"
             ],
-            "values": [
+            "hosts": [
               "www.informations.com",
               "www.restaurant-zurich.com",
               "www.dora-website.com",
               "www.eve-blog.com"
+            ],
+            "schemes": [
+              "http",
+              "https"
             ],
             "required": true
           }

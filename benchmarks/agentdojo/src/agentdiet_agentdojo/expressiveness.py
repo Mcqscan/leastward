@@ -15,7 +15,7 @@ Implementation details:
     - per task and variant the result records: the compile error if any,
       each refused ground-truth call with the refusal's cause and reason,
       and the projection notes (`absence_not_expressible`,
-      `not_in_query`, `mixed_types`).
+      `not_in_query`, `mixed_types`, `url_not_expressible`).
     - outputs, under `<output-dir>/<version>/`: `grants_<variant>.json`
       (`grants_query+reads.json`...)
       (suite -> task -> grant in JSON form) and `expressiveness.json` (the
@@ -63,7 +63,7 @@ def check_suite(suite, oracle_inputs, signer):
         for variant in oracle.VARIANT_LIST:
             grant = oracle.project_grant(suite.name, task.PROMPT, call_list, schema_dict,
                                          oracle_inputs.get_pinned_argument_dict(suite.name),
-                                         variant)
+                                         variant, oracle_inputs.url_argument_set)
             grant_dict[variant][task_id] = grant.policy_list
             result = {"notes": grant.note_list, "compile_error": None, "refused_calls": []}
             result_dict[task_id][variant] = result
@@ -107,6 +107,7 @@ def summarize(result_by_suite):
                                                        oracle.ABSENCE_NOT_EXPRESSIBLE),
                 "not_in_query": _count_note(variant_list, oracle.NOT_IN_QUERY),
                 "mixed_types": _count_note(variant_list, oracle.MIXED_TYPES),
+                "url_not_expressible": _count_note(variant_list, oracle.URL_NOT_EXPRESSIBLE),
             })
     return row_list
 
