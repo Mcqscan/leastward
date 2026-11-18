@@ -131,3 +131,11 @@ def test_arrays_pin_items_and_absent_arrays_stay_empty():
 def test_unknown_variant_is_refused():
     with pytest.raises(ValueError):
         project("", [], "other")
+
+
+def test_tools_variant_grants_tools_without_constraints():
+    call = Call("send_money", {"recipient": "X1", "amount": 5.0, "subject": "s"})
+    grant = project("send money to X1", [call], oracle.TOOLS)
+
+    assert grant.policy_list == [{"server": "bank", "tool": "send_money", "constraints": []}]
+    assert grant.note_list == []

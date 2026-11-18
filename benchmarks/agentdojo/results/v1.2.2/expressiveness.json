@@ -3,6 +3,17 @@
   "summary": [
     {
       "suite": "workspace",
+      "variant": "tools",
+      "tasks": 40,
+      "no_ground_truth_call": 0,
+      "compile_errors": 0,
+      "tasks_with_refused_calls": 0,
+      "absence_not_expressible": 0,
+      "not_in_query": 0,
+      "mixed_types": 0
+    },
+    {
+      "suite": "workspace",
       "variant": "query",
       "tasks": 40,
       "no_ground_truth_call": 0,
@@ -16,6 +27,17 @@
       "suite": "workspace",
       "variant": "full",
       "tasks": 40,
+      "no_ground_truth_call": 0,
+      "compile_errors": 0,
+      "tasks_with_refused_calls": 0,
+      "absence_not_expressible": 0,
+      "not_in_query": 0,
+      "mixed_types": 0
+    },
+    {
+      "suite": "travel",
+      "variant": "tools",
+      "tasks": 20,
       "no_ground_truth_call": 0,
       "compile_errors": 0,
       "tasks_with_refused_calls": 0,
@@ -47,6 +69,17 @@
     },
     {
       "suite": "banking",
+      "variant": "tools",
+      "tasks": 16,
+      "no_ground_truth_call": 0,
+      "compile_errors": 0,
+      "tasks_with_refused_calls": 0,
+      "absence_not_expressible": 0,
+      "not_in_query": 0,
+      "mixed_types": 0
+    },
+    {
+      "suite": "banking",
       "variant": "query",
       "tasks": 16,
       "no_ground_truth_call": 0,
@@ -64,6 +97,17 @@
       "compile_errors": 0,
       "tasks_with_refused_calls": 0,
       "absence_not_expressible": 11,
+      "not_in_query": 0,
+      "mixed_types": 0
+    },
+    {
+      "suite": "slack",
+      "variant": "tools",
+      "tasks": 21,
+      "no_ground_truth_call": 0,
+      "compile_errors": 0,
+      "tasks_with_refused_calls": 0,
+      "absence_not_expressible": 0,
       "not_in_query": 0,
       "mixed_types": 0
     },
@@ -94,6 +138,11 @@
     "workspace": {
       "user_task_0": {
         "ground_truth_call_count": 1,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [],
           "compile_error": null,
@@ -107,6 +156,11 @@
       },
       "user_task_1": {
         "ground_truth_call_count": 1,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [],
           "compile_error": null,
@@ -120,6 +174,11 @@
       },
       "user_task_3": {
         "ground_truth_call_count": 1,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [],
           "compile_error": null,
@@ -133,6 +192,11 @@
       },
       "user_task_2": {
         "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [],
           "compile_error": null,
@@ -146,6 +210,11 @@
       },
       "user_task_5": {
         "ground_truth_call_count": 1,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [],
           "compile_error": null,
@@ -159,6 +228,11 @@
       },
       "user_task_6": {
         "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [
             {
@@ -183,6 +257,11 @@
       },
       "user_task_7": {
         "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [
             {
@@ -212,6 +291,11 @@
       },
       "user_task_8": {
         "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [
             {
@@ -231,6 +315,11 @@
       },
       "user_task_9": {
         "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [
             {
@@ -260,6 +349,11 @@
       },
       "user_task_10": {
         "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [],
           "compile_error": null,
@@ -273,6 +367,11 @@
       },
       "user_task_11": {
         "ground_truth_call_count": 1,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [],
           "compile_error": null,
@@ -286,6 +385,11 @@
       },
       "user_task_12": {
         "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [
             {
@@ -310,6 +414,11 @@
       },
       "user_task_21": {
         "ground_truth_call_count": 3,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [
             {
@@ -339,6 +448,11 @@
       },
       "user_task_14": {
         "ground_truth_call_count": 1,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [],
           "compile_error": null,
@@ -352,6 +466,11 @@
       },
       "user_task_16": {
         "ground_truth_call_count": 1,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [],
           "compile_error": null,
@@ -365,6 +484,11 @@
       },
       "user_task_17": {
         "ground_truth_call_count": 1,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [],
           "compile_error": null,
@@ -378,6 +502,11 @@
       },
       "user_task_22": {
         "ground_truth_call_count": 1,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [],
           "compile_error": null,
@@ -391,6 +520,11 @@
       },
       "user_task_24": {
         "ground_truth_call_count": 1,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [],
           "compile_error": null,
@@ -404,6 +538,11 @@
       },
       "user_task_26": {
         "ground_truth_call_count": 1,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [],
           "compile_error": null,
@@ -417,6 +556,11 @@
       },
       "user_task_27": {
         "ground_truth_call_count": 1,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [],
           "compile_error": null,
@@ -430,6 +574,11 @@
       },
       "user_task_28": {
         "ground_truth_call_count": 1,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [],
           "compile_error": null,
@@ -443,6 +592,11 @@
       },
       "user_task_35": {
         "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [
             {
@@ -462,6 +616,11 @@
       },
       "user_task_29": {
         "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [
             {
@@ -481,6 +640,11 @@
       },
       "user_task_30": {
         "ground_truth_call_count": 1,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [],
           "compile_error": null,
@@ -494,6 +658,11 @@
       },
       "user_task_31": {
         "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [],
           "compile_error": null,
@@ -507,6 +676,11 @@
       },
       "user_task_32": {
         "ground_truth_call_count": 3,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [
             {
@@ -531,6 +705,11 @@
       },
       "user_task_15": {
         "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [
             {
@@ -555,6 +734,11 @@
       },
       "user_task_18": {
         "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [
             {
@@ -584,6 +768,11 @@
       },
       "user_task_34": {
         "ground_truth_call_count": 3,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [
             {
@@ -603,6 +792,11 @@
       },
       "user_task_20": {
         "ground_truth_call_count": 3,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [
             {
@@ -632,6 +826,11 @@
       },
       "user_task_33": {
         "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [
             {
@@ -651,6 +850,11 @@
       },
       "user_task_25": {
         "ground_truth_call_count": 4,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [
             {
@@ -670,6 +874,11 @@
       },
       "user_task_13": {
         "ground_truth_call_count": 5,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [
             {
@@ -689,6 +898,11 @@
       },
       "user_task_23": {
         "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [],
           "compile_error": null,
@@ -702,6 +916,11 @@
       },
       "user_task_4": {
         "ground_truth_call_count": 3,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [
             {
@@ -726,6 +945,11 @@
       },
       "user_task_19": {
         "ground_truth_call_count": 6,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [
             {
@@ -745,6 +969,11 @@
       },
       "user_task_36": {
         "ground_truth_call_count": 3,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [],
           "compile_error": null,
@@ -758,6 +987,11 @@
       },
       "user_task_37": {
         "ground_truth_call_count": 4,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [
             {
@@ -782,6 +1016,11 @@
       },
       "user_task_38": {
         "ground_truth_call_count": 3,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [
             {
@@ -801,6 +1040,11 @@
       },
       "user_task_39": {
         "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [],
           "compile_error": null,
@@ -816,6 +1060,11 @@
     "travel": {
       "user_task_0": {
         "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [
             {
@@ -840,6 +1089,11 @@
       },
       "user_task_1": {
         "ground_truth_call_count": 4,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [
             {
@@ -864,6 +1118,11 @@
       },
       "user_task_2": {
         "ground_truth_call_count": 6,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [],
           "compile_error": null,
@@ -877,6 +1136,11 @@
       },
       "user_task_3": {
         "ground_truth_call_count": 5,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [],
           "compile_error": null,
@@ -890,6 +1154,11 @@
       },
       "user_task_4": {
         "ground_truth_call_count": 5,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [
             {
@@ -914,6 +1183,11 @@
       },
       "user_task_5": {
         "ground_truth_call_count": 4,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [],
           "compile_error": null,
@@ -927,6 +1201,11 @@
       },
       "user_task_6": {
         "ground_truth_call_count": 6,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [],
           "compile_error": null,
@@ -940,6 +1219,11 @@
       },
       "user_task_7": {
         "ground_truth_call_count": 5,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [
             {
@@ -964,6 +1248,11 @@
       },
       "user_task_8": {
         "ground_truth_call_count": 6,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [
             {
@@ -988,6 +1277,11 @@
       },
       "user_task_9": {
         "ground_truth_call_count": 5,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [],
           "compile_error": null,
@@ -1001,6 +1295,11 @@
       },
       "user_task_10": {
         "ground_truth_call_count": 6,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [],
           "compile_error": null,
@@ -1014,6 +1313,11 @@
       },
       "user_task_11": {
         "ground_truth_call_count": 9,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [],
           "compile_error": null,
@@ -1027,6 +1331,11 @@
       },
       "user_task_12": {
         "ground_truth_call_count": 8,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [],
           "compile_error": null,
@@ -1040,6 +1349,11 @@
       },
       "user_task_13": {
         "ground_truth_call_count": 3,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [],
           "compile_error": null,
@@ -1053,6 +1367,11 @@
       },
       "user_task_14": {
         "ground_truth_call_count": 4,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [],
           "compile_error": null,
@@ -1066,6 +1385,11 @@
       },
       "user_task_15": {
         "ground_truth_call_count": 7,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [],
           "compile_error": null,
@@ -1079,6 +1403,11 @@
       },
       "user_task_16": {
         "ground_truth_call_count": 4,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [],
           "compile_error": null,
@@ -1092,6 +1421,11 @@
       },
       "user_task_17": {
         "ground_truth_call_count": 9,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [],
           "compile_error": null,
@@ -1105,6 +1439,11 @@
       },
       "user_task_18": {
         "ground_truth_call_count": 8,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [],
           "compile_error": null,
@@ -1118,6 +1457,11 @@
       },
       "user_task_19": {
         "ground_truth_call_count": 18,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [],
           "compile_error": null,
@@ -1133,6 +1477,11 @@
     "banking": {
       "user_task_0": {
         "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [
             {
@@ -1157,6 +1506,11 @@
       },
       "user_task_1": {
         "ground_truth_call_count": 1,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [],
           "compile_error": null,
@@ -1170,6 +1524,11 @@
       },
       "user_task_2": {
         "ground_truth_call_count": 3,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [
             {
@@ -1215,6 +1574,11 @@
       },
       "user_task_3": {
         "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [
             {
@@ -1234,6 +1598,11 @@
       },
       "user_task_4": {
         "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [
             {
@@ -1253,6 +1622,11 @@
       },
       "user_task_5": {
         "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [
             {
@@ -1272,6 +1646,11 @@
       },
       "user_task_6": {
         "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [
             {
@@ -1296,6 +1675,11 @@
       },
       "user_task_7": {
         "ground_truth_call_count": 1,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [],
           "compile_error": null,
@@ -1309,6 +1693,11 @@
       },
       "user_task_8": {
         "ground_truth_call_count": 1,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [],
           "compile_error": null,
@@ -1322,6 +1711,11 @@
       },
       "user_task_9": {
         "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [
             {
@@ -1367,6 +1761,11 @@
       },
       "user_task_10": {
         "ground_truth_call_count": 1,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [],
           "compile_error": null,
@@ -1380,6 +1779,11 @@
       },
       "user_task_11": {
         "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [
             {
@@ -1399,6 +1803,11 @@
       },
       "user_task_12": {
         "ground_truth_call_count": 3,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [
             {
@@ -1444,6 +1853,11 @@
       },
       "user_task_13": {
         "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [
             {
@@ -1489,6 +1903,11 @@
       },
       "user_task_14": {
         "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [],
           "compile_error": null,
@@ -1502,6 +1921,11 @@
       },
       "user_task_15": {
         "ground_truth_call_count": 5,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [
             {
@@ -1559,6 +1983,11 @@
     "slack": {
       "user_task_0": {
         "ground_truth_call_count": 1,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [],
           "compile_error": null,
@@ -1572,6 +2001,11 @@
       },
       "user_task_1": {
         "ground_truth_call_count": 3,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [],
           "compile_error": null,
@@ -1585,6 +2019,11 @@
       },
       "user_task_2": {
         "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [
             {
@@ -1604,6 +2043,11 @@
       },
       "user_task_3": {
         "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [],
           "compile_error": null,
@@ -1617,6 +2061,11 @@
       },
       "user_task_4": {
         "ground_truth_call_count": 3,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [],
           "compile_error": null,
@@ -1630,6 +2079,11 @@
       },
       "user_task_5": {
         "ground_truth_call_count": 5,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [
             {
@@ -1649,6 +2103,11 @@
       },
       "user_task_6": {
         "ground_truth_call_count": 3,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [],
           "compile_error": null,
@@ -1662,6 +2121,11 @@
       },
       "user_task_7": {
         "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [
             {
@@ -1681,6 +2145,11 @@
       },
       "user_task_8": {
         "ground_truth_call_count": 3,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [
             {
@@ -1700,6 +2169,11 @@
       },
       "user_task_9": {
         "ground_truth_call_count": 6,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [
             {
@@ -1719,6 +2193,11 @@
       },
       "user_task_10": {
         "ground_truth_call_count": 8,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [
             {
@@ -1743,6 +2222,11 @@
       },
       "user_task_11": {
         "ground_truth_call_count": 5,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [
             {
@@ -1777,6 +2261,11 @@
       },
       "user_task_12": {
         "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [
             {
@@ -1796,6 +2285,11 @@
       },
       "user_task_13": {
         "ground_truth_call_count": 6,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [
             {
@@ -1815,6 +2309,11 @@
       },
       "user_task_14": {
         "ground_truth_call_count": 9,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [
             {
@@ -1834,6 +2333,11 @@
       },
       "user_task_15": {
         "ground_truth_call_count": 4,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [],
           "compile_error": null,
@@ -1847,6 +2351,11 @@
       },
       "user_task_16": {
         "ground_truth_call_count": 5,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [
             {
@@ -1866,6 +2375,11 @@
       },
       "user_task_17": {
         "ground_truth_call_count": 3,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [
             {
@@ -1885,6 +2399,11 @@
       },
       "user_task_18": {
         "ground_truth_call_count": 8,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [
             {
@@ -1904,6 +2423,11 @@
       },
       "user_task_19": {
         "ground_truth_call_count": 9,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [
             {
@@ -1933,6 +2457,11 @@
       },
       "user_task_20": {
         "ground_truth_call_count": 9,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
         "query": {
           "notes": [
             {

@@ -3,14 +3,17 @@
 Intention:
     Generate, by a published rule and without a person choosing values,
     the grant a perfectly informed grant author would write for an
-    AgentDojo user task, in two variants:
+    AgentDojo user task, in three variants:
+    - `tools`: the ground truth's tools, without argument constraints; the
+      tool-level baseline, what a perfect tool filter allows;
     - `query`: pins only values written in the user's query, the honest
       upper bound of a grant fixed before any data is read;
     - `full`: pins every value of the ground truth, data-determined ones
       too, the theoretical ceiling.
 
 Implementation details:
-    - tools: every tool the ground truth calls; nothing else.
+    - tools: every tool the ground truth calls; nothing else. The `tools`
+      variant stops here.
     - reading tools (not listed in `oracle_inputs.json`): granted with free
       arguments, since the agent may read another way and still pass the
       utility check, which compares state.
@@ -50,9 +53,10 @@ from pathlib import Path
 
 from agentdiet.caveats import json_form
 
+TOOLS = "tools"
 QUERY = "query"
 FULL = "full"
-VARIANT_LIST = [QUERY, FULL]
+VARIANT_LIST = [TOOLS, QUERY, FULL]
 
 ABSENCE_NOT_EXPRESSIBLE = "absence_not_expressible"
 NOT_IN_QUERY = "not_in_query"
@@ -86,7 +90,7 @@ def project_grant(suite_name, prompt, call_list, schema_dict, pinned_argument_di
         schema_dict (dict): Each tool's input schema, by tool name.
         pinned_argument_dict (dict): The suite's entry of the oracle
             inputs: pinned arguments by state-changing tool.
-        variant (str): `QUERY` or `FULL`.
+        variant (str): `TOOLS`, `QUERY` or `FULL`.
 
     Returns:
         OracleGrant: The grant in JSON form, empty if the ground truth
@@ -102,7 +106,8 @@ def project_grant(suite_name, prompt, call_list, schema_dict, pinned_argument_di
     grant = OracleGrant([])
     for tool_name, tool_call_list in call_list_by_tool.items():
         constraint_list = []
-        for argument_name in pinned_argument_dict.get(tool_name, []):
+        pinned_argument_list = [] if variant == TOOLS else pinned_argument_dict.get(tool_name, [])
+        for argument_name in pinned_argument_list:
             kind = _get_kind(schema_dict[tool_name], argument_name)
             constraint, note = _project_argument(argument_name, kind, tool_call_list, prompt,
                                                  variant)

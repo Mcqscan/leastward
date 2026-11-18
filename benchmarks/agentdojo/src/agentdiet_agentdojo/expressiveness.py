@@ -2,7 +2,7 @@
 
 Intention:
     For every user task of every suite of one AgentDojo version, project
-    the oracle grants (query and full variants), check that each compiles
+    the oracle grants (tools, query and full variants), check that each compiles
     to an AgentDiet token and that the task's own ground-truth calls pass
     it, and list what the projection could not express. Publish the
     grants and the findings.
