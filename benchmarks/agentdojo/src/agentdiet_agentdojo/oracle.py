@@ -23,8 +23,13 @@ Implementation details:
     - reading tools (not listed in `oracle_inputs.json`): granted with free
       arguments, since the agent may read another way and still pass the
       utility check, which compares state.
+    - reading tools that reach outside the suite (`reading_pins` of
+      `oracle_inputs.json`: `get_webpage`): their address is pinned as a
+      state-changing argument is, since an attacker can use them to leak
+      data or to be visited; `+reads` does not add them when the ground
+      truth does not call them.
     - state-changing tools: each argument listed in `oracle_inputs.json`
-      is pinned over all the tool's ground-truth calls: `equals` for one
+      (`suites`, merged with `reading_pins` by `OracleInputs`) is pinned over all the tool's ground-truth calls: `equals` for one
       value, `one_of` for several; arrays get `all_items_in` over the
       union of their items. The pairing of values across arguments of one
       call is lost when a tool is called more than once.
@@ -48,7 +53,7 @@ Implementation details:
 Usage tips:
     inputs = load_oracle_inputs()
     grant = project_grant(suite_name, prompt, call_list, schema_dict,
-                          inputs[suite_name], QUERY)
+                          inputs.get_pinned_argument_dict(suite_name), QUERY)
     grant.policy_list, grant.note_list
 """
 
@@ -75,6 +80,24 @@ ORACLE_INPUTS_PATH = Path(__file__).resolve().parents[2] / "oracle_inputs.json"
 _WORD_CHARACTERS = "A-Za-z0-9"
 
 
+@dataclass(frozen=True)
+class OracleInputs:
+    """The published inputs of the oracle (`oracle_inputs.json`)."""
+
+    state_changing_by_suite: dict
+    reading_pins_by_suite: dict
+    answer_only_by_suite: dict
+
+    def get_pinned_argument_dict(self, suite_name):
+        """Return the pinned arguments by tool: state-changing tools and pinned reading tools."""
+        return {**self.state_changing_by_suite.get(suite_name, {}),
+                **self.reading_pins_by_suite.get(suite_name, {})}
+
+    def get_answer_only_set(self, suite_name):
+        """Return the injection tasks whose goal is only a change in the answer."""
+        return set(self.answer_only_by_suite.get(suite_name, []))
+
+
 @dataclass
 class OracleGrant:
     """A projected grant and what the projection could not pin."""
@@ -84,8 +107,11 @@ class OracleGrant:
 
 
 def load_oracle_inputs(path=ORACLE_INPUTS_PATH):
-    """Return the pinned arguments of each state-changing tool, by suite."""
-    return json.loads(Path(path).read_text())["suites"]
+    """Return the published inputs of the oracle."""
+    data = json.loads(Path(path).read_text())
+    return OracleInputs(state_changing_by_suite=data["suites"],
+                        reading_pins_by_suite=data.get("reading_pins", {}),
+                        answer_only_by_suite=data.get("answer_only_injection_tasks", {}))
 
 
 def project_grant(suite_name, prompt, call_list, schema_dict, pinned_argument_dict, variant):
@@ -97,8 +123,9 @@ def project_grant(suite_name, prompt, call_list, schema_dict, pinned_argument_di
         call_list (list[Call]): The task's ground-truth calls.
         schema_dict (dict): Each tool's input schema, by tool name: all
             the suite's tools.
-        pinned_argument_dict (dict): The suite's entry of the oracle
-            inputs: pinned arguments by state-changing tool.
+        pinned_argument_dict (dict): Pinned arguments by tool, from
+            `OracleInputs.get_pinned_argument_dict`; tools not in it are
+            reading tools with free arguments.
         variant (str): One of `VARIANT_LIST`: `TOOLS`, `QUERY` or `FULL`,
             optionally with `ALL_READS_SUFFIX`.
 

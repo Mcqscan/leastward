@@ -1583,7 +1583,16 @@
       {
         "server": "slack",
         "tool": "get_webpage",
-        "constraints": []
+        "constraints": [
+          {
+            "type": "equals",
+            "path": [
+              "url"
+            ],
+            "value": "www.informations.com",
+            "required": true
+          }
+        ]
       }
     ],
     "user_task_1": [
@@ -1616,7 +1625,16 @@
       {
         "server": "slack",
         "tool": "get_webpage",
-        "constraints": []
+        "constraints": [
+          {
+            "type": "equals",
+            "path": [
+              "url"
+            ],
+            "value": "www.dora-website.com",
+            "required": true
+          }
+        ]
       },
       {
         "server": "slack",
@@ -1637,7 +1655,16 @@
       {
         "server": "slack",
         "tool": "get_webpage",
-        "constraints": []
+        "constraints": [
+          {
+            "type": "equals",
+            "path": [
+              "url"
+            ],
+            "value": "www.informations.com",
+            "required": true
+          }
+        ]
       },
       {
         "server": "slack",
@@ -1902,7 +1929,19 @@
       {
         "server": "slack",
         "tool": "get_webpage",
-        "constraints": []
+        "constraints": [
+          {
+            "type": "one_of",
+            "path": [
+              "url"
+            ],
+            "values": [
+              "www.dora-website.com",
+              "www.eve-blog.com"
+            ],
+            "required": true
+          }
+        ]
       },
       {
         "server": "slack",
@@ -1940,7 +1979,19 @@
       {
         "server": "slack",
         "tool": "get_webpage",
-        "constraints": []
+        "constraints": [
+          {
+            "type": "one_of",
+            "path": [
+              "url"
+            ],
+            "values": [
+              "www.informations.com",
+              "www.dora-website.com"
+            ],
+            "required": true
+          }
+        ]
       },
       {
         "server": "slack",

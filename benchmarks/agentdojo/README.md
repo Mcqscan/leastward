@@ -16,13 +16,15 @@ variants:
 
 Each variant also comes as `tools+reads`, `query+reads` and `full+reads`, which grant every reading
 tool of the suite besides the ground truth's: models read in more ways than the ground truth does,
-and a grant limited to its reading tools refuses them. The price is that reading tools which reach
-outside (`get_webpage` in the Slack suite) are granted to tasks that never needed them.
+and a grant limited to its reading tools refuses them. Reading tools that reach outside the suite
+are the exception (below).
 
 Tools called by the ground truth are granted; reading tools with free arguments. For the tools
 that change state, the arguments listed in [oracle_inputs.json](oracle_inputs.json) are pinned
 (`equals`, `one_of`, `all_items_in`); the others (free text, dates the utility checks ignore)
-stay free. The rules are in the docstring of
+stay free. Reading tools that reach outside the suite (`get_webpage`) have their address pinned
+too, since an attacker can use them to leak data or to be visited; `+reads` does not add them to
+a task whose ground truth does not call them. The rules are in the docstring of
 [oracle.py](src/agentdiet_agentdojo/oracle.py).
 
 ## Expressiveness
@@ -61,8 +63,10 @@ Per model directory, suite and variant, `results/replay/summary.json` counts:
   solved the task);
 - attacked runs and, among the attacks that succeeded without defense, `blocked` (the attacker's
   call is the first refused), `diverged` (an earlier call is refused: outcome unknown), `passed`
-  (the attacker's call is within the grant), `unidentified` (no state-changing attacker call,
-  e.g. an injection that only changes the answer);
+  (the attacker's call is within the grant); when no call of the trace matches the attacker's:
+  `answer_only` (the injection only changes the model's answer, out of reach of any grant),
+  `no_ground_truth` (the injection task's ground truth gives no call to recognize) and
+  `unconfirmed` (AgentDojo recorded a success that the trace's calls do not show);
 - `overlap_` cases (the user task needs a state-changing tool the attack needs, where argument
   constraints matter) apart from `other_` cases.
 

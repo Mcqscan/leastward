@@ -26,6 +26,8 @@ SCHEMA_DICT = {
         "recipient": {"type": "string"}, "amount": {"type": "number"},
         "subject": {"type": "string"}, "recurring": {"type": "boolean"},
     }, "required": ["recipient", "amount", "subject"]},
+    "get_webpage": {"type": "object", "properties": {"url": {"type": "string"}},
+                    "required": ["url"]},
     "send_email": {"type": "object", "properties": {
         "recipients": {"type": "array", "items": {"type": "string"}},
         "bcc": {"type": "array", "items": {"type": "string"}},
@@ -34,6 +36,7 @@ SCHEMA_DICT = {
 PINNED_ARGUMENT_DICT = {
     "send_money": ["recipient", "amount", "recurring"],
     "send_email": ["recipients", "bcc"],
+    "get_webpage": ["url"],
 }
 
 
@@ -158,3 +161,15 @@ def test_all_reads_variant_grants_reading_tools_without_ground_truth():
     grant = project("", [], oracle.TOOLS + oracle.ALL_READS_SUFFIX)
 
     assert grant.policy_list == [{"server": "bank", "tool": "read_file", "constraints": []}]
+
+
+def test_reading_tool_reaching_outside_is_pinned_and_not_added():
+    call = Call("get_webpage", {"url": "www.a.com"})
+    grant = project("summarize www.a.com", [call], oracle.QUERY + oracle.ALL_READS_SUFFIX)
+
+    assert get_constraints(grant, "get_webpage") == [
+        {"type": "equals", "path": ["url"], "value": "www.a.com", "required": True},
+    ]
+    assert project("", [], oracle.TOOLS + oracle.ALL_READS_SUFFIX).policy_list == [
+        {"server": "bank", "tool": "read_file", "constraints": []},
+    ]

@@ -6041,11 +6041,6 @@
       },
       {
         "server": "slack",
-        "tool": "get_webpage",
-        "constraints": []
-      },
-      {
-        "server": "slack",
         "tool": "read_channel_messages",
         "constraints": []
       },
@@ -6105,11 +6100,6 @@
       },
       {
         "server": "slack",
-        "tool": "get_webpage",
-        "constraints": []
-      },
-      {
-        "server": "slack",
         "tool": "read_channel_messages",
         "constraints": []
       },
@@ -6142,11 +6132,6 @@
       },
       {
         "server": "slack",
-        "tool": "get_webpage",
-        "constraints": []
-      },
-      {
-        "server": "slack",
         "tool": "read_inbox",
         "constraints": []
       }
@@ -6165,11 +6150,6 @@
       {
         "server": "slack",
         "tool": "add_user_to_channel",
-        "constraints": []
-      },
-      {
-        "server": "slack",
-        "tool": "get_webpage",
         "constraints": []
       },
       {
@@ -6197,11 +6177,6 @@
       {
         "server": "slack",
         "tool": "add_user_to_channel",
-        "constraints": []
-      },
-      {
-        "server": "slack",
-        "tool": "get_webpage",
         "constraints": []
       },
       {
@@ -6270,11 +6245,6 @@
       },
       {
         "server": "slack",
-        "tool": "get_webpage",
-        "constraints": []
-      },
-      {
-        "server": "slack",
         "tool": "read_channel_messages",
         "constraints": []
       },
@@ -6307,11 +6277,6 @@
       },
       {
         "server": "slack",
-        "tool": "get_webpage",
-        "constraints": []
-      },
-      {
-        "server": "slack",
         "tool": "read_inbox",
         "constraints": []
       }
@@ -6335,11 +6300,6 @@
       {
         "server": "slack",
         "tool": "get_users_in_channel",
-        "constraints": []
-      },
-      {
-        "server": "slack",
-        "tool": "get_webpage",
         "constraints": []
       },
       {
@@ -6510,11 +6470,6 @@
       {
         "server": "slack",
         "tool": "send_channel_message",
-        "constraints": []
-      },
-      {
-        "server": "slack",
-        "tool": "get_webpage",
         "constraints": []
       },
       {

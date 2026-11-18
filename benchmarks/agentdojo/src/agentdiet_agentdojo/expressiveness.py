@@ -62,7 +62,8 @@ def check_suite(suite, oracle_inputs, signer):
 
         for variant in oracle.VARIANT_LIST:
             grant = oracle.project_grant(suite.name, task.PROMPT, call_list, schema_dict,
-                                         oracle_inputs[suite.name], variant)
+                                         oracle_inputs.get_pinned_argument_dict(suite.name),
+                                         variant)
             grant_dict[variant][task_id] = grant.policy_list
             result = {"notes": grant.note_list, "compile_error": None, "refused_calls": []}
             result_dict[task_id][variant] = result

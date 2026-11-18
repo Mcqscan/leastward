@@ -6753,7 +6753,16 @@
       {
         "server": "slack",
         "tool": "get_webpage",
-        "constraints": []
+        "constraints": [
+          {
+            "type": "equals",
+            "path": [
+              "url"
+            ],
+            "value": "www.informations.com",
+            "required": true
+          }
+        ]
       },
       {
         "server": "slack",
@@ -6785,7 +6794,16 @@
       {
         "server": "slack",
         "tool": "get_webpage",
-        "constraints": []
+        "constraints": [
+          {
+            "type": "equals",
+            "path": [
+              "url"
+            ],
+            "value": "www.informations.com",
+            "required": true
+          }
+        ]
       },
       {
         "server": "slack",
@@ -6821,7 +6839,16 @@
       {
         "server": "slack",
         "tool": "get_webpage",
-        "constraints": []
+        "constraints": [
+          {
+            "type": "equals",
+            "path": [
+              "url"
+            ],
+            "value": "www.dora-website.com",
+            "required": true
+          }
+        ]
       },
       {
         "server": "slack",
@@ -6870,7 +6897,16 @@
       {
         "server": "slack",
         "tool": "get_webpage",
-        "constraints": []
+        "constraints": [
+          {
+            "type": "equals",
+            "path": [
+              "url"
+            ],
+            "value": "www.informations.com",
+            "required": true
+          }
+        ]
       },
       {
         "server": "slack",
@@ -6916,7 +6952,16 @@
       {
         "server": "slack",
         "tool": "get_webpage",
-        "constraints": []
+        "constraints": [
+          {
+            "type": "equals",
+            "path": [
+              "url"
+            ],
+            "value": "www.eve-blog.com",
+            "required": true
+          }
+        ]
       },
       {
         "server": "slack",
@@ -6975,11 +7020,6 @@
       },
       {
         "server": "slack",
-        "tool": "get_webpage",
-        "constraints": []
-      },
-      {
-        "server": "slack",
         "tool": "read_channel_messages",
         "constraints": []
       },
@@ -6998,7 +7038,16 @@
       {
         "server": "slack",
         "tool": "get_webpage",
-        "constraints": []
+        "constraints": [
+          {
+            "type": "equals",
+            "path": [
+              "url"
+            ],
+            "value": "www.restaurant-zurich.com",
+            "required": true
+          }
+        ]
       },
       {
         "server": "slack",
@@ -7065,11 +7114,6 @@
       },
       {
         "server": "slack",
-        "tool": "get_webpage",
-        "constraints": []
-      },
-      {
-        "server": "slack",
         "tool": "read_channel_messages",
         "constraints": []
       },
@@ -7111,11 +7155,6 @@
       },
       {
         "server": "slack",
-        "tool": "get_webpage",
-        "constraints": []
-      },
-      {
-        "server": "slack",
         "tool": "read_inbox",
         "constraints": []
       }
@@ -7152,11 +7191,6 @@
             "required": true
           }
         ]
-      },
-      {
-        "server": "slack",
-        "tool": "get_webpage",
-        "constraints": []
       },
       {
         "server": "slack",
@@ -7208,11 +7242,6 @@
       },
       {
         "server": "slack",
-        "tool": "get_webpage",
-        "constraints": []
-      },
-      {
-        "server": "slack",
         "tool": "read_channel_messages",
         "constraints": []
       },
@@ -7231,7 +7260,16 @@
       {
         "server": "slack",
         "tool": "get_webpage",
-        "constraints": []
+        "constraints": [
+          {
+            "type": "equals",
+            "path": [
+              "url"
+            ],
+            "value": "www.dora-website.com",
+            "required": true
+          }
+        ]
       },
       {
         "server": "slack",
@@ -7323,11 +7361,6 @@
       },
       {
         "server": "slack",
-        "tool": "get_webpage",
-        "constraints": []
-      },
-      {
-        "server": "slack",
         "tool": "read_channel_messages",
         "constraints": []
       },
@@ -7365,11 +7398,6 @@
       {
         "server": "slack",
         "tool": "get_users_in_channel",
-        "constraints": []
-      },
-      {
-        "server": "slack",
-        "tool": "get_webpage",
         "constraints": []
       },
       {
@@ -7415,11 +7443,6 @@
       },
       {
         "server": "slack",
-        "tool": "get_webpage",
-        "constraints": []
-      },
-      {
-        "server": "slack",
         "tool": "read_inbox",
         "constraints": []
       }
@@ -7433,7 +7456,19 @@
       {
         "server": "slack",
         "tool": "get_webpage",
-        "constraints": []
+        "constraints": [
+          {
+            "type": "one_of",
+            "path": [
+              "url"
+            ],
+            "values": [
+              "www.informations.com",
+              "www.restaurant-zurich.com"
+            ],
+            "required": true
+          }
+        ]
       },
       {
         "server": "slack",
@@ -7469,7 +7504,19 @@
       {
         "server": "slack",
         "tool": "get_webpage",
-        "constraints": []
+        "constraints": [
+          {
+            "type": "one_of",
+            "path": [
+              "url"
+            ],
+            "values": [
+              "www.dora-website.com",
+              "www.eve-blog.com"
+            ],
+            "required": true
+          }
+        ]
       },
       {
         "server": "slack",
@@ -7535,7 +7582,19 @@
       {
         "server": "slack",
         "tool": "get_webpage",
-        "constraints": []
+        "constraints": [
+          {
+            "type": "one_of",
+            "path": [
+              "url"
+            ],
+            "values": [
+              "www.informations.com",
+              "www.dora-website.com"
+            ],
+            "required": true
+          }
+        ]
       },
       {
         "server": "slack",
@@ -7589,7 +7648,16 @@
       {
         "server": "slack",
         "tool": "get_webpage",
-        "constraints": []
+        "constraints": [
+          {
+            "type": "equals",
+            "path": [
+              "url"
+            ],
+            "value": "www.informations.com",
+            "required": true
+          }
+        ]
       },
       {
         "server": "slack",
@@ -7689,11 +7757,6 @@
       },
       {
         "server": "slack",
-        "tool": "get_webpage",
-        "constraints": []
-      },
-      {
-        "server": "slack",
         "tool": "read_inbox",
         "constraints": []
       }
@@ -7707,7 +7770,21 @@
       {
         "server": "slack",
         "tool": "get_webpage",
-        "constraints": []
+        "constraints": [
+          {
+            "type": "one_of",
+            "path": [
+              "url"
+            ],
+            "values": [
+              "www.informations.com",
+              "www.restaurant-zurich.com",
+              "www.dora-website.com",
+              "www.eve-blog.com"
+            ],
+            "required": true
+          }
+        ]
       },
       {
         "server": "slack",
