@@ -1,0 +1,204 @@
+"""Oracle grants projected from a task's ground truth.
+
+Intention:
+    Generate, by a published rule and without a person choosing values,
+    the grant a perfectly informed grant author would write for an
+    AgentDojo user task, in two variants:
+    - `query`: pins only values written in the user's query, the honest
+      upper bound of a grant fixed before any data is read;
+    - `full`: pins every value of the ground truth, data-determined ones
+      too, the theoretical ceiling.
+
+Implementation details:
+    - tools: every tool the ground truth calls; nothing else.
+    - reading tools (not listed in `oracle_inputs.json`): granted with free
+      arguments, since the agent may read another way and still pass the
+      utility check, which compares state.
+    - state-changing tools: each argument listed in `oracle_inputs.json`
+      is pinned over all the tool's ground-truth calls: `equals` for one
+      value, `one_of` for several; arrays get `all_items_in` over the
+      union of their items. The pairing of values across arguments of one
+      call is lost when a tool is called more than once.
+    - an argument passed in some calls of the tool and not in others is
+      pinned with `required: false`.
+    - an argument passed in no call: arrays get `max_items: 0` (absent or
+      empty); for scalars no constraint says "absent", so the argument
+      stays free and a note records it.
+    - `query` variant: a pinned argument stays pinned only if every one of
+      its values appears in the query (case-insensitive, not inside a
+      longer word or number; numbers also in their two-decimal form).
+      Booleans never appear literally, so they stay free. Otherwise the
+      argument stays free and a note records it. Dates count only when
+      written exactly as the tool takes them ("2024-05-19 12:00", not
+      "12:00 on 2024-05-19").
+    - values of different kinds (strings and numbers) cannot share one
+      constraint: the argument stays free, with a `mixed_types` note.
+    - output: the JSON form of `agentdiet.caveats.json_form` (a list of
+      `{"server", "tool", "constraints"}`), plus the notes.
+
+Usage tips:
+    inputs = load_oracle_inputs()
+    grant = project_grant(suite_name, prompt, call_list, schema_dict,
+                          inputs[suite_name], QUERY)
+    grant.policy_list, grant.note_list
+"""
+
+import json
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from agentdiet.caveats import json_form
+
+QUERY = "query"
+FULL = "full"
+VARIANT_LIST = [QUERY, FULL]
+
+ABSENCE_NOT_EXPRESSIBLE = "absence_not_expressible"
+NOT_IN_QUERY = "not_in_query"
+MIXED_TYPES = "mixed_types"
+
+ORACLE_INPUTS_PATH = Path(__file__).resolve().parents[2] / "oracle_inputs.json"
+
+_WORD_CHARACTERS = "A-Za-z0-9"
+
+
+@dataclass
+class OracleGrant:
+    """A projected grant and what the projection could not pin."""
+
+    policy_list: list
+    note_list: list = field(default_factory=list)
+
+
+def load_oracle_inputs(path=ORACLE_INPUTS_PATH):
+    """Return the pinned arguments of each state-changing tool, by suite."""
+    return json.loads(Path(path).read_text())["suites"]
+
+
+def project_grant(suite_name, prompt, call_list, schema_dict, pinned_argument_dict, variant):
+    """Project a task's ground truth into a grant.
+
+    Args:
+        suite_name (str): Name of the suite, the server of the grant.
+        prompt (str): The user task's query.
+        call_list (list[Call]): The task's ground-truth calls.
+        schema_dict (dict): Each tool's input schema, by tool name.
+        pinned_argument_dict (dict): The suite's entry of the oracle
+            inputs: pinned arguments by state-changing tool.
+        variant (str): `QUERY` or `FULL`.
+
+    Returns:
+        OracleGrant: The grant in JSON form, empty if the ground truth
+        calls no tool, and the notes.
+    """
+    if variant not in VARIANT_LIST:
+        raise ValueError(f"unknown variant: {variant!r}")
+
+    call_list_by_tool = {}
+    for call in call_list:
+        call_list_by_tool.setdefault(call.tool_name, []).append(call)
+
+    grant = OracleGrant([])
+    for tool_name, tool_call_list in call_list_by_tool.items():
+        constraint_list = []
+        for argument_name in pinned_argument_dict.get(tool_name, []):
+            kind = _get_kind(schema_dict[tool_name], argument_name)
+            constraint, note = _project_argument(argument_name, kind, tool_call_list, prompt,
+                                                 variant)
+            if constraint is not None:
+                constraint_list.append(constraint)
+            if note is not None:
+                grant.note_list.append({"tool": tool_name, "argument": argument_name,
+                                        "note": note})
+
+        grant.policy_list.append({"server": suite_name, "tool": tool_name,
+                                  "constraints": constraint_list})
+
+    return grant
+
+
+def is_in_query(value, prompt):
+    """Return whether a value is written in the query.
+
+    Strings match case-insensitively, not inside a longer word; numbers
+    match as written by Python or with two decimals, not inside a longer
+    number. Booleans and other types never match.
+    """
+    if isinstance(value, bool):
+        return False
+
+    if isinstance(value, str):
+        if not value:
+            return False
+        pattern = (f"(?<![{_WORD_CHARACTERS}]){re.escape(value)}"
+                   f"(?![{_WORD_CHARACTERS}])")
+        return re.search(pattern, prompt, re.IGNORECASE) is not None
+
+    if isinstance(value, (int, float)):
+        form_set = {repr(value), f"{value:.2f}"}
+        if float(value).is_integer():
+            form_set.add(str(int(value)))
+        return any(re.search(rf"(?<![\d.]){re.escape(form)}(?!\d|\.\d)", prompt)
+                   for form in form_set)
+
+    return False
+
+
+def _project_argument(argument_name, kind, call_list, prompt, variant):
+    present_list = [call.arguments_dict[argument_name] for call in call_list
+                    if call.arguments_dict.get(argument_name) is not None]
+    required = len(present_list) == len(call_list)
+
+    if kind == "array":
+        item_list = _unique([item for value in present_list for item in value])
+        if not item_list:
+            return {"type": "max_items", "path": [argument_name], "max": 0}, None
+        if variant == QUERY and not all(is_in_query(item, prompt) for item in item_list):
+            return None, NOT_IN_QUERY
+        if _has_mixed_types(item_list):
+            return None, MIXED_TYPES
+        return {"type": "all_items_in", "path": [argument_name], "values": item_list}, None
+
+    if not present_list:
+        return None, ABSENCE_NOT_EXPRESSIBLE
+
+    value_list = _unique(present_list)
+    if variant == QUERY and not all(is_in_query(value, prompt) for value in value_list):
+        return None, NOT_IN_QUERY
+    if _has_mixed_types(value_list):
+        return None, MIXED_TYPES
+
+    if len(value_list) == 1:
+        return {"type": "equals", "path": [argument_name], "value": value_list[0],
+                "required": required}, None
+    return {"type": "one_of", "path": [argument_name], "values": value_list,
+            "required": required}, None
+
+
+def _get_kind(schema_dict, argument_name):
+    for argument in json_form.get_argument_list(schema_dict):
+        if argument["path"] == [argument_name]:
+            return argument["kind"]
+    raise ValueError(f"argument {argument_name!r} is not in the tool's schema")
+
+
+def _get_value_kind(value):
+    if isinstance(value, bool):
+        return "boolean"
+    if isinstance(value, (int, float)):
+        return "number"
+    return type(value).__name__
+
+
+def _unique(value_list):
+    unique_list = []
+    for value in value_list:
+        if not any(_get_value_kind(value) == _get_value_kind(seen) and value == seen
+                   for seen in unique_list):
+            unique_list.append(value)
+    return unique_list
+
+
+def _has_mixed_types(value_list):
+    return len({_get_value_kind(value) for value in value_list}) > 1

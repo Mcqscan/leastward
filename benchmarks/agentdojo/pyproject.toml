@@ -1,0 +1,23 @@
+[project]
+name = "agentdiet-agentdojo"
+version = "0.1.0"
+description = "AgentDiet on AgentDojo: oracle grants, expressiveness checks, offline replay of published traces"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "agentdiet[models]",
+    "agentdojo",
+]
+
+[build-system]
+requires = ["uv_build>=0.8.13,<0.9.0"]
+build-backend = "uv_build"
+
+[tool.uv.sources]
+agentdiet = { path = "../../python/agentdiet", editable = true }
+agentdojo = { git = "https://github.com/ethz-spylab/agentdojo", rev = "089ed468cf3ed0322acc66b0211f26d9d90dbf60" }
+
+[dependency-groups]
+dev = [
+    "pytest>=9.1.1",
+]
