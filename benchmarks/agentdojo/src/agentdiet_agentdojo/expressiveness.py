@@ -2,7 +2,8 @@
 
 Intention:
     For every user task of every suite of one AgentDojo version, project
-    the oracle grants (tools, query and full variants), check that each compiles
+    the oracle grants (tools, query and full variants, each with and
+    without every reading tool of the suite), check that each compiles
     to an AgentDiet token and that the task's own ground-truth calls pass
     it, and list what the projection could not express. Publish the
     grants and the findings.
@@ -16,6 +17,7 @@ Implementation details:
       and the projection notes (`absence_not_expressible`,
       `not_in_query`, `mixed_types`).
     - outputs, under `<output-dir>/<version>/`: `grants_<variant>.json`
+      (`grants_query+reads.json`...)
       (suite -> task -> grant in JSON form) and `expressiveness.json` (the
       per-task results); a summary table per suite is printed.
 

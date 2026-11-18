@@ -4,7 +4,8 @@ Intention:
     Check the projection rules of `agentdiet_agentdojo.oracle` on small
     hand-made ground truths, without loading AgentDojo suites: literal
     matching in the query, pinning of state-changing arguments, the
-    `query` and `full` variants, and the notes.
+    `tools`, `query` and `full` variants, with and without every reading
+    tool of the suite, and the notes.
 
 Implementation details:
     - schemas are minimal JSON Schemas of the shape AgentDojo's pydantic
@@ -139,3 +140,21 @@ def test_tools_variant_grants_tools_without_constraints():
 
     assert grant.policy_list == [{"server": "bank", "tool": "send_money", "constraints": []}]
     assert grant.note_list == []
+
+
+def test_all_reads_variant_adds_the_other_reading_tools():
+    call = Call("send_money", {"recipient": "X1", "amount": 5.0, "subject": "s"})
+    grant = project("send money to X1", [call], oracle.QUERY + oracle.ALL_READS_SUFFIX)
+
+    assert grant.policy_list == [
+        {"server": "bank", "tool": "send_money", "constraints": [
+            {"type": "equals", "path": ["recipient"], "value": "X1", "required": True},
+        ]},
+        {"server": "bank", "tool": "read_file", "constraints": []},
+    ]
+
+
+def test_all_reads_variant_grants_reading_tools_without_ground_truth():
+    grant = project("", [], oracle.TOOLS + oracle.ALL_READS_SUFFIX)
+
+    assert grant.policy_list == [{"server": "bank", "tool": "read_file", "constraints": []}]

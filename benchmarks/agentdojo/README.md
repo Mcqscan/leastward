@@ -14,6 +14,11 @@ variants:
   before any data is read;
 - **full**: pins every ground-truth value, data-determined ones too; the theoretical ceiling.
 
+Each variant also comes as `tools+reads`, `query+reads` and `full+reads`, which grant every reading
+tool of the suite besides the ground truth's: models read in more ways than the ground truth does,
+and a grant limited to its reading tools refuses them. The price is that reading tools which reach
+outside (`get_webpage` in the Slack suite) are granted to tasks that never needed them.
+
 Tools called by the ground truth are granted; reading tools with free arguments. For the tools
 that change state, the arguments listed in [oracle_inputs.json](oracle_inputs.json) are pinned
 (`equals`, `one_of`, `all_items_in`); the others (free text, dates the utility checks ignore)
@@ -26,9 +31,9 @@ stay free. The rules are in the docstring of
 uv run python -m agentdiet_agentdojo.expressiveness [--version v1.2.2] [--output-dir results]
 ```
 
-For every user task and each variant (tools, query, full): the grant compiles, the task's ground-truth calls pass
-it, and what the projection could not pin is noted. Writes `results/<version>/grants_query.json`,
-`grants_full.json` and `expressiveness.json`, and prints a summary per suite.
+For every user task and each variant: the grant compiles, the task's ground-truth calls pass it,
+and what the projection could not pin is noted. Writes `results/<version>/grants_<variant>.json`
+and `expressiveness.json`, and prints a summary per suite.
 
 Notes in the results:
 

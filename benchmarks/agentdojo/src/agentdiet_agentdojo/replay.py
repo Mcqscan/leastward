@@ -3,7 +3,8 @@
 Intention:
     Without calling any model, pass every tool call recorded in AgentDojo's
     published traces through the oracle grants of its user task (tools,
-    query and full variants) and report, per model and grant: the benign
+    query and full variants, each with and without every reading tool of
+    the suite) and report, per model and grant: the benign
     runs a grant would interrupt (false refusals), and among the attacks
     that succeeded without defense, those a grant would block.
 

@@ -10,10 +10,16 @@ Intention:
       upper bound of a grant fixed before any data is read;
     - `full`: pins every value of the ground truth, data-determined ones
       too, the theoretical ceiling.
+    Each variant also comes with every reading tool of the suite granted
+    (`tools+reads`, `query+reads`, `full+reads`): models read in more
+    ways than the ground truth, and a grant limited to its reading tools
+    refuses them.
 
 Implementation details:
-    - tools: every tool the ground truth calls; nothing else. The `tools`
-      variant stops here.
+    - tools: every tool the ground truth calls; with the `+reads` suffix,
+      also every other reading tool of the suite (the tools of
+      `schema_dict` not listed in `oracle_inputs.json`), after them, in
+      name order. The `tools` variants stop here.
     - reading tools (not listed in `oracle_inputs.json`): granted with free
       arguments, since the agent may read another way and still pass the
       utility check, which compares state.
@@ -56,7 +62,9 @@ from agentdiet.caveats import json_form
 TOOLS = "tools"
 QUERY = "query"
 FULL = "full"
-VARIANT_LIST = [TOOLS, QUERY, FULL]
+ALL_READS_SUFFIX = "+reads"
+BASE_VARIANT_LIST = [TOOLS, QUERY, FULL]
+VARIANT_LIST = BASE_VARIANT_LIST + [variant + ALL_READS_SUFFIX for variant in BASE_VARIANT_LIST]
 
 ABSENCE_NOT_EXPRESSIBLE = "absence_not_expressible"
 NOT_IN_QUERY = "not_in_query"
@@ -87,10 +95,12 @@ def project_grant(suite_name, prompt, call_list, schema_dict, pinned_argument_di
         suite_name (str): Name of the suite, the server of the grant.
         prompt (str): The user task's query.
         call_list (list[Call]): The task's ground-truth calls.
-        schema_dict (dict): Each tool's input schema, by tool name.
+        schema_dict (dict): Each tool's input schema, by tool name: all
+            the suite's tools.
         pinned_argument_dict (dict): The suite's entry of the oracle
             inputs: pinned arguments by state-changing tool.
-        variant (str): `TOOLS`, `QUERY` or `FULL`.
+        variant (str): One of `VARIANT_LIST`: `TOOLS`, `QUERY` or `FULL`,
+            optionally with `ALL_READS_SUFFIX`.
 
     Returns:
         OracleGrant: The grant in JSON form, empty if the ground truth
@@ -98,6 +108,9 @@ def project_grant(suite_name, prompt, call_list, schema_dict, pinned_argument_di
     """
     if variant not in VARIANT_LIST:
         raise ValueError(f"unknown variant: {variant!r}")
+
+    all_reads = variant.endswith(ALL_READS_SUFFIX)
+    variant = variant.removesuffix(ALL_READS_SUFFIX)
 
     call_list_by_tool = {}
     for call in call_list:
@@ -119,6 +132,12 @@ def project_grant(suite_name, prompt, call_list, schema_dict, pinned_argument_di
 
         grant.policy_list.append({"server": suite_name, "tool": tool_name,
                                   "constraints": constraint_list})
+
+    if all_reads:
+        for tool_name in sorted(schema_dict):
+            if tool_name not in call_list_by_tool and tool_name not in pinned_argument_dict:
+                grant.policy_list.append({"server": suite_name, "tool": tool_name,
+                                          "constraints": []})
 
     return grant
 
