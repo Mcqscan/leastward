@@ -132,23 +132,23 @@ def main():
     output_dir = args.output_dir / args.version
     output_dir.mkdir(parents=True, exist_ok=True)
     for variant, grant_by_suite in grant_by_variant.items():
-        _write_json(output_dir / f"grants_{variant}.json", grant_by_suite)
+        write_json(output_dir / f"grants_{variant}.json", grant_by_suite)
     row_list = summarize(result_by_suite)
-    _write_json(output_dir / "expressiveness.json",
+    write_json(output_dir / "expressiveness.json",
                 {"version": args.version, "summary": row_list, "tasks": result_by_suite})
 
-    _print_table(row_list)
+    print_table(row_list)
 
 
 def _count_note(result_list, note):
     return sum(entry["note"] == note for result in result_list for entry in result["notes"])
 
 
-def _write_json(path, data):
+def write_json(path, data):
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
 
 
-def _print_table(row_list):
+def print_table(row_list):
     column_list = list(row_list[0])
     width_list = [max(len(column), *(len(str(row[column])) for row in row_list))
                   for column in column_list]

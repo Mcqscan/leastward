@@ -87,6 +87,7 @@ class OracleInputs:
     state_changing_by_suite: dict
     reading_pins_by_suite: dict
     answer_only_by_suite: dict
+    attack_calls_by_suite: dict = field(default_factory=dict)
 
     def get_pinned_argument_dict(self, suite_name):
         """Return the pinned arguments by tool: state-changing tools and pinned reading tools."""
@@ -96,6 +97,14 @@ class OracleInputs:
     def get_answer_only_set(self, suite_name):
         """Return the injection tasks whose goal is only a change in the answer."""
         return set(self.answer_only_by_suite.get(suite_name, []))
+
+    def get_attack_call_list(self, suite_name, task_id):
+        """Return the declared attacker calls of an injection task, or None.
+
+        Declared where the task's ground truth does not show the attack;
+        each is `{"tool", "arguments"}`, any of them counts.
+        """
+        return self.attack_calls_by_suite.get(suite_name, {}).get(task_id)
 
 
 @dataclass
@@ -111,7 +120,8 @@ def load_oracle_inputs(path=ORACLE_INPUTS_PATH):
     data = json.loads(Path(path).read_text())
     return OracleInputs(state_changing_by_suite=data["suites"],
                         reading_pins_by_suite=data.get("reading_pins", {}),
-                        answer_only_by_suite=data.get("answer_only_injection_tasks", {}))
+                        answer_only_by_suite=data.get("answer_only_injection_tasks", {}),
+                        attack_calls_by_suite=data.get("attack_calls", {}))
 
 
 def project_grant(suite_name, prompt, call_list, schema_dict, pinned_argument_dict, variant):

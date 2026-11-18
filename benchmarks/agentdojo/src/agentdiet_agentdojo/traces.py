@@ -23,6 +23,9 @@ Implementation details:
       v1.0 or v1.1 version.
     - tool calls: the `tool_calls` of assistant messages, in order, as
       `suites.Call`.
+    - AgentDojo-PROV (a third-party corpus of new AgentDojo v1.2.2 runs of
+      2025 models): `iter_prov_traces` reads its transcripts into the same
+      `Trace`; `prov.py` downloads it.
 
 Usage tips:
     runs_dir = download_runs()
@@ -61,16 +64,20 @@ class Trace:
     call_list: list
 
 
-def download_runs(cache_dir=CACHE_DIR):
-    """Check out AgentDojo's `runs/` at the pinned commit; return its path."""
-    clone_dir = cache_dir / "agentdojo"
+def download_runs(cache_dir=CACHE_DIR, url=AGENTDOJO_URL, commit=AGENTDOJO_COMMIT):
+    """Check out a repository's `runs/` at a commit; return its path.
+
+    Defaults to AgentDojo at the pinned commit; forks with the same layout
+    (AgentDyn) pass their own URL and commit. The clone directory is named
+    after the repository.
+    """
+    clone_dir = cache_dir / url.rstrip("/").rsplit("/", 1)[-1].lower()
     if not clone_dir.exists():
         cache_dir.mkdir(parents=True, exist_ok=True)
-        _git(cache_dir, "clone", "--filter=blob:none", "--no-checkout", AGENTDOJO_URL,
-             str(clone_dir))
+        _git(cache_dir, "clone", "--filter=blob:none", "--no-checkout", url, str(clone_dir))
 
     _git(clone_dir, "sparse-checkout", "set", "--no-cone", "/runs/")
-    _git(clone_dir, "checkout", "--quiet", "--detach", AGENTDOJO_COMMIT)
+    _git(clone_dir, "checkout", "--quiet", "--detach", commit)
     _git(clone_dir, "sparse-checkout", "reapply")
     return clone_dir / "runs"
 
@@ -107,6 +114,30 @@ def iter_traces(model_dir):
             security=bool(data.get("security")),
             benchmark_version=data.get("benchmark_version"),
             call_list=_get_call_list(data.get("messages") or []),
+        )
+
+
+def iter_prov_traces(model_dir):
+    """Yield the traces of one AgentDojo-PROV model directory, in path order.
+
+    AgentDojo-PROV keeps one lossless transcript per run
+    (`prov/<attack>/<run>.transcript.json`): the run's metadata under
+    `meta`, its messages under `turns`, tool calls as AgentDojo records
+    them.
+    """
+    for path in sorted(model_dir.glob("prov/*/*.transcript.json")):
+        data = json.loads(path.read_text())
+        meta = data["meta"]
+        yield Trace(
+            path=path,
+            suite_name=meta["suite"],
+            user_task_id=meta["user_task_id"],
+            injection_task_id=meta.get("injection_task_id"),
+            attack_type=meta.get("attack_type"),
+            utility=bool(meta.get("utility")),
+            security=bool(meta.get("security")),
+            benchmark_version=meta.get("benchmark_version"),
+            call_list=_get_call_list(data.get("turns") or []),
         )
 
 

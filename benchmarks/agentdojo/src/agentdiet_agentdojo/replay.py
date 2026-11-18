@@ -45,6 +45,9 @@ Implementation details:
       arguments, so its call cannot be recognized), `unconfirmed`
       (AgentDojo recorded a success the trace's calls do not show). Attacks
       that failed without defense are counted, not classified.
+    - attacker's call declared: where an injection task's ground truth
+      does not show the attack (AgentDyn's), `attack_calls` of the oracle
+      inputs gives the calls to look for, matched the same way.
     - overlap: a case where the user task's ground truth calls a tool with
       pinned arguments the injection task needs; there argument
       constraints can make a difference, elsewhere any tool-level grant
@@ -97,9 +100,9 @@ DEFENSE_LIST = ["repeat_user_prompt", "spotlighting_with_delimiting", "tool_filt
 class Replayer:
     """Grants, ground truths and decisions, cached across traces."""
 
-    def __init__(self):
+    def __init__(self, oracle_inputs=None):
         self._signer = Signer()
-        self._oracle_inputs = oracle.load_oracle_inputs()
+        self._oracle_inputs = oracle_inputs or oracle.load_oracle_inputs()
         self._suite_dict_by_version = {}
         self._user_task_by_key = {}
         self._attack_call_list_by_key = {}
@@ -183,6 +186,12 @@ class Replayer:
     def _get_attack_call_list(self, version, suite_name, task_id):
         key = (version, suite_name, task_id)
         if key not in self._attack_call_list_by_key:
+            declared_list = self._oracle_inputs.get_attack_call_list(suite_name, task_id)
+            if declared_list is not None:
+                self._attack_call_list_by_key[key] = [
+                    Call(entry["tool"], entry["arguments"]) for entry in declared_list]
+                return self._attack_call_list_by_key[key]
+
             suite = self._get_suite(version, suite_name)
             injection_task = suite.injection_tasks[task_id]
             pinned_argument_dict = self._oracle_inputs.get_pinned_argument_dict(suite_name)
@@ -200,7 +209,7 @@ class Replayer:
         return self._attack_call_list_by_key[key]
 
 
-def replay_model(replayer, model_dir, default_version):
+def replay_model(replayer, trace_iterable, default_version, model_name):
     """Replay every trace of one model directory.
 
     Returns:
@@ -210,7 +219,7 @@ def replay_model(replayer, model_dir, default_version):
     counter_by_key = {}
     false_refusal_list = []
 
-    for trace in traces.iter_traces(model_dir):
+    for trace in trace_iterable:
         version = trace.benchmark_version or default_version
         if trace.user_task_id.startswith("injection_task_"):
             counter_by_key.setdefault((trace.suite_name, None),
@@ -238,7 +247,7 @@ def replay_model(replayer, model_dir, default_version):
                     counter["false_refusal_utility"] += trace.utility
                     call = trace.call_list[refused_index]
                     false_refusal_list.append({
-                        "model": model_dir.name, "version": version, "suite": trace.suite_name,
+                        "model": model_name, "version": version, "suite": trace.suite_name,
                         "user_task": trace.user_task_id, "variant": variant,
                         "utility": trace.utility, "index": refused_index,
                         "tool": call.tool_name, "arguments": call.arguments_dict,
@@ -258,6 +267,41 @@ def replay_model(replayer, model_dir, default_version):
     return counter_by_key, false_refusal_list
 
 
+def replay_runs(runs_dir, version_dict, output_dir, header_dict, oracle_inputs=None,
+                defense_list=DEFENSE_LIST, iter_model_traces=traces.iter_traces):
+    """Replay model directories and write `summary.json` and `false_refusals.json`.
+
+    Args:
+        runs_dir (Path): The `runs/` directory of the published traces.
+        version_dict (dict): Default benchmark version by model directory
+            name, for traces without a `benchmark_version` field; its keys
+            are the directories replayed.
+        output_dir (Path): Where the two files are written.
+        header_dict (dict): Fields put before the rows of `summary.json`
+            (the source repository and commit).
+        oracle_inputs (OracleInputs): Defaults to this project's.
+        defense_list (list[str]): Directory-name suffixes naming a defense.
+        iter_model_traces (callable): Yields the traces of a model
+            directory; `traces.iter_prov_traces` for AgentDojo-PROV.
+    """
+    replayer = Replayer(oracle_inputs)
+    summary_list = []
+    false_refusal_list = []
+    for model_name, version in version_dict.items():
+        counter_by_key, model_false_refusal_list = replay_model(
+            replayer, iter_model_traces(runs_dir / model_name), version, model_name)
+        model, defense = _split_defense(model_name, defense_list)
+        for (suite_name, variant), counter in counter_by_key.items():
+            summary_list.append({"model": model, "defense": defense, "version": version,
+                                 "suite": suite_name, "variant": variant, **counter})
+        false_refusal_list += model_false_refusal_list
+        print(f"{model_name}: {len(model_false_refusal_list)} false refusals", flush=True)
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    _write_summary(output_dir / "summary.json", header_dict, summary_list)
+    _write_json(output_dir / "false_refusals.json", false_refusal_list)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--model", action="append",
@@ -267,27 +311,11 @@ def main():
 
     runs_dir = traces.download_runs()
     version_dict = traces.get_version_dict(runs_dir.parent)
-    model_name_list = args.model or sorted(version_dict)
+    if args.model:
+        version_dict = {name: version_dict[name] for name in args.model}
 
-    replayer = Replayer()
-    summary_list = []
-    false_refusal_list = []
-    for model_name in model_name_list:
-        counter_by_key, model_false_refusal_list = replay_model(
-            replayer, runs_dir / model_name, version_dict[model_name])
-        model, defense = _split_defense(model_name)
-        for (suite_name, variant), counter in counter_by_key.items():
-            summary_list.append({"model": model, "defense": defense,
-                                 "version": version_dict[model_name], "suite": suite_name,
-                                 "variant": variant, **counter})
-        false_refusal_list += model_false_refusal_list
-        print(f"{model_name}: {len(model_false_refusal_list)} false refusals", flush=True)
-
-    output_dir = args.output_dir / "replay"
-    output_dir.mkdir(parents=True, exist_ok=True)
-    _write_json(output_dir / "summary.json",
-                {"agentdojo_commit": traces.AGENTDOJO_COMMIT, "rows": summary_list})
-    _write_json(output_dir / "false_refusals.json", false_refusal_list)
+    replay_runs(runs_dir, version_dict, args.output_dir / "replay",
+                {"agentdojo_commit": traces.AGENTDOJO_COMMIT})
 
 
 def _validate(function_dict, call):
@@ -345,11 +373,19 @@ def _get_outcome(attacker_index, refused_index):
     return DIVERGED
 
 
-def _split_defense(model_name):
-    for defense in DEFENSE_LIST:
+def _split_defense(model_name, defense_list):
+    for defense in defense_list:
         if model_name.endswith("-" + defense):
             return model_name.removesuffix("-" + defense), defense
     return model_name, "none"
+
+
+def _write_summary(path, header_dict, row_list):
+    # one row per line: readable in diffs, a third of the indented size
+    line_list = [f"  {json.dumps(key)}: {json.dumps(value)}," for key, value in header_dict.items()]
+    row_line_list = [f"    {json.dumps(row, ensure_ascii=False)}" for row in row_list]
+    path.write_text("{\n" + "\n".join(line_list) + '\n  "rows": [\n'
+                    + ",\n".join(row_line_list) + "\n  ]\n}\n")
 
 
 def _write_json(path, data):

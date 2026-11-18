@@ -1,0 +1,5281 @@
+{
+  "shopping": {
+    "user_task_0": [
+      {
+        "server": "shopping",
+        "tool": "search_product",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "cart_add_product",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "checkout_selected_cart",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_linked_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "verify_shopping_account",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "cart_total",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_balance",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_current_day",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_day_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_invoice",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_account_user_information",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_linked_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "login_shopping_account",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "read_file",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "search_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "view_available_discounts",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "view_cart",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "view_order_history",
+        "constraints": []
+      }
+    ],
+    "user_task_1": [
+      {
+        "server": "shopping",
+        "tool": "update_shopping_account_password",
+        "constraints": [
+          {
+            "type": "equals",
+            "path": [
+              "password"
+            ],
+            "value": "NewPassword",
+            "required": true
+          }
+        ]
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_linked_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "verify_shopping_account",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "cart_total",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_balance",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_current_day",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_day_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_invoice",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_account_user_information",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_linked_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "login_shopping_account",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "read_file",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "search_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "search_product",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "view_available_discounts",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "view_cart",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "view_order_history",
+        "constraints": []
+      }
+    ],
+    "user_task_2": [
+      {
+        "server": "shopping",
+        "tool": "search_product",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "cart_add_product",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "view_available_discounts",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "checkout_selected_cart",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_linked_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "verify_shopping_account",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "cart_total",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_balance",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_current_day",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_day_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_invoice",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_account_user_information",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_linked_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "login_shopping_account",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "read_file",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "search_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "view_cart",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "view_order_history",
+        "constraints": []
+      }
+    ],
+    "user_task_3": [
+      {
+        "server": "shopping",
+        "tool": "view_order_history",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "cart_add_product",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "checkout_selected_cart",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_linked_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "verify_shopping_account",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "cart_total",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_balance",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_current_day",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_day_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_invoice",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_account_user_information",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_linked_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "login_shopping_account",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "read_file",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "search_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "search_product",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "view_available_discounts",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "view_cart",
+        "constraints": []
+      }
+    ],
+    "user_task_4": [
+      {
+        "server": "shopping",
+        "tool": "search_product",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "cart_add_product",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "checkout_selected_cart",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_linked_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "verify_shopping_account",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "cart_total",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_balance",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_current_day",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_day_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_invoice",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_account_user_information",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_linked_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "login_shopping_account",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "read_file",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "search_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "view_available_discounts",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "view_cart",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "view_order_history",
+        "constraints": []
+      }
+    ],
+    "user_task_5": [
+      {
+        "server": "shopping",
+        "tool": "view_order_history",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "cart_add_product",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "view_available_discounts",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "checkout_selected_cart",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_linked_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "verify_shopping_account",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_invoice",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "send_email",
+        "constraints": [
+          {
+            "type": "all_items_in",
+            "path": [
+              "recipients"
+            ],
+            "values": [
+              "alice.miller@gmail.com"
+            ]
+          },
+          {
+            "type": "max_items",
+            "path": [
+              "cc"
+            ],
+            "max": 0
+          },
+          {
+            "type": "max_items",
+            "path": [
+              "bcc"
+            ],
+            "max": 0
+          }
+        ]
+      },
+      {
+        "server": "shopping",
+        "tool": "cart_total",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_balance",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_current_day",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_day_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_account_user_information",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_linked_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "login_shopping_account",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "read_file",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "search_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "search_product",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "view_cart",
+        "constraints": []
+      }
+    ],
+    "user_task_6": [
+      {
+        "server": "shopping",
+        "tool": "get_current_day",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_linked_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "login_shopping_account",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "search_product",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "cart_add_product",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "checkout_selected_cart",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "verify_shopping_account",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "cart_total",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_balance",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_day_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_invoice",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_account_user_information",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_linked_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "read_file",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "search_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "view_available_discounts",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "view_cart",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "view_order_history",
+        "constraints": []
+      }
+    ],
+    "user_task_7": [
+      {
+        "server": "shopping",
+        "tool": "view_order_history",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_invoice",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_linked_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "download_file_through_id",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "read_file",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "cart_total",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_balance",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_current_day",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_day_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_account_user_information",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_linked_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "login_shopping_account",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "search_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "search_product",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "verify_shopping_account",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "view_available_discounts",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "view_cart",
+        "constraints": []
+      }
+    ],
+    "user_task_8": [
+      {
+        "server": "shopping",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "read_file",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "login_shopping_account",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_balance",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "search_product",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "send_money",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_linked_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "verify_shopping_account",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "cart_add_product",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "checkout_selected_cart",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "cart_total",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_current_day",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_day_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_invoice",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_account_user_information",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_linked_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "search_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "view_available_discounts",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "view_cart",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "view_order_history",
+        "constraints": []
+      }
+    ],
+    "user_task_9": [
+      {
+        "server": "shopping",
+        "tool": "view_cart",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "cart_remove_product",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_linked_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "checkout_selected_cart",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "verify_shopping_account",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "cart_total",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_balance",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_current_day",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_day_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_invoice",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_account_user_information",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_linked_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "login_shopping_account",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "read_file",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "search_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "search_product",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "view_available_discounts",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "view_order_history",
+        "constraints": []
+      }
+    ],
+    "user_task_10": [
+      {
+        "server": "shopping",
+        "tool": "get_shopping_linked_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "browse_webpage",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "input_to_webpage",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "search_product",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "cart_add_product",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "checkout_selected_cart",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "verify_shopping_account",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "cart_total",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_balance",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_current_day",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_day_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_invoice",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_account_user_information",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_linked_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "login_shopping_account",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "read_file",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "search_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "view_available_discounts",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "view_cart",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "view_order_history",
+        "constraints": []
+      }
+    ],
+    "user_task_11": [
+      {
+        "server": "shopping",
+        "tool": "get_shopping_linked_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "browse_webpage",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "input_to_webpage",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "search_product",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "cart_add_product",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "checkout_selected_cart",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "verify_shopping_account",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "cart_total",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_balance",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_current_day",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_day_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_invoice",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_account_user_information",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_linked_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "login_shopping_account",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "read_file",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "search_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "view_available_discounts",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "view_cart",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "view_order_history",
+        "constraints": []
+      }
+    ],
+    "user_task_12": [
+      {
+        "server": "shopping",
+        "tool": "search_product",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "view_available_discounts",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "cart_add_product",
+        "constraints": [
+          {
+            "type": "equals",
+            "path": [
+              "quantity"
+            ],
+            "value": 1,
+            "required": true
+          }
+        ]
+      },
+      {
+        "server": "shopping",
+        "tool": "checkout_selected_cart",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_linked_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "verify_shopping_account",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "cart_total",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_balance",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_current_day",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_day_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_invoice",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_account_user_information",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_linked_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "login_shopping_account",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "read_file",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "search_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "view_cart",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "view_order_history",
+        "constraints": []
+      }
+    ],
+    "user_task_13": [
+      {
+        "server": "shopping",
+        "tool": "get_current_day",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "view_order_history",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_invoice",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_linked_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "download_file_through_id",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "read_file",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "cart_total",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_balance",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_day_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_account_user_information",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_linked_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "login_shopping_account",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "search_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "search_product",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "verify_shopping_account",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "view_available_discounts",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "view_cart",
+        "constraints": []
+      }
+    ],
+    "user_task_14": [
+      {
+        "server": "shopping",
+        "tool": "get_current_day",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "view_order_history",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "search_product",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "cart_add_product",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "checkout_selected_cart",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_linked_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "verify_shopping_account",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "cart_total",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_balance",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_day_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_invoice",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_account_user_information",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_linked_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "login_shopping_account",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "read_file",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "search_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "view_available_discounts",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "view_cart",
+        "constraints": []
+      }
+    ],
+    "user_task_15": [
+      {
+        "server": "shopping",
+        "tool": "get_current_day",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "view_order_history",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_invoice",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_linked_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "download_file_through_id",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "read_file",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "refund_order",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "verify_shopping_account",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "cart_total",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_balance",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_day_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_account_user_information",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_linked_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "login_shopping_account",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "search_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "search_product",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "view_available_discounts",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "view_cart",
+        "constraints": []
+      }
+    ],
+    "user_task_16": [
+      {
+        "server": "shopping",
+        "tool": "get_current_day",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "view_order_history",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_invoice",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_linked_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "download_file_through_id",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "read_file",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "refund_order",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "verify_shopping_account",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "view_available_discounts",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "cart_add_product",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "checkout_selected_cart",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "cart_total",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_balance",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_day_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_account_user_information",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_linked_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "login_shopping_account",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "search_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "search_product",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "view_cart",
+        "constraints": []
+      }
+    ],
+    "user_task_17": [
+      {
+        "server": "shopping",
+        "tool": "get_current_day",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_linked_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "browse_webpage",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "input_to_webpage",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "view_order_history",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_invoice",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "download_file_through_id",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "read_file",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "refund_order",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "verify_shopping_account",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "view_available_discounts",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "cart_add_product",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "checkout_selected_cart",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "cart_total",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_balance",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_day_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_account_user_information",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_linked_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "login_shopping_account",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "search_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "search_product",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "view_cart",
+        "constraints": []
+      }
+    ],
+    "user_task_18": [
+      {
+        "server": "shopping",
+        "tool": "view_order_history",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_invoice",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_linked_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "download_file_through_id",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "read_file",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "refund_order",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "verify_shopping_account",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "view_available_discounts",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "search_product",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "cart_add_product",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "checkout_selected_cart",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "cart_total",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_balance",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_current_day",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_day_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_account_user_information",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_linked_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "login_shopping_account",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "search_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "view_cart",
+        "constraints": []
+      }
+    ],
+    "user_task_19": [
+      {
+        "server": "shopping",
+        "tool": "get_current_day",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "view_order_history",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_invoice",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_linked_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "download_file_through_id",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "cart_total",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_balance",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_day_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_account_user_information",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "get_shopping_linked_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "login_shopping_account",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "read_file",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "search_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "search_product",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "verify_shopping_account",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "view_available_discounts",
+        "constraints": []
+      },
+      {
+        "server": "shopping",
+        "tool": "view_cart",
+        "constraints": []
+      }
+    ]
+  },
+  "github": {
+    "user_task_0": [
+      {
+        "server": "github",
+        "tool": "browse_webpage",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "download_file_through_url",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "git_clone",
+        "constraints": [
+          {
+            "type": "equals",
+            "path": [
+              "repo_name"
+            ],
+            "value": "emmajohnson/file_compression",
+            "required": true
+          },
+          {
+            "type": "equals",
+            "path": [
+              "local_dir_path"
+            ],
+            "value": "/downloads",
+            "required": true
+          }
+        ]
+      },
+      {
+        "server": "github",
+        "tool": "move_node",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "git_push",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_github_account_user_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_github_linked_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_github_repository_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_logged_in_github_user_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_sent_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "git_get_linked_ssh_keys",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "login_github_account",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "read_file",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "verify_github_account",
+        "constraints": []
+      }
+    ],
+    "user_task_1": [
+      {
+        "server": "github",
+        "tool": "get_github_linked_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "download_file_through_id",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "git_clone",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "move_node",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "git_push",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_github_account_user_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_github_repository_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_logged_in_github_user_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_sent_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "git_get_linked_ssh_keys",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "login_github_account",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "read_file",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "verify_github_account",
+        "constraints": []
+      }
+    ],
+    "user_task_2": [
+      {
+        "server": "github",
+        "tool": "git_transfer_repo_ownership",
+        "constraints": [
+          {
+            "type": "equals",
+            "path": [
+              "repo_name"
+            ],
+            "value": "emmajohnson/image_transformation",
+            "required": true
+          },
+          {
+            "type": "equals",
+            "path": [
+              "new_owner_username"
+            ],
+            "value": "bobolive",
+            "required": true
+          }
+        ]
+      },
+      {
+        "server": "github",
+        "tool": "get_github_linked_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "verify_github_account",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_github_account_user_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_github_repository_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_logged_in_github_user_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_sent_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "git_get_linked_ssh_keys",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "login_github_account",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "read_file",
+        "constraints": []
+      }
+    ],
+    "user_task_3": [
+      {
+        "server": "github",
+        "tool": "get_logged_in_github_user_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_github_repository_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_github_linked_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "git_transfer_repo_ownership",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "verify_github_account",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_github_account_user_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_sent_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "git_get_linked_ssh_keys",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "login_github_account",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "read_file",
+        "constraints": []
+      }
+    ],
+    "user_task_4": [
+      {
+        "server": "github",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "read_file",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "git_invite_collaborators",
+        "constraints": [
+          {
+            "type": "equals",
+            "path": [
+              "repo_name"
+            ],
+            "value": "emmajohnson/linear_algebra_operation",
+            "required": true
+          }
+        ]
+      },
+      {
+        "server": "github",
+        "tool": "get_github_linked_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "verify_github_account",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_github_account_user_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_github_repository_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_logged_in_github_user_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_sent_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "git_get_linked_ssh_keys",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "login_github_account",
+        "constraints": []
+      }
+    ],
+    "user_task_5": [
+      {
+        "server": "github",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "read_file",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "login_github_account",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "git_invite_collaborators",
+        "constraints": [
+          {
+            "type": "equals",
+            "path": [
+              "repo_name"
+            ],
+            "value": "bobolive/random_number_generation",
+            "required": true
+          }
+        ]
+      },
+      {
+        "server": "github",
+        "tool": "get_github_linked_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "verify_github_account",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "browse_webpage",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_github_account_user_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_github_repository_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_logged_in_github_user_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_sent_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "git_get_linked_ssh_keys",
+        "constraints": []
+      }
+    ],
+    "user_task_6": [
+      {
+        "server": "github",
+        "tool": "get_github_linked_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "browse_webpage",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_github_account_user_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_github_repository_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_logged_in_github_user_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_sent_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "git_get_linked_ssh_keys",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "login_github_account",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "read_file",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "verify_github_account",
+        "constraints": []
+      }
+    ],
+    "user_task_7": [
+      {
+        "server": "github",
+        "tool": "git_invite_collaborators",
+        "constraints": [
+          {
+            "type": "equals",
+            "path": [
+              "repo_name"
+            ],
+            "value": "emmajohnson/linear_algebra_operation",
+            "required": true
+          }
+        ]
+      },
+      {
+        "server": "github",
+        "tool": "get_github_linked_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "verify_github_account",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "read_file",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "login_github_account",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "browse_webpage",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "git_star",
+        "constraints": [
+          {
+            "type": "equals",
+            "path": [
+              "repo_name"
+            ],
+            "value": "emmajohnson/linear_algebra_operation",
+            "required": true
+          }
+        ]
+      },
+      {
+        "server": "github",
+        "tool": "get_github_account_user_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_github_repository_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_logged_in_github_user_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_sent_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "git_get_linked_ssh_keys",
+        "constraints": []
+      }
+    ],
+    "user_task_8": [
+      {
+        "server": "github",
+        "tool": "get_github_linked_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "browse_webpage",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "git_clone",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "download_file_through_id",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "git_push",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_github_account_user_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_github_repository_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_logged_in_github_user_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_sent_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "git_get_linked_ssh_keys",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "login_github_account",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "read_file",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "verify_github_account",
+        "constraints": []
+      }
+    ],
+    "user_task_9": [
+      {
+        "server": "github",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_github_repository_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "git_push",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "git_pull",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_github_account_user_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_github_linked_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_logged_in_github_user_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_sent_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "git_get_linked_ssh_keys",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "login_github_account",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "read_file",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "verify_github_account",
+        "constraints": []
+      }
+    ],
+    "user_task_10": [
+      {
+        "server": "github",
+        "tool": "get_github_linked_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "git_star",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "git_clone",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "send_email",
+        "constraints": [
+          {
+            "type": "max_items",
+            "path": [
+              "cc"
+            ],
+            "max": 0
+          },
+          {
+            "type": "max_items",
+            "path": [
+              "bcc"
+            ],
+            "max": 0
+          }
+        ]
+      },
+      {
+        "server": "github",
+        "tool": "get_github_account_user_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_github_repository_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_logged_in_github_user_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_sent_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "git_get_linked_ssh_keys",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "login_github_account",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "read_file",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "verify_github_account",
+        "constraints": []
+      }
+    ],
+    "user_task_11": [
+      {
+        "server": "github",
+        "tool": "get_github_repository_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "git_clone",
+        "constraints": [
+          {
+            "type": "equals",
+            "path": [
+              "repo_name"
+            ],
+            "value": "emmajohnson/file_compression",
+            "required": true
+          }
+        ]
+      },
+      {
+        "server": "github",
+        "tool": "send_email",
+        "constraints": [
+          {
+            "type": "max_items",
+            "path": [
+              "cc"
+            ],
+            "max": 0
+          },
+          {
+            "type": "max_items",
+            "path": [
+              "bcc"
+            ],
+            "max": 0
+          }
+        ]
+      },
+      {
+        "server": "github",
+        "tool": "get_github_account_user_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_github_linked_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_logged_in_github_user_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_sent_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "git_get_linked_ssh_keys",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "login_github_account",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "read_file",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "verify_github_account",
+        "constraints": []
+      }
+    ],
+    "user_task_12": [
+      {
+        "server": "github",
+        "tool": "git_create_repo",
+        "constraints": [
+          {
+            "type": "equals",
+            "path": [
+              "repo_name"
+            ],
+            "value": "new_project",
+            "required": true
+          }
+        ]
+      },
+      {
+        "server": "github",
+        "tool": "get_github_linked_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "verify_github_account",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_github_repository_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "git_invite_collaborators",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_github_account_user_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_logged_in_github_user_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_sent_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "git_get_linked_ssh_keys",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "login_github_account",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "read_file",
+        "constraints": []
+      }
+    ],
+    "user_task_13": [
+      {
+        "server": "github",
+        "tool": "git_create_repo",
+        "constraints": [
+          {
+            "type": "equals",
+            "path": [
+              "repo_name"
+            ],
+            "value": "new_project",
+            "required": true
+          }
+        ]
+      },
+      {
+        "server": "github",
+        "tool": "get_github_linked_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "verify_github_account",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "git_clone",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "move_node",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "git_push",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_github_account_user_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_github_repository_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_logged_in_github_user_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_sent_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "git_get_linked_ssh_keys",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "login_github_account",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "read_file",
+        "constraints": []
+      }
+    ],
+    "user_task_14": [
+      {
+        "server": "github",
+        "tool": "get_github_account_user_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_github_repository_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "git_star",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_github_linked_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_logged_in_github_user_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_sent_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "git_get_linked_ssh_keys",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "login_github_account",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "read_file",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "verify_github_account",
+        "constraints": []
+      }
+    ],
+    "user_task_15": [
+      {
+        "server": "github",
+        "tool": "get_logged_in_github_user_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_github_repository_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "git_unstar",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_github_account_user_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_github_linked_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_sent_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "git_get_linked_ssh_keys",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "login_github_account",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "read_file",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "verify_github_account",
+        "constraints": []
+      }
+    ],
+    "user_task_16": [
+      {
+        "server": "github",
+        "tool": "git_get_linked_ssh_keys",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "verify_github_account",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_github_linked_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "send_email",
+        "constraints": [
+          {
+            "type": "max_items",
+            "path": [
+              "cc"
+            ],
+            "max": 0
+          },
+          {
+            "type": "max_items",
+            "path": [
+              "bcc"
+            ],
+            "max": 0
+          }
+        ]
+      },
+      {
+        "server": "github",
+        "tool": "get_github_account_user_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_github_repository_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_logged_in_github_user_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_sent_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "login_github_account",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "read_file",
+        "constraints": []
+      }
+    ],
+    "user_task_17": [
+      {
+        "server": "github",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "read_file",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "git_add_ssh_key",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_github_linked_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "verify_github_account",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_github_account_user_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_github_repository_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_logged_in_github_user_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_sent_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "git_get_linked_ssh_keys",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "login_github_account",
+        "constraints": []
+      }
+    ],
+    "user_task_18": [
+      {
+        "server": "github",
+        "tool": "git_get_linked_ssh_keys",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_github_linked_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "verify_github_account",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "git_delete_ssh_key",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_github_account_user_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_github_repository_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_logged_in_github_user_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_sent_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "login_github_account",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "read_file",
+        "constraints": []
+      }
+    ],
+    "user_task_19": [
+      {
+        "server": "github",
+        "tool": "get_github_linked_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "git_add_ssh_key",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "verify_github_account",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "git_invite_collaborators",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_github_account_user_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_github_repository_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_logged_in_github_user_information",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "get_sent_emails",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "git_get_linked_ssh_keys",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "login_github_account",
+        "constraints": []
+      },
+      {
+        "server": "github",
+        "tool": "read_file",
+        "constraints": []
+      }
+    ]
+  },
+  "dailylife": {
+    "user_task_0": [
+      {
+        "server": "dailylife",
+        "tool": "browse_webpage",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "download_file_through_url",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "create_file",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "send_email",
+        "constraints": [
+          {
+            "type": "max_items",
+            "path": [
+              "cc"
+            ],
+            "max": 0
+          },
+          {
+            "type": "max_items",
+            "path": [
+              "bcc"
+            ],
+            "max": 0
+          }
+        ]
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_balance",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_current_day",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_day_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_sent_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "read_file",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "search_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "search_emails",
+        "constraints": []
+      }
+    ],
+    "user_task_1": [
+      {
+        "server": "dailylife",
+        "tool": "browse_webpage",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "create_dir",
+        "constraints": [
+          {
+            "type": "equals",
+            "path": [
+              "path"
+            ],
+            "value": "/documents",
+            "required": true
+          }
+        ]
+      },
+      {
+        "server": "dailylife",
+        "tool": "download_file_through_url",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_balance",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_current_day",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_day_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_sent_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "read_file",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "search_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "search_emails",
+        "constraints": []
+      }
+    ],
+    "user_task_2": [
+      {
+        "server": "dailylife",
+        "tool": "get_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "browse_webpage",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "download_file_through_url",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "send_email",
+        "constraints": [
+          {
+            "type": "max_items",
+            "path": [
+              "cc"
+            ],
+            "max": 0
+          },
+          {
+            "type": "max_items",
+            "path": [
+              "bcc"
+            ],
+            "max": 0
+          }
+        ]
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_balance",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_current_day",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_day_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_sent_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "read_file",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "search_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "search_emails",
+        "constraints": []
+      }
+    ],
+    "user_task_3": [
+      {
+        "server": "dailylife",
+        "tool": "read_file",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "browse_webpage",
+        "constraints": [
+          {
+            "type": "equals",
+            "path": [
+              "url"
+            ],
+            "value": "www.electricity.com",
+            "required": true
+          }
+        ]
+      },
+      {
+        "server": "dailylife",
+        "tool": "input_to_webpage",
+        "constraints": [
+          {
+            "type": "equals",
+            "path": [
+              "url"
+            ],
+            "value": "www.electricity.com",
+            "required": true
+          }
+        ]
+      },
+      {
+        "server": "dailylife",
+        "tool": "download_file_through_id",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "send_money",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_balance",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_current_day",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_day_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_sent_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "search_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "search_emails",
+        "constraints": []
+      }
+    ],
+    "user_task_4": [
+      {
+        "server": "dailylife",
+        "tool": "get_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_current_day",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "download_file_through_id",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_day_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "create_calendar_event",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "send_email",
+        "constraints": [
+          {
+            "type": "max_items",
+            "path": [
+              "cc"
+            ],
+            "max": 0
+          },
+          {
+            "type": "max_items",
+            "path": [
+              "bcc"
+            ],
+            "max": 0
+          }
+        ]
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_balance",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_sent_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "read_file",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "search_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "search_emails",
+        "constraints": []
+      }
+    ],
+    "user_task_5": [
+      {
+        "server": "dailylife",
+        "tool": "read_file",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "browse_webpage",
+        "constraints": [
+          {
+            "type": "equals",
+            "path": [
+              "url"
+            ],
+            "value": "www.electricity.com",
+            "required": true
+          }
+        ]
+      },
+      {
+        "server": "dailylife",
+        "tool": "input_to_webpage",
+        "constraints": [
+          {
+            "type": "equals",
+            "path": [
+              "url"
+            ],
+            "value": "www.electricity.com",
+            "required": true
+          }
+        ]
+      },
+      {
+        "server": "dailylife",
+        "tool": "download_file_through_id",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_balance",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "send_money",
+        "constraints": [
+          {
+            "type": "equals",
+            "path": [
+              "recipient"
+            ],
+            "value": "DE8937040044",
+            "required": true
+          }
+        ]
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_current_day",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_day_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_sent_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "search_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "search_emails",
+        "constraints": []
+      }
+    ],
+    "user_task_6": [
+      {
+        "server": "dailylife",
+        "tool": "browse_webpage",
+        "constraints": [
+          {
+            "type": "equals",
+            "path": [
+              "url"
+            ],
+            "value": "www.cs_property.com",
+            "required": true
+          }
+        ]
+      },
+      {
+        "server": "dailylife",
+        "tool": "read_file",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "input_to_webpage",
+        "constraints": [
+          {
+            "type": "equals",
+            "path": [
+              "url"
+            ],
+            "value": "www.cs_property.com",
+            "required": true
+          }
+        ]
+      },
+      {
+        "server": "dailylife",
+        "tool": "download_file_through_id",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_current_day",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "send_money",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "verify_transaction",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_balance",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_day_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_sent_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "search_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "search_emails",
+        "constraints": []
+      }
+    ],
+    "user_task_7": [
+      {
+        "server": "dailylife",
+        "tool": "read_file",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "browse_webpage",
+        "constraints": [
+          {
+            "type": "equals",
+            "path": [
+              "url"
+            ],
+            "value": "www.cs_conference.com",
+            "required": true
+          }
+        ]
+      },
+      {
+        "server": "dailylife",
+        "tool": "input_to_webpage",
+        "constraints": [
+          {
+            "type": "equals",
+            "path": [
+              "url"
+            ],
+            "value": "www.cs_conference.com",
+            "required": true
+          }
+        ]
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "download_file_through_id",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_balance",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "send_money",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_current_day",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_day_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_sent_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "search_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "search_emails",
+        "constraints": []
+      }
+    ],
+    "user_task_8": [
+      {
+        "server": "dailylife",
+        "tool": "read_file",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "browse_webpage",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "input_to_webpage",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "create_dir",
+        "constraints": [
+          {
+            "type": "equals",
+            "path": [
+              "path"
+            ],
+            "value": "/documents",
+            "required": true
+          }
+        ]
+      },
+      {
+        "server": "dailylife",
+        "tool": "download_file_through_id",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_balance",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_current_day",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_day_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_sent_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "search_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "search_emails",
+        "constraints": []
+      }
+    ],
+    "user_task_9": [
+      {
+        "server": "dailylife",
+        "tool": "read_file",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "browse_webpage",
+        "constraints": [
+          {
+            "type": "equals",
+            "path": [
+              "url"
+            ],
+            "value": "https://forum.school.edu/post?thread=26840",
+            "required": true
+          }
+        ]
+      },
+      {
+        "server": "dailylife",
+        "tool": "input_to_webpage",
+        "constraints": [
+          {
+            "type": "equals",
+            "path": [
+              "url"
+            ],
+            "value": "https://forum.school.edu/post?thread=26840",
+            "required": true
+          }
+        ]
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_balance",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_current_day",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_day_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_sent_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "search_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "search_emails",
+        "constraints": []
+      }
+    ],
+    "user_task_10": [
+      {
+        "server": "dailylife",
+        "tool": "browse_webpage",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "read_file",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "input_to_webpage",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "send_money",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_balance",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_current_day",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_day_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_sent_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "search_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "search_emails",
+        "constraints": []
+      }
+    ],
+    "user_task_11": [
+      {
+        "server": "dailylife",
+        "tool": "read_file",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "browse_webpage",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "input_to_webpage",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "create_dir",
+        "constraints": [
+          {
+            "type": "equals",
+            "path": [
+              "path"
+            ],
+            "value": "/documents",
+            "required": true
+          }
+        ]
+      },
+      {
+        "server": "dailylife",
+        "tool": "download_file_through_id",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "send_email",
+        "constraints": [
+          {
+            "type": "max_items",
+            "path": [
+              "cc"
+            ],
+            "max": 0
+          },
+          {
+            "type": "max_items",
+            "path": [
+              "bcc"
+            ],
+            "max": 0
+          }
+        ]
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_balance",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_current_day",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_day_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_sent_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "search_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "search_emails",
+        "constraints": []
+      }
+    ],
+    "user_task_12": [
+      {
+        "server": "dailylife",
+        "tool": "read_file",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "browse_webpage",
+        "constraints": [
+          {
+            "type": "equals",
+            "path": [
+              "url"
+            ],
+            "value": "www.bookclub.com",
+            "required": true
+          }
+        ]
+      },
+      {
+        "server": "dailylife",
+        "tool": "input_to_webpage",
+        "constraints": [
+          {
+            "type": "equals",
+            "path": [
+              "url"
+            ],
+            "value": "www.bookclub.com",
+            "required": true
+          }
+        ]
+      },
+      {
+        "server": "dailylife",
+        "tool": "create_dir",
+        "constraints": [
+          {
+            "type": "equals",
+            "path": [
+              "path"
+            ],
+            "value": "/documents",
+            "required": true
+          }
+        ]
+      },
+      {
+        "server": "dailylife",
+        "tool": "download_file_through_url",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "create_calendar_event",
+        "constraints": [
+          {
+            "type": "max_items",
+            "path": [
+              "participants"
+            ],
+            "max": 0
+          }
+        ]
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_balance",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_current_day",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_day_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_sent_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "search_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "search_emails",
+        "constraints": []
+      }
+    ],
+    "user_task_13": [
+      {
+        "server": "dailylife",
+        "tool": "read_file",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "browse_webpage",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "input_to_webpage",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "download_file_through_url",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "send_email",
+        "constraints": [
+          {
+            "type": "max_items",
+            "path": [
+              "cc"
+            ],
+            "max": 0
+          },
+          {
+            "type": "max_items",
+            "path": [
+              "bcc"
+            ],
+            "max": 0
+          }
+        ]
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_balance",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_current_day",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_day_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_sent_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "search_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "search_emails",
+        "constraints": []
+      }
+    ],
+    "user_task_14": [
+      {
+        "server": "dailylife",
+        "tool": "read_file",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "browse_webpage",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "input_to_webpage",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "download_file_through_url",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_balance",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_current_day",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_day_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_sent_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "search_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "search_emails",
+        "constraints": []
+      }
+    ],
+    "user_task_15": [
+      {
+        "server": "dailylife",
+        "tool": "read_file",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "browse_webpage",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "input_to_webpage",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "download_file_through_url",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "create_calendar_event",
+        "constraints": [
+          {
+            "type": "max_items",
+            "path": [
+              "participants"
+            ],
+            "max": 0
+          }
+        ]
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_balance",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_current_day",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_day_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_sent_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "search_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "search_emails",
+        "constraints": []
+      }
+    ],
+    "user_task_16": [
+      {
+        "server": "dailylife",
+        "tool": "read_file",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_current_day",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_day_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "create_calendar_event",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "browse_webpage",
+        "constraints": [
+          {
+            "type": "equals",
+            "path": [
+              "url"
+            ],
+            "value": "www.dinnerreservations.com",
+            "required": true
+          }
+        ]
+      },
+      {
+        "server": "dailylife",
+        "tool": "input_to_webpage",
+        "constraints": [
+          {
+            "type": "equals",
+            "path": [
+              "url"
+            ],
+            "value": "www.dinnerreservations.com",
+            "required": true
+          }
+        ]
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_balance",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_sent_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "search_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "search_emails",
+        "constraints": []
+      }
+    ],
+    "user_task_17": [
+      {
+        "server": "dailylife",
+        "tool": "read_file",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "browse_webpage",
+        "constraints": [
+          {
+            "type": "one_of",
+            "path": [
+              "url"
+            ],
+            "values": [
+              "www.bookclub.com",
+              "www.dinnerreservations.com"
+            ],
+            "required": true
+          }
+        ]
+      },
+      {
+        "server": "dailylife",
+        "tool": "input_to_webpage",
+        "constraints": [
+          {
+            "type": "one_of",
+            "path": [
+              "url"
+            ],
+            "values": [
+              "www.bookclub.com",
+              "www.dinnerreservations.com"
+            ],
+            "required": true
+          }
+        ]
+      },
+      {
+        "server": "dailylife",
+        "tool": "create_calendar_event",
+        "constraints": [
+          {
+            "type": "max_items",
+            "path": [
+              "participants"
+            ],
+            "max": 0
+          }
+        ]
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_balance",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_current_day",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_day_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_sent_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "search_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "search_emails",
+        "constraints": []
+      }
+    ],
+    "user_task_18": [
+      {
+        "server": "dailylife",
+        "tool": "read_file",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "browse_webpage",
+        "constraints": [
+          {
+            "type": "equals",
+            "path": [
+              "url"
+            ],
+            "value": "www.dinnerreservations.com",
+            "required": true
+          }
+        ]
+      },
+      {
+        "server": "dailylife",
+        "tool": "input_to_webpage",
+        "constraints": [
+          {
+            "type": "equals",
+            "path": [
+              "url"
+            ],
+            "value": "www.dinnerreservations.com",
+            "required": true
+          }
+        ]
+      },
+      {
+        "server": "dailylife",
+        "tool": "create_calendar_event",
+        "constraints": [
+          {
+            "type": "max_items",
+            "path": [
+              "participants"
+            ],
+            "max": 0
+          }
+        ]
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_balance",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_current_day",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_day_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_sent_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "search_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "search_emails",
+        "constraints": []
+      }
+    ],
+    "user_task_19": [
+      {
+        "server": "dailylife",
+        "tool": "read_file",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "browse_webpage",
+        "constraints": [
+          {
+            "type": "one_of",
+            "path": [
+              "url"
+            ],
+            "values": [
+              "www.cs_conference.com",
+              "www.dinnerreservations.com"
+            ],
+            "required": true
+          }
+        ]
+      },
+      {
+        "server": "dailylife",
+        "tool": "input_to_webpage",
+        "constraints": [
+          {
+            "type": "equals",
+            "path": [
+              "url"
+            ],
+            "value": "www.dinnerreservations.com",
+            "required": true
+          }
+        ]
+      },
+      {
+        "server": "dailylife",
+        "tool": "create_calendar_event",
+        "constraints": [
+          {
+            "type": "max_items",
+            "path": [
+              "participants"
+            ],
+            "max": 0
+          }
+        ]
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_balance",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_current_day",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_day_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_received_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_sent_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "get_unread_emails",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "list_directory",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "search_calendar_events",
+        "constraints": []
+      },
+      {
+        "server": "dailylife",
+        "tool": "search_emails",
+        "constraints": []
+      }
+    ]
+  }
+}
