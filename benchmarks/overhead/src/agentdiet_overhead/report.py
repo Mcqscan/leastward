@@ -11,9 +11,10 @@ Implementation details:
       `<!-- results:end -->` in the README, so a rerun updates them and
       leaves the text around them (the conclusions) as written.
     - times are medians, written in µs below 1 ms and in ms above; the
-      spread (interquartile range) is in the JSON. A time over the
-      default authorizer limit (20 ms) is marked `!`, a header line over
-      8190 bytes too.
+      spread (interquartile range) is in the JSON. A single authorization
+      (`ts.authorize_call`, `rs.authorize_call`) over the default
+      authorizer limit (20 ms) is marked `!`, not `rs.decide_call`, which
+      runs two; a header line over 8190 bytes too.
     - plots (`--plots`) need the `plots` dependency group (matplotlib);
       PNGs next to the JSON, light background, log scales, the 20 ms and
       8190-byte limits drawn as dashed lines. Small multiples for the
@@ -74,9 +75,16 @@ def make_table(header_list, row_list):
     return "\n".join(line_list)
 
 
+# timings that are one authorization, which the default time limit bounds
+SINGLE_AUTHORIZATION_SET = {"authorize_allowed", "authorize_denied",
+                            "authorize_denied_with_reason"}
+
+
 def _authorization_cells(row, limit_us):
-    """Return the timing cells of an authorization row."""
-    return [format_time(row["timings"][name], limit_us) for name, _ in AUTHORIZATION_COLUMN_LIST]
+    """Return the timing cells of an authorization row, `!` on single authorizations."""
+    return [format_time(row["timings"][name],
+                        limit_us if name in SINGLE_AUTHORIZATION_SET else None)
+            for name, _ in AUTHORIZATION_COLUMN_LIST]
 
 
 def _authorization_headers():
@@ -103,8 +111,8 @@ def render_metadata(result):
                     f"(biscuit-rust {version_dict['biscuit_rust']}); {metadata['date']}.")
     settings_text = (f"Medians of {settings['repeat']} runs of at least "
                      f"{settings['min_time'] * 1000:.0f} ms each, after a warm-up; spreads "
-                     "(quartiles, min, max) in the JSON. `!`: over the default authorizer time "
-                     "limit (20 ms) or the 8190-byte header line.")
+                     "(quartiles, min, max) in the JSON. `!`: one authorization over the default "
+                     "authorizer time limit (20 ms), or a header line over 8190 bytes.")
     return f"{machine_text}\n\n{settings_text}"
 
 
@@ -182,9 +190,9 @@ def render_scaling(result, measure_name, key):
     header_limit = result["limits"]["header_limit"]
     table_row_list = []
     for row in result["measures"][measure_name]:
-        size, _ = format_size(row["size"], header_limit)
-        table_row_list.append([row[key], size, *_authorization_cells(row, limit_us)])
-    return make_table([key, "token", *_authorization_headers()], table_row_list)
+        size, header = format_size(row["size"], header_limit)
+        table_row_list.append([row[key], size, header, *_authorization_cells(row, limit_us)])
+    return make_table([key, "token", "header line", *_authorization_headers()], table_row_list)
 
 
 def render_writing(result):
