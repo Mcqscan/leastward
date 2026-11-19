@@ -281,7 +281,7 @@ def render_compression(result):
                       f"{staleness['fresh_over_frozen']:.3f} of the bytes of dictionary "
                       f"{staleness['version']} on these tokens (geometric mean): {verdict}.")
     return "\n\n".join([
-        make_table(["token", *SIZE_HEADER_LIST, "ratio",
+        make_table(["grid point", *SIZE_HEADER_LIST, "ratio",
                     *[label for _, label in COMPRESSION_COLUMN_LIST]], table_row_list),
         staleness_text,
     ])
