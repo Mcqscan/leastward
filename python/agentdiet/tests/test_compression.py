@@ -15,9 +15,9 @@ Implementation details:
       bytes; an accidental edit or regeneration fails here.
     - reproducible generation: `scripts/generate_dictionary.py` (loaded by
       path) writes into a temporary directory twice, the same bytes both
-      times, and refuses to overwrite. It is not compared with version 1:
-      a later compiler may write other blocks without making version 1
-      wrong, only less efficient.
+      times, and refuses to overwrite. It is not compared with the frozen
+      dictionary: a later compiler may write other blocks without making
+      that dictionary wrong, only less efficient.
     - streams for the refusals are written with `zlib` directly, with and
       without the dictionary.
 
@@ -88,7 +88,7 @@ def _load_generator():
 def test_compressed_form_reads_back(token, key_pair):
     text = compression.compress_token(token)
 
-    assert text.startswith("agentdiet-deflate-1.")
+    assert text.startswith("agentdiet-deflate-2.")
     assert re.fullmatch(r"[A-Za-z0-9_-]*", text.removeprefix(compression.PREFIX))
     assert compression.decompress_token(text) == token.to_bytes()
     assert Biscuit.from_bytes(compression.decompress_token(text),
@@ -113,14 +113,15 @@ def test_appended_block_reads_back(token, key_pair):
 
 
 @pytest.mark.parametrize("text, message", [
-    ("agentdiet-deflate-2.AAAA", "unknown version"),
+    ("agentdiet-deflate-3.AAAA", "unknown version"),
+    ("agentdiet-deflate-1.AAAA", "unknown version"),
     ("agentdiet-deflate-0.AAAA", "unknown version"),
-    ("agentdiet-deflate-01.AAAA", "unknown version"),
-    ("agentdiet-deflate-1.AA+A", "not URL-safe base64"),
-    ("agentdiet-deflate-1.AAAA==", "not URL-safe base64"),
-    ("agentdiet-deflate-1.AAAAA", "not URL-safe base64"),
-    ("agentdiet-deflate-1.", "truncated"),
-    ("agentdiet-deflate-1.____", "corrupt"),
+    ("agentdiet-deflate-02.AAAA", "unknown version"),
+    ("agentdiet-deflate-2.AA+A", "not URL-safe base64"),
+    ("agentdiet-deflate-2.AAAA==", "not URL-safe base64"),
+    ("agentdiet-deflate-2.AAAAA", "not URL-safe base64"),
+    ("agentdiet-deflate-2.", "truncated"),
+    ("agentdiet-deflate-2.____", "corrupt"),
     ("not a token", "not URL-safe base64"),
     ("abc.def", "not URL-safe base64"),
     ("é", "not URL-safe base64"),
@@ -135,7 +136,7 @@ def test_truncated_and_trailing_streams_are_refused(token):
 
     with pytest.raises(compression.TokenCompressionError, match="truncated"):
         compression.decompress_token(text[:-8])
-    trailing = _deflate(token.to_bytes(), compression.get_dictionary(1))
+    trailing = _deflate(token.to_bytes(), compression.get_dictionary(compression.VERSION))
     stream = base64.urlsafe_b64decode(trailing + "=" * (-len(trailing) % 4)) + b"\x00"
     with pytest.raises(compression.TokenCompressionError, match="after the end"):
         compression.decompress_token(
@@ -150,7 +151,7 @@ def test_stream_without_dictionary_reads(token, key_pair):
 
 
 def test_stream_of_another_dictionary_does_not_verify(token, key_pair):
-    other_dictionary = bytes(reversed(compression.get_dictionary(1)))
+    other_dictionary = bytes(reversed(compression.get_dictionary(compression.VERSION)))
     text = compression.PREFIX + _deflate(token.to_bytes(), other_dictionary)
 
     try:
@@ -163,7 +164,7 @@ def test_stream_of_another_dictionary_does_not_verify(token, key_pair):
 
 
 def test_stream_past_the_cap_is_refused():
-    dictionary = compression.get_dictionary(1)
+    dictionary = compression.get_dictionary(compression.VERSION)
     at_cap = compression.PREFIX + _deflate(bytes(compression.MAX_TOKEN_BYTES), dictionary)
     over_cap = compression.PREFIX + _deflate(bytes(compression.MAX_TOKEN_BYTES + 1), dictionary)
 
@@ -184,10 +185,10 @@ def test_verify_token_reads_both_forms(token, issuer_by_key_id_dict):
 
 
 @pytest.mark.parametrize("text", [
-    "agentdiet-deflate-2.AAAA",
-    "agentdiet-deflate-1.____",
+    "agentdiet-deflate-3.AAAA",
+    "agentdiet-deflate-2.____",
     compression.PREFIX + _deflate(bytes(compression.MAX_TOKEN_BYTES + 1),
-                                  compression.get_dictionary(1)),
+                                  compression.get_dictionary(compression.VERSION)),
 ])
 def test_verify_token_refuses_what_does_not_decode(text, issuer_by_key_id_dict):
     with pytest.raises(rs.TokenError, match="malformed") as error_info:

@@ -1,10 +1,10 @@
 {
   "name": "call_denied_by_two_blocks",
   "input": {
-    "token": "EsQFCtcECgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2VydmVyCgFzCghtY3A6dG9vbAoBdAoKbWNwOnNjaGVtYQogY2E1Yjg2ZjE5Y2FkNGZiNzFhNWZiODcwOGNmMDc5ZTcKB21jcDphcmcKBWNvdW50CgttY3A6bGlzdGluZwoMbWNwOnJlc291cmNlChtodHRwczovL21jcC5leGFtcGxlLmNvbS9tY3AYBiIJCgcIgAgSAhACIgkKBwgKEgMYgQgiDgoMCAQSAxiCCBIDGIMIMiUKIwoCCBsSCAiECBIDCIUIGhMKBQoDCIUICgQKAhABCgQaAggDMm4KUgoCCBsSCAiGCBIDCIcIEggIiAgSAwiJCBo4CgUKAwiHCAoFCgMYgggKBBoCCBYKFiIUEgUKAwiJCBIFCgMYgwgSBBoCCBYKBBoCCBgKBBICCAEKGAoCCBsSEgiKCBIDGIIIEgMYgwgSAxiLCDKRAQpSCgIIGxIICIYIEgMIhwgSCAiICBIDCIkIGjgKBQoDCIcICgUKAxiCCAoEGgIIFgoWIhQSBQoDCIkIEgUKAxiDCBIEGgIIFgoEGgIIGAoEEgIIAQosCgIIGxIRCIwIEgdKBQoDGI0IEgMIhQgaEwoFCgMIhQgKBAoCEBQKBBoCCAIKDQoCCBsSBwiOCBICMAEyKAomCgIIGxIHCAUSAwiJCBoXCgUKAwiJCAoICgYggJy42AYKBBoCCAIyEAoOCgIIGxIICI8IEgMYkAgSJAgAEiDH-3WmdYxInCUK_U9JXCvBmBfb7ltUXQ4ALOyJlXcAXxpAoenQS_gyMNDj4-CNyhlgYxzq3oLgkrrNNkgIDwN2kGWSH7LAGibIAa6cZD7lEk3aLsW0klrFhoxyKJyuMXsmASgBGrYDCskCGAYyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAEKBBoCCAMyGgoYCgIIGxIICIYIEgMYgggSCAiICBIDGIMIMm4KUgoCCBsSCAiGCBIDCIcIEggIiAgSAwiJCBo4CgUKAwiHCAoFCgMYgggKBBoCCBYKFiIUEgUKAwiJCBIFCgMYgwgSBBoCCBYKBBoCCBgKBBICCAEKGAoCCBsSEgiKCBIDGIIIEgMYgwgSAxiLCDKRAQpSCgIIGxIICIYIEgMIhwgSCAiICBIDCIkIGjgKBQoDCIcICgUKAxiCCAoEGgIIFgoWIhQSBQoDCIkIEgUKAxiDCBIEGgIIFgoEGgIIGAoEEgIIAQosCgIIGxIRCIwIEgdKBQoDGI0IEgMIhQgaEwoFCgMIhQgKBAoCEAoKBBoCCAIKDQoCCBsSBwiOCBICMAESJAgAEiBs7ElY7N5eBIp7RN2AMMZuFLxvAVpeuDYctf8nVXhleBpA6H3-FGfHc9jOYUGcAgPtX5EY2H9OIPje1Zl-BTsQ3bUTIXF3Qb4ghCRbcEuUn8Q7S89MtK27jKMsBSx3fuwhCygBIiIKIEVkxbez7u66RNgjqWQugL5z1FI0Qbm0KEas29I7vx8l",
+    "token": "Et0ECvADCgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2NoZW1hCgptY3A6c2VydmVyCgFzCghtY3A6dG9vbAoBdAoHbWNwOmFyZwoFY291bnQKC21jcDpsaXN0aW5nCgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgGIgkKBwiACBICEAMiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIYIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnMpEBClIKAggbEggIhwgSAwiICBIICIkIEgMIiggaOAoFCgMIiAgKBQoDGIIICgQaAggWChYiFBIFCgMIiggSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBCiwKAggbEhEIiwgSB0oFCgMYjAgSAwiFCBoTCgUKAwiFCAoECgIQFAoEGgIIAgoNCgIIGxIHCI0IEgIwATIoCiYKAggbEgcIBRIDCIoIGhcKBQoDCIoICggKBiCAnLjYBgoEGgIIAjIQCg4KAggbEggIjggSAxiPCBIkCAASICh4QhmWRU3Py4QXtg9J1cPrflnFUyl3z7YKzDJYGhVfGkAlAvyz3YPl4O9OBaK3oSF7Vps52rLkS6-KZVqVCw-N_2GabwipreyNcSym45N49XPDQk1T3NC4vlJdUd60gFMGKAEa1QIK6AEYBjIlCiMKAggbEggIhAgSAwiFCBoTCgUKAwiFCAoECgIQAgoEGgIIAzIpCicKAggbEiEIhggSAxiCCBIDGIMIEhIqEMpbhvGcrU-3Gl-4cIzweecykQEKUgoCCBsSCAiHCBIDCIgIEggIiQgSAwiKCBo4CgUKAwiICAoFCgMYgggKBBoCCBYKFiIUEgUKAwiKCBIFCgMYgwgSBBoCCBYKBBoCCBgKBBICCAEKLAoCCBsSEQiLCBIHSgUKAxiMCBIDCIUIGhMKBQoDCIUICgQKAhAKCgQaAggCCg0KAggbEgcIjQgSAjABEiQIABIgs3sIQHyuvM5XWD4If1V8ZlrTzJTT8WeshPJ_1YOJIwoaQA59HrOwdlpbqUw7lvVmcXwaoSjuqzE5ibkeNv3Ss0Rw-opH4IbnP1e8go1oXLsVV2QEC5FdxrsXQVo4eoWUKwsoASIiCiAWf_YidWyCxPDQ-E1p-6IsDvz9nWY1poCRU7v6VIvDaw==",
     "blocks": [
-      "ad:compiler(2);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 1;\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"count\"], $v), $v <= 20 or mcp:listing(true);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
-      "check if mcp:projection($v), $v >= 1;\ncheck if mcp:server(\"example\"), mcp:tool(\"tool\");\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"count\"], $v), $v <= 10 or mcp:listing(true);\n"
+      "ad:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"count\"], $v), $v <= 20 or mcp:listing(true);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
+      "check if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"count\"], $v), $v <= 10 or mcp:listing(true);\n"
     ],
     "operation": "call",
     "emitter": {
@@ -109,12 +109,12 @@
       "emitter": {
         "kind": "gateway",
         "name": "https://mcp.example.com",
-        "profile": "0.4"
+        "profile": "0.5"
       },
       "token": {
         "revocation_ids": [
-          "a1e9d04bf83230d0e3e3e08dca1960631ceade82e092bacd3648080f03769065921fb2c01a26c801ae9c643ee5124dda2ec5b4925ac5868c72289cae317b2601",
-          "e87dfe1467c773d8ce61419c0203ed5f9118d87f4e20f8ded5997e053b10ddb51321717741be2084245b704b949fc43b4bcf4cb4adbb8ca32c052c777eec210b"
+          "2502fcb3dd83e5e0ef4e05a2b7a1217b569b39dab2e44baf8a655a950b0f8dff619a6f08a9adec8d712ca6e39378f573c3424d53dcd0b8be525d51deb4805306",
+          "0e7d1eb3b0765a5ba94c3b96f566717c1aa128eeab313989b91e36fdd2b34470fa8a47e086e73f57bc828d685cbb155764040b915dc6bb17415a387a85942b0b"
         ],
         "user": "alice",
         "issuer_key_id": 7,

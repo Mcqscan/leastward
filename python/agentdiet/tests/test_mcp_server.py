@@ -305,7 +305,7 @@ def test_compressed_token_lists_and_calls(client, make_token, issuer_key_pair):
     assert [tool["name"] for tool in message["result"]["tools"]] == ["query_orders"]
     message = call_tool(client, token, "query_orders", {"customer": "alice", "amount": 50})
     assert message["result"]["isError"] is False
-    assert mcp_post(client, "tools/list", {}, "agentdiet-deflate-2." + token.partition(".")[2]
+    assert mcp_post(client, "tools/list", {}, "agentdiet-deflate-3." + token.partition(".")[2]
                     ).status_code == 401
 
 
@@ -427,7 +427,7 @@ def test_call_emits_call_decided(client, make_token, audit_event_list):
               {"customer": "alice", "amount": 500})
 
     (event,) = [event for event in audit_event_list if event["event"] == "call_decided"]
-    assert event["emitter"] == {"kind": "server", "name": RESOURCE_URI, "profile": "0.4"}
+    assert event["emitter"] == {"kind": "server", "name": RESOURCE_URI, "profile": "0.5"}
     assert event["token"]["user"] == "alice"
     assert (event["decision"], event["cause"]) == ("deny", "checks")
     assert event["failed_checks"][0]["type"] == "at_most"

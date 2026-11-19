@@ -102,8 +102,8 @@
   "expected": {
     "facts": [
       "mcp:arg([\"when\"], 2026-01-01T12:00:00Z)",
-      "mcp:projection(1)",
-      "mcp:schema(\"example\", \"tool\", \"e40fd02eea0c5ed4919bf1dd5ea8725d\")",
+      "mcp:projection(2)",
+      "mcp:schema(\"example\", \"tool\", hex:e40fd02eea0c5ed4919bf1dd5ea8725d)",
       "mcp:server(\"example\")",
       "mcp:tool(\"tool\")",
       "time(2026-06-01T00:00:00Z)"

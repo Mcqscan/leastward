@@ -166,31 +166,40 @@ Implementation details:
     - code fragments are module constants, shared with
       `agentdiet.caveats.decompiler`, which recognizes the compiled checks
       in refusals; a change of a fragment changes both.
-    - a caveat block also gets a tool allow-list check: tools without a
-      `ToolPolicy` are denied by that block, calls and listings alike. A
-      grant block gets one `right(server, tool)` fact per policy instead,
-      matching the default authorizer policy of `ts.get_policy_list()`.
-    - every `ToolPolicy` also compiles to a schema binding, before its
-      constraints: `check if mcp:server($s), mcp:tool($t), ($s != S || $t
-      != T) or mcp:schema(S, T, H)` (`SCHEMA_CHECK_CODE`), H being
-      `ts.get_schema_hash` of the schema the policy is compiled against.
-      Authorizers add `mcp:schema` for the called tool from its current
-      schema, so once an argument is added, removed, retyped or its
-      `format` changes, calls and listings of the tool deny until the
-      token is reissued: a bound compiled for a `number` would otherwise
-      be compared with an `integer` (units differ). Description and `enum`
-      edits do not change the hash. The check has no listing alternative:
-      a listing denies too. In grant and caveat blocks alike.
+    - every block (grant and caveat) gets one binding check, right after
+      its projection check: `check if mcp:schema(S1, T1, H1) or
+      mcp:schema(S2, T2, H2) or ...` (`get_binding_check`), one
+      alternative per `ToolPolicy`, in policy order (a policy given twice
+      gives two), H being `ts.get_schema_hash` of the schema the policy is
+      compiled against, as a byte array. Authorizers add `mcp:schema` for
+      the called tool only, from its current schema, so the check passes
+      exactly when the called tool is one of the block's tools with the
+      schema it was compiled against:
+      - once an argument is added, removed, retyped or its `format`
+        changes, calls and listings of the tool deny until the token is
+        reissued: a bound compiled for a `number` would otherwise be
+        compared with an `integer` (units differ). Description and `enum`
+        edits do not change the hash;
+      - tools without a `ToolPolicy` in the block are denied by it, calls
+        and listings alike: a caveat block removes the tools it does not
+        name. In a grant block such a tool has no `right` fact either,
+        which the default authorizer policy of `ts.get_policy_list()`
+        requires.
+      The check has no listing alternative and no tool guard. Readers
+      tell its two failures apart by its alternatives: the called tool
+      named (with another hash) is a schema change, the called tool not
+      named a tool the block does not allow.
     - every block (grant and caveat) starts its checks with `check if
       mcp:projection($v), $v >= REQUIRED_PROJECTION_VERSION`
       (`get_projection_check`, `is_projection_check`): the oldest version
       of the projection (`ts.PROJECTION_VERSION`) that emits every fact
       the block's checks read, so an authorizer older than the token
       denies instead of letting a `reject if` on a fact it does not emit
-      pass. Every block compiled today needs version 1.
+      pass. Every block compiled today needs version 2 (the schema hash
+      as a byte array).
     - a grant block also gets `ad:compiler(COMPILER_VERSION)`, the version
-      of this compiler: 2 since blocks carry the projection check and the
-      schema bindings (1 before). Authorizers check it (`ts.get_compiler_check()`,
+      of this compiler: 3 since blocks carry one binding check with the
+      hashes as byte arrays. Authorizers check it (`ts.get_compiler_check()`,
       added by `ts.authorize_call` and `ts.authorize_listing`), denying
       tokens compiled before `ts.MIN_COMPILER_VERSION`: raise it after a
       security fix of the compiler, so tokens compiled with the flaw deny
@@ -302,10 +311,10 @@ from agentdiet.tool_schema import tool_schema as ts
 
 # version written in grant blocks; authorizers accept it from
 # `ts.MIN_COMPILER_VERSION` on
-COMPILER_VERSION = 2
+COMPILER_VERSION = 3
 # oldest projection (`ts.PROJECTION_VERSION`) emitting every fact that the
 # checks of a compiled block read; checked by every compiled block
-REQUIRED_PROJECTION_VERSION = 1
+REQUIRED_PROJECTION_VERSION = 2
 # estimated cost of one regex evaluation (the pattern is compiled each
 # time), and the most the regex checks of one block may cost per call, in
 # hundredths of a microsecond: integers, summed exactly
@@ -328,9 +337,9 @@ _GUARD_PREDICATES = "mcp:server($s), mcp:tool($t)"
 _GUARD_EXPRESSION = "($s != {guard_server} || $t != {guard_tool})"
 _LISTING_ALTERNATIVE = "mcp:listing(true)"
 _REJECT_GUARD = "mcp:server({guard_server}), mcp:tool({guard_tool})"
-# the schema binding of one ToolPolicy (see the decompiler)
-SCHEMA_CHECK_CODE = (f"check if {_GUARD_PREDICATES}, {_GUARD_EXPRESSION} "
-                     f"or mcp:schema({{guard_server}}, {{guard_tool}}, {{schema_hash}})")
+# one alternative of the binding check, per ToolPolicy (see the decompiler)
+BINDING_ALTERNATIVE_CODE = "mcp:schema({server}, {tool}, {schema_hash})"
+BINDING_SEPARATOR = " or "
 
 # predicates and expressions of the compiled conditions (see the decompiler)
 ARG_PREDICATE = "mcp:arg({path}, $v)"
@@ -1200,7 +1209,6 @@ def compile_caveat_block(tool_policy_list, schema_by_tool_dict, expires_at=None)
         raise er.PolicyError(er.EMPTY_BLOCK, "a caveat block needs at least one ToolPolicy")
     block = BlockBuilder()
     block.add_check(get_projection_check())
-    block.add_check(_get_tool_allow_check(tool_policy_list))
     for check in _get_check_list(tool_policy_list, schema_by_tool_dict, expires_at):
         block.add_check(check)
     return block
@@ -1211,7 +1219,7 @@ def compile_grant_block(tool_policy_list, schema_by_tool_dict, expires_at=None, 
 
     Adds one `right(server, tool)` fact per policy, matching the default
     policy of `ts.get_policy_list()`, `ad:compiler(COMPILER_VERSION)`, the
-    projection check, plus the same schema and constraint checks as
+    projection check, plus the same binding and constraint checks as
     `compile_caveat_block`.
 
     Args:
@@ -1627,20 +1635,33 @@ def _make_bound_condition(schema_dict, path_list, min_value, max_value, required
                                  parameter_dict, required)
 
 
-def _get_tool_allow_check(tool_policy_list):
-    """Return a check that passes only for the tools of tool_policy_list."""
+def get_binding_check(binding_list):
+    """Return the binding check of a block.
+
+    Args:
+        binding_list (list[tuple[str, str, bytes]]): `(server, tool,
+            schema hash)` per policy of the block, in policy order.
+
+    Returns:
+        Check: `check if mcp:schema(S1, T1, H1) or mcp:schema(S2, T2, H2)
+        or ...`, which passes for the listed tools with these schemas only.
+    """
     alternative_list = []
     parameter_dict = {}
-    for index, tool_policy in enumerate(tool_policy_list):
+    for index, (server_name, tool_name, schema_hash) in enumerate(binding_list):
         # only placeholder names are formatted here; values are parameters
-        alternative_list.append(f"mcp:server({{server_{index}}}), mcp:tool({{tool_{index}}})")
-        parameter_dict[f"server_{index}"] = tool_policy.server_name
-        parameter_dict[f"tool_{index}"] = tool_policy.tool_name
-    return Check("check if " + " or ".join(alternative_list), parameter_dict)
+        alternative_list.append(BINDING_ALTERNATIVE_CODE.format(
+            server=f"{{server_{index}}}", tool=f"{{tool_{index}}}",
+            schema_hash=f"{{schema_hash_{index}}}"))
+        parameter_dict[f"server_{index}"] = server_name
+        parameter_dict[f"tool_{index}"] = tool_name
+        parameter_dict[f"schema_hash_{index}"] = schema_hash
+    return Check("check if " + BINDING_SEPARATOR.join(alternative_list), parameter_dict)
 
 
 def _get_check_list(tool_policy_list, schema_by_tool_dict, expires_at):
-    """Return the schema and constraint checks of all policies, and the expiry."""
+    """Return the binding check, the constraint checks of all policies, and the expiry."""
+    binding_list = []
     check_list = []
     cost = 0
     for tool_policy in tool_policy_list:
@@ -1648,10 +1669,8 @@ def _get_check_list(tool_policy_list, schema_by_tool_dict, expires_at):
         if key not in schema_by_tool_dict:
             raise er.PolicyError(er.NO_SCHEMA, f"no inputSchema for tool: {key!r}")
         # bound to the schema it is compiled against
-        check_list.append(Check(SCHEMA_CHECK_CODE, {
-            "guard_server": tool_policy.server_name, "guard_tool": tool_policy.tool_name,
-            "schema_hash": ts.get_schema_hash(schema_by_tool_dict[key]),
-        }))
+        binding_list.append((*key, ts.get_schema_hash(schema_by_tool_dict[key])))
+
         # typed as the projection types call arguments
         schema_dict = ts.normalize_schema(schema_by_tool_dict[key])
         condition_list = []
@@ -1661,6 +1680,8 @@ def _get_check_list(tool_policy_list, schema_by_tool_dict, expires_at):
             tool_policy.constraint_list, condition_list, schema_dict)
         cost += policy_cost
         check_list += [_make_guarded_check(condition, *key) for condition in condition_list]
+
+    check_list.insert(0, get_binding_check(binding_list))
 
     if cost > MAX_PATTERN_COST:
         raise er.PolicyError(er.COST_LIMIT,

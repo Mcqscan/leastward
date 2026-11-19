@@ -608,11 +608,10 @@ _LOCAL = r"[A-Za-z0-9_+-]+(?:\.[A-Za-z0-9_+-]+)*"
 _LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?"
 _SEGMENT = r"(?:[A-Za-z0-9_ -][A-Za-z0-9._ -]*|\.[A-Za-z0-9_ -][A-Za-z0-9._ -]*" \
            r"|\.\.[A-Za-z0-9._ -]+)"
-# the projection check, the tool allow-list and the schema binding of SCHEMA
-_ALLOW = ('check if mcp:projection($v), $v >= 1;\n'
-          f'check if mcp:server("{SERVER_NAME}"), mcp:tool("{TOOL_NAME}");\n'
-          f'check if {_CHECK_GUARD} '
-          f'or mcp:schema("{SERVER_NAME}", "{TOOL_NAME}", "7b214b84986f81ff9b2dec151777f18e");\n')
+# the projection check and the binding check of SCHEMA
+_ALLOW = ('check if mcp:projection($v), $v >= 2;\n'
+          f'check if mcp:schema("{SERVER_NAME}", "{TOOL_NAME}", '
+          f'hex:7b214b84986f81ff9b2dec151777f18e);\n')
 
 GOLDEN_CASE_LIST = [
     pytest.param(

@@ -1,9 +1,9 @@
 {
   "name": "user_compiled",
   "input": {
-    "token": "Ep8ECrIDCgthZDpjb21waWxlcgoRYWxpY2VAZXhhbXBsZS5jb20KB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2VydmVyCgFzCghtY3A6dG9vbAoBdAoKbWNwOnNjaGVtYQogY2E1Yjg2ZjE5Y2FkNGZiNzFhNWZiODcwOGNmMDc5ZTcKDG1jcDpyZXNvdXJjZQobaHR0cHM6Ly9tY3AuZXhhbXBsZS5jb20vbWNwGAYiCQoHCIAIEgIQAiIJCgcIChIDGIEIIg4KDAgEEgMYgggSAxiDCDIlCiMKAggbEggIhAgSAwiFCBoTCgUKAwiFCAoECgIQAQoEGgIIAzJuClIKAggbEggIhggSAwiHCBIICIgIEgMIiQgaOAoFCgMIhwgKBQoDGIIICgQaAggWChYiFBIFCgMIiQgSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBChgKAggbEhIIiggSAxiCCBIDGIMIEgMYiwgyKAomCgIIGxIHCAUSAwiJCBoXCgUKAwiJCAoICgYggJy42AYKBBoCCAIyEAoOCgIIGxIICIwIEgMYjQgSJAgAEiARzL2kYqHG9f9XrvBNLIshbXmVNDV9tzmsh-xfUspvQxpA3-L-RVpUNDKU0_KTHB2H1ePOAjYOxfyxO-b4ob9494K_xC-hT3WgtPTuAklimpPcjX1jQt1MrG4We9ZFa_dGCCgBIiIKIKGez4w88M7nCs9zfrqjzaTXbtDGED0ZIEY4Q87RAdkM",
+    "token": "Ep0DCrICCgthZDpjb21waWxlcgoRYWxpY2VAZXhhbXBsZS5jb20KB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2NoZW1hCgF0CgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgDIgkKBwiACBICEAMiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIYIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnMigKJgoCCBsSBwgFEgMIhwgaFwoFCgMIhwgKCAoGIICcuNgGCgQaAggCMhAKDgoCCBsSCAiICBIDGIkIEiQIABIgABCKNtbVlJ7w66DmrN2bD8juMWYbI7a6glLyTokZqbIaQD50HtxLhuBf1nCUrfO3wgvkkvDQUELby8RVAC9gZ9GZckvwPkfuI-ZhJtN60CpotlPfP1w-b8eoK_Tb5wmTBA0iIgogBX_1NFtjE_Pq1__Cio9ET4es8zG9pn-kdfDYdZ6qJ28=",
     "blocks": [
-      "ad:compiler(2);\nuser(\"alice@example.com\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 1;\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n"
+      "ad:compiler(3);\nuser(\"alice@example.com\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n"
     ],
     "operation": "get_user"
   },

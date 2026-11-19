@@ -14,9 +14,9 @@ Implementation details:
       and give it a crafted string, so Biscuit renders it unescaped.
     - properties:
       - reading is total: splitting and recognising never raise;
-      - no misreading: a statement recognised as a constraint or a tool
-        allow-list compiles back, from what was recognised, to the same
-        text (set items in any order, section 6.6). A crafted statement
+      - no misreading: a statement recognised as a constraint or a binding
+        check compiles back, from what was recognised, to the same text
+        (set items in any order, section 6.6). A crafted statement
         reads as the check it is, or as nothing. Server and tool names the
         compiler refuses (empty, or with a character of the parameter rule)
         are read exactly as written, though they cannot be recompiled; so
@@ -103,7 +103,7 @@ def sorted_sets(statement):
 
 
 def check_reads_as_itself(statement):
-    """Recognise a statement; when it reads as a constraint or an allow-list, recompile it.
+    """Recognise a statement; when it reads as a constraint or a binding check, recompile it.
 
     The statements derive from checks compiled against SCHEMA, so a crafted
     server or tool name is read with SCHEMA too. A name the compiler
@@ -112,21 +112,25 @@ def check_reads_as_itself(statement):
     """
     recognized = dc.recognize_check(statement, SCHEMA_BY_TOOL)
     event("unrecognized" if recognized is None else recognized.kind)
-    if recognized is None or recognized.kind not in (dc.CONSTRAINT, dc.TOOL_ALLOW):
+    if recognized is None or recognized.kind not in (dc.CONSTRAINT, dc.SCHEMA_BINDING):
         return
-    if recognized.kind == dc.TOOL_ALLOW:
-        pair_list = recognized.tool_pair_list
+    if recognized.kind == dc.SCHEMA_BINDING:
+        pair_list = [(server, tool) for server, tool, _ in recognized.binding_list]
     else:
         pair_list = [(recognized.server_name, recognized.tool_name)]
         recognized = dc.recognize_check(statement, {pair_list[0]: SCHEMA})
     schema_by_tool = {pair: SCHEMA for pair in pair_list}
 
     try:
-        if recognized.kind == dc.TOOL_ALLOW:
-            policy_list = [cv.ToolPolicy(server, tool, []) for server, tool in pair_list]
+        if recognized.kind == dc.SCHEMA_BINDING:
+            # the names a ToolPolicy accepts; the hashes are written as read
+            for server, tool in pair_list:
+                cv.ToolPolicy(server, tool, [])
+            block = BlockBuilder()
+            block.add_check(cv.get_binding_check(recognized.binding_list))
         else:
-            policy_list = [cv.ToolPolicy(*pair_list[0], [recognized.constraint])]
-        block = cv.compile_caveat_block(policy_list, schema_by_tool)
+            block = cv.compile_caveat_block(
+                [cv.ToolPolicy(*pair_list[0], [recognized.constraint])], schema_by_tool)
     except errors.PolicyError as error:
         if error.code == errors.UNKNOWN_PATH:
             # a path the schema does not have: read as written, never compiled;

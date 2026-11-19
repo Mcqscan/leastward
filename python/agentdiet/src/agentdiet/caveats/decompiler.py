@@ -4,8 +4,8 @@ Intention:
     Datalog source as Biscuit renders it (e.g. the failed checks of a
     refusal, `ts.get_failed_check_list`), and give back what they mean: the
     constraint with its type, path and parameters, the tool it applies to,
-    or the kind of check (tool allow-list, expiry, compiler version,
-    projection version, audience, schema binding, required array).
+    or the kind of check (binding check, expiry, compiler version,
+    projection version, audience, required array).
     Authorizers use it to tell a model why a call was refused and how to fix
     it, instead of quoting Datalog.
 
@@ -43,6 +43,10 @@ Implementation details:
     - an `items` variant (every item of an array) comes back with
       `required=False`: whether the array itself is required is a separate
       check (`required_array`).
+    - the binding check of a block (`cv.get_binding_check`) reads back as
+      its `(server, tool, hash)` alternatives, in order, each hash a
+      `hex:` literal of `ts.SCHEMA_HASH_LENGTH` bytes in lower-case
+      digits; any other literal there leaves it unrecognized.
 
 Usage tips:
     from agentdiet.caveats import decompiler
@@ -66,7 +70,6 @@ from agentdiet.tool_schema import tool_schema as ts
 # kinds of RecognizedCheck
 CONSTRAINT = "constraint"
 REQUIRED_ARRAY = "required_array"
-TOOL_ALLOW = "tool_allow"
 EXPIRY = "expiry"
 COMPILER = "compiler"
 PROJECTION = "projection"
@@ -85,9 +88,10 @@ _LITERAL = (rf"(?:{_SCALAR_LITERAL}"
             rf"|\{{(?:{_SCALAR_LITERAL}(?:, {_SCALAR_LITERAL})*)?\}})")
 _SCALAR_LITERAL_PATTERN = re.compile(_SCALAR_LITERAL)
 _PLACEHOLDER_PATTERN = re.compile(r"\{(\w+)\}")
-_SCHEMA_HASH_PATTERN = re.compile(r"[0-9a-f]{32}")
-_TOOL_ALTERNATIVE_PATTERN = re.compile(
-    rf"mcp:server\(({_STRING_LITERAL})\), mcp:tool\(({_STRING_LITERAL})\)")
+_BINDING_ALTERNATIVE_PATTERN = re.compile(re.escape(cv.BINDING_ALTERNATIVE_CODE).replace(
+    re.escape("{server}"), f"({_STRING_LITERAL})").replace(
+    re.escape("{tool}"), f"({_STRING_LITERAL})").replace(
+    re.escape("{schema_hash}"), f"hex:([0-9a-f]{{{2 * ts.SCHEMA_HASH_LENGTH}}})"))
 
 
 @dataclass(frozen=True)
@@ -95,18 +99,18 @@ class RecognizedCheck:
     """What one compiled check means.
 
     Attributes:
-        kind (str): `constraint`, `required_array`, `tool_allow`,
-            `expiry`, `compiler`, `projection` (the authorizer's projection
-            version), `resource` (audience check) or `schema_binding` (the
-            schema hash a `ToolPolicy` was compiled against).
+        kind (str): `constraint`, `required_array`, `schema_binding`
+            (the binding check of a block: its tools and the schema hashes
+            they were compiled against), `expiry`, `compiler`,
+            `projection` (the authorizer's projection version) or
+            `resource` (audience check).
         server_name (str | None): Server the check applies to, for guarded
             checks.
         tool_name (str | None): Tool the check applies to, likewise.
         path_list (list | None): Argument path, for argument checks.
         constraint (object | None): The constraint, for `constraint`.
-        tool_pair_list (list | None): Allowed `(server, tool)` pairs, for
-            `tool_allow`.
-        schema_hash (str | None): The hash, for `schema_binding`.
+        binding_list (list | None): `(server, tool, hash)` alternatives,
+            in order, the hash as `bytes`, for `schema_binding`.
     """
 
     kind: str
@@ -114,8 +118,7 @@ class RecognizedCheck:
     tool_name: str | None = None
     path_list: list | None = None
     constraint: object | None = None
-    tool_pair_list: list | None = None
-    schema_hash: str | None = None
+    binding_list: list | None = None
 
 
 def recognize_check(check_source, schema_by_tool_dict=None):
@@ -139,12 +142,9 @@ def recognize_check(check_source, schema_by_tool_dict=None):
         return RecognizedCheck(PROJECTION)
     if cv.is_resource_check(check_source):
         return RecognizedCheck(RESOURCE)
-    tool_pair_list = _parse_tool_allow_check(check_source)
-    if tool_pair_list is not None:
-        return RecognizedCheck(TOOL_ALLOW, tool_pair_list=tool_pair_list)
-    schema_binding = _parse_schema_check(check_source)
-    if schema_binding is not None:
-        return schema_binding
+    binding_list = _parse_binding_check(check_source)
+    if binding_list is not None:
+        return RecognizedCheck(SCHEMA_BINDING, binding_list=binding_list)
 
     for shape_pattern, build in _SHAPE_LIST:
         match = shape_pattern.fullmatch(check_source)
@@ -229,30 +229,16 @@ def _parse_sequence(text):
     return [_parse_literal(item_text) for item_text in item_text_list]
 
 
-def _parse_schema_check(check_source):
-    """Return the schema binding a check is, or None."""
-    match = _SCHEMA_CHECK_PATTERN.fullmatch(check_source)
-    if match is None:
-        return None
-    server_name, tool_name, schema_hash = (_parse_literal(match[name]) for name in
-                                           ("guard_server", "guard_tool", "schema_hash"))
-    is_valid = (isinstance(server_name, str) and isinstance(tool_name, str)
-                and isinstance(schema_hash, str) and _SCHEMA_HASH_PATTERN.fullmatch(schema_hash))
-    if not is_valid:
-        return None
-    return RecognizedCheck(SCHEMA_BINDING, server_name, tool_name, schema_hash=schema_hash)
-
-
-def _parse_tool_allow_check(check_source):
-    """Return the (server, tool) pairs of a tool allow-list check, or None."""
+def _parse_binding_check(check_source):
+    """Return the (server, tool, hash) alternatives of a binding check, or None."""
     prefix = "check if "
     if not check_source.startswith(prefix):
         return None
     body = check_source[len(prefix):]
-    match_list = list(_TOOL_ALTERNATIVE_PATTERN.finditer(body))
-    if not match_list or " or ".join(match[0] for match in match_list) != body:
+    match_list = list(_BINDING_ALTERNATIVE_PATTERN.finditer(body))
+    if not match_list or cv.BINDING_SEPARATOR.join(match[0] for match in match_list) != body:
         return None
-    return [(match[1][1:-1], match[2][1:-1]) for match in match_list]
+    return [(match[1][1:-1], match[2][1:-1], bytes.fromhex(match[3])) for match in match_list]
 
 
 def _get_path(parameter_dict, name):
@@ -443,4 +429,3 @@ def _get_shape_list():
 
 
 _SHAPE_LIST = _get_shape_list()
-_SCHEMA_CHECK_PATTERN = _get_code_pattern(cv.SCHEMA_CHECK_CODE)

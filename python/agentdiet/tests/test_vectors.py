@@ -172,14 +172,14 @@ def test_normalization(case):
     case_input, expected = case["input"], case["expected"]
     schema = case_input["schema"]
     if "edited_schema" in case_input:
-        schema_hash = ts.get_schema_hash(schema)
-        edited_hash = ts.get_schema_hash(case_input["edited_schema"])
+        schema_hash = ts.get_schema_hash(schema).hex()
+        edited_hash = ts.get_schema_hash(case_input["edited_schema"]).hex()
         assert schema_hash == expected["schema_hash"]
         assert edited_hash == expected["edited_schema_hash"]
         assert (schema_hash == edited_hash) is expected["same_hash"]
         return
 
-    assert ts.get_schema_hash(schema) == expected["schema_hash"]
+    assert ts.get_schema_hash(schema).hex() == expected["schema_hash"]
     if "normalized" in expected:
         assert ts.normalize_schema(schema) == expected["normalized"]
     if "summary" in expected:
@@ -301,10 +301,9 @@ def get_recognized_json(recognized):
         result["path"] = recognized.path_list
     if recognized.constraint is not None:
         result["constraint"] = json_form.constraint_to_json(recognized.constraint)
-    if recognized.tool_pair_list is not None:
-        result["tools"] = [list(pair) for pair in recognized.tool_pair_list]
-    if recognized.schema_hash is not None:
-        result["schema_hash"] = recognized.schema_hash
+    if recognized.binding_list is not None:
+        result["bindings"] = [[server, tool, schema_hash.hex()]
+                              for server, tool, schema_hash in recognized.binding_list]
     return result
 
 

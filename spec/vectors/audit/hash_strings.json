@@ -1,9 +1,9 @@
 {
   "name": "hash_strings",
   "input": {
-    "token": "EpMECqYDCgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2VydmVyCgFzCghtY3A6dG9vbAoBdAoKbWNwOnNjaGVtYQogY2E1Yjg2ZjE5Y2FkNGZiNzFhNWZiODcwOGNmMDc5ZTcKDG1jcDpyZXNvdXJjZQobaHR0cHM6Ly9tY3AuZXhhbXBsZS5jb20vbWNwGAYiCQoHCIAIEgIQAiIJCgcIChIDGIEIIg4KDAgEEgMYgggSAxiDCDIlCiMKAggbEggIhAgSAwiFCBoTCgUKAwiFCAoECgIQAQoEGgIIAzJuClIKAggbEggIhggSAwiHCBIICIgIEgMIiQgaOAoFCgMIhwgKBQoDGIIICgQaAggWChYiFBIFCgMIiQgSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBChgKAggbEhIIiggSAxiCCBIDGIMIEgMYiwgyKAomCgIIGxIHCAUSAwiJCBoXCgUKAwiJCAoICgYggJy42AYKBBoCCAIyEAoOCgIIGxIICIwIEgMYjQgSJAgAEiBgJ9qYnwnPAuwiriH4hbOQdg9WWZNhQ6i5k-KJ3KneVhpAYbtMDV_z9L8WSmHHdLT6U8kHYp486FahJvxdJJFlRJEW5nlCxYbo7w_RlzQIRUehCOANNCLMsMSUaI_4Hva8AigBIiIKIJc5wfTTfyogn74DBi4jlZjH0AWSpjh1BPsBBi9RPoss",
+    "token": "EpEDCqYCCgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2NoZW1hCgF0CgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgDIgkKBwiACBICEAMiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIYIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnMigKJgoCCBsSBwgFEgMIhwgaFwoFCgMIhwgKCAoGIICcuNgGCgQaAggCMhAKDgoCCBsSCAiICBIDGIkIEiQIABIg7RmG8haD2HYrJNv8eKMlYr9QbRhpT04rRRR_i7rZQ2IaQLGW4Cue5I0-6otKe5xTrUwxf1xEVkbI9SoLNGMmEUTKb3w93gwYR1VocGSrFQUHGkiQyh_Xnl1O1Chus6y65AoiIgogOexKKVrXa5TKidBU5P_EHCSo7uzsofV73Cz_LTm_mqE=",
     "blocks": [
-      "ad:compiler(2);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 1;\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n"
+      "ad:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n"
     ],
     "operation": "call",
     "emitter": {
@@ -106,11 +106,11 @@
       "emitter": {
         "kind": "gateway",
         "name": "https://mcp.example.com",
-        "profile": "0.4"
+        "profile": "0.5"
       },
       "token": {
         "revocation_ids": [
-          "61bb4c0d5ff3f4bf164a61c774b4fa53c907629e3ce856a126fc5d249165449116e67942c586e8ef0fd19734084547a108e00d3422ccb0c494688ff81ef6bc02"
+          "b196e02b9ee48d3eea8b4a7b9c53ad4c317f5c445646c8f52a0b3463261144ca6f7c3dde0c184755687064ab1505071a4890ca1fd79e5d4ed4286eb3acbae40a"
         ],
         "user": "alice",
         "issuer_key_id": 7,

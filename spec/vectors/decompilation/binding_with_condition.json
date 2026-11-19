@@ -1,7 +1,7 @@
 {
-  "name": "tool_allow_with_condition",
+  "name": "binding_with_condition",
   "input": {
-    "check": "check if mcp:server(\"example\"), mcp:tool(\"tool\"), time($t)",
+    "check": "check if mcp:schema(\"example\", \"tool\", hex:abababababababababababababababab), time($t)",
     "schemas": [
       {
         "server": "example",
@@ -105,5 +105,5 @@
   "expected": {
     "recognized": null
   },
-  "notes": "An allow-list alternative with another predicate."
+  "notes": "A binding alternative with another predicate."
 }

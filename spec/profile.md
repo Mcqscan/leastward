@@ -1,6 +1,6 @@
 # The AgentDiet profile
 
-Version 0.4, 2026-11-19. Copyright 2026 MCQ SAS. Editor: Konstantin Akhmadeev.
+Version 0.5, 2026-11-19. Copyright 2026 MCQ SAS. Editor: Konstantin Akhmadeev.
 
 The conformance vectors of this version are in [`vectors/`](vectors/) (`vectors/VERSION`); changes between versions are in [`CHANGELOG.md`](CHANGELOG.md). The reasons behind the rules are in [`rationale.md`](rationale.md), which is not normative.
 
@@ -63,12 +63,12 @@ The vectors show the rules; they do not replace them. A rule no vector pins (a S
 
 | Version | Value | Where it is written | Changes when |
 | --- | --- | --- | --- |
-| Profile | `0.4` | this document, `vectors/VERSION`, `emitter.profile` of audit events (section 10.2) | a vector or a normative rule changes |
-| Compiler | `2` | `ad:compiler(2)` in grant blocks (section 6.1) | the compiled text changes so that an authorizer or a reader of the previous version would decide or read a block differently |
-| Projection | `1` | `mcp:projection(1)`, emitted by authorizers (section 2.2), and the projection check of every block (section 6.4) | the projection emits facts the previous version does not |
-| Compressed form | `1` | the prefix of a compressed token, `agentdiet-deflate-1.` (section 6.7) | its dictionary changes |
+| Profile | `0.5` | this document, `vectors/VERSION`, `emitter.profile` of audit events (section 10.2) | a vector or a normative rule changes |
+| Compiler | `3` | `ad:compiler(3)` in grant blocks (section 6.1) | the compiled text changes so that an authorizer or a reader of the previous version would decide or read a block differently |
+| Projection | `2` | `mcp:projection(2)`, emitted by authorizers (section 2.2), and the projection check of every block (section 6.4) | the projection emits facts the previous version does not |
+| Compressed form | `2` | the prefix of a compressed token, `agentdiet-deflate-2.` (section 6.7) | its dictionary changes |
 
-Version 0.4 of the profile requires compiler 2 (`MIN_COMPILER_VERSION`, section 7.1) and projection 1. Blocks and authorizers use Biscuit's Datalog 3.3 (section 2.1), and blocks are compared in the rendering of biscuit-rust 6.0.0 (section 6.6).
+Version 0.5 of the profile requires compiler 3 (`MIN_COMPILER_VERSION`, section 7.1) and projection 2, and reads compressed form 2 only. Blocks and authorizers use Biscuit's Datalog 3.3 (section 2.1), and blocks are compared in the rendering of biscuit-rust 6.0.0 (section 6.6).
 
 After 0.1, every change to a vector or to a normative rule gives a new profile version, recorded in [`CHANGELOG.md`](CHANGELOG.md). Corrections that change no rule (wording, notes, examples, the rationale) do not. While the major version is 0, a new minor version may refuse what the previous one accepted; an implementation states the profile version it conforms to.
 
@@ -89,7 +89,7 @@ What each family checks:
 
 | Family | Operation | `expected` |
 | --- | --- | --- |
-| `normalization` | read `schema` (chapter 3); `edited_schema`, when present, too | `normalized`, `summary`, `schema_hash` when given; `edited_schema_hash` and `same_hash` for an edit |
+| `normalization` | read `schema` (chapter 3); `edited_schema`, when present, too | `normalized`, `summary`, `schema_hash` when given (in lower-case hexadecimal); `edited_schema_hash` and `same_hash` for an edit |
 | `projection` | project a call (chapter 4): `arguments`, or the raw text of a `tools/call` request in `request` (section 4.6) | `facts`, the rendered facts in any order; or `error`: `unprojectable` with `code` and `path` (section 4.5), or `invalid_request` |
 | `compilation` | compile `policies` (chapter 11) into a grant or a caveat block (`block`), the caveat block appended to a token whose authority block is empty | `block_source`, byte for byte; `recognized`, what each statement reads back as (section 8.3), `null` for a fact or an unrecognised check |
 | `rejection` | compile policies that are refused | `stage` (`policy`, `resource`, `compile`) and `class`, the code (section 5.7) |
@@ -119,8 +119,8 @@ The authorizer adds these facts for a call or a listing (chapter 4, chapter 7):
 | `mcp:server(S)` | The name of the called MCP server, a string. |
 | `mcp:tool(T)` | The name of the called tool, a string. |
 | `time(D)` | The time of the request being authorized (a call, or a listing), a date in UTC, in whole seconds. |
-| `mcp:projection(N)` | The projection version of the authorizer, an integer: `1` in this version. |
-| `mcp:schema(S, T, H)` | The schema hash (section 3.6) of the called tool's current input schema. |
+| `mcp:projection(N)` | The projection version of the authorizer, an integer: `2` in this version. |
+| `mcp:schema(S, T, H)` | The schema hash (section 3.6) of the called tool's current input schema, a byte array. |
 | `mcp:resource(U)` | The canonical URI of the called endpoint ([RFC 8707](https://www.rfc-editor.org/rfc/rfc8707)), a string. |
 | `mcp:arg(PATH, V)` | One per leaf of the call's arguments: its path (section 2.3) and its value (section 4.3). |
 | `mcp:arg_container(PATH, K)` | One per object or array below the root of the arguments; `K` is `"object"` or `"array"`. |
@@ -291,7 +291,7 @@ The **schema hash** binds a token to the summary it was compiled against:
    - `normalization/hash_order_code_points`
    - `normalization/sort_by_path_text`
 2. serialize the sorted list as canonical JSON, in UTF-8;
-3. take the SHA-256 of these bytes, keep the first 16 bytes (`SCHEMA_HASH_LENGTH`), and write them in lower-case hexadecimal: 32 characters.
+3. take the SHA-256 of these bytes and keep the first 16 bytes (`SCHEMA_HASH_LENGTH`): a Biscuit byte array, which Biscuit renders `hex:` followed by 32 lower-case hexadecimal digits. The vectors write it as these 32 digits.
 
 The hash changes when a path is added or removed, or its type set or `format` changes, and does not change when properties are reordered or a reference is replaced by its target, as long as the expansion budget is not spent (section 3.1). Property names are written as they are, non-ASCII included. A schema that is not an object has an empty summary, whose hash is that of `[]`.
 
@@ -342,7 +342,7 @@ Every call and every listing gets:
 mcp:server(S);
 mcp:tool(T);
 time(D);
-mcp:projection(1);
+mcp:projection(2);
 mcp:schema(S, T, H);
 mcp:resource(U);
 ```
@@ -964,13 +964,14 @@ Policies are compiled in order, constraints in order within a policy; the first 
 
 A **grant block** is the authority block of a token: it grants the tools of its policies and restricts them. Its statements, in this order:
 
-1. `ad:compiler(2);`
+1. `ad:compiler(3);`
 2. `user(U);`, when the token has a user (a non-empty string, under the parameter rule);
 3. `right(S, T);` per policy, in policy order;
 4. the projection check (section 6.4);
-5. per policy, in order: its schema binding (section 6.4), then the conditions of its constraints in order, then its added item bounds (section 5.6);
-6. the expiry check (section 6.4), when the token expires;
-7. the audience check (section 6.4), when the issuer binds the token to an endpoint (chapter 9).
+5. the binding check (section 6.4) of its policies;
+6. per policy, in order: the conditions of its constraints in order, then its added item bounds (section 5.6);
+7. the expiry check (section 6.4), when the token expires;
+8. the audience check (section 6.4), when the issuer binds the token to an endpoint (chapter 9).
 
 Vectors:
 
@@ -982,7 +983,7 @@ Vectors:
 A **caveat block** restricts a token; any holder can append one, without a private key. Its statements, in this order:
 
 1. the projection check;
-2. the tool allow-list (section 6.4) of its policies;
+2. the binding check of its policies;
 3. per policy, as in a grant block;
 4. the expiry check, when the block expires.
 
@@ -994,35 +995,36 @@ Vectors:
 
 ### 6.3 Policies in a block
 
-- Every check of a policy is guarded by its tool, so a block's policies do not constrain one another.
+- Every condition of a policy is guarded by its tool, so a block's policies do not constrain one another.
   - `authorization/other_tool_not_bound`
   - `authorization/same_tool_other_server`
-- A policy without constraints allows its tool with any arguments; it still gets its schema binding.
+- A policy without constraints allows its tool with any arguments; it still gets its alternative in the binding check.
   - `compilation/policy_without_constraints`
   - `authorization/no_constraints_any_arguments`
-- Each policy compiles on its own: a policy given twice writes its rights, alternatives and checks twice, nothing merged (`compilation/duplicate_policy`).
+- Each policy compiles on its own: a policy given twice writes its rights, binding alternatives and checks twice, nothing merged (`compilation/duplicate_policy`).
 - A block without policies is refused (`empty_block`): a caveat block would allow no tool, a grant block would grant none.
 
 ### 6.4 Fixed shapes
 
-The checks the compiler writes, with `S` and `T` the server and tool of their policy:
+The checks the compiler writes once per block:
 
 | Shape | Text |
 | --- | --- |
-| Projection check | `check if mcp:projection($v), $v >= 1` |
-| Schema binding | `check if mcp:server($s), mcp:tool($t), ($s != S \|\| $t != T) or mcp:schema(S, T, H)` |
-| Tool allow-list | `check if mcp:server(S1), mcp:tool(T1) or mcp:server(S2), mcp:tool(T2) or ...` |
+| Projection check | `check if mcp:projection($v), $v >= 2` |
+| Binding check | `check if mcp:schema(S1, T1, H1) or mcp:schema(S2, T2, H2) or ...` |
 | Expiry | `check if time($t), $t <= D` |
 | Audience | `check if mcp:resource(U)` |
 
-- The projection check names the oldest projection version that emits every fact the block's checks read: 1 for every block of this version. An authorizer older than the token fails it and denies, instead of ignoring a fact it does not emit, which would make a `reject if` pass (`authorization/newer_projection`).
-- `H` in the schema binding is the schema hash (section 3.6) of the schema the policy was compiled against. The binding has no listing alternative: after the schema changes, calls and listings of the tool deny until the token is reissued.
-  - `authorization/schema_drift`
-  - `authorization/schema_drift_listing`
-  - `authorization/schema_edit_kept`
-- The tool allow-list holds one alternative per policy, in policy order: tools without a policy are denied by the block, calls and listings alike.
-  - `authorization/caveat_tool_allow_list`
-  - `authorization/caveat_tool_allow_list_listing`
+- The projection check names the oldest projection version that emits every fact the block's checks read: 2 for every block of this version, whose binding check compares the schema hash as a byte array. An authorizer older than the token fails it and denies, instead of ignoring a fact it does not emit, which would make a `reject if` pass (`authorization/newer_projection`).
+- The binding check has one alternative per policy, in policy order, `S` and `T` the server and tool of the policy and `H` the schema hash (section 3.6) of the schema it was compiled against, a byte array. The authorizer states `mcp:schema` for the called tool only (section 4.1), so the check passes exactly when the called tool is one of the block's tools with the schema it was compiled against. It has no tool guard and no listing alternative:
+  - after the schema of a tool changes, calls and listings of the tool deny until the token is reissued;
+    - `authorization/schema_drift`
+    - `authorization/schema_drift_listing`
+    - `authorization/schema_edit_kept`
+  - tools without a policy are denied by the block, calls and listings alike: a caveat block removes the tools it does not name. In a grant block such a tool also has no right, which the authorizer's allow policy requires (section 7.3).
+    - `authorization/caveat_removes_tool`
+    - `authorization/caveat_removes_tool_listing`
+    - `authorization/no_right`
 - `D` in the expiry check is the expiry in UTC, truncated to whole seconds. A token or block is valid up to and including that second.
   - `authorization/at_expiry`
   - `authorization/expired`
@@ -1060,19 +1062,19 @@ This section is for every role that writes or reads a token's text: issuers and 
 A token travels as text (an `Authorization: Bearer` header, an OAuth token response, a harness's configuration) in one of two forms:
 
 - **plain**: the URL-safe base64 ([RFC 4648](https://www.rfc-editor.org/rfc/rfc4648), section 5) of the serialized Biscuit token, as the Biscuit library writes it;
-- **compressed**: `agentdiet-deflate-1.` followed by the URL-safe base64, without padding, of a raw DEFLATE stream ([RFC 1951](https://www.rfc-editor.org/rfc/rfc1951): no zlib or gzip header) of the serialized token, compressed with the dictionary of version 1.
+- **compressed**: `agentdiet-deflate-2.` followed by the URL-safe base64, without padding, of a raw DEFLATE stream ([RFC 1951](https://www.rfc-editor.org/rfc/rfc1951): no zlib or gzip header) of the serialized token, compressed with the dictionary of version 2.
 
 Both forms carry the same bytes: blocks, signatures and revocation ids do not change, nor does verification (section 7.1, step 1, after decoding). The compressed form is a text form only, the same in every authority mode (chapter 9).
 
 **The prefix.** `agentdiet-deflate-`, a version in decimal digits, then `.`. A text that starts with a prefix is in compressed form; any other text is plain. `.` is not a base64url character, so no plain token starts with a prefix; it is allowed in a Bearer token ([RFC 6750](https://www.rfc-editor.org/rfc/rfc6750) `b64token`).
 
-**The dictionary.** The version names the preset dictionary of the stream. Version 1's is the file `compression/dictionary_1.bin` of the profile (next to this document), 13 645 bytes, SHA-256 `1aa895a3f9bfe4b4b39e9aeb4fdc7b7a47809e9bdc2244c53d3c532127f843ec`; its bytes are normative. A dictionary is never changed once published: another dictionary is another version of the compressed form, with its own file (`dictionary_2.bin`) and prefix (`agentdiet-deflate-2.`).
+**The dictionary.** The version names the preset dictionary of the stream. Version 2's is the file `compression/dictionary_2.bin` of the profile (next to this document), 13 445 bytes, SHA-256 `21e98f98f4d3d73010c2a240b593abf0cd8bc691a4c5a5e21146ca37bc9b1d10`; its bytes are normative. A dictionary is never changed once published: another dictionary is another version of the compressed form, with its own file (`dictionary_3.bin`) and prefix (`agentdiet-deflate-3.`). Version 1, whose dictionary held the blocks of compiler 2, is no longer defined: its tokens are of a compiler this version refuses.
 
-Note: the dictionary holds the serialized blocks (without signatures and keys) of a grant block and a caveat block of this version's compiler, for one tool with an argument of every type and a constraint of every type of section 5.4, required and optional, an expiry, an audience check and a user; the caveat block first, the grant block last, since DEFLATE codes nearer matches shorter. It was built by `python/agentdiet/scripts/generate_dictionary.py` in the source repository. A later compiler may write other blocks: version 1 then compresses less, but stays correct.
+Note: the dictionary holds the serialized blocks (without signatures and keys) of a grant block and a caveat block of this version's compiler, for one tool with an argument of every type and a constraint of every type of section 5.4, required and optional, an expiry, an audience check and a user; the caveat block first, the grant block last, since DEFLATE codes nearer matches shorter. It was built by `python/agentdiet/scripts/generate_dictionary.py` in the source repository. A later compiler may write other blocks: version 2 then compresses less, but stays correct.
 
 **Reading.** A reader MUST read both forms. It decodes a compressed form in this order; any failure is a token error of class `malformed_or_untrusted` (the token does not decode, section 10.8):
 
-1. the version is one this profile defines (`1`, without leading zeros);
+1. the version is one this profile defines (`2`, without leading zeros);
 2. the rest of the text is URL-safe base64 without padding;
 3. it inflates the stream with the version's dictionary: the stream ends (its last block is final), no data follows it, and the output is at most `MAX_TOKEN_BYTES`, 1 048 576 bytes. A reader stops inflating past that size: raw DEFLATE expands up to about 1032 times, so a header line of 8 KB could otherwise expand to 8 MB.
 
@@ -1109,7 +1111,7 @@ Before any method, the resource server verifies the token:
      - `verification/appended_other_audience`
 
    A holder can forge an expiry or audience failure in their own block; it only gets their own token refused.
-3. **Compiler version.** When the authority block holds `ad:compiler` facts and none of them is an integer at least `MIN_COMPILER_VERSION` (2 in this version), it is a token error with the text `token compiled by an outdated issuer; get a new token`. A token without `ad:compiler` passes verification and is denied at listings and calls by the compiler check (section 7.3). Facts of appended blocks do not count. Expiry and audience are checked first.
+3. **Compiler version.** When the authority block holds `ad:compiler` facts and none of them is an integer at least `MIN_COMPILER_VERSION` (3 in this version), it is a token error with the text `token compiled by an outdated issuer; get a new token`. A token without `ad:compiler` passes verification and is denied at listings and calls by the compiler check (section 7.3). Facts of appended blocks do not count. Expiry and audience are checked first.
    - `verification/expired_and_outdated`
    - `verification/other_audience_and_outdated`
    - `verification/outdated_compiler`
@@ -1151,7 +1153,7 @@ Catalog access lists every tool of a server and grants no call.
 An authorizer authorizes a `tools/call` with:
 
 - the facts of the projection (chapter 4), `mcp:resource` included;
-- the authorizer check `check if ad:compiler($v), $v >= 2`, the minimum compiler version;
+- the authorizer check `check if ad:compiler($v), $v >= 3`, the minimum compiler version;
   - `authorization/outdated_compiler`
   - `authorization/without_compiler`
 - the policies, in this order: `allow if mcp:server($s), mcp:tool($t), right($s, $t)`, then `deny if true` (`authorization/no_right`).
@@ -1197,8 +1199,8 @@ To list tools, the authorizer asks, per tool, whether it is allowed for some arg
 - The **listed tools** of a server are its granted tools (section 7.2) that pass this question. Tools removed by a caveat block, and tools whose schema changed since the token was compiled, are not listed.
   - `listing/hidden_by_caveat`
   - `listing/hidden_by_drift`
-- **Unknown tools.** Before it authorizes a call, an authorizer SHOULD ask the listing question for the called tool, and answer a call of a tool the token does not list as a call of an unknown tool, so that a caveat block's removal of a tool does not tell the holder the tool exists. One case is answered as a refusal instead: when the tool is granted and the only failed checks of the listing question are schema bindings of that tool, the reason is the schema change (section 8.4), so that the holder gets a new token. An authorizer that does not ask the question refuses such calls with the reasons of section 8.4.
-  - `refusal/tool_allow_list_unknown`
+- **Unknown tools.** Before it authorizes a call, an authorizer SHOULD ask the listing question for the called tool, and answer a call of a tool the token does not list as a call of an unknown tool, so that a caveat block's removal of a tool does not tell the holder the tool exists. One case is answered as a refusal instead: when the tool is granted and the only failed checks of the listing question are binding checks that name that tool (with another hash: its schema changed), the reason is the schema change (section 8.4), so that the holder gets a new token. A failed binding check that does not name the tool is a block that removed it: the tool stays unknown. An authorizer that does not ask the question refuses such calls with the reasons of section 8.4.
+  - `refusal/removed_tool_unknown`
   - `refusal/schema_drift_and_caveat`
   - `refusal/schema_drift_before_call`
   - `refusal/listed`
@@ -1236,6 +1238,8 @@ date        = 4DIGIT "-" 2DIGIT "-" 2DIGIT "T" 2DIGIT ":" 2DIGIT ":" 2DIGIT "Z"
 integer     = ["-"] 1*DIGIT
 array       = "[" [scalar *(", " scalar)] "]"
 set         = "{" [scalar *(", " scalar)] "}"
+bytes       = "hex:" *(2LCHEX)                     ; in the binding check only
+LCHEX       = DIGIT / %x61-66                      ; 0-9 a-f
 ```
 
 A string literal is `"` followed by any characters but `"` up to the next `"`: the parameter rule makes this exact for compiled blocks. Its value is the text between the quotes, with nothing unescaped. A hand-written string holding `"` does not read as one literal. A date is the instant it names, in UTC. The items of an array or a set are separated by `, ` exactly; the items of a set may come in any order (section 6.6). Biscuit renders an empty set `{,}`, which is not a literal, and an empty map `{}`, which reads as a set without items; neither is read as a constraint (section 8.3).
@@ -1255,8 +1259,7 @@ A **check** is a statement starting with `check if `, `check all ` or `reject if
 | `compiler` | `check if ad:compiler($v), $v >= INTEGER` | the authorizer's compiler check |
 | `projection` | `check if mcp:projection($v), $v >= INTEGER` | the projection check |
 | `resource` | `check if mcp:resource(STRING)` | the audience check |
-| `tool_allow` | `check if ` and one or more `mcp:server(STRING), mcp:tool(STRING)` joined by ` or ` | the allowed (server, tool) pairs, in order |
-| `schema_binding` | the schema binding of section 6.4 | its server, tool and hash; `S` and `T` strings, `H` a string of 32 lower-case hexadecimal digits |
+| `schema_binding` | `check if ` and one or more `mcp:schema(STRING, STRING, BYTES)` joined by ` or ` | the binding check: its (server, tool, hash) alternatives, in order; `BYTES` a byte array of 16 bytes (32 lower-case hexadecimal digits) |
 | `constraint`, `required_array` | a guarded condition (section 6.5) of the table below | below |
 
 Vectors:
@@ -1271,12 +1274,12 @@ Vectors:
   - `decompilation/projection_strict`
 - `resource`:
   - `decompilation/resource_check`
-- `tool_allow`:
-  - `decompilation/tool_allow_list`
-  - `decompilation/tool_allow_list_two_tools`
 - `schema_binding`:
   - `decompilation/schema_binding`
+  - `decompilation/schema_binding_two_tools`
   - `decompilation/foreign_schema_hash`
+  - `decompilation/schema_hash_as_string`
+  - `decompilation/guarded_schema_binding`
   - `decompilation/schema_of_another_tool`
 
 The guarded conditions, each in its `exists` form (written `exists`) or its `reject` form (`reject`); `E` is the expression of a typed string constraint (section 5.4):
@@ -1323,17 +1326,17 @@ Vectors:
 
 - `decompilation/unguarded_check`
 - `decompilation/without_listing_alternative`
-- `decompilation/tool_allow_with_condition`
+- `decompilation/binding_with_condition`
 - `decompilation/foreign_pattern`
 - `decompilation/backslash_in_string`
 
-A recognised check says what the check does, not who wrote it: any holder can append a block with the same text. The compilation vectors give, for every statement of every compiled block, what it reads back as (`expected.recognized`: `kind`, then `server` and `tool`, `path`, `constraint` in its JSON form, `tools`, `schema_hash`, as they apply), and the decompilation vectors do the same for checks no compiler writes.
+A recognised check says what the check does, not who wrote it: any holder can append a block with the same text. The compilation vectors give, for every statement of every compiled block, what it reads back as (`expected.recognized`: `kind`, then `server` and `tool`, `path`, `constraint` in its JSON form, `bindings` (per alternative: server, tool, hash in lower-case hexadecimal), as they apply), and the decompilation vectors do the same for checks no compiler writes.
 
 ### 8.4 Refusal reasons
 
 An authorizer that refuses a `tools/call` tells the agent why, in the text of the tool error, in plain words: what is wrong, the value sent, how to fix the call, and which block refused it, so that the model knows what it may change. Parameters and values are quoted (section 8.6), so a block written by another holder cannot turn the reason into instructions. The texts of this section are normative as the vectors pin them, byte for byte. An allowed call has no reason (`refusal/allowed`).
 
-**Failed checks.** A denied call gets one message per failed check, in the order Biscuit reports them: the authorizer's checks, then the checks of block 0, block 1, and so on, each block in its order (`refusal/several_reasons_capped`). A check of a block whose schema binding of the called tool failed is left out when it reads as `constraint` or `required_array`: it was compiled against another schema, and its values would be read in the wrong units (`refusal/schema_drift`). Repeated messages are written once.
+**Failed checks.** A denied call gets one message per failed check, in the order Biscuit reports them: the authorizer's checks, then the checks of block 0, block 1, and so on, each block in its order (`refusal/several_reasons_capped`). A check of a block whose binding check names the called tool and failed is left out when it reads as `constraint` or `required_array`: it was compiled against another schema, and its values would be read in the wrong units (`refusal/schema_drift`). Repeated messages are written once.
 
 Each message starts with where the check comes from: `server` for the authorizer, `issuer grant` for block 0, `attenuation block N` for block `N` (`refusal/from_attenuation_block`), then `: ` and:
 
@@ -1343,11 +1346,12 @@ Each message starts with where the check comes from: `server` for the authorizer
 | `constraint` | the constraint's explanation (section 8.7), with the argument's value at its path in the call |
 | `compiler` | `the token was compiled by an outdated issuer; get a new token` |
 | `projection` | `the token needs a newer version of this server's authorizer` |
-| `schema_binding` | `the schema of the tool Q changed since the token was issued; get a new token`, `Q` the quoted tool name |
-| `tool_allow` | `only the tools Q are allowed`, `Q` the quoted list of the tool names of all its pairs, in order, those of other servers included |
+| `schema_binding` naming the called tool (server and tool) | `the schema of the tool Q changed since the token was issued; get a new token`, `Q` the quoted tool name |
+| `schema_binding` not naming it, the tool granted | `only the tools Q are allowed`, `Q` the quoted list of the tool names of all its alternatives, in order, those of other servers included |
+| `schema_binding` not naming it, the tool not granted | none |
 | `required_array` | `` `P` is missing; this token requires it `` |
 
-A failed `expiry` or `resource` check gets no message: the call is a token error (section 7.3). The `compiler`, `projection` and `tool_allow` checks pass for every tool the token lists, and the allow policy matches for it, so these messages and `the token does not grant the tool` (below) are given at a call only by an authorizer that does not ask the listing question first (section 7.4).
+A failed `expiry` or `resource` check gets no message: the call is a token error (section 7.3). The tool is **granted** when the allow policy matched: Biscuit reports whether it did with the failed checks. A tool without a right fails the binding check of the grant block, and of any block that does not name it, but its reason is that the token does not grant it (below). The `compiler` and `projection` checks, and a binding check that does not name the called tool, pass for every tool the token lists, and the allow policy matches for it, so these messages and `the token does not grant the tool` are given at a call only by an authorizer that does not ask the listing question first (section 7.4).
 
 Vectors:
 
@@ -1360,19 +1364,19 @@ Vectors:
 - `schema_binding`:
   - `refusal/schema_drift`
   - `refusal/schema_drift_before_call`
-- `tool_allow`:
-  - `refusal/tool_allow_list`
+  - `refusal/removed_tool`
+  - `refusal/no_right`
 
 The messages are joined by line feeds into at most `REASON_LENGTH` = 300 characters:
 
 1. the first message is cut to `L` characters when longer: its first `L − 3` characters, then `...`; `L` is `300 − len("\n(and M−1 more)")` when there are `M` > 1 messages, and 300 for a single message;
 2. each next message, the `k`-th of `M` (from 2), is appended after a line feed when the text, the line feed, the message and, if messages remain after it, `\n(and R more)` (`R` the number remaining after it) fit in 300 characters; otherwise the text ends with `\n(and R' more)`, `R'` the number of messages not written, and no further message is tried.
 
-**Other denials.** Three denials report no failed check, and get a fixed text instead, tried in this order:
+**Other denials.** Three denials get a fixed text instead of messages, tried in this order:
 
 1. stopped at a limit (section 7.5): `the call is too large for the token's checks (time limit reached); send fewer items per call`;
 2. stopped on an evaluation error (a value a check cannot compare): `an argument has a value the token's checks cannot compare (a null, or another type than the check's); send a value of the type the check expects` (`refusal/null_numeric_bound`);
-3. denied without a failed check, the allow policy not matching (the token has no right for the tool): `the token does not grant the tool Q`, `Q` the quoted tool name (`refusal/no_right`).
+3. denied without a message, the allow policy not matching (the token has no right for the tool): `the token does not grant the tool Q`, `Q` the quoted tool name (`refusal/no_right`).
 
 **Unprojectable arguments** (section 4.5) are refused before any check, with one text per code, `P` the argument's path (section 8.6) and `TYPES` its node's type set in code point order joined by ` or `:
 
@@ -1703,20 +1707,20 @@ A denied call adds:
   | Cause | The call |
   | --- | --- |
   | `unknown_tool` | names a tool the token does not list (section 7.4), or one the server does not have |
-  | `schema_changed` | names a tool the token lists but for its schema bindings (section 7.4) |
+  | `schema_changed` | names a tool the token lists but for binding checks that name it with another hash (section 7.4) |
   | `validation` | fails the deployment's own validation (e.g. against the tool's schema), which the profile does not specify (section 4.2) |
   | `unprojectable` | has an unprojectable argument (section 4.5) |
   | `checks` | fails checks of the token or the authorizer |
   | `evaluation_error` | stops the authorization on an evaluation error (section 7.3) |
   | `limit` | stops the authorization at a limit (section 7.5) |
-  | `no_right` | is denied without a failed check (section 8.4) |
+  | `no_right` | is denied without a message, the token not granting the tool (section 8.4) |
 
 - `reason`: the text the agent is told (section 8.4), without what a deployment puts before it; absent for `unknown_tool`, which is answered as a call of an unknown tool. For `validation`, the deployment's own text;
 - `failed_checks`: the failed checks, in the order Biscuit reports them (section 8.4), empty when there are none. For `unknown_tool`, those of the listing question of the called tool: the agent is not told, the operator is. Each is an object with:
   - `origin`: the index of its block, or `"authorizer"`;
-  - `type`: what it reads as (section 8.3): the constraint type of a `constraint` (`at_most`, `email_in_domain`, ...), the kind of another recognised check (`required_array`, `schema_binding`, `tool_allow`, `compiler`, `projection`), or `other` for an unrecognised one;
+  - `type`: what it reads as (section 8.3): the constraint type of a `constraint` (`at_most`, `email_in_domain`, ...), the kind of another recognised check (`required_array`, `schema_binding`, `compiler`, `projection`), or `other` for an unrecognised one;
   - `path`: the argument's path, for a constraint and a required array only;
-  - `reason`: its message (section 8.4) without where it comes from, never cut. A constraint or required array of a block whose schema binding of the called tool failed has none (section 8.4: its values would be read in the wrong units);
+  - `reason`: its message (section 8.4) without where it comes from, never cut. A constraint or required array of a block whose binding check names the called tool and failed has none (section 8.4: its values would be read in the wrong units), nor has a binding check that does not name a tool the token does not grant;
 - for `unprojectable`, `code` and `path`: the code and the path of the value reported (section 4.5).
 
 Vectors:

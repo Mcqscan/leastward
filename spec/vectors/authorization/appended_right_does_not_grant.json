@@ -1,9 +1,9 @@
 {
   "name": "appended_right_does_not_grant",
   "input": {
-    "token": "EpMECqYDCgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2VydmVyCgFzCghtY3A6dG9vbAoBdAoKbWNwOnNjaGVtYQogY2E1Yjg2ZjE5Y2FkNGZiNzFhNWZiODcwOGNmMDc5ZTcKDG1jcDpyZXNvdXJjZQobaHR0cHM6Ly9tY3AuZXhhbXBsZS5jb20vbWNwGAYiCQoHCIAIEgIQAiIJCgcIChIDGIEIIg4KDAgEEgMYgggSAxiDCDIlCiMKAggbEggIhAgSAwiFCBoTCgUKAwiFCAoECgIQAQoEGgIIAzJuClIKAggbEggIhggSAwiHCBIICIgIEgMIiQgaOAoFCgMIhwgKBQoDGIIICgQaAggWChYiFBIFCgMIiQgSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBChgKAggbEhIIiggSAxiCCBIDGIMIEgMYiwgyKAomCgIIGxIHCAUSAwiJCBoXCgUKAwiJCAoICgYggJy42AYKBBoCCAIyEAoOCgIIGxIICIwIEgMYjQgSJAgAEiBP67E7zed-5tDyMVguS7-YlRH6ElR2uN8sTDsyvfclfBpAnq5gCSs68rQ3uji-KEQetx5X7aZRJfRZNLf4OppxwMn4dPMBbimPTNQhDJ_DAhYs_wLav3mZNyf_wudHnAi-BigBGoUBChkKBW90aGVyGAMiDgoMCAQSAxiCCBIDGI4IEiQIABIg67rInkQco3cPWiPgWLvQ0wq301jEjKEfB94CRhO3OTgaQOLOhtu7SloffBkojI3ftr-3UvfUmbhAPQLUjDtQYkma4VZXnN1lr1uUXBRFLqs_goPW-2w49_1Ddg6i_jTpwgIoASIiCiDnYA-Tb57UXCviby_VDF0ikOwTFbt2AX9x6CiWGoX-WQ==",
+    "token": "EpEDCqYCCgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2NoZW1hCgF0CgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgDIgkKBwiACBICEAMiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIYIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnMigKJgoCCBsSBwgFEgMIhwgaFwoFCgMIhwgKCAoGIICcuNgGCgQaAggCMhAKDgoCCBsSCAiICBIDGIkIEiQIABIgjIYaFeoqPY1o9E66Cqano4e0yU_sT8fj-XZDjaf2l6EaQIs5HAQfpZtgZA6sBSvKIdAk9vlljgfr5XYwAk8QIQMw8WlnKfJp6bqPyRhsk6d9gaoi7E-U-6yIsmlXO_CoEg4agwEKGQoFb3RoZXIYAyIOCgwIBBIDGIIIEgMYiggSJAgAEiCGqgfFvHlUO_S6CQ5s1l6-X3_4fpxOim_guSTQy4PGNhpA5RNJJLHHE3yK43Hq_OcRKdyampX0fcGmE6XpOsILx5TzVYqbWI_Bnt7ZHfO-3PYrQU9z-pfC_jUXRE4U9vi7ASIiCiCaWtVzRqSpr5Nb7VX5VkubFeZXQU2ux9pH9rvLOWPA0g==",
     "blocks": [
-      "ad:compiler(2);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 1;\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
+      "ad:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
       "right(\"example\", \"other\");\n"
     ],
     "server": "example",
@@ -24,7 +24,12 @@
   },
   "expected": {
     "decision": "deny",
-    "failed_checks": [],
+    "failed_checks": [
+      {
+        "origin": 0,
+        "check": "check if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7)"
+      }
+    ],
     "reason": "the token does not grant the tool \"other\""
   },
   "notes": "A right fact in an appended block grants nothing: policies read the authority block."

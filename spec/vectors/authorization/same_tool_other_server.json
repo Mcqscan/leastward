@@ -1,9 +1,9 @@
 {
   "name": "same_tool_other_server",
   "input": {
-    "token": "EvQGCocGCgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKBW90aGVyCg5tY3A6cHJvamVjdGlvbgoBdgoKbWNwOnNlcnZlcgoBcwoIbWNwOnRvb2wKAXQKCm1jcDpzY2hlbWEKIGNhNWI4NmYxOWNhZDRmYjcxYTVmYjg3MDhjZjA3OWU3CgdtY3A6YXJnCgR0ZXh0CgVoZWxsbwoLbWNwOmxpc3RpbmcKIDU3MjAzYTIzYzQ5ZGMxMmRmZWU0OGIzMzVkNmFjMGYzCgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgGIgkKBwiACBICEAIiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgiDgoMCAQSAxiCCBIDGIQIMiUKIwoCCBsSCAiFCBIDCIYIGhMKBQoDCIYICgQKAhABCgQaAggDMm4KUgoCCBsSCAiHCBIDCIgIEggIiQgSAwiKCBo4CgUKAwiICAoFCgMYgggKBBoCCBYKFiIUEgUKAwiKCBIFCgMYgwgSBBoCCBYKBBoCCBgKBBICCAEKGAoCCBsSEgiLCBIDGIIIEgMYgwgSAxiMCDKSAQpSCgIIGxIICIcIEgMIiAgSCAiJCBIDCIoIGjgKBQoDCIgICgUKAxiCCAoEGgIIFgoWIhQSBQoDCIoIEgUKAxiDCBIEGgIIFgoEGgIIGAoEEgIIAQotCgIIGxIRCI0IEgdKBQoDGI4IEgMIhggaFAoFCgMIhggKBQoDGI8ICgQaAggVCg0KAggbEgcIkAgSAjABMm4KUgoCCBsSCAiHCBIDCIgIEggIiQgSAwiKCBo4CgUKAwiICAoFCgMYgggKBBoCCBYKFiIUEgUKAwiKCBIFCgMYhAgSBBoCCBYKBBoCCBgKBBICCAEKGAoCCBsSEgiLCBIDGIIIEgMYhAgSAxiRCDIoCiYKAggbEgcIBRIDCIoIGhcKBQoDCIoICggKBiCAnLjYBgoEGgIIAjIQCg4KAggbEggIkggSAxiTCBIkCAASILl-9Ie56cou48GgD1hBzHHfwWDFOCnKCKmDuKn9o6oxGkA9RzLWcB7JwjYPUoJ-7DIrr8lqTJU9-YGodN72NugxvNVn-HhdhJsTEc5x8n6D_c40BmFwDzRizjZ4Df0s6KkCKAEiIgogg9nFSyWsD51KQqh2c7X_Vq1qYkXa9-6wFd0pMRGbNM0=",
+    "token": "EqQFCrcECgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKBW90aGVyCg5tY3A6cHJvamVjdGlvbgoBdgoKbWNwOnNjaGVtYQoKbWNwOnNlcnZlcgoBcwoIbWNwOnRvb2wKAXQKB21jcDphcmcKBHRleHQKBWhlbGxvCgttY3A6bGlzdGluZwoMbWNwOnJlc291cmNlChtodHRwczovL21jcC5leGFtcGxlLmNvbS9tY3AYBiIJCgcIgAgSAhADIgkKBwgKEgMYgQgiDgoMCAQSAxiCCBIDGIMIIg4KDAgEEgMYgggSAxiECDIlCiMKAggbEggIhQgSAwiGCBoTCgUKAwiGCAoECgIQAgoEGgIIAzJSCicKAggbEiEIhwgSAxiCCBIDGIMIEhIqEMpbhvGcrU-3Gl-4cIzweecKJwoCCBsSIQiHCBIDGIIIEgMYhAgSEioQVyA6I8SdwS3-5IszXWrA8zKSAQpSCgIIGxIICIgIEgMIiQgSCAiKCBIDCIsIGjgKBQoDCIkICgUKAxiCCAoEGgIIFgoWIhQSBQoDCIsIEgUKAxiDCBIEGgIIFgoEGgIIGAoEEgIIAQotCgIIGxIRCIwIEgdKBQoDGI0IEgMIhggaFAoFCgMIhggKBQoDGI4ICgQaAggVCg0KAggbEgcIjwgSAjABMigKJgoCCBsSBwgFEgMIiwgaFwoFCgMIiwgKCAoGIICcuNgGCgQaAggCMhAKDgoCCBsSCAiQCBIDGJEIEiQIABIg5sHgunzbx97XP7MGmy1RY_Gs2b22FDwB2iP4t9433nMaQCgchTQPi9DGwyL76IZWztEqsMOo-jh5j_NEi_LdOaewm8a5BS_7VHixg6qmaWw-EXNFbAbIoWIvXaC6wRN9jw8oASIiCiDA56rkXDhCyWQTV1T_SM6SlRo_lwT-2NO3MokbAo3n9w==",
     "blocks": [
-      "ad:compiler(2);\nuser(\"alice\");\nright(\"example\", \"tool\");\nright(\"example\", \"other\");\ncheck if mcp:projection($v), $v >= 1;\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"text\"], $v), $v == \"hello\" or mcp:listing(true);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"other\") or mcp:schema(\"example\", \"other\", \"57203a23c49dc12dfee48b335d6ac0f3\");\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n"
+      "ad:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\nright(\"example\", \"other\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7) or mcp:schema(\"example\", \"other\", hex:57203a23c49dc12dfee48b335d6ac0f3);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"text\"], $v), $v == \"hello\" or mcp:listing(true);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n"
     ],
     "server": "other.example.com",
     "tool": "tool",
@@ -96,7 +96,12 @@
   },
   "expected": {
     "decision": "deny",
-    "failed_checks": [],
+    "failed_checks": [
+      {
+        "origin": 0,
+        "check": "check if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7) or mcp:schema(\"example\", \"other\", hex:57203a23c49dc12dfee48b335d6ac0f3)"
+      }
+    ],
     "reason": "the token does not grant the tool \"tool\""
   },
   "notes": "A right names its server: the same tool name on another server is not granted."

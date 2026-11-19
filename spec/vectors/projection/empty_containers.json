@@ -104,8 +104,8 @@
     "facts": [
       "mcp:arg_container([\"filter\"], \"object\")",
       "mcp:arg_container([\"numbers\"], \"array\")",
-      "mcp:projection(1)",
-      "mcp:schema(\"example\", \"tool\", \"e40fd02eea0c5ed4919bf1dd5ea8725d\")",
+      "mcp:projection(2)",
+      "mcp:schema(\"example\", \"tool\", hex:e40fd02eea0c5ed4919bf1dd5ea8725d)",
       "mcp:server(\"example\")",
       "mcp:tool(\"tool\")",
       "time(2026-06-01T00:00:00Z)"

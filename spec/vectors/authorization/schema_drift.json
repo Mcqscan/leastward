@@ -1,9 +1,9 @@
 {
   "name": "schema_drift",
   "input": {
-    "token": "Ep4GCrEFCgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKBW90aGVyCg5tY3A6cHJvamVjdGlvbgoBdgoKbWNwOnNlcnZlcgoBcwoIbWNwOnRvb2wKAXQKCm1jcDpzY2hlbWEKIGNhNWI4NmYxOWNhZDRmYjcxYTVmYjg3MDhjZjA3OWU3CgdtY3A6YXJnCgVjb3VudAogNTcyMDNhMjNjNDlkYzEyZGZlZTQ4YjMzNWQ2YWMwZjMKDG1jcDpyZXNvdXJjZQobaHR0cHM6Ly9tY3AuZXhhbXBsZS5jb20vbWNwGAYiCQoHCIAIEgIQAiIJCgcIChIDGIEIIg4KDAgEEgMYgggSAxiDCCIOCgwIBBIDGIIIEgMYhAgyJQojCgIIGxIICIUIEgMIhggaEwoFCgMIhggKBAoCEAEKBBoCCAMybgpSCgIIGxIICIcIEgMIiAgSCAiJCBIDCIoIGjgKBQoDCIgICgUKAxiCCAoEGgIIFgoWIhQSBQoDCIoIEgUKAxiDCBIEGgIIFgoEGgIIGAoEEgIIAQoYCgIIGxISCIsIEgMYgggSAxiDCBIDGIwIMlAKTAoCCBsSCAiHCBIDGIIIEggIiQgSAxiDCBIRCI0IEgdKBQoDGI4IEgMIhggaHwoFCgMIhggKBAoCEGQKBBoCCAIKBBICCAEKBBICCAAQAjJuClIKAggbEggIhwgSAwiICBIICIkIEgMIiggaOAoFCgMIiAgKBQoDGIIICgQaAggWChYiFBIFCgMIiggSBQoDGIQIEgQaAggWCgQaAggYCgQSAggBChgKAggbEhIIiwgSAxiCCBIDGIQIEgMYjwgyKAomCgIIGxIHCAUSAwiKCBoXCgUKAwiKCAoICgYggJy42AYKBBoCCAIyEAoOCgIIGxIICJAIEgMYkQgSJAgAEiClIzktcQT_IKU3jFO_RF0cA9jocsK-Qi161Z0-cLho9BpAbrYAN1J6Ol3hrrnNXRKYmdmA74q05uOVs05zObQIqnEUdxDdiwdgmlRLcKrEhKkhoEAtZEFRiuSyMX0mV-KKASgBIiIKIAvO250cUs7a-GQPQTU7alqttSrEkzPS6B6w_lPMVp82",
+    "token": "EssECt4DCgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKBW90aGVyCg5tY3A6cHJvamVjdGlvbgoBdgoKbWNwOnNjaGVtYQoKbWNwOnNlcnZlcgoIbWNwOnRvb2wKB21jcDphcmcKBWNvdW50CgF0CgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgGIgkKBwiACBICEAMiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgiDgoMCAQSAxiCCBIDGIQIMiUKIwoCCBsSCAiFCBIDCIYIGhMKBQoDCIYICgQKAhACCgQaAggDMlIKJwoCCBsSIQiHCBIDGIIIEgMYgwgSEioQyluG8ZytT7caX7hwjPB55wonCgIIGxIhCIcIEgMYgggSAxiECBISKhBXIDojxJ3BLf7kizNdasDzMlAKTAoCCBsSCAiICBIDGIIIEggIiQgSAxiDCBIRCIoIEgdKBQoDGIsIEgMIhggaHwoFCgMIhggKBAoCEGQKBBoCCAIKBBICCAEKBBICCAAQAjIoCiYKAggbEgcIBRIDCIwIGhcKBQoDCIwICggKBiCAnLjYBgoEGgIIAjIQCg4KAggbEggIjQgSAxiOCBIkCAASIAx7EuGJikgJZQe7HV5C0Kg7aMhRE7xZ3oC661ghzofkGkBK2s7gAALNp-TYk7gvWJKh63moTPAeAK_mqaGvvktdyyj-BT1fT9V10pyNOmwzPAUxxkSbtRT-PJlsdJO7I0sNKAEiIgogdI__aJBC0_HkuP7Jax-FzRTfBZDPb2fmOU3vAp4ftEk=",
     "blocks": [
-      "ad:compiler(2);\nuser(\"alice\");\nright(\"example\", \"tool\");\nright(\"example\", \"other\");\ncheck if mcp:projection($v), $v >= 1;\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg([\"count\"], $v), !($v <= 100);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"other\") or mcp:schema(\"example\", \"other\", \"57203a23c49dc12dfee48b335d6ac0f3\");\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n"
+      "ad:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\nright(\"example\", \"other\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7) or mcp:schema(\"example\", \"other\", hex:57203a23c49dc12dfee48b335d6ac0f3);\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg([\"count\"], $v), !($v <= 100);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n"
     ],
     "server": "example",
     "tool": "tool",
@@ -99,7 +99,7 @@
     "failed_checks": [
       {
         "origin": 0,
-        "check": "check if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\")"
+        "check": "check if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7) or mcp:schema(\"example\", \"other\", hex:57203a23c49dc12dfee48b335d6ac0f3)"
       },
       {
         "origin": 0,
@@ -108,5 +108,5 @@
     ],
     "reason": "issuer grant: the schema of the tool \"tool\" changed since the token was issued; get a new token"
   },
-  "notes": "The tool's schema changed (count is now a number): the schema binding fails."
+  "notes": "The tool's schema changed (count is now a number): the binding check fails."
 }

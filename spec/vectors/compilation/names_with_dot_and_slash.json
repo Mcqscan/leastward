@@ -106,25 +106,20 @@
     ]
   },
   "expected": {
-    "block_source": "check if mcp:projection($v), $v >= 1;\ncheck if mcp:server(\"mcp.example.com/v1\"), mcp:tool(\"files.read/all\");\ncheck if mcp:server($s), mcp:tool($t), ($s != \"mcp.example.com/v1\" || $t != \"files.read/all\") or mcp:schema(\"mcp.example.com/v1\", \"files.read/all\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\ncheck if mcp:server($s), mcp:tool($t), ($s != \"mcp.example.com/v1\" || $t != \"files.read/all\") or mcp:arg([\"count\"], $v), $v <= 5 or mcp:listing(true);\n",
+    "block_source": "check if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"mcp.example.com/v1\", \"files.read/all\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"mcp.example.com/v1\" || $t != \"files.read/all\") or mcp:arg([\"count\"], $v), $v <= 5 or mcp:listing(true);\n",
     "recognized": [
       {
         "kind": "projection"
       },
       {
-        "kind": "tool_allow",
-        "tools": [
+        "kind": "schema_binding",
+        "bindings": [
           [
             "mcp.example.com/v1",
-            "files.read/all"
+            "files.read/all",
+            "ca5b86f19cad4fb71a5fb8708cf079e7"
           ]
         ]
-      },
-      {
-        "kind": "schema_binding",
-        "server": "mcp.example.com/v1",
-        "tool": "files.read/all",
-        "schema_hash": "ca5b86f19cad4fb71a5fb8708cf079e7"
       },
       {
         "kind": "constraint",
