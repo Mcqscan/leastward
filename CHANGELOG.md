@@ -40,7 +40,7 @@ matters; the commits hold the implementation details.
   `ts.is_allow_policy_matched` are new.
 - The compressed form is version 2, `agentdiet-deflate-2.`, with a
   dictionary built from compiler 3's blocks; version 1 is no longer read.
-  Audit events carry `emitter.profile` `"0.5"`; 656 vectors.
+  Audit events carry `emitter.profile` `"0.5"`; 655 vectors.
 
 ## 2026-11-17
 
