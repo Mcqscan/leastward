@@ -1,0 +1,31 @@
+{
+  "name": "removed_tool",
+  "input": {
+    "token": "EssECt4DCgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKBW90aGVyCg5tY3A6cHJvamVjdGlvbgoBdgoKbWNwOnNjaGVtYQoKbWNwOnNlcnZlcgoIbWNwOnRvb2wKB21jcDphcmcKBWNvdW50CgF0CgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgGIgkKBwiACBICEAMiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgiDgoMCAQSAxiCCBIDGIQIMiUKIwoCCBsSCAiFCBIDCIYIGhMKBQoDCIYICgQKAhACCgQaAggDMlIKJwoCCBsSIQiHCBIDGIIIEgMYgwgSEioQyluG8ZytT7caX7hwjPB55wonCgIIGxIhCIcIEgMYgggSAxiECBISKhBXIDojxJ3BLf7kizNdasDzMlAKTAoCCBsSCAiICBIDGIIIEggIiQgSAxiDCBIRCIoIEgdKBQoDGIsIEgMIhggaHwoFCgMIhggKBAoCEGQKBBoCCAIKBBICCAEKBBICCAAQAjIoCiYKAggbEgcIBRIDCIwIGhcKBQoDCIwICggKBiCAnLjYBgoEGgIIAjIQCg4KAggbEggIjQgSAxiOCBIkCAASIDvBo0Hcyw_9lYAs5xr9BiTE2rkGvJPXeUnmdgOdA-tXGkA_cxaLWFRKFz1bw8GYXeeIWBFZIXTCUQgeQNHe6uDLkoXa_-RCJqt85G98GFdXhXLXMk0JBMj2o76L_Bex7UYEKAEa5QIK-AEKAXMKC21jcDpsaXN0aW5nGAYyJQojCgIIGxIICIUIEgMIhggaEwoFCgMIhggKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIcIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnMpEBClIKAggbEggIiAgSAwiPCBIICIkIEgMIjAgaOAoFCgMIjwgKBQoDGIIICgQaAggWChYiFBIFCgMIjAgSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBCiwKAggbEhEIiggSB0oFCgMYiwgSAwiGCBoTCgUKAwiGCAoECgIQCgoEGgIIAgoNCgIIGxIHCJAIEgIwARIkCAASIKTyHAO7U7Z0EDA2-MStMnQJermdvvcUHzRT2snKwaQnGkAEjzCwz8aeD9kBNVhNMPBBusD1lTuLr3S_IALxT0gdoJLUr6QaxpJQ_-FVgCNP94rC_mUyEF7AfWleUsw6IZQBKAEiIgogF29uTNZCEPc5nOFcWE15Ijx83HmoBYriUX6tkolQnP8=",
+    "blocks": [
+      "ad:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\nright(\"example\", \"other\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7) or mcp:schema(\"example\", \"other\", hex:57203a23c49dc12dfee48b335d6ac0f3);\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg([\"count\"], $v), !($v <= 100);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
+      "check if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"count\"], $v), $v <= 10 or mcp:listing(true);\n"
+    ],
+    "operation": "call",
+    "server": "example",
+    "tool": "other",
+    "arguments": {
+      "text": "x"
+    },
+    "schema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        }
+      }
+    },
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp"
+  },
+  "expected": {
+    "outcome": "denied",
+    "reason": "attenuation block 1: only the tools [\"tool\"] are allowed"
+  },
+  "notes": "A tool the caveat block does not name: its failed binding check names the tools left."
+}

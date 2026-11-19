@@ -145,25 +145,20 @@
     ]
   },
   "expected": {
-    "block_source": "check if mcp:projection($v), $v >= 1;\ncheck if mcp:server(\"example\"), mcp:tool(\"tool\");\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg([\"strings\", 2], $item);\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg_container([\"strings\", 2], $item_kind);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"text\"], $v), $v.length() <= 10 or mcp:listing(true);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"url\"], $v), $v.matches(\"^(?:[Hh][Tt][Tt][Pp][Ss])://(?:[Ee][Xx][Aa][Mm][Pp][Ll][Ee]\\.[Cc][Oo][Mm]):(?:8443)(?:[/?#][!-~]*)?$\") or mcp:listing(true);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"numbers\", 1], $v), $v <= 5000000 or mcp:listing(true);\n",
+    "block_source": "check if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg([\"strings\", 2], $item);\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg_container([\"strings\", 2], $item_kind);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"text\"], $v), $v.length() <= 10 or mcp:listing(true);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"url\"], $v), $v.matches(\"^(?:[Hh][Tt][Tt][Pp][Ss])://(?:[Ee][Xx][Aa][Mm][Pp][Ll][Ee]\\.[Cc][Oo][Mm]):(?:8443)(?:[/?#][!-~]*)?$\") or mcp:listing(true);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"numbers\", 1], $v), $v <= 5000000 or mcp:listing(true);\n",
     "recognized": [
       {
         "kind": "projection"
       },
       {
-        "kind": "tool_allow",
-        "tools": [
+        "kind": "schema_binding",
+        "bindings": [
           [
             "example",
-            "tool"
+            "tool",
+            "ca5b86f19cad4fb71a5fb8708cf079e7"
           ]
         ]
-      },
-      {
-        "kind": "schema_binding",
-        "server": "example",
-        "tool": "tool",
-        "schema_hash": "ca5b86f19cad4fb71a5fb8708cf079e7"
       },
       {
         "kind": "constraint",

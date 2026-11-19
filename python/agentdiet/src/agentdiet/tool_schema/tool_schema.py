@@ -57,11 +57,12 @@ Implementation details:
       so editing them changes nothing the compiler reads.
     - `get_schema_hash()` binds a token to that summary: entries sorted by
       the canonical JSON of their path (compared by code points), the list
-      as canonical JSON in UTF-8, SHA-256, first 16 bytes in lower-case
-      hex. Every projection (call or
-      listing) gets `mcp:schema(server, tool, hash)` of the called tool,
-      and every compiled `ToolPolicy` checks it (`agentdiet.caveats`): a
-      token compiled against another summary (an argument added, removed,
+      as canonical JSON in UTF-8, SHA-256, first 16 bytes, as `bytes` (a
+      Biscuit byte array, rendered `hex:` and 32 lower-case hex digits).
+      Every projection (call or listing) gets `mcp:schema(server, tool,
+      hash)` of the called tool, and the binding check of every compiled
+      block names it for each of its tools (`agentdiet.caveats`): a token
+      compiled against another summary (an argument added, removed,
       retyped, or its `format` changed) denies the tool's calls and
       listings until reissued.
     - `authorize_listing()` asks whether a tool is allowed whatever its
@@ -78,7 +79,9 @@ Implementation details:
       only there; `get_failed_check_detail_list()` also gives the origin of
       each check (`AUTHORIZER`, or the index of its block). A holder can forge entries with string literals in their
       own checks (e.g. a fake expiry check); use the result only to choose
-      how to report a denial, never to allow.
+      how to report a denial, never to allow. `is_allow_policy_matched()`
+      reads the start of the same message, which Biscuit writes before any
+      check source, so no holder can forge it.
     - `get_block_statement_list()` reads every statement of every block
       from `Biscuit.block_source`, which renders one statement per line,
       each ending in `;`. Biscuit does not escape strings, so a string
@@ -92,8 +95,9 @@ Implementation details:
       module emits. Compiled blocks hold `check if mcp:projection($v), $v >=
       M`, M being the oldest version emitting every fact their checks read:
       an authorizer older than the token denies instead of failing open (a
-      `reject if` on a fact it does not emit never fires). Version 1: the
-      facts described here.
+      `reject if` on a fact it does not emit never fires). Version 2: the
+      facts described here, the schema hash as bytes (version 1 wrote it
+      as a hex string).
     - `mcp:arg` paths are arrays of keys / indexes (e.g. `["items", 0]`);
       JSON `null` is written as a literal `null` (biscuit_auth rejects None).
     - every object or array below the root also gets an
@@ -270,12 +274,12 @@ from urllib.parse import unquote
 from biscuit_auth import AuthorizerBuilder, Check, Fact, Policy
 
 # oldest `ad:compiler` version accepted in the authority block of a token:
-# 2, the first with projection checks and schema bindings
-MIN_COMPILER_VERSION = 2
+# 3, the first with one binding check per block and the hash as bytes
+MIN_COMPILER_VERSION = 3
 # version of the projection: which facts the authorizer emits; compiled
 # blocks check it (`agentdiet.caveats`), so an authorizer older than a
 # token denies instead of ignoring the facts it does not emit
-PROJECTION_VERSION = 1
+PROJECTION_VERSION = 2
 # JSON `number` values are projected as integers in millionths
 NUMBER_SCALE = 10**6
 # bytes of SHA-256 kept in the schema hash of `mcp:schema`
@@ -342,6 +346,8 @@ _COMPILER_CHECK_CODE = "check if ad:compiler($v), $v >= {min_version}"
 _COMPILER_CHECK_PATTERN = re.compile(r"check if ad:compiler\(\$v\), \$v >= -?\d+")
 
 _FAILED_CHECK_INTRO = "the following checks failed: "
+# start of an AuthorizationError message whose allow policy matched
+_ALLOW_POLICY_MATCHED_TEXT = "authorization failed: an allow policy matched"
 # separates the failed checks in an AuthorizationError message
 _FAILED_CHECK_SEPARATOR_PATTERN = re.compile(
     r"(?:, )?Check n°\d+ in (?:block n°(\d+)|(authorizer)): ")
@@ -603,6 +609,22 @@ def get_failed_check_list(error):
     return [source for _, source in get_failed_check_detail_list(error)]
 
 
+def is_allow_policy_matched(error):
+    """Return whether an allow policy matched in a denied authorization.
+
+    With the policies of `get_policy_list()`, it did when the authority
+    block grants the called tool (`right`): the denial came from failed
+    checks only.
+
+    Args:
+        error (AuthorizationError): Error raised by an authorization.
+
+    Returns:
+        bool: True when the error says an allow policy matched.
+    """
+    return str(error).startswith(_ALLOW_POLICY_MATCHED_TEXT)
+
+
 def get_failed_check_detail_list(error):
     """Return the failed checks of an AuthorizationError with their origin.
 
@@ -767,7 +789,7 @@ def get_schema_hash(schema_dict):
         schema_dict (dict): The tool's `inputSchema`.
 
     Returns:
-        str: 32 lower-case hex characters (see the module docstring).
+        bytes: `SCHEMA_HASH_LENGTH` bytes (see the module docstring).
     """
     return _hash_summary(normalize_schema(schema_dict))
 
@@ -1072,7 +1094,7 @@ def _hash_summary(schema_dict):
     summary_list = sorted(_summarize(schema_dict),
                           key=lambda entry: to_canonical_json(entry["path"]))
     digest = hashlib.sha256(to_canonical_json(summary_list).encode("utf-8")).digest()
-    return digest[:SCHEMA_HASH_LENGTH].hex()
+    return digest[:SCHEMA_HASH_LENGTH]
 
 
 def _get_context_fact_list(server_name, tool_name, schema_hash, now):

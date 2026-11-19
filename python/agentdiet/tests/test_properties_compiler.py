@@ -22,7 +22,14 @@ Implementation details:
         allowed exactly when it is projectable and passes every
         constraint, through a grant block and through a caveat block;
       - attenuation never widens: a token with a caveat block allows only
-        calls both its blocks' policies allow.
+        calls both its blocks' policies allow;
+      - the binding check of each block lists exactly the tools of its
+        policies with their schemas: over a few servers, tools and two
+        schemas, a tool is listed exactly when every block names it with
+        its current schema (and the grant gives it a right), and the
+        reader calls it a schema change (`rs.is_tool_listed` raising)
+        exactly when it is granted, every block names it, and one names
+        it with another schema.
 
 Usage tips:
     uv run pytest tests/test_properties_compiler.py
@@ -34,6 +41,7 @@ from datetime import UTC, datetime
 from agentdiet.caveats import caveats as cv
 from agentdiet.caveats import decompiler as dc
 from agentdiet.caveats import errors, json_form
+from agentdiet.resource_server import resource_server as rs
 from agentdiet.tool_schema import tool_schema as ts
 from biscuit_auth import AuthorizationError, KeyPair
 from hypothesis import event, example, given
@@ -363,3 +371,54 @@ def test_attenuation_never_widens(grant, caveat, arguments):
         assert expected_decision([caveat], arguments)
     else:
         assert not expected_decision([grant, caveat], arguments)
+
+
+# tools and schemas of the binding check
+
+_TOOL_KEY_LIST = [("s", "t"), ("s", "u"), ("r", "t")]
+_SCHEMA_VARIANT_LIST = [SCHEMA, {"type": "object", "properties": {"x": {"type": "integer"}}}]
+_block_bindings = st.lists(st.tuples(st.sampled_from(_TOOL_KEY_LIST), st.integers(0, 1)),
+                           min_size=1, max_size=4)
+
+
+def _compile_bindings(binding_list, kind):
+    policy_list = [cv.ToolPolicy(*key, []) for key, _ in binding_list]
+    # one schema per policy: the dict is read per (server, tool), so the
+    # policies of a tool given twice share the last one
+    schema_by_tool = {key: _SCHEMA_VARIANT_LIST[variant] for key, variant in binding_list}
+    if kind == "grant":
+        return cv.compile_grant_block(policy_list, schema_by_tool).build(_key_pair.private_key)
+    return cv.compile_caveat_block(policy_list, schema_by_tool)
+
+
+@given(grant=_block_bindings, caveat=st.one_of(st.none(), _block_bindings),
+       key=st.sampled_from(_TOOL_KEY_LIST), current=st.integers(0, 1))
+def test_binding_check_names_the_tools_and_their_schemas(grant, caveat, key, current):
+    token = _compile_bindings(grant, "grant")
+    block_list = [grant]
+    if caveat is not None:
+        token = token.append(_compile_bindings(caveat, "caveat"))
+        block_list.append(caveat)
+    schema = _SCHEMA_VARIANT_LIST[current]
+
+    # the hash each block was compiled with, per tool: the last of its policies
+    variant_list = [dict(binding_list).get(key) for binding_list in block_list]
+    is_granted = variant_list[0] is not None
+    is_named = all(variant is not None for variant in variant_list)
+    expected = is_named and all(variant == current for variant in variant_list)
+    event(f"listed {expected}")
+    try:
+        ts.authorize_listing(token, *key, schema, now=NOW)
+        listed = True
+    except AuthorizationError:
+        listed = False
+    assert listed is expected
+
+    expect_changed = is_granted and is_named and not expected
+    try:
+        rs.is_tool_listed(token, *key, schema, "https://mcp.example/mcp", now=NOW)
+    except rs.CallDeniedError as error:
+        assert expect_changed, str(error)
+        assert error.cause == rs.SCHEMA_CHANGED
+        return
+    assert not expect_changed

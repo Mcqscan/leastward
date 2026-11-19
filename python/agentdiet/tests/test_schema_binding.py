@@ -6,8 +6,9 @@ Intention:
     schema, with its type set and `format`), its hash (`ts.get_schema_hash`:
     changed by any change of a path, a type set or a format, not by
     descriptions, `enum`, `required`, bounds or property order), the
-    `mcp:schema` fact of calls and listings, the schema check of every
-    `ToolPolicy` in grant and caveat blocks and its recognition; and drift:
+    `mcp:schema` fact of calls and listings, the binding check of grant
+    and caveat blocks (one alternative per `ToolPolicy`) and its
+    recognition; and drift:
     a token compiled against one schema denies calls and listings of the
     tool once the schema changes (other tools unaffected), the refusal
     names the cause, `rs.is_tool_listed` raises it only when the binding
@@ -24,7 +25,6 @@ Usage tips:
 """
 
 import copy
-import re
 
 import pytest
 from agentdiet.caveats import caveats as cv
@@ -32,7 +32,7 @@ from agentdiet.caveats import decompiler as dc
 from agentdiet.caveats import json_form
 from agentdiet.resource_server import resource_server as rs
 from agentdiet.tool_schema import tool_schema as ts
-from biscuit_auth import AuthorizationError, KeyPair, Rule
+from biscuit_auth import AuthorizationError, Fact, KeyPair, Rule
 
 SERVER_NAME = "orders"
 TOOL_NAME = "query"
@@ -114,8 +114,11 @@ def test_summary_of_a_schema_without_arguments_is_empty(schema_dict):
     assert ts.get_argument_summary(schema_dict) == []
 
 
-def test_hash_is_32_lower_case_hex_characters():
-    assert re.fullmatch(r"[0-9a-f]{32}", ts.get_schema_hash(SCHEMA))
+def test_hash_is_16_bytes():
+    schema_hash = ts.get_schema_hash(SCHEMA)
+
+    assert isinstance(schema_hash, bytes)
+    assert len(schema_hash) == ts.SCHEMA_HASH_LENGTH == 16
 
 
 @pytest.mark.parametrize("change", [
@@ -148,7 +151,7 @@ def test_hash_changes_with_paths_types_and_formats(change):
 
 def test_schema_fact_is_in_calls_and_listings():
     fact_source = (f'mcp:schema("{SERVER_NAME}", "{TOOL_NAME}", '
-                   f'"{ts.get_schema_hash(SCHEMA)}")')
+                   f'hex:{ts.get_schema_hash(SCHEMA).hex()})')
 
     assert fact_source in map(str, ts.get_fact_list(SERVER_NAME, TOOL_NAME, {}, SCHEMA))
     authorizer = ts.authorize_listing(_make_token(), SERVER_NAME, TOOL_NAME, SCHEMA)
@@ -159,30 +162,46 @@ def test_schema_fact_is_in_calls_and_listings():
 # --- compiled check
 
 
-def test_every_policy_is_bound_in_grant_and_caveat_blocks():
+def test_every_block_has_one_binding_check_after_its_projection_check():
     token = _make_token(caveat=True)
-    expected_set = {(TOOL_NAME, ts.get_schema_hash(SCHEMA)),
-                    (OTHER_TOOL_NAME, ts.get_schema_hash(OTHER_SCHEMA))}
+    expected_list = [(SERVER_NAME, TOOL_NAME, ts.get_schema_hash(SCHEMA)),
+                     (SERVER_NAME, OTHER_TOOL_NAME, ts.get_schema_hash(OTHER_SCHEMA))]
 
     for index, statement_list in enumerate(ts.get_block_statement_list(token)):
-        binding_set = set()
-        for statement in statement_list:
-            recognized = dc.recognize_check(statement)
-            if recognized is not None and recognized.kind == dc.SCHEMA_BINDING:
-                assert recognized.server_name == SERVER_NAME
-                binding_set.add((recognized.tool_name, recognized.schema_hash))
+        check_list = [statement for statement in statement_list
+                      if statement.startswith(("check ", "reject "))]
+        recognized_list = [dc.recognize_check(statement) for statement in check_list]
+        binding_list = [recognized for recognized in recognized_list
+                        if recognized is not None and recognized.kind == dc.SCHEMA_BINDING]
+        assert len(binding_list) == 1
+        assert recognized_list[1] is binding_list[0]
         # the caveat block holds the policy of TOOL_NAME only
-        assert binding_set == (expected_set if index == 0
-                               else {(TOOL_NAME, ts.get_schema_hash(SCHEMA))})
+        assert binding_list[0].binding_list == (expected_list if index == 0
+                                                else expected_list[:1])
 
 
-def test_schema_check_with_a_foreign_hash_is_not_recognized():
-    source = (f'check if mcp:server($s), mcp:tool($t), ($s != "{SERVER_NAME}" || '
-              f'$t != "{TOOL_NAME}") or mcp:schema("{SERVER_NAME}", "{TOOL_NAME}", "abc")')
+def test_binding_check_with_a_foreign_hash_is_not_recognized():
+    source = f'check if mcp:schema("{SERVER_NAME}", "{TOOL_NAME}", hex:abc0)'
 
     assert dc.recognize_check(source) is None
-    assert dc.recognize_check(source.replace('"abc"', f'"{"0" * 32}"')).kind == \
+    assert dc.recognize_check(source.replace("hex:abc0", f"hex:{'0' * 32}")).kind == \
         dc.SCHEMA_BINDING
+
+
+def test_hash_as_a_string_does_not_pass_the_binding_check():
+    token = _make_token()
+    authorizer = ts.build_authorizer_builder(
+        [Fact("mcp:server({s})", {"s": SERVER_NAME}), Fact("mcp:tool({t})", {"t": TOOL_NAME}),
+         Fact("mcp:projection(2)"),
+         Fact("mcp:schema({s}, {t}, {h})", {"s": SERVER_NAME, "t": TOOL_NAME,
+                                           "h": ts.get_schema_hash(SCHEMA).hex()}),
+         Fact("mcp:listing(true)")],
+        ts.get_policy_list())
+
+    with pytest.raises(AuthorizationError) as error_info:
+        authorizer.build(token).authorize()
+    assert [dc.recognize_check(source).kind
+            for source in ts.get_failed_check_list(error_info.value)] == [dc.SCHEMA_BINDING]
 
 
 # --- drift

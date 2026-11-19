@@ -499,7 +499,7 @@ def test_denied_call_emits_call_decided(audited, make_token):
                   {"customer": "alice", "amount": 500})
     (event,) = event_list
     assert event["event"] == "call_decided"
-    assert event["emitter"] == {"kind": "gateway", "name": PUBLIC_BASE_URL, "profile": "0.4"}
+    assert event["emitter"] == {"kind": "gateway", "name": PUBLIC_BASE_URL, "profile": "0.5"}
     assert event["token"]["user"] == "alice"
     assert event["token"]["issuer_key_id"] == 1
     assert event["call"]["tool"] == "query_orders"
@@ -641,7 +641,7 @@ def test_compressed_catalog_index_token_lists_servers(gateway, issuer_key_pair):
     assert sorted(response.json()["servers"]) == ["billing", "orders"]
 
 
-@pytest.mark.parametrize("prefix", ["agentdiet-deflate-2.", "agentdiet-deflate-1.____"])
+@pytest.mark.parametrize("prefix", ["agentdiet-deflate-3.", "agentdiet-deflate-2.____"])
 def test_compressed_token_that_does_not_decode_is_401(gateway, make_token, issuer_key_pair,
                                                       prefix):
     stream = _compress(make_token([QUERY_POLICY]), issuer_key_pair).partition(".")[2]

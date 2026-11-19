@@ -1,7 +1,7 @@
 {
   "name": "schema_binding",
   "input": {
-    "check": "check if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\")",
+    "check": "check if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7)",
     "schemas": [
       {
         "server": "example",
@@ -105,10 +105,14 @@
   "expected": {
     "recognized": {
       "kind": "schema_binding",
-      "server": "example",
-      "tool": "tool",
-      "schema_hash": "ca5b86f19cad4fb71a5fb8708cf079e7"
+      "bindings": [
+        [
+          "example",
+          "tool",
+          "ca5b86f19cad4fb71a5fb8708cf079e7"
+        ]
+      ]
     }
   },
-  "notes": "The schema binding of a policy."
+  "notes": "The binding check of a block of one policy."
 }

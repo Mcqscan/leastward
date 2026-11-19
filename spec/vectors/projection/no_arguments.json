@@ -99,12 +99,12 @@
   },
   "expected": {
     "facts": [
-      "mcp:projection(1)",
-      "mcp:schema(\"example\", \"tool\", \"e40fd02eea0c5ed4919bf1dd5ea8725d\")",
+      "mcp:projection(2)",
+      "mcp:schema(\"example\", \"tool\", hex:e40fd02eea0c5ed4919bf1dd5ea8725d)",
       "mcp:server(\"example\")",
       "mcp:tool(\"tool\")",
       "time(2026-06-01T00:00:00Z)"
     ]
   },
-  "notes": "Context facts only: mcp:server, mcp:tool, time, mcp:projection(1) and mcp:schema(server, tool, hash of the called tool's schema)."
+  "notes": "Context facts only: mcp:server, mcp:tool, time, mcp:projection(2) and mcp:schema(server, tool, hash of the called tool's schema, a byte array)."
 }

@@ -1,7 +1,7 @@
 {
-  "name": "tool_allow_list",
+  "name": "guarded_schema_binding",
   "input": {
-    "check": "check if mcp:server(\"example\"), mcp:tool(\"tool\")",
+    "check": "check if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", hex:abababababababababababababababab)",
     "schemas": [
       {
         "server": "example",
@@ -103,15 +103,7 @@
     ]
   },
   "expected": {
-    "recognized": {
-      "kind": "tool_allow",
-      "tools": [
-        [
-          "example",
-          "tool"
-        ]
-      ]
-    }
+    "recognized": null
   },
-  "notes": "The tool allow-list of a caveat block."
+  "notes": "A binding guarded by its tool, as compilers before version 3 wrote it."
 }

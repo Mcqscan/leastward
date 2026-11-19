@@ -131,7 +131,7 @@
     ]
   },
   "expected": {
-    "block_source": "ad:compiler(2);\nright(\"example\", \"tool\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 1;\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"count\"], $v), $v <= 5 or mcp:listing(true);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"count\"], $v), $v <= 5 or mcp:listing(true);\n",
+    "block_source": "ad:compiler(3);\nright(\"example\", \"tool\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7) or mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"count\"], $v), $v <= 5 or mcp:listing(true);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"count\"], $v), $v <= 5 or mcp:listing(true);\n",
     "recognized": [
       null,
       null,
@@ -141,9 +141,18 @@
       },
       {
         "kind": "schema_binding",
-        "server": "example",
-        "tool": "tool",
-        "schema_hash": "ca5b86f19cad4fb71a5fb8708cf079e7"
+        "bindings": [
+          [
+            "example",
+            "tool",
+            "ca5b86f19cad4fb71a5fb8708cf079e7"
+          ],
+          [
+            "example",
+            "tool",
+            "ca5b86f19cad4fb71a5fb8708cf079e7"
+          ]
+        ]
       },
       {
         "kind": "constraint",
@@ -160,12 +169,6 @@
           "max": 5,
           "required": true
         }
-      },
-      {
-        "kind": "schema_binding",
-        "server": "example",
-        "tool": "tool",
-        "schema_hash": "ca5b86f19cad4fb71a5fb8708cf079e7"
       },
       {
         "kind": "constraint",
@@ -185,5 +188,5 @@
       }
     ]
   },
-  "notes": "The same policy twice compiles twice: two rights, each check twice. Nothing is merged."
+  "notes": "The same policy twice compiles twice: two rights, two alternatives of the binding check, each check twice. Nothing is merged."
 }

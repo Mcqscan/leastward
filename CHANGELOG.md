@@ -28,6 +28,19 @@ matters; the commits hold the implementation details.
 #### Changed
 
 - Profile 0.3: audit events carry `emitter.profile` `"0.3"`; 646 vectors.
+- Profile 0.5, smaller tokens (a grant of 74 real tools: 30% plain, 18%
+  compressed): every block binds its tools to their schemas in one check,
+  `check if mcp:schema(S1, T1, H1) or ...`, which also denies the tools the
+  block does not name, so caveat blocks no longer carry a tool allow-list;
+  the schema hash is a byte array (`ts.get_schema_hash` returns `bytes`).
+  Compiler 3 (`MIN_COMPILER_VERSION` 3: tokens of compiler 2 are refused as
+  outdated), projection 2. The decompiler reads the binding check as
+  `binding_list` (`tool_allow` and `schema_hash` are gone); refusal and
+  listing texts are unchanged. `cv.get_binding_check` and
+  `ts.is_allow_policy_matched` are new.
+- The compressed form is version 2, `agentdiet-deflate-2.`, with a
+  dictionary built from compiler 3's blocks; version 1 is no longer read.
+  Audit events carry `emitter.profile` `"0.5"`; 656 vectors.
 
 ## 2026-11-17
 

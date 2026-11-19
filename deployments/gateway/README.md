@@ -285,7 +285,7 @@ and gets a token bound to that server.
 ## Agent integration
 
 - Send the token with every request: `Authorization: Bearer <token>`, the
-  token as the issuer handed it out (compressed, `agentdiet-deflate-1.…`;
+  token as the issuer handed it out (compressed, `agentdiet-deflate-2.…`;
   the gateway also reads plain base64 tokens). Keep it in the harness, out
   of the model's context.
 - Before delegating to a sub-agent, attenuate the token with
@@ -364,8 +364,9 @@ servers give the same reasons. A tool the token does not grant gets
 `-32602`, as it is also missing from `tools/list`.
 
 Tokens must carry the compiler version the issuer writes (`ad:compiler`),
-at least `MIN_COMPILER_VERSION` of the framework (2: blocks check the
-gateway's projection version and the schema of each tool). A token of an
+at least `MIN_COMPILER_VERSION` of the framework (3: blocks check the
+gateway's projection version and bind their tools to their schemas in one
+check). A token of an
 older compiler gets 401 with `error_description="token compiled by an
 outdated issuer; get a new token"`, so clients get new ones.
 

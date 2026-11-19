@@ -20,8 +20,8 @@
     "facts": [
       "mcp:arg([\"anything\"], 2500000)",
       "mcp:arg([\"nothing\"], 5)",
-      "mcp:projection(1)",
-      "mcp:schema(\"example\", \"tool\", \"4f53cda18c2baa0c0354bb5f9a3ecbe5\")",
+      "mcp:projection(2)",
+      "mcp:schema(\"example\", \"tool\", hex:4f53cda18c2baa0c0354bb5f9a3ecbe5)",
       "mcp:server(\"example\")",
       "mcp:tool(\"tool\")",
       "time(2026-06-01T00:00:00Z)"

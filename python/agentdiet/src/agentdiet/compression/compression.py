@@ -6,11 +6,12 @@ Intention:
     configuration) in one of two forms:
     - plain: the URL-safe base64 of the serialized Biscuit token, as
       `Biscuit.to_base64` writes it;
-    - compressed: `agentdiet-deflate-1.` followed by the URL-safe base64,
+    - compressed: `agentdiet-deflate-2.` followed by the URL-safe base64,
       without padding, of a raw DEFLATE stream of the serialized token,
       compressed with a fixed dictionary that ships with the profile
-      (`spec/compression/dictionary_1.bin`). `1` is the version of the
-      compressed form, which names its dictionary.
+      (`spec/compression/dictionary_2.bin`). `2` is the version of the
+      compressed form, which names its dictionary; version 1, built for
+      the blocks of compiler 2, is no longer read.
     Compression is a text form only: the blocks, their signatures and
     their verification are Biscuit's, unchanged.
 
@@ -41,7 +42,7 @@ Usage tips:
     from biscuit_auth import Biscuit
     from agentdiet import compression
 
-    text = compression.compress_token(token)       # "agentdiet-deflate-1.…"
+    text = compression.compress_token(token)       # "agentdiet-deflate-2.…"
     token = Biscuit.from_bytes(compression.decompress_token(text), public_key)
     # a plain token reads too
     token = Biscuit.from_bytes(compression.decompress_token(token.to_base64()), public_key)
@@ -55,7 +56,7 @@ import zlib
 from importlib import resources
 
 # the version of the compressed form this library writes
-VERSION = 1
+VERSION = 2
 PREFIX = f"agentdiet-deflate-{VERSION}."
 # the largest serialized token a compressed form may decompress to
 MAX_TOKEN_BYTES = 1 << 20
@@ -64,7 +65,7 @@ MAX_DICTIONARY_BYTES = 1 << 15
 COMPRESSION_LEVEL = 6
 # SHA-256 of each dictionary, as the profile states it (section 6.7)
 DICTIONARY_SHA256 = {
-    1: "1aa895a3f9bfe4b4b39e9aeb4fdc7b7a47809e9bdc2244c53d3c532127f843ec",
+    2: "21e98f98f4d3d73010c2a240b593abf0cd8bc691a4c5a5e21146ca37bc9b1d10",
 }
 
 _PREFIX_PATTERN = re.compile(r"agentdiet-deflate-([0-9]+)\.")
