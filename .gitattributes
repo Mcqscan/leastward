@@ -1,0 +1,10 @@
+# Files written by tools, collapsed in GitHub's diffs and left out of the
+# language statistics; their changes are summarised in pull requests
+# (`generate_vectors.py --compare` for the vectors).
+spec/vectors/** linguist-generated=true
+benchmarks/overhead/results/**/overhead.json linguist-generated=true
+uv.lock linguist-generated=true
+pnpm-lock.yaml linguist-generated=true
+
+# Third-party data, exported from AgentDojo (MIT).
+benchmarks/overhead/data/agentdojo_tools.json linguist-vendored=true
