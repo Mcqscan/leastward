@@ -107,12 +107,32 @@ Implementation details:
     - a lone UTF-16 surrogate in a case (a value that must be refused) is
       written as its `\\uXXXX` escape (`to_text`): it is not Unicode text,
       and cannot be written raw in UTF-8.
+    - `--compare REF` summarises, in Markdown on stdout, how the vector
+      files differ from those at a git ref (read with `git cat-file`, no
+      checkout), for pull request descriptions; it writes nothing and
+      ignores the case list. Cases are matched by family and name; a
+      removed and an added case of one family with the same `input`, its
+      tokens and block text aside (`MECHANICAL_INPUT_KEY_LIST`), are a
+      rename. A changed `expected` is split in two kinds:
+      - mechanical: the fields of `MECHANICAL_PATH_DICT`, which follow the
+        compiled text and the tokens (`block_source`, `statements`, the
+        failed check texts of authorization, the audit events' revocation
+        ids, block text and `emitter.profile`); only counted;
+      - meaning: any other field, the ones readers and authorizers act on
+        (decisions, reasons, outcomes, listings, recognised checks,
+        facts, hashes); each changed case is listed with its changed
+        leaves, old and new (lists of the same length item by item, others
+        by the items removed and added), up to `COMPARE_CASE_LIMIT` per
+        family.
+      A changed `input` alone (a new token, new block text) is counted.
 
 Usage tips:
     # from the repository root
     uv run python python/agentdiet/scripts/generate_vectors.py
     # check that the files match the case list, writing nothing
     uv run python python/agentdiet/scripts/generate_vectors.py --check
+    # what changed since main, for a pull request description
+    uv run python python/agentdiet/scripts/generate_vectors.py --compare main
 """
 
 import argparse
@@ -121,6 +141,7 @@ import copy
 import hashlib
 import json
 import re
+import subprocess
 import sys
 import zlib
 from datetime import datetime
@@ -150,6 +171,20 @@ VECTOR_DIR = Path(__file__).resolve().parents[3] / "spec" / "vectors"
 FAMILY_LIST = ["normalization", "projection", "compilation", "authorization", "decompilation",
                "listing", "refusal", "verification", "rejection", "audit"]
 KEY_SEED_TEXT = "agentdiet profile vectors: test key, public, never trusted"
+REPOSITORY_DIR = VECTOR_DIR.parents[1]
+# per family, the paths of `expected` that follow the compiled text and the
+# tokens (see `--compare`); `[]` stands for every item of a list
+MECHANICAL_PATH_DICT = {
+    "compilation": [("block_source",)],
+    "decompilation": [("statements",)],
+    "authorization": [("failed_checks", "[]", "check")],
+    "audit": [("event", "token", "revocation_ids"), ("event", "block"),
+              ("event", "emitter", "profile")],
+}
+# the input fields that follow the compiled text, left out to find renames
+MECHANICAL_INPUT_KEY_LIST = ["token", "blocks", "compressed_token"]
+COMPARE_CASE_LIMIT = 20
+COMPARE_VALUE_LENGTH = 160
 
 PRIVATE_KEY = PrivateKey.from_bytes(hashlib.sha256(KEY_SEED_TEXT.encode()).digest(),
                                     Algorithm.Ed25519)
@@ -3154,11 +3189,185 @@ def generate_file_text_by_path():
     return text_by_path
 
 
+def read_case_dict_at(ref):
+    """Return `{(family, name): case}` of the vector files at a git ref."""
+    listing_text = subprocess.run(
+        ["git", "-C", str(REPOSITORY_DIR), "ls-tree", "-r", "--name-only", ref, "--",
+         str(VECTOR_DIR.relative_to(REPOSITORY_DIR))],
+        capture_output=True, text=True, check=True).stdout
+    path_list = [path for path in listing_text.splitlines()
+                 if path.endswith(".json") and Path(path).parent.name in FAMILY_LIST]
+    batch = subprocess.run(
+        ["git", "-C", str(REPOSITORY_DIR), "cat-file", "--batch"],
+        input="".join(f"{ref}:{path}\n" for path in path_list).encode(),
+        capture_output=True, check=True).stdout
+
+    case_dict = {}
+    position = 0
+    for path in path_list:
+        header_end = batch.index(b"\n", position)
+        size = int(batch[position:header_end].split()[2])
+        content = batch[header_end + 1:header_end + 1 + size]
+        position = header_end + 1 + size + 1
+        case_dict[(Path(path).parent.name, Path(path).stem)] = json.loads(content)
+    return case_dict
+
+
+def read_case_dict():
+    """Return `{(family, name): case}` of the vector files in the working tree."""
+    return {(family, path.stem): json.loads(path.read_text())
+            for family in FAMILY_LIST for path in sorted((VECTOR_DIR / family).glob("*.json"))}
+
+
+def remove_paths(value, path_list):
+    """Return a copy of value without the fields at path_list (`[]`: every item)."""
+    value = copy.deepcopy(value)
+    for path in path_list:
+        _remove_path(value, list(path))
+    return value
+
+
+def _remove_path(value, path):
+    if not path:
+        return
+    step, rest = path[0], path[1:]
+    if step == "[]":
+        for item in value if isinstance(value, list) else []:
+            _remove_path(item, rest)
+    elif isinstance(value, dict) and step in value:
+        if rest:
+            _remove_path(value[step], rest)
+        else:
+            del value[step]
+
+
+def get_change_list(old, new, path=""):
+    """Return `(path, old, new)` per changed leaf of two JSON values.
+
+    Lists of the same length are compared item by item; others give one
+    entry, the items removed and the items added (as JSON text).
+    """
+    if old == new:
+        return []
+    if isinstance(old, dict) and isinstance(new, dict):
+        change_list = []
+        for key in sorted(old.keys() | new.keys()):
+            change_list += get_change_list(old.get(key), new.get(key), f"{path}.{key}")
+        return change_list
+    if isinstance(old, list) and isinstance(new, list):
+        if len(old) == len(new):
+            change_list = []
+            for index, (old_item, new_item) in enumerate(zip(old, new, strict=True)):
+                change_list += get_change_list(old_item, new_item, f"{path}[{index}]")
+            return change_list
+        old_text_list = [json.dumps(item, ensure_ascii=False) for item in old]
+        new_text_list = [json.dumps(item, ensure_ascii=False) for item in new]
+        return [(path, [text for text in old_text_list if text not in new_text_list],
+                 [text for text in new_text_list if text not in old_text_list])]
+    return [(path, old, new)]
+
+
+def strip_input(case):
+    """Return a case's input without its tokens and block text."""
+    return {key: value for key, value in case.get("input", {}).items()
+            if key not in MECHANICAL_INPUT_KEY_LIST}
+
+
+def shorten(value):
+    """Return a value as JSON, cut to COMPARE_VALUE_LENGTH characters."""
+    if value is None:
+        return "absent"
+    # items removed or added, already JSON text
+    if isinstance(value, list) and all(isinstance(item, str) for item in value):
+        text = "[" + ", ".join(value) + "]"
+    else:
+        text = json.dumps(value, ensure_ascii=False)
+    if len(text) > COMPARE_VALUE_LENGTH:
+        return text[:COMPARE_VALUE_LENGTH - 3] + "..."
+    return text
+
+
+def compare_vectors(ref):
+    """Return the Markdown summary of the vector changes since ref (see `--compare`)."""
+    old_dict = read_case_dict_at(ref)
+    new_dict = read_case_dict()
+    line_list = [f"Vectors: {len(old_dict)} cases at `{ref}`, {len(new_dict)} now.", "",
+                 ("| Family | Cases | Added | Removed | Renamed | Input only | "
+                  "Mechanical only | Meaning |"),
+                 "| --- | --- | --- | --- | --- | --- | --- | --- |"]
+    rename_list, added_list, removed_list, meaning_list = [], [], [], []
+    for family in FAMILY_LIST:
+        old_name_set = {name for name_family, name in old_dict if name_family == family}
+        new_name_set = {name for name_family, name in new_dict if name_family == family}
+        added_set = new_name_set - old_name_set
+        removed_set = old_name_set - new_name_set
+        family_rename_list = []
+        for old_name in sorted(removed_set):
+            old_input = strip_input(old_dict[(family, old_name)])
+            match = next((name for name in sorted(added_set)
+                          if strip_input(new_dict[(family, name)]) == old_input), None)
+            if match is not None:
+                family_rename_list.append((old_name, match))
+                added_set.discard(match)
+        removed_set -= {old_name for old_name, _ in family_rename_list}
+
+        input_count = mechanical_count = 0
+        family_meaning_list = []
+        pair_list = [(name, name) for name in sorted(old_name_set & new_name_set)]
+        for old_name, new_name in pair_list + family_rename_list:
+            old_case, new_case = old_dict[(family, old_name)], new_dict[(family, new_name)]
+            path_list = MECHANICAL_PATH_DICT.get(family, [])
+            old_expected = remove_paths(old_case.get("expected"), path_list)
+            new_expected = remove_paths(new_case.get("expected"), path_list)
+            if old_expected != new_expected:
+                family_meaning_list.append(
+                    (new_name, get_change_list(old_expected, new_expected)))
+            elif old_case.get("expected") != new_case.get("expected"):
+                mechanical_count += 1
+            elif old_case.get("input") != new_case.get("input"):
+                input_count += 1
+
+        line_list.append(f"| `{family}` | {len(new_name_set)} | {len(added_set)} | "
+                         f"{len(removed_set)} | {len(family_rename_list)} | {input_count} | "
+                         f"{mechanical_count} | {len(family_meaning_list)} |")
+        rename_list += [f"`{family}/{old_name}` to `{new_name}`"
+                        for old_name, new_name in family_rename_list]
+        added_list += [f"`{family}/{name}`" for name in sorted(added_set)]
+        removed_list += [f"`{family}/{name}`" for name in sorted(removed_set)]
+        meaning_list += [(family, case) for case in family_meaning_list]
+
+    for title, item_list in [("Renamed", rename_list), ("Added", added_list),
+                             ("Removed", removed_list)]:
+        if item_list:
+            line_list += ["", f"{title}: " + ", ".join(item_list) + "."]
+
+    if meaning_list:
+        line_list += ["", "Changes of meaning (`expected` without its mechanical fields):"]
+    for family in FAMILY_LIST:
+        family_list = [case for case_family, case in meaning_list if case_family == family]
+        for name, change_list in family_list[:COMPARE_CASE_LIMIT]:
+            line_list.append(f"- `{family}/{name}`:")
+            for path, old_value, new_value in change_list:
+                line_list.append(f"  - `{path.lstrip('.') or 'expected'}`: {shorten(old_value)} "
+                                 f"to {shorten(new_value)}")
+        if len(family_list) > COMPARE_CASE_LIMIT:
+            line_list.append(f"- `{family}`: {len(family_list) - COMPARE_CASE_LIMIT} more "
+                             f"cases")
+    return "\n".join(line_list)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--check", action="store_true",
                         help="compare the files with the case list, write nothing")
+    parser.add_argument("--compare", metavar="REF",
+                        help="summarise how the vector files differ from those at a git "
+                             "ref, in Markdown, write nothing")
     args = parser.parse_args()
+
+    if args.compare is not None:
+        print(compare_vectors(args.compare))
+        return 0
 
     text_by_path = generate_file_text_by_path()
     existing_set = {path for family in FAMILY_LIST

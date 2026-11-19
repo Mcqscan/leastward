@@ -28,8 +28,10 @@ Intention:
       `compress_token`, `decompress_token` then `Biscuit.from_bytes`, the
       plain `Biscuit.from_base64`, and `rs.verify_token` on both forms;
       and the size a freshly generated dictionary would give on the same
-      tokens, against the frozen one (a gap of more than about 10% is the
-      signal to cut a new version of the compressed form);
+      tokens, against the frozen one: the frozen one is stale when the
+      fresh one is more than 10% better on the mean of the tokens, or on
+      any small token (one or two tools or blocks), the signal to cut a new
+      version of the compressed form;
     - refusal: the denial reason (failed checks read back) against the
       number of failed constraints;
     - listing: `listing.annotate_tool_list` against tools and constraints;
@@ -131,6 +133,9 @@ FAILED_COUNT_LIST = [1, 4, 16]
 
 # a fresh dictionary compressing this much better is the signal for a new version
 STALE_DICTIONARY_GAP = 0.10
+# the largest count (tools or blocks) of a small token, which most calls
+# carry: the mean over the grids would hide a loss on these
+SMALL_TOKEN_MAX_COUNT = 2
 
 MEASURE_LIST = ["verification", "constraints", "arrays", "tools", "blocks", "writing",
                 "refusal", "listing", "compression"]
@@ -527,15 +532,24 @@ def get_dictionary_staleness(compression_row_list):
 
     Returns:
         dict: `fresh_over_frozen`, the geometric mean of the fresh stream's
-        bytes over the frozen one's (below 1: the fresh one is better), and
-        `stale`, whether the fresh one is better by more than
-        `STALE_DICTIONARY_GAP`.
+        bytes over the frozen one's (below 1: the fresh one is better);
+        `small_fresh_over_frozen`, the lowest such ratio among the small
+        tokens (at most `SMALL_TOKEN_MAX_COUNT` tools or blocks), and
+        `small_token`, which one (`grid`, `count`); `stale`, whether the
+        fresh one is better by more than `STALE_DICTIONARY_GAP` on the mean
+        or on a small token.
     """
-    ratio = statistics.geometric_mean(row["fresh_dictionary_bytes"]
-                                      / row["size"]["compressed_bytes"]
-                                      for row in compression_row_list)
+    def get_ratio(row):
+        return row["fresh_dictionary_bytes"] / row["size"]["compressed_bytes"]
+
+    ratio = statistics.geometric_mean(get_ratio(row) for row in compression_row_list)
+    small_row = min((row for row in compression_row_list
+                     if row["count"] <= SMALL_TOKEN_MAX_COUNT), key=get_ratio)
+    small_ratio = get_ratio(small_row)
     return {"version": compression.VERSION, "fresh_over_frozen": ratio,
-            "stale": ratio < 1 - STALE_DICTIONARY_GAP}
+            "small_fresh_over_frozen": small_ratio,
+            "small_token": {"grid": small_row["grid"], "count": small_row["count"]},
+            "stale": min(ratio, small_ratio) < 1 - STALE_DICTIONARY_GAP}
 
 
 def _get_line(point_list):

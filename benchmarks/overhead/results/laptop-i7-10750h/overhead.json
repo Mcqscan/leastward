@@ -15702,6 +15702,11 @@
  "dictionary_staleness": {
   "version": 2,
   "fresh_over_frozen": 1.0,
+  "small_fresh_over_frozen": 1.0,
+  "small_token": {
+   "grid": "blocks",
+   "count": 1
+  },
   "stale": false
  }
 }
