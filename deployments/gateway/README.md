@@ -284,12 +284,16 @@ and gets a token bound to that server.
 
 ## Agent integration
 
-- Send the token with every request:
-  `Authorization: Bearer <biscuit base64>`. Keep it in the harness, out of
-  the model's context.
+- Send the token with every request: `Authorization: Bearer <token>`, the
+  token as the issuer handed it out (compressed, `agentdiet-deflate-1.…`;
+  the gateway also reads plain base64 tokens). Keep it in the harness, out
+  of the model's context.
 - Before delegating to a sub-agent, attenuate the token with
-  `agentdiet.caveats.compile_caveat_block` and `token.append(block)`. This is
-  offline: the gateway is not contacted. Tools the caveat block removes
+  `agentdiet.caveats.compile_caveat_block` and `token.append(block)`, after
+  reading it with `agentdiet.compression.decompress_token` and
+  `Biscuit.from_bytes`, and hand it on with
+  `agentdiet.compression.compress_token`. This is offline: the gateway is
+  not contacted. Tools the caveat block removes
   disappear from the sub-agent's `tools/list`.
 - Raw Datalog caveats: an argument check must end with
   `or mcp:listing(true)`, as compiled checks do. Without it, the gateway
