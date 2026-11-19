@@ -1,6 +1,6 @@
 # The AgentDiet profile
 
-Version 0.2, 2026-11-17. Copyright 2026 MCQ SAS. Editor: Konstantin Akhmadeev.
+Version 0.3, 2026-11-19. Copyright 2026 MCQ SAS. Editor: Konstantin Akhmadeev.
 
 The conformance vectors of this version are in [`vectors/`](vectors/) (`vectors/VERSION`); changes between versions are in [`CHANGELOG.md`](CHANGELOG.md). The reasons behind the rules are in [`rationale.md`](rationale.md), which is not normative.
 
@@ -63,11 +63,11 @@ The vectors show the rules; they do not replace them. A rule no vector pins (a S
 
 | Version | Value | Where it is written | Changes when |
 | --- | --- | --- | --- |
-| Profile | `0.2` | this document, `vectors/VERSION`, `emitter.profile` of audit events (section 10.2) | a vector or a normative rule changes |
+| Profile | `0.3` | this document, `vectors/VERSION`, `emitter.profile` of audit events (section 10.2) | a vector or a normative rule changes |
 | Compiler | `2` | `ad:compiler(2)` in grant blocks (section 6.1) | the compiled text changes so that an authorizer or a reader of the previous version would decide or read a block differently |
 | Projection | `1` | `mcp:projection(1)`, emitted by authorizers (section 2.2), and the projection check of every block (section 6.4) | the projection emits facts the previous version does not |
 
-Version 0.2 of the profile requires compiler 2 (`MIN_COMPILER_VERSION`, section 7.1) and projection 1. Blocks and authorizers use Biscuit's Datalog 3.3 (section 2.1), and blocks are compared in the rendering of biscuit-rust 6.0.0 (section 6.6).
+Version 0.3 of the profile requires compiler 2 (`MIN_COMPILER_VERSION`, section 7.1) and projection 1. Blocks and authorizers use Biscuit's Datalog 3.3 (section 2.1), and blocks are compared in the rendering of biscuit-rust 6.0.0 (section 6.6).
 
 After 0.1, every change to a vector or to a normative rule gives a new profile version, recorded in [`CHANGELOG.md`](CHANGELOG.md). Corrections that change no rule (wording, notes, examples, the rationale) do not. While the major version is 0, a new minor version may refuse what the previous one accepted; an implementation states the profile version it conforms to.
 
@@ -718,13 +718,33 @@ Vectors:
   - `authorization/all_items_in_nullable_null`
   - `authorization/max_items_nullable_null`
 
+**Absence**, on any argument the schema declares (else `unknown_path`), typed or not, scalar, object or array:
+
+| Type | Parameters | Conditions |
+| --- | --- | --- |
+| `absent` | none | `reject`: `mcp:arg(PATH, $absent)`, `$absent != null`; `reject`: `mcp:arg_container(PATH, $absent_kind)` |
+
+- The argument is not sent: an absent argument passes, and so does an explicit `null` (on a nullable argument, `null` means "not set", as under `forbid`); any other value denies, and so does an object or an array, empty ones included, through its container fact. The constraint needs no type, so it has no `wrong_type` or `untyped_argument` refusal; it has no `required`. Biscuit 3.3 compares terms of different types with `!=` (section 2.1): `$absent != null` holds for any value but `null`, without an evaluation error.
+  - `compilation/absent_scalar`
+  - `compilation/absent_object`
+  - `rejection/unknown_path_absent`
+  - `rejection/json_absent_required`
+  - `authorization/absent_absent`
+  - `authorization/absent_null`
+  - `authorization/absent_value`
+  - `authorization/absent_listing`
+  - `authorization/absent_object_empty`
+  - `authorization/absent_object_absent`
+  - `authorization/absent_nested_sibling`
+  - `authorization/absent_nested_present`
+
 **Typed string constraints**, on a **string argument**: a type set that is `{string}`, `null` aside, without `format: date-time`. Except `email_list_in_domain` and `max_length`, they also apply to an **array of strings**: a type set that is `{array}`, `null` aside, whose `items` is a string argument.
 
 | Type | Parameters | Expression `E` on `$v` |
 | --- | --- | --- |
 | `email_in_domain` | `domains`, `include_subdomains` (default `false`), `required` | `$v.matches(PATTERN)` |
 | `email_list_in_domain` | `domains`, `include_subdomains` (default `false`), `required` | `$v.matches(PATTERN)` |
-| `url_host_in` | `hosts`, `include_subdomains` (default `false`), `schemes` (default `["https"]`), `ports` (optional), `required` | `$v.matches(PATTERN)` |
+| `url_host_in` | `hosts`, `include_subdomains` (default `false`), `schemes` (default `["https"]`), `ports` (optional), `default_scheme` (optional), `required` | `$v.matches(PATTERN)` |
 | `path_beneath` | `root`, `required` | `$v.matches(PATTERN)` |
 | `name_prefix` | `prefix`, `required` | `$v.matches(PATTERN) && !$v.contains("..") && !$v.contains("//") && !$v.ends_with(".lock")` |
 | `max_length` | `max` (a count `N`, in UTF-8 bytes), `required` | `$v.length() <= N` |
@@ -739,6 +759,7 @@ Vectors:
   - `compilation/url_host_in_required`
   - `compilation/url_host_in_optional_schemes_ports`
   - `compilation/url_host_in_port_without_default`
+  - `compilation/url_host_in_default_scheme`
   - `compilation/path_beneath_required`
   - `compilation/path_beneath_optional`
   - `compilation/path_beneath_root`
@@ -787,7 +808,7 @@ Each typed string constraint accepts a strict grammar that common parsers read o
   - `authorization/email_list_in_domain_one_outside`
   - `authorization/email_list_in_domain_semicolon`
   - `authorization/email_list_in_domain_trailing_comma`
-- `url_host_in`: `scheme://host[:port]`, then the end, or `/`, `?` or `#` followed by printable ASCII without spaces; no user info, no IP literal, no `%` or `\` before the path.
+- `url_host_in`: `scheme://host[:port]`, then the end, or `/`, `?` or `#` followed by printable ASCII without spaces; no user info, no IP literal, no `%` or `\` before the path. With `default_scheme`, also `host[:port]` followed by the same: a URL without a scheme, which the tool reads as a URL of the default scheme.
   - `authorization/url_host_in_match`
   - `authorization/url_host_in_scheme`
   - `authorization/url_host_in_user_info`
@@ -798,6 +819,15 @@ Each typed string constraint accepts a strict grammar that common parsers read o
   - `authorization/url_host_in_subdomains_subdomain`
   - `authorization/url_host_in_subdomains_suffix`
   - `authorization/url_host_in_subdomains_label_boundary`
+  - `authorization/url_host_in_default_scheme_no_scheme`
+  - `authorization/url_host_in_default_scheme_no_scheme_path`
+  - `authorization/url_host_in_default_scheme_scheme`
+  - `authorization/url_host_in_default_scheme_other_scheme`
+  - `authorization/url_host_in_default_scheme_other_host`
+  - `authorization/url_host_in_default_scheme_user_info`
+  - `authorization/url_host_in_default_scheme_network_path`
+
+  A string without a scheme is a relative reference to URL parsers (RFC 3986, WHATWG): `example.com/a` resolves against a base URL, and `example.com:8080` reads as the scheme `example.com`. A constraint with `default_scheme` holds only when the tool adds the scheme before it parses the string; `default_scheme` is off unless the policy sets it.
 - `path_beneath`: the root itself or an absolute path beneath it, segments of `[A-Za-z0-9._ -]`, never `.` or `..`, no empty segment, no trailing slash. A lexical check: it holds only if the executor does not follow links out of the root.
   - `authorization/path_beneath_root`
   - `authorization/path_beneath_beneath`
@@ -831,8 +861,10 @@ Each typed string constraint accepts a strict grammar that common parsers read o
   - `rejection/grammar_domain_trailing_dot`
 - `schemes`: a non-empty array of schemes (`rejection/json_empty_schemes`), each matching `ALPHA *(ALPHA / DIGIT / "+" / "-" / ".")` once in lower case; written in lower case, duplicates removed (`rejection/grammar_scheme`).
 - `ports`: absent, `null`, or a non-empty array of integers from 1 to 65535; duplicates removed.
+- `default_scheme`: absent, `null`, or one of `schemes` in any letter case (`rejection/grammar_default_scheme`); written in lower case, and the schemes are then written with it first, the others in their order: a pattern cannot say which scheme is the default, so the first one is (section 8.3).
   - `rejection/json_empty_ports`
   - `rejection/grammar_port`
+  - `rejection/json_default_scheme_not_string`
 - `root`: an absolute POSIX path: `/` alone, or `/` followed by segments separated by `/`, each made of letters, digits, `.`, `_`, space and `-` and neither `.` nor `..`, with an optional trailing `/` which is removed.
   - `rejection/grammar_root_relative`
   - `rejection/grammar_root_dot_dot`
@@ -853,12 +885,12 @@ Each typed string constraint accepts a strict grammar that common parsers read o
 | --- | --- |
 | `email_in_domain` | `^ADDRESS$` |
 | `email_list_in_domain` | `^ADDRESS(?:, ?ADDRESS)*$` |
-| `url_host_in` | `^(?:ci(s1)\|ci(s2)\|...)://SUBDOMAINS(?:ci(h1)\|ci(h2)\|...)PORTREST$`, `REST` = `(?:[/?#][!-~]*)?` |
+| `url_host_in` | `^START(?:ci(h1)\|ci(h2)\|...)PORTREST$`, `REST` = `(?:[/?#][!-~]*)?` |
 | `path_beneath`, root `/` | `^/(?:SEGMENT(?:/SEGMENT)*)?$` |
 | `path_beneath`, other roots | `^lit(root)(?:/SEGMENT)*$` |
 | `name_prefix` | `^lit(prefix)[A-Za-z0-9._/-]*$` |
 
-The `PORT` part of `url_host_in`: without `ports`, `(?::[1-9][0-9]*)?`; with `ports` listing the default port of every scheme (80 for `http` and `ws`, 443 for `https` and `wss`; other schemes have none), `(?::(?:p1|p2|...))?`; otherwise `:(?:p1|p2|...)`, the port required. Ports are written in their order.
+The `START` part of `url_host_in` is `(?:ci(s1)|ci(s2)|...)://SUBDOMAINS`, the schemes in order; with `default_scheme`, the scheme and `://` are optional: `(?:(?:ci(s1)|ci(s2)|...)://)?SUBDOMAINS`. The `PORT` part of `url_host_in`: without `ports`, `(?::[1-9][0-9]*)?`; with `ports` listing the default port of every scheme (80 for `http` and `ws`, 443 for `https` and `wss`; other schemes have none), `(?::(?:p1|p2|...))?`; otherwise `:(?:p1|p2|...)`, the port required. Ports are written in their order.
 
 Biscuit's `.matches()` evaluates a pattern with Rust's `regex` crate and searches the whole string. The patterns use only constructs that Rust's `regex`, ECMAScript and Python's `re` read alike: ASCII character classes, non-capturing groups, alternation, `*`, `+`, `?`, and the anchor `^`, without a multi-line flag. They end with the anchor `$`, which is the end of the text in Rust's `regex` and ECMAScript; in some engines (Python's `re`, PCRE) it also matches before a final line feed. A reader that decides with such an engine whether a constraint accepts a string (section 8.7) MUST match the whole string (`re.fullmatch` in Python), or use the end-of-text anchor (`\Z` in Python, `\z` in PCRE) in place of `$`: `alice@example.com\n` is refused (`authorization/email_in_domain_trailing_newline`). Letters are matched in either case by classes (`[Ee]`), never by a case-insensitive flag, which would fold non-ASCII characters (the Kelvin sign) onto ASCII letters. A compiler SHOULD test each pattern it builds against a sample the pattern must accept, in Biscuit, before writing it: Biscuit gives no error for an invalid pattern.
 
@@ -1221,6 +1253,7 @@ The guarded conditions, each in its `exists` form (written `exists`) or its `rej
 | `exists` `mcp:arg(PATH, $v)`, `E`; `reject` `mcp:arg(PATH, $v)`, `!(E)`; `reject` `mcp:arg($p, $v)`, `$p.starts_with(PATH), !(E)` | the typed string constraint of `E`; the last form on the items of an array |
 | `reject` `mcp:arg($p, $v)`, `$p.starts_with(PATH), !SET.contains($v)` | `all_items_in` |
 | `reject` `mcp:arg(PATH, VALUE)` | `forbid` |
+| `reject` `mcp:arg(PATH, $absent)`, `$absent != null`; `reject` `mcp:arg_container(PATH, $absent_kind)` | `absent` |
 | `reject` `mcp:arg(PATH_N, $item)`; `reject` `mcp:arg_container(PATH_N, $item_kind)` | `max_items` on `PATH_N` without its last step, with `max` that step, which MUST be an integer, `PATH_N` having at least two steps |
 | `exists` `mcp:arg_container(PATH, $k)`, `$k == "array"` | `required_array`: the array at `PATH` is required |
 
@@ -1228,11 +1261,13 @@ Vectors:
 
 - `reject` `mcp:arg(PATH_N, $item)`; `reject` `mcp:arg_container(PATH_N, $item_kind)`:
   - `decompilation/max_items_string_step`
+- `reject` `mcp:arg(PATH, $absent)`, `$absent != null`:
+  - `decompilation/absent_without_null_exclusion`
 
 The guard's `S` and `T` MUST be strings and `PATH` a non-empty array. Then:
 
 - **Required.** The `exists` form reads as required, the `reject` forms as optional; the items form of a typed string constraint reads as optional, since whether its array is required is the separate `required_array` check.
-- **Patterns.** `E` is `$v.matches(PATTERN)`, the `name_prefix` expression with its pattern, or `$v.length() <= N` (`max_length`). A `PATTERN` reads as the typed string constraint whose normalised parameters build exactly that text (section 5.5): `email_in_domain`, `email_list_in_domain` (not in the items form), `url_host_in` or `path_beneath` for `.matches`, `name_prefix` for its own expression. There is at most one; when there is none, the check is unrecognised. So only patterns a compiler writes are recognised.
+- **Patterns.** `E` is `$v.matches(PATTERN)`, the `name_prefix` expression with its pattern, or `$v.length() <= N` (`max_length`). A `PATTERN` reads as the typed string constraint whose normalised parameters build exactly that text (section 5.5): `email_in_domain`, `email_list_in_domain` (not in the items form), `url_host_in` or `path_beneath` for `.matches`, `name_prefix` for its own expression. There is at most one; when there is none, the check is unrecognised. So only patterns a compiler writes are recognised. A `url_host_in` pattern whose scheme part is optional reads with `default_scheme` its first scheme.
 - **Units.** With the tool's schema, a value or bound read as an integer at a path whose node (section 3.4, in the normalised schema; for `all_items_in`, the node of `items`) has `number` in its type set is divided by 10^6, exactly: the value in real units. Without the schema, values stay in projected units (`decompilation/projected_units_without_schema`). In the JSON form, a bound read back is written as an integer when integral, else as its shortest decimal string (`compilation/at_most_number_canonical_readback`).
 - **Parameters.** The constraint read back MUST satisfy the parameter rules of its type (sections 5.2 and 5.5), else the check is unrecognised: a hand-written string holding `\` or a line break matches a shape but is not read as a constraint (`decompilation/backslash_in_string`). A value read back (`VALUE`, the items of `SET`) is a string, an integer, a boolean or a date, and a set is not empty; a bound (`MIN`, `MAX`) is an integer or a date, both bounds of one kind. Any other literal (`null`, an array, a string or boolean bound such as `$v >= "5"`) makes the check unrecognised.
   - `decompilation/string_bound`
@@ -1362,7 +1397,7 @@ A typed string constraint on the items of an array (`email_in_domain`, `url_host
 | `at_most`, `at_least`, `between` | `maximum`, `minimum`, or both |
 | `all_items_in` | `items.enum`, the values in the order of section 8.6; none when one is a date-time |
 | `max_items` | `maxItems` |
-| others | none: a `pattern` may be read differently by a validator's engine, `maxLength` counts characters where the check counts bytes, and a string comparison of date-times would be stricter than the instants |
+| others | none: a `pattern` may be read differently by a validator's engine, `maxLength` counts characters where the check counts bytes, a string comparison of date-times would be stricter than the instants, and `absent` passes `null`, which a keyword forbidding the member would refuse |
 
 Numbers are written as JSON numbers: integral values as integers, others as the nearest binary64. Intersections: the smallest `maximum` and `maxItems`, the largest `minimum`, the values of `const` and `enum` in common, kept in the order of the first list (equality of JSON values: `1` equals `1.0`, not `true`). The argument is required when one of its constraints is.
 
@@ -1402,6 +1437,7 @@ Vectors:
 - `listing/singular_counts`
 - `listing/string_grammars`
 - `listing/forbid_and_email_list`
+- `listing/absent_and_default_scheme`
 
 ### 8.6 Quoting
 
@@ -1439,14 +1475,14 @@ Each constraint has a **requirement** `R`, a **description** for listings, and a
 | `all_items_in` | `one of Q(values)` | |
 | `email_in_domain` | `one bare email address in DOMAINS` | `send one bare address per item or argument, e.g. name@D` |
 | `email_list_in_domain` | `bare email addresses in DOMAINS, separated by commas` | `e.g. name@D, other@D` |
-| `url_host_in` | `a URL (SCHEMES) on DOMAINS[, port PORTS], without user info` | `e.g. URL` |
+| `url_host_in` | `a URL (SCHEMES[, or without a scheme for DEFAULT]) on DOMAINS[, port PORTS], without user info` | `e.g. URL` |
 | `path_beneath` | `` Q(root) or an absolute path beneath it, without `.` or `..` segments, `//`, `\` or a trailing slash `` | `e.g. Q(example)`, the example `/name` for the root `/`, else the root followed by `/name` |
 | `name_prefix` | `` a name starting with Q(prefix), made of letters, digits, `.`, `_`, `/` and `-`, without `..`, `//` or a `.lock` suffix `` | `e.g. Q(prefix + "name")` |
 | `max_length` | `at most COUNT long (UTF-8)`, `COUNT` in bytes | `shorten it` |
 
-`DOMAINS` is the domains (or hosts) joined by ` or `, followed by ` (or a subdomain)` with `include_subdomains`; `D` the first domain; `SCHEMES` the schemes joined by ` or `; `PORTS` the ports joined by ` or `, the part in brackets only when the constraint lists ports; `URL` is the first scheme, `://`, the first host, `:` and the first port only when the pattern refuses the URL without one, then `/`.
+`DOMAINS` is the domains (or hosts) joined by ` or `, followed by ` (or a subdomain)` with `include_subdomains`; `D` the first domain; `SCHEMES` the schemes joined by ` or `; `DEFAULT` the default scheme, the part in brackets only with `default_scheme`; `PORTS` the ports joined by ` or `, the part in brackets only when the constraint lists ports; `URL` is the first scheme, `://`, the first host, `:` and the first port only when the pattern refuses the URL without one, then `/`.
 
-**Description.** `` `P`: R ``, then ` (every item)` where section 8.5 says, then ` (required)` or ` (when present)`; for `path_beneath`, followed by `; holds only if the server does not follow symlinks out of Q(root)`. Three types have their own: `all_items_in`: `` `P`: every item one of Q(values) ``; `forbid`: `` `P`: anything but Q(value) ``; `max_items`: `` `P`: at most COUNT ``, `COUNT` in items.
+**Description.** `` `P`: R ``, then ` (every item)` where section 8.5 says, then ` (required)` or ` (when present)`; for `path_beneath`, followed by `; holds only if the server does not follow symlinks out of Q(root)`. Four types have their own: `all_items_in`: `` `P`: every item one of Q(values) ``; `forbid`: `` `P`: anything but Q(value) ``; `max_items`: `` `P`: at most COUNT ``, `COUNT` in items; `absent`: `` `P`: must be left out ``.
 
 **Explanation** of a violation, `V` the argument's value: `` `P` = Q(V) is not R; HINT ``, `; HINT` only where the table gives a hint. These cases take precedence, in this order:
 
@@ -1468,6 +1504,7 @@ Vectors of the common case:
 - `refusal/email_in_domain_subdomains`
 - `refusal/email_list_in_domain`
 - `refusal/url_host_in`
+- `refusal/url_host_in_default_scheme`
 - `refusal/path_beneath`
 - `refusal/name_prefix`
 - `refusal/max_length`
@@ -1475,7 +1512,7 @@ Vectors of the common case:
 
 A typed string constraint **accepts** a string its grammar accepts (section 5.5; `max_length`: at most `N` UTF-8 bytes). For the items of an array, `all_items_in` accepts an item equal to one of its values as a JSON value (numbers by value, booleans only as booleans), a date-time string when it names the same instant, in whole seconds, as a value.
 
-Two types explain differently: `forbid`: an object or array, `` `P` must be a single value ``; otherwise `` `P` = Q(V) is forbidden `` (`refusal/forbid`). `max_items`: an array of `K` items, `` `P` has COUNT_K, more than N; send at most N, in several calls if needed ``; otherwise `` `P` must have at most COUNT_N `` (`refusal/max_items`).
+Three types explain differently: `forbid`: an object or array, `` `P` must be a single value ``; otherwise `` `P` = Q(V) is forbidden `` (`refusal/forbid`). `max_items`: an array of `K` items, `` `P` has COUNT_K, more than N; send at most N, in several calls if needed ``; otherwise `` `P` must have at most COUNT_N `` (`refusal/max_items`). `absent`, whatever the value: `` `P` must be left out; this token does not allow it `` (`refusal/absent`, `refusal/absent_object`).
 
 ## 9. Authority modes
 
@@ -1553,7 +1590,7 @@ Every event has:
 
 - `event`: its kind;
 - `at`: the time of the event, RFC 3339 in UTC: `YYYY-MM-DDThh:mm:ss.sssZ`, milliseconds truncated, not rounded (`audit/call_allowed`, whose time is `2026-06-01T00:00:00.123456Z`);
-- `emitter`: an object with `kind` (`issuer`, `gateway`, `server` for an MCP server that authorizes its own calls, or `harness`), `name` and `profile` (`"0.2"`). The `name` identifies the emitter among the deployment's: the issuer's identifier (its OAuth `issuer` URL), the gateway's public base URL, the server's canonical URI, or a name the harness is given;
+- `emitter`: an object with `kind` (`issuer`, `gateway`, `server` for an MCP server that authorizes its own calls, or `harness`), `name` and `profile` (`"0.3"`). The `name` identifies the emitter among the deployment's: the issuer's identifier (its OAuth `issuer` URL), the gateway's public base URL, the server's canonical URI, or a name the harness is given;
 - `token`, when the token is verified (every event but a `token_rejected` of class `malformed_or_untrusted`; always in a `request_rejected`):
   - `revocation_ids`: the token's revocation identifiers, one per block, in block order, in lower-case hexadecimal, as Biscuit gives them. Appending a block keeps the ids of the earlier blocks and adds one, so the ids of a token start with those of the token it was attenuated from: this is how events of one chain are joined;
   - `user`: the user of the authority block, read as section 7.2 says, or `null`;
@@ -1771,11 +1808,12 @@ A constraint is an object with a `type`, a `path` and the members of its type, a
 | `forbid` | `value` |
 | `email_in_domain` | `domains`, `include_subdomains`, `required` |
 | `email_list_in_domain` | `domains`, `include_subdomains`, `required` |
-| `url_host_in` | `hosts`, `include_subdomains`, `schemes`, `ports`, `required` |
+| `url_host_in` | `hosts`, `include_subdomains`, `schemes`, `ports`, `default_scheme`, `required` |
 | `path_beneath` | `root`, `required` |
 | `name_prefix` | `prefix`, `required` |
 | `max_length` | `max` (a count, in UTF-8 bytes), `required` |
 | `max_items` | `max` (a count) |
+| `absent` | none |
 
 The members, with the JSON values they take (section 5.2 gives their rules):
 
@@ -1792,6 +1830,7 @@ The members, with the JSON values they take (section 5.2 gives their rules):
 | `schemes` | a non-empty array of non-empty strings | `["https"]` |
 | `include_subdomains` | a boolean | `false` |
 | `ports` | a non-empty array of integral numbers, or `null` | `null`: any port (section 5.5) |
+| `default_scheme` | a non-empty string, or `null` | `null`: a scheme is required (section 5.5) |
 | `root`, `prefix` | a non-empty string | refused |
 
 Vectors:
@@ -1814,7 +1853,7 @@ A malformed form is refused with the code `json_form`; a well-formed parameter t
 An implementation that writes policies in the JSON form (an emitter in `policies`, chapter 10; a reader describing a constraint read back, section 8.3) writes them so that reading them again gives the same policies, and two implementations write the same JSON value:
 
 - a tool policy has its three members, `constraints` included when empty;
-- a constraint has every member of its type, defaults included, except `after`, `before` and `ports`, which are written only when set;
+- a constraint has every member of its type, defaults included, except `after`, `before`, `ports` and `default_scheme`, which are written only when set;
 - `values` are in the order of section 8.6: booleans (`false` first), numbers in numeric order, strings in code point order, date-times in time order. A value is written once.
   - `compilation/set_numeric_order`
   - `compilation/set_string_order`
@@ -1846,7 +1885,7 @@ An argument is offered when its path is made of property names only, every node 
 | `boolean` | `{boolean}` | `equals` |
 | `array` | `{array}`, whose items are of kind `string`, `integer`, `number` or `boolean` (the item kind) | `all_items_in`, `max_items`; for items of kind `string`, also `email_in_domain`, `url_host_in`, `path_beneath`, `name_prefix` |
 
-Objects are not offered (their properties are), nor untyped arguments, paths through `additionalProperties`, or arrays of objects or arrays. `forbid` is not offered on strings, where a variant of the value (letter case, spaces) passes it; a policy may still use it.
+Objects are not offered (their properties are), nor untyped arguments, paths through `additionalProperties`, or arrays of objects or arrays. `forbid` is not offered on strings, where a variant of the value (letter case, spaces) passes it; `absent` is not offered on any kind. A policy may still use both.
 
 Each argument has its `path`, `kind`, `item_kind` for arrays, `format` (or `item_format`) when the schema gives one, its `description`, the offered `constraint_types`, and `suggested_types`: constraint types to propose first, each with the reason for it, in this order and each type once:
 

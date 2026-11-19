@@ -8,6 +8,27 @@ changes are grouped by subproject, then by type (Added, Changed, Removed,
 Fixed, Security). Each entry says what now behaves differently and why it
 matters; the commits hold the implementation details.
 
+## 2026-11-19
+
+### python/agentdiet
+
+#### Added
+
+- `Absent(path)` (`absent` in the JSON form): the argument must not be
+  sent; an explicit `null` passes. A grant can now keep an optional argument
+  the task never sets, such as the recipient of a scheduled transfer, from
+  being added by an injected call. It applies to any declared argument and
+  is not offered by `json_form.get_argument_list`.
+- `UrlHostIn(..., default_scheme=...)` (`default_scheme` in the JSON form):
+  also accepts a URL without a scheme (`www.example.com/page`), read as a
+  URL of that scheme, which must be one of the schemes. Off by default.
+  The default scheme is stored first among the schemes, so that the
+  compiled pattern reads back with it.
+
+#### Changed
+
+- Profile 0.3: audit events carry `emitter.profile` `"0.3"`; 646 vectors.
+
 ## 2026-11-17
 
 ### python/agentdiet

@@ -24,11 +24,12 @@ Implementation details:
         email_in_domain       {path, domains, include_subdomains?, required?}
         email_list_in_domain  {path, domains, include_subdomains?, required?}
         url_host_in           {path, hosts, include_subdomains?, schemes?,
-                               ports?, required?}
+                               ports?, default_scheme?, required?}
         path_beneath          {path, root, required?}
         name_prefix           {path, prefix, required?}
         max_length            {path, max, required?}   (UTF-8 bytes)
         max_items             {path, max}
+        absent                {path}
     - Numeric bounds (`min`, `max`) are parsed as `Decimal` from a JSON
       number or a decimal string, so `"0.1"` stays exact. A decimal string
       is ASCII digits with an optional leading `-` and an optional
@@ -60,7 +61,8 @@ Implementation details:
     - `constraint_to_json()` is the inverse of `constraint_from_json()`, e.g.
       to show or compare a constraint read back from a block
       (`agentdiet.caveats.decompiler`): every key of its type, defaults
-      included (`ports` and the bounds of `date_range` only when set);
+      included (`ports`, `default_scheme` and the bounds of `date_range`
+      only when set);
       `values` in the order of refusals and listings (`cv.sort_values`:
       booleans, numbers by value, strings by code point, date-times by
       time); bounds (`min`, `max`) as an int
@@ -87,6 +89,8 @@ Implementation details:
       strings also get `ITEM_CONSTRAINT_TYPES_BY_KIND["string"]`, checked on
       every item). `forbid` is not offered for strings: it is bypassed by a
       variant of the value (letter case, spaces); it is still parsed.
+      `absent` is not offered (no kind lists it): a grant
+      writer that knows an argument must stay unset writes it directly.
     - `suggested_types` lists, in order and without duplicates, the types
       suggested by the argument's `format` (`email`, `idn-email`; `uri`,
       `iri`, `url`), by its name (`to`, `cc`, `bcc`, `recipient*`, `email`;
@@ -164,11 +168,13 @@ CONSTRAINT_KEY_SET_BY_TYPE = {
         "forbid": ["value"],
         "email_in_domain": ["domains", "include_subdomains", "required"],
         "email_list_in_domain": ["domains", "include_subdomains", "required"],
-        "url_host_in": ["hosts", "include_subdomains", "schemes", "ports", "required"],
+        "url_host_in": ["hosts", "include_subdomains", "schemes", "ports", "default_scheme",
+                        "required"],
         "path_beneath": ["root", "required"],
         "name_prefix": ["prefix", "required"],
         "max_length": ["max", "required"],
         "max_items": ["max"],
+        "absent": [],
     }.items()
 }
 CONSTRAINT_TYPES_BY_KIND = {
@@ -272,7 +278,7 @@ def constraint_to_json(constraint):
     json_dict = {"type": constraint_type, "path": list(constraint.path_list)}
     for key, attribute in _FIELD_BY_TYPE[constraint_type][1]:
         value = getattr(constraint, attribute)
-        if value is None and key in ("after", "before", "ports"):
+        if value is None and key in ("after", "before", "ports", "default_scheme"):
             continue
         if key in ("min", "max") and isinstance(value, Decimal):
             json_dict[key] = _decimal_to_json(value)
@@ -470,6 +476,12 @@ def _get_str(json_dict, key):
     return value
 
 
+def _get_optional_str(json_dict, key):
+    if json_dict.get(key) is None:
+        return None
+    return _get_str(json_dict, key)
+
+
 def _get_str_list(json_dict, key, default=None):
     if key not in json_dict and default is not None:
         return list(default)
@@ -641,11 +653,13 @@ _FIELD_BY_TYPE = {
     "url_host_in": (cv.UrlHostIn, [("hosts", "host_list"),
                                    ("include_subdomains", "include_subdomains"),
                                    ("schemes", "scheme_list"), ("ports", "port_list"),
+                                   ("default_scheme", "default_scheme"),
                                    ("required", "required")]),
     "path_beneath": (cv.PathBeneath, [("root", "root"), ("required", "required")]),
     "name_prefix": (cv.NamePrefix, [("prefix", "prefix"), ("required", "required")]),
     "max_length": (cv.MaxLength, [("max", "max_length"), ("required", "required")]),
     "max_items": (cv.MaxItems, [("max", "max_count")]),
+    "absent": (cv.Absent, []),
 }
 
 _PARSER_BY_TYPE = {
@@ -668,9 +682,10 @@ _PARSER_BY_TYPE = {
     "url_host_in": lambda d, p: cv.UrlHostIn(
         p, _get_str_list(d, "hosts"), _get_bool(d, "include_subdomains", False),
         tuple(_get_str_list(d, "schemes", default=["https"])), _get_port_list(d, "ports"),
-        _get_required(d)),
+        _get_required(d), _get_optional_str(d, "default_scheme")),
     "path_beneath": lambda d, p: cv.PathBeneath(p, _get_str(d, "root"), _get_required(d)),
     "name_prefix": lambda d, p: cv.NamePrefix(p, _get_str(d, "prefix"), _get_required(d)),
     "max_length": lambda d, p: cv.MaxLength(p, _get_count(d, "max"), _get_required(d)),
     "max_items": lambda d, p: cv.MaxItems(p, _get_count(d, "max")),
+    "absent": lambda d, p: cv.Absent(p),
 }

@@ -13,7 +13,8 @@ Intention:
     - typed string constraints, each accepting only a strict grammar that
       common parsers read one way (typed_constraints_plan.md):
       `EmailInDomain`, `EmailListInDomain`, `UrlHostIn`, `PathBeneath`,
-      `NamePrefix`, `MaxLength`; and `MaxItems` for arrays.
+      `NamePrefix`, `MaxLength`; and `MaxItems` for arrays;
+    - `Absent`: the argument is not sent (an explicit `null` passes).
     Every constraint also describes itself in plain words (`describe`) and
     explains a refusal with a way to fix the call (`explain_violation`), for
     the models and users that read refusals.
@@ -109,6 +110,19 @@ Implementation details:
       - `describe(is_array=True)` adds "(every item)", for callers that
         know the argument is an array (the constraint does not: it reads
         the schema only when compiled).
+    - `Absent` applies to any path the schema declares, typed or not: two
+      `reject if`, one on a leaf other than `null` at the path
+      (`$absent != null`; Biscuit 3.3 compares terms of different types
+      without an error), one on a container there. Its variables
+      (`$absent`, `$absent_kind`) keep its checks from reading like
+      `MaxItems` or `Forbid`. No schema keyword in listings (it passes
+      `null`).
+    - `UrlHostIn(default_scheme=...)` also accepts a URL without
+      `scheme://`, read with that scheme (one of the schemes, else
+      `parameter_grammar`): the scheme part of the pattern becomes
+      optional. A pattern cannot say which scheme is the default, so the
+      default is stored first in `scheme_list`; the decompiler reads it
+      back as the first scheme.
     - `MaxItems` rejects an item or a container at index `max_count`;
       indexes are contiguous, so that exists only with more items (an
       object or array at that index leaves only `mcp:arg_container`). Its
@@ -230,7 +244,7 @@ Implementation details:
       and date-time values (a string comparison would be stricter than the
       instant), the string grammars (a `pattern` may be read differently by
       the validator's regex engine), `MaxLength` (JSON Schema counts
-      characters, the check bytes) and `Forbid`. Whether the argument is
+      characters, the check bytes), `Forbid` and `Absent`. Whether the argument is
       required is the constraint's `required`, not part of the fragment.
     - not in v1: OR across arguments, cumulative budgets, JSON serialization
       of constraints.
@@ -325,6 +339,9 @@ CONTAINER_PREDICATE = "mcp:arg_container({path}, $k)"
 FORBID_PREDICATE = "mcp:arg({path}, {value})"
 MAX_ITEMS_LEAF_PREDICATE = "mcp:arg({path}, $item)"
 MAX_ITEMS_CONTAINER_PREDICATE = "mcp:arg_container({path}, $item_kind)"
+ABSENT_LEAF_PREDICATE = "mcp:arg({path}, $absent)"
+ABSENT_LEAF_EXPRESSION = "$absent != null"
+ABSENT_CONTAINER_PREDICATE = "mcp:arg_container({path}, $absent_kind)"
 EQUALS_EXPRESSION = "$v == {value}"
 ONE_OF_EXPRESSION = "{value_set}.contains($v)"
 MIN_EXPRESSION = "$v >= {min_value}"
@@ -708,6 +725,40 @@ class Forbid:
 
 
 @dataclass(frozen=True)
+class Absent:
+    """The argument at `path_list` is not sent.
+
+    An absent argument passes, and so does an explicit `null`; any other
+    value, object or array denies. Applies to any argument the schema
+    declares, typed or not.
+
+    Attributes:
+        path_list (list[str | int]): Argument path, as in `mcp:arg`.
+    """
+
+    path_list: list
+
+    def __post_init__(self):
+        _check_path(self.path_list)
+
+    def compile(self, schema_dict):
+        _get_argument_schema(schema_dict, self.path_list)
+        parameter_dict = {"path": list(self.path_list)}
+        return [_Condition(_REJECT, ABSENT_LEAF_PREDICATE, ABSENT_LEAF_EXPRESSION,
+                           parameter_dict),
+                _Condition(_REJECT, ABSENT_CONTAINER_PREDICATE, "", dict(parameter_dict))]
+
+    def describe(self):
+        return f"`{format_path(self.path_list)}`: must be left out"
+
+    def to_schema_fragment(self):
+        return None
+
+    def explain_violation(self, value):
+        return f"`{format_path(self.path_list)}` must be left out; this token does not allow it"
+
+
+@dataclass(frozen=True)
 class EmailInDomain:
     """The string at `path_list` is one bare email address in a domain.
 
@@ -845,6 +896,12 @@ class UrlHostIn:
             of every scheme (80 for http and ws, 443 for https and wss) is
             listed.
         required (bool): See `EmailInDomain`.
+        default_scheme (str | None): None (default), or one of the
+            schemes: then a URL without `scheme://` (`host[:port]`, then
+            the end or `/`, `?` or `#` and the rest) is also allowed, read
+            as a URL of this scheme. Stored in lower case and moved first
+            in `scheme_list`, so that the pattern, which cannot say which
+            scheme is the default, reads back the same.
     """
 
     path_list: list
@@ -853,6 +910,7 @@ class UrlHostIn:
     scheme_list: tuple = ("https",)
     port_list: list | None = None
     required: bool = True
+    default_scheme: str | None = None
     _pattern: str = field(init=False, repr=False, compare=False)
 
     def __post_init__(self):
@@ -861,12 +919,17 @@ class UrlHostIn:
         host_list = gr.normalize_domain_list(self.host_list)
         scheme_list = gr.normalize_scheme_list(self.scheme_list)
         port_list = gr.normalize_port_list(self.port_list)
+        default_scheme = gr.normalize_default_scheme(self.default_scheme, scheme_list)
+        if default_scheme is not None:
+            scheme_list = [default_scheme,
+                           *[scheme for scheme in scheme_list if scheme != default_scheme]]
         pattern = gr.build_url_pattern(host_list, self.include_subdomains, scheme_list,
-                                       port_list)
+                                       port_list, default_scheme is not None)
         gr.check_pattern(pattern, self._get_example(host_list, scheme_list, port_list))
         object.__setattr__(self, "host_list", host_list)
         object.__setattr__(self, "scheme_list", scheme_list)
         object.__setattr__(self, "port_list", port_list)
+        object.__setattr__(self, "default_scheme", default_scheme)
         object.__setattr__(self, "_pattern", pattern)
 
     def compile(self, schema_dict):
@@ -891,6 +954,8 @@ class UrlHostIn:
 
     def _get_requirement(self):
         scheme_text = " or ".join(self.scheme_list)
+        if self.default_scheme is not None:
+            scheme_text += f", or without a scheme for {self.default_scheme}"
         host_text = _get_domain_text(self.host_list, self.include_subdomains)
         port_text = ""
         if self.port_list is not None:

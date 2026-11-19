@@ -328,16 +328,18 @@ are combined with AND.
 | `Forbid(path, value)`              | argument is not `value`                  | scalar                     |
 | `EmailInDomain(path, domain_list, include_subdomains=False)` | one bare address in a domain | `string`, array of strings |
 | `EmailListInDomain(path, domain_list, include_subdomains=False)` | addresses in a domain, separated by `,` and at most one space | `string` |
-| `UrlHostIn(path, host_list, include_subdomains=False, scheme_list=("https",), port_list=None)` | URL on a host | `string`, array of strings |
+| `UrlHostIn(path, host_list, include_subdomains=False, scheme_list=("https",), port_list=None, default_scheme=None)` | URL on a host | `string`, array of strings |
 | `PathBeneath(path, root)`          | `root` or an absolute path under it      | `string`, array of strings |
 | `NamePrefix(path, prefix)`         | name starting with `prefix`              | `string`, array of strings |
 | `MaxLength(path, max_length)`      | at most `max_length` UTF-8 bytes         | `string`                   |
 | `MaxItems(path, max_count)`        | at most `max_count` items                | array                      |
+| `Absent(path)`                     | argument is not sent, or is `null`       | any                        |
 
 - **Missing arguments.** By default (`required=True`) a missing argument
   denies. With `required=False`, the constraint only applies when the argument
-  is present. `AllItemsIn`, `Forbid` and `MaxItems` always pass on a missing
-  argument.
+  is present. `AllItemsIn`, `Forbid`, `MaxItems` and `Absent` always pass on a
+  missing argument. `Absent` keeps an optional argument the task never needs
+  (a recipient, a destination) unset.
 - **Typed strings.** `EmailInDomain`, `EmailListInDomain`, `UrlHostIn`,
   `PathBeneath` and `NamePrefix` accept only a strict grammar that common
   parsers read one way (bare addresses, URLs without user info, absolute
@@ -346,6 +348,9 @@ are combined with AND.
   lexical check: it holds only if the server does not follow symlinks out of
   `root`** (no symlinks under `root`, the server confined at `root`, or a
   resolver such as `openat2` with `RESOLVE_BENEATH`).
+  `UrlHostIn` with `default_scheme` (one of `scheme_list`) also accepts a URL
+  without a scheme (`www.example.com/page`); set it only for a tool that adds
+  that scheme before parsing the string.
 - **Cost.** A typed string constraint on an array needs a bound on its size:
   without a `MaxItems` on the same path in the same policy, the compiler adds
   `MaxItems(path, 20)` (`cv.DEFAULT_MAX_ITEMS`). A block whose patterns exceed
@@ -433,7 +438,8 @@ Each entry has its `path`, `kind` (and `item_kind`), `format` (and
 (`email`, `uri`), then the argument's name (`to`, `cc`, `url`, `path`,
 `branch`, ...), then its kind. A suggestion never applies by itself. `forbid`
 is not offered for strings (a variant of the value, in letter case or
-spacing, bypasses it), but is still parsed.
+spacing, bypasses it), and `absent` is not offered at all; both are still
+parsed.
 
 `json_form.get_unconstrained_argument_list(policy_list, schema_by_tool_dict)`
 lists the arguments suggested by format or name that a policy leaves

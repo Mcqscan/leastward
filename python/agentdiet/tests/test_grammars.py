@@ -11,7 +11,8 @@ Intention:
       parsers: `email.utils.getaddresses` and `email.headerregistry` find
       exactly the accepted addresses, all in an allowed domain;
       `urllib.parse.urlsplit` and a WHATWG parser (`ada_url`) find the same
-      allowed host and port and no user info; `posixpath.normpath` leaves
+      allowed host and port and no user info (a URL without a scheme,
+      once its default scheme is added); `posixpath.normpath` leaves
       an accepted path unchanged and under the root;
     - pattern parsers: `parse_*_pattern` reads back the parameters of every
       pattern `build_*_pattern` writes, and nothing else;
@@ -135,10 +136,18 @@ def is_address_list(value, domain_list, include_subdomains):
     return True
 
 
-def is_url(value, host_list, include_subdomains, scheme_list, port_list):
+def is_url(value, host_list, include_subdomains, scheme_list, port_list,
+           default_scheme=None):
     scheme, separator, rest = value.partition("://")
-    if not separator or lower_ascii(scheme) not in scheme_list:
-        return False
+    is_scheme = separator and lower_ascii(scheme) in scheme_list
+    if is_scheme and is_url_rest(rest, host_list, include_subdomains, scheme_list, port_list):
+        return True
+    # without a scheme, the whole value is read as host, port and rest
+    return default_scheme is not None and is_url_rest(value, host_list, include_subdomains,
+                                                      scheme_list, port_list)
+
+
+def is_url_rest(rest, host_list, include_subdomains, scheme_list, port_list):
     end = len(rest)
     for delimiter in ":/?#":
         position = rest.find(delimiter)
@@ -253,6 +262,19 @@ valid_plain_url = st.tuples(
     st.sampled_from(["", ":443", ":8443", ":80"]),
     st.sampled_from(["", "/", "/a?b#c"])).map(
     lambda part: f"{part[0]}://{part[1]}{part[2]}{part[3]}")
+# without a scheme, as tools read with a default scheme
+valid_schemeless_url = st.tuples(
+    st.lists(label, max_size=2), st.sampled_from(["foo.com", "Foo.Com"]),
+    st.sampled_from(["", ":443", ":8443", ":80"]),
+    st.sampled_from(["", "/", "/a/b", "?x=1", "#top", "/a?b=c#d", "/x://y", "/@x"])).map(
+    lambda part: f"{'.'.join([*part[0], part[1]])}{part[2]}{part[3]}")
+schemeless_url = st.one_of(
+    st.tuples(st.sampled_from(["", "//", "http:", "https:", "ftp://", ":", "@"]), domain,
+              st.sampled_from(["", ":443", ":8443", ":", ":x", ":0443"]),
+              st.sampled_from(["", "/", "/a?b#c", "?q", "/a b", "\\x", "@evil.com"])).map(
+        "".join),
+    noise,
+)
 valid_name = st.text(alphabet=string.ascii_letters + string.digits + "._/-",
                      max_size=10).map(lambda rest: PREFIX + rest)
 
@@ -270,6 +292,10 @@ URL_TOKEN = make_token(URL_CONSTRAINT)
 URL_PORT_CONSTRAINT = cv.UrlHostIn(["value"], HOST_LIST, scheme_list=("https", "http"),
                                    port_list=[443, 8443])
 URL_PORT_TOKEN = make_token(URL_PORT_CONSTRAINT)
+URL_DEFAULT_SCHEME_CONSTRAINT = cv.UrlHostIn(["value"], HOST_LIST, include_subdomains=True,
+                                             scheme_list=("https", "http"),
+                                             port_list=[443, 8443, 80], default_scheme="http")
+URL_DEFAULT_SCHEME_TOKEN = make_token(URL_DEFAULT_SCHEME_CONSTRAINT)
 PATH_CONSTRAINT = cv.PathBeneath(["value"], ROOT)
 PATH_TOKEN = make_token(PATH_CONSTRAINT)
 NAME_CONSTRAINT = cv.NamePrefix(["value"], PREFIX)
@@ -312,6 +338,21 @@ def test_url_decision_matches_reference(value):
 @EXAMPLE_SETTINGS
 @given(st.one_of(valid_plain_url, url))
 def test_url_with_ports_decision_matches_reference(value):
+    check_same_decision(URL_PORT_TOKEN, URL_PORT_CONSTRAINT, value,
+                        is_url(value, HOST_LIST, False, ["https", "http"], [443, 8443]))
+
+
+@EXAMPLE_SETTINGS
+@given(st.one_of(valid_schemeless_url, schemeless_url, valid_plain_url, url))
+def test_url_with_default_scheme_decision_matches_reference(value):
+    check_same_decision(URL_DEFAULT_SCHEME_TOKEN, URL_DEFAULT_SCHEME_CONSTRAINT, value,
+                        is_url(value, HOST_LIST, True, ["http", "https"], [443, 8443, 80],
+                               default_scheme="http"))
+
+
+@EXAMPLE_SETTINGS
+@given(st.one_of(valid_schemeless_url, schemeless_url))
+def test_url_without_default_scheme_refuses_schemeless(value):
     check_same_decision(URL_PORT_TOKEN, URL_PORT_CONSTRAINT, value,
                         is_url(value, HOST_LIST, False, ["https", "http"], [443, 8443]))
 
@@ -384,6 +425,19 @@ def test_accepted_url_means_the_same_to_url_parsers(value):
 
 
 @EXAMPLE_SETTINGS
+@given(valid_schemeless_url)
+def test_accepted_schemeless_url_means_the_same_with_its_default_scheme(value):
+    assert URL_DEFAULT_SCHEME_CONSTRAINT.accepts(value)
+    assert "://" not in value.split("/", 1)[0]
+    url = "http://" + value
+    split = urlsplit(url)
+    whatwg = ada_url.URL(url)
+    assert split.username is None and whatwg.username == ""
+    assert split.hostname == whatwg.hostname
+    assert is_allowed_domain(whatwg.hostname, HOST_LIST, True)
+
+
+@EXAMPLE_SETTINGS
 @given(valid_path)
 def test_accepted_path_means_the_same_to_posixpath(value):
     assert PATH_CONSTRAINT.accepts(value)
@@ -423,11 +477,15 @@ def test_email_patterns_parse_back(domain_list_value, include_subdomains):
        st.lists(st.sampled_from(["https", "http", "wss", "git+ssh"]), min_size=1, max_size=3,
                 unique=True),
        st.one_of(st.none(), st.lists(st.integers(1, 65535), min_size=1, max_size=3,
-                                     unique=True)))
-def test_url_patterns_parse_back(host_list, include_subdomains, scheme_list, port_list):
-    pattern = gr.build_url_pattern(host_list, include_subdomains, scheme_list, port_list)
+                                     unique=True)),
+       st.booleans())
+def test_url_patterns_parse_back(host_list, include_subdomains, scheme_list, port_list,
+                                 optional_scheme):
+    pattern = gr.build_url_pattern(host_list, include_subdomains, scheme_list, port_list,
+                                   optional_scheme)
+    default_scheme = scheme_list[0] if optional_scheme else None
     assert gr.parse_url_pattern(pattern) == (host_list, include_subdomains, scheme_list,
-                                             port_list)
+                                             port_list, default_scheme)
     assert gr.parse_email_pattern(pattern) is None
     assert gr.parse_path_pattern(pattern) is None
 

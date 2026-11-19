@@ -201,6 +201,13 @@ def test_types_without_keywords_get_the_description_only():
         "`since`: a date-time at or after 2026-01-01T00:00:00Z (when present)"))
 
 
+def test_absent_gets_the_description_only():
+    tool = _annotate(_make_token([cv.Absent(["limit"])]))[0]
+
+    assert tool["inputSchema"] == SCHEMA
+    assert tool["description"].endswith(_suffix("`limit`: must be left out"))
+
+
 @pytest.mark.parametrize(("required", "note"), [(True, "required"), (False, "when present")])
 def test_string_type_on_an_array_describes_every_item(required, note):
     # the item check reads back optional: required comes from the array check

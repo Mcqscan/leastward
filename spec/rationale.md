@@ -1,6 +1,6 @@
 # AgentDiet profile: rationale
 
-Why the profile is written the way it is: the evaluations behind its choices, with what was measured and how to measure it again. Not normative; the profile text says what an implementation must do. Written for version 0.1 of the profile and updated for 0.2, against biscuit-python 0.4.0, biscuit-rust 6.0.0 and biscuit-cli 0.6.0.
+Why the profile is written the way it is: the evaluations behind its choices, with what was measured and how to measure it again. Not normative; the profile text says what an implementation must do. Written for version 0.1 of the profile and updated for 0.2 and 0.3, against biscuit-python 0.4.0, biscuit-rust 6.0.0 and biscuit-cli 0.6.0.
 
 ## Conformance: vectors, by role
 
@@ -210,6 +210,15 @@ Biscuit renders strings without escaping them, and the profile reads blocks back
 - **One kind of value per set.** The JSON form refuses `values` holding more than one kind (strings, numbers, booleans). A Biscuit set holds terms of one type ("set elements must have the same type"), so `one_of` with `["x", 1]` on a `["string", "integer"]` argument would pass the schema checks and then fail to build. Python sets also merge `true` with `1` and `false` with `0`, silently dropping a value.
 - **Bounds on one type.** `at_most`, `at_least` and `between` need an argument typed `integer` and / or `number` only, and `date_range` a date-time string. On `["string", "integer"]`, a bound compiles but a string can only deny, with an evaluation error whose reason says nothing about the bound; refusing the policy tells its author instead.
 - **Integer costs.** The cost model is stated in hundredths of a microsecond, so that the sum of a block is exact in every language: summed as floating-point microseconds, two patterns can add up to just above the budget when their exact sum is the budget (`compilation/cost_at_budget`).
+
+## Absence and URLs without a scheme
+
+Both were added in 0.3, found by checking that the grants of prompt injection benchmarks (AgentDojo, AgentDyn) compile and accept the tasks' own calls.
+
+- **A constraint for absence.** A grant written from a task names the arguments the task sets; an optional argument it never sets stayed free. On AgentDojo's banking suite, `update_scheduled_transaction` takes an optional `recipient`, which injections use to redirect a standing order while the task only changes its amount. Arrays had `max_items: 0`; scalars had nothing. `absent` passes `null` because a nullable argument with a `null` default is how most tool frameworks write "optional" (`str | None = None`), and models send that `null` for "unchanged": refusing it would refuse calls that do what the grant allows. It applies to any declared argument, typed or not, since absence needs no type, and it has no `required`, which would contradict it. It is not offered by the argument list: a planner or a person names the arguments to keep unset from the task, not from the schema.
+- **Two conditions, own variables.** A leaf other than `null` and a container are the two ways an argument can be present; `!=` across types is defined in Biscuit 3.3, so `$absent != null` raises no evaluation error on a string or a number. The variables `$absent` and `$absent_kind` keep the conditions from reading as `max_items` or `forbid` (section 8.3).
+- **URLs without a scheme.** Tools that fetch pages, and models that call them, often write `www.example.com/page`; the reference solutions of AgentDojo's Slack suite and AgentDyn's dailylife suite do in about half their tasks, and `url_host_in` refused every such call. The string is ambiguous to parsers: RFC 3986 and WHATWG read it as a relative reference, resolved against a base URL, and `example.com:8080` as a URL of the scheme `example.com`. It means a URL on the named host only to a tool that adds a scheme first, so the form is accepted only when the policy says which scheme the tool adds, and never by default. The rest of the grammar is unchanged: what follows the host is what follows it in a URL with a scheme, so the host is still the first thing in the string and no user info can precede it.
+- **The default scheme first.** A pattern says that the scheme may be left out, not which one the tool adds. Rather than a second fact or a marker in the pattern, the compiler writes the default scheme first among the schemes, and readers take the first one: the pattern alone reads back exactly, and the order of the schemes, which never changed a decision, now carries the default.
 
 ## Limits: a cost model, not a clock
 

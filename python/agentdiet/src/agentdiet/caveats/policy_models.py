@@ -37,8 +37,8 @@ Implementation details:
       accept the same keys.
     - date bounds are aware datetimes; they are dumped as RFC 3339 strings.
     - `tests/test_policy_models.py` checks that the set of constraint types
-      matches `json_form.CONSTRAINT_TYPES_BY_KIND`, so the two cannot
-      silently drift apart.
+      matches the types `json_form` parses, so the two cannot silently
+      drift apart.
 
 Usage tips:
     from agentdiet.caveats.policy_models import ToolPolicyModel, policy_list_to_json
@@ -200,6 +200,13 @@ class UrlHostInConstraint(_ConstraintBase):
         Field(description="allowed ports, or null for any; a URL without a port is "
                           "allowed only if the default port of every scheme is listed"),
     ] = None
+    default_scheme: Annotated[
+        StrictStr | None,
+        Field(description="one of `schemes`, to also allow a URL without a scheme "
+                          "(www.foo.com/page), which the tool reads as this scheme; null "
+                          "(default) refuses such URLs. Set it only for a tool known to "
+                          "add this scheme before parsing the URL"),
+    ] = None
     required: Required = True
 
 
@@ -243,12 +250,20 @@ class MaxItemsConstraint(_ConstraintBase):
     max: Count
 
 
+class AbsentConstraint(_ConstraintBase):
+    """The argument is not sent: leaving it out, or sending null, passes; any
+    other value denies. For optional arguments the task never needs, which
+    could redirect the call (a recipient, a destination)."""
+
+    type: Literal["absent"]
+
+
 Constraint: TypeAlias = Annotated[
     EqualsConstraint | OneOfConstraint | AtMostConstraint | AtLeastConstraint
     | BetweenConstraint | DateRangeConstraint | AllItemsInConstraint | ForbidConstraint
     | EmailInDomainConstraint | EmailListInDomainConstraint | UrlHostInConstraint
     | PathBeneathConstraint | NamePrefixConstraint | MaxLengthConstraint
-    | MaxItemsConstraint,
+    | MaxItemsConstraint | AbsentConstraint,
     Field(discriminator="type"),
 ]
 

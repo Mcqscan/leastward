@@ -10,10 +10,10 @@ Intention:
     models describe what they accept and refuse.
 
 Implementation details:
-    - the drift tests compare the models' `type` literals with the types
-      offered by `json_form.CONSTRAINT_TYPES_BY_KIND`, and their fields
-      with `json_form.CONSTRAINT_KEY_SET_BY_TYPE` and
-      `json_form.TOOL_POLICY_KEY_SET`.
+    - the drift tests compare the models' `type` literals and their
+      fields with the types `json_form` parses
+      (`json_form.CONSTRAINT_KEY_SET_BY_TYPE`) and their keys, and the
+      policy's fields with `json_form.TOOL_POLICY_KEY_SET`.
 
 Usage tips:
     uv run pytest tests/test_policy_models.py -v
@@ -41,12 +41,7 @@ def make_policy(constraint):
 def test_model_types_match_framework():
     union = typing.get_args(typing.get_args(Constraint)[0])
     model_type_set = {model.model_fields["type"].annotation.__args__[0] for model in union}
-    framework_type_set = {
-        constraint_type
-        for type_list in json_form.CONSTRAINT_TYPES_BY_KIND.values()
-        for constraint_type in type_list
-    }
-    assert model_type_set == framework_type_set
+    assert model_type_set == set(json_form.CONSTRAINT_KEY_SET_BY_TYPE)
 
 
 def test_model_fields_match_framework_keys():
@@ -125,7 +120,7 @@ def test_json_schema_has_discriminated_constraints():
     assert set(discriminator["mapping"]) == {
         "equals", "one_of", "at_most", "at_least", "between", "date_range",
         "all_items_in", "forbid", "email_in_domain", "email_list_in_domain", "url_host_in",
-        "path_beneath", "name_prefix", "max_length", "max_items",
+        "path_beneath", "name_prefix", "max_length", "max_items", "absent",
     }
 
 

@@ -2,6 +2,15 @@
 
 Changes to the profile ([`profile.md`](profile.md)) and its conformance vectors ([`vectors/`](vectors/)), one section per version, newest first. Every change to a vector or a normative rule makes a new version (section 1.3 of the profile); corrections that change no rule are listed under the version they were made in, as "Editorial". Changes to the reference implementation are in the repository's own changelog.
 
+## 0.3 (2026-11-19)
+
+Two constraints found by checking the grants of prompt injection benchmarks (AgentDojo, AgentDyn) against the tasks' own calls.
+
+- **`absent`** (sections 5.4, 8.3, 8.5, 8.7, 11.2, 11.4): a new constraint type, `{path}`, on any argument the schema declares. The argument must not be sent; an explicit `null` passes. Compiles to `reject if ..., mcp:arg(PATH, $absent), $absent != null` and `reject if ..., mcp:arg_container(PATH, $absent_kind)`. Not offered by the argument list.
+- **`default_scheme` of `url_host_in`** (sections 5.4, 5.5, 8.3, 8.7, 11.2, 11.3): optional, one of `schemes`. When set, a URL without a scheme (`host[:port]`, then the end or `/`, `?` or `#` and the rest) is also accepted, read as a URL of that scheme. The scheme part of the pattern becomes optional, and the default scheme is written first among the schemes, which is how a reader finds it. Absent, nothing changes: no compiled text of 0.2 differs.
+- `emitter.profile` of audit events is `"0.3"`.
+- **Vectors**: 646 cases (`compilation` 65, `authorization` 138, `rejection` 122, `decompilation` 32, `listing` 26, `refusal` 61, the others unchanged); `vectors/VERSION` 0.3. Every `audit` case changes with `emitter.profile`.
+
 ## 0.2 (2026-11-17)
 
 Changes found by property-based tests of the reference implementation.

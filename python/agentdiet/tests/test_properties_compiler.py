@@ -75,7 +75,8 @@ DECIMAL_POOL = ["-2.5", "0", "0.5", "1.25", "7.50", "10.000000", "0.000001"]
 STRING_POOL = ["a", "b", "ab", "", "é", "a;b", "x@foo.com", "x@bar.com", "x@sub.foo.com",
                "x@foo.com, y@foo.com", "x@foo.com,", "https://foo.com/a", "http://foo.com",
                "https://foo.com:8443/", "https://sub.foo.com", "/data", "/data/a", "/data/../x",
-               "/data//a", "agent/x", "agent/x.lock", "agent/../x", "Agent/x"]
+               "/data//a", "agent/x", "agent/x.lock", "agent/../x", "Agent/x", "foo.com/a",
+               "sub.foo.com", "foo.com:8443", "ftp://foo.com"]
 DATE_POOL = ["2026-01-01T00:00:00Z", "2026-06-01T12:00:00Z", "2026-06-01T12:00:00.9Z",
              "2026-06-01T14:00:00+02:00", "2027-01-01T00:00:00Z", "1999-12-31T23:59:59Z"]
 DATE_BOUND_POOL = [date for date in DATE_POOL if "." not in date]
@@ -85,6 +86,8 @@ INTEGER_PATHS = [["i"], ["ni"], ["o", "k"], ["o", "x"], ["objs", 0, "k"], ["ints
 NUMBER_PATHS = [["n"], ["nn"], ["nums", 0]]
 ARRAY_PATHS = [["strs"], ["nstrs"], ["ints"], ["nums"], ["objs"]]
 STRING_ARRAY_PATHS = [["strs"], ["nstrs"]]
+ABSENT_PATHS = [["s"], ["ns"], ["ni"], ["b"], ["d"], ["strs"], ["nstrs"], ["objs"], ["o"],
+                ["o", "x"], ["objs", 1], ["ints", 0]]
 
 
 @st.composite
@@ -92,7 +95,9 @@ def constraints(draw):
     """Draw one constraint in its JSON form."""
     required = draw(st.booleans())
     kind = draw(st.sampled_from(["string", "integer", "number", "boolean", "date", "array",
-                                 "typed_string"]))
+                                 "typed_string", "absent"]))
+    if kind == "absent":
+        return {"type": "absent", "path": draw(st.sampled_from(ABSENT_PATHS))}
     if kind == "string":
         path = draw(st.sampled_from(STRING_PATHS))
         value = st.sampled_from(STRING_POOL[:6])
@@ -162,7 +167,9 @@ def constraints(draw):
         {"type": "url_host_in", "path": path, "hosts": ["Foo.com"],
          "include_subdomains": include, "required": required,
          **draw(st.sampled_from([{}, {"schemes": ["https", "http"]},
-                                 {"ports": [443, 8443]}]))},
+                                 {"ports": [443, 8443]},
+                                 {"schemes": ["https", "http"], "default_scheme": "http"},
+                                 {"default_scheme": "https", "ports": [8443]}]))},
         {"type": "path_beneath", "path": path, "root": draw(st.sampled_from(["/data", "/"])),
          "required": required},
         {"type": "name_prefix", "path": path, "prefix": "agent/", "required": required},

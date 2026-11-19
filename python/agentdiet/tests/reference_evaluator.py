@@ -14,9 +14,11 @@ Implementation details:
     - an argument is found by its path (object members by key, array
       items by index); absent when a step is missing.
     - per constraint (section 5.4): an absent argument passes an optional
-      constraint, `forbid`, `all_items_in` and `max_items`, and fails a
-      required one; an explicit `null` fails every constraint but `forbid`
-      and `max_items` (an inequality, or an evaluation error, both deny).
+      constraint, `forbid`, `all_items_in`, `max_items` and `absent`, and
+      fails a required one; an explicit `null` fails every constraint but
+      `forbid`, `max_items` and `absent` (an inequality, or an evaluation
+      error, both deny). `absent` fails on any other value, object or
+      array.
     - typed strings are decided by the reference predicates of
       `test_grammars.py` (written without regular expressions), with the
       parameters normalised as section 5.5 says (domains in lower case).
@@ -65,6 +67,8 @@ def _passes(constraint, arguments, schema, constraint_list):
     node = get_node(schema, path)
     is_date = node.get("format") == "date-time"
 
+    if kind == "absent":
+        return value is ABSENT or value is None
     if kind == "forbid":
         return value is ABSENT or value is None or not _equal(value, constraint["value"], is_date)
     if kind == "max_items":
@@ -168,8 +172,9 @@ def _get_string_predicate(constraint):
     if kind == "url_host_in":
         host_list = [host.lower() for host in constraint["hosts"]]
         scheme_list = [scheme.lower() for scheme in constraint.get("schemes", ["https"])]
+        default_scheme = constraint.get("default_scheme")
         return lambda value: is_url(value, host_list, include, scheme_list,
-                                    constraint.get("ports"))
+                                    constraint.get("ports"), default_scheme)
     if kind == "path_beneath":
         root = constraint["root"]
         root = root[:-1] if root.endswith("/") and root != "/" else root

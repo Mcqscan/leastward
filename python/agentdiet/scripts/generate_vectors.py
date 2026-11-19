@@ -86,7 +86,7 @@ Implementation details:
         token). `audit_expect` (not written) is the part of the event the
         case is meant to show, and `hash_of` (not written) the canonical
         text whose SHA-256 the arguments hash must be.
-    - `spec/vectors/VERSION` (`0.2`), the version of the frozen case list,
+    - `spec/vectors/VERSION` (`0.3`), the version of the frozen case list,
       is written by hand, not by this script: once it is set, a change in
       any vector file is a profile change and bumps it.
     - files of a family that are not in the case list are deleted; the
@@ -934,6 +934,16 @@ def get_compilation_case_list():
         "Each constraint compiles on its own, in policy order.")
     add("max_items_zero", [c("max_items", ["strings"], max=0)],
         "MaxItems 0: any item, at index 0, is rejected; an empty array passes.")
+    add("absent_scalar", [c("absent", ["page"])],
+        "Two reject if: a leaf other than null at the path, and a container at the path. "
+        "An absent argument and an explicit null pass.")
+    add("absent_object", [c("absent", ["filter"])],
+        "Any argument the schema declares, objects and arrays included: the container "
+        "condition catches them.")
+    add("url_host_in_default_scheme", [c("url_host_in", ["url"], hosts=["example.com"],
+                                         schemes=["https", "HTTP"], default_scheme="http")],
+        "The scheme part is optional; the default scheme is written first, so that the "
+        "pattern reads back with it.")
     add("integral_numbers_read_by_value",
         [c("max_items", ["strings"], max=2.0), c("max_length", ["text"], max=10.0),
          c("url_host_in", ["url"], hosts=["example.com"], ports=[8443.0]),
@@ -1178,6 +1188,19 @@ def get_rejection_case_list():
             "policy", "parameter_grammar", "A scheme outside its grammar.", "")
     add_one("grammar_port", c("url_host_in", ["url"], hosts=["example.com"], ports=[70000]),
             "policy", "parameter_grammar", "A port out of range.", "")
+    add_one("grammar_default_scheme", c("url_host_in", ["url"], hosts=["example.com"],
+                                        default_scheme="http"),
+            "policy", "parameter_grammar", "The default scheme must be one of the schemes "
+            "(https only by default).", "default scheme")
+    add_one("json_default_scheme_not_string", c("url_host_in", ["url"], hosts=["example.com"],
+                                                default_scheme=["https"]),
+            "policy", "json_form", "The default scheme is a string, or null.",
+            "non-empty string")
+    add_one("json_absent_required", c("absent", ["page"], required=True), "policy",
+            "json_form", "absent has no required: an absent argument is what it asks for.",
+            "unknown keys")
+    add_one("unknown_path_absent", c("absent", ["missing"]), "compile", "unknown_path",
+            "absent needs a path the schema declares.", "unknown argument path")
     add_one("grammar_root_relative", c("path_beneath", ["file"], root="data"), "policy",
             "parameter_grammar", "The root must be absolute.", "")
     add_one("grammar_root_dot_dot", c("path_beneath", ["file"], root="/data/../etc"),
@@ -1500,6 +1523,9 @@ def get_decompilation_case_list():
         ("forbid_null", (f'reject if mcp:server("{SERVER}"), mcp:tool("{TOOL}"), '
                         f'mcp:arg(["count"], null)'),
          "The Forbid shape with a null value."),
+        ("absent_without_null_exclusion", (f'reject if mcp:server("{SERVER}"), '
+                                          f'mcp:tool("{TOOL}"), mcp:arg(["page"], $absent)'),
+         "The leaf condition of absent without its $absent != null: no compiled shape."),
         ("empty_set", (f'check if {guard} or mcp:arg(["text"], $v), {{,}}.contains($v) or '
                       f"mcp:listing(true)"),
          "Biscuit renders an empty set {,}, which is no literal of the grammar."),
@@ -1772,6 +1798,34 @@ def get_authorization_case_list():
                                           "the forbidden value.")),
         ("forbidden", {"page": 0}, "deny", "The forbidden value."),
     ])
+    add_kind("absent", [c("absent", ["page"])], [
+        ("absent", {"text": "x"}, "allow", "The argument is not sent."),
+        ("null", {"page": None}, "allow", "An explicit null passes: it means not set."),
+        ("value", {"page": 2}, "deny", "Any other value denies."),
+        ("listing", None, "allow", "reject if needs mcp:arg facts: a listing passes."),
+    ])
+    add_kind("absent_object", [c("absent", ["filter"])], [
+        ("empty", {"filter": {}}, "deny", "An empty object still has its container fact."),
+        ("absent", {}, "allow", "The argument is not sent."),
+    ])
+    add_kind("absent_nested", [c("absent", ["filter", "region"])], [
+        ("sibling", {"filter": {"limit": 1}}, "allow", "Another member of the object."),
+        ("present", {"filter": {"region": "eu"}}, "deny", "The member is sent."),
+    ])
+    add_kind("url_host_in_default_scheme", [c("url_host_in", ["url"], hosts=["example.com"],
+                                              schemes=["https", "http"],
+                                              default_scheme="http")], [
+        ("no_scheme", {"url": "example.com"}, "allow", "The host alone, read as http."),
+        ("no_scheme_path", {"url": "EXAMPLE.com:8080/a?b#c"}, "allow",
+         "A port, a path, a query and a fragment, without a scheme."),
+        ("scheme", {"url": "https://example.com/"}, "allow", "A listed scheme still passes."),
+        ("other_scheme", {"url": "ftp://example.com/"}, "deny",
+         "Another scheme is not read as a host: ftp is not the host."),
+        ("other_host", {"url": "evil.com/example.com"}, "deny", "The host comes first."),
+        ("user_info", {"url": "example.com@evil.com"}, "deny", "No user info."),
+        ("network_path", {"url": "//example.com/"}, "deny",
+         "A network-path reference is not a URL without a scheme."),
+    ])
     add_kind("no_constraints", [], [
         ("any_arguments", {"text": "x", "count": 10**6}, "allow", ("A policy without "
                                                                   "constraints allows any "
@@ -1909,6 +1963,12 @@ def get_listing_case_list():
         get_grant([get_policy([c("one_of", ["status"], values=["open"])])]),
         get_caveat([get_policy([c("one_of", ["status"], values=["closed"])])])),
         "No value passes both blocks: no const or enum, and a line saying so.")
+    add("absent_and_default_scheme", get_grant([get_policy([
+        c("absent", ["page"]),
+        c("url_host_in", ["url"], hosts=["example.com"], schemes=["https", "http"],
+          default_scheme="http", required=False)])]),
+        "absent and url_host_in get description lines only; the default scheme is named "
+        "in the requirement.")
     add("nested_required", get_grant([get_policy([c("at_most", ["filter", "limit"],
                                                     max=5)])]),
         "A required nested argument is required at every step of its path.")
@@ -2111,6 +2171,13 @@ def get_refusal_case_list():
     add_one("url_host_in", c("url_host_in", ["url"], hosts=["example.com"], ports=[8443]),
             {"url": "https://example.com/"}, "The hint names a URL the grammar accepts: with "
                                               "the port when no default port is listed.")
+    add_one("url_host_in_default_scheme", c("url_host_in", ["url"], hosts=["example.com"],
+                                            default_scheme="https"),
+            {"url": "evil.com/example.com"}, "The requirement names the default scheme.")
+    add_one("absent", c("absent", ["page"]), {"page": 3},
+            "absent: the argument must be left out.")
+    add_one("absent_object", c("absent", ["filter"]), {"filter": {"region": "eu"}},
+            "absent on an object: its container condition fails; the same reason.")
     add_one("path_beneath", c("path_beneath", ["file"], root="/data"),
             {"file": "/etc/passwd"}, "Path beneath a root.")
     add_one("name_prefix", c("name_prefix", ["branch"], prefix="agent/"),
