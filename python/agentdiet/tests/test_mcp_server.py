@@ -3,7 +3,7 @@ Intention:
     Tests for `agentdiet.mcp_server.mcp_server` (embedded mode): an MCP (Model
     Context Protocol) SDK `MCPServer` protected by `ServerAuthorization`,
     reached over Streamable HTTP. Covers the protected resource metadata,
-    401s, `server/discover`, `tools/list` filtering (caveat blocks, audience,
+    401s, compressed and plain tokens, `server/discover`, `tools/list` filtering (caveat blocks, audience,
     catalog tokens), `tools/call` (allowed, denied, unknown, invalid
     arguments, with the reason for the agent), the time limit of
     authorizations, the verified token in tool handlers, refused non-tool
@@ -34,10 +34,11 @@ from datetime import UTC, datetime, timedelta
 
 import anyio
 import pytest
+from agentdiet import compression
 from agentdiet.caveats import caveats as cv
 from agentdiet.mcp_server.mcp_server import ServerAuthorization, get_verified_token
 from agentdiet.resource_server.resource_server import TrustedIssuer
-from biscuit_auth import BiscuitBuilder, Check, KeyPair
+from biscuit_auth import Biscuit, BiscuitBuilder, Check, KeyPair
 from mcp.server.mcpserver import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.testclient import TestClient
@@ -294,6 +295,18 @@ def test_catalog_token_lists_all_tools(client, issuer_key_pair):
     assert list_tool_names(client, token) == {"query_orders", "delete_orders", "whoami"}
     # a catalog grants no call
     assert call_tool(client, token, "whoami", {})["error"]["code"] == -32602
+
+
+def test_compressed_token_lists_and_calls(client, make_token, issuer_key_pair):
+    token = compression.compress_token(Biscuit.from_base64(make_token([QUERY_POLICY]),
+                                                           issuer_key_pair.public_key))
+
+    message = read_message(mcp_post(client, "tools/list", {}, token))
+    assert [tool["name"] for tool in message["result"]["tools"]] == ["query_orders"]
+    message = call_tool(client, token, "query_orders", {"customer": "alice", "amount": 50})
+    assert message["result"]["isError"] is False
+    assert mcp_post(client, "tools/list", {}, "agentdiet-deflate-2." + token.partition(".")[2]
+                    ).status_code == 401
 
 
 def test_allowed_call_runs_the_tool(client, make_token):
