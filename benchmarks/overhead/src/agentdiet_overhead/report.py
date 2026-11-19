@@ -279,11 +279,17 @@ def render_compression(result):
             *[format_time(row["timings"][name]) for name, _ in COMPRESSION_COLUMN_LIST],
         ])
     staleness = result["dictionary_staleness"]
-    verdict = ("more than 10% better: time to cut a new version of the compressed form"
-               if staleness["stale"] else "within 10%: the frozen dictionary is current")
+    small_token = staleness["small_token"]
+    verdict = ("more than 10% better on the mean or on a small token: time to cut a new "
+               "version of the compressed form" if staleness["stale"]
+               else "within 10% on the mean and on every small token: the frozen dictionary "
+                    "is current")
     staleness_text = (f"A dictionary generated now from the current compiler gives "
                       f"{staleness['fresh_over_frozen']:.3f} of the bytes of dictionary "
-                      f"{staleness['version']} on these tokens (geometric mean): {verdict}.")
+                      f"{staleness['version']} on these tokens (geometric mean), and "
+                      f"{staleness['small_fresh_over_frozen']:.3f} on the small token it "
+                      f"compresses best (`{small_token['grid']}` grid, {small_token['count']}; small: "
+                      f"at most two tools or blocks): {verdict}.")
     return "\n\n".join([
         make_table(["grid point", *SIZE_HEADER_LIST, "ratio",
                     *[label for _, label in COMPRESSION_COLUMN_LIST]], table_row_list),

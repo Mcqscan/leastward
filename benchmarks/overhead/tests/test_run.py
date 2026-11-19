@@ -18,7 +18,12 @@ Usage tips:
 
 import pytest
 from agentdiet_overhead import report
-from agentdiet_overhead.run import MEASURE_LIST, merge_results, run_benchmarks
+from agentdiet_overhead.run import (
+    MEASURE_LIST,
+    get_dictionary_staleness,
+    merge_results,
+    run_benchmarks,
+)
 
 
 @pytest.fixture(scope="module")
@@ -57,6 +62,8 @@ def test_compression_reports_dictionary_staleness(result):
     staleness = result["dictionary_staleness"]
 
     assert 0 < staleness["fresh_over_frozen"] < 2
+    assert 0 < staleness["small_fresh_over_frozen"] < 2
+    assert staleness["small_token"]["count"] <= 2
     assert ({row["grid"] for row in result["measures"]["compression"]}
             == {"blocks", "tools", "agentdojo"})
 
@@ -89,3 +96,19 @@ def test_report_renders_between_the_markers(result, tmp_path):
     assert "old" not in text
     assert "### Verification against blocks" in text
     assert "### Compression (blocks and tools grids, AgentDojo tools)" in text
+
+
+def test_a_loss_on_a_small_token_alone_makes_the_dictionary_stale():
+    def row(grid, count, frozen, fresh):
+        return {"grid": grid, "count": count, "fresh_dictionary_bytes": fresh,
+                "size": {"compressed_bytes": frozen}}
+
+    # the mean is within 10%, the one-tool token is 15% better fresh
+    row_list = [row("tools", 1, 100, 85), row("tools", 64, 1000, 1000),
+                row("tools", 256, 4000, 4000), row("blocks", 32, 3000, 3000)]
+    staleness = get_dictionary_staleness(row_list)
+
+    assert staleness["fresh_over_frozen"] > 0.9
+    assert staleness["small_token"] == {"grid": "tools", "count": 1}
+    assert staleness["stale"] is True
+    assert get_dictionary_staleness(row_list[1:] + [row("tools", 1, 100, 95)])["stale"] is False
