@@ -11,6 +11,7 @@
   },
   "expected": {
     "outcome": "token_error",
+    "class": "outdated_compiler",
     "reason": "token compiled by an outdated issuer; get a new token"
   },
   "notes": "An authority block naming only older compilers is a token error: the holder must get a new token."

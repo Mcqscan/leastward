@@ -11,6 +11,7 @@
   },
   "expected": {
     "outcome": "token_error",
+    "class": "other_audience",
     "reason": "token is for another server"
   },
   "notes": "The grant is bound to another endpoint: a token error (HTTP 401), so that the client gets a token for this one."

@@ -1,6 +1,6 @@
 # The AgentDiet profile
 
-Version 0.3, 2026-11-19. Copyright 2026 MCQ SAS. Editor: Konstantin Akhmadeev.
+Version 0.4, 2026-11-19. Copyright 2026 MCQ SAS. Editor: Konstantin Akhmadeev.
 
 The conformance vectors of this version are in [`vectors/`](vectors/) (`vectors/VERSION`); changes between versions are in [`CHANGELOG.md`](CHANGELOG.md). The reasons behind the rules are in [`rationale.md`](rationale.md), which is not normative.
 
@@ -51,7 +51,7 @@ An implementation conforms in one or more **roles**. It conforms in a role when 
 | Role | What it does | Chapters | Vector families |
 | --- | --- | --- | --- |
 | compiler | reads tool schemas and turns policies into grant and caveat blocks | 2, 3, 5, 6, 11 | `normalization`, `compilation` (`block_source`), `rejection` |
-| authorizer | verifies tokens, projects calls, decides calls and listings | 2, 3, 4, 7, 9 | `normalization`, `projection`, `verification`, `authorization` (`decision`, `failed_checks`) |
+| authorizer | verifies tokens, projects calls, decides calls and listings | 2, 3, 4, 6.7, 7, 9 | `normalization`, `projection`, `verification`, `authorization` (`decision`, `failed_checks`) |
 | reader | describes a token to its holder: refusal reasons and listings | 8, 11 | `decompilation`, `compilation` (`recognized`), `authorization` (`reason`, `token_error`), `refusal`, `listing` |
 | emitter | builds audit events | 10, 11 | `audit` |
 
@@ -63,11 +63,12 @@ The vectors show the rules; they do not replace them. A rule no vector pins (a S
 
 | Version | Value | Where it is written | Changes when |
 | --- | --- | --- | --- |
-| Profile | `0.3` | this document, `vectors/VERSION`, `emitter.profile` of audit events (section 10.2) | a vector or a normative rule changes |
+| Profile | `0.4` | this document, `vectors/VERSION`, `emitter.profile` of audit events (section 10.2) | a vector or a normative rule changes |
 | Compiler | `2` | `ad:compiler(2)` in grant blocks (section 6.1) | the compiled text changes so that an authorizer or a reader of the previous version would decide or read a block differently |
 | Projection | `1` | `mcp:projection(1)`, emitted by authorizers (section 2.2), and the projection check of every block (section 6.4) | the projection emits facts the previous version does not |
+| Compressed form | `1` | the prefix of a compressed token, `agentdiet-deflate-1.` (section 6.7) | its dictionary changes |
 
-Version 0.3 of the profile requires compiler 2 (`MIN_COMPILER_VERSION`, section 7.1) and projection 1. Blocks and authorizers use Biscuit's Datalog 3.3 (section 2.1), and blocks are compared in the rendering of biscuit-rust 6.0.0 (section 6.6).
+Version 0.4 of the profile requires compiler 2 (`MIN_COMPILER_VERSION`, section 7.1) and projection 1. Blocks and authorizers use Biscuit's Datalog 3.3 (section 2.1), and blocks are compared in the rendering of biscuit-rust 6.0.0 (section 6.6).
 
 After 0.1, every change to a vector or to a normative rule gives a new profile version, recorded in [`CHANGELOG.md`](CHANGELOG.md). Corrections that change no rule (wording, notes, examples, the rationale) do not. While the major version is 0, a new minor version may refuse what the previous one accepted; an implementation states the profile version it conforms to.
 
@@ -77,7 +78,8 @@ The vectors are JSON files, `vectors/<family>/<case>.json`, each an object with 
 
 Members common to several families:
 
-- `token`: a Biscuit token, URL-safe base64, signed with the test key, without root key id. Block keys are random, so a token is data: a runner reads it, never regenerates it.
+- `token`: a Biscuit token in plain form (section 6.7), URL-safe base64, signed with the test key, without root key id. Block keys are random, so a token is data: a runner reads it, never regenerates it.
+- `compressed_token`: a text in compressed form (section 6.7), of `token` when the case has one, or one that must not decode. Compressors may write different streams for the same token: a runner compares what a stream decompresses to, never the text.
 - `blocks`: the rendered text of each block of `token` (section 6.6). A runner compares it with its library's rendering, byte for byte, before anything else: a different rendering is a different profile.
 - `time`: the time of the request, RFC 3339; `resource`: the canonical URI of the called endpoint (section 4.1).
 - `schema`: a tool's `inputSchema`; `schemas`: a list of `server`, `tool`, `schema`.
@@ -91,7 +93,7 @@ What each family checks:
 | `projection` | project a call (chapter 4): `arguments`, or the raw text of a `tools/call` request in `request` (section 4.6) | `facts`, the rendered facts in any order; or `error`: `unprojectable` with `code` and `path` (section 4.5), or `invalid_request` |
 | `compilation` | compile `policies` (chapter 11) into a grant or a caveat block (`block`), the caveat block appended to a token whose authority block is empty | `block_source`, byte for byte; `recognized`, what each statement reads back as (section 8.3), `null` for a fact or an unrecognised check |
 | `rejection` | compile policies that are refused | `stage` (`policy`, `resource`, `compile`) and `class`, the code (section 5.7) |
-| `verification` | `operation`: verify the token (section 7.1), or read its user or catalog access (section 7.2); the runner trusts the test key for every server, with catalog access | `outcome` and `reason`, `allowed`, or `user` |
+| `verification` | `operation`: verify the token (section 7.1), `compressed_token` when the case has one, else `token`; or read its user or catalog access (section 7.2); the runner trusts the test key for every server, with catalog access | `outcome`, and for a token error its `class` (section 10.8) and, when the profile states the text, `reason`; `allowed`; or `user` |
 | `authorization` | authorize a call, or a listing when `listing` is true (chapter 7) | `decision`; `failed_checks`, each `origin` (a block index or `authorizer`) and `check` (its text), in any order; for a denied call, `reason` (section 8.4) or `token_error` |
 | `decompilation` | read a `check` back with `schemas` (section 8.3), or split the blocks of a `token` (section 8.1) | `recognized`, or `statements` |
 | `listing` | list `tools` for a token (sections 7.4 and 8.5) | `tools`, as listed |
@@ -1051,6 +1053,42 @@ The text of a block is what the Biscuit library renders for it (`block_source` i
 - Integers in decimal, `-` for negatives; dates as `YYYY-MM-DDThh:mm:ssZ`; `true`, `false`, `null`; arrays as `[a, b]`; sets as `{a, b}`.
 - The items of a set are rendered in the library's order, which is not the order of the values: integers in numeric order (`compilation/set_numeric_order`), strings in the order their symbols entered the token's symbol table (Biscuit's default symbols first, then the strings already in the token, then the others in code point order). The text of a caveat block therefore depends on the token it is appended to. Readers MUST accept the items of a set in any order.
 
+### 6.7 Compressed tokens
+
+This section is for every role that writes or reads a token's text: issuers and harnesses write it, authorizers and harnesses read it.
+
+A token travels as text (an `Authorization: Bearer` header, an OAuth token response, a harness's configuration) in one of two forms:
+
+- **plain**: the URL-safe base64 ([RFC 4648](https://www.rfc-editor.org/rfc/rfc4648), section 5) of the serialized Biscuit token, as the Biscuit library writes it;
+- **compressed**: `agentdiet-deflate-1.` followed by the URL-safe base64, without padding, of a raw DEFLATE stream ([RFC 1951](https://www.rfc-editor.org/rfc/rfc1951): no zlib or gzip header) of the serialized token, compressed with the dictionary of version 1.
+
+Both forms carry the same bytes: blocks, signatures and revocation ids do not change, nor does verification (section 7.1, step 1, after decoding). The compressed form is a text form only, the same in every authority mode (chapter 9).
+
+**The prefix.** `agentdiet-deflate-`, a version in decimal digits, then `.`. A text that starts with a prefix is in compressed form; any other text is plain. `.` is not a base64url character, so no plain token starts with a prefix; it is allowed in a Bearer token ([RFC 6750](https://www.rfc-editor.org/rfc/rfc6750) `b64token`).
+
+**The dictionary.** The version names the preset dictionary of the stream. Version 1's is the file `compression/dictionary_1.bin` of the profile (next to this document), 13 645 bytes, SHA-256 `1aa895a3f9bfe4b4b39e9aeb4fdc7b7a47809e9bdc2244c53d3c532127f843ec`; its bytes are normative. A dictionary is never changed once published: another dictionary is another version of the compressed form, with its own file (`dictionary_2.bin`) and prefix (`agentdiet-deflate-2.`).
+
+Note: the dictionary holds the serialized blocks (without signatures and keys) of a grant block and a caveat block of this version's compiler, for one tool with an argument of every type and a constraint of every type of section 5.4, required and optional, an expiry, an audience check and a user; the caveat block first, the grant block last, since DEFLATE codes nearer matches shorter. It was built by `python/agentdiet/scripts/generate_dictionary.py` in the source repository. A later compiler may write other blocks: version 1 then compresses less, but stays correct.
+
+**Reading.** A reader MUST read both forms. It decodes a compressed form in this order; any failure is a token error of class `malformed_or_untrusted` (the token does not decode, section 10.8):
+
+1. the version is one this profile defines (`1`, without leading zeros);
+2. the rest of the text is URL-safe base64 without padding;
+3. it inflates the stream with the version's dictionary: the stream ends (its last block is final), no data follows it, and the output is at most `MAX_TOKEN_BYTES`, 1 048 576 bytes. A reader stops inflating past that size: raw DEFLATE expands up to about 1032 times, so a header line of 8 KB could otherwise expand to 8 MB.
+
+The output is the serialized token, verified as section 7.1 says.
+
+- `verification/compressed_grant`
+- `verification/compressed_appended_block`
+- `verification/compressed_unknown_version`
+- `verification/compressed_corrupt`
+- `verification/compressed_truncated`
+- `verification/compressed_past_cap`
+
+The dictionary is not authenticated: a stream compressed with another dictionary decompresses to other bytes, or not at all, which fail verification; it never yields a token that verifies falsely (`verification/compressed_other_dictionary`). A stream that refers to no byte of the dictionary decompresses the same with or without it, and is read as any other (`verification/compressed_without_dictionary`).
+
+**Writing.** Issuers and harnesses SHOULD hand tokens out in compressed form, of the latest version this profile defines. The compressor, its level and its strategy are not normative: every level writes the same stream format, two compressors may write different streams for the same token, and a reader reads them all. Audit events identify a token by its revocation ids (section 10.2), never by its text.
+
 ## 7. Authorization
 
 This chapter is for **authorizers**: resource servers (a gateway, or an MCP server that authorizes its own calls) that decide on calls and listings.
@@ -1059,7 +1097,7 @@ This chapter is for **authorizers**: resource servers (a gateway, or an MCP serv
 
 Before any method, the resource server verifies the token:
 
-1. It decodes the token and verifies its signature with the root key the deployment trusts for the token's root key id, and checks that this issuer may grant tools of the called server. Both are the deployment's (Biscuit's and its configuration's), not the profile's; a failure is a token error.
+1. It decodes the token's text, in either form (section 6.7), and verifies its signature with the root key the deployment trusts for the token's root key id, and checks that this issuer may grant tools of the called server. The signature and the trust are the deployment's (Biscuit's and its configuration's), not the profile's; a failure, or a text that does not decode, is a token error.
 2. **Expiry and audience.** It runs an authorizer with only `time(now)`, `mcp:resource(U)` (`U` the canonical URI of the called endpoint, section 4.1) and the policy `allow if true`. Then, in this order:
    - when a failed check has the expiry shape (section 6.4) exactly, in any block, the token is expired: a token error with the text `token expired`. A time check of any other shape is not an expiry (`verification/expiry_other_shape`);
      - `verification/expired`
@@ -1590,7 +1628,7 @@ Every event has:
 
 - `event`: its kind;
 - `at`: the time of the event, RFC 3339 in UTC: `YYYY-MM-DDThh:mm:ss.sssZ`, milliseconds truncated, not rounded (`audit/call_allowed`, whose time is `2026-06-01T00:00:00.123456Z`);
-- `emitter`: an object with `kind` (`issuer`, `gateway`, `server` for an MCP server that authorizes its own calls, or `harness`), `name` and `profile` (`"0.3"`). The `name` identifies the emitter among the deployment's: the issuer's identifier (its OAuth `issuer` URL), the gateway's public base URL, the server's canonical URI, or a name the harness is given;
+- `emitter`: an object with `kind` (`issuer`, `gateway`, `server` for an MCP server that authorizes its own calls, or `harness`), `name` and `profile` (`"0.4"`). The `name` identifies the emitter among the deployment's: the issuer's identifier (its OAuth `issuer` URL), the gateway's public base URL, the server's canonical URI, or a name the harness is given;
 - `token`, when the token is verified (every event but a `token_rejected` of class `malformed_or_untrusted`; always in a `request_rejected`):
   - `revocation_ids`: the token's revocation identifiers, one per block, in block order, in lower-case hexadecimal, as Biscuit gives them. Appending a block keeps the ids of the earlier blocks and adds one, so the ids of a token start with those of the token it was attenuated from: this is how events of one chain are joined;
   - `user`: the user of the authority block, read as section 7.2 says, or `null`;
@@ -1722,7 +1760,7 @@ An authorizer emits it for each request whose token it rejects (section 7.1), wi
 
   | Class | The token |
   | --- | --- |
-  | `malformed_or_untrusted` | does not decode, or its signature does not verify with a key the deployment trusts; the request's `Authorization` header is not one `Bearer` token |
+  | `malformed_or_untrusted` | does not decode (in either form, section 6.7), or its signature does not verify with a key the deployment trusts; the request's `Authorization` header is not one `Bearer` token |
   | `untrusted_issuer` | is signed by an issuer the deployment does not trust for the called server |
   | `expired` | is expired (section 7.1) |
   | `other_audience` | is bound to another endpoint (section 7.1) |

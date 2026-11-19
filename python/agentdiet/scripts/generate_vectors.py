@@ -27,6 +27,16 @@ Implementation details:
       blocks render the same text (`input.blocks`, every block's
       `block_source`), that token is kept, and generating again changes no
       file unless a case or the implementation changed.
+    - compressed forms (`compressed`, not written: the kind of text) are
+      written as `compressed_token`: the token compressed by
+      `compression.compress_token`'s format, without the dictionary, with
+      another one (dictionary 1 reversed), with a corrupt first block, cut
+      short, under an unknown version, or a stream of zeros one byte past
+      `MAX_TOKEN_BYTES`. As for tokens, a compressed form already in the
+      file is kept while the token is unchanged (and, for the plain
+      compressed kind, while it still decompresses to the token): two
+      compressors, or zlib versions, may write other streams for the same
+      bytes, and the vectors compare what a stream decompresses to.
     - the key pair is derived from a fixed seed (`KEY_SEED_TEXT`): a test
       key, public on purpose, never trusted by a real deployment.
     - per family, `expected` is:
@@ -60,7 +70,10 @@ Implementation details:
       - refusal: the outcome of `rs.authorize_call` (or `rs.is_tool_listed`)
         and its reason text;
       - verification: by `operation`, `rs.verify_token` at `time` for the
-        endpoint `resource` (`verified`, or `token_error` and its text), `rs.has_catalog_access`
+        endpoint `resource` (`verified`, or `token_error` with its
+        `class` and, except for `malformed_or_untrusted`, whose text is not
+        the profile's, its text), of `compressed_token` when the case has
+        one, else of `token`; `rs.has_catalog_access`
         or `rs.has_catalog_index_access` (`allowed`), or `rs.get_user`
         (`user`); the issuer is the test key, trusted for every server with
         catalog facts (`get_vector_issuer`), and verification runs without
@@ -86,7 +99,7 @@ Implementation details:
         token). `audit_expect` (not written) is the part of the event the
         case is meant to show, and `hash_of` (not written) the canonical
         text whose SHA-256 the arguments hash must be.
-    - `spec/vectors/VERSION` (`0.3`), the version of the frozen case list,
+    - `spec/vectors/VERSION` (`0.4`), the version of the frozen case list,
       is written by hand, not by this script: once it is set, a change in
       any vector file is a profile change and bumps it.
     - files of a family that are not in the case list are deleted; the
@@ -103,14 +116,17 @@ Usage tips:
 """
 
 import argparse
+import base64
 import copy
 import hashlib
 import json
 import re
 import sys
+import zlib
 from datetime import datetime
 from pathlib import Path
 
+from agentdiet import compression
 from agentdiet.audit import audit
 from agentdiet.caveats import caveats as cv
 from agentdiet.caveats import decompiler as dc
@@ -2321,6 +2337,48 @@ def get_verification_case_list():
                "The audience is checked before the compiler version.", other_audience,
                resource=OTHER_RESOURCE)
 
+    # the compressed form (section 6.7), as the token's text
+    def add_compressed(name, token, compressed, notes, outcome):
+        expect = {"outcome": outcome}
+        if outcome == malformed:
+            expect["class"] = rs.MALFORMED_OR_UNTRUSTED
+        input_dict = {"compressed": compressed, "operation": "verify_token", "time": NOW,
+                      "resource": RESOURCE}
+        case = {"name": name, "notes": notes, "expect": expect, "input": input_dict}
+        if token is not None:
+            case["token"] = token
+        case_list.append(case)
+
+    malformed = "token_error"
+    add_compressed("compressed_grant", grant, {"kind": "compressed"},
+                   "The grant of compiled_grant in compressed form verifies as its plain form "
+                   "(`token`).", verified)
+    add_compressed("compressed_appended_block", with_blocks(grant, get_caveat([get_policy()])),
+                   {"kind": "compressed"},
+                   "A token with an appended caveat block, compressed after the append, "
+                   "verifies.", verified)
+    add_compressed("compressed_without_dictionary", grant, {"kind": "no_dictionary"},
+                   "A stream compressed without the dictionary never refers to it, so it "
+                   "decompresses to the same bytes and verifies: which matches a compressor "
+                   "looks for is not normative.", verified)
+    add_compressed("compressed_other_dictionary", grant, {"kind": "other_dictionary"},
+                   "A stream compressed with another dictionary (the bytes of dictionary 1 "
+                   "reversed) decompresses to other bytes, or not at all: malformed_or_untrusted, "
+                   "never a token that verifies falsely.", malformed)
+    add_compressed("compressed_corrupt", grant, {"kind": "corrupt"},
+                   "The stream's first block has the reserved block type (BTYPE 11): the "
+                   "stream does not decompress, malformed_or_untrusted.", malformed)
+    add_compressed("compressed_truncated", grant, {"kind": "truncated"},
+                   "The stream without its last 8 bytes does not end: malformed_or_untrusted.",
+                   malformed)
+    add_compressed("compressed_unknown_version", grant, {"kind": "unknown_version"},
+                   "The prefix names version 2 of the compressed form, which this profile does "
+                   "not define: malformed_or_untrusted, whatever follows.", malformed)
+    add_compressed("compressed_past_cap", None, {"kind": "past_cap"},
+                   f"A stream of {compression.MAX_TOKEN_BYTES + 1} zero bytes, one past "
+                   "MAX_TOKEN_BYTES: a reader stops at the cap, malformed_or_untrusted. No "
+                   "`token`: the bytes are not one.", malformed)
+
     # catalog facts count from the authority block only
     for name, token, server, allowed, notes in [
         ("catalog_granted", source(f'catalog("{SERVER}");'), SERVER, True,
@@ -2674,6 +2732,47 @@ def get_resource_fact(resource):
     return Fact("mcp:resource({uri})", {"uri": resource})
 
 
+def deflate(data, dictionary):
+    """Return the raw DEFLATE stream of data, with a dictionary or (None) without."""
+    if dictionary is None:
+        compressor = zlib.compressobj(6, zlib.DEFLATED, -15)
+    else:
+        compressor = zlib.compressobj(6, zlib.DEFLATED, -15, zdict=dictionary)
+    return compressor.compress(data) + compressor.flush()
+
+
+def encode_compressed(stream, version=compression.VERSION):
+    return (f"agentdiet-deflate-{version}."
+            + base64.urlsafe_b64encode(stream).rstrip(b"=").decode("ascii"))
+
+
+def build_compressed_token(spec, token_b64, old_input):
+    """Return the `compressed_token` of a compressed spec (see the module docstring)."""
+    kind = spec["kind"]
+    old_text = (old_input or {}).get("compressed_token")
+    if old_text is not None and old_input.get("token") == token_b64 and (
+            kind != "compressed"
+            or compression.decompress_token(old_text) == load_token(token_b64).to_bytes()):
+        return old_text
+
+    dictionary = compression.get_dictionary(compression.VERSION)
+    if kind == "past_cap":
+        return encode_compressed(deflate(bytes(compression.MAX_TOKEN_BYTES + 1), dictionary))
+    data = load_token(token_b64).to_bytes()
+    if kind == "no_dictionary":
+        return encode_compressed(deflate(data, None))
+    if kind == "other_dictionary":
+        return encode_compressed(deflate(data, bytes(reversed(dictionary))))
+
+    stream = deflate(data, dictionary)
+    if kind == "corrupt":
+        # the first block's BTYPE (bits 1 and 2) set to 11, which is reserved
+        stream = bytes([stream[0] | 0x06]) + stream[1:]
+    elif kind == "truncated":
+        stream = stream[:-8]
+    return encode_compressed(stream, 2 if kind == "unknown_version" else compression.VERSION)
+
+
 def compute_normalization(case_input, case):
     schema = case_input["schema"]
     if "edited_schema" in case_input:
@@ -2853,12 +2952,16 @@ def compute_verification(case_input, _):
     issuer = get_vector_issuer()
     operation = case_input["operation"]
     if operation == "verify_token":
+        text = case_input.get("compressed_token", case_input.get("token"))
         try:
-            rs.verify_token(case_input["token"], {None: issuer},
-                            resource_uri=case_input["resource"],
+            rs.verify_token(text, {None: issuer}, resource_uri=case_input["resource"],
                             now=parse_time(case_input["time"]))
         except rs.TokenError as error:
-            return {"outcome": "token_error", "reason": str(error)}
+            # the text of a token that does not decode is not the profile's
+            if error.rejection_class == rs.MALFORMED_OR_UNTRUSTED:
+                return {"outcome": "token_error", "class": error.rejection_class}
+            return {"outcome": "token_error", "class": error.rejection_class,
+                    "reason": str(error)}
         return {"outcome": "verified"}
 
     token = load_token(case_input["token"])
@@ -3020,9 +3123,16 @@ def generate_file_text_by_path():
             old_input = json.loads(path.read_text())["input"] if path.exists() else None
 
             case_input = dict(case["input"])
+            compressed_spec = case_input.pop("compressed", None)
             if "token" in case:
                 token_b64, source_list = token_store.get(case["token"], old_input)
                 case_input = {"token": token_b64, "blocks": source_list, **case_input}
+            if compressed_spec is not None:
+                compressed_token = build_compressed_token(compressed_spec,
+                                                          case_input.get("token"), old_input)
+                head_dict = {key: case_input.pop(key) for key in ("token", "blocks")
+                             if key in case_input}
+                case_input = {**head_dict, "compressed_token": compressed_token, **case_input}
             expected = COMPUTE_BY_FAMILY[family](case_input, case)
             for key, value in case.get("expect", {}).items():
                 if expected.get(key) != value:

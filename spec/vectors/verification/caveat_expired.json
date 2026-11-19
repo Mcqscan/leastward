@@ -12,6 +12,7 @@
   },
   "expected": {
     "outcome": "token_error",
+    "class": "expired",
     "reason": "token expired"
   },
   "notes": "An appended block may shorten the lifetime: its expiry is a token error too."

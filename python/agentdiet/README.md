@@ -97,6 +97,28 @@ token = token.append(block)
 A caveat block also denies every tool it does not list. A block can only
 restrict: it never widens what earlier blocks allow.
 
+### Token text: compressed or plain
+
+A token travels as text in one of two forms: plain (`token.to_base64()`) or
+compressed, `agentdiet-deflate-1.` and the base64 of a raw DEFLATE stream
+compressed with a dictionary that ships with the profile. Compressed tokens
+are about a third of the size of plain ones on small grants, and a fifth to
+a twentieth on large ones, so a grant fits the usual 8190-byte header line
+far longer. Hand tokens out compressed; read either form.
+
+```python
+from biscuit_auth import Biscuit
+from agentdiet import compression
+
+text = compression.compress_token(token)           # "agentdiet-deflate-1.…"
+token = Biscuit.from_bytes(compression.decompress_token(text),
+                           root_public_key)        # either form; verifies
+```
+
+`decompress_token` raises `compression.TokenCompressionError` (a
+`ValueError`) for an unknown version, bad base64, a corrupt stream, or a
+stream that decompresses past 1 MiB. `rs.verify_token` reads both forms.
+
 ### Server: authorize a call
 
 ```python
@@ -104,6 +126,8 @@ from biscuit_auth import Biscuit
 from agentdiet.tool_schema import tool_schema as ts
 
 token = Biscuit.from_base64(token_b64, root_public_key)  # verifies signature
+# or, for a token in either text form:
+# token = Biscuit.from_bytes(compression.decompress_token(text), root_public_key)
 ts.authorize_call(token, "orders.b.com", "query_orders",
                   arguments_dict,      # params.arguments of the JSON-RPC call
                   input_schema_dict)   # the tool's inputSchema

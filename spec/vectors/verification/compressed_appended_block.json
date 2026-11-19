@@ -1,0 +1,18 @@
+{
+  "name": "compressed_appended_block",
+  "input": {
+    "token": "EpMECqYDCgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2VydmVyCgFzCghtY3A6dG9vbAoBdAoKbWNwOnNjaGVtYQogY2E1Yjg2ZjE5Y2FkNGZiNzFhNWZiODcwOGNmMDc5ZTcKDG1jcDpyZXNvdXJjZQobaHR0cHM6Ly9tY3AuZXhhbXBsZS5jb20vbWNwGAYiCQoHCIAIEgIQAiIJCgcIChIDGIEIIg4KDAgEEgMYgggSAxiDCDIlCiMKAggbEggIhAgSAwiFCBoTCgUKAwiFCAoECgIQAQoEGgIIAzJuClIKAggbEggIhggSAwiHCBIICIgIEgMIiQgaOAoFCgMIhwgKBQoDGIIICgQaAggWChYiFBIFCgMIiQgSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBChgKAggbEhIIiggSAxiCCBIDGIMIEgMYiwgyKAomCgIIGxIHCAUSAwiJCBoXCgUKAwiJCAoICgYggJy42AYKBBoCCAIyEAoOCgIIGxIICIwIEgMYjQgSJAgAEiD2_hPRZLK57MzlAwH3oqELiQJcWcwLnUBv7h3czcJJ6BpAWQMqHkLyaIbYoGQs1to1YENhCy3otM-PhXY6JldW47zfy6YskWjW2lIm3_wIf8Kg_mjfjsZLLUxEDItJqZyJAigBGqICCrUBGAYyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAEKBBoCCAMyGgoYCgIIGxIICIYIEgMYgggSCAiICBIDGIMIMm4KUgoCCBsSCAiGCBIDCIcIEggIiAgSAwiJCBo4CgUKAwiHCAoFCgMYgggKBBoCCBYKFiIUEgUKAwiJCBIFCgMYgwgSBBoCCBYKBBoCCBgKBBICCAEKGAoCCBsSEgiKCBIDGIIIEgMYgwgSAxiLCBIkCAASIHKI6K1kNAiFaDCpw4vjMeexFIbxS9Z7ccdN088U1FlYGkA68YPZu8aiW2s0mtJ0vj64yD68UIpj98TByDO6z1M76Me3pt-6TIIF9l6MmrqiXtaMwFUssTHRuNdv3ccw2YYPKAEiIgogbwz7Ps7IZJMdUzDle6fJAwYWpc_XnifNTXjhoP0CfUs=",
+    "blocks": [
+      "ad:compiler(2);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 1;\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
+      "check if mcp:projection($v), $v >= 1;\ncheck if mcp:server(\"example\"), mcp:tool(\"tool\");\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\n"
+    ],
+    "compressed_token": "agentdiet-deflate-1.E5rMwrWMGXWKkjUxJzM5lYsdOu1BhYnJ5ETTJAuzNEPL5MQUk7Qkc8NE07QkC3MDi-Q0A3PLVPMRNPlCIK7m7LiBGVeg8gPUg1DhYBBS-PZP-GLKpp1vzjxlZvy-aCF3J1NM5BnuuQ7572TvnD3k-ULKIZJZS87pU0bbjQUpOtdumSY4J3Lrvthyvr-1zEotPOzxnvunl-lMzLh2K0jt_h-O-kML_mXc7zvmrevjwtPtuXJOJ5MGo9QiJq6tjBJDcaMdJJCKOl6sTTHhaM0wWHm4-7Hh840ibR-9r1UXHve9fF7kSmSElIPVx-abu48tis42mXWpZJ_djhN2ewK6kr8fOXjCeNf5YOsXx7cvu7_Lp4n1W1zPrF2L4q71HAjV2Wh4ccf1_LvHDW628WswKilxKeTz_LY7dyJlsmywwdPq5SeZ2cSWnr8-T_2sb8XDBX-Zar0B",
+    "operation": "verify_token",
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp"
+  },
+  "expected": {
+    "outcome": "verified"
+  },
+  "notes": "A token with an appended caveat block, compressed after the append, verifies."
+}

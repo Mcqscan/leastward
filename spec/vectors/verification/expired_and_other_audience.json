@@ -11,6 +11,7 @@
   },
   "expected": {
     "outcome": "token_error",
+    "class": "expired",
     "reason": "token expired"
   },
   "notes": "Expiry is checked before the audience."

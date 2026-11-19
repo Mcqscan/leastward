@@ -10,9 +10,12 @@ Intention:
 Implementation details:
     - trusted issuers are `TrustedIssuer`s keyed by root key id: the token's
       `root_key_id` selects the issuer, whose public key verifies the
-      signature. `verify_token` takes the base64 token itself (e.g. from the
+      signature. `verify_token` takes the token's text itself (e.g. from the
       MCP SDK's `TokenVerifier`); `verify_authorization` first reads it from
-      the request's `Authorization` headers (exactly one, `Bearer <base64>`).
+      the request's `Authorization` headers (exactly one, `Bearer <token>`).
+      The text is either form of `agentdiet.compression` (compressed, or
+      plain base64), read by `compression.decompress_token`, then verified
+      by `Biscuit.from_bytes`.
       A missing or malformed header, an unknown key id, a bad signature, an
       issuer not trusted for the called server, an expired token, a token
       bound to another endpoint, or a
@@ -23,7 +26,8 @@ Implementation details:
       code (RFC 6750, section 3.1). Requests not aimed at one server (a
       gateway's server list) skip the issuer trust check. A `TokenError`
       names its `rejection_class` for audit events (`REJECTION_CLASS_LIST`:
-      `malformed_or_untrusted` for a header, decoding or signature failure,
+      `malformed_or_untrusted` for a header, decoding (decompression
+      included) or signature failure,
       `untrusted_issuer`, `expired`, `other_audience`,
       `outdated_compiler`; None for `MissingTokenError`), and carries the
       token and its issuer once the signature is verified.
@@ -174,6 +178,7 @@ from biscuit_auth import (
     Rule,
 )
 
+from agentdiet import compression
 from agentdiet.caveats import caveats as cv
 from agentdiet.caveats import decompiler as dc
 from agentdiet.caveats import json_form
@@ -401,10 +406,11 @@ def verify_authorization(authorization_list, issuer_by_key_id_dict, server_name=
 
 def verify_token(token_b64, issuer_by_key_id_dict, server_name=None, resource_uri=None,
                  now=None):
-    """Verify a base64 token and check its issuer may grant the server.
+    """Verify a token's text and check its issuer may grant the server.
 
     Args:
-        token_b64 (str): The token, base64 (URL-safe) as in a Bearer header.
+        token_b64 (str): The token as in a Bearer header: compressed
+            (`agentdiet.compression`) or plain (URL-safe base64).
         issuer_by_key_id_dict (dict[int, TrustedIssuer]): Trusted issuers by
             root key id.
         server_name (str | None): Name of the called server; None skips the
@@ -431,7 +437,8 @@ def verify_token(token_b64, issuer_by_key_id_dict, server_name=None, resource_ur
         return issuer.public_key if issuer is not None else None
 
     try:
-        token = Biscuit.from_base64(token_b64.strip(), get_public_key)
+        token = Biscuit.from_bytes(compression.decompress_token(token_b64.strip()),
+                                   get_public_key)
     # broad on purpose: any decoding or verification failure is a rejection
     except Exception:  # noqa: BLE001
         raise TokenError("token is malformed or not signed by a trusted issuer") from None

@@ -61,8 +61,11 @@ Implementation details:
         `listed` / `unknown_tool`;
       - verification: what a resource server reads from a token before any
         call, by `operation`: `rs.verify_token` at `time`, for the endpoint
-        `resource` (`verified`, or `token_error` with the text of
-        `TokenError`), `rs.has_catalog_access`
+        `resource`, of `compressed_token` when the case has one (section
+        6.7), else of `token` (`verified`, or `token_error` with the
+        `rejection_class` of `TokenError` and, when the vector gives one,
+        its text); a compressed form that verifies must decompress to the
+        bytes of `token`; `rs.has_catalog_access`
         for `server` and `rs.has_catalog_index_access` (`allowed`), or
         `rs.get_user` (`user`, null for none). Signature checks and key
         trust are left out (Biscuit's and the deployment's): the runner
@@ -99,6 +102,7 @@ from datetime import datetime
 from pathlib import Path
 
 import pytest
+from agentdiet import compression
 from agentdiet.audit import audit
 from agentdiet.caveats import caveats as cv
 from agentdiet.caveats import decompiler as dc
@@ -339,14 +343,20 @@ def test_verification(case):
     issuer = rs.TrustedIssuer("vectors", None, PUBLIC_KEY, frozenset(), catalog=True)
     operation = case_input["operation"]
     if operation == "verify_token":
+        text = case_input.get("compressed_token", case_input.get("token"))
         try:
-            rs.verify_token(case_input["token"], {None: issuer},
-                            resource_uri=case_input["resource"],
+            rs.verify_token(text, {None: issuer}, resource_uri=case_input["resource"],
                             now=parse_time(case_input["time"]))
         except rs.TokenError as error:
-            assert expected == {"outcome": "token_error", "reason": str(error)}
+            actual = {"outcome": "token_error", "class": error.rejection_class}
+            if "reason" in expected:
+                actual["reason"] = str(error)
+            assert expected == actual
             return
         assert expected == {"outcome": "verified"}
+        if "compressed_token" in case_input and "token" in case_input:
+            assert (compression.decompress_token(case_input["compressed_token"])
+                    == load_token(case_input).to_bytes())
         return
 
     token = load_token(case_input)
