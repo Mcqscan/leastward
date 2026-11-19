@@ -47,8 +47,9 @@ Usage tips:
                                       # AD_OAUTH_REDIRECT_URI (optional)
     McpToolset(connection_params=StreamableHTTPConnectionParams(url=...),
                header_provider=login.header_provider)
-    token_b64 = await login.get_access_token()
-    Biscuit.from_base64(token_b64, await login.get_issuer_key_provider())
+    token_text = await login.get_access_token()     # compressed or plain
+    Biscuit.from_bytes(compression.decompress_token(token_text),
+                       await login.get_issuer_key_provider())
     rm ~/.cache/agentdiet_adk/*.json  # forget the tokens
 """
 
