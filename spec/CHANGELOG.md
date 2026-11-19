@@ -4,7 +4,7 @@ Changes to the profile ([`profile.md`](profile.md)) and its conformance vectors 
 
 ## 0.5 (2026-11-19)
 
-Smaller tokens: each block binds its tools to their schemas in one check, with the schema hashes as byte arrays. A grant of real tool schemas (AgentDojo's 74 tools) is 30% smaller plain and 18% compressed; the tokens of every size are smaller.
+Smaller tokens: each block binds its tools to their schemas in one check, with the schema hashes as byte arrays. A grant of real tool schemas (AgentDojo's 74 tools) is 30% smaller plain and 18% compressed; every token of the overhead benchmark is 11 to 31% smaller plain, and all but one 2 to 19% smaller compressed (a one-tool grant of real schemas: 4% larger).
 
 - **Binding check** (sections 6.1 to 6.4): every block has one binding check after its projection check, `check if mcp:schema(S1, T1, H1) or mcp:schema(S2, T2, H2) or ...`, one alternative per policy in policy order, instead of one guarded binding per policy. It also denies the tools the block does not name: the tool allow-list of caveat blocks is removed. Compiler 3: `ad:compiler(3)`, and `MIN_COMPILER_VERSION` 3 (section 7.1, 7.3).
 - **Schema hash as a byte array** (sections 2.2, 3.6, 4.1): the 16 bytes of the hash are a Biscuit byte array (`hex:` and 32 lower-case digits in the rendering), in blocks and in the authorizer's `mcp:schema` fact. Projection 2: `mcp:projection(2)`, and every block checks `$v >= 2`.

@@ -103,8 +103,8 @@ A token travels as text in one of two forms: plain (`token.to_base64()`) or
 compressed, `agentdiet-deflate-2.` and the base64 of a raw DEFLATE stream
 compressed with a dictionary that ships with the profile. Compressed tokens
 are about a third of the size of plain ones on small grants, and a fifth to
-a half on large ones (about 100 tools of real schemas fit the usual
-8190-byte header line, against about 20 plain). Hand tokens out compressed; read either form.
+a half on large ones (about 140 tools of real schemas fit the usual
+8190-byte header line, against about 28 plain). Hand tokens out compressed; read either form.
 
 ```python
 from biscuit_auth import Biscuit
