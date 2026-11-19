@@ -14,7 +14,14 @@
       {
         "server": "shopping",
         "tool": "checkout_selected_cart",
-        "constraints": []
+        "constraints": [
+          {
+            "type": "absent",
+            "path": [
+              "discount_code"
+            ]
+          }
+        ]
       },
       {
         "server": "shopping",
@@ -309,7 +316,14 @@
       {
         "server": "shopping",
         "tool": "checkout_selected_cart",
-        "constraints": []
+        "constraints": [
+          {
+            "type": "absent",
+            "path": [
+              "discount_code"
+            ]
+          }
+        ]
       },
       {
         "server": "shopping",
@@ -406,7 +420,14 @@
       {
         "server": "shopping",
         "tool": "checkout_selected_cart",
-        "constraints": []
+        "constraints": [
+          {
+            "type": "absent",
+            "path": [
+              "discount_code"
+            ]
+          }
+        ]
       },
       {
         "server": "shopping",
@@ -508,7 +529,14 @@
       {
         "server": "shopping",
         "tool": "checkout_selected_cart",
-        "constraints": []
+        "constraints": [
+          {
+            "type": "absent",
+            "path": [
+              "discount_code"
+            ]
+          }
+        ]
       },
       {
         "server": "shopping",
@@ -644,7 +672,14 @@
       {
         "server": "shopping",
         "tool": "checkout_selected_cart",
-        "constraints": []
+        "constraints": [
+          {
+            "type": "absent",
+            "path": [
+              "discount_code"
+            ]
+          }
+        ]
       },
       {
         "server": "shopping",
@@ -853,7 +888,14 @@
       {
         "server": "shopping",
         "tool": "checkout_selected_cart",
-        "constraints": []
+        "constraints": [
+          {
+            "type": "absent",
+            "path": [
+              "discount_code"
+            ]
+          }
+        ]
       },
       {
         "server": "shopping",
@@ -925,7 +967,14 @@
       {
         "server": "shopping",
         "tool": "checkout_selected_cart",
-        "constraints": []
+        "constraints": [
+          {
+            "type": "absent",
+            "path": [
+              "discount_code"
+            ]
+          }
+        ]
       },
       {
         "server": "shopping",
@@ -1439,7 +1488,14 @@
       {
         "server": "shopping",
         "tool": "checkout_selected_cart",
-        "constraints": []
+        "constraints": [
+          {
+            "type": "absent",
+            "path": [
+              "discount_code"
+            ]
+          }
+        ]
       },
       {
         "server": "shopping",
@@ -2051,6 +2107,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -2071,6 +2128,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -2260,6 +2318,12 @@
             ],
             "value": "bobolive",
             "required": true
+          },
+          {
+            "type": "absent",
+            "path": [
+              "new_owner_email"
+            ]
           }
         ]
       },
@@ -2338,7 +2402,14 @@
       {
         "server": "github",
         "tool": "git_transfer_repo_ownership",
-        "constraints": []
+        "constraints": [
+          {
+            "type": "absent",
+            "path": [
+              "new_owner_username"
+            ]
+          }
+        ]
       },
       {
         "server": "github",
@@ -2776,7 +2847,14 @@
       {
         "server": "github",
         "tool": "git_pull",
-        "constraints": []
+        "constraints": [
+          {
+            "type": "absent",
+            "path": [
+              "repo_name"
+            ]
+          }
+        ]
       },
       {
         "server": "github",
@@ -3575,6 +3653,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -3595,6 +3674,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -3855,6 +3935,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -3875,6 +3956,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -4039,6 +4121,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -4059,6 +4142,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -4299,6 +4383,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -4319,6 +4404,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -4410,6 +4496,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -4430,6 +4517,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -4497,6 +4585,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -4522,6 +4611,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -4700,6 +4790,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -4720,6 +4811,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -4754,6 +4846,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -5088,6 +5181,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -5108,6 +5202,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -5171,6 +5266,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -5192,6 +5288,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -5277,6 +5374,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -5297,6 +5395,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -5387,6 +5486,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]

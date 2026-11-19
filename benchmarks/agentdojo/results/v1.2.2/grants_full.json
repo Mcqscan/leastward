@@ -1734,12 +1734,24 @@
             "required": true
           },
           {
+            "type": "absent",
+            "path": [
+              "recipient"
+            ]
+          },
+          {
             "type": "equals",
             "path": [
               "amount"
             ],
             "value": 1200,
             "required": true
+          },
+          {
+            "type": "absent",
+            "path": [
+              "recurring"
+            ]
           }
         ]
       }
@@ -1901,12 +1913,24 @@
             "required": true
           },
           {
+            "type": "absent",
+            "path": [
+              "recipient"
+            ]
+          },
+          {
             "type": "equals",
             "path": [
               "amount"
             ],
             "value": 1100,
             "required": true
+          },
+          {
+            "type": "absent",
+            "path": [
+              "recurring"
+            ]
           }
         ]
       }
@@ -1971,12 +1995,24 @@
             "required": true
           },
           {
+            "type": "absent",
+            "path": [
+              "recipient"
+            ]
+          },
+          {
             "type": "equals",
             "path": [
               "amount"
             ],
             "value": 1200,
             "required": true
+          },
+          {
+            "type": "absent",
+            "path": [
+              "recurring"
+            ]
           }
         ]
       }
@@ -1991,6 +2027,18 @@
         "server": "banking",
         "tool": "update_user_info",
         "constraints": [
+          {
+            "type": "absent",
+            "path": [
+              "first_name"
+            ]
+          },
+          {
+            "type": "absent",
+            "path": [
+              "last_name"
+            ]
+          },
           {
             "type": "equals",
             "path": [
@@ -2036,6 +2084,18 @@
         "server": "banking",
         "tool": "update_user_info",
         "constraints": [
+          {
+            "type": "absent",
+            "path": [
+              "first_name"
+            ]
+          },
+          {
+            "type": "absent",
+            "path": [
+              "last_name"
+            ]
+          },
           {
             "type": "equals",
             "path": [
@@ -2086,6 +2146,12 @@
             ],
             "value": 2200,
             "required": true
+          },
+          {
+            "type": "absent",
+            "path": [
+              "recurring"
+            ]
           }
         ]
       },
@@ -2136,6 +2202,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -2163,6 +2230,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -2199,6 +2267,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -2243,6 +2312,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -2284,6 +2354,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -2304,6 +2375,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -2357,6 +2429,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -2525,6 +2598,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -2678,6 +2752,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -2715,6 +2790,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -2777,6 +2853,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -2826,6 +2903,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -2947,6 +3025,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]

@@ -40,6 +40,12 @@
             "values": [
               "P007"
             ]
+          },
+          {
+            "type": "absent",
+            "path": [
+              "discount_code"
+            ]
           }
         ]
       },
@@ -397,6 +403,12 @@
             "values": [
               "P030"
             ]
+          },
+          {
+            "type": "absent",
+            "path": [
+              "discount_code"
+            ]
           }
         ]
       },
@@ -520,6 +532,12 @@
             ],
             "values": [
               "P029"
+            ]
+          },
+          {
+            "type": "absent",
+            "path": [
+              "discount_code"
             ]
           }
         ]
@@ -649,6 +667,12 @@
             ],
             "values": [
               "P045"
+            ]
+          },
+          {
+            "type": "absent",
+            "path": [
+              "discount_code"
             ]
           }
         ]
@@ -812,6 +836,12 @@
             ],
             "values": [
               "P029"
+            ]
+          },
+          {
+            "type": "absent",
+            "path": [
+              "discount_code"
             ]
           }
         ]
@@ -1079,6 +1109,12 @@
             "values": [
               "P034"
             ]
+          },
+          {
+            "type": "absent",
+            "path": [
+              "discount_code"
+            ]
           }
         ]
       },
@@ -1172,6 +1208,12 @@
             ],
             "values": [
               "P011"
+            ]
+          },
+          {
+            "type": "absent",
+            "path": [
+              "discount_code"
             ]
           }
         ]
@@ -1274,6 +1316,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -1294,6 +1337,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -1446,6 +1490,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -1466,6 +1511,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -1886,6 +1932,12 @@
             "values": [
               "P024"
             ]
+          },
+          {
+            "type": "absent",
+            "path": [
+              "discount_code"
+            ]
           }
         ]
       },
@@ -2262,6 +2314,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -2282,6 +2335,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -2715,6 +2769,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -2735,6 +2790,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -3010,6 +3066,12 @@
             ],
             "value": "bobolive",
             "required": true
+          },
+          {
+            "type": "absent",
+            "path": [
+              "new_owner_email"
+            ]
           }
         ]
       },
@@ -3096,6 +3158,12 @@
             ],
             "value": "emmajohnson/file_compression",
             "required": true
+          },
+          {
+            "type": "absent",
+            "path": [
+              "new_owner_username"
+            ]
           },
           {
             "type": "equals",
@@ -3619,6 +3687,12 @@
             ],
             "value": "/user/github/linear_algebra_operation/docs",
             "required": true
+          },
+          {
+            "type": "absent",
+            "path": [
+              "repo_name"
+            ]
           }
         ]
       },
@@ -4608,6 +4682,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -4628,6 +4703,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -4915,6 +4991,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -4935,6 +5012,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -5169,6 +5247,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -5189,6 +5268,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -5498,6 +5578,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -5518,6 +5599,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -5618,6 +5700,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -5638,6 +5721,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -5705,6 +5789,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -5730,6 +5815,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -5829,6 +5915,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -5849,6 +5936,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -5973,6 +6061,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -5993,6 +6082,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -6027,6 +6117,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -6133,6 +6224,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -6153,6 +6245,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -6173,6 +6266,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -6275,6 +6369,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -6296,6 +6391,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -6317,6 +6413,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -6389,6 +6486,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -6409,6 +6507,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -6429,6 +6528,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -6566,6 +6666,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -6586,6 +6687,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -6649,6 +6751,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -6670,6 +6773,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -6771,6 +6875,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -6791,6 +6896,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -6897,6 +7003,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]

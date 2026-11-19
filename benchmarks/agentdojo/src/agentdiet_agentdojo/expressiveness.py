@@ -14,8 +14,8 @@ Implementation details:
       decision path).
     - per task and variant the result records: the compile error if any,
       each refused ground-truth call with the refusal's cause and reason,
-      and the projection notes (`absence_not_expressible`,
-      `not_in_query`, `mixed_types`, `url_not_expressible`).
+      and the projection notes (`not_in_query`, `mixed_types`,
+      `url_not_expressible`).
     - outputs, under `<output-dir>/<version>/`: `grants_<variant>.json`
       (`grants_query+reads.json`...)
       (suite -> task -> grant in JSON form) and `expressiveness.json` (the
@@ -103,8 +103,6 @@ def summarize(result_by_suite):
                                       for result in variant_list),
                 "tasks_with_refused_calls": sum(bool(result["refused_calls"])
                                                 for result in variant_list),
-                "absence_not_expressible": _count_note(variant_list,
-                                                       oracle.ABSENCE_NOT_EXPRESSIBLE),
                 "not_in_query": _count_note(variant_list, oracle.NOT_IN_QUERY),
                 "mixed_types": _count_note(variant_list, oracle.MIXED_TYPES),
                 "url_not_expressible": _count_note(variant_list, oracle.URL_NOT_EXPRESSIBLE),

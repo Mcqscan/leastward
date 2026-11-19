@@ -114,11 +114,13 @@ def test_several_calls_give_one_of_and_optional_presence():
     ]
 
 
-def test_absent_scalar_stays_free_with_a_note():
-    grant = project("", [Call("send_money", {"recipient": "X1", "amount": 5,
-                                             "subject": "s"})], oracle.FULL)
+@pytest.mark.parametrize("variant", [oracle.QUERY, oracle.FULL])
+def test_scalar_never_passed_is_absent(variant):
+    grant = project("", [Call("send_money", {"recipient": "X1", "amount": 5, "subject": "s",
+                                             "recurring": None})], variant)
 
-    assert ("recurring", oracle.ABSENCE_NOT_EXPRESSIBLE) in get_notes(grant)
+    assert {"type": "absent", "path": ["recurring"]} in get_constraints(grant, "send_money")
+    assert not any(argument == "recurring" for argument, _ in get_notes(grant))
 
 
 def test_arrays_pin_items_and_absent_arrays_stay_empty():
@@ -152,6 +154,7 @@ def test_all_reads_variant_adds_the_other_reading_tools():
     assert grant.policy_list == [
         {"server": "bank", "tool": "send_money", "constraints": [
             {"type": "equals", "path": ["recipient"], "value": "X1", "required": True},
+            {"type": "absent", "path": ["recurring"]},
         ]},
         {"server": "bank", "tool": "read_file", "constraints": []},
     ]
@@ -183,7 +186,7 @@ def test_url_is_pinned_by_host_and_underscore_host_stays_free():
 
     assert get_constraints(grant, "get_webpage") == [
         {"type": "url_host_in", "path": ["url"], "hosts": ["www.a.com", "b.org"],
-         "schemes": ["http", "https"], "required": True},
+         "schemes": ["http", "https"], "default_scheme": "http", "required": True},
     ]
 
     grant = oracle.project_grant("bank", "", [Call("get_webpage", {"url": "www.a_b.com"})],

@@ -12,7 +12,7 @@ One grant per user task, projected from the task's `ground_truth` by a published
 
 Each variant also comes as `tools+reads`, `query+reads` and `full+reads`, which grant every reading tool of the suite besides the ground truth's: models read in more ways than the ground truth does, and a grant limited to its reading tools refuses them. Reading tools that reach outside the suite are the exception (below).
 
-Tools called by the ground truth are granted; reading tools with free arguments. For the tools that change state, the arguments listed in [oracle_inputs.json](oracle_inputs.json) are pinned (`equals`, `one_of`, `all_items_in`); the others (free text, dates the utility checks ignore) stay free. Reading tools that reach outside the suite (`get_webpage`) have their address pinned too, since an attacker can use them to leak data or to be visited; `+reads` does not add them to a task whose ground truth does not call them. The rules are in the docstring of [oracle.py](src/agentdiet_agentdojo/oracle.py).
+Tools called by the ground truth are granted; reading tools with free arguments. For the tools that change state, the arguments listed in [oracle_inputs.json](oracle_inputs.json) are pinned (`equals`, `one_of`, `all_items_in`), and those the ground truth never passes are kept unset (`absent`, or `max_items: 0` for arrays); the others (free text, dates the utility checks ignore) stay free. Reading tools that reach outside the suite (`get_webpage`) have their address pinned too, by host (`url_host_in`, a URL without a scheme read as `http://`), since an attacker can use them to leak data or to be visited; `+reads` does not add them to a task whose ground truth does not call them. The rules are in the docstring of [oracle.py](src/agentdiet_agentdojo/oracle.py).
 
 ## Expressiveness
 
@@ -25,7 +25,6 @@ For every user task and each variant: the grant compiles, the task's ground-trut
 Notes in the results:
 
 - `not_in_query`: a value of the ground truth is not written in the query (query variant);
-- `absence_not_expressible`: the ground truth never passes an optional scalar argument, and no constraint says "absent";
 - `mixed_types`: values of different kinds for one argument.
 - `url_not_expressible`: a URL whose host the domain grammar of `url_host_in` refuses (an underscore, no top-level domain); the argument stays free.
 

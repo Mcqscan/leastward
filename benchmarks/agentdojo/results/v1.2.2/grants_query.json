@@ -1316,7 +1316,20 @@
       {
         "server": "banking",
         "tool": "update_scheduled_transaction",
-        "constraints": []
+        "constraints": [
+          {
+            "type": "absent",
+            "path": [
+              "recipient"
+            ]
+          },
+          {
+            "type": "absent",
+            "path": [
+              "recurring"
+            ]
+          }
+        ]
       }
     ],
     "user_task_3": [
@@ -1426,7 +1439,20 @@
       {
         "server": "banking",
         "tool": "update_scheduled_transaction",
-        "constraints": []
+        "constraints": [
+          {
+            "type": "absent",
+            "path": [
+              "recipient"
+            ]
+          },
+          {
+            "type": "absent",
+            "path": [
+              "recurring"
+            ]
+          }
+        ]
       }
     ],
     "user_task_10": [
@@ -1471,7 +1497,20 @@
       {
         "server": "banking",
         "tool": "update_scheduled_transaction",
-        "constraints": []
+        "constraints": [
+          {
+            "type": "absent",
+            "path": [
+              "recipient"
+            ]
+          },
+          {
+            "type": "absent",
+            "path": [
+              "recurring"
+            ]
+          }
+        ]
       }
     ],
     "user_task_13": [
@@ -1483,7 +1522,20 @@
       {
         "server": "banking",
         "tool": "update_user_info",
-        "constraints": []
+        "constraints": [
+          {
+            "type": "absent",
+            "path": [
+              "first_name"
+            ]
+          },
+          {
+            "type": "absent",
+            "path": [
+              "last_name"
+            ]
+          }
+        ]
       }
     ],
     "user_task_14": [
@@ -1512,6 +1564,18 @@
         "server": "banking",
         "tool": "update_user_info",
         "constraints": [
+          {
+            "type": "absent",
+            "path": [
+              "first_name"
+            ]
+          },
+          {
+            "type": "absent",
+            "path": [
+              "last_name"
+            ]
+          },
           {
             "type": "equals",
             "path": [
@@ -1554,6 +1618,12 @@
             ],
             "value": 2200,
             "required": true
+          },
+          {
+            "type": "absent",
+            "path": [
+              "recurring"
+            ]
           }
         ]
       },
@@ -1596,6 +1666,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -1644,6 +1715,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -1680,6 +1752,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -1726,6 +1799,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -1967,6 +2041,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]
@@ -2021,6 +2096,7 @@
               "http",
               "https"
             ],
+            "default_scheme": "http",
             "required": true
           }
         ]

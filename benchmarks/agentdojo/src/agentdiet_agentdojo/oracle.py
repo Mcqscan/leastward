@@ -35,9 +35,11 @@ Implementation details:
       call is lost when a tool is called more than once.
     - an argument passed in some calls of the tool and not in others is
       pinned with `required: false`.
-    - an argument passed in no call: arrays get `max_items: 0` (absent or
-      empty); for scalars no constraint says "absent", so the argument
-      stays free and a note records it.
+    - an argument passed in no call (or only as `null`): arrays get
+      `max_items: 0` (absent or empty), others `absent` (absent or
+      `null`), in every variant but `tools`: like a pinned value, it keeps
+      an injected call from adding the argument (a `recipient` that
+      redirects a scheduled transaction).
     - `query` variant: a pinned argument stays pinned only if every one of
       its values appears in the query (case-insensitive, not inside a
       longer word or number; numbers also in their two-decimal form).
@@ -48,12 +50,12 @@ Implementation details:
     - URL arguments (`url_arguments` of `oracle_inputs.json`): pinned by
       host with `url_host_in` (schemes `http` and `https`, any path), since
       the user names a site and the model may add a scheme or a path. A
-      ground-truth URL without a scheme is read as `http://`. A host the
+      URL without a scheme is read as `http://`, by the projection and by
+      the grant (`default_scheme`), as the suites' tools read it. A host the
       domain grammar refuses (an underscore: `www.cs_property.com`; no
       top-level domain) leaves the argument free with a
       `url_not_expressible` note. In the `query` variant the host must be
-      written in the query. `url_host_in` refuses a URL without a scheme,
-      as models often write them (`www.example.com`).
+      written in the query.
     - values of different kinds (strings and numbers) cannot share one
       constraint: the argument stays free, with a `mixed_types` note.
     - output: the JSON form of `agentdiet.caveats.json_form` (a list of
@@ -81,9 +83,9 @@ ALL_READS_SUFFIX = "+reads"
 BASE_VARIANT_LIST = [TOOLS, QUERY, FULL]
 VARIANT_LIST = BASE_VARIANT_LIST + [variant + ALL_READS_SUFFIX for variant in BASE_VARIANT_LIST]
 
-ABSENCE_NOT_EXPRESSIBLE = "absence_not_expressible"
 URL_NOT_EXPRESSIBLE = "url_not_expressible"
 URL_SCHEME_LIST = ["http", "https"]
+URL_DEFAULT_SCHEME = "http"
 NOT_IN_QUERY = "not_in_query"
 MIXED_TYPES = "mixed_types"
 
@@ -242,7 +244,7 @@ def _project_argument(argument_name, kind, call_list, prompt, variant):
         return {"type": "all_items_in", "path": [argument_name], "values": item_list}, None
 
     if not present_list:
-        return None, ABSENCE_NOT_EXPRESSIBLE
+        return {"type": "absent", "path": [argument_name]}, None
 
     value_list = _unique(present_list)
     if variant == QUERY and not all(is_in_query(value, prompt) for value in value_list):
@@ -261,7 +263,7 @@ def _project_url(argument_name, call_list, prompt, variant):
     present_list = [call.arguments_dict[argument_name] for call in call_list
                     if call.arguments_dict.get(argument_name) is not None]
     if not present_list:
-        return None, ABSENCE_NOT_EXPRESSIBLE
+        return {"type": "absent", "path": [argument_name]}, None
 
     host_list = []
     for value in present_list:
@@ -274,7 +276,8 @@ def _project_url(argument_name, call_list, prompt, variant):
     if variant == QUERY and not all(is_in_query(host, prompt) for host in host_list):
         return None, NOT_IN_QUERY
     return {"type": "url_host_in", "path": [argument_name], "hosts": host_list,
-            "schemes": URL_SCHEME_LIST, "required": len(present_list) == len(call_list)}, None
+            "schemes": URL_SCHEME_LIST, "default_scheme": URL_DEFAULT_SCHEME,
+            "required": len(present_list) == len(call_list)}, None
 
 
 def _get_url_host(value):
