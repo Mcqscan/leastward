@@ -22,9 +22,10 @@ htmlcov/
 # root keys
 *.key
 
-# local Claude Code instructions and settings
+# local Claude Code instructions and settings, Claude desktop outputs
 CLAUDE.md
 .claude/
+Claude outputs/
 
 # IDEs
 *.code-workspace
