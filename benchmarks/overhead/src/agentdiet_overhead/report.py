@@ -4,7 +4,8 @@ Intention:
     Turn one machine's `overhead.json` (written by `run`) into the tables
     of the project's README and, optionally, three plots: authorization
     time against constraints per type, authorization time against blocks
-    and tools, token size against blocks and constraints.
+    and tools, token size (plain and compressed) against blocks and
+    constraints.
 
 Implementation details:
     - the tables replace what lies between `<!-- results:start -->` and
@@ -15,6 +16,10 @@ Implementation details:
       (`ts.authorize_call`, `rs.authorize_call`) over the default
       authorizer limit (20 ms) is marked `!`, not `rs.decide_call`, which
       runs two; a header line over 8190 bytes too.
+    - sizes are given plain and compressed (`agentdiet.compression`): the
+      token's bytes and its header line in each form.
+    - measures run again later (`reruns` of the JSON) are named under the
+      run's description, with their commit and date.
     - plots (`--plots`) need the `plots` dependency group (matplotlib);
       PNGs next to the JSON, light background, log scales, the 20 ms and
       8190-byte limits drawn as dashed lines. Small multiples for the
@@ -61,10 +66,23 @@ def format_time(stats, limit_us=None):
     return text
 
 
-def format_size(size_dict, header_limit):
-    """Return a token's size: bytes, and the header line marked over its limit."""
-    mark = " !" if size_dict["header_line"] > header_limit else ""
-    return f"{size_dict['bytes']} B", f"{size_dict['header_line']}{mark}"
+def format_size(size_dict, header_limit, prefix=""):
+    """Return a token's size: bytes, and the header line marked over its limit.
+
+    `prefix` "compressed_" gives the compressed form's.
+    """
+    header_line = size_dict[f"{prefix}header_line"]
+    mark = " !" if header_line > header_limit else ""
+    return f"{size_dict[f'{prefix}bytes']} B", f"{header_line}{mark}"
+
+
+def format_sizes(size_dict, header_limit):
+    """Return the plain bytes and header line, then the compressed ones."""
+    return [*format_size(size_dict, header_limit),
+            *format_size(size_dict, header_limit, "compressed_")]
+
+
+SIZE_HEADER_LIST = ["token", "header line", "compressed", "header line"]
 
 
 def make_table(header_list, row_list):
@@ -109,6 +127,12 @@ def render_metadata(result):
                     f"agentdiet {version_dict['agentdiet']} at `{commit}`{dirty_text}, "
                     f"biscuit-python {version_dict['biscuit_python']} "
                     f"(biscuit-rust {version_dict['biscuit_rust']}); {metadata['date']}.")
+    rerun_text = "".join(
+        f" Rerun at `{(rerun['metadata']['git']['commit'] or '')[:7]}`"
+        f"{' (uncommitted changes)' if rerun['metadata']['git']['dirty'] else ''}, "
+        f"{rerun['metadata']['date']}: {', '.join(rerun['measures'])}."
+        for rerun in result.get("reruns", []))
+    machine_text += rerun_text
     settings_text = (f"Medians of {settings['repeat']} runs of at least "
                      f"{settings['min_time'] * 1000:.0f} ms each, after a warm-up; spreads "
                      "(quartiles, min, max) in the JSON. `!`: one authorization over the default "
@@ -120,12 +144,11 @@ def render_verification(result):
     header_limit = result["limits"]["header_limit"]
     row_list = []
     for row in result["measures"]["verification"]:
-        size, header = format_size(row["size"], header_limit)
-        row_list.append([row["blocks"], size, row["size"]["base64"], header,
+        row_list.append([row["blocks"], *format_sizes(row["size"], header_limit),
                          format_time(row["timings"]["from_base64"]),
                          format_time(row["timings"]["verify_token"])])
-    return make_table(["blocks", "token", "base64 characters", "header line",
-                       "`Biscuit.from_base64`", "`rs.verify_token`"], row_list)
+    return make_table(["blocks", *SIZE_HEADER_LIST, "`Biscuit.from_base64`",
+                       "`rs.verify_token`"], row_list)
 
 
 def render_constraint_grid(result):
@@ -190,9 +213,9 @@ def render_scaling(result, measure_name, key):
     header_limit = result["limits"]["header_limit"]
     table_row_list = []
     for row in result["measures"][measure_name]:
-        size, header = format_size(row["size"], header_limit)
-        table_row_list.append([row[key], size, header, *_authorization_cells(row, limit_us)])
-    return make_table([key, "token", "header line", *_authorization_headers()], table_row_list)
+        table_row_list.append([row[key], *format_sizes(row["size"], header_limit),
+                               *_authorization_cells(row, limit_us)])
+    return make_table([key, *SIZE_HEADER_LIST, *_authorization_headers()], table_row_list)
 
 
 def render_writing(result):
@@ -203,11 +226,13 @@ def render_writing(result):
             row["tools"], row["constraints_per_tool"],
             format_time(timing_dict["compile_grant"]), format_time(timing_dict["compile_caveat"]),
             format_time(timing_dict["sign"]), format_time(timing_dict["append"]),
-            f"{row['size']['bytes']} B", f"{row['size_with_caveat']['bytes']} B",
+            f"{row['size']['bytes']} B", f"{row['size']['compressed_bytes']} B",
+            f"{row['size_with_caveat']['bytes']} B",
+            f"{row['size_with_caveat']['compressed_bytes']} B",
         ])
     return make_table(["tools", "constraints per tool", "`compile_grant_block`",
-                       "`compile_caveat_block`", "sign", "append", "token",
-                       "with the caveat block"], table_row_list)
+                       "`compile_caveat_block`", "sign", "append", "token", "compressed",
+                       "with the caveat block", "compressed"], table_row_list)
 
 
 def render_size(result):
@@ -222,11 +247,44 @@ def render_size(result):
         for type_name in type_list:
             match_list = [row for row in row_list if row["type"] == type_name
                           and row["constraints"] == count and row["compiled"]]
-            cell_list += (list(format_size(match_list[0]["size"], header_limit)) if match_list
-                          else ["", ""])
+            cell_list += (format_sizes(match_list[0]["size"], header_limit) if match_list
+                          else ["", "", "", ""])
         table_row_list.append([count, *cell_list])
-    return make_table(["constraints", "`equals` token", "header line",
-                       "`email_in_domain` token", "header line"], table_row_list)
+    return make_table(["constraints", "`equals` token", "header line", "compressed",
+                       "header line", "`email_in_domain` token", "header line", "compressed",
+                       "header line"], table_row_list)
+
+
+COMPRESSION_COLUMN_LIST = [
+    ("compress", "`compress_token`"),
+    ("decompress_from_bytes", "`decompress_token`, `Biscuit.from_bytes`"),
+    ("from_base64", "`Biscuit.from_base64` (plain)"),
+    ("verify_token_plain", "`rs.verify_token`, plain"),
+    ("verify_token_compressed", "compressed"),
+]
+
+
+def render_compression(result):
+    header_limit = result["limits"]["header_limit"]
+    table_row_list = []
+    for row in result["measures"]["compression"]:
+        size_dict = row["size"]
+        table_row_list.append([
+            f"{row['count']} {row['grid']}", *format_sizes(size_dict, header_limit),
+            f"{size_dict['bytes'] / size_dict['compressed_bytes']:.1f}",
+            *[format_time(row["timings"][name]) for name, _ in COMPRESSION_COLUMN_LIST],
+        ])
+    staleness = result["dictionary_staleness"]
+    verdict = ("more than 10% better: time to cut a new version of the compressed form"
+               if staleness["stale"] else "within 10%: the frozen dictionary is current")
+    staleness_text = (f"A dictionary generated now from the current compiler gives "
+                      f"{staleness['fresh_over_frozen']:.3f} of the bytes of dictionary "
+                      f"{staleness['version']} on these tokens (geometric mean): {verdict}.")
+    return "\n\n".join([
+        make_table(["token", *SIZE_HEADER_LIST, "ratio",
+                    *[label for _, label in COMPRESSION_COLUMN_LIST]], table_row_list),
+        staleness_text,
+    ])
 
 
 def render_refusal(result):
@@ -301,6 +359,7 @@ def render_tables(result):
          lambda result: render_scaling(result, "blocks", "blocks")),
         ("Writing", render_writing),
         ("Token size against constraints", render_size),
+        ("Compression (blocks and tools grids)", render_compression),
         ("Refusal reason", render_refusal),
         ("Listing", render_listing),
         ("Cost model", render_cost_model),
@@ -403,17 +462,17 @@ def write_plots(result, output_dir):
     pyplot.close(figure)
 
     figure, axes_pair = pyplot.subplots(1, 2, figsize=(11, 4), sharey=True)
-    _plot_series(axes_pair[0], [(row["blocks"], row["size"]["header_line"])
-                                for row in result["measures"]["verification"]],
-                 SERIES_COLOR_LIST[0], "header line")
-    _style_axes(axes_pair[0], "blocks", "bytes")
-    for color, type_name in zip(SERIES_COLOR_LIST, ["equals", "email_in_domain"], strict=True):
-        _plot_series(axes_pair[1], [(row["constraints"], row["size"]["header_line"])
+    form_list = [("header_line", "plain"), ("compressed_header_line", "compressed")]
+    for color, (size_key, label) in zip(SERIES_COLOR_LIST, form_list, strict=True):
+        _plot_series(axes_pair[0], [(row["blocks"], row["size"][size_key])
+                                    for row in result["measures"]["verification"]],
+                     color, label)
+        _plot_series(axes_pair[1], [(row["constraints"], row["size"][size_key])
                                     for row in row_list
-                                    if row["type"] == type_name and row["compiled"]],
-                     color, type_name)
-    _style_axes(axes_pair[1], "constraints in one block", "bytes")
-    axes_pair[1].legend(["equals", "email_in_domain"], fontsize=8, frameon=False)
+                                    if row["type"] == "equals" and row["compiled"]],
+                     color, label)
+    _style_axes(axes_pair[0], "blocks", "bytes")
+    _style_axes(axes_pair[1], "equals constraints in one block", "bytes")
     for axes in axes_pair:
         _draw_limit(axes, header_limit, "8190 B header line")
     figure.suptitle("Authorization header line (Bearer token) against blocks and constraints",

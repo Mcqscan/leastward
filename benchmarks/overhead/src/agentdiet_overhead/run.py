@@ -19,7 +19,15 @@ Intention:
       (`.build`), attenuation (`token.append`), against tools and
       constraints per tool;
     - size: token bytes, base64 characters and the `Authorization: Bearer`
-      header line, recorded with every token of the grids;
+      header line, plain and compressed (`agentdiet.compression`: bytes of
+      the DEFLATE stream, header line of the compressed form), recorded
+      with every token of the grids;
+    - compression: on the tokens of the blocks and tools grids,
+      `compress_token`, `decompress_token` then `Biscuit.from_bytes`, the
+      plain `Biscuit.from_base64`, and `rs.verify_token` on both forms;
+      and the size a freshly generated dictionary would give on the same
+      tokens, against the frozen one (a gap of more than about 10% is the
+      signal to cut a new version of the compressed form);
     - refusal: the denial reason (failed checks read back) against the
       number of failed constraints;
     - listing: `listing.annotate_tool_list` against tools and constraints;
@@ -53,25 +61,39 @@ Implementation details:
       against the model's cost of one item (the model charges the item
       bound, 20, whatever the call holds). Ratios are measured over
       model.
+    - the fresh dictionary is built by the library's generator
+      (`python/agentdiet/scripts/generate_dictionary.py`, loaded by path:
+      it is a script, not part of the package).
     - `--quick`: the first two values of each grid, `QUICK_SETTINGS`, no
       limit points; for the tests.
     - output: `<output-dir>/<machine>/overhead.json` (`metadata` and one
       list of rows per measure, plus `cost_model`); progress on stderr.
+      With `--only`, the measures run are merged into the existing file of
+      the machine: they replace their earlier rows, the others are kept,
+      and `reruns` records which measures were run again, with the
+      metadata of that run (the cost model is computed again when
+      `constraints` is rerun).
 
 Usage tips:
     uv run python -m agentdiet_overhead.run --machine laptop-i7-10750h
     uv run python -m agentdiet_overhead.run --machine laptop-i7-10750h --only blocks
+    uv run python -m agentdiet_overhead.run --machine laptop-i7-10750h --only compression
     uv run python -m agentdiet_overhead.run --quick --output-dir /tmp/overhead
     Then `uv run --group plots python -m agentdiet_overhead.report` for the
     README tables and the plots.
 """
 
 import argparse
+import base64
+import importlib.util
 import json
+import statistics
 import sys
+import zlib
 from datetime import timedelta
 from pathlib import Path
 
+from agentdiet import compression
 from agentdiet.caveats import caveats as cv
 from agentdiet.caveats import errors as er
 from agentdiet.resource_server import listing
@@ -83,6 +105,8 @@ from agentdiet_overhead import cases
 from agentdiet_overhead.harness import FULL_SETTINGS, QUICK_SETTINGS, get_metadata, measure
 
 DEFAULT_OUTPUT_DIR = Path(__file__).resolve().parents[2] / "results"
+DICTIONARY_GENERATOR_PATH = (Path(__file__).resolve().parents[4] / "python" / "agentdiet"
+                             / "scripts" / "generate_dictionary.py")
 
 MAX_TIME = timedelta(seconds=1)
 DEFAULT_LIMIT_US = ts.AUTHORIZER_MAX_TIME / timedelta(microseconds=1)
@@ -101,8 +125,11 @@ LISTING_CONSTRAINT_COUNT_LIST = [0, 4, 16]
 REFUSAL_CONSTRAINT_COUNT = 16
 FAILED_COUNT_LIST = [1, 4, 16]
 
+# a fresh dictionary compressing this much better is the signal for a new version
+STALE_DICTIONARY_GAP = 0.10
+
 MEASURE_LIST = ["verification", "constraints", "arrays", "tools", "blocks", "writing",
-                "refusal", "listing"]
+                "refusal", "listing", "compression"]
 
 
 class Run:
@@ -126,12 +153,23 @@ def log(message):
     print(message, file=sys.stderr, flush=True)
 
 
+def _get_stream_length(compressed_text):
+    """Return the bytes of the DEFLATE stream of a compressed form."""
+    encoded = compressed_text.removeprefix(compression.PREFIX)
+    return len(base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4)))
+
+
 def get_size(token):
-    """Return the token's size in bytes, base64 characters and header line."""
+    """Return the token's size, plain and compressed: bytes and header line."""
     token_b64 = token.to_base64()
+    compressed_text = compression.compress_token(token)
     header_length = len(HEADER_PREFIX) + len(token_b64)
+    compressed_header_length = len(HEADER_PREFIX) + len(compressed_text)
     return {"bytes": len(token.to_bytes()), "base64": len(token_b64),
-            "header_line": header_length, "over_header_limit": header_length > HEADER_LIMIT}
+            "header_line": header_length, "over_header_limit": header_length > HEADER_LIMIT,
+            "compressed_bytes": _get_stream_length(compressed_text),
+            "compressed_header_line": compressed_header_length,
+            "compressed_over_header_limit": compressed_header_length > HEADER_LIMIT}
 
 
 def _authorize(case, arguments_dict):
@@ -415,6 +453,85 @@ def measure_listing(run):
     return row_list
 
 
+def load_fresh_dictionary():
+    """Return the dictionary the library's generator writes for the current compiler."""
+    spec = importlib.util.spec_from_file_location("generate_dictionary",
+                                                  DICTIONARY_GENERATOR_PATH)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.build_dictionary()
+
+
+def _deflate_length(data, dictionary):
+    """Return the bytes of the raw DEFLATE stream of data with a dictionary."""
+    compressor = zlib.compressobj(compression.COMPRESSION_LEVEL, zlib.DEFLATED, -15,
+                                  zdict=dictionary)
+    return len(compressor.compress(data) + compressor.flush())
+
+
+def _get_compression_row(run, grid_name, count, token, fresh_dictionary):
+    """Return the compression row of one token of the blocks or tools grid."""
+    public_key = cases.ROOT_KEY_PAIR.public_key
+    token_b64 = token.to_base64()
+    compressed_text = compression.compress_token(token)
+    if compression.decompress_token(compressed_text) != token.to_bytes():
+        raise RuntimeError("the compressed form does not read back")
+
+    def verify(text):
+        return rs.verify_token(text, cases.ISSUER_BY_KEY_ID_DICT, cases.SERVER_NAME,
+                               cases.RESOURCE_URI, cases.NOW)
+
+    verify(token_b64)
+    verify(compressed_text)
+    size_dict = get_size(token)
+    fresh_bytes = _deflate_length(token.to_bytes(), fresh_dictionary)
+    return {
+        "grid": grid_name,
+        "count": count,
+        "timings": {
+            "compress": run.time(lambda: compression.compress_token(token)),
+            "decompress_from_bytes": run.time(lambda: Biscuit.from_bytes(
+                compression.decompress_token(compressed_text), public_key)),
+            "from_base64": run.time(lambda: Biscuit.from_base64(token_b64, public_key)),
+            "verify_token_plain": run.time(lambda: verify(token_b64)),
+            "verify_token_compressed": run.time(lambda: verify(compressed_text)),
+        },
+        "size": size_dict,
+        "fresh_dictionary_bytes": fresh_bytes,
+    }
+
+
+def measure_compression(run):
+    """Compressing and reading the tokens of the blocks and tools grids."""
+    fresh_dictionary = load_fresh_dictionary()
+    row_list = []
+    for grid_name, count_list, build_case in [
+            ("blocks", BLOCK_COUNT_LIST, cases.build_blocks_case),
+            ("tools", TOOL_COUNT_LIST, cases.build_tools_case)]:
+        for count in run.grid(count_list):
+            log(f"compression: {count} {grid_name}")
+            token = build_case(count).build_token().token
+            row_list.append(_get_compression_row(run, grid_name, count, token,
+                                                 fresh_dictionary))
+    return row_list
+
+
+def get_dictionary_staleness(compression_row_list):
+    """Return how much better a freshly generated dictionary compresses the grid tokens.
+
+    Returns:
+        dict: `fresh_over_frozen`, the geometric mean of the fresh stream's
+        bytes over the frozen one's (below 1: the fresh one is better), and
+        `stale`, whether the fresh one is better by more than
+        `STALE_DICTIONARY_GAP`.
+    """
+    ratio = statistics.geometric_mean(row["fresh_dictionary_bytes"]
+                                      / row["size"]["compressed_bytes"]
+                                      for row in compression_row_list)
+    return {"version": compression.VERSION, "fresh_over_frozen": ratio,
+            "stale": ratio < 1 - STALE_DICTIONARY_GAP}
+
+
 def _get_line(point_list):
     """Return the least-squares (slope, intercept) of (x, y) points, or None for fewer than two."""
     if len(point_list) < 2:
@@ -500,6 +617,7 @@ MEASURE_FUNCTION_BY_NAME = {
     "writing": measure_writing,
     "refusal": measure_refusal,
     "listing": measure_listing,
+    "compression": measure_compression,
 }
 
 
@@ -519,11 +637,35 @@ def run_benchmarks(machine_name, measure_name_list, is_quick=False):
     for name in measure_name_list:
         result_dict["measures"][name] = MEASURE_FUNCTION_BY_NAME[name](run)
 
+    add_derived_results(result_dict)
+    return result_dict
+
+
+def add_derived_results(result_dict):
+    """Compute the cost model and the dictionary staleness from the measures present."""
     measure_dict = result_dict["measures"]
     if "constraints" in measure_dict:
         result_dict["cost_model"] = get_cost_model(measure_dict["constraints"],
                                                    measure_dict.get("arrays", []))
-    return result_dict
+    if "compression" in measure_dict:
+        result_dict["dictionary_staleness"] = get_dictionary_staleness(
+            measure_dict["compression"])
+
+
+def merge_results(old_dict, new_dict):
+    """Return old_dict with the measures of new_dict in place of its own.
+
+    `reruns` lists the measures run again, each time with the metadata of
+    that run; the derived results are computed again.
+    """
+    merged_dict = dict(old_dict)
+    merged_dict["measures"] = {**old_dict["measures"], **new_dict["measures"]}
+    merged_dict["limits"] = {**old_dict["limits"], **new_dict["limits"]}
+    merged_dict["reruns"] = [*old_dict.get("reruns", []),
+                             {"measures": list(new_dict["measures"]),
+                              "metadata": new_dict["metadata"]}]
+    add_derived_results(merged_dict)
+    return merged_dict
 
 
 def main():
@@ -542,6 +684,8 @@ def main():
     machine_name = args.machine or "quick"
     result_dict = run_benchmarks(machine_name, args.only or MEASURE_LIST, args.quick)
     output_path = args.output_dir / machine_name / "overhead.json"
+    if args.only and output_path.exists():
+        result_dict = merge_results(json.loads(output_path.read_text()), result_dict)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(json.dumps(result_dict, indent=1) + "\n")
     log(f"written: {output_path}")
