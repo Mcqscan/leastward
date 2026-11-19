@@ -1,0 +1,108 @@
+{
+  "name": "url_host_in_default_scheme_network_path",
+  "input": {
+    "token": "EsgGCtsFCgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2VydmVyCgFzCghtY3A6dG9vbAoBdAoKbWNwOnNjaGVtYQogY2E1Yjg2ZjE5Y2FkNGZiNzFhNWZiODcwOGNmMDc5ZTcKB21jcDphcmcKA3VybAqCAV4oPzooPzpbSGhdW1R0XVtUdF1bUHBdfFtIaF1bVHRdW1R0XVtQcF1bU3NdKTovLyk_KD86W0VlXVtYeF1bQWFdW01tXVtQcF1bTGxdW0VlXVwuW0NjXVtPb11bTW1dKSg_OjpbMS05XVswLTldKik_KD86Wy8_I11bIS1-XSopPyQKC21jcDpsaXN0aW5nCgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgGIgkKBwiACBICEAIiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAEKBBoCCAMybgpSCgIIGxIICIYIEgMIhwgSCAiICBIDCIkIGjgKBQoDCIcICgUKAxiCCAoEGgIIFgoWIhQSBQoDCIkIEgUKAxiDCBIEGgIIFgoEGgIIGAoEEgIIAQoYCgIIGxISCIoIEgMYgggSAxiDCBIDGIsIMpIBClIKAggbEggIhggSAwiHCBIICIgIEgMIiQgaOAoFCgMIhwgKBQoDGIIICgQaAggWChYiFBIFCgMIiQgSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBCi0KAggbEhEIjAgSB0oFCgMYjQgSAwiFCBoUCgUKAwiFCAoFCgMYjggKBBoCCAgKDQoCCBsSBwiPCBICMAEyKAomCgIIGxIHCAUSAwiJCBoXCgUKAwiJCAoICgYggJy42AYKBBoCCAIyEAoOCgIIGxIICJAIEgMYkQgSJAgAEiA3z_ohqEv1OSgoEFwmRe0atOWG3gCdWL_1BUhEbtA8fRpAtofqAq1Af7SzGAasl_uJBLUAuRB0Q_WAT8GmO6tz_UZltBkrMXBuXupR3IEdpDceffbRh3O24TDVR4f6RkCkCSgBIiIKICuuh4SwUlBFfTSnr2xXrUx2p7C0X4QtLxmz_9AEEJYN",
+    "blocks": [
+      "ad:compiler(2);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 1;\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"url\"], $v), $v.matches(\"^(?:(?:[Hh][Tt][Tt][Pp]|[Hh][Tt][Tt][Pp][Ss])://)?(?:[Ee][Xx][Aa][Mm][Pp][Ll][Ee]\\.[Cc][Oo][Mm])(?::[1-9][0-9]*)?(?:[/?#][!-~]*)?$\") or mcp:listing(true);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n"
+    ],
+    "server": "example",
+    "tool": "tool",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "free text"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "open",
+            "closed",
+            "shipped"
+          ]
+        },
+        "count": {
+          "type": "integer"
+        },
+        "amount": {
+          "type": "number"
+        },
+        "flag": {
+          "type": "boolean"
+        },
+        "when": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "to": {
+          "type": "string",
+          "format": "email"
+        },
+        "url": {
+          "type": "string",
+          "format": "uri"
+        },
+        "file": {
+          "type": "string"
+        },
+        "branch": {
+          "type": "string"
+        },
+        "strings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "numbers": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "filter": {
+          "type": "object",
+          "properties": {
+            "limit": {
+              "type": "integer"
+            },
+            "region": {
+              "type": "string"
+            }
+          }
+        },
+        "page": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "text"
+      ]
+    },
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp",
+    "arguments": {
+      "url": "//example.com/"
+    }
+  },
+  "expected": {
+    "decision": "deny",
+    "failed_checks": [
+      {
+        "origin": 0,
+        "check": "check if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"url\"], $v), $v.matches(\"^(?:(?:[Hh][Tt][Tt][Pp]|[Hh][Tt][Tt][Pp][Ss])://)?(?:[Ee][Xx][Aa][Mm][Pp][Ll][Ee]\\.[Cc][Oo][Mm])(?::[1-9][0-9]*)?(?:[/?#][!-~]*)?$\") or mcp:listing(true)"
+      }
+    ],
+    "reason": "issuer grant: `url` = \"//example.com/\" is not a URL (http or https, or without a scheme for http) on example.com, without user info; e.g. http://example.com/"
+  },
+  "notes": "A network-path reference is not a URL without a scheme."
+}
