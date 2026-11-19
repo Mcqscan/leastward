@@ -138,14 +138,19 @@ def test_email_parameters_read_back(domains, include_subdomains):
                                                          include_subdomains)
 
 
-@given(domain_list, st.booleans(), scheme_list, port_list)
-def test_url_parameters_read_back(hosts, include_subdomains, schemes, ports):
+@given(domain_list, st.booleans(), scheme_list, port_list, st.data())
+def test_url_parameters_read_back(hosts, include_subdomains, schemes, ports, data):
+    default_scheme = data.draw(st.none() | st.sampled_from(schemes))
     constraint = cv.UrlHostIn(["v"], hosts, include_subdomains=include_subdomains,
-                              scheme_list=schemes, port_list=ports)
+                              scheme_list=schemes, port_list=ports,
+                              default_scheme=default_scheme)
     pattern = gr.build_url_pattern(constraint.host_list, include_subdomains,
-                                   constraint.scheme_list, constraint.port_list)
+                                   constraint.scheme_list, constraint.port_list,
+                                   default_scheme is not None)
     assert gr.parse_url_pattern(pattern) == (constraint.host_list, include_subdomains,
-                                             constraint.scheme_list, constraint.port_list)
+                                             constraint.scheme_list, constraint.port_list,
+                                             constraint.default_scheme)
+    assert constraint.default_scheme in (None, constraint.scheme_list[0])
 
 
 @given(root)

@@ -37,6 +37,9 @@ Implementation details:
       shapes, so the check is not recognized. With the tool's `inputSchema`,
       they are converted back to real units (`Decimal`); without it, they
       stay projected.
+    - `Absent` compiles to two checks; each reads back as the whole
+      constraint. A `url_host_in` pattern with an optional scheme reads
+      back with its first scheme as `default_scheme`.
     - an `items` variant (every item of an array) comes back with
       `required=False`: whether the array itself is required is a separate
       check (`required_array`).
@@ -338,9 +341,9 @@ def _build_pattern_constraint(path_list, pattern, required, variant):
         return cv.EmailListInDomain(path_list, email_list[0], email_list[1], required)
     url = gr.parse_url_pattern(pattern)
     if url is not None:
-        host_list, include_subdomains, scheme_list, port_list = url
+        host_list, include_subdomains, scheme_list, port_list, default_scheme = url
         return cv.UrlHostIn(path_list, host_list, include_subdomains, tuple(scheme_list),
-                            port_list, required)
+                            port_list, required, default_scheme)
     root = gr.parse_path_pattern(pattern)
     if root is not None:
         return cv.PathBeneath(path_list, root, required)
@@ -396,6 +399,11 @@ def _build_max_items(parameter_dict, _):
     return CONSTRAINT, path_list, cv.MaxItems(path_list, max_count)
 
 
+def _build_absent(parameter_dict, _):
+    path_list = _get_path(parameter_dict, "path")
+    return CONSTRAINT, path_list, cv.Absent(path_list)
+
+
 def _build_required_array(parameter_dict, _):
     if parameter_dict["array_kind"] != cv.ARRAY_KIND:
         return None
@@ -427,6 +435,8 @@ def _get_shape_list():
         ((reject, cv.FORBID_PREDICATE, ""), _build_forbid),
         ((reject, cv.MAX_ITEMS_LEAF_PREDICATE, ""), _build_max_items),
         ((reject, cv.MAX_ITEMS_CONTAINER_PREDICATE, ""), _build_max_items),
+        ((reject, cv.ABSENT_LEAF_PREDICATE, cv.ABSENT_LEAF_EXPRESSION), _build_absent),
+        ((reject, cv.ABSENT_CONTAINER_PREDICATE, ""), _build_absent),
         ((exists, cv.CONTAINER_PREDICATE, cv.ARRAY_PRESENT_EXPRESSION), _build_required_array),
     ]
     return [(_get_shape_pattern(*shape), build) for shape, build in shape_list]

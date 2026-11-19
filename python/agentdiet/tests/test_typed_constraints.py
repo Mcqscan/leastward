@@ -1,8 +1,9 @@
 """
 Intention:
     Tests for the typed string constraints of `agentdiet.caveats.caveats`
-    (`EmailInDomain`, `EmailListInDomain`, `UrlHostIn`, `PathBeneath`,
-    `NamePrefix`, `MaxLength`, `MaxItems`), compiled and authorized for
+    (`EmailInDomain`, `EmailListInDomain`, `UrlHostIn`, with and without a
+    default scheme, `PathBeneath`, `NamePrefix`, `MaxLength`, `MaxItems`),
+    and of `Absent` (any argument, `null` passing), compiled and authorized for
     real: accept and refuse tables per type with adversarial inputs (comma
     lists, display names, CR/LF, NUL, look-alike domains, confusables, user
     info, IP literals, dot segments, sibling roots, `..` in names,
@@ -31,6 +32,8 @@ import re
 
 import pytest
 from agentdiet.caveats import caveats as cv
+from agentdiet.caveats import decompiler as dc
+from agentdiet.caveats import errors as er
 from agentdiet.caveats import grammars as gr
 from agentdiet.resource_server import resource_server as rs
 from agentdiet.tool_schema import tool_schema as ts
@@ -357,6 +360,117 @@ def test_max_items_zero_allows_only_empty(token):
     restricted = restrict(token, [cv.MaxItems(["values"], 0)])
     assert is_allowed(restricted, {"values": []})
     assert not is_allowed(restricted, {"values": ["a"]})
+
+
+@pytest.mark.parametrize(("path_list", "arguments_dict", "expected"), [
+    (["nullable"], {}, True),
+    (["nullable"], {"nullable": None}, True),
+    (["nullable"], {"nullable": "x"}, False),
+    (["nullable"], {"nullable": ""}, False),
+    (["count"], {"count": 0}, False),
+    (["filter"], {"filter": {}}, False),
+    (["filter"], {"filter": {"region": "eu"}}, False),
+    (["filter", "region"], {"filter": {}}, True),
+    (["filter", "region"], {"filter": {"region": "eu"}}, False),
+    (["values"], {"values": []}, False),
+    (["values", 1], {"values": ["a"]}, True),
+    (["values", 1], {"values": ["a", "b"]}, False),
+    (["nested", 0], {"nested": [["a"]]}, False),
+    (["value"], {"other": "x"}, True),
+])
+def test_absent(token, path_list, arguments_dict, expected):
+    restricted = restrict(token, [cv.Absent(path_list)])
+    assert is_allowed(restricted, arguments_dict) is expected
+
+
+def test_absent_on_an_untyped_argument(root_key_pair):
+    schema = {"type": "object", "properties": {"any": {}}}
+    policy = cv.ToolPolicy(SERVER_NAME, TOOL_NAME, [cv.Absent(["any"])])
+    granted = cv.compile_grant_block([policy], {(SERVER_NAME, TOOL_NAME): schema}).build(
+        root_key_pair.private_key)
+
+    def allowed(arguments_dict):
+        try:
+            ts.authorize_call(granted, SERVER_NAME, TOOL_NAME, arguments_dict, schema)
+        except AuthorizationError:
+            return False
+        return True
+
+    assert allowed({}) and allowed({"any": None})
+    assert not allowed({"any": 1}) and not allowed({"any": [None]})
+    assert not allowed({"any": {"k": None}})
+
+
+def test_absent_refuses_an_unknown_path():
+    with pytest.raises(er.PolicyError) as error_info:
+        compile_source([cv.Absent(["missing"])])
+    assert error_info.value.code == er.UNKNOWN_PATH
+
+
+def test_absent_reads_back():
+    source = compile_source([cv.Absent(["filter", "region"])])
+    recognized_list = [dc.recognize_check(line.strip().rstrip(";"), SCHEMA_BY_TOOL_DICT)
+                       for line in source.splitlines() if line.startswith("reject if")]
+    assert [recognized.constraint for recognized in recognized_list] == [
+        cv.Absent(["filter", "region"])] * 2
+
+
+def test_absent_texts():
+    absent = cv.Absent(["filter", "region"])
+    assert absent.describe() == "`filter.region`: must be left out"
+    assert absent.explain_violation("eu") == (
+        "`filter.region` must be left out; this token does not allow it")
+    assert absent.to_schema_fragment() is None
+
+
+@pytest.mark.parametrize(("value", "expected"), [
+    ("http://foo.com/a", True),
+    ("https://foo.com/a", True),
+    ("foo.com", True),
+    ("FOO.com/a?b#c", True),
+    ("foo.com:80/a", True),
+    ("foo.com:8443", False),
+    ("foo.com/a://evil.com", True),
+    ("sub.foo.com", False),
+    ("evil.com/foo.com", False),
+    ("//foo.com", False),
+    ("ftp://foo.com", False),
+    ("foo.com@evil.com", False),
+    ("foo.com\\@evil.com", False),
+    ("foo.com.evil.com", False),
+    (" foo.com", False),
+])
+def test_url_host_in_default_scheme(token, value, expected):
+    restricted = restrict(token, [cv.UrlHostIn(["value"], ["foo.com"],
+                                               scheme_list=("https", "http"),
+                                               port_list=[80, 443], default_scheme="http")])
+    assert is_allowed(restricted, {"value": value}) is expected
+
+
+def test_url_host_in_default_scheme_comes_first():
+    url = cv.UrlHostIn(["value"], ["foo.com"], scheme_list=("https", "HTTP"),
+                       default_scheme="Http")
+    assert url.scheme_list == ["http", "https"] and url.default_scheme == "http"
+    assert url == cv.UrlHostIn(["value"], ["foo.com"], scheme_list=("http", "https"),
+                               default_scheme="http")
+    assert url.describe() == ("`value`: a URL (http or https, or without a scheme for http) "
+                              "on foo.com, without user info (required)")
+
+
+@pytest.mark.parametrize("default_scheme", ["ftp", "", 1, ["http"]])
+def test_url_host_in_default_scheme_outside_the_schemes(default_scheme):
+    with pytest.raises(er.PolicyError) as error_info:
+        cv.UrlHostIn(["value"], ["foo.com"], scheme_list=("https", "http"),
+                     default_scheme=default_scheme)
+    assert error_info.value.code == er.PARAMETER_GRAMMAR
+
+
+def test_url_host_in_default_scheme_reads_back():
+    url = cv.UrlHostIn(["value"], ["foo.com"], scheme_list=("https", "http"),
+                       default_scheme="http", required=False)
+    source = compile_source([url])
+    (line,) = [line for line in source.splitlines() if line.startswith("reject if")]
+    assert dc.recognize_check(line.strip().rstrip(";"), SCHEMA_BY_TOOL_DICT).constraint == url
 
 
 # fail-closed behaviour, on one representative of each grammar

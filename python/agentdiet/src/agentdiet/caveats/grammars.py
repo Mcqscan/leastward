@@ -40,6 +40,10 @@ Implementation details:
       parsers read a numeric (or `0x...`) last label as an IPv4 address.
       No trailing dot. A-labels are not decoded: a malformed `xn--` label
       only restricts to a name nobody can use.
+    - a URL pattern built with `optional_scheme` also accepts the URL
+      without `scheme://` (`host[:port]` and the rest), for tools that add
+      a default scheme; `parse_url_pattern` then gives the first scheme as
+      the default.
     - `parse_*_pattern` read the parameters back from a pattern and return
       them only if building the pattern again from them gives the same
       text, so a pattern this module did not write is never misread.
@@ -141,6 +145,19 @@ def normalize_scheme_list(scheme_list):
     return list(dict.fromkeys(result_list))
 
 
+def normalize_default_scheme(default_scheme, scheme_list):
+    """Return the default scheme in lower case (None stays None), or raise PolicyError.
+
+    It must be one of `scheme_list`, already normalized.
+    """
+    if default_scheme is None:
+        return None
+    if not isinstance(default_scheme, str) or default_scheme.lower() not in scheme_list:
+        raise _grammar_error(f"the default scheme must be one of the schemes {scheme_list!r}: "
+                             f"{default_scheme!r}")
+    return default_scheme.lower()
+
+
 def normalize_port_list(port_list):
     """Return ports without duplicates (None stays None), or raise PolicyError."""
     if port_list is None:
@@ -193,16 +210,22 @@ def build_email_list_pattern(domain_list, include_subdomains):
     return f"^{address}(?:{_LIST_SEPARATOR}{address})*$"
 
 
-def build_url_pattern(host_list, include_subdomains, scheme_list, port_list):
+def build_url_pattern(host_list, include_subdomains, scheme_list, port_list,
+                      optional_scheme=False):
     """Return the pattern of a URL on one of the hosts.
 
     With `port_list`, the port may be left out only when the default port
     of every scheme is listed; otherwise it must be written and listed.
+    With `optional_scheme`, `scheme://` may be left out (the caller reads
+    such a URL with a default scheme, one of `scheme_list`).
     """
     scheme_part = "|".join(_get_case_insensitive(scheme) for scheme in scheme_list)
+    scheme_part = f"(?:{scheme_part})://"
+    if optional_scheme:
+        scheme_part = f"(?:{scheme_part})?"
     host_part = "|".join(_get_case_insensitive(host) for host in host_list)
     subdomain_part = _SUBDOMAINS if include_subdomains else ""
-    return (f"^(?:{scheme_part})://{subdomain_part}(?:{host_part})"
+    return (f"^{scheme_part}{subdomain_part}(?:{host_part})"
             f"{_get_port_pattern(scheme_list, port_list)}{_URL_REST}$")
 
 
@@ -252,20 +275,30 @@ def parse_email_list_pattern(pattern):
 
 
 def parse_url_pattern(pattern):
-    """Return (host_list, include_subdomains, scheme_list, port_list) of a URL pattern, or None."""
+    """Return the parameters of a URL pattern, or None.
+
+    Returns:
+        tuple | None: (host_list, include_subdomains, scheme_list,
+        port_list, default_scheme); `default_scheme` is the first scheme
+        when the scheme part is optional, None otherwise.
+    """
     match = _URL_PARSE_PATTERN.fullmatch(pattern)
     if match is None:
         return None
-    scheme_list = _parse_alternatives(match["schemes"])
+    optional_scheme = match["optional_schemes"] is not None
+    scheme_list = _parse_alternatives(match["optional_schemes"] or match["schemes"])
     host_list = _parse_alternatives(match["hosts"])
     if scheme_list is None or host_list is None:
         return None
     port_text = match["optional_ports"] or match["required_ports"]
     port_list = [int(port) for port in port_text.split("|")] if port_text else None
     include_subdomains = match["subdomains"] is not None
-    if build_url_pattern(host_list, include_subdomains, scheme_list, port_list) != pattern:
+    rebuilt = build_url_pattern(host_list, include_subdomains, scheme_list, port_list,
+                                optional_scheme)
+    if rebuilt != pattern:
         return None
-    return host_list, include_subdomains, scheme_list, port_list
+    default_scheme = scheme_list[0] if optional_scheme else None
+    return host_list, include_subdomains, scheme_list, port_list, default_scheme
 
 
 def parse_path_pattern(pattern):
@@ -368,7 +401,7 @@ _EMAIL_PARSE_PATTERN = re.compile(
     re.escape(f"^{_LOCAL_PART}@") + f"(?P<subdomains>{re.escape(_SUBDOMAINS)})?"
     + r"\(\?:(?P<domains>[^()]+)\)\$")
 _URL_PARSE_PATTERN = re.compile(
-    r"\^\(\?:(?P<schemes>[^()]+)\)://"
+    r"\^(?:\(\?:(?P<schemes>[^()]+)\)://|\(\?:\(\?:(?P<optional_schemes>[^()]+)\)://\)\?)"
     + f"(?P<subdomains>{re.escape(_SUBDOMAINS)})?"
     + r"\(\?:(?P<hosts>[^()]+)\)"
     + f"(?:{re.escape(_ANY_PORT)}"
