@@ -6,7 +6,8 @@ Intention:
 
 Implementation details:
     - a throwaway `KeyPair()` stands for the issuer; tokens are built as the
-      issuer builds them (`cv.compile_grant_block`, with `user`).
+      issuer builds them (`cv.compile_grant_block`, with `user`) and hands
+      them out, in compressed form.
     - the app runs in a Starlette `TestClient` (context manager, so the
       SDK's session manager runs), DNS rebinding protection off (the test
       client's host is `testserver`).
@@ -19,6 +20,7 @@ import json
 
 import anyio
 import pytest
+from agentdiet import compression
 from agentdiet.caveats import caveats as cv
 from biscuit_auth import KeyPair
 from mcp.server.transport_security import TransportSecuritySettings
@@ -58,7 +60,7 @@ def make_token(key_pair, server):
                                           for name in tool_name_list],
                                          schema_by_tool_dict, user=user)
         builder.set_root_key_id(1)
-        return builder.build(key_pair.private_key).to_base64()
+        return compression.compress_token(builder.build(key_pair.private_key))
     return make
 
 

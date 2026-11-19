@@ -1,0 +1,18 @@
+{
+  "name": "compressed_other_dictionary",
+  "input": {
+    "token": "EpMECqYDCgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2VydmVyCgFzCghtY3A6dG9vbAoBdAoKbWNwOnNjaGVtYQogY2E1Yjg2ZjE5Y2FkNGZiNzFhNWZiODcwOGNmMDc5ZTcKDG1jcDpyZXNvdXJjZQobaHR0cHM6Ly9tY3AuZXhhbXBsZS5jb20vbWNwGAYiCQoHCIAIEgIQAiIJCgcIChIDGIEIIg4KDAgEEgMYgggSAxiDCDIlCiMKAggbEggIhAgSAwiFCBoTCgUKAwiFCAoECgIQAQoEGgIIAzJuClIKAggbEggIhggSAwiHCBIICIgIEgMIiQgaOAoFCgMIhwgKBQoDGIIICgQaAggWChYiFBIFCgMIiQgSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBChgKAggbEhIIiggSAxiCCBIDGIMIEgMYiwgyKAomCgIIGxIHCAUSAwiJCBoXCgUKAwiJCAoICgYggJy42AYKBBoCCAIyEAoOCgIIGxIICIwIEgMYjQgSJAgAEiBgJ9qYnwnPAuwiriH4hbOQdg9WWZNhQ6i5k-KJ3KneVhpAYbtMDV_z9L8WSmHHdLT6U8kHYp486FahJvxdJJFlRJEW5nlCxYbo7w_RlzQIRUehCOANNCLMsMSUaI_4Hva8AigBIiIKIJc5wfTTfyogn74DBi4jlZjH0AWSpjh1BPsBBi9RPoss",
+    "blocks": [
+      "ad:compiler(2);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 1;\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n"
+    ],
+    "compressed_token": "agentdiet-deflate-1.E5rMwrWMmYs7McUqOT-3IDMntYiLNTEnMzmViz21IjG3ICeVi6UkPz-Hiy83ucCqoCg_KzW5JDM_j4uxjIsLJFScWlQG1MRYzMUB4oLVMpZA5ZIzUnMTuRSSE02TLMzSDC2TE1NM0pLMDRNN05IszA0sktMMzC1Tzbl4QKqLUovzS4uANktnlJQUFFvp6wNF9aCu0AM6D8SXYFPi5GLnaOAQYhJgAjO5hJglGjmU-Lh4OIAlj0QTB5Bo5jBSBfqQiUNaiAPoYyFmoN-lhIGhAGKAOmwCjFwsUkwczEZ5oCYtWFkbSFk7MDSBYQpkdXJIWYA1tHOAKKC5YB3AmFISEQKJd3KAKKBVQhBxECnBxSLExMEIjAOQmeA0AHcRkOjmMNLgUgPLsXOwQiwR54IYBizK2RQa5uy4wQY2iclIAJi1IC7rAent5RBS4WAQUkhQvzVjPud5pjdK6xR_tG6eUMYfFjk50XnFzsmPOu-svBcm5ZC424c3_vOX_WJeicdLtvwKPsmeNM_mRdhCtT-xKhNTXSaKPat0Otr24j3_xekmHK7uCzke8JoondlwZEpG_w-5b3uYNBiVlLgUplse_HK5Xkth_j5mNj3lqTOOX2CdtMyilOU3I5t-oF23DgA",
+    "operation": "verify_token",
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp"
+  },
+  "expected": {
+    "outcome": "token_error",
+    "class": "malformed_or_untrusted"
+  },
+  "notes": "A stream compressed with another dictionary (the bytes of dictionary 1 reversed) decompresses to other bytes, or not at all: malformed_or_untrusted, never a token that verifies falsely."
+}

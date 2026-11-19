@@ -55,6 +55,9 @@ jobs:
       - name: "Properties: listings"
         if: ${{ !cancelled() }}
         run: uv run pytest -v -m "$ALL" tests/test_properties_listing.py
+      - name: "Properties: compressed tokens"
+        if: ${{ !cancelled() }}
+        run: uv run pytest -v -m "$ALL" tests/test_properties_compression.py
       - name: The rest of the suite
         if: ${{ !cancelled() }}
         run: uv run pytest -v -m "$ALL" --ignore-glob "tests/test_properties_*.py"

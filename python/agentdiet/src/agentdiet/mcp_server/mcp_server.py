@@ -239,7 +239,7 @@ class ServerAuthorization:
         self.is_protecting = True
 
     def verify(self, token_b64):
-        """Return the VerifiedToken of a base64 token for this server.
+        """Return the VerifiedToken of a token (either text form) for this server.
 
         Raises:
             TokenError: The token is rejected (see `rs.verify_token`).

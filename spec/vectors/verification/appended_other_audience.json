@@ -12,6 +12,7 @@
   },
   "expected": {
     "outcome": "token_error",
+    "class": "other_audience",
     "reason": "token is for another server"
   },
   "notes": "An audience check of the same shape in an appended block counts too: a holder can bind a delegated token to fewer endpoints, and only gets their own token refused."

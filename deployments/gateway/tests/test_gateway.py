@@ -13,7 +13,8 @@ Intention:
     audit events (call decisions, listings, token rejections, invalid
     requests, argument
     copies on opt-in, a failing sink logged or, fail-closed, refusing the
-    call), token verification, expiry (401 on every method) and
+    call), token verification (either text form of the token: compressed
+    or plain), expiry (401 on every method) and
     issuer trust, attenuation, protocol validation (including `Mcp-Param-*`
     headers), passthrough of non-tool methods (only for tokens listing a
     tool of the server: audience, rights, caveats; not catalog tokens),
@@ -51,6 +52,7 @@ from datetime import UTC, datetime, timedelta
 
 import anyio
 import pytest
+from agentdiet import compression
 from agentdiet.caveats import caveats as cv
 from agentdiet_gateway import app as app_module
 from agentdiet_gateway import upstream as upstream_module
@@ -497,7 +499,7 @@ def test_denied_call_emits_call_decided(audited, make_token):
                   {"customer": "alice", "amount": 500})
     (event,) = event_list
     assert event["event"] == "call_decided"
-    assert event["emitter"] == {"kind": "gateway", "name": PUBLIC_BASE_URL, "profile": "0.3"}
+    assert event["emitter"] == {"kind": "gateway", "name": PUBLIC_BASE_URL, "profile": "0.4"}
     assert event["token"]["user"] == "alice"
     assert event["token"]["issuer_key_id"] == 1
     assert event["call"]["tool"] == "query_orders"
@@ -610,6 +612,44 @@ def test_failing_sink_refuses_the_call_when_fail_closed(audited, make_token, ups
     assert message["error"]["code"] == -32603
     assert not [header_dict for header_dict in upstream["header_log_list"]
                 if header_dict.get("mcp-method") == "tools/call"]
+
+
+# token text: compressed or plain
+
+def _compress(token_b64, key_pair):
+    """Return the compressed form of a plain token."""
+    return compression.compress_token(Biscuit.from_base64(token_b64, key_pair.public_key))
+
+
+def test_compressed_token_lists_and_calls(gateway, make_token, issuer_key_pair):
+    token = _compress(make_token([QUERY_POLICY]), issuer_key_pair)
+
+    response = mcp_post(gateway, "tools/list", {}, token)
+    assert _get_tool_name_list(response) == ["query_orders"]
+    response, message = call_tool(gateway, token, "query_orders",
+                                  {"customer": "alice", "amount": 50})
+    assert response.status_code == 200
+    assert message["result"].get("isError") is not True
+
+
+def test_compressed_catalog_index_token_lists_servers(gateway, issuer_key_pair):
+    token = _compress(_make_raw_token(issuer_key_pair, "catalog_index(true);"),
+                      issuer_key_pair)
+
+    response = get_servers(gateway, token)
+    assert response.status_code == 200
+    assert sorted(response.json()["servers"]) == ["billing", "orders"]
+
+
+@pytest.mark.parametrize("prefix", ["agentdiet-deflate-2.", "agentdiet-deflate-1.____"])
+def test_compressed_token_that_does_not_decode_is_401(gateway, make_token, issuer_key_pair,
+                                                      prefix):
+    stream = _compress(make_token([QUERY_POLICY]), issuer_key_pair).partition(".")[2]
+    token = prefix + stream
+
+    response = mcp_post(gateway, "tools/list", {}, token)
+    assert response.status_code == 401
+    assert get_servers(gateway, token).status_code == 401
 
 
 # expiry

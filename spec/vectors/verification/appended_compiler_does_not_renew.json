@@ -12,6 +12,7 @@
   },
   "expected": {
     "outcome": "token_error",
+    "class": "outdated_compiler",
     "reason": "token compiled by an outdated issuer; get a new token"
   },
   "notes": "An appended ad:compiler(2) does not renew an outdated token."

@@ -67,6 +67,7 @@ import time
 from datetime import UTC, datetime, timedelta
 from urllib.parse import quote
 
+from agentdiet import compression
 from agentdiet.audit import audit
 from biscuit_auth import BiscuitBuilder, Check
 from mcp import Client
@@ -252,7 +253,7 @@ def get_schema_by_tool_dict(server_name, tool_list):
 
 
 def make_catalog_token(server_name, signing_key, now=None, emitter=None):
-    """Return a base64 token that lets the holder list every tool of a server.
+    """Return a compressed token that lets the holder list every tool of a server.
 
     Args:
         server_name (str): Name of the server (gateway or embedded).
@@ -273,7 +274,7 @@ def make_catalog_token(server_name, signing_key, now=None, emitter=None):
 
 
 def make_catalog_index_token(signing_key, now=None, emitter=None):
-    """Return a base64 token that lets the gateway list its servers for this key.
+    """Return a compressed token that lets the gateway list its servers for this key.
 
     Args:
         signing_key (SigningKey): Key signing the token.
@@ -310,7 +311,7 @@ def _make_token(source, parameter_dict, signing_key, now, emitter, server_name=N
                                  catalog_index=server_name is None)
         except audit.AuditError as error:
             raise CatalogServerError(f"catalog token not issued: {error}") from None
-    return token.to_base64()
+    return compression.compress_token(token)
 
 
 def _get_inline_tool_list(where, server_name, entry_dict):

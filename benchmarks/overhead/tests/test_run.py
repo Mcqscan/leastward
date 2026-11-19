@@ -18,7 +18,7 @@ Usage tips:
 
 import pytest
 from agentdiet_overhead import report
-from agentdiet_overhead.run import MEASURE_LIST, run_benchmarks
+from agentdiet_overhead.run import MEASURE_LIST, merge_results, run_benchmarks
 
 
 @pytest.fixture(scope="module")
@@ -47,6 +47,31 @@ def test_token_size_grows_with_blocks(result):
     assert size_list[0] < size_list[-1]
 
 
+def test_compressed_size_is_smaller(result):
+    for row in result["measures"]["verification"] + result["measures"]["compression"]:
+        assert row["size"]["compressed_bytes"] < row["size"]["bytes"]
+        assert row["size"]["compressed_header_line"] < row["size"]["header_line"]
+
+
+def test_compression_reports_dictionary_staleness(result):
+    staleness = result["dictionary_staleness"]
+
+    assert 0 < staleness["fresh_over_frozen"] < 2
+    assert ({row["grid"] for row in result["measures"]["compression"]}
+            == {"blocks", "tools", "agentdojo"})
+
+
+def test_rerun_replaces_its_measures_only(result):
+    rerun = run_benchmarks("test", ["refusal"], is_quick=True)
+
+    merged = merge_results(result, rerun)
+
+    assert merged["measures"]["refusal"] is rerun["measures"]["refusal"]
+    assert merged["measures"]["blocks"] is result["measures"]["blocks"]
+    assert merged["reruns"][-1]["measures"] == ["refusal"]
+    assert merged["cost_model"] == result["cost_model"]
+
+
 def test_cost_model_covers_every_pattern_type(result):
     type_set = {row["type"] for row in result["cost_model"]["rows"]}
 
@@ -63,3 +88,4 @@ def test_report_renders_between_the_markers(result, tmp_path):
     assert text.startswith("intro\n") and text.endswith(f"{report.END_MARKER}\nend\n")
     assert "old" not in text
     assert "### Verification against blocks" in text
+    assert "### Compression (blocks and tools grids, AgentDojo tools)" in text

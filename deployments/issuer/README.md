@@ -173,7 +173,7 @@ configuration file's folder.
 | `GET /.well-known/oauth-authorization-server` | server metadata (RFC 8414): endpoints, `jwks_uri`, PKCE `S256`, `iss` in responses, metadata documents supported |
 | `GET /jwks.json` | public keys as OKP JWKs (RFC 8037), `kid` = `root_key_id` |
 | `GET /authorize` | authorization request: client, redirect URI, PKCE, `resource` (a gateway server or a configured resource server); leads to the IdP login, then the consent page |
-| `POST /token` | `authorization_code` grant: code (60 s, single use), PKCE verifier; returns `access_token`, `token_type`, `expires_in` |
+| `POST /token` | `authorization_code` grant: code (60 s, single use), PKCE verifier; returns `access_token` (the Biscuit token, compressed: `agentdiet-deflate-1.…`), `token_type`, `expires_in` |
 | `GET /login`, `GET /login/callback` | OpenID Connect login at the IdP |
 | `GET /consent?request=<id>` | the consent page (static files from `AD_ISSUER_STUDIO_DIR`) |
 | `/consent/api/requests/<id>/...` | the consent page's API: request details, compile, dry run, approve, deny |

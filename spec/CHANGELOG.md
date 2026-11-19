@@ -2,6 +2,15 @@
 
 Changes to the profile ([`profile.md`](profile.md)) and its conformance vectors ([`vectors/`](vectors/)), one section per version, newest first. Every change to a vector or a normative rule makes a new version (section 1.3 of the profile); corrections that change no rule are listed under the version they were made in, as "Editorial". Changes to the reference implementation are in the repository's own changelog.
 
+## 0.4 (2026-11-19)
+
+A compressed text form of tokens, so that grants fit the usual 8190-byte header line far longer.
+
+- **Compressed tokens** (sections 1.3, 1.4, 6.7, 7.1, 10.8): a token's text is plain (URL-safe base64, as before) or compressed: `agentdiet-deflate-1.` followed by the unpadded URL-safe base64 of a raw DEFLATE stream of the serialized token, compressed with a preset dictionary, the file `compression/dictionary_1.bin` (13 645 bytes, SHA-256 `1aa895a3…f843ec`), normative. Readers read both forms; a text that starts with the prefix but names an unknown version, is not unpadded base64, holds a stream that does not end or is followed by data, or decompresses past `MAX_TOKEN_BYTES` (1 MiB) is a token error of class `malformed_or_untrusted`. Producers should write the compressed form. The compression level is not normative. New version line: the compressed form, `1`.
+- **Verification vectors** give the `class` of a token error, and its `reason` only where the profile states the text.
+- `emitter.profile` of audit events is `"0.4"`.
+- **Vectors**: 654 cases (`verification` 39, the others unchanged), with the new input `compressed_token`; `vectors/VERSION` 0.4. Every `audit` case changes with `emitter.profile`; every `verification` token error gains its `class`.
+
 ## 0.3 (2026-11-19)
 
 Two constraints found by checking the grants of prompt injection benchmarks (AgentDojo, AgentDyn) against the tasks' own calls.

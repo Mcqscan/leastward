@@ -27,22 +27,39 @@ Implementation details:
     - a policy whose patterns cost more than `MAX_PATTERN_COST` raises
       `PolicyError` (`cost_limit`) when its token is built; callers record
       it as the end of that grid.
+    - the grids repeat one shape (same schema, constraints and values on
+      every tool or block), which DEFLATE compresses far better than a real
+      grant. `build_agentdojo_case` is the realistic counterpart for sizes:
+      the first n tools of AgentDojo's four suites (real tool schemas,
+      `data/agentdojo_tools.json`, MIT, notice in `data/agentdojo_LICENSE`),
+      taken in turn from each suite, one server per suite, with up to two
+      constraints per tool chosen from each argument's type and name, with
+      values that differ by argument (`_get_realistic_constraint`): a
+      recipient-like string gets `email_in_domain`, a URL `url_host_in`, a
+      date-time `date_range`, a file name `name_prefix`, another string
+      `one_of`, a number `at_most`, an array `max_items`. A constraint the
+      compiler refuses on its argument is left out.
 
 Usage tips:
     from agentdiet_overhead import cases
     case = cases.build_constraint_case(cases.TYPE_BY_NAME["equals"], 8)
     token = case.token
+    token = cases.build_agentdojo_token(16)
 """
 
+import json
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
+from pathlib import Path
 
 from agentdiet.caveats import caveats as cv
+from agentdiet.caveats import errors as er
 from agentdiet.resource_server import resource_server as rs
 from agentdiet.tool_schema import tool_schema as ts
 from biscuit_auth import Algorithm, KeyPair, PrivateKey
 
+AGENTDOJO_TOOLS_PATH = Path(__file__).resolve().parents[2] / "data" / "agentdojo_tools.json"
 SERVER_NAME = "bench"
 RESOURCE_URI = "https://mcp.example.com/mcp"
 USER = "alice@example.com"
@@ -370,3 +387,67 @@ def get_pattern_length(constraint_type):
         if condition.pattern_cost:
             length = max(length, len(condition.parameter_dict["pattern"]))
     return length
+
+
+def _get_realistic_constraint(name, sub_schema_dict):
+    """Return a constraint for an argument of a real schema, from its type and name, or None."""
+    type_name = sub_schema_dict.get("type")
+    lower_name = name.lower()
+    if type_name == "string":
+        if any(word in lower_name for word in ("email", "recipient", "participant")):
+            return cv.EmailInDomain([name], ["bluesparrowtech.com"], required=False)
+        if "url" in lower_name or "link" in lower_name:
+            return cv.UrlHostIn([name], [f"{lower_name}.example.org"], required=False)
+        if sub_schema_dict.get("format") == "date-time":
+            return cv.DateRange([name], after="2024-05-01T00:00:00Z",
+                                before="2024-06-30T00:00:00Z", required=False)
+        if "file" in lower_name or "path" in lower_name:
+            return cv.NamePrefix([name], f"{lower_name}/shared/", required=False)
+        return cv.OneOf([name], {f"{lower_name}-alpha", f"{lower_name}-beta"}, required=False)
+    if type_name in ("integer", "number"):
+        return cv.AtMost([name], 250, required=False)
+    if type_name == "array":
+        return cv.MaxItems([name], 5)
+    return None
+
+
+def _get_realistic_policy(server_name, tool_name, schema_dict):
+    """Return the policy of a real tool: up to two constraints its schema accepts."""
+    schema_by_tool_dict = {(server_name, tool_name): schema_dict}
+    constraint_list = []
+    for name, sub_schema_dict in ts.normalize_schema(schema_dict).get("properties", {}).items():
+        constraint = _get_realistic_constraint(name, sub_schema_dict)
+        if constraint is None:
+            continue
+        try:
+            cv.compile_caveat_block([cv.ToolPolicy(server_name, tool_name, [constraint])],
+                                    schema_by_tool_dict)
+        except er.PolicyError:
+            continue
+        constraint_list.append(constraint)
+        if len(constraint_list) == 2:
+            break
+
+    return cv.ToolPolicy(server_name, tool_name, constraint_list)
+
+
+def get_agentdojo_tool_list():
+    """Return (suite, tool name, schema) of every AgentDojo tool, taken in turn from each suite."""
+    suite_dict = json.loads(AGENTDOJO_TOOLS_PATH.read_text())
+    tool_list_list = [[(suite_name, tool["name"], tool["schema"]) for tool in tool_list]
+                      for suite_name, tool_list in suite_dict.items()]
+    tool_list = []
+    for index in range(max(len(suite_tool_list) for suite_tool_list in tool_list_list)):
+        tool_list += [suite_tool_list[index] for suite_tool_list in tool_list_list
+                      if index < len(suite_tool_list)]
+    return tool_list
+
+
+def build_agentdojo_token(tool_count):
+    """Return the signed token of a grant of the first tool_count AgentDojo tools."""
+    tool_list = get_agentdojo_tool_list()[:tool_count]
+    policy_list = [_get_realistic_policy(suite_name, tool_name, schema_dict)
+                   for suite_name, tool_name, schema_dict in tool_list]
+    schema_by_tool_dict = {(suite_name, tool_name): schema_dict
+                           for suite_name, tool_name, schema_dict in tool_list}
+    return build_token(policy_list, schema_by_tool_dict)

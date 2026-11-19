@@ -1,0 +1,18 @@
+{
+  "name": "compressed_corrupt",
+  "input": {
+    "token": "EpMECqYDCgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2VydmVyCgFzCghtY3A6dG9vbAoBdAoKbWNwOnNjaGVtYQogY2E1Yjg2ZjE5Y2FkNGZiNzFhNWZiODcwOGNmMDc5ZTcKDG1jcDpyZXNvdXJjZQobaHR0cHM6Ly9tY3AuZXhhbXBsZS5jb20vbWNwGAYiCQoHCIAIEgIQAiIJCgcIChIDGIEIIg4KDAgEEgMYgggSAxiDCDIlCiMKAggbEggIhAgSAwiFCBoTCgUKAwiFCAoECgIQAQoEGgIIAzJuClIKAggbEggIhggSAwiHCBIICIgIEgMIiQgaOAoFCgMIhwgKBQoDGIIICgQaAggWChYiFBIFCgMIiQgSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBChgKAggbEhIIiggSAxiCCBIDGIMIEgMYiwgyKAomCgIIGxIHCAUSAwiJCBoXCgUKAwiJCAoICgYggJy42AYKBBoCCAIyEAoOCgIIGxIICIwIEgMYjQgSJAgAEiBgJ9qYnwnPAuwiriH4hbOQdg9WWZNhQ6i5k-KJ3KneVhpAYbtMDV_z9L8WSmHHdLT6U8kHYp486FahJvxdJJFlRJEW5nlCxYbo7w_RlzQIRUehCOANNCLMsMSUaI_4Hva8AigBIiIKIJc5wfTTfyogn74DBi4jlZjH0AWSpjh1BPsBBi9RPoss",
+    "blocks": [
+      "ad:compiler(2);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 1;\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n"
+    ],
+    "compressed_token": "agentdiet-deflate-1.F5rMwrWMGXWKkjUxJzM5lYsdOu1BhYnJ5ETTJAuzNEPL5MQUk7Qkc8NE07QkC3MDi-Q0A3PLVPMRNPlCIK7m7LiBGVeg8gPUg1DhYBBSSFC_NWM-53mmN0rrFH-0bp5Qxh8WOTnRecXOyY8676y8FyblkLjbhzf-85f9Yl6Jx0u2_Ao-yZ40z-ZF2EK1P7EqE1NdJoo9q3Q62vbiPf_F6SYcru4LOR7wmiid2XBkSkb_D7lve5g0GJWUuBSmWx78crleS2H-PmY2PeWpM45fYJ20zKKU5Tcjm36gXbcOAA",
+    "operation": "verify_token",
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp"
+  },
+  "expected": {
+    "outcome": "token_error",
+    "class": "malformed_or_untrusted"
+  },
+  "notes": "The stream's first block has the reserved block type (BTYPE 11): the stream does not decompress, malformed_or_untrusted."
+}

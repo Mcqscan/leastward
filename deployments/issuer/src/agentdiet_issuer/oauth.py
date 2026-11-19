@@ -69,7 +69,8 @@ Implementation details:
       failed PKCE check (`invalid_grant`), other resource
       (`invalid_target`). Success: `{"access_token", "token_type":
       "Bearer", "expires_in"}`, the token issued now for the approved
-      lifetime (`issuance.issue_token`). Responses carry `Cache-Control:
+      lifetime (`issuance.issue_token`), in compressed form
+      (`agentdiet.compression`). Responses carry `Cache-Control:
       no-store`.
     - metadata and `/token` allow any origin (CORS, no credentials, see
       `cors.py`), for browser-based clients; `/authorize` is a browser
@@ -97,6 +98,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qs, parse_qsl, urlencode, urlsplit, urlunsplit
 
+from agentdiet import compression
 from agentdiet.audit.audit import AuditError
 from starlette.responses import JSONResponse, PlainTextResponse, RedirectResponse
 from starlette.routing import Route
@@ -450,7 +452,8 @@ def get_route_list(config, store, catalog, client_resolver, emitter=None):
         # fail-closed audit: no token without its event
         except AuditError:
             return _token_error("server_error", "cannot audit the token", status_code=500)
-        return JSONResponse({"access_token": token.to_base64(), "token_type": "Bearer",
+        return JSONResponse({"access_token": compression.compress_token(token),
+                             "token_type": "Bearer",
                              "expires_in": grant.lifetime_seconds},
                             headers=_NO_STORE_HEADER_DICT)
 

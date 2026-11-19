@@ -32,6 +32,7 @@ import json
 
 import httpx
 import pytest
+from agentdiet import compression
 from agentdiet.caveats import caveats as cv
 from agentdiet_issuer import oauth
 from agentdiet_issuer.app import create_app
@@ -157,6 +158,7 @@ def test_full_flow_issues_token(issuer, signing_key_pair):
     body = response.json()
     assert body["token_type"] == "Bearer"
     assert body["expires_in"] == 600
+    assert body["access_token"].startswith(compression.PREFIX)
     token, root_key_id = verify(body["access_token"], signing_key_pair)
     assert root_key_id == 1
     assert token.block_count() == 2

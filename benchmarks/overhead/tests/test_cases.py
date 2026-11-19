@@ -78,3 +78,14 @@ def test_grant_policies_cycle_through_the_value_types():
     type_list = [type(constraint) for constraint in policy_list[0].constraint_list]
     assert type_list[0] is type_list[10] is cv.Equals
     cases.build_token(policy_list, schema_by_tool_dict)
+
+
+def test_agentdojo_token_grants_real_tools_with_constraints():
+    tool_list = cases.get_agentdojo_tool_list()
+    token = cases.build_agentdojo_token(16)
+    source = token.block_source(0)
+
+    assert len(tool_list) == 74
+    assert len({suite for suite, _, _ in tool_list[:4]}) == 4
+    assert source.count("right(") == 16
+    assert "mcp:arg(" in source
