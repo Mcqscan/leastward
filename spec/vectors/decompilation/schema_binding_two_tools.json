@@ -1,7 +1,7 @@
 {
-  "name": "tool_allow_list_two_tools",
+  "name": "schema_binding_two_tools",
   "input": {
-    "check": "check if mcp:server(\"example\"), mcp:tool(\"tool\") or mcp:server(\"example\"), mcp:tool(\"other\")",
+    "check": "check if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7) or mcp:schema(\"example\", \"other\", hex:57203a23c49dc12dfee48b335d6ac0f3)",
     "schemas": [
       {
         "server": "example",
@@ -104,18 +104,20 @@
   },
   "expected": {
     "recognized": {
-      "kind": "tool_allow",
-      "tools": [
+      "kind": "schema_binding",
+      "bindings": [
         [
           "example",
-          "tool"
+          "tool",
+          "ca5b86f19cad4fb71a5fb8708cf079e7"
         ],
         [
           "example",
-          "other"
+          "other",
+          "57203a23c49dc12dfee48b335d6ac0f3"
         ]
       ]
     }
   },
-  "notes": "An allow-list of two tools, in order."
+  "notes": "A binding check of two policies: its alternatives in order, each with its server, tool and hash."
 }

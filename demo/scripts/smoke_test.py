@@ -32,7 +32,7 @@ Implementation details:
          `required` in its `inputSchema`;
          `notes_list(limit=3)` is allowed, `notes_list(limit=9)` is a tool
          error, `notes_delete` gets JSON-RPC -32602 (unknown tool);
-      7. a token compiled before the current compiler version (`ad:compiler(1)`,
+      7. a token compiled before the current compiler version (`ad:compiler(2)`,
          signed with the demo issuer's made-up key of `demo/compose.yaml`) is
          refused with 401; through the gateway, its `error_description` says
          to get a new token (the embedded server answers through the MCP
@@ -168,9 +168,9 @@ def get_token(client, issuer_url, server_name, resource_uri, user, password):
 
 
 def make_outdated_token(server_name, resource_uri):
-    """Return a token as the issuer compiled it before compiler version 2."""
+    """Return a token as the issuer compiled it before compiler version 3."""
     builder = BiscuitBuilder(
-        'right({server}, "notes_list"); ad:compiler(1); check if mcp:resource({uri});',
+        'right({server}, "notes_list"); ad:compiler(2); check if mcp:resource({uri});',
         {"server": server_name, "uri": resource_uri})
     builder.set_root_key_id(1)
     return builder.build(PrivateKey(DEMO_SIGNING_KEY)).to_base64()
@@ -274,7 +274,7 @@ def run(gateway_url, embedded_url, issuer_url, server_name, user, password):
     response = client.post(resource_uri, json={}, headers={
         "Authorization": f"Bearer {outdated_token}"})
     challenge = response.headers.get("www-authenticate", "")
-    check(response.status_code == 401, "a token of compiler version 1 is refused with 401")
+    check(response.status_code == 401, "a token of compiler version 2 is refused with 401")
     if server_name != EMBEDDED_SERVER_NAME:
         check(f'error_description="{OUTDATED_REASON}"' in challenge,
               f"its 401 says: {OUTDATED_REASON}")

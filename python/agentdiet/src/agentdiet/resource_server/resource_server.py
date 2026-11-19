@@ -10,9 +10,12 @@ Intention:
 Implementation details:
     - trusted issuers are `TrustedIssuer`s keyed by root key id: the token's
       `root_key_id` selects the issuer, whose public key verifies the
-      signature. `verify_token` takes the base64 token itself (e.g. from the
+      signature. `verify_token` takes the token's text itself (e.g. from the
       MCP SDK's `TokenVerifier`); `verify_authorization` first reads it from
-      the request's `Authorization` headers (exactly one, `Bearer <base64>`).
+      the request's `Authorization` headers (exactly one, `Bearer <token>`).
+      The text is either form of `agentdiet.compression` (compressed, or
+      plain base64), read by `compression.decompress_token`, then verified
+      by `Biscuit.from_bytes`.
       A missing or malformed header, an unknown key id, a bad signature, an
       issuer not trusted for the called server, an expired token, a token
       bound to another endpoint, or a
@@ -23,7 +26,8 @@ Implementation details:
       code (RFC 6750, section 3.1). Requests not aimed at one server (a
       gateway's server list) skip the issuer trust check. A `TokenError`
       names its `rejection_class` for audit events (`REJECTION_CLASS_LIST`:
-      `malformed_or_untrusted` for a header, decoding or signature failure,
+      `malformed_or_untrusted` for a header, decoding (decompression
+      included) or signature failure,
       `untrusted_issuer`, `expired`, `other_audience`,
       `outdated_compiler`; None for `MissingTokenError`), and carries the
       token and its issuer once the signature is verified.
@@ -43,13 +47,14 @@ Implementation details:
     - listed tools (`get_listed_tool_set`) are the granted tools that also
       pass `agentdiet.tool_schema.authorize_listing`, so tools removed by a
       caveat block, and tools whose schema changed since the token was
-      compiled (schema binding, `ts.get_schema_hash`), are left out.
+      compiled (binding check, `ts.get_schema_hash`), are left out.
     - `is_tool_listed` answers the same for the tool of a call, before the
       call is authorized: a tool the token does not list is an unknown
-      tool for its holder. When the only checks hiding it are its schema
-      bindings, it raises `CallDeniedError` instead, saying the tool's
-      schema changed and to get a new token; a token whose caveat block
-      removed the tool keeps it unknown.
+      tool for its holder. When the only checks hiding it are binding
+      checks that name the tool (with another hash: its schema changed),
+      it raises `CallDeniedError` instead, saying the tool's schema
+      changed and to get a new token; a binding check that does not name
+      the tool (a caveat block removed it) keeps it unknown.
     - every listing and call authorization gets `mcp:resource(uri)`, the
       canonical URI of the called endpoint, so a token can be bound to one
       server with `check if mcp:resource("<uri>")`. A failed check of
@@ -121,12 +126,18 @@ Implementation details:
       (`LIMIT_REASON`); one where a check met a value it cannot compare
       (`ts.TYPE_ERROR_TEXT`: a `null` against a bound or a pattern, or a
       value of another type than the check's) says so (`TYPE_ERROR_REASON`:
-      Biscuit aborts, so no failed check is reported); one without failed
-      checks says the token does not grant the tool. A block whose schema
-      binding of the tool failed was compiled against another schema: its
-      argument checks would be read in the wrong units (a bound of 100 on
-      an integer reads 0.0001 once the argument is a number), so they are
-      left out and the schema change is the reason. Values
+      Biscuit aborts, so no failed check is reported); one without a
+      message says the token does not grant the tool. A failed binding
+      check reads by the called tool: named, its schema changed since the
+      token was compiled; not named, the block does not allow it ("only
+      the tools ... are allowed") when the token grants the tool (the
+      allow policy matched, `ts.is_allow_policy_matched`), and no message
+      otherwise, so that a tool without a right is refused as not granted.
+      A block whose binding check names the tool and failed was compiled
+      against another schema: its argument checks would be read in the
+      wrong units (a bound of 100 on an integer reads 0.0001 once the
+      argument is a number), so they are left out and the schema change
+      is the reason. Values
       and parameters are quoted (`cv.quote_value`): a block written by
       another holder cannot turn the reason into instructions.
     - `max_time` (calls, listings, passthrough) is the authorizer's time
@@ -174,6 +185,7 @@ from biscuit_auth import (
     Rule,
 )
 
+from agentdiet import compression
 from agentdiet.caveats import caveats as cv
 from agentdiet.caveats import decompiler as dc
 from agentdiet.caveats import json_form
@@ -224,16 +236,17 @@ DENIAL_CAUSE_LIST = [UNKNOWN_TOOL, SCHEMA_CHANGED, CHECKS, NO_RIGHT, LIMIT, EVAL
 # type of a failed check that no compiled shape recognizes
 OTHER_CHECK = "other"
 # failed checks that read no argument: kept under a drifted schema binding
-_NON_ARGUMENT_TYPE_SET = {OTHER_CHECK, dc.TOOL_ALLOW, dc.EXPIRY, dc.COMPILER, dc.PROJECTION,
-                          dc.RESOURCE, dc.SCHEMA_BINDING}
+_NON_ARGUMENT_TYPE_SET = {OTHER_CHECK, dc.EXPIRY, dc.COMPILER, dc.PROJECTION, dc.RESOURCE,
+                          dc.SCHEMA_BINDING}
 # per kind of recognized check, its message for the agent
 _MESSAGE_BY_KIND = {
     dc.COMPILER: "the token was compiled by an outdated issuer; get a new token",
     dc.PROJECTION: "the token needs a newer version of this server's authorizer",
-    dc.SCHEMA_BINDING: "the schema of the tool {tool} changed since the token was issued; "
-                       "get a new token",
-    dc.TOOL_ALLOW: "only the tools {tools} are allowed",
 }
+# a failed binding check naming the called tool, then one not naming it
+_SCHEMA_CHANGED_MESSAGE = ("the schema of the tool {tool} changed since the token was issued; "
+                           "get a new token")
+_OTHER_TOOLS_MESSAGE = "only the tools {tools} are allowed"
 # per projection error code, the reason of a call; {path} is the argument
 _PROJECTION_REASON_BY_CODE = {
     ts.WRONG_TYPE: "argument rejected: `{path}` must be of type {types}, as the tool's "
@@ -299,12 +312,14 @@ class FailedCheck:
         origin (int | str): Index of its block, or `ts.AUTHORIZER`.
         check_type (str): The constraint type of a constraint (JSON form),
             the kind of another recognized check (`schema_binding`,
-            `tool_allow`, `required_array`, ...), or `OTHER_CHECK`.
+            `required_array`, ...), or `OTHER_CHECK`.
         path_list (list | None): Argument path, for constraints and
             required arrays.
         message (str | None): Its message for the agent, without where it
-            comes from; None for an argument check of a block whose schema
-            binding failed (its values would be read in the wrong units).
+            comes from; None for an argument check of a block whose
+            binding check names the called tool and failed (its values
+            would be read in the wrong units), and for a binding check
+            that does not name a tool the token does not grant.
     """
 
     origin: int | str
@@ -401,10 +416,11 @@ def verify_authorization(authorization_list, issuer_by_key_id_dict, server_name=
 
 def verify_token(token_b64, issuer_by_key_id_dict, server_name=None, resource_uri=None,
                  now=None):
-    """Verify a base64 token and check its issuer may grant the server.
+    """Verify a token's text and check its issuer may grant the server.
 
     Args:
-        token_b64 (str): The token, base64 (URL-safe) as in a Bearer header.
+        token_b64 (str): The token as in a Bearer header: compressed
+            (`agentdiet.compression`) or plain (URL-safe base64).
         issuer_by_key_id_dict (dict[int, TrustedIssuer]): Trusted issuers by
             root key id.
         server_name (str | None): Name of the called server; None skips the
@@ -431,7 +447,8 @@ def verify_token(token_b64, issuer_by_key_id_dict, server_name=None, resource_ur
         return issuer.public_key if issuer is not None else None
 
     try:
-        token = Biscuit.from_base64(token_b64.strip(), get_public_key)
+        token = Biscuit.from_bytes(compression.decompress_token(token_b64.strip()),
+                                   get_public_key)
     # broad on purpose: any decoding or verification failure is a rejection
     except Exception:  # noqa: BLE001
         raise TokenError("token is malformed or not signed by a trusted issuer") from None
@@ -490,9 +507,9 @@ def is_tool_listed(token, server_name, tool_name, schema_dict, resource_uri, max
     """Return whether the token lists a tool, before a call of it is authorized.
 
     A tool the token does not list is unknown to its holder, except when
-    the only checks that hide it are schema bindings of this tool (its
-    schema changed since the token was compiled): then the holder learns
-    it, so that it gets a new token.
+    the only checks that hide it are binding checks naming this tool
+    (its schema changed since the token was compiled): then the holder
+    learns it, so that it gets a new token.
 
     Args:
         token (Biscuit): Verified token of the request.
@@ -509,7 +526,7 @@ def is_tool_listed(token, server_name, tool_name, schema_dict, resource_uri, max
 
     Raises:
         TokenError: The token expired, or is bound to another endpoint.
-        CallDeniedError: Only the tool's schema bindings hide it; the
+        CallDeniedError: Only binding checks naming the tool hide it; the
             message is the reason for the agent.
     """
     denied = _get_listing_denial(token, server_name, tool_name, schema_dict, resource_uri,
@@ -708,11 +725,12 @@ def get_failed_check_list(error, server_name, tool_name, arguments_dict, schema_
     detail_list = ts.get_failed_check_detail_list(error)
     schema_by_tool_dict = {(server_name, tool_name): schema_dict}
     drifted_origin_set = {origin for origin, source in detail_list
-                          if _is_schema_binding_of(source, server_name, tool_name)}
+                          if _is_binding_of(source, server_name, tool_name)}
+    is_granted = ts.is_allow_policy_matched(error)
     failed_check_list = []
     for origin, source in detail_list:
-        check_type, path_list, message = _describe_failed_check(source, schema_by_tool_dict,
-                                                                arguments_dict)
+        check_type, path_list, message = _describe_failed_check(
+            source, schema_by_tool_dict, arguments_dict, (server_name, tool_name), is_granted)
         # compiled against another schema: read in the wrong units
         if origin in drifted_origin_set and check_type not in _NON_ARGUMENT_TYPE_SET:
             message = None
@@ -769,10 +787,6 @@ def _get_call_denial(error, server_name, tool_name, arguments_dict, schema_dict)
         return CallDeniedError(TYPE_ERROR_REASON, EVALUATION_ERROR)
     failed_check_list = get_failed_check_list(error, server_name, tool_name, arguments_dict,
                                               schema_dict)
-    if not failed_check_list:
-        return CallDeniedError(f"the token does not grant the tool {cv.quote_value(tool_name)}",
-                               NO_RIGHT)
-
     message_list = []
     for failed_check in failed_check_list:
         if failed_check.message is None:
@@ -780,6 +794,10 @@ def _get_call_denial(error, server_name, tool_name, arguments_dict, schema_dict)
         message = f"{_get_origin_text(failed_check.origin)}: {failed_check.message}"
         if message not in message_list:
             message_list.append(message)
+
+    if not message_list:
+        return CallDeniedError(f"the token does not grant the tool {cv.quote_value(tool_name)}",
+                               NO_RIGHT, failed_check_list)
     return CallDeniedError(_join_messages(message_list), CHECKS, failed_check_list)
 
 
@@ -788,7 +806,7 @@ def _get_listing_denial(token, server_name, tool_name, schema_dict, resource_uri
     """Return None if the token lists the tool, else the CallDeniedError of a call of it.
 
     Its cause is `SCHEMA_CHANGED` when the only failed checks of the
-    listing question are schema bindings of the tool, else `UNKNOWN_TOOL`
+    listing question are binding checks naming the tool, else `UNKNOWN_TOOL`
     (no reason: the tool is unknown to the holder).
 
     Raises:
@@ -803,7 +821,7 @@ def _get_listing_denial(token, server_name, tool_name, schema_dict, resource_uri
 
     source_list = ts.get_failed_check_list(error)
     is_drift = bool(source_list) and all(
-        _is_schema_binding_of(source, server_name, tool_name) for source in source_list)
+        _is_binding_of(source, server_name, tool_name) for source in source_list)
     denied = _get_call_denial(error, server_name, tool_name, {}, schema_dict)
     if is_drift:
         return CallDeniedError(str(denied), SCHEMA_CHANGED, denied.failed_check_list)
@@ -827,11 +845,17 @@ def _authorize_listing(token, server_name, tool_name, schema_dict, resource_uri,
     return None
 
 
-def _is_schema_binding_of(source, server_name, tool_name):
-    """Return whether a check source is a schema binding of server_name/tool_name."""
+def _is_binding_of(source, server_name, tool_name):
+    """Return whether a check source is a binding check naming server_name/tool_name."""
     recognized = dc.recognize_check(source)
     return (recognized is not None and recognized.kind == dc.SCHEMA_BINDING
-            and (recognized.server_name, recognized.tool_name) == (server_name, tool_name))
+            and _names_tool(recognized, (server_name, tool_name)))
+
+
+def _names_tool(recognized, tool_key):
+    """Return whether a recognized binding check has an alternative for (server, tool)."""
+    return any((server_name, tool_name) == tool_key
+               for server_name, tool_name, _ in recognized.binding_list)
 
 
 def _check_compiler_version(token):
@@ -871,8 +895,12 @@ def _get_origin_text(origin):
     return f"attenuation block {origin}"
 
 
-def _describe_failed_check(source, schema_by_tool_dict, arguments_dict):
-    """Return the type, path and message (without its origin) of one failed check."""
+def _describe_failed_check(source, schema_by_tool_dict, arguments_dict, tool_key, is_granted):
+    """Return the type, path and message (without its origin) of one failed check.
+
+    tool_key is the called `(server, tool)`; is_granted whether the token
+    grants it (the allow policy matched).
+    """
     recognized = dc.recognize_check(source, schema_by_tool_dict)
     if recognized is None:
         return OTHER_CHECK, None, f"this check failed: {cv.quote_value(source)}"
@@ -885,15 +913,20 @@ def _describe_failed_check(source, schema_by_tool_dict, arguments_dict):
         return (dc.REQUIRED_ARRAY, recognized.path_list,
                 f"`{path}` is missing; this token requires it")
 
-    message = _MESSAGE_BY_KIND.get(recognized.kind)
     if recognized.kind == dc.SCHEMA_BINDING:
-        message = message.format(tool=cv.quote_value(recognized.tool_name))
-    elif recognized.kind == dc.TOOL_ALLOW:
-        message = message.format(tools=cv.quote_value(
-            [tool for _, tool in recognized.tool_pair_list]))
+        if _names_tool(recognized, tool_key):
+            return dc.SCHEMA_BINDING, None, _SCHEMA_CHANGED_MESSAGE.format(
+                tool=cv.quote_value(tool_key[1]))
+        # without a right, the reason is that the token does not grant it
+        if not is_granted:
+            return dc.SCHEMA_BINDING, None, None
+        return dc.SCHEMA_BINDING, None, _OTHER_TOOLS_MESSAGE.format(tools=cv.quote_value(
+            [tool_name for _, tool_name, _ in recognized.binding_list]))
+
+    message = _MESSAGE_BY_KIND.get(recognized.kind)
     # an expiry or audience check: authorize_call raises a token error
     # before any reason
-    elif message is None:
+    if message is None:
         message = f"this check failed: {cv.quote_value(source)}"
     return recognized.kind, None, message
 

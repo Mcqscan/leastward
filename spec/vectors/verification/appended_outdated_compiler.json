@@ -1,10 +1,10 @@
 {
   "name": "appended_outdated_compiler",
   "input": {
-    "token": "EpMECqYDCgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2VydmVyCgFzCghtY3A6dG9vbAoBdAoKbWNwOnNjaGVtYQogY2E1Yjg2ZjE5Y2FkNGZiNzFhNWZiODcwOGNmMDc5ZTcKDG1jcDpyZXNvdXJjZQobaHR0cHM6Ly9tY3AuZXhhbXBsZS5jb20vbWNwGAYiCQoHCIAIEgIQAiIJCgcIChIDGIEIIg4KDAgEEgMYgggSAxiDCDIlCiMKAggbEggIhAgSAwiFCBoTCgUKAwiFCAoECgIQAQoEGgIIAzJuClIKAggbEggIhggSAwiHCBIICIgIEgMIiQgaOAoFCgMIhwgKBQoDGIIICgQaAggWChYiFBIFCgMIiQgSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBChgKAggbEhIIiggSAxiCCBIDGIMIEgMYiwgyKAomCgIIGxIHCAUSAwiJCBoXCgUKAwiJCAoICgYggJy42AYKBBoCCAIyEAoOCgIIGxIICIwIEgMYjQgSJAgAEiD4jD-2eZvwynh879ouXmt893OfUVR_GafcKRSVzo9giBpAxC2n1RMnB2NmkV0Y0dccOPuUYpu8yjZK1YTGNr8MKC42IG6Xb3pMRrha-9x5d0O3QuIdW7_pHeYrqP9lKxH5CygBGnkKDRgDIgkKBwiACBICEAESJAgAEiDzTDt-Hg29bcFBERdJWXNwPcVWXIBAhmAvSfcDBhqEqRpArEtYwqrOScfWVltnOJV-kUEscwN4qDS3-H45zJzmqA46nCx0nzJibiVoEOJXY1tLJh2Sms1K-q5Dt_R0nQYYDCgBIiIKIGnWgKa18HC7QGT02ahl_7kJcCvcZ6L7ZN-PB6LcoCzl",
+    "token": "EpEDCqYCCgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2NoZW1hCgF0CgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgDIgkKBwiACBICEAMiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIYIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnMigKJgoCCBsSBwgFEgMIhwgaFwoFCgMIhwgKCAoGIICcuNgGCgQaAggCMhAKDgoCCBsSCAiICBIDGIkIEiQIABIgtbQ5y8ZVEtKnsDIXYS_T_lbXzWGXw6Cz0hLRY3Nbz3UaQNDH5bzByuVkko4ifb_IYGLNeLTMPjjNwaZ8wazUciOBxre3S7uLEY2t7Ai5V7eZJLNNS022A5y3xZ827Qz-awYadwoNGAMiCQoHCIAIEgIQAhIkCAASIOj_YClzoIWYc-zx48iYNb1eC7ll1Dj_bGR8XeWRnkDcGkDJcqhpB6DRG2R0S1Toq3Ks58oZMI7hOdJ-SRcwXpVbt4FVxtcjVAmsEU3nDWJEKtVxI6P5ljQJ3wj8-MsLBoAKIiIKINpBDqk3coQttb5VgX73hzORSI8-ENCKzEGeOOsEZCT4",
     "blocks": [
-      "ad:compiler(2);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 1;\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
-      "ad:compiler(1);\n"
+      "ad:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
+      "ad:compiler(2);\n"
     ],
     "operation": "verify_token",
     "time": "2026-06-01T00:00:00Z",

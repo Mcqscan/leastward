@@ -61,8 +61,11 @@ Implementation details:
         `listed` / `unknown_tool`;
       - verification: what a resource server reads from a token before any
         call, by `operation`: `rs.verify_token` at `time`, for the endpoint
-        `resource` (`verified`, or `token_error` with the text of
-        `TokenError`), `rs.has_catalog_access`
+        `resource`, of `compressed_token` when the case has one (section
+        6.7), else of `token` (`verified`, or `token_error` with the
+        `rejection_class` of `TokenError` and, when the vector gives one,
+        its text); a compressed form that verifies must decompress to the
+        bytes of `token`; `rs.has_catalog_access`
         for `server` and `rs.has_catalog_index_access` (`allowed`), or
         `rs.get_user` (`user`, null for none). Signature checks and key
         trust are left out (Biscuit's and the deployment's): the runner
@@ -99,6 +102,7 @@ from datetime import datetime
 from pathlib import Path
 
 import pytest
+from agentdiet import compression
 from agentdiet.audit import audit
 from agentdiet.caveats import caveats as cv
 from agentdiet.caveats import decompiler as dc
@@ -168,14 +172,14 @@ def test_normalization(case):
     case_input, expected = case["input"], case["expected"]
     schema = case_input["schema"]
     if "edited_schema" in case_input:
-        schema_hash = ts.get_schema_hash(schema)
-        edited_hash = ts.get_schema_hash(case_input["edited_schema"])
+        schema_hash = ts.get_schema_hash(schema).hex()
+        edited_hash = ts.get_schema_hash(case_input["edited_schema"]).hex()
         assert schema_hash == expected["schema_hash"]
         assert edited_hash == expected["edited_schema_hash"]
         assert (schema_hash == edited_hash) is expected["same_hash"]
         return
 
-    assert ts.get_schema_hash(schema) == expected["schema_hash"]
+    assert ts.get_schema_hash(schema).hex() == expected["schema_hash"]
     if "normalized" in expected:
         assert ts.normalize_schema(schema) == expected["normalized"]
     if "summary" in expected:
@@ -297,10 +301,9 @@ def get_recognized_json(recognized):
         result["path"] = recognized.path_list
     if recognized.constraint is not None:
         result["constraint"] = json_form.constraint_to_json(recognized.constraint)
-    if recognized.tool_pair_list is not None:
-        result["tools"] = [list(pair) for pair in recognized.tool_pair_list]
-    if recognized.schema_hash is not None:
-        result["schema_hash"] = recognized.schema_hash
+    if recognized.binding_list is not None:
+        result["bindings"] = [[server, tool, schema_hash.hex()]
+                              for server, tool, schema_hash in recognized.binding_list]
     return result
 
 
@@ -339,14 +342,20 @@ def test_verification(case):
     issuer = rs.TrustedIssuer("vectors", None, PUBLIC_KEY, frozenset(), catalog=True)
     operation = case_input["operation"]
     if operation == "verify_token":
+        text = case_input.get("compressed_token", case_input.get("token"))
         try:
-            rs.verify_token(case_input["token"], {None: issuer},
-                            resource_uri=case_input["resource"],
+            rs.verify_token(text, {None: issuer}, resource_uri=case_input["resource"],
                             now=parse_time(case_input["time"]))
         except rs.TokenError as error:
-            assert expected == {"outcome": "token_error", "reason": str(error)}
+            actual = {"outcome": "token_error", "class": error.rejection_class}
+            if "reason" in expected:
+                actual["reason"] = str(error)
+            assert expected == actual
             return
         assert expected == {"outcome": "verified"}
+        if "compressed_token" in case_input and "token" in case_input:
+            assert (compression.decompress_token(case_input["compressed_token"])
+                    == load_token(case_input).to_bytes())
         return
 
     token = load_token(case_input)

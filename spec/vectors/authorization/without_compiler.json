@@ -99,7 +99,7 @@
     "failed_checks": [
       {
         "origin": "authorizer",
-        "check": "check if ad:compiler($v), $v >= 2"
+        "check": "check if ad:compiler($v), $v >= 3"
       }
     ],
     "reason": "server: the token was compiled by an outdated issuer; get a new token"

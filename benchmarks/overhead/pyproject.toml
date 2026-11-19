@@ -1,0 +1,24 @@
+[project]
+name = "agentdiet-overhead"
+version = "0.1.0"
+description = "Overhead microbenchmarks of the AgentDiet core library: verification, authorization, writing, token size, refusals, listing"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "agentdiet",
+]
+
+[build-system]
+requires = ["uv_build>=0.8.13,<0.9.0"]
+build-backend = "uv_build"
+
+[tool.uv.sources]
+agentdiet = { path = "../../python/agentdiet", editable = true }
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+]
+plots = [
+    "matplotlib>=3.9",
+]

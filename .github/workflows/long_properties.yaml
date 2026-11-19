@@ -1,9 +1,19 @@
 # Long run of the property tests of python/agentdiet: 10 000 examples per
 # property (HYPOTHESIS_PROFILE=long), the differential tests included.
-# About half an hour on a GitHub runner; too long for the pre-push hook, so
-# it runs when a release tag is pushed, and by hand:
-#   gh workflow run long_properties.yaml --ref <branch>
-# It reports and blocks nothing: a pushed tag cannot be held back.
+# About half an hour on a GitHub runner; too long for the pre-push hook and
+# for every push to a pull request, which may change during review. It runs:
+# - every night (02:00 UTC), on each branch, main included, with a commit
+#   of the last 24 hours that touches what the tests cover (PATH_LIST
+#   below: the library, its tests, the vectors they take seeds from, the
+#   lock file); a night without such a commit runs nothing but the check;
+# - when a release tag is pushed;
+# - by hand: gh workflow run long_properties.yaml --ref <branch>
+# It reports and blocks nothing: a pushed tag cannot be held back. A failed
+# scheduled run is notified to whoever last changed the schedule.
+# Branches are selected by their first-parent history (git log
+# --first-parent), so that a merged pull request counts on main by its
+# merge commit, whose date is the merge, not by the branch's older commits;
+# a branch already merged into main is left to main's run.
 # One step per target, each run even when an earlier one failed, with -v:
 # the step list shows which target is running and, from the previous run,
 # how long each takes; the live log shows each test as it finishes.
@@ -11,6 +21,8 @@
 name: long property tests
 
 on:
+  schedule:
+    - cron: "0 2 * * *"
   push:
     tags: ["v*"]
   workflow_dispatch:
@@ -19,7 +31,54 @@ permissions:
   contents: read
 
 jobs:
+  select:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      ref_list: ${{ steps.select.outputs.ref_list }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        if: github.event_name == 'schedule'
+        with:
+          fetch-depth: 0
+      - name: Select the refs to test
+        id: select
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          PATH_LIST: python/agentdiet spec/vectors spec/compression uv.lock pyproject.toml
+        run: |
+          if [ "$EVENT_NAME" != schedule ]; then
+            echo "ref_list=$(jq -cn --arg ref "$REF_NAME" '[$ref]')" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          ref_list=()
+          for remote_ref in $(git for-each-ref --format='%(refname:short)' refs/remotes/origin); do
+            case "$remote_ref" in origin | origin/HEAD) continue ;; esac
+            # a merged branch is tested as part of main
+            if [ "$remote_ref" != origin/main ] \
+                && git merge-base --is-ancestor "$remote_ref" origin/main; then
+              continue
+            fi
+            # PATH_LIST is split into paths on purpose
+            # shellcheck disable=SC2086
+            if [ -n "$(git log --first-parent --since='24 hours ago' -1 --format=%H \
+                       "$remote_ref" -- $PATH_LIST)" ]; then
+              ref_list+=("${remote_ref#origin/}")
+            fi
+          done
+          echo "selected: ${ref_list[*]:-none}"
+          echo "ref_list=$(printf '%s\n' "${ref_list[@]}" | jq -cRn '[inputs | select(length > 0)]')" \
+            >> "$GITHUB_OUTPUT"
+
   long-properties:
+    needs: select
+    if: needs.select.outputs.ref_list != '[]'
+    name: long property tests (${{ matrix.ref }})
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: ${{ fromJSON(needs.select.outputs.ref_list) }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     defaults:
@@ -30,6 +89,8 @@ jobs:
       ALL: differential or not differential
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ matrix.ref }}
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
       - name: Install the workspace
         working-directory: .
@@ -55,6 +116,9 @@ jobs:
       - name: "Properties: listings"
         if: ${{ !cancelled() }}
         run: uv run pytest -v -m "$ALL" tests/test_properties_listing.py
+      - name: "Properties: compressed tokens"
+        if: ${{ !cancelled() }}
+        run: uv run pytest -v -m "$ALL" tests/test_properties_compression.py
       - name: The rest of the suite
         if: ${{ !cancelled() }}
         run: uv run pytest -v -m "$ALL" --ignore-glob "tests/test_properties_*.py"

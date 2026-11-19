@@ -1,0 +1,18 @@
+{
+  "name": "compressed_other_dictionary",
+  "input": {
+    "token": "EpEDCqYCCgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2NoZW1hCgF0CgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgDIgkKBwiACBICEAMiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIYIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnMigKJgoCCBsSBwgFEgMIhwgaFwoFCgMIhwgKCAoGIICcuNgGCgQaAggCMhAKDgoCCBsSCAiICBIDGIkIEiQIABIg7RmG8haD2HYrJNv8eKMlYr9QbRhpT04rRRR_i7rZQ2IaQLGW4Cue5I0-6otKe5xTrUwxf1xEVkbI9SoLNGMmEUTKb3w93gwYR1VocGSrFQUHGkiQyh_Xnl1O1Chus6y65AoiIgogOexKKVrXa5TKidBU5P_EHCSo7uzsofV73Cz_LTm_mqE=",
+    "blocks": [
+      "ad:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n"
+    ],
+    "compressed_token": "agentdiet-deflate-2.E5rIzLWMiYs7McUqOT-3IDMntYiLNTEnMzmViz21IjG3ICeVi6UkPz-Hiy83ucCqoCg_KzW5JDM_j4uxjIsLJFScnJGam8jFWMLFA-IWpRbnlxYBtUtnlJQUFFvp6wNF9aBG6QHtAPElmJU4udg5GjiEmAQgTC4hZolGDiU-Lh4OYO6WaOIAEs0cRqpAZzJxSAtxAJ0txAz0gJQw0CsgBhfUe1JMHMxGmkBPg5QpAgMBoVtISEvgVHTbxzlr_bdLxe8o6PlQ-dxIg0sNrJSdgxVoYDuHlDjYwHZgOcfFptAwZ8cNNrChTEYCwJQHsbsDZF4nh5AKB4OQwlvJtk9izTfKtFVu_6lYrJq0PyBXItPfT9tVpL57103nJCmHjdMeaM970mv3qturek7wWh_D-hiXMLcTX7W4TZLVBF1O5dfY3uORcA_NKEhZLcrKLuUx4ZT89Xmxflc08jav2fWES0mJS8HyjZdm1PXsKac6L4Q8-X9ERmXFuzdvFn6tvqPzX9dy_6yFAA",
+    "operation": "verify_token",
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp"
+  },
+  "expected": {
+    "outcome": "token_error",
+    "class": "malformed_or_untrusted"
+  },
+  "notes": "A stream compressed with another dictionary (the bytes of dictionary 1 reversed) decompresses to other bytes, or not at all: malformed_or_untrusted, never a token that verifies falsely."
+}

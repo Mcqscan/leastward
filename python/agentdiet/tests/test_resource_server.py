@@ -126,9 +126,9 @@ def test_verify_authorization_returns_token_and_issuer(make_token, issuer_by_key
 
 
 def test_compiler_versions():
-    # tokens compiled before the projection check and the schema bindings
-    # (compiler 1) are retired
-    assert cv.COMPILER_VERSION == ts.MIN_COMPILER_VERSION == 2
+    # tokens compiled before the binding check with byte-array hashes
+    # (compilers 1 and 2) are retired
+    assert cv.COMPILER_VERSION == ts.MIN_COMPILER_VERSION == 3
 
 
 def test_token_of_an_outdated_compiler_is_rejected(issuer_key_pair, issuer_by_key_id_dict):
@@ -409,7 +409,8 @@ def test_reason_quotes_unrecognized_checks(make_token, issuer_by_key_id_dict,
         '\\"bob\\")"')
 
 
-def test_reason_of_tool_allow_list_and_ungranted_tool(make_token, issuer_by_key_id_dict):
+def test_reason_of_removed_and_ungranted_tools(make_token, issuer_by_key_id_dict):
+    # granted, removed by the caveat block: its binding check does not name it
     token, _ = rs.verify_token(make_token([QUERY_POLICY, DELETE_POLICY],
                                           caveat_policy_list=[QUERY_POLICY]),
                                issuer_by_key_id_dict, "orders")
@@ -417,9 +418,14 @@ def test_reason_of_tool_allow_list_and_ungranted_tool(make_token, issuer_by_key_
                               DELETE_SCHEMA) == (
         'attenuation block 1: only the tools ["query_orders"] are allowed')
 
-    token, _ = rs.verify_token(make_token([QUERY_POLICY]), issuer_by_key_id_dict, "orders")
-    assert _get_denial_reason(token, "delete_orders", {"customer": "alice"},
-                              DELETE_SCHEMA) == 'the token does not grant the tool "delete_orders"'
+    # not granted: the grant's binding check fails too, without a message
+    for caveat_policy_list in [None, [QUERY_POLICY]]:
+        token, _ = rs.verify_token(make_token([QUERY_POLICY],
+                                              caveat_policy_list=caveat_policy_list),
+                                   issuer_by_key_id_dict, "orders")
+        assert _get_denial_reason(token, "delete_orders", {"customer": "alice"},
+                                  DELETE_SCHEMA) == (
+            'the token does not grant the tool "delete_orders"')
 
 
 def test_reason_of_server_check(issuer_key_pair, issuer_by_key_id_dict):

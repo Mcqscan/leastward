@@ -1,7 +1,7 @@
 {
   "name": "foreign_schema_hash",
   "input": {
-    "check": "check if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"abc\")",
+    "check": "check if mcp:schema(\"example\", \"tool\", hex:abc0)",
     "schemas": [
       {
         "server": "example",
@@ -105,5 +105,5 @@
   "expected": {
     "recognized": null
   },
-  "notes": "A schema binding whose hash is not 32 lower-case hex characters."
+  "notes": "A binding check whose hash is not 16 bytes."
 }

@@ -173,7 +173,7 @@ configuration file's folder.
 | `GET /.well-known/oauth-authorization-server` | server metadata (RFC 8414): endpoints, `jwks_uri`, PKCE `S256`, `iss` in responses, metadata documents supported |
 | `GET /jwks.json` | public keys as OKP JWKs (RFC 8037), `kid` = `root_key_id` |
 | `GET /authorize` | authorization request: client, redirect URI, PKCE, `resource` (a gateway server or a configured resource server); leads to the IdP login, then the consent page |
-| `POST /token` | `authorization_code` grant: code (60 s, single use), PKCE verifier; returns `access_token`, `token_type`, `expires_in` |
+| `POST /token` | `authorization_code` grant: code (60 s, single use), PKCE verifier; returns `access_token` (the Biscuit token, compressed: `agentdiet-deflate-2.…`), `token_type`, `expires_in` |
 | `GET /login`, `GET /login/callback` | OpenID Connect login at the IdP |
 | `GET /consent?request=<id>` | the consent page (static files from `AD_ISSUER_STUDIO_DIR`) |
 | `/consent/api/requests/<id>/...` | the consent page's API: request details, compile, dry run, approve, deny |
@@ -196,16 +196,15 @@ offline.
 ## Tokens
 
 The root block holds the operator's rights for the user on the server, the
-user, a binding of each tool to its schema, the expiry and the audience:
+user, a binding of its tools to their schemas, the expiry and the audience:
 
 ```datalog
-ad:compiler(2);
+ad:compiler(3);
 user("8fee2798-...");
 right("notes", "notes_list");
 right("notes", "notes_get");
-check if mcp:projection($v), $v >= 1;
-check if mcp:server($s), mcp:tool($t), ($s != "notes" || $t != "notes_list") or mcp:schema("notes", "notes_list", "...");
-check if mcp:server($s), mcp:tool($t), ($s != "notes" || $t != "notes_get") or mcp:schema("notes", "notes_get", "...");
+check if mcp:projection($v), $v >= 2;
+check if mcp:schema("notes", "notes_list", hex:...) or mcp:schema("notes", "notes_get", hex:...);
 check if time($t), $t <= 2026-10-30T17:44:32Z;
 check if mcp:resource("https://gateway.example.com/notes/mcp");
 ```

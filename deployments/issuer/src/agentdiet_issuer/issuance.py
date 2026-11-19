@@ -33,7 +33,7 @@ Usage tips:
                         config.get_resource_uri("orders"), right_list,
                         approved_policy_list, schema_by_tool_dict, expires_at,
                         emitter=audit.Emitter(audit.ISSUER, config.public_url))
-    token.to_base64()
+    compression.compress_token(token)    # the text handed out
 """
 
 from datetime import UTC, datetime

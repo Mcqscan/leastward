@@ -1,9 +1,9 @@
 {
   "name": "appended_other_audience",
   "input": {
-    "token": "EpMECqYDCgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2VydmVyCgFzCghtY3A6dG9vbAoBdAoKbWNwOnNjaGVtYQogY2E1Yjg2ZjE5Y2FkNGZiNzFhNWZiODcwOGNmMDc5ZTcKDG1jcDpyZXNvdXJjZQobaHR0cHM6Ly9tY3AuZXhhbXBsZS5jb20vbWNwGAYiCQoHCIAIEgIQAiIJCgcIChIDGIEIIg4KDAgEEgMYgggSAxiDCDIlCiMKAggbEggIhAgSAwiFCBoTCgUKAwiFCAoECgIQAQoEGgIIAzJuClIKAggbEggIhggSAwiHCBIICIgIEgMIiQgaOAoFCgMIhwgKBQoDGIIICgQaAggWChYiFBIFCgMIiQgSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBChgKAggbEhIIiggSAxiCCBIDGIMIEgMYiwgyKAomCgIIGxIHCAUSAwiJCBoXCgUKAwiJCAoICgYggJy42AYKBBoCCAIyEAoOCgIIGxIICIwIEgMYjQgSJAgAEiAPsUeYXdQsxPeXWwz8q8LkeU1bcEE66HSyP9jYKrq8iRpAdM48bP4qwLTRj-3FTdeXkD9qCp5g4sOWj74LNCJwjCf9-EZitl3x0hlGzYfcgP7tTGIqWdMV89efPNSxwLs8DigBGp8BCjMKHWh0dHBzOi8vb3RoZXIuZXhhbXBsZS5jb20vbWNwGAMyEAoOCgIIGxIICIwIEgMYjggSJAgAEiBLVzjJuCl6FpbintAA8Kwuf2-eYbpT8-q-BvWvjZT35xpA-vehK2Cj_Vn-PSG4LCTtNDbWiLK-DzM1LlqwhIHkYBp148Fl9oJQx_4Tgfh9ZC1EgjqcvcgF_InOWlBTcXaxASgBIiIKIFAJROnggwNU-F0Zt7nqeiWqubeeAz4j_wytdkHQBOhl",
+    "token": "EpEDCqYCCgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2NoZW1hCgF0CgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgDIgkKBwiACBICEAMiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIYIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnMigKJgoCCBsSBwgFEgMIhwgaFwoFCgMIhwgKCAoGIICcuNgGCgQaAggCMhAKDgoCCBsSCAiICBIDGIkIEiQIABIgQXdc06jx4dlOzLogSsliPXZPjfXFzpQ-muvOcptDR1MaQP4cFXJlVTNBalIcGbSVmGH1l21QsVWhry6Wy0RIlKPsNKEh8xnLtDLmZmTw2W2ypN45oHiQnSEV2jwlsvMAkwQanQEKMwodaHR0cHM6Ly9vdGhlci5leGFtcGxlLmNvbS9tY3AYAzIQCg4KAggbEggIiAgSAxiKCBIkCAASIMAtwolKvsCSn3WXWKJi0aTj0WNbm2kWwv1tNXmHpZp4GkCQ-yZTTmFLvPhNZZvNLEgcYsJHpl9eRf14JyJVMtwUIQVvv_U65vFAIDAhAHjs59B2sZKF1DU4lHLyhmIl85ANIiIKIECoLML5dFXtFTcA8Ybw3Jpqq4TsuWXVNMzNRcwqjGyR",
     "blocks": [
-      "ad:compiler(2);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 1;\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
+      "ad:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
       "check if mcp:resource(\"https://other.example.com/mcp\");\n"
     ],
     "operation": "verify_token",
@@ -12,6 +12,7 @@
   },
   "expected": {
     "outcome": "token_error",
+    "class": "other_audience",
     "reason": "token is for another server"
   },
   "notes": "An audience check of the same shape in an appended block counts too: a holder can bind a delegated token to fewer endpoints, and only gets their own token refused."

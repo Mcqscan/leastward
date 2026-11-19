@@ -24,8 +24,8 @@
     "facts": [
       "mcp:arg([\"count\"], 2500000)",
       "mcp:arg([\"flag\"], \"yes\")",
-      "mcp:projection(1)",
-      "mcp:schema(\"example\", \"tool\", \"c9e25983037ff59efaa21218dbb7d8a5\")",
+      "mcp:projection(2)",
+      "mcp:schema(\"example\", \"tool\", hex:c9e25983037ff59efaa21218dbb7d8a5)",
       "mcp:server(\"example\")",
       "mcp:tool(\"tool\")",
       "time(2026-06-01T00:00:00Z)"

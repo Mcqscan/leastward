@@ -1,0 +1,18 @@
+{
+  "name": "compressed_appended_block",
+  "input": {
+    "token": "EpEDCqYCCgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2NoZW1hCgF0CgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgDIgkKBwiACBICEAMiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIYIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnMigKJgoCCBsSBwgFEgMIhwgaFwoFCgMIhwgKCAoGIICcuNgGCgQaAggCMhAKDgoCCBsSCAiICBIDGIkIEiQIABIgfoX3l5BjDxspPvWiCHv62DMykVuq_yNpXy16yD4ouSgaQKFwNA13UkdsS3XltYin5cvULqTHhQZUQ8XHA3n4YJHUnl2aFdqwOMt2ScHG-b1EB2D_Lx9DYQZKmrbiSp5Q6gwavgEKVBgDMiUKIwoCCBsSCAiECBIDCIUIGhMKBQoDCIUICgQKAhACCgQaAggDMikKJwoCCBsSIQiGCBIDGIIIEgMYgwgSEioQyluG8ZytT7caX7hwjPB55xIkCAASIPZWeu55xBi-mjTYEFg4Xvn0_H041mE158W4-assqFAhGkD3J95qZT4v6Gfzng6LC34dJyAvQXAPOKegqU7fyswkK_gzDDteJOVdaa7v9HRdAWBIDYK2gwkh18hlKGrAPMsFIiIKIFbLj7r0JoeNpubntQwtWJcwh29XmH1uBXF7SPvDQges",
+    "blocks": [
+      "ad:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
+      "check if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\n"
+    ],
+    "compressed_token": "agentdiet-deflate-2.E5rIzLUMbe6QNTEnMzmVix06Y0HcjCFjCSmTH8z0mvw4Fd32cc5a_-1S8TsKej5UPkcLq3ZYWLVDw2rOjhuYYdUBMg8YCyocDEIKda3fp09I5pfWtPu6iKP61w1jo4nRq_4rZ8brVp2w09ipIeWwsMCEtzzIPce79OnWjuVPT1_RW3K8lS3E-ehx5sofCROvzIudJXprg8XpMs-Dx37udWFP-K8v75zI5jVr2yOveQGveKT2MXKFSDBT3_MQD3wLq3pXeURi3yyTGwIRFnE_v_yptbiWaPr86I6fq3VWBChKOXxXv5eVaqf_Iv3zPL5u7jpZdQV9xwJ-i-ULVvrdP3VGRfuHMY91nMrT2Mx177-UxDImePA2bWvmVLx-IlUj64DNaVYlJS6FsNP9u76otfcue_Z8K49uxHSD9vzwGbV5rIXVHr8PO7GvAQA",
+    "operation": "verify_token",
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp"
+  },
+  "expected": {
+    "outcome": "verified"
+  },
+  "notes": "A token with an appended caveat block, compressed after the append, verifies."
+}

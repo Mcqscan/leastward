@@ -27,12 +27,22 @@ Implementation details:
       blocks render the same text (`input.blocks`, every block's
       `block_source`), that token is kept, and generating again changes no
       file unless a case or the implementation changed.
+    - compressed forms (`compressed`, not written: the kind of text) are
+      written as `compressed_token`: the token compressed by
+      `compression.compress_token`'s format, without the dictionary, with
+      another one (the dictionary reversed), with a corrupt first block, cut
+      short, under an unknown version, or a stream of zeros one byte past
+      `MAX_TOKEN_BYTES`. As for tokens, a compressed form already in the
+      file is kept while the token is unchanged (and, for the plain
+      compressed kind, while it still decompresses to the token): two
+      compressors, or zlib versions, may write other streams for the same
+      bytes, and the vectors compare what a stream decompresses to.
     - the key pair is derived from a fixed seed (`KEY_SEED_TEXT`): a test
       key, public on purpose, never trusted by a real deployment.
     - per family, `expected` is:
       - normalization: the normalized schema, the argument summary and the
         schema hash (`ts.normalize_schema`, `ts.get_argument_summary`,
-        `ts.get_schema_hash`); only the hash for the expansion budget case
+        `ts.get_schema_hash`, in lower-case hex); only the hash for the expansion budget case
         (its summary has over a thousand entries); for an edit case, both
         hashes and whether they are equal;
       - projection: the facts of a call (`ts.get_fact_list`), rendered,
@@ -60,7 +70,10 @@ Implementation details:
       - refusal: the outcome of `rs.authorize_call` (or `rs.is_tool_listed`)
         and its reason text;
       - verification: by `operation`, `rs.verify_token` at `time` for the
-        endpoint `resource` (`verified`, or `token_error` and its text), `rs.has_catalog_access`
+        endpoint `resource` (`verified`, or `token_error` with its
+        `class` and, except for `malformed_or_untrusted`, whose text is not
+        the profile's, its text), of `compressed_token` when the case has
+        one, else of `token`; `rs.has_catalog_access`
         or `rs.has_catalog_index_access` (`allowed`), or `rs.get_user`
         (`user`); the issuer is the test key, trusted for every server with
         catalog facts (`get_vector_issuer`), and verification runs without
@@ -86,7 +99,7 @@ Implementation details:
         token). `audit_expect` (not written) is the part of the event the
         case is meant to show, and `hash_of` (not written) the canonical
         text whose SHA-256 the arguments hash must be.
-    - `spec/vectors/VERSION` (`0.3`), the version of the frozen case list,
+    - `spec/vectors/VERSION` (`0.5`), the version of the frozen case list,
       is written by hand, not by this script: once it is set, a change in
       any vector file is a profile change and bumps it.
     - files of a family that are not in the case list are deleted; the
@@ -94,23 +107,47 @@ Implementation details:
     - a lone UTF-16 surrogate in a case (a value that must be refused) is
       written as its `\\uXXXX` escape (`to_text`): it is not Unicode text,
       and cannot be written raw in UTF-8.
+    - `--compare REF` summarises, in Markdown on stdout, how the vector
+      files differ from those at a git ref (read with `git cat-file`, no
+      checkout), for pull request descriptions; it writes nothing and
+      ignores the case list. Cases are matched by family and name; a
+      removed and an added case of one family with the same `input`, its
+      tokens and block text aside (`MECHANICAL_INPUT_KEY_LIST`), are a
+      rename. A changed `expected` is split in two kinds:
+      - mechanical: the fields of `MECHANICAL_PATH_DICT`, which follow the
+        compiled text and the tokens (`block_source`, `statements`, the
+        failed check texts of authorization, the audit events' revocation
+        ids, block text and `emitter.profile`); only counted;
+      - meaning: any other field, the ones readers and authorizers act on
+        (decisions, reasons, outcomes, listings, recognised checks,
+        facts, hashes); each changed case is listed with its changed
+        leaves, old and new (lists of the same length item by item, others
+        by the items removed and added), up to `COMPARE_CASE_LIMIT` per
+        family.
+      A changed `input` alone (a new token, new block text) is counted.
 
 Usage tips:
     # from the repository root
     uv run python python/agentdiet/scripts/generate_vectors.py
     # check that the files match the case list, writing nothing
     uv run python python/agentdiet/scripts/generate_vectors.py --check
+    # what changed since main, for a pull request description
+    uv run python python/agentdiet/scripts/generate_vectors.py --compare main
 """
 
 import argparse
+import base64
 import copy
 import hashlib
 import json
 import re
+import subprocess
 import sys
+import zlib
 from datetime import datetime
 from pathlib import Path
 
+from agentdiet import compression
 from agentdiet.audit import audit
 from agentdiet.caveats import caveats as cv
 from agentdiet.caveats import decompiler as dc
@@ -134,6 +171,20 @@ VECTOR_DIR = Path(__file__).resolve().parents[3] / "spec" / "vectors"
 FAMILY_LIST = ["normalization", "projection", "compilation", "authorization", "decompilation",
                "listing", "refusal", "verification", "rejection", "audit"]
 KEY_SEED_TEXT = "agentdiet profile vectors: test key, public, never trusted"
+REPOSITORY_DIR = VECTOR_DIR.parents[1]
+# per family, the paths of `expected` that follow the compiled text and the
+# tokens (see `--compare`); `[]` stands for every item of a list
+MECHANICAL_PATH_DICT = {
+    "compilation": [("block_source",)],
+    "decompilation": [("statements",)],
+    "authorization": [("failed_checks", "[]", "check")],
+    "audit": [("event", "token", "revocation_ids"), ("event", "block"),
+              ("event", "emitter", "profile")],
+}
+# the input fields that follow the compiled text, left out to find renames
+MECHANICAL_INPUT_KEY_LIST = ["token", "blocks", "compressed_token"]
+COMPARE_CASE_LIMIT = 20
+COMPARE_VALUE_LENGTH = 160
 
 PRIVATE_KEY = PrivateKey.from_bytes(hashlib.sha256(KEY_SEED_TEXT.encode()).digest(),
                                     Algorithm.Ed25519)
@@ -598,8 +649,8 @@ def get_projection_case_list():
                + params_text + '}'
 
     add("no_arguments", {},
-        "Context facts only: mcp:server, mcp:tool, time, mcp:projection(1) and "
-        "mcp:schema(server, tool, hash of the called tool's schema).")
+        "Context facts only: mcp:server, mcp:tool, time, mcp:projection(2) and "
+        "mcp:schema(server, tool, hash of the called tool's schema, a byte array).")
     add("integer", {"count": 42}, "An integer argument is projected as is.")
     add("integer_from_integral_float", {"count": 5.0},
         "Under an integer-only schema, an integral JSON number written 5.0 is the integer 5.")
@@ -821,9 +872,9 @@ def get_compilation_case_list():
 
     c = get_constraint
     add("equals_required_string", [c("equals", ["text"], value="hello")],
-        "Every block starts with the projection check; a caveat block then has the tool "
-        "allow-list; each policy starts with its schema binding. A required constraint is a "
-        "check guarded by its tool, with the listing alternative.")
+        "Every block starts with the projection check, then its binding check (one "
+        "alternative per policy). A required constraint is a check guarded by its tool, "
+        "with the listing alternative.")
     add("equals_optional_integer", [c("equals", ["count"], value=3, required=False)],
         "An optional constraint is a reject if on a present value that fails it.")
     add("equals_boolean", [c("equals", ["flag"], value=True)], "A boolean value.")
@@ -968,9 +1019,9 @@ def get_compilation_case_list():
         "The strings of a set read back in code point order, not in the order of their "
         "escaped JSON text (\\u00e9 sorts after z).")
     add("policy_without_constraints", [],
-        "A policy without constraints: projection, allow-list and schema binding only.")
-    case_list.append({"name": "two_policies", "notes": "The allow-list has one alternative "
-                      "per policy, in order; each policy has its schema binding.", "input": {
+        "A policy without constraints: the projection and binding checks only.")
+    case_list.append({"name": "two_policies", "notes": "The binding check has one "
+                      "alternative per policy, in order, with its schema hash.", "input": {
                           "block": "caveat",
                           "policies": [get_policy([c("at_most", ["count"], max=5)]),
                                        get_policy([], tool=OTHER_TOOL)],
@@ -984,7 +1035,8 @@ def get_compilation_case_list():
                           "schemas": [{"server": odd_server, "tool": odd_tool,
                                        "schema": SCHEMA}]}})
     case_list.append({"name": "duplicate_policy", "notes": "The same policy twice compiles "
-                      "twice: two rights, each check twice. Nothing is merged.", "input": {
+                      "twice: two rights, two alternatives of the binding check, each check twice. Nothing "
+                      "is merged.", "input": {
                           "block": "grant",
                           "policies": [get_policy([c("at_most", ["count"], max=5)])] * 2,
                           "schemas": get_schema_list()}})
@@ -993,9 +1045,9 @@ def get_compilation_case_list():
                           "block": "caveat", "policies": [get_policy()],
                           "schemas": get_schema_list(),
                           "expires_at": "2026-06-30T14:00:00.900+02:00"}})
-    case_list.append({"name": "grant_minimal", "notes": "A grant block: ad:compiler(2), one "
-                      "right per policy, the projection check, then the policies; no tool "
-                      "allow-list (rights decide).", "input": {
+    case_list.append({"name": "grant_minimal", "notes": "A grant block: ad:compiler(3), one "
+                      "right per policy, the projection check, the binding check, then the "
+                      "policies.", "input": {
                           "block": "grant", "policies": [get_policy()],
                           "schemas": get_schema_list()}})
     case_list.append({"name": "grant_full", "notes": "Facts render before checks: "
@@ -1450,17 +1502,16 @@ def get_decompilation_case_list():
 
     statement_list = get_caveat_statement_list([get_policy([c("at_most", ["amount"],
                                                                 max="12.5")])])
-    add("projected_units_without_schema", statement_list[3], "Without the tool's schema, "
+    add("projected_units_without_schema", statement_list[2], "Without the tool's schema, "
         "values stay projected: millionths.", schemas=[])
-    add("schema_of_another_tool", statement_list[3], "Only the schema of the check's own "
+    add("schema_of_another_tool", statement_list[2], "Only the schema of the check's own "
         "tool converts units.", schemas=[{"server": SERVER, "tool": OTHER_TOOL,
                                           "schema": SCHEMA}])
     add("projection_check", statement_list[0], "The projection check.")
-    add("tool_allow_list", statement_list[1], "The tool allow-list of a caveat block.")
-    add("schema_binding", statement_list[2], "The schema binding of a policy.")
+    add("schema_binding", statement_list[1], "The binding check of a block of one policy.")
     two_tool_list = get_caveat_statement_list([get_policy(), get_policy(tool=OTHER_TOOL)])
-    add("tool_allow_list_two_tools", two_tool_list[1], "An allow-list of two tools, in "
-        "order.")
+    add("schema_binding_two_tools", two_tool_list[1], "A binding check of two policies: its "
+        "alternatives in order, each with its server, tool and hash.")
     grant_list = get_grant_statement_list()
     add("expiry_check", grant_list[-2], "The expiry check.")
     add("resource_check", grant_list[-1], "The audience check.")
@@ -1482,8 +1533,14 @@ def get_decompilation_case_list():
         ("quote_in_set", (f'check if {guard} or mcp:arg(["status"], $v), {{"a", "b"c"}}'
                          f".contains($v) or mcp:listing(true)"),
          "A set whose items do not read back exactly."),
-        ("foreign_schema_hash", f'check if {guard} or mcp:schema("{SERVER}", "{TOOL}", "abc")',
-         "A schema binding whose hash is not 32 lower-case hex characters."),
+        ("foreign_schema_hash", f'check if mcp:schema("{SERVER}", "{TOOL}", hex:abc0)',
+         "A binding check whose hash is not 16 bytes."),
+        ("schema_hash_as_string", (f'check if mcp:schema("{SERVER}", "{TOOL}", '
+                                  f'"{"ab" * ts.SCHEMA_HASH_LENGTH}")'),
+         "A binding check whose hash is a string, not a byte array."),
+        ("guarded_schema_binding", (f'check if {guard} or mcp:schema("{SERVER}", "{TOOL}", '
+                                   f'hex:{"ab" * ts.SCHEMA_HASH_LENGTH})'),
+         "A binding guarded by its tool, as compilers before version 3 wrote it."),
         ("foreign_pattern", (f'check if {guard} or mcp:arg(["to"], $v), '
                             f'$v.matches("^.*@example\\.com$") or mcp:listing(true)'),
          "A pattern the compiler did not write."),
@@ -1491,9 +1548,9 @@ def get_decompilation_case_list():
          "Expiry in another shape (strict comparison) is not the expiry check."),
         ("projection_strict", "check if mcp:projection($v), $v > 1",
          "Projection check in another shape."),
-        ("tool_allow_with_condition", (f'check if mcp:server("{SERVER}"), mcp:tool("{TOOL}"), '
-                                      f"time($t)"),
-         "An allow-list alternative with another predicate."),
+        ("binding_with_condition", (f'check if mcp:schema("{SERVER}", "{TOOL}", '
+                                   f'hex:{"ab" * ts.SCHEMA_HASH_LENGTH}), time($t)'),
+         "A binding alternative with another predicate."),
         ("max_items_string_step", (f'reject if mcp:server("{SERVER}"), mcp:tool("{TOOL}"), '
                                   f'mcp:arg(["strings", "x"], $item)'),
          "The MaxItems shape with a last path step that is not an index."),
@@ -1836,14 +1893,16 @@ def get_authorization_case_list():
     grant = get_grant([get_policy([c("at_most", ["count"], max=100, required=False)]),
                        get_policy(tool=OTHER_TOOL)])
     add("no_right", get_grant([get_policy()]), {"text": "x"}, "A tool without a right: no "
-        "policy allows, no check fails.", "deny", schema=OTHER_SCHEMA, tool=OTHER_TOOL)
+        "policy allows, and the grant's binding check, which does not name the tool, fails; "
+        "the reason says the token does not grant the tool.", "deny", schema=OTHER_SCHEMA,
+        tool=OTHER_TOOL)
     narrowed = with_blocks(grant, get_caveat([get_policy([c("at_most", ["count"], max=10)])]))
     add("caveat_narrows", narrowed, {"count": 50}, "A caveat block narrows the grant.", "deny")
     add("caveat_allows_within", narrowed, {"count": 10}, "Within both blocks.", "allow")
-    add("caveat_tool_allow_list", narrowed, {"text": "x"}, "A tool without a policy in the "
-        "caveat block is denied by its allow-list.", "deny", schema=OTHER_SCHEMA,
-        tool=OTHER_TOOL)
-    add("caveat_tool_allow_list_listing", narrowed, None, "Listings too.", "deny",
+    add("caveat_removes_tool", narrowed, {"text": "x"}, "A tool without a policy in the "
+        "caveat block is denied by its binding check, which does not name it.", "deny",
+        schema=OTHER_SCHEMA, tool=OTHER_TOOL)
+    add("caveat_removes_tool_listing", narrowed, None, "Listings too.", "deny",
         schema=OTHER_SCHEMA, tool=OTHER_TOOL)
     add("appended_right_does_not_grant", with_blocks(get_grant([get_policy()]), {
         "source": f'right("{SERVER}", "{OTHER_TOOL}");'}), {"text": "x"}, "A right fact in "
@@ -1866,19 +1925,19 @@ def get_authorization_case_list():
     add("other_audience", grant, {"count": 1}, "Another endpoint: the audience check "
         "fails, which a resource server answers as a token error (HTTP 401), as for "
         "expiry.", "deny", resource=OTHER_RESOURCE)
-    add("outdated_compiler", {"grant_source": f'ad:compiler(1);\nright("{SERVER}", "{TOOL}");',
-                              "blocks": []}, {"count": 1}, "A token of compiler 1: the "
+    add("outdated_compiler", {"grant_source": f'ad:compiler(2);\nright("{SERVER}", "{TOOL}");',
+                              "blocks": []}, {"count": 1}, "A token of compiler 2: the "
         "authorizer's compiler check fails.", "deny")
     add("without_compiler", {"grant_source": f'right("{SERVER}", "{TOOL}");', "blocks": []},
         {"count": 1}, "A token without ad:compiler: the compiler check fails.", "deny")
     add("newer_projection", with_blocks(grant, {"source": "check if mcp:projection($v), "
-                                                          "$v >= 2;"}),
-        {"count": 1}, "A block needing projection 2 from an authorizer of projection 1 "
+                                                          "$v >= 3;"}),
+        {"count": 1}, "A block needing projection 3 from an authorizer of projection 2 "
         "denies.", "deny")
     drifted = copy.deepcopy(SCHEMA)
     drifted["properties"]["count"]["type"] = "number"
     add("schema_drift", grant, {"count": 1}, "The tool's schema changed (count is now a "
-        "number): the schema binding fails.", "deny", schema=drifted)
+        "number): the binding check fails.", "deny", schema=drifted)
     add("schema_drift_listing", grant, None, "A listing denies on drift too.", "deny",
         schema=drifted)
     edited = copy.deepcopy(SCHEMA)
@@ -1897,13 +1956,13 @@ def get_authorization_case_list():
         "source": f'mcp:arg(["text"], "{text}");'}), {}, "An mcp:arg fact in an appended "
         "block does not supply a missing argument to the grant's checks.", "deny")
     add("appended_schema_fact_ignored", with_blocks(scoped, {
-        "source": f'mcp:schema("{SERVER}", "{TOOL}", "{ts.get_schema_hash(drifted)}");'}),
+        "source": f'mcp:schema("{SERVER}", "{TOOL}", hex:{ts.get_schema_hash(drifted).hex()});'}),
         {"text": text}, "An mcp:schema fact with the drifted schema's hash in an appended "
-        "block does not pass the grant's schema binding.", "deny", schema=drifted)
+        "block does not pass the grant's binding check.", "deny", schema=drifted)
     add("appended_projection_fact_ignored", with_blocks(
-        grant, {"source": "mcp:projection(2);"},
-        {"source": "check if mcp:projection($v), $v >= 2;"}), {"count": 1},
-        "mcp:projection(2) in an appended block does not pass a later block's projection "
+        grant, {"source": "mcp:projection(3);"},
+        {"source": "check if mcp:projection($v), $v >= 3;"}), {"count": 1},
+        "mcp:projection(3) in an appended block does not pass a later block's projection "
         "check: only the authorizer's projection counts.", "deny")
     add("appended_listing_fact_after_caveat", with_blocks(
         scoped, get_caveat([get_policy([c("max_length", ["text"], max=3)])]),
@@ -2191,27 +2250,29 @@ def get_refusal_case_list():
     narrowed = with_blocks(grant, get_caveat([get_policy([c("at_most", ["count"], max=10)])]))
     add("from_attenuation_block", narrowed, {"count": 50}, "The block a check comes from: "
         "attenuation block N.", "denied")
-    add("tool_allow_list", narrowed, {"text": "x"}, "The allow-list names the tools left.",
-        "denied", schema=OTHER_SCHEMA, tool=OTHER_TOOL)
-    add("tool_allow_list_unknown", narrowed, {"text": "x"}, "A tool the token does not "
+    add("removed_tool", narrowed, {"text": "x"}, "A tool the caveat block does not name: "
+        "its failed binding check names the tools left.", "denied", schema=OTHER_SCHEMA,
+        tool=OTHER_TOOL)
+    add("removed_tool_unknown", narrowed, {"text": "x"}, "A tool the token does not "
         "list is unknown to its holder (checked before the call, as gateways do).",
         "unknown_tool", schema=OTHER_SCHEMA, tool=OTHER_TOOL, operation="is_tool_listed")
-    add("no_right", get_grant([get_policy()]), {"text": "x"}, "No right, no failed check.",
-        "denied", schema=OTHER_SCHEMA, tool=OTHER_TOOL)
+    add("no_right", get_grant([get_policy()]), {"text": "x"}, "No right: the grant's binding "
+        "check, which does not name the tool, fails without a message, and the reason says "
+        "the token does not grant the tool.", "denied", schema=OTHER_SCHEMA, tool=OTHER_TOOL)
     add("other_audience", grant, {}, "Another endpoint: a token error (HTTP 401), as for "
         "expiry, so that the client gets a token for this endpoint.", "token_error",
         resource=OTHER_RESOURCE)
     add("newer_projection", with_blocks(grant, {"source": "check if mcp:projection($v), "
-                                                          "$v >= 2;"}), {},
+                                                          "$v >= 3;"}), {},
         "A block needing a newer projection.", "denied")
-    add("outdated_compiler", {"grant_source": f'ad:compiler(1);\nright("{SERVER}", "{TOOL}");',
+    add("outdated_compiler", {"grant_source": f'ad:compiler(2);\nright("{SERVER}", "{TOOL}");',
                               "blocks": []}, {}, "The authorizer's compiler check: from the "
         "server.", "denied")
     drifted = copy.deepcopy(SCHEMA)
     drifted["properties"]["count"]["type"] = "number"
     add("schema_drift", grant, {}, "The tool's schema changed.", "denied", schema=drifted)
     add("schema_drift_before_call", grant, {}, "Checked before the call: a tool hidden only "
-        "by its schema bindings is refused with the reason, not as unknown.", "denied",
+        "by binding checks that name it is refused with the reason, not as unknown.", "denied",
         schema=drifted, operation="is_tool_listed")
     add("schema_drift_and_caveat", with_blocks(grant, get_caveat([get_policy(
         tool=OTHER_TOOL)])), {}, "Hidden by a caveat block as well: unknown, so the block's "
@@ -2267,20 +2328,20 @@ def get_verification_case_list():
     # verification: the compiler version and the expiry, as token errors
     add_verify("compiled_grant", grant, "A grant of the current compiler, before its expiry.",
                verified)
-    add_verify("outdated_compiler", source(f"ad:compiler(1);\n{right}"),
+    add_verify("outdated_compiler", source(f"ad:compiler(2);\n{right}"),
                "An authority block naming only older compilers is a token error: the holder "
                "must get a new token.", outdated)
     add_verify("without_compiler", source(f'catalog("{SERVER}");'),
                "A token without ad:compiler passes verification (e.g. a catalog token); its "
                "calls and listings are denied by the authorizer's compiler check.", verified)
-    add_verify("recent_among_versions", source(f"ad:compiler(1);\nad:compiler(2);\n{right}"),
+    add_verify("recent_among_versions", source(f"ad:compiler(2);\nad:compiler(3);\n{right}"),
                "One version at or above the minimum is enough.", verified)
-    add_verify("appended_outdated_compiler", with_blocks(grant, {"source": "ad:compiler(1);"}),
+    add_verify("appended_outdated_compiler", with_blocks(grant, {"source": "ad:compiler(2);"}),
                "ad:compiler is read from the authority block only: an appended one changes "
                "nothing.", verified)
-    add_verify("appended_compiler_does_not_renew", source(f"ad:compiler(1);\n{right}",
-                                                          "ad:compiler(2);"),
-               "An appended ad:compiler(2) does not renew an outdated token.", outdated)
+    add_verify("appended_compiler_does_not_renew", source(f"ad:compiler(2);\n{right}",
+                                                          "ad:compiler(3);"),
+               "An appended ad:compiler(3) does not renew an outdated token.", outdated)
     add_verify("expired", grant, "After the expiry of the grant: a token error, not a "
                "denial.", expired, time=AFTER_EXPIRY)
     add_verify("at_expiry", grant, "At the expiry instant: the check is inclusive.", verified,
@@ -2294,7 +2355,7 @@ def get_verification_case_list():
         "A time check in another shape (strict comparison) that fails is not an expiry: "
         "verification passes, and calls are denied by the check.", verified)
     expiry_check = get_grant_statement_list()[-2]
-    add_verify("expired_and_outdated", source(f"ad:compiler(1);\n{right}\n{expiry_check};"),
+    add_verify("expired_and_outdated", source(f"ad:compiler(2);\n{right}\n{expiry_check};"),
                "Expiry is checked before the compiler version.", expired, time=AFTER_EXPIRY)
 
     # the audience, as a token error
@@ -2317,9 +2378,51 @@ def get_verification_case_list():
     add_verify("expired_and_other_audience", grant, "Expiry is checked before the audience.",
                expired, time=AFTER_EXPIRY, resource=OTHER_RESOURCE)
     add_verify("other_audience_and_outdated",
-               source(f"ad:compiler(1);\n{right}\n{audience_check};"),
+               source(f"ad:compiler(2);\n{right}\n{audience_check};"),
                "The audience is checked before the compiler version.", other_audience,
                resource=OTHER_RESOURCE)
+
+    # the compressed form (section 6.7), as the token's text
+    def add_compressed(name, token, compressed, notes, outcome):
+        expect = {"outcome": outcome}
+        if outcome == malformed:
+            expect["class"] = rs.MALFORMED_OR_UNTRUSTED
+        input_dict = {"compressed": compressed, "operation": "verify_token", "time": NOW,
+                      "resource": RESOURCE}
+        case = {"name": name, "notes": notes, "expect": expect, "input": input_dict}
+        if token is not None:
+            case["token"] = token
+        case_list.append(case)
+
+    malformed = "token_error"
+    add_compressed("compressed_grant", grant, {"kind": "compressed"},
+                   "The grant of compiled_grant in compressed form verifies as its plain form "
+                   "(`token`).", verified)
+    add_compressed("compressed_appended_block", with_blocks(grant, get_caveat([get_policy()])),
+                   {"kind": "compressed"},
+                   "A token with an appended caveat block, compressed after the append, "
+                   "verifies.", verified)
+    add_compressed("compressed_without_dictionary", grant, {"kind": "no_dictionary"},
+                   "A stream compressed without the dictionary never refers to it, so it "
+                   "decompresses to the same bytes and verifies: which matches a compressor "
+                   "looks for is not normative.", verified)
+    add_compressed("compressed_other_dictionary", grant, {"kind": "other_dictionary"},
+                   "A stream compressed with another dictionary (the bytes of dictionary 1 "
+                   "reversed) decompresses to other bytes, or not at all: malformed_or_untrusted, "
+                   "never a token that verifies falsely.", malformed)
+    add_compressed("compressed_corrupt", grant, {"kind": "corrupt"},
+                   "The stream's first block has the reserved block type (BTYPE 11): the "
+                   "stream does not decompress, malformed_or_untrusted.", malformed)
+    add_compressed("compressed_truncated", grant, {"kind": "truncated"},
+                   "The stream without its last 8 bytes does not end: malformed_or_untrusted.",
+                   malformed)
+    add_compressed("compressed_unknown_version", grant, {"kind": "unknown_version"},
+                   "The prefix names version 3 of the compressed form, which this profile does "
+                   "not define: malformed_or_untrusted, whatever follows.", malformed)
+    add_compressed("compressed_past_cap", None, {"kind": "past_cap"},
+                   f"A stream of {compression.MAX_TOKEN_BYTES + 1} zero bytes, one past "
+                   "MAX_TOKEN_BYTES: a reader stops at the cap, malformed_or_untrusted. No "
+                   "`token`: the bytes are not one.", malformed)
 
     # catalog facts count from the authority block only
     for name, token, server, allowed, notes in [
@@ -2528,7 +2631,7 @@ def get_audit_case_list():
     add_verify("rejected_other_audience", "A token bound to another endpoint.", grant,
                {"class": "other_audience"}, resource=OTHER_RESOURCE)
     add_verify("rejected_outdated_compiler", "A token of an outdated compiler.",
-               {"grant_source": f'ad:compiler(1);\nright("{SERVER}", "{TOOL}");',
+               {"grant_source": f'ad:compiler(2);\nright("{SERVER}", "{TOOL}");',
                 "blocks": []}, {"class": "outdated_compiler"})
     add_verify("verified_no_event", "A token that verifies emits no event.", grant, {},
                no_event=True)
@@ -2674,18 +2777,60 @@ def get_resource_fact(resource):
     return Fact("mcp:resource({uri})", {"uri": resource})
 
 
+def deflate(data, dictionary):
+    """Return the raw DEFLATE stream of data, with a dictionary or (None) without."""
+    if dictionary is None:
+        compressor = zlib.compressobj(6, zlib.DEFLATED, -15)
+    else:
+        compressor = zlib.compressobj(6, zlib.DEFLATED, -15, zdict=dictionary)
+    return compressor.compress(data) + compressor.flush()
+
+
+def encode_compressed(stream, version=compression.VERSION):
+    return (f"agentdiet-deflate-{version}."
+            + base64.urlsafe_b64encode(stream).rstrip(b"=").decode("ascii"))
+
+
+def build_compressed_token(spec, token_b64, old_input):
+    """Return the `compressed_token` of a compressed spec (see the module docstring)."""
+    kind = spec["kind"]
+    old_text = (old_input or {}).get("compressed_token")
+    if old_text is not None and old_input.get("token") == token_b64 and (
+            kind != "compressed"
+            or compression.decompress_token(old_text) == load_token(token_b64).to_bytes()):
+        return old_text
+
+    dictionary = compression.get_dictionary(compression.VERSION)
+    if kind == "past_cap":
+        return encode_compressed(deflate(bytes(compression.MAX_TOKEN_BYTES + 1), dictionary))
+    data = load_token(token_b64).to_bytes()
+    if kind == "no_dictionary":
+        return encode_compressed(deflate(data, None))
+    if kind == "other_dictionary":
+        return encode_compressed(deflate(data, bytes(reversed(dictionary))))
+
+    stream = deflate(data, dictionary)
+    if kind == "corrupt":
+        # the first block's BTYPE (bits 1 and 2) set to 11, which is reserved
+        stream = bytes([stream[0] | 0x06]) + stream[1:]
+    elif kind == "truncated":
+        stream = stream[:-8]
+    return encode_compressed(stream, compression.VERSION + 1 if kind == "unknown_version"
+                             else compression.VERSION)
+
+
 def compute_normalization(case_input, case):
     schema = case_input["schema"]
     if "edited_schema" in case_input:
         schema_hash = ts.get_schema_hash(schema)
         edited_hash = ts.get_schema_hash(case_input["edited_schema"])
-        return {"schema_hash": schema_hash, "edited_schema_hash": edited_hash,
+        return {"schema_hash": schema_hash.hex(), "edited_schema_hash": edited_hash.hex(),
                 "same_hash": schema_hash == edited_hash}
     if case.get("hash_only"):
-        return {"schema_hash": ts.get_schema_hash(schema)}
+        return {"schema_hash": ts.get_schema_hash(schema).hex()}
     return {"normalized": ts.normalize_schema(schema),
             "summary": ts.get_argument_summary(schema),
-            "schema_hash": ts.get_schema_hash(schema)}
+            "schema_hash": ts.get_schema_hash(schema).hex()}
 
 
 def compute_projection(case_input, _):
@@ -2793,10 +2938,9 @@ def get_recognized_json(recognized):
         result["path"] = recognized.path_list
     if recognized.constraint is not None:
         result["constraint"] = json_form.constraint_to_json(recognized.constraint)
-    if recognized.tool_pair_list is not None:
-        result["tools"] = [list(pair) for pair in recognized.tool_pair_list]
-    if recognized.schema_hash is not None:
-        result["schema_hash"] = recognized.schema_hash
+    if recognized.binding_list is not None:
+        result["bindings"] = [[server, tool, schema_hash.hex()]
+                              for server, tool, schema_hash in recognized.binding_list]
     return result
 
 
@@ -2853,12 +2997,16 @@ def compute_verification(case_input, _):
     issuer = get_vector_issuer()
     operation = case_input["operation"]
     if operation == "verify_token":
+        text = case_input.get("compressed_token", case_input.get("token"))
         try:
-            rs.verify_token(case_input["token"], {None: issuer},
-                            resource_uri=case_input["resource"],
+            rs.verify_token(text, {None: issuer}, resource_uri=case_input["resource"],
                             now=parse_time(case_input["time"]))
         except rs.TokenError as error:
-            return {"outcome": "token_error", "reason": str(error)}
+            # the text of a token that does not decode is not the profile's
+            if error.rejection_class == rs.MALFORMED_OR_UNTRUSTED:
+                return {"outcome": "token_error", "class": error.rejection_class}
+            return {"outcome": "token_error", "class": error.rejection_class,
+                    "reason": str(error)}
         return {"outcome": "verified"}
 
     token = load_token(case_input["token"])
@@ -3020,9 +3168,16 @@ def generate_file_text_by_path():
             old_input = json.loads(path.read_text())["input"] if path.exists() else None
 
             case_input = dict(case["input"])
+            compressed_spec = case_input.pop("compressed", None)
             if "token" in case:
                 token_b64, source_list = token_store.get(case["token"], old_input)
                 case_input = {"token": token_b64, "blocks": source_list, **case_input}
+            if compressed_spec is not None:
+                compressed_token = build_compressed_token(compressed_spec,
+                                                          case_input.get("token"), old_input)
+                head_dict = {key: case_input.pop(key) for key in ("token", "blocks")
+                             if key in case_input}
+                case_input = {**head_dict, "compressed_token": compressed_token, **case_input}
             expected = COMPUTE_BY_FAMILY[family](case_input, case)
             for key, value in case.get("expect", {}).items():
                 if expected.get(key) != value:
@@ -3034,11 +3189,185 @@ def generate_file_text_by_path():
     return text_by_path
 
 
+def read_case_dict_at(ref):
+    """Return `{(family, name): case}` of the vector files at a git ref."""
+    listing_text = subprocess.run(
+        ["git", "-C", str(REPOSITORY_DIR), "ls-tree", "-r", "--name-only", ref, "--",
+         str(VECTOR_DIR.relative_to(REPOSITORY_DIR))],
+        capture_output=True, text=True, check=True).stdout
+    path_list = [path for path in listing_text.splitlines()
+                 if path.endswith(".json") and Path(path).parent.name in FAMILY_LIST]
+    batch = subprocess.run(
+        ["git", "-C", str(REPOSITORY_DIR), "cat-file", "--batch"],
+        input="".join(f"{ref}:{path}\n" for path in path_list).encode(),
+        capture_output=True, check=True).stdout
+
+    case_dict = {}
+    position = 0
+    for path in path_list:
+        header_end = batch.index(b"\n", position)
+        size = int(batch[position:header_end].split()[2])
+        content = batch[header_end + 1:header_end + 1 + size]
+        position = header_end + 1 + size + 1
+        case_dict[(Path(path).parent.name, Path(path).stem)] = json.loads(content)
+    return case_dict
+
+
+def read_case_dict():
+    """Return `{(family, name): case}` of the vector files in the working tree."""
+    return {(family, path.stem): json.loads(path.read_text())
+            for family in FAMILY_LIST for path in sorted((VECTOR_DIR / family).glob("*.json"))}
+
+
+def remove_paths(value, path_list):
+    """Return a copy of value without the fields at path_list (`[]`: every item)."""
+    value = copy.deepcopy(value)
+    for path in path_list:
+        _remove_path(value, list(path))
+    return value
+
+
+def _remove_path(value, path):
+    if not path:
+        return
+    step, rest = path[0], path[1:]
+    if step == "[]":
+        for item in value if isinstance(value, list) else []:
+            _remove_path(item, rest)
+    elif isinstance(value, dict) and step in value:
+        if rest:
+            _remove_path(value[step], rest)
+        else:
+            del value[step]
+
+
+def get_change_list(old, new, path=""):
+    """Return `(path, old, new)` per changed leaf of two JSON values.
+
+    Lists of the same length are compared item by item; others give one
+    entry, the items removed and the items added (as JSON text).
+    """
+    if old == new:
+        return []
+    if isinstance(old, dict) and isinstance(new, dict):
+        change_list = []
+        for key in sorted(old.keys() | new.keys()):
+            change_list += get_change_list(old.get(key), new.get(key), f"{path}.{key}")
+        return change_list
+    if isinstance(old, list) and isinstance(new, list):
+        if len(old) == len(new):
+            change_list = []
+            for index, (old_item, new_item) in enumerate(zip(old, new, strict=True)):
+                change_list += get_change_list(old_item, new_item, f"{path}[{index}]")
+            return change_list
+        old_text_list = [json.dumps(item, ensure_ascii=False) for item in old]
+        new_text_list = [json.dumps(item, ensure_ascii=False) for item in new]
+        return [(path, [text for text in old_text_list if text not in new_text_list],
+                 [text for text in new_text_list if text not in old_text_list])]
+    return [(path, old, new)]
+
+
+def strip_input(case):
+    """Return a case's input without its tokens and block text."""
+    return {key: value for key, value in case.get("input", {}).items()
+            if key not in MECHANICAL_INPUT_KEY_LIST}
+
+
+def shorten(value):
+    """Return a value as JSON, cut to COMPARE_VALUE_LENGTH characters."""
+    if value is None:
+        return "absent"
+    # items removed or added, already JSON text
+    if isinstance(value, list) and all(isinstance(item, str) for item in value):
+        text = "[" + ", ".join(value) + "]"
+    else:
+        text = json.dumps(value, ensure_ascii=False)
+    if len(text) > COMPARE_VALUE_LENGTH:
+        return text[:COMPARE_VALUE_LENGTH - 3] + "..."
+    return text
+
+
+def compare_vectors(ref):
+    """Return the Markdown summary of the vector changes since ref (see `--compare`)."""
+    old_dict = read_case_dict_at(ref)
+    new_dict = read_case_dict()
+    line_list = [f"Vectors: {len(old_dict)} cases at `{ref}`, {len(new_dict)} now.", "",
+                 ("| Family | Cases | Added | Removed | Renamed | Input only | "
+                  "Mechanical only | Meaning |"),
+                 "| --- | --- | --- | --- | --- | --- | --- | --- |"]
+    rename_list, added_list, removed_list, meaning_list = [], [], [], []
+    for family in FAMILY_LIST:
+        old_name_set = {name for name_family, name in old_dict if name_family == family}
+        new_name_set = {name for name_family, name in new_dict if name_family == family}
+        added_set = new_name_set - old_name_set
+        removed_set = old_name_set - new_name_set
+        family_rename_list = []
+        for old_name in sorted(removed_set):
+            old_input = strip_input(old_dict[(family, old_name)])
+            match = next((name for name in sorted(added_set)
+                          if strip_input(new_dict[(family, name)]) == old_input), None)
+            if match is not None:
+                family_rename_list.append((old_name, match))
+                added_set.discard(match)
+        removed_set -= {old_name for old_name, _ in family_rename_list}
+
+        input_count = mechanical_count = 0
+        family_meaning_list = []
+        pair_list = [(name, name) for name in sorted(old_name_set & new_name_set)]
+        for old_name, new_name in pair_list + family_rename_list:
+            old_case, new_case = old_dict[(family, old_name)], new_dict[(family, new_name)]
+            path_list = MECHANICAL_PATH_DICT.get(family, [])
+            old_expected = remove_paths(old_case.get("expected"), path_list)
+            new_expected = remove_paths(new_case.get("expected"), path_list)
+            if old_expected != new_expected:
+                family_meaning_list.append(
+                    (new_name, get_change_list(old_expected, new_expected)))
+            elif old_case.get("expected") != new_case.get("expected"):
+                mechanical_count += 1
+            elif old_case.get("input") != new_case.get("input"):
+                input_count += 1
+
+        line_list.append(f"| `{family}` | {len(new_name_set)} | {len(added_set)} | "
+                         f"{len(removed_set)} | {len(family_rename_list)} | {input_count} | "
+                         f"{mechanical_count} | {len(family_meaning_list)} |")
+        rename_list += [f"`{family}/{old_name}` to `{new_name}`"
+                        for old_name, new_name in family_rename_list]
+        added_list += [f"`{family}/{name}`" for name in sorted(added_set)]
+        removed_list += [f"`{family}/{name}`" for name in sorted(removed_set)]
+        meaning_list += [(family, case) for case in family_meaning_list]
+
+    for title, item_list in [("Renamed", rename_list), ("Added", added_list),
+                             ("Removed", removed_list)]:
+        if item_list:
+            line_list += ["", f"{title}: " + ", ".join(item_list) + "."]
+
+    if meaning_list:
+        line_list += ["", "Changes of meaning (`expected` without its mechanical fields):"]
+    for family in FAMILY_LIST:
+        family_list = [case for case_family, case in meaning_list if case_family == family]
+        for name, change_list in family_list[:COMPARE_CASE_LIMIT]:
+            line_list.append(f"- `{family}/{name}`:")
+            for path, old_value, new_value in change_list:
+                line_list.append(f"  - `{path.lstrip('.') or 'expected'}`: {shorten(old_value)} "
+                                 f"to {shorten(new_value)}")
+        if len(family_list) > COMPARE_CASE_LIMIT:
+            line_list.append(f"- `{family}`: {len(family_list) - COMPARE_CASE_LIMIT} more "
+                             f"cases")
+    return "\n".join(line_list)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--check", action="store_true",
                         help="compare the files with the case list, write nothing")
+    parser.add_argument("--compare", metavar="REF",
+                        help="summarise how the vector files differ from those at a git "
+                             "ref, in Markdown, write nothing")
     args = parser.parse_args()
+
+    if args.compare is not None:
+        print(compare_vectors(args.compare))
+        return 0
 
     text_by_path = generate_file_text_by_path()
     existing_set = {path for family in FAMILY_LIST

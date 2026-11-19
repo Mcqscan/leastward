@@ -1,7 +1,7 @@
 {
   "name": "projection_check",
   "input": {
-    "check": "check if mcp:projection($v), $v >= 1",
+    "check": "check if mcp:projection($v), $v >= 2",
     "schemas": [
       {
         "server": "example",

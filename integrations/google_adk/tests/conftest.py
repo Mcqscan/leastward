@@ -43,6 +43,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 import httpx2
 import pytest
+from agentdiet import compression
 from biscuit_auth import Biscuit
 from dotenv import load_dotenv
 
@@ -122,9 +123,9 @@ class Demo:
 
         asyncio.run(login.storage.set_tokens(OAuthToken.model_validate(token_response)))
 
-    def parse(self, token_b64):
-        """Return the token, verified with the issuer's keys."""
-        return Biscuit.from_base64(token_b64, self.key_provider)
+    def parse(self, token_text):
+        """Return the token (either text form), verified with the issuer's keys."""
+        return Biscuit.from_bytes(compression.decompress_token(token_text), self.key_provider)
 
     def call(self, token_b64, method, params_dict):
         """Send one MCP request to the gateway; return the JSON-RPC message."""

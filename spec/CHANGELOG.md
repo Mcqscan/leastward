@@ -2,6 +2,26 @@
 
 Changes to the profile ([`profile.md`](profile.md)) and its conformance vectors ([`vectors/`](vectors/)), one section per version, newest first. Every change to a vector or a normative rule makes a new version (section 1.3 of the profile); corrections that change no rule are listed under the version they were made in, as "Editorial". Changes to the reference implementation are in the repository's own changelog.
 
+## 0.5 (2026-11-19)
+
+Smaller tokens: each block binds its tools to their schemas in one check, with the schema hashes as byte arrays. A grant of real tool schemas (AgentDojo's 74 tools) is 30% smaller plain and 18% compressed; every token of the overhead benchmark is 11 to 31% smaller plain, and all but one 2 to 19% smaller compressed (a one-tool grant of real schemas: 4% larger).
+
+- **Binding check** (sections 6.1 to 6.4): every block has one binding check after its projection check, `check if mcp:schema(S1, T1, H1) or mcp:schema(S2, T2, H2) or ...`, one alternative per policy in policy order, instead of one guarded binding per policy. It also denies the tools the block does not name: the tool allow-list of caveat blocks is removed. Compiler 3: `ad:compiler(3)`, and `MIN_COMPILER_VERSION` 3 (section 7.1, 7.3).
+- **Schema hash as a byte array** (sections 2.2, 3.6, 4.1): the 16 bytes of the hash are a Biscuit byte array (`hex:` and 32 lower-case digits in the rendering), in blocks and in the authorizer's `mcp:schema` fact. Projection 2: `mcp:projection(2)`, and every block checks `$v >= 2`.
+- **Readers** (sections 7.4, 8.2, 8.3, 8.4, 10.6): the literal grammar has byte arrays; the recognised shape `schema_binding` is the binding check, read as its (server, tool, hash) alternatives; `tool_allow` is removed. A failed binding check naming the called tool is a schema change (`schema_changed` at the listing question, the same reason as before); one not naming it is a removed tool, unknown at the listing question, and gives the reason `only the tools Q are allowed` (the allow-list's) when the tool is granted, no message otherwise, so that a tool without a right is still refused as not granted. The texts of refusals and listings do not change; the audit `type` of such a failed check is `schema_binding`.
+- **Compressed form 2** (sections 1.3, 6.7): `agentdiet-deflate-2.`, dictionary `compression/dictionary_2.bin` (13 445 bytes, SHA-256 `21e98f98…9b1d10`), built from the blocks of compiler 3: against dictionary 1, the new blocks of a small token compressed 13 to 18% worse. Version 1 is no longer defined.
+- `emitter.profile` of audit events is `"0.5"`.
+- **Vectors**: 655 cases (`decompilation` 33, the others unchanged in number); `vectors/VERSION` 0.5. Every compiled block changes. Renamed: `authorization/caveat_tool_allow_list` and `caveat_tool_allow_list_listing` to `caveat_removes_tool` and `caveat_removes_tool_listing`, `refusal/tool_allow_list` and `tool_allow_list_unknown` to `removed_tool` and `removed_tool_unknown`, `decompilation/tool_allow_list_two_tools` to `schema_binding_two_tools`, `decompilation/tool_allow_with_condition` to `binding_with_condition`; removed: `decompilation/tool_allow_list`; added: `decompilation/schema_hash_as_string`, `decompilation/guarded_schema_binding`.
+
+## 0.4 (2026-11-19)
+
+A compressed text form of tokens, so that grants fit the usual 8190-byte header line far longer.
+
+- **Compressed tokens** (sections 1.3, 1.4, 6.7, 7.1, 10.8): a token's text is plain (URL-safe base64, as before) or compressed: `agentdiet-deflate-1.` followed by the unpadded URL-safe base64 of a raw DEFLATE stream of the serialized token, compressed with a preset dictionary, the file `compression/dictionary_1.bin` (13 645 bytes, SHA-256 `1aa895a3…f843ec`), normative. Readers read both forms; a text that starts with the prefix but names an unknown version, is not unpadded base64, holds a stream that does not end or is followed by data, or decompresses past `MAX_TOKEN_BYTES` (1 MiB) is a token error of class `malformed_or_untrusted`. Producers should write the compressed form. The compression level is not normative. New version line: the compressed form, `1`.
+- **Verification vectors** give the `class` of a token error, and its `reason` only where the profile states the text.
+- `emitter.profile` of audit events is `"0.4"`.
+- **Vectors**: 654 cases (`verification` 39, the others unchanged), with the new input `compressed_token`; `vectors/VERSION` 0.4. Every `audit` case changes with `emitter.profile`; every `verification` token error gains its `class`.
+
 ## 0.3 (2026-11-19)
 
 Two constraints found by checking the grants of prompt injection benchmarks (AgentDojo, AgentDyn) against the tasks' own calls.

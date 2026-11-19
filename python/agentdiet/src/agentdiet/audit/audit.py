@@ -42,7 +42,9 @@ Implementation details:
         `unknown_tool`, answered as an unknown tool), `failed_checks`
         (`origin`, `type`, `path` where it applies, `reason`: the check's
         own message, uncapped, absent for argument checks of a block
-        whose schema binding failed) and, for `unprojectable`, `code` and
+        whose binding check names the called tool and failed, and for a
+        binding check that does not name a tool the token does not
+        grant) and, for `unprojectable`, `code` and
         `path`.
       - `token_rejected`: `class`
         (`agentdiet.resource_server.REJECTION_CLASS_LIST`), `server`,
@@ -112,7 +114,7 @@ from agentdiet.tool_schema import tool_schema as ts
 logger = logging.getLogger("agentdiet.audit")
 
 # version of the profile the events follow
-PROFILE_VERSION = "0.3"
+PROFILE_VERSION = "0.5"
 
 # event kinds
 TOKEN_ISSUED = "token_issued"

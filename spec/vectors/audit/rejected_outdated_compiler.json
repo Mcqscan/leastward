@@ -1,9 +1,9 @@
 {
   "name": "rejected_outdated_compiler",
   "input": {
-    "token": "EqMBCjkKC2FkOmNvbXBpbGVyCgdleGFtcGxlCgR0b29sGAMiCQoHCIAIEgIQASIOCgwIBBIDGIEIEgMYgggSJAgAEiBI4W14OlVOPG39625KHR0PI6flgoy4svBgcbee2WY5yhpATzPlFCqjYEhSkotE-2-XQBqrF3mY20x2dncM8JfrAP4rt5TLAPdP6sU0BFyCAxK2yVUxUrY7GeLXT8qflTeeAiIiCiB2RtEAfP4u_SN7lVUA6X29L7ozqijzdcg_PdPgqRfDhQ==",
+    "token": "EqMBCjkKC2FkOmNvbXBpbGVyCgdleGFtcGxlCgR0b29sGAMiCQoHCIAIEgIQAiIOCgwIBBIDGIEIEgMYgggSJAgAEiCEsz67DkOOczQL0CEc1MjN-fUO3g7jbFZeSV0IQgFC0hpAqkAEBxkOsQsAOw_xULS2xVXy3_urjcgyF8awqtYxBEJCl1kLGxa9h3PGncd7daXjTo2pf-O0zQDEriv0lgDZBSIiCiBIBR_ejZUSAKl1woqFKximOJ0DAfgy8RrYHeguHxFdXw==",
     "blocks": [
-      "ad:compiler(1);\nright(\"example\", \"tool\");\n"
+      "ad:compiler(2);\nright(\"example\", \"tool\");\n"
     ],
     "operation": "verify",
     "emitter": {
@@ -25,11 +25,11 @@
       "emitter": {
         "kind": "gateway",
         "name": "https://mcp.example.com",
-        "profile": "0.3"
+        "profile": "0.5"
       },
       "token": {
         "revocation_ids": [
-          "4f33e5142aa3604852928b44fb6f97401aab177998db4c7676770cf097eb00fe2bb794cb00f74feac534045c820312b6c9553152b63b19e2d74fca9f95379e02"
+          "aa400407190eb10b003b0ff150b4b6c555f2dffbab8dc83217c6b0aad63104424297590b1b16bd8773c69dc77b75a5e34e8da97fe3b4cd00c4ae2bf49600d905"
         ],
         "user": null,
         "issuer_key_id": 7,

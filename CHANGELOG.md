@@ -14,6 +14,12 @@ matters; the commits hold the implementation details.
 
 #### Added
 
+- `scripts/generate_vectors.py --compare <ref>`: a Markdown summary of how
+  the vectors differ from those at a git ref (counts per family, renamed,
+  added and removed cases, and each change of meaning with its old and new
+  value; changes that only follow the compiled text or the tokens are
+  counted), so that a pull request can say what a profile change does
+  without listing hundreds of files.
 - `Absent(path)` (`absent` in the JSON form): the argument must not be
   sent; an explicit `null` passes. A grant can now keep an optional argument
   the task never sets, such as the recipient of a scheduled transfer, from
@@ -28,6 +34,36 @@ matters; the commits hold the implementation details.
 #### Changed
 
 - Profile 0.3: audit events carry `emitter.profile` `"0.3"`; 646 vectors.
+- Profile 0.5, smaller tokens (a grant of 74 real tools: 30% plain, 18%
+  compressed): every block binds its tools to their schemas in one check,
+  `check if mcp:schema(S1, T1, H1) or ...`, which also denies the tools the
+  block does not name, so caveat blocks no longer carry a tool allow-list;
+  the schema hash is a byte array (`ts.get_schema_hash` returns `bytes`).
+  Compiler 3 (`MIN_COMPILER_VERSION` 3: tokens of compiler 2 are refused as
+  outdated), projection 2. The decompiler reads the binding check as
+  `binding_list` (`tool_allow` and `schema_hash` are gone); refusal and
+  listing texts are unchanged. `cv.get_binding_check` and
+  `ts.is_allow_policy_matched` are new.
+- The compressed form is version 2, `agentdiet-deflate-2.`, with a
+  dictionary built from compiler 3's blocks; version 1 is no longer read.
+  Audit events carry `emitter.profile` `"0.5"`; 655 vectors.
+
+### benchmarks/overhead
+
+#### Changed
+
+- A dictionary of the compressed form is reported stale also when a fresh
+  one compresses a small token (one or two tools or blocks) more than 10%
+  better, not only on the mean over all tokens, which the large grids
+  dominate and which hid an 18% loss on one-tool tokens.
+
+### Repository
+
+#### Added
+
+- `.gitattributes`: the vectors, the overhead benchmark's results and the
+  lock files are marked generated, and the AgentDojo schemas vendored, so
+  GitHub collapses them in pull request diffs.
 
 ## 2026-11-17
 

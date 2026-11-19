@@ -78,7 +78,7 @@ def reverse_members(value):
 @given(schema=ANY_SCHEMA)
 def test_schema_reading_is_total_and_bounded(schema):
     normalized, summary, schema_hash = read(schema)
-    assert len(schema_hash) == 2 * ts.SCHEMA_HASH_LENGTH
+    assert isinstance(schema_hash, bytes) and len(schema_hash) == ts.SCHEMA_HASH_LENGTH
     assert size(normalized) <= (MAX_REF_EXPANSION_COUNT + 1) * size(schema)
     assert all(entry["type"] == sorted(set(entry["type"])) for entry in summary)
 

@@ -14,9 +14,10 @@ Implementation details:
       filter keeps the sub-agent's view to its set even so).
     - `TokenAttenuator` gets the root token from a `GatewayLogin`
       (`gateway_login.py`: MCP authorization flow, token kept until it
-      expires) and verifies it with the issuer's public keys from its JWKS
-      (biscuit-python cannot serialize a token parsed without
-      verification). When the login hands out a new token (the previous
+      expires), reads either text form of it (`agentdiet.compression`:
+      compressed, as the issuer hands it out, or plain) and verifies it
+      with the issuer's public keys from its JWKS (biscuit-python cannot
+      serialize a token parsed without verification). When the login hands out a new token (the previous
       one expired), the keys are fetched again, so key rotation is
       followed. The server's tools are fetched through the gateway with the
       root token on first use and cached: their `inputSchema`s are needed
@@ -50,8 +51,8 @@ Implementation details:
       (`json_form.get_unconstrained_argument_list`), for the harness to log
       or give back to the model.
     - `run_sub_agent` runs a fresh `LlmAgent` through ADK's `AgentTool`
-      (new runner and session, toolsets closed afterwards) and returns its
-      final answer.
+      (new runner and session, toolsets closed afterwards), holding the
+      token in compressed form, and returns its final answer.
     - MCP revision 2026-07-28 needs ADK's experimental
       `ADK_ENABLE_MCP_MODERN_PROTOCOL`, set on import, before any
       connection.
@@ -65,6 +66,7 @@ Usage tips:
 
 import os
 
+from agentdiet import compression
 from agentdiet.audit import audit
 from agentdiet.caveats import json_form
 from agentdiet.caveats.policy_models import ToolConstraintsModel, policy_list_to_json
@@ -146,7 +148,7 @@ class TokenAttenuator:
                 root_key_id_list.append(root_key_id)
                 return key_provider(root_key_id)
 
-            token = Biscuit.from_base64(token_b64, record_key_id)
+            token = Biscuit.from_bytes(compression.decompress_token(token_b64), record_key_id)
             self._root_key_id = root_key_id_list[-1]
             self._server_name = get_server_name(token)
             self._root_token = token
@@ -213,7 +215,7 @@ async def run_sub_agent(name, model, instruction, gateway_url, token, tool_name_
         name=name,
         model=model,
         instruction=instruction,
-        tools=[make_toolset(gateway_url, token.to_base64(), tool_name_list)],
+        tools=[make_toolset(gateway_url, compression.compress_token(token), tool_name_list)],
     )
     return await AgentTool(agent=sub_agent).run_async(args={"request": task},
                                                       tool_context=tool_context)

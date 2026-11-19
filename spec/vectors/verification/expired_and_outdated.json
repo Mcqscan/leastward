@@ -1,9 +1,9 @@
 {
   "name": "expired_and_outdated",
   "input": {
-    "token": "EtABCmYKC2FkOmNvbXBpbGVyCgdleGFtcGxlCgR0b29sCgF0GAMiCQoHCIAIEgIQASIOCgwIBBIDGIEIEgMYgggyKAomCgIIGxIHCAUSAwiDCBoXCgUKAwiDCAoICgYggJy42AYKBBoCCAISJAgAEiAhteL222VD7-n-dXDMA_RNOKDH87L1pqN7Fh7XfcJeehpA5zUR0y3oNUx8iS0nXgQI90rHMlA1Gl2lfOVIoAoiiTWmdCM_e2nfGrXAco1peKiYCqyxWTEVmie4_H7qTpFlASIiCiB62HymLHRvEOMijLKgBOyxPuz6iBvORTCwkKR7iIg0nA==",
+    "token": "EtABCmYKC2FkOmNvbXBpbGVyCgdleGFtcGxlCgR0b29sCgF0GAMiCQoHCIAIEgIQAiIOCgwIBBIDGIEIEgMYgggyKAomCgIIGxIHCAUSAwiDCBoXCgUKAwiDCAoICgYggJy42AYKBBoCCAISJAgAEiBYANVsFUMJ6L-SINBMIfQJJmmgWQipPuCgUuL9ytXyIBpAqkSnnBAJZnwO_d93Moiw6Ab8BAVAw9Bt816LkgfFJ8B8Gdl3vsPxYycVGyJbmxir2POqF_tTWTzJglOZCdh5DyIiCiBeLEsQ_t-qrRkmnRa-zipO-ALlGEWdYoI4aTu3ty1UOg==",
     "blocks": [
-      "ad:compiler(1);\nright(\"example\", \"tool\");\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\n"
+      "ad:compiler(2);\nright(\"example\", \"tool\");\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\n"
     ],
     "operation": "verify_token",
     "time": "2027-01-01T00:00:00Z",
@@ -11,6 +11,7 @@
   },
   "expected": {
     "outcome": "token_error",
+    "class": "expired",
     "reason": "token expired"
   },
   "notes": "Expiry is checked before the compiler version."

@@ -97,6 +97,28 @@ token = token.append(block)
 A caveat block also denies every tool it does not list. A block can only
 restrict: it never widens what earlier blocks allow.
 
+### Token text: compressed or plain
+
+A token travels as text in one of two forms: plain (`token.to_base64()`) or
+compressed, `agentdiet-deflate-2.` and the base64 of a raw DEFLATE stream
+compressed with a dictionary that ships with the profile. Compressed tokens
+are about a third of the size of plain ones on small grants, and a fifth to
+a half on large ones (about 140 tools of real schemas fit the usual
+8190-byte header line, against about 28 plain). Hand tokens out compressed; read either form.
+
+```python
+from biscuit_auth import Biscuit
+from agentdiet import compression
+
+text = compression.compress_token(token)           # "agentdiet-deflate-2.…"
+token = Biscuit.from_bytes(compression.decompress_token(text),
+                           root_public_key)        # either form; verifies
+```
+
+`decompress_token` raises `compression.TokenCompressionError` (a
+`ValueError`) for an unknown version, bad base64, a corrupt stream, or a
+stream that decompresses past 1 MiB. `rs.verify_token` reads both forms.
+
 ### Server: authorize a call
 
 ```python
@@ -104,6 +126,8 @@ from biscuit_auth import Biscuit
 from agentdiet.tool_schema import tool_schema as ts
 
 token = Biscuit.from_base64(token_b64, root_public_key)  # verifies signature
+# or, for a token in either text form:
+# token = Biscuit.from_bytes(compression.decompress_token(text), root_public_key)
 ts.authorize_call(token, "orders.b.com", "query_orders",
                   arguments_dict,      # params.arguments of the JSON-RPC call
                   input_schema_dict)   # the tool's inputSchema
@@ -176,10 +200,13 @@ the minimum after a compiler fix retires the tokens compiled before it.
 `get_listed_tool_set`, `is_tool_listed`, `may_use_passthrough` and
 `authorize_call` take an optional `max_time`.
 
-Tokens are bound to the tools' schemas: every compiled tool policy checks
-`mcp:schema(server, tool, hash)`, which the authorizer adds from the tool's
-current `inputSchema` (`ts.get_schema_hash`, over `ts.get_argument_summary`:
-the argument paths with their types and `format`). Once an argument is
+Tokens are bound to the tools' schemas: every compiled block has one binding
+check, `check if mcp:schema(S1, T1, H1) or mcp:schema(S2, T2, H2) or ...`,
+one alternative per tool policy, and the authorizer adds `mcp:schema(server,
+tool, hash)` for the called tool from its current `inputSchema`
+(`ts.get_schema_hash`, 16 bytes over `ts.get_argument_summary`: the argument
+paths with their types and `format`). The same check denies the tools a
+block does not name. Once an argument is
 added, removed, retyped or its `format` changes, calls and listings of the
 tool deny until the token is reissued; descriptions, `enum`, `required` and
 bounds can change freely. `is_tool_listed` tells a call to such a tool from
@@ -367,7 +394,8 @@ are combined with AND.
   (unknown path, numeric bound on a string, a string holding `"`, `\` or a
   line break, ...); its `code` is one of the profile's (section 5.7).
 - **Bindings.** Every block checks the authorizer's projection version, and
-  every tool policy the tool's schema hash (see "Resource server").
+  binds its tools to their schema hashes in one check, which also denies the
+  tools it does not name (see "Resource server").
 - **Expiry.** `expires_at` (aware `datetime`) adds an expiry check to the
   block.
 
@@ -488,10 +516,13 @@ uv run pytest
 ```
 
 The property tests (`tests/test_properties_*.py`, Hypothesis) run with
-the suite, 100 examples each. Before a release, or after changing the code
-they cover, run them long, with the comparisons against other
-implementations (`-m differential`): 10 000 examples each, about an hour.
+the suite, 100 examples each. Their long run, 10 000 examples each with the
+comparisons against other implementations (`-m differential`), is GitHub's
+(`.github/workflows/long_properties.yaml`): every night on each branch with
+a commit of the day that touches this project, the vectors or the lock
+file, and on release tags. By hand, on GitHub or locally (about an hour):
 
 ```bash
+gh workflow run long_properties.yaml --ref <branch>
 HYPOTHESIS_PROFILE=long uv run pytest -m "differential or not differential"
 ```

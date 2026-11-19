@@ -1,10 +1,10 @@
 {
   "name": "appended_schema_fact_ignored",
   "input": {
-    "token": "EvQGCocGCgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKBW90aGVyCg5tY3A6cHJvamVjdGlvbgoBdgoKbWNwOnNlcnZlcgoBcwoIbWNwOnRvb2wKAXQKCm1jcDpzY2hlbWEKIGNhNWI4NmYxOWNhZDRmYjcxYTVmYjg3MDhjZjA3OWU3CgdtY3A6YXJnCgR0ZXh0CgVoZWxsbwoLbWNwOmxpc3RpbmcKIDU3MjAzYTIzYzQ5ZGMxMmRmZWU0OGIzMzVkNmFjMGYzCgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgGIgkKBwiACBICEAIiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgiDgoMCAQSAxiCCBIDGIQIMiUKIwoCCBsSCAiFCBIDCIYIGhMKBQoDCIYICgQKAhABCgQaAggDMm4KUgoCCBsSCAiHCBIDCIgIEggIiQgSAwiKCBo4CgUKAwiICAoFCgMYgggKBBoCCBYKFiIUEgUKAwiKCBIFCgMYgwgSBBoCCBYKBBoCCBgKBBICCAEKGAoCCBsSEgiLCBIDGIIIEgMYgwgSAxiMCDKSAQpSCgIIGxIICIcIEgMIiAgSCAiJCBIDCIoIGjgKBQoDCIgICgUKAxiCCAoEGgIIFgoWIhQSBQoDCIoIEgUKAxiDCBIEGgIIFgoEGgIIGAoEEgIIAQotCgIIGxIRCI0IEgdKBQoDGI4IEgMIhggaFAoFCgMIhggKBQoDGI8ICgQaAggVCg0KAggbEgcIkAgSAjABMm4KUgoCCBsSCAiHCBIDCIgIEggIiQgSAwiKCBo4CgUKAwiICAoFCgMYgggKBBoCCBYKFiIUEgUKAwiKCBIFCgMYhAgSBBoCCBYKBBoCCBgKBBICCAEKGAoCCBsSEgiLCBIDGIIIEgMYhAgSAxiRCDIoCiYKAggbEgcIBRIDCIoIGhcKBQoDCIoICggKBiCAnLjYBgoEGgIIAjIQCg4KAggbEggIkggSAxiTCBIkCAASIJLcF7AdDIHd4exqiJ78WvfEPmFofzQzfYMwA7iadPbZGkCZ4zOf8IxZ6qKIBEWJKb_CSxbC9HylW_emqE-Vm0s89-sOOT-AW2cjazZxBgOxlGOHduZ0QiiCPEP0SYeygw8JKAEapgEKOgogMzBmODM4NzU5Zjk1NmY5MWY5Y2I2YjkxNmY4NmFhODUYAyIUChIIiwgSAxiCCBIDGIMIEgMYlAgSJAgAEiCWb8IqPbx9OBhW8uI7kQeS16RF06B9ogiTSB6kYQKkrxpA4TJ83pT54uzI24N1svtGBwv4ckXSvEe7oJ_DbA9CkeT-FaZXoabCont8RWvj6v_DNywU_QDfZw6vPS2Z1fdeCCgBIiIKIM-0aMJlTvuSNibdNQJXS_5uYD8OiuCCTqWQHD5G5MiQ",
+    "token": "EqQFCrcECgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKBW90aGVyCg5tY3A6cHJvamVjdGlvbgoBdgoKbWNwOnNjaGVtYQoKbWNwOnNlcnZlcgoBcwoIbWNwOnRvb2wKAXQKB21jcDphcmcKBHRleHQKBWhlbGxvCgttY3A6bGlzdGluZwoMbWNwOnJlc291cmNlChtodHRwczovL21jcC5leGFtcGxlLmNvbS9tY3AYBiIJCgcIgAgSAhADIgkKBwgKEgMYgQgiDgoMCAQSAxiCCBIDGIMIIg4KDAgEEgMYgggSAxiECDIlCiMKAggbEggIhQgSAwiGCBoTCgUKAwiGCAoECgIQAgoEGgIIAzJSCicKAggbEiEIhwgSAxiCCBIDGIMIEhIqEMpbhvGcrU-3Gl-4cIzweecKJwoCCBsSIQiHCBIDGIIIEgMYhAgSEioQVyA6I8SdwS3-5IszXWrA8zKSAQpSCgIIGxIICIgIEgMIiQgSCAiKCBIDCIsIGjgKBQoDCIkICgUKAxiCCAoEGgIIFgoWIhQSBQoDCIsIEgUKAxiDCBIEGgIIFgoEGgIIGAoEEgIIAQotCgIIGxIRCIwIEgdKBQoDGI0IEgMIhggaFAoFCgMIhggKBQoDGI4ICgQaAggVCg0KAggbEgcIjwgSAjABMigKJgoCCBsSBwgFEgMIiwgaFwoFCgMIiwgKCAoGIICcuNgGCgQaAggCMhAKDgoCCBsSCAiQCBIDGJEIEiQIABIgWz4zmvmmfT6JJBNAv-dQvxevzKmEyMUjz4JoqCBnuqwaQPLey46h_kVIcFy5M0X54WlOjGEnrDIkOF12J1DyCs1T0BlgQgkoW9FCi6zwHI4Q7SR9jEFecc7F7cVwsHtdTgQoARqTAQonGAMiIwohCIcIEgMYgggSAxiDCBISKhAw-Dh1n5VvkfnLa5FvhqqFEiQIABIgvFnR6RQ12_7ig4HceAPtnAQjJzC40ynv0XwQyZyND4YaQMWJISAHyESHu9evmrPP2y6Z77_yMXDmI-WoCV5nmfnFirXe0UMnIMIMk5wnVsK1u4JIToW5bae-C99CCPs23wEoASIiCiAbHob3Q1MzH5dXDk2MlG2ewNQJyT-xnjO8ns7W858BZA==",
     "blocks": [
-      "ad:compiler(2);\nuser(\"alice\");\nright(\"example\", \"tool\");\nright(\"example\", \"other\");\ncheck if mcp:projection($v), $v >= 1;\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\");\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"text\"], $v), $v == \"hello\" or mcp:listing(true);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"other\") or mcp:schema(\"example\", \"other\", \"57203a23c49dc12dfee48b335d6ac0f3\");\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
-      "mcp:schema(\"example\", \"tool\", \"30f838759f956f91f9cb6b916f86aa85\");\n"
+      "ad:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\nright(\"example\", \"other\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7) or mcp:schema(\"example\", \"other\", hex:57203a23c49dc12dfee48b335d6ac0f3);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"text\"], $v), $v == \"hello\" or mcp:listing(true);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
+      "mcp:schema(\"example\", \"tool\", hex:30f838759f956f91f9cb6b916f86aa85);\n"
     ],
     "server": "example",
     "tool": "tool",
@@ -100,10 +100,10 @@
     "failed_checks": [
       {
         "origin": 0,
-        "check": "check if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:schema(\"example\", \"tool\", \"ca5b86f19cad4fb71a5fb8708cf079e7\")"
+        "check": "check if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7) or mcp:schema(\"example\", \"other\", hex:57203a23c49dc12dfee48b335d6ac0f3)"
       }
     ],
     "reason": "issuer grant: the schema of the tool \"tool\" changed since the token was issued; get a new token"
   },
-  "notes": "An mcp:schema fact with the drifted schema's hash in an appended block does not pass the grant's schema binding."
+  "notes": "An mcp:schema fact with the drifted schema's hash in an appended block does not pass the grant's binding check."
 }

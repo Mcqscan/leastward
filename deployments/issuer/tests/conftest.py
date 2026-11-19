@@ -52,6 +52,7 @@ from urllib.parse import parse_qs, urlsplit
 import httpcore
 import httpx
 import pytest
+from agentdiet import compression
 from agentdiet_issuer.app import create_app
 from agentdiet_issuer.client_metadata import ClientMetadataResolver
 from agentdiet_issuer.config_loader import load_config
@@ -90,15 +91,16 @@ SCHEMA_BY_TOOL_DICT = {("orders", "query_orders"): QUERY_SCHEMA,
                        ("orders", "refund_order"): REFUND_SCHEMA}
 
 
-def verify(token_b64, key_pair):
-    """Verify a base64 token; return it with the root key id it named."""
+def verify(token_text, key_pair):
+    """Verify a token in either text form; return it with the root key id it named."""
     root_key_id_list = []
 
     def get_public_key(root_key_id):
         root_key_id_list.append(root_key_id)
         return key_pair.public_key
 
-    return Biscuit.from_base64(token_b64, get_public_key), root_key_id_list[-1]
+    return (Biscuit.from_bytes(compression.decompress_token(token_text), get_public_key),
+            root_key_id_list[-1])
 
 
 class RecordingBackend(httpcore.AsyncMockBackend):

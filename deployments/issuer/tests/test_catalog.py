@@ -24,6 +24,7 @@ from datetime import UTC, datetime
 
 import anyio
 import pytest
+from agentdiet import compression
 from agentdiet_issuer.catalog import (
     Catalog,
     CatalogError,
@@ -158,6 +159,7 @@ def test_catalog_tokens(config, signing_key_pair):
     for token_b64, fact in ((make_catalog_token("orders", signing_key, now),
                              'catalog("orders")'),
                             (make_catalog_index_token(signing_key, now), "catalog_index(true)")):
+        assert token_b64.startswith(compression.PREFIX)
         token, root_key_id = verify(token_b64, signing_key_pair)
         assert root_key_id == 1
         source = token.block_source(0)

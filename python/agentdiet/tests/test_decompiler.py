@@ -5,7 +5,7 @@ Intention:
     type and variant (required, optional, every item of an array), is
     recognized from its Datalog source with its server, tool, path and
     parameters (values in real units with the tool's schema, projected
-    without); tool allow-list, expiry, compiler version, projection
+    without); binding checks (their tools and hashes), expiry, compiler version, projection
     version, audience and required arrays are recognized too; checks of
     other shapes (raw Datalog, a foreign pattern, a string containing `"`,
     values and bounds no compiler writes, such as `null`, an array, a
@@ -122,8 +122,9 @@ def recognize_constraint(constraint, schema_by_tool_dict=SCHEMA_BY_TOOL_DICT):
         recognized = dc.recognize_check(source, schema_by_tool_dict)
         assert recognized is not None, source
         recognized_list.append(recognized)
-        if recognized.kind == dc.TOOL_ALLOW:
-            assert recognized.tool_pair_list == [(SERVER_NAME, TOOL_NAME)]
+        if recognized.kind == dc.SCHEMA_BINDING:
+            assert recognized.binding_list == [(SERVER_NAME, TOOL_NAME,
+                                                ts.get_schema_hash(SCHEMA))]
         elif recognized.kind != dc.PROJECTION:
             assert (recognized.server_name, recognized.tool_name) == (SERVER_NAME, TOOL_NAME)
     return [recognized.constraint for recognized in recognized_list
@@ -150,8 +151,7 @@ def test_required_array_is_recognized():
         kind_set.add(recognized.kind)
         if recognized.kind == dc.REQUIRED_ARRAY:
             assert recognized.path_list == ["to"]
-    assert kind_set == {dc.PROJECTION, dc.TOOL_ALLOW, dc.SCHEMA_BINDING, dc.CONSTRAINT,
-                        dc.REQUIRED_ARRAY}
+    assert kind_set == {dc.PROJECTION, dc.SCHEMA_BINDING, dc.CONSTRAINT, dc.REQUIRED_ARRAY}
 
 
 def test_default_max_items_is_recognized():
@@ -171,7 +171,7 @@ def test_block_level_checks_are_recognized():
                                     expires_at=datetime(2027, 1, 1, tzinfo=UTC))
     kind_list = [dc.recognize_check(source).kind
                  for source in str(block).split(";\n") if source]
-    assert kind_list == [dc.PROJECTION, dc.TOOL_ALLOW, dc.SCHEMA_BINDING, dc.EXPIRY]
+    assert kind_list == [dc.PROJECTION, dc.SCHEMA_BINDING, dc.EXPIRY]
     assert dc.recognize_check(str(ts.get_compiler_check())).kind == dc.COMPILER
     assert dc.recognize_check(str(cv.get_projection_check(3))).kind == dc.PROJECTION
 
@@ -184,13 +184,33 @@ def test_resource_check_is_recognized():
     assert dc.recognize_check('check if mcp:resource($r)') is None
 
 
-def test_tool_allow_check_with_several_tools():
-    policy_list = [cv.ToolPolicy(SERVER_NAME, TOOL_NAME), cv.ToolPolicy("other", "tool")]
+def test_binding_check_with_several_tools():
+    other_schema = {"type": "object", "properties": {"note": {"type": "string"}}}
+    policy_list = [cv.ToolPolicy(SERVER_NAME, TOOL_NAME), cv.ToolPolicy("other", "tool"),
+                   cv.ToolPolicy(SERVER_NAME, TOOL_NAME)]
     block = cv.compile_caveat_block(policy_list, {**SCHEMA_BY_TOOL_DICT,
-                                                  ("other", "tool"): SCHEMA})
+                                                  ("other", "tool"): other_schema})
     (recognized,) = [dc.recognize_check(source) for source in str(block).split(";\n")
-                     if source.startswith('check if mcp:server("')]
-    assert recognized.tool_pair_list == [(SERVER_NAME, TOOL_NAME), ("other", "tool")]
+                     if source.startswith("check if mcp:schema(")]
+    assert recognized.binding_list == [
+        (SERVER_NAME, TOOL_NAME, ts.get_schema_hash(SCHEMA)),
+        ("other", "tool", ts.get_schema_hash(other_schema)),
+        (SERVER_NAME, TOOL_NAME, ts.get_schema_hash(SCHEMA)),
+    ]
+
+
+@pytest.mark.parametrize("source", [
+    'check if mcp:schema("a", "b", hex:00)',
+    'check if mcp:schema("a", "b", hex:' + "AB" * 16 + ")",
+    'check if mcp:schema("a", "b", "' + "ab" * 16 + '")',
+    'check if mcp:schema("a", "b", hex:' + "ab" * 16 + "), true",
+    'check if mcp:schema("a", "b", hex:' + "ab" * 16 + ") or mcp:listing(true)",
+    'check if mcp:schema("a", "b", hex:' + "ab" * 16 + ") || "
+    'mcp:schema("a", "c", hex:' + "ab" * 16 + ")",
+    'check if mcp:server("a"), mcp:tool("b")',
+])
+def test_binding_check_of_another_shape_is_not_recognized(source):
+    assert dc.recognize_check(source) is None
 
 
 _GUARD = f'mcp:server("{SERVER_NAME}"), mcp:tool("{TOOL_NAME}")'
