@@ -22,7 +22,9 @@ Intention:
       header line, plain and compressed (`agentdiet.compression`: bytes of
       the DEFLATE stream, header line of the compressed form), recorded
       with every token of the grids;
-    - compression: on the tokens of the blocks and tools grids,
+    - compression: on the tokens of the blocks and tools grids, and on
+      grants of real tool schemas (AgentDojo's, `cases.build_agentdojo_token`,
+      which the grids' repeated shapes would flatter),
       `compress_token`, `decompress_token` then `Biscuit.from_bytes`, the
       plain `Biscuit.from_base64`, and `rs.verify_token` on both forms;
       and the size a freshly generated dictionary would give on the same
@@ -119,6 +121,8 @@ CONSTRAINT_COUNT_LIST = [1, 2, 4, 8, 16, 32, 64]
 ARRAY_COUNT_LIST = [1, 2, 4, 8]
 ITEM_COUNT_LIST = [1, 5, 10, 20]
 TOOL_COUNT_LIST = [1, 4, 16, 64, 256]
+# AgentDojo has 74 tools in all
+AGENTDOJO_TOOL_COUNT_LIST = [1, 4, 16, 64, 74]
 WRITING_TOOL_COUNT_LIST = [1, 16, 64]
 WRITING_CONSTRAINT_COUNT_LIST = [1, 4, 16]
 LISTING_CONSTRAINT_COUNT_LIST = [0, 4, 16]
@@ -502,16 +506,18 @@ def _get_compression_row(run, grid_name, count, token, fresh_dictionary):
 
 
 def measure_compression(run):
-    """Compressing and reading the tokens of the blocks and tools grids."""
+    """Compressing and reading the tokens of the blocks and tools grids and of real schemas."""
     fresh_dictionary = load_fresh_dictionary()
     row_list = []
-    for grid_name, count_list, build_case in [
-            ("blocks", BLOCK_COUNT_LIST, cases.build_blocks_case),
-            ("tools", TOOL_COUNT_LIST, cases.build_tools_case)]:
+    for grid_name, count_list, build in [
+            ("blocks", BLOCK_COUNT_LIST,
+             lambda count: cases.build_blocks_case(count).build_token().token),
+            ("tools", TOOL_COUNT_LIST,
+             lambda count: cases.build_tools_case(count).build_token().token),
+            ("agentdojo", AGENTDOJO_TOOL_COUNT_LIST, cases.build_agentdojo_token)]:
         for count in run.grid(count_list):
             log(f"compression: {count} {grid_name}")
-            token = build_case(count).build_token().token
-            row_list.append(_get_compression_row(run, grid_name, count, token,
+            row_list.append(_get_compression_row(run, grid_name, count, build(count),
                                                  fresh_dictionary))
     return row_list
 

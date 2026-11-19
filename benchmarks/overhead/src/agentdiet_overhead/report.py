@@ -264,13 +264,17 @@ COMPRESSION_COLUMN_LIST = [
 ]
 
 
+GRID_LABEL_BY_NAME = {"blocks": "blocks", "tools": "tools", "agentdojo": "AgentDojo tools"}
+
+
 def render_compression(result):
     header_limit = result["limits"]["header_limit"]
     table_row_list = []
     for row in result["measures"]["compression"]:
         size_dict = row["size"]
         table_row_list.append([
-            f"{row['count']} {row['grid']}", *format_sizes(size_dict, header_limit),
+            f"{row['count']} {GRID_LABEL_BY_NAME[row['grid']]}",
+            *format_sizes(size_dict, header_limit),
             f"{size_dict['bytes'] / size_dict['compressed_bytes']:.1f}",
             *[format_time(row["timings"][name]) for name, _ in COMPRESSION_COLUMN_LIST],
         ])
@@ -359,7 +363,7 @@ def render_tables(result):
          lambda result: render_scaling(result, "blocks", "blocks")),
         ("Writing", render_writing),
         ("Token size against constraints", render_size),
-        ("Compression (blocks and tools grids)", render_compression),
+        ("Compression (blocks and tools grids, AgentDojo tools)", render_compression),
         ("Refusal reason", render_refusal),
         ("Listing", render_listing),
         ("Cost model", render_cost_model),

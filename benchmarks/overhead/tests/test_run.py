@@ -57,7 +57,8 @@ def test_compression_reports_dictionary_staleness(result):
     staleness = result["dictionary_staleness"]
 
     assert 0 < staleness["fresh_over_frozen"] < 2
-    assert {row["grid"] for row in result["measures"]["compression"]} == {"blocks", "tools"}
+    assert ({row["grid"] for row in result["measures"]["compression"]}
+            == {"blocks", "tools", "agentdojo"})
 
 
 def test_rerun_replaces_its_measures_only(result):
@@ -87,4 +88,4 @@ def test_report_renders_between_the_markers(result, tmp_path):
     assert text.startswith("intro\n") and text.endswith(f"{report.END_MARKER}\nend\n")
     assert "old" not in text
     assert "### Verification against blocks" in text
-    assert "### Compression (blocks and tools grids)" in text
+    assert "### Compression (blocks and tools grids, AgentDojo tools)" in text
