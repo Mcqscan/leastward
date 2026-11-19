@@ -512,10 +512,13 @@ uv run pytest
 ```
 
 The property tests (`tests/test_properties_*.py`, Hypothesis) run with
-the suite, 100 examples each. Before a release, or after changing the code
-they cover, run them long, with the comparisons against other
-implementations (`-m differential`): 10 000 examples each, about an hour.
+the suite, 100 examples each. Their long run, 10 000 examples each with the
+comparisons against other implementations (`-m differential`), is GitHub's
+(`.github/workflows/long_properties.yaml`): every night on each branch with
+a commit of the day that touches this project, the vectors or the lock
+file, and on release tags. By hand, on GitHub or locally (about an hour):
 
 ```bash
+gh workflow run long_properties.yaml --ref <branch>
 HYPOTHESIS_PROFILE=long uv run pytest -m "differential or not differential"
 ```

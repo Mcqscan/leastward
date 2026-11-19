@@ -7,9 +7,9 @@ Implementation details:
     - `default`: 100 examples per property, no deadline (Biscuit
       authorizations vary in time with the host's load), the example
       database on, so a failure found once is tried first on the next run.
-    - `long`: 10 000 examples per property, for runs before a release
-      (the pre-release workflow) or after a change to the code a property
-      covers. A failure prints a `@reproduce_failure(...)` line: pasted
+    - `long`: 10 000 examples per property, for the long run
+      (`.github/workflows/long_properties.yaml`: nightly on the branches
+      changed that day, and on release tags). A failure prints a `@reproduce_failure(...)` line: pasted
       over the test, it replays that exact input locally.
     - the profile is chosen by the `HYPOTHESIS_PROFILE` environment
       variable. Property tests take their example count from the profile:
