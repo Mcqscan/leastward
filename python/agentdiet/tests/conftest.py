@@ -12,8 +12,10 @@ Implementation details:
       changed that day, and on release tags). A failure prints a `@reproduce_failure(...)` line: pasted
       over the test, it replays that exact input locally.
     - the profile is chosen by the `HYPOTHESIS_PROFILE` environment
-      variable. Property tests take their example count from the profile:
-      they set no `max_examples` of their own.
+      variable. Property tests take their example count from the profile;
+      the few that ask for more in the normal run (`test_grammars.py`,
+      `test_listing.py`) ask for `max(300, settings.default.max_examples)`,
+      so that the long run still gives them its count.
     - the `differential` marker (pyproject.toml) is excluded by default.
 
 Usage tips:
