@@ -114,9 +114,11 @@ def test_hash_is_kept_by_a_reference_replaced_with_its_target(schema, data):
     assert ts.get_schema_hash(with_ref) == ts.get_schema_hash(inlined)
 
 
+# copied: sampled_from returns the same object each time, and a deep copy
+# keeps two uses of it one object, so editing one node would edit both
 TYPED_LEAF = st.sampled_from([{"type": "string"}, {"type": "integer"}, {"type": "number"},
                               {"type": ["integer", "null"]}, {"type": "boolean"},
-                              {"type": "string", "format": "date-time"}])
+                              {"type": "string", "format": "date-time"}]).map(copy.deepcopy)
 
 
 def typed_schemas():
