@@ -1,10 +1,12 @@
 # Dependency audit: the lock files of the repository are checked against the
 # known vulnerabilities of the packages they lock.
-# - pip-audit, on every uv lock file (PyPI advisory database), dev
-#   dependencies left out. One job per lock file, so a finding names its
-#   project. Each lock is exported to a hashed requirements file and audited
-#   without installing anything; the repository's own packages are left out
-#   of the export (they are not on PyPI).
+# - pip-audit, on the uv lock files of the projects listed in the matrix
+#   below (PyPI advisory database), dev dependencies left out. One job per
+#   lock file, so a finding names its project. Each lock is exported to a
+#   hashed requirements file and audited without installing anything; the
+#   repository's own packages are left out of the export (they are not on
+#   PyPI). The benchmarks (benchmarks/*) are not audited: research tooling
+#   run on developers' machines, never shipped.
 # - pnpm audit, on the consent page (deployments/issuer/studio/frontend),
 #   dev dependencies included: only React ships, but the dev tools (Vite,
 #   TypeScript, ESLint) run on developers' machines and in the issuer image
