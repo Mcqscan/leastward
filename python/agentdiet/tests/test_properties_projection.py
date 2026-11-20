@@ -23,21 +23,23 @@ Implementation details:
       - date-times follow the grammar of section 4.4, checked against a
         reference written here from the ABNF: the instant in UTC, its
         fraction dropped, from 1970 to year 9999;
-      - a value valid under its schema (drawn by `hypothesis-jsonschema`)
-        is never `wrong_type`.
+      - a value valid under its schema (drawn by `hypothesis-jsonschema`,
+        objects closed by `additionalProperties: false`) is never
+        `wrong_type`.
     - facts are compared as Biscuit renders them, sorted.
 
 Usage tips:
     uv run pytest tests/test_properties_projection.py
 """
 
+import copy
 import re
 from datetime import UTC, datetime, timedelta, timezone
 from decimal import Decimal
 
 from agentdiet.tool_schema import tool_schema as ts
 from biscuit_auth import Fact
-from hypothesis import assume, event, given
+from hypothesis import event, given
 from hypothesis import strategies as st
 from hypothesis_jsonschema import from_schema
 from strategies import edge_integers, edge_numbers, edge_text, json_values, schemas
@@ -261,25 +263,31 @@ def test_date_times_follow_the_grammar(text):
 
 # values valid under their schema
 
+# copied: sampled_from returns the same object each time
 TYPED_LEAF = st.sampled_from([
     {"type": "string"}, {"type": "integer"}, {"type": "number"}, {"type": "boolean"},
     {"type": "null"}, {"type": ["integer", "null"]}, {"type": ["string", "number"]},
-    {"type": "string", "format": "date-time"}])
+    {"type": "string", "format": "date-time"}]).map(copy.deepcopy)
 
 
+def closed_object(properties):
+    return {"type": "object", "properties": properties, "additionalProperties": False}
+
+
+# closed objects: with extra members allowed, hypothesis-jsonschema often
+# failed to draw a name not yet used and gave the example up
 def typed_schemas():
     node = st.recursive(TYPED_LEAF, lambda children: st.one_of(
         st.builds(lambda items: {"type": "array", "items": items}, children),
-        st.builds(lambda properties: {"type": "object", "properties": properties},
+        st.builds(closed_object,
                   st.dictionaries(st.sampled_from(["a", "b", "c"]), children, max_size=3))),
         max_leaves=6)
     return st.dictionaries(st.sampled_from(["a", "b", "c"]), node, max_size=3).map(
-        lambda properties: {"type": "object", "properties": properties})
+        closed_object)
 
 
 @given(data=st.data(), schema=typed_schemas())
 def test_valid_values_are_never_wrong_type(data, schema):
     arguments = data.draw(from_schema(schema))
-    assume(isinstance(arguments, dict))
     result = project(arguments, schema)
     assert result[:2] != ("error", ts.WRONG_TYPE), (arguments, result)

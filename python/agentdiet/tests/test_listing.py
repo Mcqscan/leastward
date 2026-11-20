@@ -23,7 +23,9 @@ Implementation details:
       (nullable), a number, a string with a server `enum` and an array, in
       a grant and a caveat block, and arguments valid against the server's
       schema; a call allowed by `resource_server.authorize_call` must pass
-      jsonschema validation against the annotated schema.
+      jsonschema validation against the annotated schema. 300 examples in
+      the normal run, the long profile's count in the long run
+      (`conftest.py`).
 
 Usage tips:
     uv run pytest tests/test_listing.py -v
@@ -429,7 +431,9 @@ def _arguments(draw):
     return arguments_dict
 
 
-@settings(max_examples=300, deadline=None, suppress_health_check=[HealthCheck.too_slow])
+# 300 examples in the normal run, the long profile's count in the long run
+@settings(max_examples=max(300, settings.default.max_examples), deadline=None,
+          suppress_health_check=[HealthCheck.too_slow])
 @given(grant_list=_constraint_list(), caveat_list=_constraint_list(), arguments_dict=_arguments())
 def test_allowed_calls_validate_against_the_annotated_schema(grant_list, caveat_list,
                                                              arguments_dict):

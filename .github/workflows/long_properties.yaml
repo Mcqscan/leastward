@@ -16,7 +16,9 @@
 # a branch already merged into main is left to main's run.
 # One step per target, each run even when an earlier one failed, with -v:
 # the step list shows which target is running and, from the previous run,
-# how long each takes; the live log shows each test as it finishes.
+# how long each takes; the live log shows each test as it finishes. Each
+# step ends with Hypothesis's statistics per test: how many examples were
+# invalid, and how often each branch event of the test was reached.
 
 name: long property tests
 
@@ -87,6 +89,8 @@ jobs:
     env:
       HYPOTHESIS_PROFILE: long
       ALL: differential or not differential
+      # per test: examples, invalid ones, time, and the events it records
+      PYTEST_ADDOPTS: --hypothesis-show-statistics
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:

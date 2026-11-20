@@ -28,6 +28,8 @@ Implementation details:
       real authorization (`ts.authorize_call`).
     - reference predicates lower ASCII letters only: `str.lower()` would
       fold the Kelvin sign to `k`.
+    - 300 examples per property in the normal run, the long profile's
+      count in the long run (`conftest.py`).
     - needs the dev dependencies `hypothesis` and `ada-url`.
 
 Usage tips:
@@ -68,7 +70,8 @@ HOST_LIST = ["foo.com"]
 ROOT = "/data/alice"
 PREFIX = "agent/"
 
-EXAMPLE_SETTINGS = settings(max_examples=300, deadline=None,
+# 300 examples in the normal run, the long profile's count in the long run
+EXAMPLE_SETTINGS = settings(max_examples=max(300, settings.default.max_examples), deadline=None,
                             suppress_health_check=[HealthCheck.too_slow])
 
 _key_pair = KeyPair()

@@ -282,7 +282,7 @@ def schemas(draw, max_leaves=10, min_properties=0):
         st.fixed_dictionaries({"type": st.just("string"), "format": st.just("date-time")}),
         st.fixed_dictionaries({"$ref": ref}),
         st.fixed_dictionaries({"$ref": ref, "description": st.just("d")}),
-        st.just({}), st.booleans())
+        st.builds(dict), st.booleans())
 
     def extend(children):
         node = st.fixed_dictionaries(
