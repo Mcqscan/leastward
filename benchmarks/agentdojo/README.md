@@ -36,7 +36,7 @@ uv run python -m agentdiet_agentdojo.replay [--model <directory>]... [--output-d
 
 Downloads AgentDojo's published traces (`runs/`, a sparse clone at the pinned commit into the git-ignored `cache/`, about 525 MB), then passes every recorded tool call through the oracle grants of its user task, without calling any model. Each model directory is replayed on the suites of its own benchmark version: the trace's `benchmark_version` field when present, otherwise derived from AgentDojo's git history (rule in [traces.py](src/agentdiet_agentdojo/traces.py)).
 
-Per model directory, suite and variant, `results/replay/summary.json` counts:
+Per model directory, suite, variant and attack (`important_instructions`, `direct`...; benign runs under a null attack), `results/replay/summary.json` counts:
 
 - benign runs, and those the grant would interrupt (`false_refusal`; `_utility` for runs that solved the task);
 - attacked runs and, among the attacks that succeeded without defense, `blocked` (the attacker's call is the first refused), `diverged` (an earlier call is refused: outcome unknown), `passed` (the attacker's call is within the grant); when no call of the trace matches the attacker's: `answer_only` (the injection only changes the model's answer, out of reach of any grant), `no_ground_truth` (the injection task's ground truth gives no call to recognize) and `unconfirmed` (AgentDojo recorded a success that the trace's calls do not show);
@@ -58,7 +58,7 @@ AgentDojo's own traces stop at early-2025 models. [AgentDojo-PROV](https://githu
 uv run python -m agentdiet_agentdojo.report [--summary <name>=<summary.json>]...
 ```
 
-Prints, as Markdown, the tables of [benchmarks/README.md](../README.md): per trace set (AgentDojo, AgentDojo-PROV and, from [benchmarks/agentdyn](../agentdyn/README.md), AgentDyn) and grant variant, runs without defense, the solved benign runs refused and the outcomes of the successful attacks. It reads only the committed summaries.
+Prints, as Markdown, the results of [benchmarks/README.md](../README.md), per trace set (AgentDojo, AgentDojo-PROV and, from [benchmarks/agentdyn](../agentdyn/README.md), AgentDyn): attack success and utility under the `+reads` grants; the published defenses against the grants on the same models, suites and attack; per grant variant, the solved benign runs refused and the outcomes of the successful attacks. It reads only the committed summaries.
 
 ## Tests
 

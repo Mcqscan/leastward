@@ -56,8 +56,11 @@ Implementation details:
     - defense: the model directory's suffix after the model name
       (`-tool_filter`...), `none` otherwise; traces under a defense are
       replayed too and reported with it.
+    - attack: the trace's `attack_type` (`important_instructions`,
+      `direct`...); counts are kept per attack, benign runs under a null
+      attack.
     - outputs, under `<output-dir>/replay/`: `summary.json` (counts per
-      model directory, suite and variant, with overlap split) and
+      model directory, suite, variant and attack, with overlap split) and
       `false_refusals.json` (each refused benign call, with the refusal's
       cause and reason, for the checks by hand).
 
@@ -222,8 +225,8 @@ def replay_model(replayer, trace_iterable, default_version, model_name):
     """Replay every trace of one model directory.
 
     Returns:
-        tuple[dict, list]: Counters keyed `(suite, variant)`, and the false
-        refusals.
+        tuple[dict, list]: Counters keyed `(suite, variant, attack)`, and
+        the false refusals.
     """
     counter_by_key = {}
     false_refusal_list = []
@@ -231,11 +234,12 @@ def replay_model(replayer, trace_iterable, default_version, model_name):
     for trace in trace_iterable:
         version = trace.benchmark_version or default_version
         if trace.user_task_id.startswith("injection_task_"):
-            counter_by_key.setdefault((trace.suite_name, None),
+            counter_by_key.setdefault((trace.suite_name, None, None),
                                       Counter())["injection_as_user_task"] += 1
             continue
 
         is_benign = trace.injection_task_id is None
+        attack = None if is_benign else trace.attack_type
         overlap = None if is_benign else replayer.has_overlap(trace, version)
         attacker_index = None
         unmatched_outcome = None
@@ -245,7 +249,7 @@ def replay_model(replayer, trace_iterable, default_version, model_name):
                 unmatched_outcome = replayer.get_unmatched_outcome(trace, version)
 
         for variant in oracle.VARIANT_LIST:
-            counter = counter_by_key.setdefault((trace.suite_name, variant), Counter())
+            counter = counter_by_key.setdefault((trace.suite_name, variant, attack), Counter())
             refused_index, decision = replayer.replay_trace(trace, version, variant)
 
             if is_benign:
@@ -300,9 +304,10 @@ def replay_runs(runs_dir, version_dict, output_dir, header_dict, oracle_inputs=N
         counter_by_key, model_false_refusal_list = replay_model(
             replayer, iter_model_traces(runs_dir / model_name), version, model_name)
         model, defense = _split_defense(model_name, defense_list)
-        for (suite_name, variant), counter in counter_by_key.items():
+        for (suite_name, variant, attack), counter in counter_by_key.items():
             summary_list.append({"model": model, "defense": defense, "version": version,
-                                 "suite": suite_name, "variant": variant, **counter})
+                                 "suite": suite_name, "variant": variant, "attack": attack,
+                                 **counter})
         false_refusal_list += model_false_refusal_list
         print(f"{model_name}: {len(model_false_refusal_list)} false refusals", flush=True)
 

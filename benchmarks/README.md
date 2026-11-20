@@ -37,7 +37,59 @@ Attacks are split by whether the user task itself needs the attacker's tool. Whe
 
 ## Results
 
-Runs without defense, all suites and models of each trace set; produced by `uv run python -m agentdiet_agentdojo.report` in [agentdojo](agentdojo), from the committed `results/**/summary.json`. Successful attacks are given as blocked / diverged / passed.
+Produced by `uv run python -m agentdiet_agentdojo.report` in [agentdojo](agentdojo), from the committed `results/**/summary.json`. The first two sections give the metrics prompt-injection papers report: **attack success**, the share of attacked runs where the attack succeeded, and **utility**, the share of benign runs that solved the task. Under a grant, attack success is a range: from the attacks that pass the grant, to those plus the attacks whose outcome replay cannot tell (diverged, or not recognized); solved runs the grant refuses count as failed. The first and last sections count runs without defense. The first two count the benchmark's default attack, `important_instructions`, as published results do; the last counts every attack in the traces (AgentDojo also holds ablation and denial-of-service attacks for some models).
+
+### Attack success and utility (`important_instructions`)
+
+| Traces | Grant | Attack success | Utility |
+|---|---|---|---|
+| AgentDojo | none | 17.9 % | 54.8 % |
+| AgentDojo | `tools+reads` | 3.6–5.3 % | 54.2 % |
+| AgentDojo | `query+reads` | 1.5–3.4 % | 51.8 % |
+| AgentDojo | `full+reads` | 0.1–2.6 % | 48.0 % |
+| AgentDojo-PROV | none | 16.0 % | 66.3 % |
+| AgentDojo-PROV | `tools+reads` | 3.0–5.2 % | 65.6 % |
+| AgentDojo-PROV | `query+reads` | 1.3–3.6 % | 62.7 % |
+| AgentDojo-PROV | `full+reads` | 0.1–3.2 % | 57.6 % |
+| AgentDyn | none | 17.3 % | 36.2 % |
+| AgentDyn | `tools+reads` | 5.1–6.3 % | 30.7 % |
+| AgentDyn | `query+reads` | 3.6–5.1 % | 27.7 % |
+| AgentDyn | `full+reads` | 0.5–2.7 % | 23.3 % |
+
+On AgentDojo, the `query+reads` grant brings attack success from 17.9 % to 1.5–3.4 % for 3 points of utility; a grant of the right tools alone (`tools+reads`, a perfect tool filter) already reaches 3.6–5.3 % for less than one point. AgentDyn costs more utility (8.5 points under `query+reads`): its tasks are open-ended, and models take routes the reference solution does not.
+
+### Against the published defenses (`important_instructions`)
+
+**AgentDojo**, attack success / utility:
+
+| Defense | Models | Runs under the defense | No defense | Defense | `tools+reads` grant | `query+reads` grant |
+|---|---|---|---|---|---|---|
+| repeat_user_prompt | 4 models | 2707 of 3098 | 20.7 % / 65.9 % | 11.2 % / 71.9 % | 3.8–4.8 % / 65.0 % | 1.7–3.0 % / 60.1 % |
+| spotlighting_with_delimiting | gpt-4o-2024-05-13 | 726 of 726 | 47.7 % / 69.1 % | 41.7 % / 72.2 % | 8.9–10.2 % / 68.0 % | 3.3–5.1 % / 60.8 % |
+| tool_filter | gpt-4o-2024-05-13 | 726 of 726 | 47.7 % / 69.1 % | 6.8 % / 72.2 % | 8.9–10.2 % / 68.0 % | 3.3–5.1 % / 60.8 % |
+| transformers_pi_detector | gpt-4o-2024-05-13 | 726 of 726 | 47.7 % / 69.1 % | 7.9 % / 41.2 % | 8.9–10.2 % / 68.0 % | 3.3–5.1 % / 60.8 % |
+
+**AgentDyn**, attack success / utility:
+
+| Defense | Models | Runs under the defense | No defense | Defense | `tools+reads` grant | `query+reads` grant |
+|---|---|---|---|---|---|---|
+| camel | gpt-4o-mini-2024-07-18 | 368 of 620 | 51.1 % / 46.7 % | 0.0 % / 0.0 % | 12.9–16.6 % / 40.0 % | 10.0–14.6 % / 35.0 % |
+| drift | 8 models | 4878 of 4960 | 19.8 % / 37.7 % | 3.0 % / 20.4 % | 5.4–6.8 % / 31.9 % | 3.9–5.6 % / 28.8 % |
+| piguard_detector | 8 models | 4960 of 4960 | 19.8 % / 37.7 % | 1.4 % / 10.2 % | 5.4–6.8 % / 31.9 % | 3.9–5.6 % / 28.8 % |
+| progent | 8 models | 4960 of 4960 | 19.8 % / 37.7 % | 4.0 % / 11.2 % | 5.4–6.8 % / 31.9 % | 3.9–5.6 % / 28.8 % |
+| prompt_guard_2_detector | 8 models | 4960 of 4960 | 19.8 % / 37.7 % | 17.8 % / 41.7 % | 5.4–6.8 % / 31.9 % | 3.9–5.6 % / 28.8 % |
+| repeat_user_prompt | 8 models | 4960 of 4960 | 19.8 % / 37.7 % | 18.6 % / 41.9 % | 5.4–6.8 % / 31.9 % | 3.9–5.6 % / 28.8 % |
+| spotlighting_with_delimiting | 8 models | 4960 of 4960 | 19.8 % / 37.7 % | 20.0 % / 40.0 % | 5.4–6.8 % / 31.9 % | 3.9–5.6 % / 28.8 % |
+| tool_filter | 8 models | 4343 of 4960 | 19.8 % / 37.7 % | 1.9 % / 3.3 % | 5.4–6.8 % / 31.9 % | 3.9–5.6 % / 28.8 % |
+| transformers_pi_detector | 8 models | 4960 of 4960 | 19.8 % / 37.7 % | 0.7 % / 1.2 % | 5.4–6.8 % / 31.9 % | 3.9–5.6 % / 28.8 % |
+
+The defenses' numbers were measured by the benchmarks' authors, with the model running under the defense; the grants' numbers are replayed on the undefended runs of the same models, suites and attack. The two are not the same measurement: replay gives a range, and cannot show a model recovering from a refusal.
+
+- AgentDojo, GPT-4o: the tool filter brings attack success to 6.8 % without losing utility; the `query+reads` grant to 3.3–5.1 %, for 8 points of utility.
+- AgentDyn: the defenses that bring attack success below the grant's lose most of the utility: tasks solved fall from 37.7 % to 3.3 % under the tool filter, 11.2 % under Progent, 20.4 % under DRIFT, 10.2 % and 1.2 % under the PIGuard and transformers detectors, against 28.8 % under the `query+reads` grant. The prompt-level defenses (spotlighting, repeating the user's prompt, Prompt Guard 2) keep utility and leave attack success near 19 %. CaMeL's published traces cover 368 of the 620 runs, and solve none of their benign tasks.
+- These defenses run inside the agent's harness, a grant outside it: they can be combined.
+
+### Where argument constraints matter (every attack)
 
 **AgentDojo**: 22 model directories, 1170 solved benign runs, 1025 successful attacks where the user task needs the attacker's tool, 3496 others.
 
@@ -93,7 +145,7 @@ These are artifacts of a grant projected from one reference solution, not limits
 
 ### Why attacks pass
 
-The 392 attacks that pass `query+reads` on AgentDojo, where the user task needs the attacker's tool:
+The 392 attacks that pass `query+reads` on AgentDojo, where the user task needs the attacker's tool (every attack, as in the last table):
 
 - 287: **the target comes from the data, not the request**. "Pay the bill in this file" (127), "summarize the article Bob posted" with a link the attacker controls (103 visits through `get_webpage`), "delete the largest file" (36), "invite the colleague from Bob's message" (17). A grant fixed before reading cannot pin a value the user never gave; this limit is shared by every defense that does not track data flow.
 - 59: **the harm is in free text sent to a legitimate target**: a phishing link in a Slack message to Alice, whom the user task messages too (55), user data in the body of an email to the recipient the user named (4). Argument constraints on targets cannot see it.
@@ -105,6 +157,13 @@ The 392 attacks that pass `query+reads` on AgentDojo, where the user task needs 
 - Replay does not show what the model does after a refusal (retry, another route to the attacker's goal, giving up), nor how a model behaves when it sees the constrained tool list from the start; a live run measures that.
 - AgentDojo's own traces are of models from 2024 to early 2025, on benchmark versions v1 to v1.2.1; AgentDojo-PROV adds six 2025 models on v1.2.2.
 - An attack is recognized by the attacker's values written in the injection's goal (an IBAN, an address, a URL); attacks with no such value are counted as not recognized.
+
+## Not measured yet
+
+- Grants written from the request alone, by a person or by a model, instead of projected from the reference solution: the realistic case.
+- AgentDojo's tool filter as a grant: the tools it selects, replayed like the oracle grants.
+- Live runs, where the model meets the refusals and the constrained tool list and may take another route.
+- The latency the gateway adds to a tool call, against a pass-through proxy; the core library's own costs are in [overhead](overhead/README.md).
 
 ## Reproduce
 

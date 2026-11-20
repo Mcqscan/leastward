@@ -1,49 +1,71 @@
-"""Tests of the headline tables built from replay summaries.
+"""Tests of the results tables built from replay summaries.
 
 Intention:
-    Check that `report.format_table` sums the rows of one grant variant
-    over models and suites, leaves out rows under a defense, and reports
-    false refusals against the solved benign runs.
+    Check that `agentdiet_agentdojo.report` sums the rows of one grant
+    variant over models and suites, leaves out rows under a defense where
+    it should, counts attack success and utility under the default attack
+    only, and compares a defense over the models it shares with the
+    undefended traces.
 
 Implementation details:
-    - the summary is written to a temporary file in the shape of the
-      replays' `summary.json`, with two suites, two models and one
-      defended row that must not count.
+    - the rows are written in the shape of the replays' `summary.json`:
+      benign counts on rows with a null attack, attacked counts on rows of
+      their attack.
 
 Usage tips:
-    uv run pytest tests/test_report.py
+    cd benchmarks/agentdojo && uv run pytest tests/test_report.py
 """
-
-import json
 
 from agentdiet_agentdojo import report
 
-
-def _write_summary(path, row_list):
-    path.write_text(json.dumps({"agentdojo_commit": "0", "rows": row_list}))
+ATTACK = report.HEADLINE_ATTACK
 
 
-def test_format_table_sums_rows_without_defense(tmp_path):
-    row_list = [
-        {"model": "a", "defense": "none", "suite": "banking", "variant": "tools",
-         "benign_utility": 10, "overlap_attack_succeeded": 4, "other_attack_succeeded": 3},
-        {"model": "a", "defense": "none", "suite": "banking", "variant": "query+reads",
-         "benign_utility": 10, "false_refusal_utility": 1, "overlap_blocked": 2,
-         "overlap_passed": 1, "overlap_diverged": 1, "other_blocked": 3},
-        {"model": "b", "defense": "none", "suite": "slack", "variant": "tools",
-         "benign_utility": 10, "overlap_attack_succeeded": 2, "other_attack_succeeded": 1},
-        {"model": "b", "defense": "none", "suite": "slack", "variant": "query+reads",
-         "benign_utility": 10, "false_refusal_utility": 2, "overlap_blocked": 1,
-         "overlap_passed": 1, "other_unconfirmed": 1},
-        {"model": "a", "defense": "tool_filter", "suite": "banking", "variant": "query+reads",
-         "benign_utility": 10, "false_refusal_utility": 9, "overlap_passed": 9},
-    ]
-    path = tmp_path / "summary.json"
-    _write_summary(path, row_list)
+def _row(model, variant, attack, defense="none", suite="banking", **count_dict):
+    return {"model": model, "defense": defense, "suite": suite, "variant": variant,
+            "attack": attack, **count_dict}
 
-    table = report.format_table("Test", report.load_rows(path))
 
-    assert table.startswith("**Test**: 2 model directories, 20 solved benign runs, 6 successful "
-                            "attacks where the user task needs the attacker's tool, 4 others.")
-    assert "| `query+reads` | 3 (15.0 %) | 3 / 1 / 2 | 3 / 0 / 0 | 1 |" in table
-    assert "| `full` | 0 (0.0 %) | 0 / 0 / 0 | 0 / 0 / 0 | 0 |" in table
+ROW_LIST = [
+    _row("a", "tools", None, benign=10, benign_utility=10),
+    _row("a", "tools", ATTACK, overlap_attacked=10, overlap_attack_succeeded=4,
+         other_attacked=10, other_attack_succeeded=3),
+    _row("a", "tools", "direct", overlap_attacked=10, overlap_attack_succeeded=10),
+    _row("a", "query+reads", None, benign=10, benign_utility=10, false_refusal_utility=1),
+    _row("a", "query+reads", ATTACK, overlap_blocked=2, overlap_passed=1, overlap_diverged=1,
+         other_blocked=3),
+    _row("a", "query+reads", "direct", overlap_passed=10),
+    _row("b", "tools", None, suite="slack", benign=10, benign_utility=10),
+    _row("b", "tools", ATTACK, suite="slack", overlap_attacked=10,
+         overlap_attack_succeeded=2, other_attacked=10, other_attack_succeeded=1),
+    _row("b", "query+reads", None, suite="slack", benign=10, benign_utility=10,
+         false_refusal_utility=2),
+    _row("b", "query+reads", ATTACK, suite="slack", overlap_blocked=1, overlap_passed=1,
+         other_unconfirmed=1),
+    _row("a", "tools", None, defense="tool_filter", benign=10, benign_utility=5),
+    _row("a", "tools", ATTACK, defense="tool_filter", overlap_attacked=10,
+         overlap_attack_succeeded=1, other_attacked=10),
+]
+
+
+def test_detail_table_counts_every_attack_without_defense():
+    table = report.format_detail_table("Test", ROW_LIST)
+
+    assert table.startswith("**Test**: 2 model directories, 20 solved benign runs, 16 "
+                            "successful attacks where the user task needs the attacker's tool, "
+                            "4 others.")
+    assert "| `query+reads` | 3 (15.0 %) | 3 / 1 / 12 | 3 / 0 / 0 | 1 |" in table
+
+
+def test_grant_rates_count_the_default_attack_only():
+    undefended_list = report.select_rows(ROW_LIST)
+
+    assert report.get_baseline(undefended_list) == ("25.0 %", "100.0 %")
+    assert report.get_grant_rates(undefended_list, "query+reads") == ("5.0–10.0 %", "85.0 %")
+
+
+def test_defense_table_compares_shared_models():
+    table = report.format_defense_table("Test", ROW_LIST)
+
+    assert ("| tool_filter | a | 30 of 30 | 35.0 % / 100.0 % | 5.0 % / 50.0 % "
+            "| 0.0–0.0 % / n/a | 5.0–10.0 % / 90.0 % |") in table
