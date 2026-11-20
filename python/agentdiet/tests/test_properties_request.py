@@ -7,7 +7,9 @@ Intention:
 Implementation details:
     - bodies are drawn as JSON trees (`strategies.json_trees`) with
       duplicate member names, escaped characters, surrogate pairs, lone
-      surrogates and number spellings, then rendered as text.
+      surrogates and number spellings, then rendered as text; half of them
+      without duplicates or lone surrogates, so that large bodies are
+      accepted and compared too.
     - properties:
       - the reading is total: it returns, or raises `InvalidRequestError`
         (with a code of `INVALID_REQUEST_CODE_LIST`) or `ValueError`;
@@ -30,7 +32,7 @@ import json
 
 import pytest
 from agentdiet.tool_schema import tool_schema as ts
-from hypothesis import given
+from hypothesis import event, given
 from hypothesis import strategies as st
 from strategies import (
     escapers,
@@ -55,11 +57,15 @@ def read_body(text):
         return "parse_error", None
 
 
-@given(tree=json_trees(), escape=escapers())
+# half the trees hold neither duplicates nor lone surrogates: otherwise most
+# trees hold one, and only small ones reach the accepted branch
+@given(tree=st.one_of(json_trees(), json_trees(duplicates=False, surrogates=False)),
+       escape=escapers())
 def test_body_reading_refuses_duplicates_then_surrogates(tree, escape):
     # drawn trees stay far within MAX_DEPTH
     text = render_json(tree, escape)
     outcome, result = read_body(text)
+    event(f"{outcome} {result}" if outcome == "invalid" else f"{outcome}, top {tree[0]}")
 
     if has_duplicate_name(tree):
         assert (outcome, result) == ("invalid", ts.DUPLICATE_NAME), text
