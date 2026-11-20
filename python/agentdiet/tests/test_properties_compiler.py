@@ -23,6 +23,8 @@ Implementation details:
         constraint, through a grant block and through a caveat block;
       - attenuation never widens: a token with a caveat block allows only
         calls both its blocks' policies allow;
+      - the decision tests draw policies with at least one constraint; a
+        policy without any is one explicit example each;
       - the binding check of each block lists exactly the tools of its
         policies with their schemas: over a few servers, tools and two
         schemas, a tool is listed exactly when every block names it with
@@ -189,8 +191,8 @@ def constraints(draw):
     return draw(st.sampled_from(option_list))
 
 
-def policies(max_size=3):
-    return st.lists(constraints(), min_size=0, max_size=max_size).map(
+def policies(max_size=3, min_size=0):
+    return st.lists(constraints(), min_size=min_size, max_size=max_size).map(
         lambda constraint_list: {"server": SERVER_NAME, "tool": TOOL_NAME,
                                  "constraints": constraint_list})
 
@@ -338,7 +340,12 @@ def test_compiled_statements_are_lines_that_read_back(policy_list):
 
 # decisions
 
-@given(policy=policies(), arguments=calls())
+# policies without constraints allow every projectable call: one example each
+EMPTY_POLICY = {"server": SERVER_NAME, "tool": TOOL_NAME, "constraints": []}
+
+
+@given(policy=policies(min_size=1), arguments=calls())
+@example(policy=EMPTY_POLICY, arguments={"i": 1})
 def test_grant_block_decision_equals_the_reference(policy, arguments):
     token = grant_token([policy])
     if token is None:
@@ -348,7 +355,8 @@ def test_grant_block_decision_equals_the_reference(policy, arguments):
     assert is_allowed(token, arguments) is expected, token.block_source(0)
 
 
-@given(policy=policies(), arguments=calls())
+@given(policy=policies(min_size=1), arguments=calls())
+@example(policy=EMPTY_POLICY, arguments={"i": 1})
 def test_caveat_block_decision_equals_the_reference(policy, arguments):
     block = compile_or_none([policy], "caveat")
     if block is None:
@@ -359,7 +367,9 @@ def test_caveat_block_decision_equals_the_reference(policy, arguments):
         token.block_source(1)
 
 
-@given(grant=policies(), caveat=policies(), arguments=calls())
+@given(grant=policies(min_size=1), caveat=policies(min_size=1), arguments=calls())
+@example(grant=EMPTY_POLICY, caveat={**EMPTY_POLICY, "constraints": [
+    {"type": "at_most", "path": ["i"], "max": 0}]}, arguments={"i": 1})
 def test_attenuation_never_widens(grant, caveat, arguments):
     token = grant_token([grant])
     block = compile_or_none([caveat], "caveat")
