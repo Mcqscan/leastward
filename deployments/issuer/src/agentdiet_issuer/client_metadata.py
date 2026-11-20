@@ -12,12 +12,12 @@ Implementation details:
       metadata document URL (`is_metadata_document_client_id`). It must have
       a host and a path other than `/`, and no user info, invalid port,
       query, fragment, or `.` / `..` path segment.
-    - fetch: one `GET` with `Accept: application/json`, through an httpcore
+    - fetch: one `GET` with `Accept: application/json`, through an httpcore2
       connection pool (no proxy from the environment, no redirects followed:
       any status other than 200 is a refusal). The body is read up to
       `MAX_DOCUMENT_BYTES`; the whole fetch must end within
       `FETCH_TIMEOUT_SECONDS`. TLS certificates are verified against the
-      URL's host.
+      URL's host and the system trust store.
     - SSRF guard (`GuardedNetworkBackend`): the host is resolved once, every
       address it resolves to must be public (`is_global`, not multicast;
       IPv4-mapped IPv6 addresses are checked as IPv4), and the connection
@@ -45,9 +45,9 @@ Usage tips:
     if is_metadata_document_client_id(client_id):
         client = await resolver.get_client(client_id)   # ClientConfig
 
-    # tests: a pool on httpcore's mock backend, no network
-    resolver = ClientMetadataResolver(pool=httpcore.AsyncConnectionPool(
-        network_backend=httpcore.AsyncMockBackend([b"HTTP/1.1 200 OK\\r\\n..."])))
+    # tests: a pool on httpcore2's mock backend, no network
+    resolver = ClientMetadataResolver(pool=httpcore2.AsyncConnectionPool(
+        network_backend=httpcore2.AsyncMockBackend([b"HTTP/1.1 200 OK\\r\\n..."])))
 """
 
 import ipaddress
@@ -57,7 +57,7 @@ import time
 from urllib.parse import urlsplit
 
 import anyio
-import httpcore
+import httpcore2
 
 from agentdiet_issuer.config_loader import ClientConfig, is_allowed_redirect_uri
 
@@ -67,8 +67,8 @@ DEFAULT_CACHE_SECONDS = 300
 MAX_CACHE_SECONDS = 3600
 MAX_CACHE_ENTRIES = 1000
 
-_HTTPCORE_ERROR_TUPLE = (httpcore.NetworkError, httpcore.TimeoutException,
-                         httpcore.ProtocolError, httpcore.UnsupportedProtocol)
+_HTTPCORE_ERROR_TUPLE = (httpcore2.NetworkError, httpcore2.TimeoutException,
+                         httpcore2.ProtocolError, httpcore2.UnsupportedProtocol)
 
 
 class ClientMetadataError(Exception):
@@ -80,11 +80,11 @@ def is_metadata_document_client_id(client_id):
     return client_id.startswith("https://")
 
 
-class GuardedNetworkBackend(httpcore.AsyncNetworkBackend):
-    """httpcore network backend that connects to public addresses only."""
+class GuardedNetworkBackend(httpcore2.AsyncNetworkBackend):
+    """httpcore2 network backend that connects to public addresses only."""
 
     def __init__(self, inner=None):
-        self.inner = inner or httpcore.AnyIOBackend()
+        self.inner = inner or httpcore2.AnyIOBackend()
 
     async def connect_tcp(self, host, port, timeout=None, local_address=None,
                           socket_options=None):
@@ -94,7 +94,7 @@ class GuardedNetworkBackend(httpcore.AsyncNetworkBackend):
                                             socket_options=socket_options)
 
     async def connect_unix_socket(self, path, timeout=None, socket_options=None):
-        raise httpcore.ConnectError("unix sockets are not allowed")
+        raise httpcore2.ConnectError("unix sockets are not allowed")
 
     async def sleep(self, seconds):
         await self.inner.sleep(seconds)
@@ -105,7 +105,7 @@ class ClientMetadataResolver:
 
     def __init__(self, pool=None, clock=time.monotonic):
         if pool is None:
-            pool = httpcore.AsyncConnectionPool(network_backend=GuardedNetworkBackend(),
+            pool = httpcore2.AsyncConnectionPool(network_backend=GuardedNetworkBackend(),
                                                 max_keepalive_connections=0)
         self.pool = pool
         self.clock = clock
@@ -167,16 +167,16 @@ async def _resolve_public_address(host, port):
     """Resolve host; return one address, if every address is public.
 
     Raises:
-        httpcore.ConnectError: The host does not resolve, or resolves to a
+        httpcore2.ConnectError: The host does not resolve, or resolves to a
             non-public address.
     """
     try:
         info_list = await anyio.getaddrinfo(host, port, type=socket.SOCK_STREAM)
     except OSError:
-        raise httpcore.ConnectError("the host does not resolve") from None
+        raise httpcore2.ConnectError("the host does not resolve") from None
     address_list = [info[4][0] for info in info_list]
     if not address_list or not all(_is_public_address(address) for address in address_list):
-        raise httpcore.ConnectError("the host resolves to a non-public address")
+        raise httpcore2.ConnectError("the host resolves to a non-public address")
     return address_list[0]
 
 

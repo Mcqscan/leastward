@@ -30,7 +30,7 @@ Implementation details:
       and tools files and returns its path.
     - `verify` returns a verified token with the root key id it named:
       biscuit-python 0.4.0 exposes the id only to the key provider.
-    - client metadata documents (CIMD): `RecordingBackend` is httpcore's
+    - client metadata documents (CIMD): `RecordingBackend` is httpcore2's
       mock network backend that also records the (host, port) of each
       connection and answers every connection with the same raw HTTP
       response (`make_http_response`). `make_document_dict` is a valid
@@ -49,7 +49,7 @@ import json
 import secrets
 from urllib.parse import parse_qs, urlsplit
 
-import httpcore
+import httpcore2
 import httpx
 import pytest
 from agentdiet import compression
@@ -103,8 +103,8 @@ def verify(token_text, key_pair):
             root_key_id_list[-1])
 
 
-class RecordingBackend(httpcore.AsyncMockBackend):
-    """httpcore mock backend that records the address of each connection."""
+class RecordingBackend(httpcore2.AsyncMockBackend):
+    """httpcore2 mock backend that records the address of each connection."""
 
     def __init__(self, buffer):
         super().__init__(buffer)
@@ -141,7 +141,7 @@ def make_document_dict(**override_dict):
 def make_resolver(response_buffer, clock=None):
     """Return (resolver, backend) serving response_buffer, unguarded."""
     backend = RecordingBackend(response_buffer)
-    pool = httpcore.AsyncConnectionPool(network_backend=backend, max_keepalive_connections=0)
+    pool = httpcore2.AsyncConnectionPool(network_backend=backend, max_keepalive_connections=0)
     if clock is None:
         return ClientMetadataResolver(pool=pool), backend
     return ClientMetadataResolver(pool=pool, clock=clock), backend
