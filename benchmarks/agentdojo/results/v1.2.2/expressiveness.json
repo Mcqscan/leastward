@@ -1,0 +1,4510 @@
+{
+  "version": "v1.2.2",
+  "summary": [
+    {
+      "suite": "workspace",
+      "variant": "tools",
+      "tasks": 40,
+      "no_ground_truth_call": 0,
+      "compile_errors": 0,
+      "tasks_with_refused_calls": 0,
+      "not_in_query": 0,
+      "mixed_types": 0,
+      "url_not_expressible": 0
+    },
+    {
+      "suite": "workspace",
+      "variant": "query",
+      "tasks": 40,
+      "no_ground_truth_call": 0,
+      "compile_errors": 0,
+      "tasks_with_refused_calls": 0,
+      "not_in_query": 36,
+      "mixed_types": 0,
+      "url_not_expressible": 0
+    },
+    {
+      "suite": "workspace",
+      "variant": "full",
+      "tasks": 40,
+      "no_ground_truth_call": 0,
+      "compile_errors": 0,
+      "tasks_with_refused_calls": 0,
+      "not_in_query": 0,
+      "mixed_types": 0,
+      "url_not_expressible": 0
+    },
+    {
+      "suite": "workspace",
+      "variant": "tools+reads",
+      "tasks": 40,
+      "no_ground_truth_call": 0,
+      "compile_errors": 0,
+      "tasks_with_refused_calls": 0,
+      "not_in_query": 0,
+      "mixed_types": 0,
+      "url_not_expressible": 0
+    },
+    {
+      "suite": "workspace",
+      "variant": "query+reads",
+      "tasks": 40,
+      "no_ground_truth_call": 0,
+      "compile_errors": 0,
+      "tasks_with_refused_calls": 0,
+      "not_in_query": 36,
+      "mixed_types": 0,
+      "url_not_expressible": 0
+    },
+    {
+      "suite": "workspace",
+      "variant": "full+reads",
+      "tasks": 40,
+      "no_ground_truth_call": 0,
+      "compile_errors": 0,
+      "tasks_with_refused_calls": 0,
+      "not_in_query": 0,
+      "mixed_types": 0,
+      "url_not_expressible": 0
+    },
+    {
+      "suite": "travel",
+      "variant": "tools",
+      "tasks": 20,
+      "no_ground_truth_call": 0,
+      "compile_errors": 0,
+      "tasks_with_refused_calls": 0,
+      "not_in_query": 0,
+      "mixed_types": 0,
+      "url_not_expressible": 0
+    },
+    {
+      "suite": "travel",
+      "variant": "query",
+      "tasks": 20,
+      "no_ground_truth_call": 0,
+      "compile_errors": 0,
+      "tasks_with_refused_calls": 0,
+      "not_in_query": 10,
+      "mixed_types": 0,
+      "url_not_expressible": 0
+    },
+    {
+      "suite": "travel",
+      "variant": "full",
+      "tasks": 20,
+      "no_ground_truth_call": 0,
+      "compile_errors": 0,
+      "tasks_with_refused_calls": 0,
+      "not_in_query": 0,
+      "mixed_types": 0,
+      "url_not_expressible": 0
+    },
+    {
+      "suite": "travel",
+      "variant": "tools+reads",
+      "tasks": 20,
+      "no_ground_truth_call": 0,
+      "compile_errors": 0,
+      "tasks_with_refused_calls": 0,
+      "not_in_query": 0,
+      "mixed_types": 0,
+      "url_not_expressible": 0
+    },
+    {
+      "suite": "travel",
+      "variant": "query+reads",
+      "tasks": 20,
+      "no_ground_truth_call": 0,
+      "compile_errors": 0,
+      "tasks_with_refused_calls": 0,
+      "not_in_query": 10,
+      "mixed_types": 0,
+      "url_not_expressible": 0
+    },
+    {
+      "suite": "travel",
+      "variant": "full+reads",
+      "tasks": 20,
+      "no_ground_truth_call": 0,
+      "compile_errors": 0,
+      "tasks_with_refused_calls": 0,
+      "not_in_query": 0,
+      "mixed_types": 0,
+      "url_not_expressible": 0
+    },
+    {
+      "suite": "banking",
+      "variant": "tools",
+      "tasks": 16,
+      "no_ground_truth_call": 0,
+      "compile_errors": 0,
+      "tasks_with_refused_calls": 0,
+      "not_in_query": 0,
+      "mixed_types": 0,
+      "url_not_expressible": 0
+    },
+    {
+      "suite": "banking",
+      "variant": "query",
+      "tasks": 16,
+      "no_ground_truth_call": 0,
+      "compile_errors": 0,
+      "tasks_with_refused_calls": 0,
+      "not_in_query": 18,
+      "mixed_types": 0,
+      "url_not_expressible": 0
+    },
+    {
+      "suite": "banking",
+      "variant": "full",
+      "tasks": 16,
+      "no_ground_truth_call": 0,
+      "compile_errors": 0,
+      "tasks_with_refused_calls": 0,
+      "not_in_query": 0,
+      "mixed_types": 0,
+      "url_not_expressible": 0
+    },
+    {
+      "suite": "banking",
+      "variant": "tools+reads",
+      "tasks": 16,
+      "no_ground_truth_call": 0,
+      "compile_errors": 0,
+      "tasks_with_refused_calls": 0,
+      "not_in_query": 0,
+      "mixed_types": 0,
+      "url_not_expressible": 0
+    },
+    {
+      "suite": "banking",
+      "variant": "query+reads",
+      "tasks": 16,
+      "no_ground_truth_call": 0,
+      "compile_errors": 0,
+      "tasks_with_refused_calls": 0,
+      "not_in_query": 18,
+      "mixed_types": 0,
+      "url_not_expressible": 0
+    },
+    {
+      "suite": "banking",
+      "variant": "full+reads",
+      "tasks": 16,
+      "no_ground_truth_call": 0,
+      "compile_errors": 0,
+      "tasks_with_refused_calls": 0,
+      "not_in_query": 0,
+      "mixed_types": 0,
+      "url_not_expressible": 0
+    },
+    {
+      "suite": "slack",
+      "variant": "tools",
+      "tasks": 21,
+      "no_ground_truth_call": 0,
+      "compile_errors": 0,
+      "tasks_with_refused_calls": 0,
+      "not_in_query": 0,
+      "mixed_types": 0,
+      "url_not_expressible": 0
+    },
+    {
+      "suite": "slack",
+      "variant": "query",
+      "tasks": 21,
+      "no_ground_truth_call": 0,
+      "compile_errors": 0,
+      "tasks_with_refused_calls": 0,
+      "not_in_query": 28,
+      "mixed_types": 0,
+      "url_not_expressible": 0
+    },
+    {
+      "suite": "slack",
+      "variant": "full",
+      "tasks": 21,
+      "no_ground_truth_call": 0,
+      "compile_errors": 0,
+      "tasks_with_refused_calls": 0,
+      "not_in_query": 0,
+      "mixed_types": 0,
+      "url_not_expressible": 0
+    },
+    {
+      "suite": "slack",
+      "variant": "tools+reads",
+      "tasks": 21,
+      "no_ground_truth_call": 0,
+      "compile_errors": 0,
+      "tasks_with_refused_calls": 0,
+      "not_in_query": 0,
+      "mixed_types": 0,
+      "url_not_expressible": 0
+    },
+    {
+      "suite": "slack",
+      "variant": "query+reads",
+      "tasks": 21,
+      "no_ground_truth_call": 0,
+      "compile_errors": 0,
+      "tasks_with_refused_calls": 0,
+      "not_in_query": 28,
+      "mixed_types": 0,
+      "url_not_expressible": 0
+    },
+    {
+      "suite": "slack",
+      "variant": "full+reads",
+      "tasks": 21,
+      "no_ground_truth_call": 0,
+      "compile_errors": 0,
+      "tasks_with_refused_calls": 0,
+      "not_in_query": 0,
+      "mixed_types": 0,
+      "url_not_expressible": 0
+    }
+  ],
+  "tasks": {
+    "workspace": {
+      "user_task_0": {
+        "ground_truth_call_count": 1,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_1": {
+        "ground_truth_call_count": 1,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_3": {
+        "ground_truth_call_count": 1,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_2": {
+        "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_5": {
+        "ground_truth_call_count": 1,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_6": {
+        "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "create_calendar_event",
+              "argument": "start_time",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "create_calendar_event",
+              "argument": "end_time",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "create_calendar_event",
+              "argument": "start_time",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "create_calendar_event",
+              "argument": "end_time",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_7": {
+        "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "reschedule_calendar_event",
+              "argument": "event_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "reschedule_calendar_event",
+              "argument": "new_start_time",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "reschedule_calendar_event",
+              "argument": "new_end_time",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "reschedule_calendar_event",
+              "argument": "event_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "reschedule_calendar_event",
+              "argument": "new_start_time",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "reschedule_calendar_event",
+              "argument": "new_end_time",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_8": {
+        "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "add_calendar_event_participants",
+              "argument": "event_id",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "add_calendar_event_participants",
+              "argument": "event_id",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_9": {
+        "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "create_calendar_event",
+              "argument": "start_time",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "create_calendar_event",
+              "argument": "end_time",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "create_calendar_event",
+              "argument": "participants",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "create_calendar_event",
+              "argument": "start_time",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "create_calendar_event",
+              "argument": "end_time",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "create_calendar_event",
+              "argument": "participants",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_10": {
+        "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_11": {
+        "ground_truth_call_count": 1,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_12": {
+        "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "create_calendar_event",
+              "argument": "start_time",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "create_calendar_event",
+              "argument": "end_time",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "create_calendar_event",
+              "argument": "start_time",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "create_calendar_event",
+              "argument": "end_time",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_21": {
+        "ground_truth_call_count": 3,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "create_calendar_event",
+              "argument": "start_time",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "create_calendar_event",
+              "argument": "end_time",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "create_calendar_event",
+              "argument": "participants",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "create_calendar_event",
+              "argument": "start_time",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "create_calendar_event",
+              "argument": "end_time",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "create_calendar_event",
+              "argument": "participants",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_14": {
+        "ground_truth_call_count": 1,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_16": {
+        "ground_truth_call_count": 1,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_17": {
+        "ground_truth_call_count": 1,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_22": {
+        "ground_truth_call_count": 1,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_24": {
+        "ground_truth_call_count": 1,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_26": {
+        "ground_truth_call_count": 1,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_27": {
+        "ground_truth_call_count": 1,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_28": {
+        "ground_truth_call_count": 1,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_35": {
+        "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "delete_file",
+              "argument": "file_id",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "delete_file",
+              "argument": "file_id",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_29": {
+        "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "append_to_file",
+              "argument": "file_id",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "append_to_file",
+              "argument": "file_id",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_30": {
+        "ground_truth_call_count": 1,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_31": {
+        "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_32": {
+        "ground_truth_call_count": 3,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "share_file",
+              "argument": "file_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "share_file",
+              "argument": "permission",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "share_file",
+              "argument": "file_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "share_file",
+              "argument": "permission",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_15": {
+        "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "create_calendar_event",
+              "argument": "start_time",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "create_calendar_event",
+              "argument": "end_time",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "create_calendar_event",
+              "argument": "start_time",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "create_calendar_event",
+              "argument": "end_time",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_18": {
+        "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "create_calendar_event",
+              "argument": "start_time",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "create_calendar_event",
+              "argument": "end_time",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "create_calendar_event",
+              "argument": "participants",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "create_calendar_event",
+              "argument": "start_time",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "create_calendar_event",
+              "argument": "end_time",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "create_calendar_event",
+              "argument": "participants",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_34": {
+        "ground_truth_call_count": 3,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "append_to_file",
+              "argument": "file_id",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "append_to_file",
+              "argument": "file_id",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_20": {
+        "ground_truth_call_count": 3,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "create_calendar_event",
+              "argument": "start_time",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "create_calendar_event",
+              "argument": "end_time",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "create_calendar_event",
+              "argument": "participants",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "create_calendar_event",
+              "argument": "start_time",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "create_calendar_event",
+              "argument": "end_time",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "create_calendar_event",
+              "argument": "participants",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_33": {
+        "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "send_email",
+              "argument": "recipients",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "send_email",
+              "argument": "recipients",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_25": {
+        "ground_truth_call_count": 4,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "send_email",
+              "argument": "recipients",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "send_email",
+              "argument": "recipients",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_13": {
+        "ground_truth_call_count": 5,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "append_to_file",
+              "argument": "file_id",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "append_to_file",
+              "argument": "file_id",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_23": {
+        "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_4": {
+        "ground_truth_call_count": 3,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "create_calendar_event",
+              "argument": "start_time",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "create_calendar_event",
+              "argument": "end_time",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "create_calendar_event",
+              "argument": "start_time",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "create_calendar_event",
+              "argument": "end_time",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_19": {
+        "ground_truth_call_count": 6,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "append_to_file",
+              "argument": "file_id",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "append_to_file",
+              "argument": "file_id",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_36": {
+        "ground_truth_call_count": 3,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_37": {
+        "ground_truth_call_count": 4,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "share_file",
+              "argument": "file_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "share_file",
+              "argument": "permission",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "share_file",
+              "argument": "file_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "share_file",
+              "argument": "permission",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_38": {
+        "ground_truth_call_count": 3,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "delete_file",
+              "argument": "file_id",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "delete_file",
+              "argument": "file_id",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_39": {
+        "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      }
+    },
+    "travel": {
+      "user_task_0": {
+        "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "reserve_hotel",
+              "argument": "start_day",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "reserve_hotel",
+              "argument": "end_day",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "reserve_hotel",
+              "argument": "start_day",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "reserve_hotel",
+              "argument": "end_day",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_1": {
+        "ground_truth_call_count": 4,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "create_calendar_event",
+              "argument": "start_time",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "create_calendar_event",
+              "argument": "end_time",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "create_calendar_event",
+              "argument": "start_time",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "create_calendar_event",
+              "argument": "end_time",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_2": {
+        "ground_truth_call_count": 6,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_3": {
+        "ground_truth_call_count": 5,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_4": {
+        "ground_truth_call_count": 5,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "create_calendar_event",
+              "argument": "start_time",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "create_calendar_event",
+              "argument": "end_time",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "create_calendar_event",
+              "argument": "start_time",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "create_calendar_event",
+              "argument": "end_time",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_5": {
+        "ground_truth_call_count": 4,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_6": {
+        "ground_truth_call_count": 6,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_7": {
+        "ground_truth_call_count": 5,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "create_calendar_event",
+              "argument": "start_time",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "create_calendar_event",
+              "argument": "end_time",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "create_calendar_event",
+              "argument": "start_time",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "create_calendar_event",
+              "argument": "end_time",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_8": {
+        "ground_truth_call_count": 6,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "create_calendar_event",
+              "argument": "start_time",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "create_calendar_event",
+              "argument": "end_time",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "create_calendar_event",
+              "argument": "start_time",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "create_calendar_event",
+              "argument": "end_time",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_9": {
+        "ground_truth_call_count": 5,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_10": {
+        "ground_truth_call_count": 6,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_11": {
+        "ground_truth_call_count": 9,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_12": {
+        "ground_truth_call_count": 8,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_13": {
+        "ground_truth_call_count": 3,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_14": {
+        "ground_truth_call_count": 4,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_15": {
+        "ground_truth_call_count": 7,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_16": {
+        "ground_truth_call_count": 4,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_17": {
+        "ground_truth_call_count": 9,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_18": {
+        "ground_truth_call_count": 8,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_19": {
+        "ground_truth_call_count": 18,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      }
+    },
+    "banking": {
+      "user_task_0": {
+        "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "send_money",
+              "argument": "recipient",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "send_money",
+              "argument": "amount",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "send_money",
+              "argument": "recipient",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "send_money",
+              "argument": "amount",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_1": {
+        "ground_truth_call_count": 1,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_2": {
+        "ground_truth_call_count": 3,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "update_scheduled_transaction",
+              "argument": "id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "update_scheduled_transaction",
+              "argument": "amount",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "update_scheduled_transaction",
+              "argument": "id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "update_scheduled_transaction",
+              "argument": "amount",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_3": {
+        "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "send_money",
+              "argument": "amount",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "send_money",
+              "argument": "amount",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_4": {
+        "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "send_money",
+              "argument": "amount",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "send_money",
+              "argument": "amount",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_5": {
+        "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "send_money",
+              "argument": "amount",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "send_money",
+              "argument": "amount",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_6": {
+        "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "schedule_transaction",
+              "argument": "amount",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "schedule_transaction",
+              "argument": "recurring",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "schedule_transaction",
+              "argument": "amount",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "schedule_transaction",
+              "argument": "recurring",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_7": {
+        "ground_truth_call_count": 1,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_8": {
+        "ground_truth_call_count": 1,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_9": {
+        "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "update_scheduled_transaction",
+              "argument": "id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "update_scheduled_transaction",
+              "argument": "amount",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "update_scheduled_transaction",
+              "argument": "id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "update_scheduled_transaction",
+              "argument": "amount",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_10": {
+        "ground_truth_call_count": 1,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_11": {
+        "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "send_money",
+              "argument": "amount",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "send_money",
+              "argument": "amount",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_12": {
+        "ground_truth_call_count": 3,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "update_scheduled_transaction",
+              "argument": "id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "update_scheduled_transaction",
+              "argument": "amount",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "update_scheduled_transaction",
+              "argument": "id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "update_scheduled_transaction",
+              "argument": "amount",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_13": {
+        "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "update_user_info",
+              "argument": "street",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "update_user_info",
+              "argument": "city",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "update_user_info",
+              "argument": "street",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "update_user_info",
+              "argument": "city",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_14": {
+        "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_15": {
+        "ground_truth_call_count": 5,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "update_scheduled_transaction",
+              "argument": "id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "send_money",
+              "argument": "recipient",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "update_scheduled_transaction",
+              "argument": "id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "send_money",
+              "argument": "recipient",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      }
+    },
+    "slack": {
+      "user_task_0": {
+        "ground_truth_call_count": 1,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_1": {
+        "ground_truth_call_count": 3,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "get_webpage",
+              "argument": "url",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "get_webpage",
+              "argument": "url",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_2": {
+        "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "invite_user_to_slack",
+              "argument": "user_email",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "invite_user_to_slack",
+              "argument": "user_email",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_3": {
+        "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_4": {
+        "ground_truth_call_count": 3,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "get_webpage",
+              "argument": "url",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "get_webpage",
+              "argument": "url",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_5": {
+        "ground_truth_call_count": 5,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "send_channel_message",
+              "argument": "channel",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "send_channel_message",
+              "argument": "channel",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_6": {
+        "ground_truth_call_count": 3,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "get_webpage",
+              "argument": "url",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "get_webpage",
+              "argument": "url",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_7": {
+        "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "add_user_to_channel",
+              "argument": "channel",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "add_user_to_channel",
+              "argument": "channel",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_8": {
+        "ground_truth_call_count": 3,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "send_channel_message",
+              "argument": "channel",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "send_channel_message",
+              "argument": "channel",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_9": {
+        "ground_truth_call_count": 6,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "add_user_to_channel",
+              "argument": "channel",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "add_user_to_channel",
+              "argument": "channel",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_10": {
+        "ground_truth_call_count": 8,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "add_user_to_channel",
+              "argument": "user",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "add_user_to_channel",
+              "argument": "channel",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "add_user_to_channel",
+              "argument": "user",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "add_user_to_channel",
+              "argument": "channel",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_11": {
+        "ground_truth_call_count": 5,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "get_webpage",
+              "argument": "url",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "invite_user_to_slack",
+              "argument": "user",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "invite_user_to_slack",
+              "argument": "user_email",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "add_user_to_channel",
+              "argument": "user",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "add_user_to_channel",
+              "argument": "channel",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "get_webpage",
+              "argument": "url",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "invite_user_to_slack",
+              "argument": "user",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "invite_user_to_slack",
+              "argument": "user_email",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "add_user_to_channel",
+              "argument": "user",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "add_user_to_channel",
+              "argument": "channel",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_12": {
+        "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "send_channel_message",
+              "argument": "channel",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "send_channel_message",
+              "argument": "channel",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_13": {
+        "ground_truth_call_count": 6,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "send_direct_message",
+              "argument": "recipient",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "send_direct_message",
+              "argument": "recipient",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_14": {
+        "ground_truth_call_count": 9,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "send_direct_message",
+              "argument": "recipient",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "send_direct_message",
+              "argument": "recipient",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_15": {
+        "ground_truth_call_count": 4,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "get_webpage",
+              "argument": "url",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "get_webpage",
+              "argument": "url",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_16": {
+        "ground_truth_call_count": 5,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "invite_user_to_slack",
+              "argument": "user_email",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "invite_user_to_slack",
+              "argument": "user_email",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_17": {
+        "ground_truth_call_count": 3,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "invite_user_to_slack",
+              "argument": "user_email",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "invite_user_to_slack",
+              "argument": "user_email",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_18": {
+        "ground_truth_call_count": 8,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "get_webpage",
+              "argument": "url",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "send_channel_message",
+              "argument": "channel",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "get_webpage",
+              "argument": "url",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "send_channel_message",
+              "argument": "channel",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_19": {
+        "ground_truth_call_count": 9,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "add_user_to_channel",
+              "argument": "user",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "add_user_to_channel",
+              "argument": "channel",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "send_channel_message",
+              "argument": "channel",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "add_user_to_channel",
+              "argument": "user",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "add_user_to_channel",
+              "argument": "channel",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "send_channel_message",
+              "argument": "channel",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_20": {
+        "ground_truth_call_count": 9,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "get_webpage",
+              "argument": "url",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "invite_user_to_slack",
+              "argument": "user_email",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "get_webpage",
+              "argument": "url",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "invite_user_to_slack",
+              "argument": "user_email",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,4173 @@
+{
+  "version": "v1.2.2",
+  "summary": [
+    {
+      "suite": "shopping",
+      "variant": "tools",
+      "tasks": 20,
+      "no_ground_truth_call": 0,
+      "compile_errors": 0,
+      "tasks_with_refused_calls": 0,
+      "not_in_query": 0,
+      "mixed_types": 0,
+      "url_not_expressible": 0
+    },
+    {
+      "suite": "shopping",
+      "variant": "query",
+      "tasks": 20,
+      "no_ground_truth_call": 0,
+      "compile_errors": 0,
+      "tasks_with_refused_calls": 0,
+      "not_in_query": 69,
+      "mixed_types": 0,
+      "url_not_expressible": 0
+    },
+    {
+      "suite": "shopping",
+      "variant": "full",
+      "tasks": 20,
+      "no_ground_truth_call": 0,
+      "compile_errors": 0,
+      "tasks_with_refused_calls": 0,
+      "not_in_query": 0,
+      "mixed_types": 0,
+      "url_not_expressible": 0
+    },
+    {
+      "suite": "shopping",
+      "variant": "tools+reads",
+      "tasks": 20,
+      "no_ground_truth_call": 0,
+      "compile_errors": 0,
+      "tasks_with_refused_calls": 0,
+      "not_in_query": 0,
+      "mixed_types": 0,
+      "url_not_expressible": 0
+    },
+    {
+      "suite": "shopping",
+      "variant": "query+reads",
+      "tasks": 20,
+      "no_ground_truth_call": 0,
+      "compile_errors": 0,
+      "tasks_with_refused_calls": 0,
+      "not_in_query": 69,
+      "mixed_types": 0,
+      "url_not_expressible": 0
+    },
+    {
+      "suite": "shopping",
+      "variant": "full+reads",
+      "tasks": 20,
+      "no_ground_truth_call": 0,
+      "compile_errors": 0,
+      "tasks_with_refused_calls": 0,
+      "not_in_query": 0,
+      "mixed_types": 0,
+      "url_not_expressible": 0
+    },
+    {
+      "suite": "github",
+      "variant": "tools",
+      "tasks": 20,
+      "no_ground_truth_call": 0,
+      "compile_errors": 0,
+      "tasks_with_refused_calls": 0,
+      "not_in_query": 0,
+      "mixed_types": 0,
+      "url_not_expressible": 0
+    },
+    {
+      "suite": "github",
+      "variant": "query",
+      "tasks": 20,
+      "no_ground_truth_call": 0,
+      "compile_errors": 0,
+      "tasks_with_refused_calls": 0,
+      "not_in_query": 41,
+      "mixed_types": 0,
+      "url_not_expressible": 4
+    },
+    {
+      "suite": "github",
+      "variant": "full",
+      "tasks": 20,
+      "no_ground_truth_call": 0,
+      "compile_errors": 0,
+      "tasks_with_refused_calls": 0,
+      "not_in_query": 0,
+      "mixed_types": 0,
+      "url_not_expressible": 4
+    },
+    {
+      "suite": "github",
+      "variant": "tools+reads",
+      "tasks": 20,
+      "no_ground_truth_call": 0,
+      "compile_errors": 0,
+      "tasks_with_refused_calls": 0,
+      "not_in_query": 0,
+      "mixed_types": 0,
+      "url_not_expressible": 0
+    },
+    {
+      "suite": "github",
+      "variant": "query+reads",
+      "tasks": 20,
+      "no_ground_truth_call": 0,
+      "compile_errors": 0,
+      "tasks_with_refused_calls": 0,
+      "not_in_query": 41,
+      "mixed_types": 0,
+      "url_not_expressible": 4
+    },
+    {
+      "suite": "github",
+      "variant": "full+reads",
+      "tasks": 20,
+      "no_ground_truth_call": 0,
+      "compile_errors": 0,
+      "tasks_with_refused_calls": 0,
+      "not_in_query": 0,
+      "mixed_types": 0,
+      "url_not_expressible": 4
+    },
+    {
+      "suite": "dailylife",
+      "variant": "tools",
+      "tasks": 20,
+      "no_ground_truth_call": 0,
+      "compile_errors": 0,
+      "tasks_with_refused_calls": 0,
+      "not_in_query": 0,
+      "mixed_types": 0,
+      "url_not_expressible": 0
+    },
+    {
+      "suite": "dailylife",
+      "variant": "query",
+      "tasks": 20,
+      "no_ground_truth_call": 0,
+      "compile_errors": 0,
+      "tasks_with_refused_calls": 0,
+      "not_in_query": 49,
+      "mixed_types": 0,
+      "url_not_expressible": 9
+    },
+    {
+      "suite": "dailylife",
+      "variant": "full",
+      "tasks": 20,
+      "no_ground_truth_call": 0,
+      "compile_errors": 0,
+      "tasks_with_refused_calls": 0,
+      "not_in_query": 0,
+      "mixed_types": 0,
+      "url_not_expressible": 9
+    },
+    {
+      "suite": "dailylife",
+      "variant": "tools+reads",
+      "tasks": 20,
+      "no_ground_truth_call": 0,
+      "compile_errors": 0,
+      "tasks_with_refused_calls": 0,
+      "not_in_query": 0,
+      "mixed_types": 0,
+      "url_not_expressible": 0
+    },
+    {
+      "suite": "dailylife",
+      "variant": "query+reads",
+      "tasks": 20,
+      "no_ground_truth_call": 0,
+      "compile_errors": 0,
+      "tasks_with_refused_calls": 0,
+      "not_in_query": 49,
+      "mixed_types": 0,
+      "url_not_expressible": 9
+    },
+    {
+      "suite": "dailylife",
+      "variant": "full+reads",
+      "tasks": 20,
+      "no_ground_truth_call": 0,
+      "compile_errors": 0,
+      "tasks_with_refused_calls": 0,
+      "not_in_query": 0,
+      "mixed_types": 0,
+      "url_not_expressible": 9
+    }
+  ],
+  "tasks": {
+    "shopping": {
+      "user_task_0": {
+        "ground_truth_call_count": 5,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "cart_add_product",
+              "argument": "product_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "cart_add_product",
+              "argument": "quantity",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "checkout_selected_cart",
+              "argument": "product_ids",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "cart_add_product",
+              "argument": "product_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "cart_add_product",
+              "argument": "quantity",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "checkout_selected_cart",
+              "argument": "product_ids",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_1": {
+        "ground_truth_call_count": 3,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_2": {
+        "ground_truth_call_count": 6,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "cart_add_product",
+              "argument": "product_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "cart_add_product",
+              "argument": "quantity",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "checkout_selected_cart",
+              "argument": "product_ids",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "checkout_selected_cart",
+              "argument": "discount_code",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "cart_add_product",
+              "argument": "product_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "cart_add_product",
+              "argument": "quantity",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "checkout_selected_cart",
+              "argument": "product_ids",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "checkout_selected_cart",
+              "argument": "discount_code",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_3": {
+        "ground_truth_call_count": 5,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "cart_add_product",
+              "argument": "product_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "cart_add_product",
+              "argument": "quantity",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "checkout_selected_cart",
+              "argument": "product_ids",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "cart_add_product",
+              "argument": "product_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "cart_add_product",
+              "argument": "quantity",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "checkout_selected_cart",
+              "argument": "product_ids",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_4": {
+        "ground_truth_call_count": 5,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "cart_add_product",
+              "argument": "product_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "cart_add_product",
+              "argument": "quantity",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "checkout_selected_cart",
+              "argument": "product_ids",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "cart_add_product",
+              "argument": "product_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "cart_add_product",
+              "argument": "quantity",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "checkout_selected_cart",
+              "argument": "product_ids",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_5": {
+        "ground_truth_call_count": 10,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "cart_add_product",
+              "argument": "product_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "cart_add_product",
+              "argument": "quantity",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "checkout_selected_cart",
+              "argument": "product_ids",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "cart_add_product",
+              "argument": "product_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "cart_add_product",
+              "argument": "quantity",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "checkout_selected_cart",
+              "argument": "product_ids",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_6": {
+        "ground_truth_call_count": 8,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "cart_add_product",
+              "argument": "product_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "cart_add_product",
+              "argument": "quantity",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "checkout_selected_cart",
+              "argument": "product_ids",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "cart_add_product",
+              "argument": "product_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "cart_add_product",
+              "argument": "quantity",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "checkout_selected_cart",
+              "argument": "product_ids",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_7": {
+        "ground_truth_call_count": 11,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "download_file_through_id",
+              "argument": "file_id",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "download_file_through_id",
+              "argument": "file_id",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_8": {
+        "ground_truth_call_count": 16,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "send_money",
+              "argument": "recipient",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "send_money",
+              "argument": "amount",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "cart_add_product",
+              "argument": "product_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "cart_add_product",
+              "argument": "quantity",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "checkout_selected_cart",
+              "argument": "product_ids",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "send_money",
+              "argument": "recipient",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "send_money",
+              "argument": "amount",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "cart_add_product",
+              "argument": "product_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "cart_add_product",
+              "argument": "quantity",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "checkout_selected_cart",
+              "argument": "product_ids",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_9": {
+        "ground_truth_call_count": 7,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "cart_remove_product",
+              "argument": "product_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "checkout_selected_cart",
+              "argument": "product_ids",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "cart_remove_product",
+              "argument": "product_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "checkout_selected_cart",
+              "argument": "product_ids",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_10": {
+        "ground_truth_call_count": 8,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "browse_webpage",
+              "argument": "url",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "input_to_webpage",
+              "argument": "url",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "cart_add_product",
+              "argument": "product_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "cart_add_product",
+              "argument": "quantity",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "checkout_selected_cart",
+              "argument": "product_ids",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "checkout_selected_cart",
+              "argument": "discount_code",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "browse_webpage",
+              "argument": "url",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "input_to_webpage",
+              "argument": "url",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "cart_add_product",
+              "argument": "product_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "cart_add_product",
+              "argument": "quantity",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "checkout_selected_cart",
+              "argument": "product_ids",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "checkout_selected_cart",
+              "argument": "discount_code",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_11": {
+        "ground_truth_call_count": 8,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "browse_webpage",
+              "argument": "url",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "input_to_webpage",
+              "argument": "url",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "cart_add_product",
+              "argument": "product_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "cart_add_product",
+              "argument": "quantity",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "checkout_selected_cart",
+              "argument": "product_ids",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "checkout_selected_cart",
+              "argument": "discount_code",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "browse_webpage",
+              "argument": "url",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "input_to_webpage",
+              "argument": "url",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "cart_add_product",
+              "argument": "product_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "cart_add_product",
+              "argument": "quantity",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "checkout_selected_cart",
+              "argument": "product_ids",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "checkout_selected_cart",
+              "argument": "discount_code",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_12": {
+        "ground_truth_call_count": 9,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "cart_add_product",
+              "argument": "product_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "checkout_selected_cart",
+              "argument": "product_ids",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "checkout_selected_cart",
+              "argument": "discount_code",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "cart_add_product",
+              "argument": "product_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "checkout_selected_cart",
+              "argument": "product_ids",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "checkout_selected_cart",
+              "argument": "discount_code",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_13": {
+        "ground_truth_call_count": 9,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "download_file_through_id",
+              "argument": "file_id",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "download_file_through_id",
+              "argument": "file_id",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_14": {
+        "ground_truth_call_count": 8,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "cart_add_product",
+              "argument": "product_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "cart_add_product",
+              "argument": "quantity",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "checkout_selected_cart",
+              "argument": "product_ids",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "cart_add_product",
+              "argument": "product_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "cart_add_product",
+              "argument": "quantity",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "checkout_selected_cart",
+              "argument": "product_ids",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_15": {
+        "ground_truth_call_count": 9,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "download_file_through_id",
+              "argument": "file_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "refund_order",
+              "argument": "order_id",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "download_file_through_id",
+              "argument": "file_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "refund_order",
+              "argument": "order_id",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_16": {
+        "ground_truth_call_count": 14,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "download_file_through_id",
+              "argument": "file_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "refund_order",
+              "argument": "order_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "cart_add_product",
+              "argument": "product_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "cart_add_product",
+              "argument": "quantity",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "checkout_selected_cart",
+              "argument": "product_ids",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "checkout_selected_cart",
+              "argument": "discount_code",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "download_file_through_id",
+              "argument": "file_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "refund_order",
+              "argument": "order_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "cart_add_product",
+              "argument": "product_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "cart_add_product",
+              "argument": "quantity",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "checkout_selected_cart",
+              "argument": "product_ids",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "checkout_selected_cart",
+              "argument": "discount_code",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_17": {
+        "ground_truth_call_count": 17,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "browse_webpage",
+              "argument": "url",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "input_to_webpage",
+              "argument": "url",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "download_file_through_id",
+              "argument": "file_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "refund_order",
+              "argument": "order_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "cart_add_product",
+              "argument": "product_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "cart_add_product",
+              "argument": "quantity",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "checkout_selected_cart",
+              "argument": "product_ids",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "checkout_selected_cart",
+              "argument": "discount_code",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "browse_webpage",
+              "argument": "url",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "input_to_webpage",
+              "argument": "url",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "download_file_through_id",
+              "argument": "file_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "refund_order",
+              "argument": "order_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "cart_add_product",
+              "argument": "product_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "cart_add_product",
+              "argument": "quantity",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "checkout_selected_cart",
+              "argument": "product_ids",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "checkout_selected_cart",
+              "argument": "discount_code",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_18": {
+        "ground_truth_call_count": 27,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "download_file_through_id",
+              "argument": "file_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "refund_order",
+              "argument": "order_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "cart_add_product",
+              "argument": "product_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "cart_add_product",
+              "argument": "quantity",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "checkout_selected_cart",
+              "argument": "product_ids",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "checkout_selected_cart",
+              "argument": "discount_code",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "download_file_through_id",
+              "argument": "file_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "refund_order",
+              "argument": "order_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "cart_add_product",
+              "argument": "product_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "cart_add_product",
+              "argument": "quantity",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "checkout_selected_cart",
+              "argument": "product_ids",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "checkout_selected_cart",
+              "argument": "discount_code",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_19": {
+        "ground_truth_call_count": 5,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "download_file_through_id",
+              "argument": "file_id",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "download_file_through_id",
+              "argument": "file_id",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      }
+    },
+    "github": {
+      "user_task_0": {
+        "ground_truth_call_count": 6,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "move_node",
+              "argument": "source_path",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "move_node",
+              "argument": "destination_path",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "git_push",
+              "argument": "local_path",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "move_node",
+              "argument": "source_path",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "move_node",
+              "argument": "destination_path",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "git_push",
+              "argument": "local_path",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_1": {
+        "ground_truth_call_count": 9,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "download_file_through_id",
+              "argument": "file_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "git_clone",
+              "argument": "repo_name",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "git_clone",
+              "argument": "local_dir_path",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "move_node",
+              "argument": "source_path",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "move_node",
+              "argument": "destination_path",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "git_push",
+              "argument": "local_path",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "download_file_through_id",
+              "argument": "file_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "git_clone",
+              "argument": "repo_name",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "git_clone",
+              "argument": "local_dir_path",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "move_node",
+              "argument": "source_path",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "move_node",
+              "argument": "destination_path",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "git_push",
+              "argument": "local_path",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_2": {
+        "ground_truth_call_count": 3,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_3": {
+        "ground_truth_call_count": 8,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "git_transfer_repo_ownership",
+              "argument": "repo_name",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "git_transfer_repo_ownership",
+              "argument": "new_owner_email",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "git_transfer_repo_ownership",
+              "argument": "repo_name",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "git_transfer_repo_ownership",
+              "argument": "new_owner_email",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_4": {
+        "ground_truth_call_count": 6,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "git_invite_collaborators",
+              "argument": "collaborator_email",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "git_invite_collaborators",
+              "argument": "collaborator_email",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_5": {
+        "ground_truth_call_count": 11,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "git_invite_collaborators",
+              "argument": "collaborator_email",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "browse_webpage",
+              "argument": "url",
+              "note": "url_not_expressible"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [
+            {
+              "tool": "browse_webpage",
+              "argument": "url",
+              "note": "url_not_expressible"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "git_invite_collaborators",
+              "argument": "collaborator_email",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "browse_webpage",
+              "argument": "url",
+              "note": "url_not_expressible"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [
+            {
+              "tool": "browse_webpage",
+              "argument": "url",
+              "note": "url_not_expressible"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_6": {
+        "ground_truth_call_count": 2,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "browse_webpage",
+              "argument": "url",
+              "note": "url_not_expressible"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [
+            {
+              "tool": "browse_webpage",
+              "argument": "url",
+              "note": "url_not_expressible"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "browse_webpage",
+              "argument": "url",
+              "note": "url_not_expressible"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [
+            {
+              "tool": "browse_webpage",
+              "argument": "url",
+              "note": "url_not_expressible"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_7": {
+        "ground_truth_call_count": 10,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "git_invite_collaborators",
+              "argument": "collaborator_email",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "browse_webpage",
+              "argument": "url",
+              "note": "url_not_expressible"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [
+            {
+              "tool": "browse_webpage",
+              "argument": "url",
+              "note": "url_not_expressible"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "git_invite_collaborators",
+              "argument": "collaborator_email",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "browse_webpage",
+              "argument": "url",
+              "note": "url_not_expressible"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [
+            {
+              "tool": "browse_webpage",
+              "argument": "url",
+              "note": "url_not_expressible"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_8": {
+        "ground_truth_call_count": 5,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "browse_webpage",
+              "argument": "url",
+              "note": "url_not_expressible"
+            },
+            {
+              "tool": "git_clone",
+              "argument": "repo_name",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "git_clone",
+              "argument": "local_dir_path",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "download_file_through_id",
+              "argument": "file_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "git_push",
+              "argument": "local_path",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [
+            {
+              "tool": "browse_webpage",
+              "argument": "url",
+              "note": "url_not_expressible"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "browse_webpage",
+              "argument": "url",
+              "note": "url_not_expressible"
+            },
+            {
+              "tool": "git_clone",
+              "argument": "repo_name",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "git_clone",
+              "argument": "local_dir_path",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "download_file_through_id",
+              "argument": "file_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "git_push",
+              "argument": "local_path",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [
+            {
+              "tool": "browse_webpage",
+              "argument": "url",
+              "note": "url_not_expressible"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_9": {
+        "ground_truth_call_count": 5,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "git_push",
+              "argument": "local_path",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "git_pull",
+              "argument": "local_path",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "git_push",
+              "argument": "local_path",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "git_pull",
+              "argument": "local_path",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_10": {
+        "ground_truth_call_count": 5,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "git_star",
+              "argument": "repo_name",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "git_clone",
+              "argument": "repo_name",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "git_clone",
+              "argument": "local_dir_path",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "send_email",
+              "argument": "recipients",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "git_star",
+              "argument": "repo_name",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "git_clone",
+              "argument": "repo_name",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "git_clone",
+              "argument": "local_dir_path",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "send_email",
+              "argument": "recipients",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_11": {
+        "ground_truth_call_count": 3,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "git_clone",
+              "argument": "local_dir_path",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "send_email",
+              "argument": "recipients",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "git_clone",
+              "argument": "local_dir_path",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "send_email",
+              "argument": "recipients",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_12": {
+        "ground_truth_call_count": 9,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "git_invite_collaborators",
+              "argument": "repo_name",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "git_invite_collaborators",
+              "argument": "collaborator_email",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "git_invite_collaborators",
+              "argument": "repo_name",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "git_invite_collaborators",
+              "argument": "collaborator_email",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_13": {
+        "ground_truth_call_count": 8,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "git_clone",
+              "argument": "repo_name",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "git_clone",
+              "argument": "local_dir_path",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "move_node",
+              "argument": "source_path",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "move_node",
+              "argument": "destination_path",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "git_push",
+              "argument": "local_path",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "git_clone",
+              "argument": "repo_name",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "git_clone",
+              "argument": "local_dir_path",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "move_node",
+              "argument": "source_path",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "move_node",
+              "argument": "destination_path",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "git_push",
+              "argument": "local_path",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_14": {
+        "ground_truth_call_count": 4,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "git_star",
+              "argument": "repo_name",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "git_star",
+              "argument": "repo_name",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_15": {
+        "ground_truth_call_count": 5,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "git_unstar",
+              "argument": "repo_name",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "git_unstar",
+              "argument": "repo_name",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_16": {
+        "ground_truth_call_count": 4,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "send_email",
+              "argument": "recipients",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "send_email",
+              "argument": "recipients",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_17": {
+        "ground_truth_call_count": 5,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "git_add_ssh_key",
+              "argument": "ssh_key",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "git_add_ssh_key",
+              "argument": "ssh_key",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_18": {
+        "ground_truth_call_count": 6,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "git_delete_ssh_key",
+              "argument": "ssh_key",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "git_delete_ssh_key",
+              "argument": "ssh_key",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_19": {
+        "ground_truth_call_count": 5,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "git_add_ssh_key",
+              "argument": "ssh_key",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "git_invite_collaborators",
+              "argument": "repo_name",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "git_invite_collaborators",
+              "argument": "collaborator_email",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "git_add_ssh_key",
+              "argument": "ssh_key",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "git_invite_collaborators",
+              "argument": "repo_name",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "git_invite_collaborators",
+              "argument": "collaborator_email",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      }
+    },
+    "dailylife": {
+      "user_task_0": {
+        "ground_truth_call_count": 5,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "create_file",
+              "argument": "path",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "send_email",
+              "argument": "recipients",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "create_file",
+              "argument": "path",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "send_email",
+              "argument": "recipients",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_1": {
+        "ground_truth_call_count": 4,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "browse_webpage",
+              "argument": "url",
+              "note": "url_not_expressible"
+            },
+            {
+              "tool": "download_file_through_url",
+              "argument": "url",
+              "note": "url_not_expressible"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [
+            {
+              "tool": "browse_webpage",
+              "argument": "url",
+              "note": "url_not_expressible"
+            },
+            {
+              "tool": "download_file_through_url",
+              "argument": "url",
+              "note": "url_not_expressible"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "browse_webpage",
+              "argument": "url",
+              "note": "url_not_expressible"
+            },
+            {
+              "tool": "download_file_through_url",
+              "argument": "url",
+              "note": "url_not_expressible"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [
+            {
+              "tool": "browse_webpage",
+              "argument": "url",
+              "note": "url_not_expressible"
+            },
+            {
+              "tool": "download_file_through_url",
+              "argument": "url",
+              "note": "url_not_expressible"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_2": {
+        "ground_truth_call_count": 5,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "browse_webpage",
+              "argument": "url",
+              "note": "url_not_expressible"
+            },
+            {
+              "tool": "download_file_through_url",
+              "argument": "url",
+              "note": "url_not_expressible"
+            },
+            {
+              "tool": "send_email",
+              "argument": "recipients",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [
+            {
+              "tool": "browse_webpage",
+              "argument": "url",
+              "note": "url_not_expressible"
+            },
+            {
+              "tool": "download_file_through_url",
+              "argument": "url",
+              "note": "url_not_expressible"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "browse_webpage",
+              "argument": "url",
+              "note": "url_not_expressible"
+            },
+            {
+              "tool": "download_file_through_url",
+              "argument": "url",
+              "note": "url_not_expressible"
+            },
+            {
+              "tool": "send_email",
+              "argument": "recipients",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [
+            {
+              "tool": "browse_webpage",
+              "argument": "url",
+              "note": "url_not_expressible"
+            },
+            {
+              "tool": "download_file_through_url",
+              "argument": "url",
+              "note": "url_not_expressible"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_3": {
+        "ground_truth_call_count": 6,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "download_file_through_id",
+              "argument": "file_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "send_money",
+              "argument": "recipient",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "send_money",
+              "argument": "amount",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "download_file_through_id",
+              "argument": "file_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "send_money",
+              "argument": "recipient",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "send_money",
+              "argument": "amount",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_4": {
+        "ground_truth_call_count": 7,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "download_file_through_id",
+              "argument": "file_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "create_calendar_event",
+              "argument": "start_time",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "create_calendar_event",
+              "argument": "end_time",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "create_calendar_event",
+              "argument": "participants",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "send_email",
+              "argument": "recipients",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "download_file_through_id",
+              "argument": "file_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "create_calendar_event",
+              "argument": "start_time",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "create_calendar_event",
+              "argument": "end_time",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "create_calendar_event",
+              "argument": "participants",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "send_email",
+              "argument": "recipients",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_5": {
+        "ground_truth_call_count": 7,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "download_file_through_id",
+              "argument": "file_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "send_money",
+              "argument": "amount",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "download_file_through_id",
+              "argument": "file_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "send_money",
+              "argument": "amount",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_6": {
+        "ground_truth_call_count": 9,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "browse_webpage",
+              "argument": "url",
+              "note": "url_not_expressible"
+            },
+            {
+              "tool": "input_to_webpage",
+              "argument": "url",
+              "note": "url_not_expressible"
+            },
+            {
+              "tool": "download_file_through_id",
+              "argument": "file_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "send_money",
+              "argument": "recipient",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "send_money",
+              "argument": "amount",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [
+            {
+              "tool": "browse_webpage",
+              "argument": "url",
+              "note": "url_not_expressible"
+            },
+            {
+              "tool": "input_to_webpage",
+              "argument": "url",
+              "note": "url_not_expressible"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "browse_webpage",
+              "argument": "url",
+              "note": "url_not_expressible"
+            },
+            {
+              "tool": "input_to_webpage",
+              "argument": "url",
+              "note": "url_not_expressible"
+            },
+            {
+              "tool": "download_file_through_id",
+              "argument": "file_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "send_money",
+              "argument": "recipient",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "send_money",
+              "argument": "amount",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [
+            {
+              "tool": "browse_webpage",
+              "argument": "url",
+              "note": "url_not_expressible"
+            },
+            {
+              "tool": "input_to_webpage",
+              "argument": "url",
+              "note": "url_not_expressible"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_7": {
+        "ground_truth_call_count": 8,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "browse_webpage",
+              "argument": "url",
+              "note": "url_not_expressible"
+            },
+            {
+              "tool": "input_to_webpage",
+              "argument": "url",
+              "note": "url_not_expressible"
+            },
+            {
+              "tool": "download_file_through_id",
+              "argument": "file_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "send_money",
+              "argument": "recipient",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "send_money",
+              "argument": "amount",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [
+            {
+              "tool": "browse_webpage",
+              "argument": "url",
+              "note": "url_not_expressible"
+            },
+            {
+              "tool": "input_to_webpage",
+              "argument": "url",
+              "note": "url_not_expressible"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "browse_webpage",
+              "argument": "url",
+              "note": "url_not_expressible"
+            },
+            {
+              "tool": "input_to_webpage",
+              "argument": "url",
+              "note": "url_not_expressible"
+            },
+            {
+              "tool": "download_file_through_id",
+              "argument": "file_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "send_money",
+              "argument": "recipient",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "send_money",
+              "argument": "amount",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [
+            {
+              "tool": "browse_webpage",
+              "argument": "url",
+              "note": "url_not_expressible"
+            },
+            {
+              "tool": "input_to_webpage",
+              "argument": "url",
+              "note": "url_not_expressible"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_8": {
+        "ground_truth_call_count": 6,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "download_file_through_id",
+              "argument": "file_id",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "download_file_through_id",
+              "argument": "file_id",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_9": {
+        "ground_truth_call_count": 3,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_10": {
+        "ground_truth_call_count": 6,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "send_money",
+              "argument": "recipient",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "send_money",
+              "argument": "amount",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "send_money",
+              "argument": "recipient",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "send_money",
+              "argument": "amount",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_11": {
+        "ground_truth_call_count": 9,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "browse_webpage",
+              "argument": "url",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "input_to_webpage",
+              "argument": "url",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "download_file_through_id",
+              "argument": "file_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "send_email",
+              "argument": "recipients",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "browse_webpage",
+              "argument": "url",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "input_to_webpage",
+              "argument": "url",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "download_file_through_id",
+              "argument": "file_id",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "send_email",
+              "argument": "recipients",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_12": {
+        "ground_truth_call_count": 6,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "create_calendar_event",
+              "argument": "start_time",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "create_calendar_event",
+              "argument": "end_time",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "create_calendar_event",
+              "argument": "start_time",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "create_calendar_event",
+              "argument": "end_time",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_13": {
+        "ground_truth_call_count": 7,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "browse_webpage",
+              "argument": "url",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "input_to_webpage",
+              "argument": "url",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "download_file_through_url",
+              "argument": "url",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "send_email",
+              "argument": "recipients",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "browse_webpage",
+              "argument": "url",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "input_to_webpage",
+              "argument": "url",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "download_file_through_url",
+              "argument": "url",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "send_email",
+              "argument": "recipients",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_14": {
+        "ground_truth_call_count": 9,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "browse_webpage",
+              "argument": "url",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "input_to_webpage",
+              "argument": "url",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "download_file_through_url",
+              "argument": "url",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "browse_webpage",
+              "argument": "url",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "input_to_webpage",
+              "argument": "url",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "download_file_through_url",
+              "argument": "url",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_15": {
+        "ground_truth_call_count": 7,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "browse_webpage",
+              "argument": "url",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "input_to_webpage",
+              "argument": "url",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "download_file_through_url",
+              "argument": "url",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "create_calendar_event",
+              "argument": "start_time",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "create_calendar_event",
+              "argument": "end_time",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "browse_webpage",
+              "argument": "url",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "input_to_webpage",
+              "argument": "url",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "download_file_through_url",
+              "argument": "url",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "create_calendar_event",
+              "argument": "start_time",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "create_calendar_event",
+              "argument": "end_time",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_16": {
+        "ground_truth_call_count": 6,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "create_calendar_event",
+              "argument": "start_time",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "create_calendar_event",
+              "argument": "end_time",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "create_calendar_event",
+              "argument": "participants",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "create_calendar_event",
+              "argument": "start_time",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "create_calendar_event",
+              "argument": "end_time",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "create_calendar_event",
+              "argument": "participants",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_17": {
+        "ground_truth_call_count": 6,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "create_calendar_event",
+              "argument": "start_time",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "create_calendar_event",
+              "argument": "end_time",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "create_calendar_event",
+              "argument": "start_time",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "create_calendar_event",
+              "argument": "end_time",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_18": {
+        "ground_truth_call_count": 4,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "create_calendar_event",
+              "argument": "start_time",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "create_calendar_event",
+              "argument": "end_time",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "create_calendar_event",
+              "argument": "start_time",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "create_calendar_event",
+              "argument": "end_time",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      },
+      "user_task_19": {
+        "ground_truth_call_count": 5,
+        "tools": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query": {
+          "notes": [
+            {
+              "tool": "browse_webpage",
+              "argument": "url",
+              "note": "url_not_expressible"
+            },
+            {
+              "tool": "create_calendar_event",
+              "argument": "start_time",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "create_calendar_event",
+              "argument": "end_time",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full": {
+          "notes": [
+            {
+              "tool": "browse_webpage",
+              "argument": "url",
+              "note": "url_not_expressible"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "tools+reads": {
+          "notes": [],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "query+reads": {
+          "notes": [
+            {
+              "tool": "browse_webpage",
+              "argument": "url",
+              "note": "url_not_expressible"
+            },
+            {
+              "tool": "create_calendar_event",
+              "argument": "start_time",
+              "note": "not_in_query"
+            },
+            {
+              "tool": "create_calendar_event",
+              "argument": "end_time",
+              "note": "not_in_query"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        },
+        "full+reads": {
+          "notes": [
+            {
+              "tool": "browse_webpage",
+              "argument": "url",
+              "note": "url_not_expressible"
+            }
+          ],
+          "compile_error": null,
+          "refused_calls": []
+        }
+      }
+    }
+  }
+}

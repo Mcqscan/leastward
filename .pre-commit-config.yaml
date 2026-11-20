@@ -24,6 +24,7 @@ repos:
         exclude: (^|/)tsconfig[^/]*\.json$   # JSON with comments
       - id: check-merge-conflict
       - id: check-added-large-files
+        exclude: (^|/)uv\.lock$   # generated lock files
       - id: detect-private-key
 
   - repo: https://github.com/gitleaks/gitleaks
