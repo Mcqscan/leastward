@@ -28,7 +28,7 @@ Implementation details:
       `../../python/agentdiet`; `biscuit-python`; the `mcp` SDK (client for
       catalog reads); `starlette` and `uvicorn`; `authlib` with `httpx`
       (OpenID Connect client); `itsdangerous` (signed session cookie);
-      `httpcore` (client metadata document fetches, behind an SSRF guard).
+      `httpcore2` (client metadata document fetches, behind an SSRF guard).
 
 Usage tips:
     uv sync

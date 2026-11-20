@@ -24,7 +24,7 @@ Usage tips:
 import socket
 
 import anyio
-import httpcore
+import httpcore2
 import pytest
 from agentdiet_issuer import client_metadata
 from agentdiet_issuer.client_metadata import (
@@ -211,7 +211,7 @@ def make_guarded_resolver(monkeypatch, address_list):
 
     monkeypatch.setattr(client_metadata.anyio, "getaddrinfo", getaddrinfo)
     inner = RecordingBackend(make_http_response(make_document_dict()))
-    pool = httpcore.AsyncConnectionPool(network_backend=GuardedNetworkBackend(inner))
+    pool = httpcore2.AsyncConnectionPool(network_backend=GuardedNetworkBackend(inner))
     return ClientMetadataResolver(pool=pool), inner
 
 
@@ -252,7 +252,7 @@ def test_guard_refuses_unresolvable_host(monkeypatch):
 
 
 def test_guard_refuses_unix_sockets():
-    with pytest.raises(httpcore.ConnectError):
+    with pytest.raises(httpcore2.ConnectError):
         anyio.run(GuardedNetworkBackend().connect_unix_socket, "/run/x.sock")
 
 
