@@ -268,7 +268,7 @@ def type_values():
 
 
 @st.composite
-def schemas(draw, max_leaves=10):
+def schemas(draw, max_leaves=10, min_properties=0):
     """Draw a tool `inputSchema`: an object of typed nodes, with `$defs` and references."""
     def_name_list = draw(st.lists(st.sampled_from(["A", "B", "C"]), max_size=3, unique=True))
     ref = (st.sampled_from([f"#/$defs/{name}" for name in def_name_list]) if def_name_list
@@ -300,7 +300,8 @@ def schemas(draw, max_leaves=10):
         return st.one_of(node, union.map(lambda pair: {pair[0]: pair[1]}))
 
     node = st.recursive(leaf, extend, max_leaves=max_leaves)
-    property_dict = draw(st.dictionaries(st.sampled_from(PROPERTY_NAME_LIST), node, max_size=4))
+    property_dict = draw(st.dictionaries(st.sampled_from(PROPERTY_NAME_LIST), node,
+                                         min_size=min_properties, max_size=4))
     schema = {"type": "object", "properties": property_dict}
     if def_name_list:
         schema["$defs"] = {name: draw(node) for name in def_name_list}

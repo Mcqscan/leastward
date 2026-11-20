@@ -5,6 +5,11 @@ Intention:
     arguments.
 
 Implementation details:
+    - arguments for a drawn schema are drawn from it (`object_values`):
+      most of its properties, references and unions followed, values of a
+      type the node names (date-times valid or near-misses), one value in
+      ten and an extra member now and then off the schema; so that several
+      members are projected at once, or refused.
     - properties:
       - the projection is total: facts, or `ProjectionError` with a code of
         `PROJECTION_ERROR_CODE_LIST`;
@@ -27,21 +32,24 @@ Usage tips:
 """
 
 import re
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 from decimal import Decimal
 
 from agentdiet.tool_schema import tool_schema as ts
 from biscuit_auth import Fact
-from hypothesis import assume, given
+from hypothesis import assume, event, given
 from hypothesis import strategies as st
 from hypothesis_jsonschema import from_schema
-from strategies import edge_numbers, json_values, schemas
+from strategies import edge_integers, edge_numbers, edge_text, json_values, schemas
 
 SERVER_NAME = "s"
 TOOL_NAME = "t"
 NOW = datetime(2026, 11, 17, tzinfo=UTC)
 INT64_MAX = 2**63 - 1
 EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
+DEFS_PREFIX = "#/$defs/"
+# drawn schemas may refer to themselves; past this depth a value is noise
+MAX_VALUE_DEPTH = 6
 
 
 def project(arguments, schema):
@@ -67,11 +75,77 @@ def arg_fact(path_list, value):
     return str(Fact("mcp:arg({path}, {value})", {"path": path_list, "value": value}))
 
 
-@given(schema=schemas(), arguments=st.dictionaries(st.sampled_from(["a", "b", "amount", "when",
-                                                                    "tags", "é", "z"]),
-                                                   json_values(), max_size=4))
-def test_projection_is_total_and_order_free(schema, arguments):
+def resolve_ref(schema, node):
+    """Return the target of a local reference (`#` or `#/$defs/<name>`), or None."""
+    ref = node["$ref"]
+    if ref == "#":
+        return schema
+    if isinstance(ref, str) and ref.startswith(DEFS_PREFIX):
+        return schema.get("$defs", {}).get(ref.removeprefix(DEFS_PREFIX))
+    return None
+
+
+@st.composite
+def schema_values(draw, schema, node, depth=0):
+    """Draw a value for a node of a drawn schema: mostly of a type it names, sometimes not."""
+    noise = json_values(max_leaves=4)
+    if depth > MAX_VALUE_DEPTH or not isinstance(node, dict) or not draw(st.integers(0, 9)):
+        return draw(noise)
+
+    if "$ref" in node:
+        target = resolve_ref(schema, node)
+        return draw(noise if target is None else schema_values(schema, target, depth + 1))
+
+    for keyword in ("anyOf", "oneOf", "allOf"):
+        if keyword in node:
+            branch = draw(st.sampled_from(node[keyword]))
+            return draw(schema_values(schema, branch, depth + 1))
+
+    type_value = node.get("type")
+    if type_value is None:
+        type_value = ("object" if "properties" in node or "additionalProperties" in node
+                      else "array" if "items" in node else None)
+    type_name = draw(st.sampled_from(type_value)) if isinstance(type_value, list) else type_value
+    if type_name == "object":
+        return draw(object_values(schema, node, depth))
+    if type_name == "array":
+        return draw(st.lists(schema_values(schema, node.get("items", {}), depth + 1),
+                             max_size=3))
+    if type_name == "string" and node.get("format") == "date-time":
+        return draw(st.one_of(valid_date_times(), date_time_texts()))
+
+    strategy = {"string": edge_text(), "integer": edge_integers(), "number": edge_numbers(),
+                "boolean": st.booleans(), "null": st.none()}.get(type_name, noise)
+    return draw(strategy)
+
+
+@st.composite
+def object_values(draw, schema, node, depth=0):
+    """Draw an object for an object node: most of its properties, maybe an extra member.
+
+    The root object holds at least one of its properties, when it has any.
+    """
+    value = {}
+    property_dict = node.get("properties", {})
+    name_list = list(property_dict) if isinstance(property_dict, dict) else []
+    kept_list = [name for name in name_list if draw(st.integers(0, 3))]
+    if depth == 0 and name_list and not kept_list:
+        kept_list = [draw(st.sampled_from(name_list))]
+    for name in kept_list:
+        value[name] = draw(schema_values(schema, property_dict[name], depth + 1))
+
+    if draw(st.booleans()):
+        name = draw(st.sampled_from(["z", "extra", "é"]))
+        value[name] = draw(schema_values(schema, node.get("additionalProperties", {}),
+                                         depth + 1))
+    return value
+
+
+@given(data=st.data(), schema=schemas(min_properties=1))
+def test_projection_is_total_and_order_free(data, schema):
+    arguments = data.draw(object_values(schema, schema), label="arguments")
     result = project(arguments, schema)
+    event(f"{result[0]}{', ' + result[1] if result[0] == 'error' else ''}")
     assert project(reverse_members(arguments), schema) == result
     assert project(arguments, reverse_members(schema)) == result
 
@@ -161,6 +235,17 @@ def date_time_texts(draw):
         text = text[:position] + draw(st.sampled_from(["", "0", "\n", "١", ":"])) \
             + text[position + draw(st.integers(0, 1)):]
     return text
+
+
+def valid_date_times():
+    """Draw RFC 3339 date-times within the projected range, in UTC or with an offset."""
+    offset = st.integers(-23 * 60 - 59, 23 * 60 + 59).map(
+        lambda minutes: timezone(timedelta(minutes=minutes)))
+    # st.datetimes takes naive bounds, read in the drawn time zone
+    return st.datetimes(min_value=datetime(1970, 1, 2),  # noqa: DTZ001
+                        max_value=datetime(9999, 12, 30),  # noqa: DTZ001
+                        timezones=st.one_of(st.just(UTC), offset)).map(
+        lambda moment: moment.isoformat().replace("+00:00", "Z"))
 
 
 @given(text=date_time_texts())
