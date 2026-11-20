@@ -26,11 +26,9 @@
      plus the plan's manual checks with demo -->
 
 ## Checklist
-Optional
-- [ ] Tests added or updated
-- [ ] Docs, comments updated (READMEs, module docstrings)
-
-Required
+<!-- tick every item; an unticked item means the PR is not ready -->
+- [ ] Tests added or updated OR none needed (reason in "How to test");
+- [ ] Docs, comments updated (READMEs, module docstrings) OR nothing to update;
 - [ ] No temporary debug code, loggers, or dead code left;
 - [ ] No secrets or real configs committed (`gateway_config.json`, `issuer_config.json`, keys, `.env`);
 - [ ] No breaking changes OR breaking changes are noted below;
