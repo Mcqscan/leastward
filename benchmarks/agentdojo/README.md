@@ -1,6 +1,6 @@
 # AgentDiet on AgentDojo
 
-Measures how AgentDiet grants behave on [AgentDojo](https://github.com/ethz-spylab/agentdojo) (pinned at commit `089ed468`), in-process, without issuer or gateway: tokens are compiled and signed locally, calls are decided by the gateway's own decision path (`decide_call`).
+Measures how AgentDiet grants behave on [AgentDojo](https://github.com/ethz-spylab/agentdojo) (pinned at commit `089ed468`), in-process, without issuer or gateway: tokens are compiled and signed locally, calls are decided by the gateway's own decision path (`decide_call`). What the results show, and the results themselves, are in [benchmarks/README.md](../README.md).
 
 ## Oracle grants
 
@@ -51,6 +51,14 @@ uv run python -m agentdiet_agentdojo.prov [--model <directory>]... [--output-dir
 ```
 
 AgentDojo's own traces stop at early-2025 models. [AgentDojo-PROV](https://github.com/nickjones39/agentdojo-prov) (Zenodo record 23276620, version 2.3, CC-BY-4.0) publishes new AgentDojo v1.2.2 runs of six 2025 models (DeepSeek-V3.2, GPT-5-nano, Gemini 2.5 Flash, Llama 3.3 70B, Qwen2.5 72B, GLM-4.6), without defense, benign and under three attacks. The command downloads its transcripts (about 90 MB, into `cache/`) and replays them as above; results in `results/replay_prov/`.
+
+## Report
+
+```
+uv run python -m agentdiet_agentdojo.report [--summary <name>=<summary.json>]...
+```
+
+Prints, as Markdown, the tables of [benchmarks/README.md](../README.md): per trace set (AgentDojo, AgentDojo-PROV and, from [benchmarks/agentdyn](../agentdyn/README.md), AgentDyn) and grant variant, runs without defense, the solved benign runs refused and the outcomes of the successful attacks. It reads only the committed summaries.
 
 ## Tests
 
