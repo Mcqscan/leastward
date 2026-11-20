@@ -1,0 +1,75 @@
+# Dependency audit: pip-audit checks every uv lock file of the repository
+# against the known vulnerabilities of the Python packages it locks (PyPI
+# advisory database). Dev dependencies are left out. It runs:
+# - every night (03:00 UTC), on main (GitHub runs schedules on the default
+#   branch only); a failed scheduled run is notified to whoever last changed
+#   the schedule;
+# - on a push, to any branch, that changes a lock file, the ignore list or
+#   this workflow;
+# - by hand: gh workflow run dependency_audit.yaml --ref <branch>
+# One job per lock file, so a finding names its project. Each lock is
+# exported to a hashed requirements file and audited without installing
+# anything; the repository's own packages are left out of the export (they
+# are not on PyPI). Advisories listed in .github/pip_audit_ignore.txt are
+# ignored, with the reasons given there.
+# Fix a finding with `uv lock --upgrade-package <name>` in the project of the
+# lock file.
+
+name: dependency audit
+
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  push:
+    paths:
+      - "**/uv.lock"
+      - .github/pip_audit_ignore.txt
+      - .github/workflows/dependency_audit.yaml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pip-audit:
+    name: pip-audit (${{ matrix.project }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - project: .
+            export_flags: --all-packages --no-emit-workspace
+          - project: integrations/google_adk
+            export_flags: --no-emit-project --no-emit-package agentdiet
+          - project: integrations/mcp_server
+            export_flags: --no-emit-project --no-emit-package agentdiet
+          - project: demo/browser_tests
+            export_flags: --no-emit-project
+          - project: demo/notes_server_2025
+            export_flags: --no-emit-project
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: ${{ matrix.project }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
+      - name: Export the lock file
+        env:
+          EXPORT_FLAGS: ${{ matrix.export_flags }}
+        run: |
+          # EXPORT_FLAGS is split into flags on purpose
+          # shellcheck disable=SC2086
+          uv export --quiet --frozen --no-dev $EXPORT_FLAGS --format requirements-txt \
+            -o "$RUNNER_TEMP/requirements.txt"
+      - name: Audit
+        run: |
+          ignore_flag_list=()
+          while read -r vuln_id _; do
+            case "$vuln_id" in "" | "#"*) continue ;; esac
+            ignore_flag_list+=(--ignore-vuln "$vuln_id")
+          done < "$GITHUB_WORKSPACE/.github/pip_audit_ignore.txt"
+          echo "ignored: ${ignore_flag_list[*]:-none}"
+          uvx pip-audit==2.10.1 --require-hashes --disable-pip --progress-spinner off \
+            --desc on -r "$RUNNER_TEMP/requirements.txt" "${ignore_flag_list[@]}"

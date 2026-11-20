@@ -1,0 +1,15 @@
+# Advisories that the dependency audit (.github/workflows/dependency_audit.yaml)
+# tells pip-audit to ignore, in every lock file it checks.
+#
+# Upgrading comes first: `uv lock --upgrade-package <name>` in the project of
+# the lock file. Ignore an advisory only when it cannot apply to this project
+# (vulnerable code never reached, conditions that never hold) or when no fixed
+# version can be installed yet (none released, or another dependency caps the
+# version below the fix).
+#
+# One advisory per line: its id as pip-audit prints it (CVE, GHSA or PYSEC),
+# then a comment with the package, the lock files concerned, the reason, and
+# the date to check it again; remove the line once a fix is locked.
+#   CVE-2026-00000  # somepackage (uv.lock): no fixed release yet; review 2026-12-31
+#
+# Lines starting with `#` and empty lines are skipped.
