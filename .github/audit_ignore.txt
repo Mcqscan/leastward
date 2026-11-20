@@ -1,0 +1,19 @@
+# Advisories that the dependency audit (.github/workflows/dependency_audit.yaml)
+# ignores: pip-audit in every uv lock file, pnpm audit in the consent page.
+#
+# Upgrading comes first: `uv lock --upgrade-package <name>`, or
+# `pnpm update <name>` (of the dependency that pulls it in), in the project of
+# the lock file. Ignore an advisory only when it cannot apply to this project
+# (vulnerable code never reached, conditions that never hold) or when no fixed
+# version can be installed yet (none released, or another dependency caps the
+# version below the fix).
+#
+# One advisory per line: its GitHub advisory id (GHSA-...), which both tools
+# understand (pnpm audit takes no other; pip-audit also matches the GHSA alias
+# of an advisory it prints as CVE or PYSEC, see its `--desc on -f json`
+# output), then a comment with the package, the lock files concerned, the
+# reason, and the date to check it again; remove the line once a fix is
+# locked.
+#   GHSA-xxxx-xxxx-xxxx  # somepackage (uv.lock): no fixed release yet; review 2026-12-31
+#
+# Lines starting with `#` and empty lines are skipped.

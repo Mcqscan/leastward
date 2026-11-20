@@ -1,19 +1,25 @@
-# Dependency audit: pip-audit checks every uv lock file of the repository
-# against the known vulnerabilities of the Python packages it locks (PyPI
-# advisory database). Dev dependencies are left out. It runs:
+# Dependency audit: the lock files of the repository are checked against the
+# known vulnerabilities of the packages they lock.
+# - pip-audit, on every uv lock file (PyPI advisory database), dev
+#   dependencies left out. One job per lock file, so a finding names its
+#   project. Each lock is exported to a hashed requirements file and audited
+#   without installing anything; the repository's own packages are left out
+#   of the export (they are not on PyPI).
+# - pnpm audit, on the consent page (deployments/issuer/studio/frontend),
+#   dev dependencies included: only React ships, but the dev tools (Vite,
+#   TypeScript, ESLint) run on developers' machines and in the issuer image
+#   build. It reads the lock file only (no install).
+# It runs:
 # - every night (03:00 UTC), on main (GitHub runs schedules on the default
 #   branch only); a failed scheduled run is notified to whoever last changed
 #   the schedule;
 # - on a push, to any branch, that changes a lock file, the ignore list or
 #   this workflow;
 # - by hand: gh workflow run dependency_audit.yaml --ref <branch>
-# One job per lock file, so a finding names its project. Each lock is
-# exported to a hashed requirements file and audited without installing
-# anything; the repository's own packages are left out of the export (they
-# are not on PyPI). Advisories listed in .github/pip_audit_ignore.txt are
-# ignored, with the reasons given there.
-# Fix a finding with `uv lock --upgrade-package <name>` in the project of the
-# lock file.
+# Advisories listed in .github/audit_ignore.txt are ignored, with the reasons
+# given there. Fix a finding by upgrading: `uv lock --upgrade-package <name>`,
+# or `pnpm update <name>` (of the dependency that pulls it in), in the project
+# of the lock file.
 
 name: dependency audit
 
@@ -23,7 +29,8 @@ on:
   push:
     paths:
       - "**/uv.lock"
-      - .github/pip_audit_ignore.txt
+      - "**/pnpm-lock.yaml"
+      - .github/audit_ignore.txt
       - .github/workflows/dependency_audit.yaml
   workflow_dispatch:
 
@@ -69,7 +76,37 @@ jobs:
           while read -r vuln_id _; do
             case "$vuln_id" in "" | "#"*) continue ;; esac
             ignore_flag_list+=(--ignore-vuln "$vuln_id")
-          done < "$GITHUB_WORKSPACE/.github/pip_audit_ignore.txt"
+          done < "$GITHUB_WORKSPACE/.github/audit_ignore.txt"
           echo "ignored: ${ignore_flag_list[*]:-none}"
           uvx pip-audit==2.10.1 --require-hashes --disable-pip --progress-spinner off \
             --desc on -r "$RUNNER_TEMP/requirements.txt" "${ignore_flag_list[@]}"
+
+  pnpm-audit:
+    name: pnpm audit (consent page)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: deployments/issuer/studio/frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        with:
+          node-version: 22
+      - name: Install pnpm
+        run: npm install --global pnpm@11.1.1
+      - name: Audit
+        run: |
+          # pnpm takes ignored advisories from auditConfig.ignoreGhsas of
+          # pnpm-workspace.yaml, which `pnpm audit --ignore` writes (here, in
+          # the job's checkout only); it knows GHSA ids only
+          ignore_flag_list=()
+          while read -r vuln_id _; do
+            case "$vuln_id" in GHSA-*) ignore_flag_list+=(--ignore "$vuln_id") ;; esac
+          done < "$GITHUB_WORKSPACE/.github/audit_ignore.txt"
+          echo "ignored: ${ignore_flag_list[*]:-none}"
+          if [ ${#ignore_flag_list[@]} -gt 0 ]; then
+            pnpm audit "${ignore_flag_list[@]}"
+          fi
+
+          pnpm audit
