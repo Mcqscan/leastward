@@ -23,10 +23,13 @@ Implementation details:
       - no misreading: a statement recognised as a constraint or a binding
         check compiles back, from what was recognised, to the same text
         (set items in any order, section 6.6). A crafted statement
-        reads as the check it is, or as nothing. Server and tool names the
-        compiler refuses (empty, or with a character of the parameter rule)
-        are read exactly as written, though they cannot be recompiled; so
-        is a path the schema does not have.
+        reads as the check it is, or as nothing. A check the schema does not
+        fit (a path it lacks, a value of another type than the argument)
+        recompiles on a schema built for its path, a leaf of a fitting
+        type. Server and tool names the compiler refuses (empty, or with a
+        character of the parameter rule) are read exactly as written, though
+        they cannot be recompiled; so is the path of a value no compiler
+        accepts (an empty range, an integer beyond 2^53).
 
 Usage tips:
     uv run pytest tests/test_properties_reader.py
@@ -208,13 +211,53 @@ def sorted_sets(statement):
                            + "}", statement)
 
 
+# refusals of a constraint the schema does not fit, and of values no schema
+# makes compilable (the token mutations write empty ranges and integers
+# beyond 2^53)
+SCHEMA_ERROR_CODE_LIST = [errors.UNKNOWN_PATH, errors.UNTYPED_ARGUMENT, errors.NOT_SCALAR,
+                          errors.WRONG_TYPE]
+VALUE_ERROR_CODE_LIST = [errors.EMPTY_RANGE, errors.UNPROJECTABLE_VALUE, errors.NO_BOUNDS]
+# no `number` leaf: values read at a number node are divided by 10^6, and a
+# number leaf would hide a division at another node
+FITTING_LEAF_LIST = [{"type": "string"}, {"type": "integer"}, {"type": "boolean"},
+                     {"type": "string", "format": "date-time"},
+                     {"type": "array", "items": {"type": "string"}},
+                     {"type": "array", "items": {"type": "integer"}}]
+
+
+def nest_leaf(path_list, leaf):
+    """Return a tool schema whose only argument path is `path_list`, ending in `leaf`."""
+    node = leaf
+    for step in reversed(path_list[1:]):
+        node = ({"type": "array", "items": node} if isinstance(step, int)
+                else {"type": "object", "properties": {step: node}})
+    return {"type": "object", "properties": {path_list[0]: node}}
+
+
+def recompile(constraint, pair, schema):
+    """Return the statements, sets sorted, of a constraint compiled on a schema.
+
+    Returns (statement list, None), or ([], the code of the refusal).
+    """
+    try:
+        block = cv.compile_caveat_block([cv.ToolPolicy(*pair, [constraint])], {pair: schema})
+    except errors.PolicyError as error:
+        return [], error.code
+    return [sorted_sets(item) for item in ts.get_block_statement_list(
+        _EMPTY_TOKEN.append(block))[1]], None
+
+
 def check_reads_as_itself(statement):
     """Recognise a statement; when it reads as a constraint or a binding check, recompile it.
 
     The statements derive from checks compiled against SCHEMA, so a crafted
     server or tool name is read with SCHEMA too. A name the compiler
     refuses (empty, or holding a character of the parameter rule) cannot be
-    recompiled: it must then be read exactly as it is written.
+    recompiled: it must then be read exactly as it is written. A check
+    SCHEMA does not fit (a path it lacks, a value of another type than its
+    argument) is read for what it does (section 8.3): it must recompile on a
+    schema built for its path; one with a value no compiler accepts must
+    hold its path as written.
     """
     recognized = dc.recognize_check(statement, SCHEMA_BY_TOOL)
     event("unrecognized" if recognized is None else recognized.kind)
@@ -238,8 +281,20 @@ def check_reads_as_itself(statement):
             block = cv.compile_caveat_block(
                 [cv.ToolPolicy(*pair_list[0], [recognized.constraint])], schema_by_tool)
     except errors.PolicyError as error:
-        if error.code == errors.UNKNOWN_PATH:
-            # a path the schema does not have: read as written, never compiled;
+        code_set = {error.code}
+        if error.code in SCHEMA_ERROR_CODE_LIST and isinstance(recognized.path_list[0], str):
+            # a check SCHEMA does not fit: it recompiles on a schema that does,
+            # unless its value is one no compiler accepts
+            fitting_list = [recompile(recognized.constraint, pair_list[0],
+                                      nest_leaf(recognized.path_list, leaf))
+                            for leaf in FITTING_LEAF_LIST]
+            if any(sorted_sets(statement) in recompiled for recompiled, _ in fitting_list):
+                return
+            code_set = {code for _, code in fitting_list}
+            assert code_set & set(VALUE_ERROR_CODE_LIST), (statement, error.code, code_set)
+
+        if code_set & set(SCHEMA_ERROR_CODE_LIST + VALUE_ERROR_CODE_LIST):
+            # a path or value no compiler accepts: the path read as written;
             # max_items writes the path followed by an index, hence the prefix
             path_text = json.dumps(recognized.path_list, ensure_ascii=False)[:-1]
             assert path_text in statement, (path_text, statement)
