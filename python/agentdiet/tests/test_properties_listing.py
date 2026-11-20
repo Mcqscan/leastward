@@ -12,7 +12,7 @@ Implementation details:
       - the description suffix stays within `description_max_length`,
         unless not even its first line fits (section 8.5);
       - a tool a caveat block leaves out is not listed, and its calls are
-        denied.
+        denied, whatever the constraints of the grant.
 
 Usage tips:
     uv run pytest tests/test_properties_listing.py
@@ -23,7 +23,7 @@ import re
 from agentdiet.caveats import caveats as cv
 from agentdiet.resource_server import listing
 from agentdiet.resource_server import resource_server as rs
-from hypothesis import example, given
+from hypothesis import assume, example, given
 from hypothesis import strategies as st
 from jsonschema.validators import validator_for
 from test_properties_compiler import (
@@ -82,10 +82,11 @@ def test_description_suffix_stays_within_its_cap(grant, max_length):
                             description)), description
 
 
+# whatever the grant allows: its constraints are drawn, calls are drawn
 @given(grant=policies(), arguments=calls())
 def test_a_tool_left_out_by_a_caveat_block_is_hidden(grant, arguments):
-    grant["constraints"] = []
     token = grant_token([grant])
+    assume(token is not None)
     block = cv.compile_caveat_block([cv.ToolPolicy(SERVER_NAME, OTHER_TOOL, [])],
                                     {**SCHEMA_BY_TOOL, (SERVER_NAME, OTHER_TOOL): SCHEMA})
     token = token.append(block)
