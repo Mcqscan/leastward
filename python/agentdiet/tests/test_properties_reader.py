@@ -8,10 +8,16 @@ Intention:
 
 Implementation details:
     - statements come from blocks compiled from the policies of
-      `test_properties_compiler.constraints`; mutations insert, delete or
-      replace characters (`strategies.edge_text`); crafted blocks take a
-      compiled statement, turn its first string literal into a parameter
-      and give it a crafted string, so Biscuit renders it unescaped.
+      `test_properties_compiler.constraints`. Four mutations in five are
+      token-level, most of them a string, number, date or byte string
+      replaced by another of its kind, so that a mutated statement often
+      still reads as a check; the others replace an operator, a name or a
+      variable, delete or repeat a token, or drop a top-level condition.
+      The fifth inserts, deletes or replaces characters
+      (`strategies.edge_text`). Random text is a test of its
+      own. Crafted blocks take a compiled statement, turn one of its string
+      literals (outside set and array literals) into a parameter and give
+      it a crafted string, so Biscuit renders it unescaped.
     - properties:
       - reading is total: splitting and recognising never raise;
       - no misreading: a statement recognised as a constraint or a binding
@@ -48,23 +54,118 @@ ARRAY_PATTERN = re.compile(r"\[[^\[\]]*\]")
 
 
 @st.composite
-def compiled_statements(draw):
-    """Draw a check of a compiled caveat block."""
-    policy = draw(policies(max_size=2))
+def compiled_statement_lists(draw):
+    """Draw the checks of a compiled caveat block, with at least one constraint."""
+    policy = draw(policies(max_size=2, min_size=1))
     block = compile_or_none([policy], "caveat")
     assume(block is not None)
-    statement_list = ts.get_block_statement_list(_EMPTY_TOKEN.append(block))[1]
-    return draw(st.sampled_from(statement_list))
+    return ts.get_block_statement_list(_EMPTY_TOKEN.append(block))[1]
+
+
+@st.composite
+def compiled_statements(draw):
+    """Draw a check of a compiled caveat block."""
+    return draw(st.sampled_from(draw(compiled_statement_lists())))
+
+
+# tokens of a compiled statement, each replaced by one of its own kind; a
+# replacement keeps the syntax, so that the result is often still read as a
+# check, and must then be read as what it now says
+TOKEN_PATTERN = re.compile(
+    r'(?P<string>"[^"]*")|(?P<bytes>hex:[0-9a-f]+)'
+    r"|(?P<date>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)|(?P<number>-?\d+)"
+    r"|(?P<variable>\$\w+)|(?P<name>[A-Za-z_][\w:]*)"
+    r"|(?P<operator><=|>=|==|!=|&&|\|\||[<>!])|(?P<punctuation>\S)")
+REPLACEMENT_BY_KIND = {
+    "string": ['"s"', '"t"', '"r"', '""', '"a"', '"b"', '"i"', '"o"', '"k"', '"x"', '"strs"',
+               '"ints"', '"objs"', '"array"', '"object"', '"/data"', '"agent/"'],
+    "bytes": ["hex:00", "hex:" + "ab" * 16],
+    "date": ["1970-01-01T00:00:00Z", "2026-01-01T00:00:00Z", "2026-01-01T00:00:01Z"],
+    "number": ["-1", "0", "1", "2", "5", "20", "21", "500000", str(2**53), str(2**63 - 1)],
+    "variable": ["$v", "$p", "$s", "$t", "$k", "$item", "$absent", "$x"],
+    "name": ["mcp:arg", "mcp:arg_container", "mcp:projection", "mcp:server", "mcp:tool",
+             "mcp:listing", "mcp:schema", "check", "reject", "if", "or", "true", "false", "null",
+             "contains", "starts_with", "matches", "length"],
+    "operator": ["<=", ">=", "<", ">", "==", "!=", "&&", "||", "!"],
+}
+
+
+def split_tokens(statement):
+    return [(match.lastgroup, match.span()) for match in TOKEN_PATTERN.finditer(statement)]
+
+
+def get_conjunct_span_list(statement, token_list):
+    """Return the spans of the top-level conditions of a statement, commas included."""
+    span_list = []
+    depth = 0
+    start = None
+    for kind, (token_start, token_end) in token_list:
+        text = statement[token_start:token_end]
+        if kind == "punctuation" and text in "([{":
+            depth += 1
+        elif kind == "punctuation" and text in ")]}":
+            depth -= 1
+        elif depth == 0 and text == ",":
+            if start is not None:
+                span_list.append((start, token_end))
+            start = token_start
+    if start is not None:
+        span_list.append((start, len(statement)))
+    return span_list
+
+
+LITERAL_KIND_LIST = ["string", "number", "date", "bytes"]
+
+
+@st.composite
+def token_mutations(draw, statement):
+    """Apply one token-level edit, most often to a literal.
+
+    A literal replaced by another keeps a check readable most of the time;
+    an operator less often; a name or variable replaced, a token deleted or
+    repeated, or a condition dropped, almost never.
+    """
+    token_list = split_tokens(statement)
+    target = draw(st.sampled_from(["literal", "literal", "literal", "operator", "structure"]))
+    candidate_list = [token for token in token_list
+                      if token[0] in (LITERAL_KIND_LIST if target == "literal" else ["operator"])]
+    if target != "structure" and candidate_list:
+        kind, (start, end) = draw(st.sampled_from(candidate_list))
+        return (statement[:start] + draw(st.sampled_from(REPLACEMENT_BY_KIND[kind]))
+                + statement[end:])
+
+    operation = draw(st.sampled_from(["replace", "delete", "repeat", "drop"]))
+    if operation == "drop":
+        span_list = get_conjunct_span_list(statement, token_list)
+        if span_list:
+            start, end = draw(st.sampled_from(span_list))
+            return statement[:start] + statement[end:]
+
+    kind, (start, end) = draw(st.sampled_from(token_list))
+    if operation == "repeat":
+        return statement[:end] + " " + statement[start:end] + statement[end:]
+    replacement_list = REPLACEMENT_BY_KIND.get(kind)
+    if operation == "delete" or replacement_list is None:
+        return statement[:start] + statement[end:]
+    return statement[:start] + draw(st.sampled_from(replacement_list)) + statement[end:]
+
+
+@st.composite
+def character_mutations(draw, statement):
+    """Insert, delete or replace characters at one position."""
+    position = draw(st.integers(0, len(statement)))
+    piece = draw(st.one_of(edge_text(max_size=2), st.sampled_from(
+        ['"', '", "', ", ", "$v", "!", "(", ")", "true", "null", "1", "-", "[0]"])))
+    return statement[:position] + piece + statement[position + draw(st.integers(0, 2)):]
 
 
 @st.composite
 def mutated_statements(draw):
+    """Draw a compiled check with one to three edits, mostly token-level ones."""
     statement = draw(compiled_statements())
     for _ in range(draw(st.integers(1, 3))):
-        position = draw(st.integers(0, len(statement)))
-        piece = draw(st.one_of(edge_text(max_size=2), st.sampled_from(
-            ['"', '", "', ", ", "$v", "!", "(", ")", "true", "null", "1", "-", "[0]"])))
-        statement = statement[:position] + piece + statement[position + draw(st.integers(0, 2)):]
+        mutation = draw(st.sampled_from([token_mutations] * 4 + [character_mutations]))
+        statement = draw(mutation(statement))
     return statement
 
 
@@ -74,17 +175,22 @@ crafted_strings = st.one_of(
                               *UNSAFE_CHARACTER_LIST]), max_size=6).map("".join))
 
 
+def get_craftable_literal_list(statement):
+    """Return the string literals of a statement outside set and array literals."""
+    # a parameter inside a set or array literal panics in biscuit-rust 6.0.0
+    span_list = [match.span() for match in SET_PATTERN.finditer(statement)]
+    span_list += [match.span() for match in ARRAY_PATTERN.finditer(statement)]
+    return [match for match in STRING_LITERAL_PATTERN.finditer(statement)
+            if not any(start < match.start() < end for start, end in span_list)]
+
+
 @st.composite
 def crafted_blocks(draw):
     """Draw a token whose last block is a compiled check with one string replaced."""
-    statement = draw(compiled_statements())
-    # a parameter inside a set or array literal panics in biscuit-rust 6.0.0
-    set_span_list = [match.span() for match in SET_PATTERN.finditer(statement)]
-    set_span_list += [match.span() for match in ARRAY_PATTERN.finditer(statement)]
-    literal_list = [match for match in STRING_LITERAL_PATTERN.finditer(statement)
-                    if not any(start < match.start() < end for start, end in set_span_list)]
-    assume(literal_list)
-    match = draw(st.sampled_from(literal_list))
+    candidate_list = [(statement, match) for statement in draw(compiled_statement_lists())
+                      for match in get_craftable_literal_list(statement)]
+    assume(candidate_list)
+    statement, match = draw(st.sampled_from(candidate_list))
     source = statement[:match.start()] + "{crafted}" + statement[match.end():]
     block = BlockBuilder()
     try:
@@ -148,11 +254,18 @@ def check_reads_as_itself(statement):
         (statement, recompiled_list)
 
 
-@given(statement=st.one_of(compiled_statements(), mutated_statements(), edge_text(max_size=40)))
+@given(statement=st.one_of(compiled_statements(), mutated_statements()))
 @example(statement='reject if mcp:server("s"), mcp:tool("t"), mcp:arg($p, $v), '
                    '$p.starts_with(["trs"]), !{"a"}.contains($v)')
 @example(statement='reject if mcp:server("s"), mcp:tool("t"), mcp:arg(["trs", 0], $item)')
 def test_statements_read_as_themselves(statement):
+    check_reads_as_itself(statement)
+
+
+# random text is almost never a check: apart, so that it does not take a
+# third of the examples of the test above
+@given(statement=edge_text(max_size=40))
+def test_any_text_is_read_without_error(statement):
     check_reads_as_itself(statement)
 
 
