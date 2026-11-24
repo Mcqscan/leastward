@@ -21,8 +21,10 @@ server = [
 [dependency-groups]
 codegen = [
     "datamodel-code-generator==0.100.0",
+    "ruff==0.16.10",
 ]
 dev = [
+    {include-group = "codegen"},
     "ada-url==4.0.0",
     "hypothesis==6.170.10",
     "hypothesis-jsonschema==0.23.2",

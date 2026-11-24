@@ -5,8 +5,8 @@ Intention:
     - differential: for generated strings, the decision of the compiled
       Datalog check (Biscuit's Rust regex) equals a reference predicate of
       the same grammar written by hand in Python, without regular
-      expressions, and equals the constraint's own Python predicate
-      (`accepts`, used in refusal messages);
+      expressions, and equals the core's own predicate (`cv.accepts`,
+      used in refusal messages);
     - parser agreement: every accepted string means the same to real
       parsers: `email.utils.getaddresses` and `email.headerregistry` find
       exactly the accepted addresses, all in an allowed domain;
@@ -26,8 +26,8 @@ Implementation details:
       controls, confusables), so both sides of each grammar are explored.
     - one token per constraint, built once per test; each example is one
       real authorization (`ts.authorize_call`).
-    - reference predicates lower ASCII letters only: `str.lower()` would
-      fold the Kelvin sign to `k`.
+    - the reference predicates are in `reference_grammars.py`, which
+      uses nothing from `agentdiet`.
     - 300 examples per property in the normal run, the long profile's
       count in the long run (`conftest.py`).
     - needs the dev dependencies `hypothesis` and `ada-url`.
@@ -47,23 +47,25 @@ from urllib.parse import urlsplit
 
 import ada_url
 import pytest
+from agentdiet.biscuit import AuthorizationError, BiscuitBuilder, KeyPair
 from agentdiet.caveats import caveats as cv
 from agentdiet.caveats import grammars as gr
 from agentdiet.tool_schema import tool_schema as ts
-from biscuit_auth import AuthorizationError, BiscuitBuilder, KeyPair
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
+from reference_grammars import (
+    is_address,
+    is_address_list,
+    is_allowed_domain,
+    is_name_under_prefix,
+    is_path_beneath,
+    is_url,
+)
 
 SERVER_NAME = "s"
 TOOL_NAME = "t"
 SCHEMA = {"type": "object", "properties": {"value": {"type": "string"}}}
 
-LOCAL_CHARACTER_SET = set(string.ascii_letters + string.digits + "_+-")
-LABEL_CHARACTER_SET = set(string.ascii_letters + string.digits + "-")
-PATH_CHARACTER_SET = set(string.ascii_letters + string.digits + "._ -")
-NAME_CHARACTER_SET = set(string.ascii_letters + string.digits + "._/-")
-URL_REST_CHARACTER_SET = {chr(code) for code in range(0x21, 0x7f)}
-DEFAULT_PORT_BY_SCHEME = {"http": 80, "https": 443, "ws": 80, "wss": 443}
 
 DOMAIN_LIST = ["foo.com", "bar.org"]
 HOST_LIST = ["foo.com"]
@@ -78,7 +80,7 @@ _key_pair = KeyPair()
 
 
 def make_token(constraint):
-    policy = cv.ToolPolicy(SERVER_NAME, TOOL_NAME, [constraint])
+    policy = cv.ToolPolicy(server=SERVER_NAME, tool=TOOL_NAME, constraints=[constraint])
     builder = BiscuitBuilder(f"right({{s}}, {{t}}); ad:compiler({cv.COMPILER_VERSION});",
                              {"s": SERVER_NAME, "t": TOOL_NAME})
     token = builder.build(_key_pair.private_key)
@@ -91,107 +93,6 @@ def is_allowed(token, value):
     except AuthorizationError:
         return False
     return True
-
-
-# reference predicates, written without regular expressions
-
-def lower_ascii(text):
-    return "".join(character.lower() if character.isascii() else character
-                   for character in text)
-
-
-def is_label(label):
-    return (bool(label) and set(label) <= LABEL_CHARACTER_SET
-            and not label.startswith("-") and not label.endswith("-"))
-
-
-def is_allowed_domain(domain, domain_list, include_subdomains):
-    lowered = lower_ascii(domain)
-    if lowered in domain_list:
-        return True
-    if not include_subdomains:
-        return False
-    for allowed in domain_list:
-        if lowered.endswith("." + allowed):
-            subdomain = domain[:-len(allowed) - 1]
-            if all(is_label(label) for label in subdomain.split(".")):
-                return True
-    return False
-
-
-def is_address(value, domain_list, include_subdomains):
-    if value.count("@") != 1:
-        return False
-    local, domain = value.split("@")
-    atom_list = local.split(".")
-    if not all(atom and set(atom) <= LOCAL_CHARACTER_SET for atom in atom_list):
-        return False
-    return is_allowed_domain(domain, domain_list, include_subdomains)
-
-
-def is_address_list(value, domain_list, include_subdomains):
-    item_list = value.split(",")
-    for index, item in enumerate(item_list):
-        if index and item.startswith(" "):
-            item = item[1:]
-        if not is_address(item, domain_list, include_subdomains):
-            return False
-    return True
-
-
-def is_url(value, host_list, include_subdomains, scheme_list, port_list,
-           default_scheme=None):
-    scheme, separator, rest = value.partition("://")
-    is_scheme = separator and lower_ascii(scheme) in scheme_list
-    if is_scheme and is_url_rest(rest, host_list, include_subdomains, scheme_list, port_list):
-        return True
-    # without a scheme, the whole value is read as host, port and rest
-    return default_scheme is not None and is_url_rest(value, host_list, include_subdomains,
-                                                      scheme_list, port_list)
-
-
-def is_url_rest(rest, host_list, include_subdomains, scheme_list, port_list):
-    end = len(rest)
-    for delimiter in ":/?#":
-        position = rest.find(delimiter)
-        if position != -1:
-            end = min(end, position)
-    host, after = rest[:end], rest[end:]
-    if not is_allowed_domain(host, host_list, include_subdomains):
-        return False
-
-    if after.startswith(":"):
-        end = len(after)
-        for delimiter in "/?#":
-            position = after.find(delimiter)
-            if position != -1:
-                end = min(end, position)
-        port_text, after = after[1:end], after[end:]
-        is_port = (bool(port_text) and set(port_text) <= set(string.digits)
-                   and not port_text.startswith("0"))
-        if not is_port or (port_list is not None and int(port_text) not in port_list):
-            return False
-    elif port_list is not None and not all(DEFAULT_PORT_BY_SCHEME.get(scheme) in port_list
-                                           for scheme in scheme_list):
-        return False
-
-    return set(after) <= URL_REST_CHARACTER_SET
-
-
-def is_path_beneath(value, root):
-    if value == root:
-        return True
-    head = "/" if root == "/" else root + "/"
-    if not value.startswith(head):
-        return False
-    segment_list = value[len(head):].split("/")
-    return all(segment not in ("", ".", "..") and set(segment) <= PATH_CHARACTER_SET
-               for segment in segment_list)
-
-
-def is_name_under_prefix(value, prefix):
-    return (value.startswith(prefix) and set(value) <= NAME_CHARACTER_SET
-            and ".." not in value and "//" not in value and not value.endswith(".lock"))
 
 
 # strategies
@@ -284,30 +185,30 @@ valid_name = st.text(alphabet=string.ascii_letters + string.digits + "._/-",
 
 # differential
 
-EMAIL_CONSTRAINT = cv.EmailInDomain(["value"], DOMAIN_LIST)
+EMAIL_CONSTRAINT = cv.EmailInDomain(path=["value"], domains=DOMAIN_LIST)
 EMAIL_TOKEN = make_token(EMAIL_CONSTRAINT)
-SUBDOMAIN_CONSTRAINT = cv.EmailInDomain(["value"], DOMAIN_LIST, include_subdomains=True)
+SUBDOMAIN_CONSTRAINT = cv.EmailInDomain(path=["value"], domains=DOMAIN_LIST, include_subdomains=True)
 SUBDOMAIN_TOKEN = make_token(SUBDOMAIN_CONSTRAINT)
-EMAIL_LIST_CONSTRAINT = cv.EmailListInDomain(["value"], DOMAIN_LIST)
+EMAIL_LIST_CONSTRAINT = cv.EmailListInDomain(path=["value"], domains=DOMAIN_LIST)
 EMAIL_LIST_TOKEN = make_token(EMAIL_LIST_CONSTRAINT)
-URL_CONSTRAINT = cv.UrlHostIn(["value"], HOST_LIST, include_subdomains=True)
+URL_CONSTRAINT = cv.UrlHostIn(path=["value"], hosts=HOST_LIST, include_subdomains=True)
 URL_TOKEN = make_token(URL_CONSTRAINT)
-URL_PORT_CONSTRAINT = cv.UrlHostIn(["value"], HOST_LIST, scheme_list=("https", "http"),
-                                   port_list=[443, 8443])
+URL_PORT_CONSTRAINT = cv.UrlHostIn(path=["value"], hosts=HOST_LIST, schemes=("https", "http"),
+                                   ports=[443, 8443])
 URL_PORT_TOKEN = make_token(URL_PORT_CONSTRAINT)
-URL_DEFAULT_SCHEME_CONSTRAINT = cv.UrlHostIn(["value"], HOST_LIST, include_subdomains=True,
-                                             scheme_list=("https", "http"),
-                                             port_list=[443, 8443, 80], default_scheme="http")
+URL_DEFAULT_SCHEME_CONSTRAINT = cv.UrlHostIn(path=["value"], hosts=HOST_LIST, include_subdomains=True,
+                                             schemes=("https", "http"),
+                                             ports=[443, 8443, 80], default_scheme="http")
 URL_DEFAULT_SCHEME_TOKEN = make_token(URL_DEFAULT_SCHEME_CONSTRAINT)
-PATH_CONSTRAINT = cv.PathBeneath(["value"], ROOT)
+PATH_CONSTRAINT = cv.PathBeneath(path=["value"], root=ROOT)
 PATH_TOKEN = make_token(PATH_CONSTRAINT)
-NAME_CONSTRAINT = cv.NamePrefix(["value"], PREFIX)
+NAME_CONSTRAINT = cv.NamePrefix(path=["value"], prefix=PREFIX)
 NAME_TOKEN = make_token(NAME_CONSTRAINT)
 
 
 def check_same_decision(token, constraint, value, expected):
     assert is_allowed(token, value) is expected, value
-    assert constraint.accepts(value) is expected, value
+    assert cv.accepts(constraint, value) is expected, value
 
 
 @EXAMPLE_SETTINGS
@@ -398,7 +299,7 @@ def check_address_agreement(value, address_list):
 @EXAMPLE_SETTINGS
 @given(valid_address)
 def test_accepted_address_means_the_same_to_mail_parsers(value):
-    assert SUBDOMAIN_CONSTRAINT.accepts(value)
+    assert cv.accepts(SUBDOMAIN_CONSTRAINT, value)
     check_address_agreement(value, [value])
 
 
@@ -406,15 +307,15 @@ def test_accepted_address_means_the_same_to_mail_parsers(value):
 @given(st.lists(valid_address, min_size=1, max_size=4), st.sampled_from([",", ", "]))
 def test_accepted_address_list_means_the_same_to_mail_parsers(address_list, separator):
     value = separator.join(address_list)
-    constraint = cv.EmailListInDomain(["value"], DOMAIN_LIST, include_subdomains=True)
-    assert constraint.accepts(value)
+    constraint = cv.EmailListInDomain(path=["value"], domains=DOMAIN_LIST, include_subdomains=True)
+    assert cv.accepts(constraint, value)
     check_address_agreement(value, address_list)
 
 
 @EXAMPLE_SETTINGS
 @given(valid_url)
 def test_accepted_url_means_the_same_to_url_parsers(value):
-    assert URL_CONSTRAINT.accepts(value)
+    assert cv.accepts(URL_CONSTRAINT, value)
     split = urlsplit(value)
     whatwg = ada_url.URL(value)
     assert split.username is None and split.password is None
@@ -430,7 +331,7 @@ def test_accepted_url_means_the_same_to_url_parsers(value):
 @EXAMPLE_SETTINGS
 @given(valid_schemeless_url)
 def test_accepted_schemeless_url_means_the_same_with_its_default_scheme(value):
-    assert URL_DEFAULT_SCHEME_CONSTRAINT.accepts(value)
+    assert cv.accepts(URL_DEFAULT_SCHEME_CONSTRAINT, value)
     assert "://" not in value.split("/", 1)[0]
     url = "http://" + value
     split = urlsplit(url)
@@ -443,7 +344,7 @@ def test_accepted_schemeless_url_means_the_same_with_its_default_scheme(value):
 @EXAMPLE_SETTINGS
 @given(valid_path)
 def test_accepted_path_means_the_same_to_posixpath(value):
-    assert PATH_CONSTRAINT.accepts(value)
+    assert cv.accepts(PATH_CONSTRAINT, value)
     assert posixpath.normpath(value) == value
     assert posixpath.commonpath([ROOT, value]) == ROOT
 
@@ -555,8 +456,14 @@ def test_normalize_domain(domain, expected):
 @pytest.mark.parametrize("domain", [
     "", "bücher.de", "foo.com.", ".foo.com", "foo..com", "-a.com", "a-.com", "a_b.com",
     "1.2.3.4", "foo.1com", "0x7f000001", "a" * 64 + ".com", ("a" * 60 + ".") * 5 + "com",
-    "foo.com/x", "foo.com:443", "foo com", None, 5,
+    "foo.com/x", "foo.com:443", "foo com",
 ])
 def test_normalize_domain_refuses(domain):
     with pytest.raises(ValueError):
+        gr.normalize_domain(domain)
+
+
+@pytest.mark.parametrize("domain", [None, 5])
+def test_normalize_domain_refuses_other_types(domain):
+    with pytest.raises(TypeError):
         gr.normalize_domain(domain)

@@ -34,7 +34,8 @@ def to_json_form(value):
     """Return a value with its models and dates as their JSON form.
 
     Models become dicts of their fields (None fields left out), dates their
-    RFC 3339 text; decimals stay `Decimal`, read by the core exactly.
+    RFC 3339 text (`Z` for UTC, as the decompiler reads them back); decimals
+    stay `Decimal`, read by the core exactly.
     """
     if isinstance(value, BaseModel):
         return {key: to_json_form(item) for key, item in value if item is not None}
@@ -43,6 +44,8 @@ def to_json_form(value):
     if isinstance(value, (list, tuple, set, frozenset)):
         return [to_json_form(item) for item in value]
     if isinstance(value, datetime):
+        if value.utcoffset() is not None and not value.utcoffset():
+            return value.isoformat().replace("+00:00", "Z")
         return value.isoformat()
     return value
 

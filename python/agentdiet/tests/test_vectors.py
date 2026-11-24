@@ -104,13 +104,7 @@ from pathlib import Path
 import pytest
 from agentdiet import compression
 from agentdiet.audit import audit
-from agentdiet.caveats import caveats as cv
-from agentdiet.caveats import decompiler as dc
-from agentdiet.caveats import errors, json_form
-from agentdiet.resource_server import listing
-from agentdiet.resource_server import resource_server as rs
-from agentdiet.tool_schema import tool_schema as ts
-from biscuit_auth import (
+from agentdiet.biscuit import (
     Algorithm,
     AuthorizationError,
     Biscuit,
@@ -119,6 +113,12 @@ from biscuit_auth import (
     PrivateKey,
     PublicKey,
 )
+from agentdiet.caveats import caveats as cv
+from agentdiet.caveats import decompiler as dc
+from agentdiet.caveats import errors, json_form
+from agentdiet.resource_server import listing
+from agentdiet.resource_server import resource_server as rs
+from agentdiet.tool_schema import tool_schema as ts
 
 VECTOR_DIR = Path(__file__).resolve().parents[3] / "spec" / "vectors"
 FAMILY_LIST = ["normalization", "projection", "compilation", "authorization", "decompilation",
@@ -202,7 +202,7 @@ def test_projection(case):
         return
     except ts.ProjectionError as error:
         assert expected == {"error": "unprojectable", "code": error.code,
-                            "path": error.path_list}
+                            "path": error.path}
         return
     assert sorted(str(fact) for fact in fact_list) == expected["facts"]
 
@@ -295,11 +295,11 @@ def get_recognized_json(recognized):
     if recognized is None:
         return None
     result = {"kind": recognized.kind}
-    if recognized.server_name is not None:
-        result["server"] = recognized.server_name
-        result["tool"] = recognized.tool_name
-    if recognized.path_list is not None:
-        result["path"] = recognized.path_list
+    if recognized.server is not None:
+        result["server"] = recognized.server
+        result["tool"] = recognized.tool
+    if recognized.path is not None:
+        result["path"] = recognized.path
     if recognized.constraint is not None:
         result["constraint"] = json_form.constraint_to_json(recognized.constraint)
     if recognized.binding_list is not None:

@@ -61,10 +61,7 @@ import time
 from decimal import Decimal
 from pathlib import Path
 
-from agentdiet.caveats import caveats as cv
-from agentdiet.caveats import grammars as gr
-from agentdiet.tool_schema import tool_schema as ts
-from biscuit_auth import (
+from agentdiet.biscuit import (
     AuthorizationError,
     AuthorizerBuilder,
     BiscuitBuilder,
@@ -73,6 +70,9 @@ from biscuit_auth import (
     KeyPair,
     Rule,
 )
+from agentdiet.caveats import caveats as cv
+from agentdiet.caveats import grammars as gr
+from agentdiet.tool_schema import tool_schema as ts
 
 MAX_TIME = "20ms"
 TIMING_RUN_COUNT = 200
@@ -395,10 +395,10 @@ def build_current_block(spec_list, required, _):
     for server, tool, kind_list in spec_list:
         constraint_list = []
         if "at_most" in kind_list:
-            constraint_list.append(cv.AtMost(["amount"], BOUND, required=required))
+            constraint_list.append(cv.AtMost(path=["amount"], max=BOUND, required=required))
         if "matches" in kind_list:
-            constraint_list.append(cv.EmailInDomain(["to"], DOMAIN_LIST, required=required))
-        policy_list.append(cv.ToolPolicy(server, tool, constraint_list))
+            constraint_list.append(cv.EmailInDomain(path=["to"], domains=DOMAIN_LIST, required=required))
+        policy_list.append(cv.ToolPolicy(server=server, tool=tool, constraints=constraint_list))
     schema_by_tool_dict = {(server, tool): SCHEMA_DICT for server, tool, _ in spec_list}
     return cv.compile_caveat_block(policy_list, schema_by_tool_dict)
 

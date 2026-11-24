@@ -180,10 +180,13 @@ Usage tips:
     decision.is_allowed, decision.cause, decision.reason    # False, "checks", "..."
 """
 
+import logging
 from dataclasses import dataclass, field
 
 from agentdiet import _core
 from agentdiet.biscuit import PublicKey
+
+logger = logging.getLogger(__name__)
 
 # longest reason of a refusal, in characters
 REASON_LENGTH = _core.REASON_LENGTH
@@ -300,14 +303,17 @@ class CallDeniedError(Exception):
             order Biscuit reports them.
         code (str | None): The projection error code, for `UNPROJECTABLE`.
         path (list | None): The unprojectable argument's path.
+        detail (str | None): Biscuit's error, for the operator's logs; None
+            when the authorizer did not run.
     """
 
-    def __init__(self, reason, cause, failed_check_list=(), code=None, path=None):
+    def __init__(self, reason, cause, failed_check_list=(), code=None, path=None, detail=None):
         super().__init__(reason)
         self.cause = cause
         self.failed_check_list = list(failed_check_list)
         self.code = code
         self.path = path
+        self.detail = detail
 
 
 @dataclass(frozen=True)
@@ -529,8 +535,14 @@ def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict, r
         InvalidRequestError: The arguments are not an object, are nested too
             deep, or hold a surrogate.
     """
-    _core.rs_authorize_call(token, server_name, tool_name, arguments_dict, schema_dict,
-                            resource_uri, max_time, now)
+    try:
+        _core.rs_authorize_call(token, server_name, tool_name, arguments_dict, schema_dict,
+                                resource_uri, max_time, now)
+    except CallDeniedError as error:
+        if error.detail is not None:
+            logger.debug("call denied: server=%r tool=%r: %s", server_name, tool_name,
+                         error.detail)
+        raise
 
 
 def get_denial_reason(error, token, server_name, tool_name, arguments_dict, schema_dict):

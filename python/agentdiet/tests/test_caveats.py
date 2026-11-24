@@ -15,7 +15,7 @@ Implementation details:
       (`token.append(BlockBuilder(...))`), the way a holder restricts a
       token before handing it to an agent; grants live in the authority
       block.
-    - every dynamic value goes through biscuit_auth parameters.
+    - every dynamic value goes through Biscuit parameters.
     - `number` arguments are scaled integers: caps are written as
       `cap * ts.NUMBER_SCALE`.
     - Datalog pitfalls encoded here: variables cannot appear inside array
@@ -40,8 +40,7 @@ Usage tips:
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from agentdiet.tool_schema import tool_schema as ts
-from biscuit_auth import (
+from agentdiet.biscuit import (
     AuthorizationError,
     Biscuit,
     BiscuitBuilder,
@@ -49,6 +48,7 @@ from biscuit_auth import (
     Fact,
     KeyPair,
 )
+from agentdiet.tool_schema import tool_schema as ts
 
 SERVER_NAME = "orders.b.com"
 TOOL_NAME = "query_orders"

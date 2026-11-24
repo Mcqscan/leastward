@@ -27,6 +27,13 @@ from agentdiet.caveats import caveats as cv
 from agentdiet.caveats import grammars as gr
 from hypothesis import given
 from hypothesis import strategies as st
+from reference_grammars import (
+    is_address,
+    is_address_list,
+    is_name_under_prefix,
+    is_path_beneath,
+    is_url,
+)
 from strategies import edge_text
 from test_grammars import (
     DOMAIN_LIST,
@@ -48,11 +55,6 @@ from test_grammars import (
     URL_PORT_TOKEN,
     URL_TOKEN,
     check_same_decision,
-    is_address,
-    is_address_list,
-    is_name_under_prefix,
-    is_path_beneath,
-    is_url,
     valid_address,
     valid_name,
     valid_path,
@@ -130,37 +132,37 @@ prefix = st.text(alphabet=string.ascii_letters + string.digits + "._/-", min_siz
 
 @given(domain_list, st.booleans())
 def test_email_parameters_read_back(domains, include_subdomains):
-    constraint = cv.EmailInDomain(["v"], domains, include_subdomains=include_subdomains)
-    pattern = gr.build_email_pattern(constraint.domain_list, include_subdomains)
-    assert gr.parse_email_pattern(pattern) == (constraint.domain_list, include_subdomains)
-    list_pattern = gr.build_email_list_pattern(constraint.domain_list, include_subdomains)
-    assert gr.parse_email_list_pattern(list_pattern) == (constraint.domain_list,
+    constraint = cv.EmailInDomain(path=["v"], domains=domains, include_subdomains=include_subdomains)
+    pattern = gr.build_email_pattern(constraint.domains, include_subdomains)
+    assert gr.parse_email_pattern(pattern) == (constraint.domains, include_subdomains)
+    list_pattern = gr.build_email_list_pattern(constraint.domains, include_subdomains)
+    assert gr.parse_email_list_pattern(list_pattern) == (constraint.domains,
                                                          include_subdomains)
 
 
 @given(domain_list, st.booleans(), scheme_list, port_list, st.data())
 def test_url_parameters_read_back(hosts, include_subdomains, schemes, ports, data):
     default_scheme = data.draw(st.none() | st.sampled_from(schemes))
-    constraint = cv.UrlHostIn(["v"], hosts, include_subdomains=include_subdomains,
-                              scheme_list=schemes, port_list=ports,
+    constraint = cv.UrlHostIn(path=["v"], hosts=hosts, include_subdomains=include_subdomains,
+                              schemes=schemes, ports=ports,
                               default_scheme=default_scheme)
-    pattern = gr.build_url_pattern(constraint.host_list, include_subdomains,
-                                   constraint.scheme_list, constraint.port_list,
+    pattern = gr.build_url_pattern(constraint.hosts, include_subdomains,
+                                   constraint.schemes, constraint.ports,
                                    default_scheme is not None)
-    assert gr.parse_url_pattern(pattern) == (constraint.host_list, include_subdomains,
-                                             constraint.scheme_list, constraint.port_list,
+    assert gr.parse_url_pattern(pattern) == (constraint.hosts, include_subdomains,
+                                             constraint.schemes, constraint.ports,
                                              constraint.default_scheme)
-    assert constraint.default_scheme in (None, constraint.scheme_list[0])
+    assert constraint.default_scheme in (None, constraint.schemes[0])
 
 
 @given(root)
 def test_root_reads_back(value):
-    constraint = cv.PathBeneath(["v"], value)
+    constraint = cv.PathBeneath(path=["v"], root=value)
     assert gr.parse_path_pattern(gr.build_path_pattern(constraint.root)) == constraint.root
 
 
 @given(prefix)
 def test_prefix_reads_back(value):
-    constraint = cv.NamePrefix(["v"], value)
+    constraint = cv.NamePrefix(path=["v"], prefix=value)
     assert gr.parse_prefix_pattern(gr.build_prefix_pattern(constraint.prefix)) == \
         constraint.prefix

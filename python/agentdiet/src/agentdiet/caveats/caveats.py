@@ -43,7 +43,8 @@ Implementation details:
     - `describe(constraint)`, `explain_violation(constraint, value)` and
       `to_schema_fragment(constraint)` give the plain words of listings and
       refusals and the JSON Schema keywords of listings; `MISSING` stands
-      for an absent argument.
+      for an absent argument. `accepts(constraint, value)` and
+      `get_pattern(constraint)` give the grammar's decision and pattern.
 
 Usage tips:
     from decimal import Decimal
@@ -80,6 +81,7 @@ from agentdiet._core import (
     is_projection_check,
     is_resource_check,
 )
+from agentdiet.caveats import errors
 from agentdiet.caveats.model_base import to_json_form
 from agentdiet.caveats.models import (
     Absent,
@@ -169,6 +171,8 @@ def compile_grant_block(tool_policy_list, schema_by_tool_dict, expires_at=None, 
     Raises:
         PolicyError: A policy does not compile (see `errors`).
     """
+    if user is not None and not isinstance(user, str):
+        raise errors.PolicyError(errors.INVALID_PARAMETER, f"user must be a string: {user!r}")
     return _core.compile_grant_block([to_json_form(policy) for policy in tool_policy_list],
                                      schema_by_tool_dict, expires_at, user)
 
@@ -202,6 +206,19 @@ def explain_violation(constraint, value):
     if value is MISSING:
         return _core.explain_violation(to_json_form(constraint), None, True)
     return _core.explain_violation(to_json_form(constraint), value)
+
+
+def accepts(constraint, value):
+    """Return whether a value passes a typed string constraint, or is a value of `AllItemsIn`.
+
+    For the types that check items, the value is one item of the array.
+    """
+    return _core.accepts(to_json_form(constraint), value)
+
+
+def get_pattern(constraint):
+    """Return the pattern a typed string constraint compiles to, or None for the others."""
+    return _core.get_pattern(to_json_form(constraint))
 
 
 def to_schema_fragment(constraint):
@@ -240,6 +257,7 @@ __all__ = [
     "ToolConstraints",
     "ToolPolicy",
     "UrlHostIn",
+    "accepts",
     "compile_caveat_block",
     "compile_constraint",
     "compile_grant_block",
@@ -248,6 +266,7 @@ __all__ = [
     "format_path",
     "get_binding_check",
     "get_guarded_code",
+    "get_pattern",
     "get_projection_check",
     "get_resource_check",
     "is_expiry_check",

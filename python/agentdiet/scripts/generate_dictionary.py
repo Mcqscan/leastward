@@ -42,8 +42,8 @@ from decimal import Decimal
 from pathlib import Path
 
 from agentdiet import compression as cp
+from agentdiet.biscuit import Algorithm, KeyPair, PrivateKey
 from agentdiet.caveats import caveats as cv
-from biscuit_auth import Algorithm, KeyPair, PrivateKey
 
 DICTIONARY_DIR = Path(__file__).resolve().parents[3] / "spec" / "compression"
 
@@ -95,32 +95,32 @@ def get_constraint_list(required):
     """Return one constraint of every type, required or optional where it has the choice."""
     domain_list = ["example.com"]
     constraint_list = [
-        cv.Equals(["text"], "value", required),
-        cv.OneOf(["status"], {"open", "closed"}, required),
-        cv.AtMost(["count"], 100, required),
-        cv.AtLeast(["offset"], 0, required),
-        cv.Between(["amount"], Decimal(0), Decimal("1000.5"), required),
-        cv.DateRange(["when"], after="2025-01-01T00:00:00Z", before="2026-01-01T00:00:00Z",
+        cv.Equals(path=["text"], value="value", required=required),
+        cv.OneOf(path=["status"], values=["open", "closed"], required=required),
+        cv.AtMost(path=["count"], max=100, required=required),
+        cv.AtLeast(path=["offset"], min=0, required=required),
+        cv.Between(path=["amount"], min=Decimal(0), max=Decimal("1000.5"), required=required),
+        cv.DateRange(path=["when"], after="2025-01-01T00:00:00Z", before="2026-01-01T00:00:00Z",
                      required=required),
-        cv.EmailInDomain(["to"], domain_list, required=required),
-        cv.EmailInDomain(["recipients"], domain_list, required=required),
-        cv.EmailListInDomain(["cc"], domain_list, required=required),
-        cv.UrlHostIn(["url"], domain_list, required=required),
-        cv.UrlHostIn(["urls"], domain_list, required=required),
-        cv.PathBeneath(["path"], "/data", required),
-        cv.PathBeneath(["paths"], "/data", required),
-        cv.NamePrefix(["name"], "prefix/", required),
-        cv.NamePrefix(["names"], "prefix/", required),
-        cv.MaxLength(["title"], 100, required),
-        cv.AtMost(["filter", "limit"], 10, required),
-        cv.Equals(["page"], 1, required),
+        cv.EmailInDomain(path=["to"], domains=domain_list, required=required),
+        cv.EmailInDomain(path=["recipients"], domains=domain_list, required=required),
+        cv.EmailListInDomain(path=["cc"], domains=domain_list, required=required),
+        cv.UrlHostIn(path=["url"], hosts=domain_list, required=required),
+        cv.UrlHostIn(path=["urls"], hosts=domain_list, required=required),
+        cv.PathBeneath(path=["path"], root="/data", required=required),
+        cv.PathBeneath(path=["paths"], root="/data", required=required),
+        cv.NamePrefix(path=["name"], prefix="prefix/", required=required),
+        cv.NamePrefix(path=["names"], prefix="prefix/", required=required),
+        cv.MaxLength(path=["title"], max=100, required=required),
+        cv.AtMost(path=["filter", "limit"], max=10, required=required),
+        cv.Equals(path=["page"], value=1, required=required),
     ]
     if not required:
         constraint_list += [
-            cv.Forbid(["mode"], "value"),
-            cv.Absent(["flag"]),
-            cv.AllItemsIn(["tags"], {"red", "green"}),
-            cv.MaxItems(["items"], 10),
+            cv.Forbid(path=["mode"], value="value"),
+            cv.Absent(path=["flag"]),
+            cv.AllItemsIn(path=["tags"], values=["red", "green"]),
+            cv.MaxItems(path=["items"], max=10),
         ]
     return constraint_list
 
@@ -128,8 +128,8 @@ def get_constraint_list(required):
 def build_skeleton_token():
     """Return the skeleton token: the grant block, then one caveat block."""
     schema_by_tool_dict = {(SERVER_NAME, TOOL_NAME): SKELETON_SCHEMA}
-    policy_list = [cv.ToolPolicy(SERVER_NAME, TOOL_NAME,
-                                 get_constraint_list(True) + get_constraint_list(False))]
+    policy_list = [cv.ToolPolicy(server=SERVER_NAME, tool=TOOL_NAME,
+                                 constraints=get_constraint_list(True) + get_constraint_list(False))]
     builder = cv.compile_grant_block(policy_list, schema_by_tool_dict, expires_at=EXPIRES_AT,
                                      user=USER)
     builder.add_check(cv.get_resource_check(RESOURCE_URI))

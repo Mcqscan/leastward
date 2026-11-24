@@ -191,7 +191,17 @@ WRAPPER_LIST = [
 ]
 
 
-@given(depth=st.sampled_from([1, 63, 64, 65, 200, 5000]),
+def test_schema_past_the_converter_limit_is_refused_too_deep():
+    schema = {"type": "object", "properties": {"x": nest(600, WRAPPER_LIST[0],
+                                                          {"type": "string"})}}
+    with pytest.raises(ts.InvalidRequestError) as raised:
+        ts.get_argument_summary(schema)
+    assert raised.value.code == ts.TOO_DEEP
+
+
+# a wrapper adds up to two levels of Python nesting, three wrappers six:
+# 150 levels of schema stay under the converter's limit of 1,000
+@given(depth=st.sampled_from([1, 63, 64, 65, 150]),
        wrap_list=st.lists(st.sampled_from(WRAPPER_LIST), min_size=1, max_size=3))
 def test_schema_depth_is_bounded(depth, wrap_list):
     def wrap(node):

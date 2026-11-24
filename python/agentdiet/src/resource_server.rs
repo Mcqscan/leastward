@@ -17,12 +17,12 @@ use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList, PySet, PyString};
 
 use crate::biscuit::{authorization_error, get_token_error, PyBiscuit, PyPublicKey};
-use crate::convert::{invalid_request_error, path_to_py, value_from_py, value_to_py};
+use crate::convert::{invalid_request_error, path_to_py, value_from_py, value_to_py, ConvertError};
 use crate::tool_schema::{json_from_py, now_from_py, path_from_py};
 
 const RESOURCE_SERVER: &str = "agentdiet.resource_server.resource_server";
 
-fn issuer_from_py(issuer: &Bound<'_, PyAny>) -> PyResult<TrustedIssuer> {
+fn issuer_from_py(root_key_id: Option<u32>, issuer: &Bound<'_, PyAny>) -> PyResult<TrustedIssuer> {
     let server_list = issuer
         .getattr("server_set")?
         .try_iter()?
@@ -30,7 +30,7 @@ fn issuer_from_py(issuer: &Bound<'_, PyAny>) -> PyResult<TrustedIssuer> {
         .collect::<PyResult<Vec<_>>>()?;
     Ok(TrustedIssuer {
         name: issuer.getattr("name")?.extract()?,
-        root_key_id: issuer.getattr("root_key_id")?.extract()?,
+        root_key_id,
         public_key: issuer.getattr("public_key")?.cast::<PyPublicKey>()?.get().0,
         server_list,
         catalog: issuer.getattr("catalog")?.extract()?,
@@ -38,15 +38,16 @@ fn issuer_from_py(issuer: &Bound<'_, PyAny>) -> PyResult<TrustedIssuer> {
 }
 
 /// The trusted issuers of `{root_key_id: TrustedIssuer}`, with their
-/// Python objects in the same order.
+/// Python objects in the same order; a token is looked up by the key of
+/// the mapping (None for tokens without a root key id).
 fn issuer_list_from_py<'py>(
     issuer_by_key_id: &Bound<'py, PyAny>,
 ) -> PyResult<(Vec<TrustedIssuer>, Vec<Bound<'py, PyAny>>)> {
     let dict = issuer_by_key_id.cast::<PyDict>()?;
     let mut issuer_list = Vec::new();
     let mut object_list = Vec::new();
-    for (_, issuer) in dict.iter() {
-        issuer_list.push(issuer_from_py(&issuer)?);
+    for (root_key_id, issuer) in dict.iter() {
+        issuer_list.push(issuer_from_py(root_key_id.extract()?, &issuer)?);
         object_list.push(issuer);
     }
     Ok((issuer_list, object_list))
@@ -106,7 +107,12 @@ fn call_denied_error(py: Python<'_>, denied: &CallDenied) -> PyErr {
             ))
     })();
     match result {
-        Ok(error) => PyErr::from_value(error),
+        Ok(error) => {
+            if let Some(detail) = &denied.detail {
+                let _ = error.setattr("detail", detail.as_str());
+            }
+            PyErr::from_value(error)
+        }
         Err(error) => error,
     }
 }
@@ -232,7 +238,7 @@ fn rs_has_catalog_access(
     issuer: &Bound<'_, PyAny>,
     server_name: &str,
 ) -> PyResult<bool> {
-    let issuer = issuer_from_py(issuer)?;
+    let issuer = issuer_from_py(issuer.getattr("root_key_id")?.extract()?, issuer)?;
     query(py, rs::has_catalog_access(&token.0, &issuer, server_name))
 }
 
@@ -242,7 +248,7 @@ fn rs_has_catalog_index_access(
     token: &PyBiscuit,
     issuer: &Bound<'_, PyAny>,
 ) -> PyResult<bool> {
-    let issuer = issuer_from_py(issuer)?;
+    let issuer = issuer_from_py(issuer.getattr("root_key_id")?.extract()?, issuer)?;
     query(py, rs::has_catalog_index_access(&token.0, &issuer))
 }
 
@@ -392,12 +398,16 @@ fn rs_authorize_call(
     max_time: Option<Duration>,
     now: Option<&Bound<'_, PyAny>>,
 ) -> PyResult<()> {
-    let Ok(arguments) = value_from_py(arguments_dict) else {
-        return Err(new_error(
-            py,
-            "CallDeniedError",
-            (NOT_JSON_REASON, "unprojectable"),
-        ));
+    let arguments = match value_from_py(arguments_dict) {
+        Ok(arguments) => arguments,
+        Err(ConvertError::NotJson(_)) => {
+            return Err(new_error(
+                py,
+                "CallDeniedError",
+                (NOT_JSON_REASON, "unprojectable"),
+            ))
+        }
+        Err(error) => return Err(error.into()),
     };
     let schema = json_from_py(schema_dict)?;
     let now = now_from_py(now)?;

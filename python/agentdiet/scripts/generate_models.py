@@ -8,7 +8,7 @@ Intention:
 
 Implementation details:
     - runs datamodel-code-generator, pinned in the `codegen` dependency
-      group, with fixed options: pydantic v2 models named after the schema
+      group with ruff (the pre-commit hook's version), with fixed options: pydantic v2 models named after the schema
       titles (`AtMost`, `ToolPolicy`, ...), the JSON form's field names,
       frozen, unknown fields refused, the `type` tag defaulted (keyword
       construction without it), numeric bounds as `Decimal`, attribute
@@ -16,7 +16,12 @@ Implementation details:
       `Constraint` on `type`.
     - every class derives from `agentdiet.caveats.model_base.PolicyModel`,
       which validates and normalises through the core.
-    - the output is formatted by ruff and written to
+    - date bounds stay their RFC 3339 text (`DateRange.after`, `before`),
+      checked by the compiler as the JSON form's are: a parsed `datetime`
+      would lose digits past the microsecond and refuse naive text before
+      the compiler can give its code.
+    - the output is formatted by ruff, its imports sorted with the
+      project's configuration, and written to
       `src/agentdiet/caveats/models.py`; `tests/test_generated_models.py`
       reruns it and fails when the committed file is out of date.
 
@@ -45,7 +50,8 @@ OPTION_LIST = [
     "--output-model-type", "pydantic_v2.BaseModel",
     "--target-python-version", "3.11",
     "--base-class", "agentdiet.caveats.model_base.PolicyModel",
-    "--type-overrides", json.dumps({"Bound": "decimal.Decimal"}),
+    "--type-overrides", json.dumps({"Bound": "decimal.Decimal", "DateRange.after": "builtins.str",
+                                   "DateRange.before": "builtins.str"}),
     "--use-title-as-name",
     "--use-schema-description",
     "--use-field-description",
@@ -74,7 +80,15 @@ def generate():
         subprocess.run([sys.executable, "-m", "datamodel_code_generator", "--input",
                         str(SCHEMA_PATH), "--output", str(output_path), *OPTION_LIST],
                        check=True, capture_output=True)
-        return output_path.read_text()
+        text = output_path.read_text()
+
+    # the generator's ruff runs outside the project: sort the imports as
+    # the project's configuration does (first-party `agentdiet` last)
+    result = subprocess.run([sys.executable, "-m", "ruff", "check", "--fix-only", "--select", "I",
+                             "--stdin-filename", str(OUTPUT_PATH), "-"],
+                            input=text, cwd=PROJECT_DIR, check=True, capture_output=True,
+                            text=True)
+    return result.stdout
 
 
 def main():

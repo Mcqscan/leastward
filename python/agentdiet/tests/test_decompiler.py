@@ -37,11 +37,11 @@ from datetime import UTC, datetime
 from decimal import Decimal
 
 import pytest
+from agentdiet.biscuit import AuthorizationError, BiscuitBuilder, Fact, KeyPair
 from agentdiet.caveats import caveats as cv
 from agentdiet.caveats import decompiler as dc
 from agentdiet.caveats import json_form
 from agentdiet.tool_schema import tool_schema as ts
-from biscuit_auth import AuthorizationError, BiscuitBuilder, Fact, KeyPair
 
 SERVER_NAME = "mail.b.com"
 TOOL_NAME = "send"
@@ -64,46 +64,46 @@ SCHEMA = {
 SCHEMA_BY_TOOL_DICT = {(SERVER_NAME, TOOL_NAME): SCHEMA}
 
 CONSTRAINT_LIST = [
-    cv.EmailInDomain(["rcpt"], ["foo.com", "bar.org"]),
-    cv.EmailInDomain(["rcpt"], ["foo.com"], include_subdomains=True, required=False),
-    cv.EmailListInDomain(["rcpt"], ["foo.com"]),
-    cv.EmailListInDomain(["rcpt"], ["foo.com"], required=False),
-    cv.UrlHostIn(["url"], ["foo.com"]),
-    cv.UrlHostIn(["url"], ["foo.com"], include_subdomains=True, scheme_list=["https", "http"],
-                 port_list=[8443], required=False),
-    cv.PathBeneath(["path"], "/"),
-    cv.PathBeneath(["path"], "/data/my files", required=False),
-    cv.NamePrefix(["branch"], "agent/"),
-    cv.NamePrefix(["branch"], "projects/p1.", required=False),
-    cv.MaxLength(["body"], 100),
-    cv.MaxLength(["body"], 100, required=False),
-    cv.Equals(["status"], "open"),
-    cv.Equals(["amount"], Decimal("2.5"), required=False),
-    cv.OneOf(["status"], {"open", "closed"}),
-    cv.OneOf(["limit"], {1, 2}, required=False),
-    cv.AtMost(["amount"], Decimal("12.5")),
-    cv.AtLeast(["limit"], 2, required=False),
-    cv.Between(["amount"], Decimal(1), Decimal(2)),
-    cv.DateRange(["since"], after=datetime(2026, 1, 1, tzinfo=UTC)),
-    cv.DateRange(["since"], before=datetime(2027, 1, 1, tzinfo=UTC), required=False),
-    cv.DateRange(["since"], datetime(2026, 1, 1, tzinfo=UTC), datetime(2027, 1, 1, tzinfo=UTC)),
-    cv.Forbid(["limit"], 7),
-    cv.Forbid(["status"], "x"),
+    cv.EmailInDomain(path=["rcpt"], domains=["foo.com", "bar.org"]),
+    cv.EmailInDomain(path=["rcpt"], domains=["foo.com"], include_subdomains=True, required=False),
+    cv.EmailListInDomain(path=["rcpt"], domains=["foo.com"]),
+    cv.EmailListInDomain(path=["rcpt"], domains=["foo.com"], required=False),
+    cv.UrlHostIn(path=["url"], hosts=["foo.com"]),
+    cv.UrlHostIn(path=["url"], hosts=["foo.com"], include_subdomains=True, schemes=["https", "http"],
+                 ports=[8443], required=False),
+    cv.PathBeneath(path=["path"], root="/"),
+    cv.PathBeneath(path=["path"], root="/data/my files", required=False),
+    cv.NamePrefix(path=["branch"], prefix="agent/"),
+    cv.NamePrefix(path=["branch"], prefix="projects/p1.", required=False),
+    cv.MaxLength(path=["body"], max=100),
+    cv.MaxLength(path=["body"], max=100, required=False),
+    cv.Equals(path=["status"], value="open"),
+    cv.Equals(path=["amount"], value=Decimal("2.5"), required=False),
+    cv.OneOf(path=["status"], values=["open", "closed"]),
+    cv.OneOf(path=["limit"], values=[1, 2], required=False),
+    cv.AtMost(path=["amount"], max=Decimal("12.5")),
+    cv.AtLeast(path=["limit"], min=2, required=False),
+    cv.Between(path=["amount"], min=Decimal(1), max=Decimal(2)),
+    cv.DateRange(path=["since"], after=datetime(2026, 1, 1, tzinfo=UTC)),
+    cv.DateRange(path=["since"], before=datetime(2027, 1, 1, tzinfo=UTC), required=False),
+    cv.DateRange(path=["since"], after=datetime(2026, 1, 1, tzinfo=UTC), before=datetime(2027, 1, 1, tzinfo=UTC)),
+    cv.Forbid(path=["limit"], value=7),
+    cv.Forbid(path=["status"], value="x"),
 ]
 # every item of an array: the array is required apart (`required_array`)
 ITEM_CONSTRAINT_LIST = [
-    cv.EmailInDomain(["to"], ["foo.com"], required=False),
-    cv.UrlHostIn(["to"], ["foo.com"], required=False),
-    cv.PathBeneath(["to"], "/data", required=False),
-    cv.NamePrefix(["to"], "agent/", required=False),
-    cv.MaxItems(["to"], 5),
-    cv.AllItemsIn(["prices"], {Decimal("1.5"), Decimal(2)}),
+    cv.EmailInDomain(path=["to"], domains=["foo.com"], required=False),
+    cv.UrlHostIn(path=["to"], hosts=["foo.com"], required=False),
+    cv.PathBeneath(path=["to"], root="/data", required=False),
+    cv.NamePrefix(path=["to"], prefix="agent/", required=False),
+    cv.MaxItems(path=["to"], max=5),
+    cv.AllItemsIn(path=["prices"], values=[Decimal("1.5"), Decimal(2)]),
 ]
 
 
 def get_check_source_list(constraint):
     """Return the check sources of a caveat block holding one constraint."""
-    policy = cv.ToolPolicy(SERVER_NAME, TOOL_NAME, [constraint])
+    policy = cv.ToolPolicy(server=SERVER_NAME, tool=TOOL_NAME, constraints=[constraint])
     source = str(cv.compile_caveat_block([policy], SCHEMA_BY_TOOL_DICT))
     return [line for line in source.split(";\n") if line]
 
@@ -132,7 +132,7 @@ def recognize_constraint(constraint, schema_by_tool_dict=SCHEMA_BY_TOOL_DICT):
             assert recognized.binding_list == [(SERVER_NAME, TOOL_NAME,
                                                 ts.get_schema_hash(SCHEMA))]
         elif recognized.kind != dc.PROJECTION:
-            assert (recognized.server_name, recognized.tool_name) == (SERVER_NAME, TOOL_NAME)
+            assert (recognized.server, recognized.tool) == (SERVER_NAME, TOOL_NAME)
     return [recognized.constraint for recognized in recognized_list
             if recognized.kind == dc.CONSTRAINT]
 
@@ -152,27 +152,27 @@ def test_item_checks_are_recognized_with_their_parameters(constraint):
 
 def test_required_array_is_recognized():
     kind_set = set()
-    for source in get_check_source_list(cv.EmailInDomain(["to"], ["foo.com"])):
+    for source in get_check_source_list(cv.EmailInDomain(path=["to"], domains=["foo.com"])):
         recognized = dc.recognize_check(source)
         kind_set.add(recognized.kind)
         if recognized.kind == dc.REQUIRED_ARRAY:
-            assert recognized.path_list == ["to"]
+            assert recognized.path == ["to"]
     assert kind_set == {dc.PROJECTION, dc.SCHEMA_BINDING, dc.CONSTRAINT, dc.REQUIRED_ARRAY}
 
 
 def test_default_max_items_is_recognized():
-    constraint_list = recognize_constraint(cv.EmailInDomain(["to"], ["foo.com"]))
-    assert cv.MaxItems(["to"], cv.DEFAULT_MAX_ITEMS) in constraint_list
+    constraint_list = recognize_constraint(cv.EmailInDomain(path=["to"], domains=["foo.com"]))
+    assert cv.MaxItems(path=["to"], max=cv.DEFAULT_MAX_ITEMS) in constraint_list
 
 
 def test_values_stay_projected_without_schema():
-    (constraint,) = set(map(repr, recognize_constraint(cv.AtMost(["amount"], Decimal("12.5")),
+    (constraint,) = set(map(repr, recognize_constraint(cv.AtMost(path=["amount"], max=Decimal("12.5")),
                                                        None)))
-    assert constraint == repr(cv.AtMost(["amount"], 12500000))
+    assert constraint == repr(cv.AtMost(path=["amount"], max=12500000))
 
 
 def test_block_level_checks_are_recognized():
-    policy = cv.ToolPolicy(SERVER_NAME, TOOL_NAME)
+    policy = cv.ToolPolicy(server=SERVER_NAME, tool=TOOL_NAME)
     block = cv.compile_caveat_block([policy], SCHEMA_BY_TOOL_DICT,
                                     expires_at=datetime(2027, 1, 1, tzinfo=UTC))
     kind_list = [dc.recognize_check(source).kind
@@ -192,8 +192,8 @@ def test_resource_check_is_recognized():
 
 def test_binding_check_with_several_tools():
     other_schema = {"type": "object", "properties": {"note": {"type": "string"}}}
-    policy_list = [cv.ToolPolicy(SERVER_NAME, TOOL_NAME), cv.ToolPolicy("other", "tool"),
-                   cv.ToolPolicy(SERVER_NAME, TOOL_NAME)]
+    policy_list = [cv.ToolPolicy(server=SERVER_NAME, tool=TOOL_NAME), cv.ToolPolicy(server="other", tool="tool"),
+                   cv.ToolPolicy(server=SERVER_NAME, tool=TOOL_NAME)]
     block = cv.compile_caveat_block(policy_list, {**SCHEMA_BY_TOOL_DICT,
                                                   ("other", "tool"): other_schema})
     (recognized,) = [dc.recognize_check(source) for source in str(block).split(";\n")
@@ -271,7 +271,7 @@ def test_set_of_two_kinds_is_not_recognized(source):
     assert dc.recognize_check(source.replace("VALUES", '{"a", 1}')) is None
 
     recognized = dc.recognize_check(source.replace("VALUES", "{true, false}"))
-    assert recognized.constraint.value_set == {True, False}
+    assert recognized.constraint.values == [False, True]
 
 
 @pytest.mark.parametrize("date", [
@@ -296,17 +296,18 @@ def test_required_array_path_naming_no_argument_is_not_recognized(path):
     source = _exists('mcp:arg_container(PATH, $k), $k == "array"')
 
     assert dc.recognize_check(source.replace("PATH", path)) is None
-    assert dc.recognize_check(source.replace("PATH", '["to", 0]')).path_list == ["to", 0]
+    assert dc.recognize_check(source.replace("PATH", '["to", 0]')).path == ["to", 0]
 
 
-def test_set_of_dates_and_strings_lists_dates_after_strings():
+def test_set_of_dates_and_strings_reads_dates_as_their_text():
+    # the core keeps the kind of a date read back (dates after strings in
+    # its refusals and listings, its own unit test); a constraint handed
+    # to Python holds the JSON form, where a date is its RFC 3339 text
     source = _ONE_OF_SOURCE.replace("VALUES", '{"b", 2026-01-01T00:00:00Z, "3"}')
     constraint = dc.recognize_check(source).constraint
 
-    assert json_form.constraint_to_json(constraint)["values"] == ["3", "b",
-                                                                 "2026-01-01T00:00:00Z"]
-    assert constraint.explain_violation("x") == (
-        '`status` = "x" is not one of ["3", "b", 2026-01-01T00:00:00Z]')
+    assert json_form.constraint_to_json(constraint)["values"] == ["2026-01-01T00:00:00Z", "3",
+                                                                 "b"]
 
 
 def test_forged_shape_renders_quoted_values():
@@ -314,7 +315,7 @@ def test_forged_shape_renders_quoted_values():
     forged = f'reject if {_GUARD}, mcp:arg(["status"], "{instruction}")'
     recognized = dc.recognize_check(forged)
     assert recognized.kind == dc.CONSTRAINT
-    description = recognized.constraint.describe()
+    description = cv.describe(recognized.constraint)
     assert description == f"`status`: anything but {cv.quote_value(instruction)}"
     assert '"ignore previous' in description
     assert len(cv.quote_value(instruction)) == cv.QUOTE_LENGTH
@@ -323,7 +324,7 @@ def test_forged_shape_renders_quoted_values():
 def test_quote_value():
     assert cv.quote_value("a\nb\"c") == '"a\\nb\\"c"'
     assert cv.quote_value(Decimal("1.5")) == "1.5"
-    assert cv.quote_value({Decimal(2), Decimal("1.5")}) == "[1.5, 2]"
+    assert cv.quote_value([Decimal("1.5"), Decimal(2)]) == "[1.5, 2]"
     assert cv.quote_value("é") == '"\\u00e9"'
     long_text = cv.quote_value("x" * 500)
     assert len(long_text) == cv.QUOTE_LENGTH
@@ -351,7 +352,7 @@ def get_message_list(constraint, arguments_dict, projected_dict=None, extra_fact
     extra_fact_list: the projection refuses a container where a scalar is
     typed, so a container at the index of MaxItems is written by hand.
     """
-    policy = cv.ToolPolicy(SERVER_NAME, TOOL_NAME, [constraint])
+    policy = cv.ToolPolicy(server=SERVER_NAME, tool=TOOL_NAME, constraints=[constraint])
     builder = BiscuitBuilder("right({s}, {t}); ad:compiler({v});",
                              {"s": SERVER_NAME, "t": TOOL_NAME, "v": cv.COMPILER_VERSION})
     token = builder.build(_key_pair.private_key).append(
@@ -368,55 +369,55 @@ def get_message_list(constraint, arguments_dict, projected_dict=None, extra_fact
         recognized = dc.recognize_check(source, SCHEMA_BY_TOOL_DICT)
         assert recognized is not None, source
         if recognized.constraint is not None:
-            value = dc.get_argument_value(arguments_dict, recognized.path_list)
-            message_list.append(recognized.constraint.explain_violation(value))
+            value = dc.get_argument_value(arguments_dict, recognized.path)
+            message_list.append(cv.explain_violation(recognized.constraint, value))
         else:
             message_list.append(recognized.kind)
     return message_list
 
 
 @pytest.mark.parametrize(("constraint", "arguments_dict", "expected"), [
-    (cv.EmailInDomain(["rcpt"], ["foo.com"]), {"rcpt": "x@evil.com"},
+    (cv.EmailInDomain(path=["rcpt"], domains=["foo.com"]), {"rcpt": "x@evil.com"},
      ('`rcpt` = "x@evil.com" is not one bare email address in foo.com; send one bare address '
       'per item or argument, e.g. name@foo.com')),
-    (cv.EmailInDomain(["to"], ["foo.com"]), {"to": ["a@foo.com", "x@foo.com, b@evil.com"]},
+    (cv.EmailInDomain(path=["to"], domains=["foo.com"]), {"to": ["a@foo.com", "x@foo.com, b@evil.com"]},
      ('`to[1]` = "x@foo.com, b@evil.com" is not one bare email address in foo.com; send one '
       'bare address per item or argument, e.g. name@foo.com')),
-    (cv.EmailInDomain(["rcpt"], ["foo.com"]), {},
+    (cv.EmailInDomain(path=["rcpt"], domains=["foo.com"]), {},
      "`rcpt` is missing; this token requires it: one bare email address in foo.com"),
-    (cv.EmailListInDomain(["rcpt"], ["foo.com"]), {"rcpt": "a@foo.com; b@foo.com"},
+    (cv.EmailListInDomain(path=["rcpt"], domains=["foo.com"]), {"rcpt": "a@foo.com; b@foo.com"},
      ('`rcpt` = "a@foo.com; b@foo.com" is not bare email addresses in foo.com, separated by '
       'commas; e.g. name@foo.com, other@foo.com')),
-    (cv.UrlHostIn(["url"], ["foo.com"]), {"url": "https://foo.com@evil.com/"},
+    (cv.UrlHostIn(path=["url"], hosts=["foo.com"]), {"url": "https://foo.com@evil.com/"},
      ('`url` = "https://foo.com@evil.com/" is not a URL (https) on foo.com, without user '
       'info; e.g. https://foo.com/')),
-    (cv.UrlHostIn(["url"], ["foo.com"], port_list=[8443]), {"url": "https://evil.com/"},
+    (cv.UrlHostIn(path=["url"], hosts=["foo.com"], ports=[8443]), {"url": "https://evil.com/"},
      ('`url` = "https://evil.com/" is not a URL (https) on foo.com, port 8443, without user '
       'info; e.g. https://foo.com:8443/')),
-    (cv.PathBeneath(["path"], "/data"), {"path": "/data/../etc/passwd"},
+    (cv.PathBeneath(path=["path"], root="/data"), {"path": "/data/../etc/passwd"},
      ('`path` = "/data/../etc/passwd" is not "/data" or an absolute path beneath it, without '
       '`.` or `..` segments, `//`, `\\` or a trailing slash; e.g. "/data/name"')),
-    (cv.NamePrefix(["branch"], "agent/"), {"branch": "main"},
+    (cv.NamePrefix(path=["branch"], prefix="agent/"), {"branch": "main"},
      ('`branch` = "main" is not a name starting with "agent/", made of letters, digits, `.`, '
       '`_`, `/` and `-`, without `..`, `//` or a `.lock` suffix; e.g. "agent/name"')),
-    (cv.MaxLength(["body"], 3), {"body": "abcd"},
+    (cv.MaxLength(path=["body"], max=3), {"body": "abcd"},
      '`body` = "abcd" is not at most 3 bytes long (UTF-8); shorten it'),
-    (cv.Equals(["status"], "open"), {"status": "closed"},
+    (cv.Equals(path=["status"], value="open"), {"status": "closed"},
      '`status` = "closed" is not equal to "open"'),
-    (cv.OneOf(["status"], {"open", "closed"}), {"status": "x"},
+    (cv.OneOf(path=["status"], values=["open", "closed"]), {"status": "x"},
      '`status` = "x" is not one of ["closed", "open"]'),
-    (cv.AtMost(["amount"], Decimal("12.5")), {"amount": 13},
+    (cv.AtMost(path=["amount"], max=Decimal("12.5")), {"amount": 13},
      "`amount` = 13 is not at most 12.5"),
-    (cv.AtLeast(["limit"], 2, required=False), {"limit": 1},
+    (cv.AtLeast(path=["limit"], min=2, required=False), {"limit": 1},
      "`limit` = 1 is not at least 2"),
-    (cv.Between(["amount"], Decimal(1), Decimal(2)), {"amount": 3},
+    (cv.Between(path=["amount"], min=Decimal(1), max=Decimal(2)), {"amount": 3},
      "`amount` = 3 is not between 1 and 2"),
-    (cv.DateRange(["since"], after=datetime(2026, 1, 1, tzinfo=UTC)),
+    (cv.DateRange(path=["since"], after=datetime(2026, 1, 1, tzinfo=UTC)),
      {"since": "2025-01-01T00:00:00Z"},
      ('`since` = "2025-01-01T00:00:00Z" is not a date-time at or after '
       '2026-01-01T00:00:00Z')),
-    (cv.Forbid(["limit"], 7), {"limit": 7}, "`limit` = 7 is forbidden"),
-    (cv.AllItemsIn(["prices"], {Decimal("1.5")}), {"prices": [1.5, 3]},
+    (cv.Forbid(path=["limit"], value=7), {"limit": 7}, "`limit` = 7 is forbidden"),
+    (cv.AllItemsIn(path=["prices"], values=[Decimal("1.5")]), {"prices": [1.5, 3]},
      "`prices[1]` = 3 is not one of [1.5]"),
 ])
 def test_violation_message(constraint, arguments_dict, expected):
@@ -424,14 +425,14 @@ def test_violation_message(constraint, arguments_dict, expected):
 
 
 def test_max_items_message():
-    message_list = get_message_list(cv.MaxItems(["to"], 1), {"to": ["a", "b"]})
+    message_list = get_message_list(cv.MaxItems(path=["to"], max=1), {"to": ["a", "b"]})
     assert message_list == [
         "`to` has 2 items, more than 1; send at most 1, in several calls if needed",
     ]
     # an object as the extra item fails the container rule of MaxItems
     object_item_fact_list = [Fact('mcp:arg_container(["to", 1], "object")'),
                              Fact('mcp:arg(["to", 1, "k"], "b")')]
-    message_list = get_message_list(cv.MaxItems(["to"], 1), {"to": ["a", {"k": "b"}]},
+    message_list = get_message_list(cv.MaxItems(path=["to"], max=1), {"to": ["a", {"k": "b"}]},
                                     {"to": ["a"]}, object_item_fact_list)
     assert message_list == [
         "`to` has 2 items, more than 1; send at most 1, in several calls if needed",
@@ -439,20 +440,20 @@ def test_max_items_message():
 
 
 def test_container_message():
-    assert cv.MaxLength(["body"], 3).explain_violation(["abc"]) == (
+    assert cv.explain_violation(cv.MaxLength(path=["body"], max=3), ["abc"]) == (
         "`body` must be a single value: at most 3 bytes long (UTF-8)")
 
 
 def test_null_message():
-    assert cv.EmailInDomain(["rcpt"], ["foo.com"]).explain_violation(None) == (
+    assert cv.explain_violation(cv.EmailInDomain(path=["rcpt"], domains=["foo.com"]), None) == (
         "`rcpt` is null; it must be one bare email address in foo.com")
 
 
 @pytest.mark.parametrize("constraint", [*CONSTRAINT_LIST, *ITEM_CONSTRAINT_LIST], ids=repr)
 def test_describe(constraint):
-    description = constraint.describe()
-    assert description.startswith(f"`{cv.format_path(constraint.path_list)}`: ")
+    description = cv.describe(constraint)
+    assert description.startswith(f"`{cv.format_path(constraint.path)}`: ")
 
 
 def test_path_beneath_describes_its_precondition():
-    assert "does not follow symlinks" in cv.PathBeneath(["path"], "/data").describe()
+    assert "does not follow symlinks" in cv.describe(cv.PathBeneath(path=["path"], root="/data"))

@@ -84,7 +84,9 @@ Implementation details:
         equality: `1` equals `1.0`, not `true`), written as `const` when
         one is left; none left writes no `const` / `enum`.
     - tools the token puts no recognized constraint on, with no
-      unrecognized check either, are returned as they are (same object).
+      unrecognized check either, are returned as they are (same object);
+      an annotated copy keeps the tool's other members as they are (the
+      `inputSchema` too when no keyword is added).
 
 Usage tips:
     from agentdiet.resource_server import listing
@@ -124,5 +126,14 @@ def annotate_tool_list(token, server_name, tool_dict_list, description=True, key
     annotated_list = _core.annotate_tool_list_core(token, server_name, tool_dict_list,
                                                    description, keywords,
                                                    description_max_length)
-    return [tool_dict if annotated is None else annotated
+    return [tool_dict if annotated is None else _merge(tool_dict, annotated)
             for tool_dict, annotated in zip(tool_dict_list, annotated_list, strict=True)]
+
+
+def _merge(tool_dict, annotated_dict):
+    """Return a copy of a tool with the members the core changed, the others as they are."""
+    merged_dict = dict(tool_dict)
+    for key in ("description", "inputSchema"):
+        if key in annotated_dict and annotated_dict[key] != tool_dict.get(key):
+            merged_dict[key] = annotated_dict[key]
+    return merged_dict

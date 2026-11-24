@@ -217,6 +217,9 @@ pub struct CallDenied {
     pub code: Option<ProjectionCode>,
     /// The unprojectable argument's path.
     pub path: Option<Vec<PathStep>>,
+    /// Biscuit's error, as text, for the operator's logs; None when the
+    /// authorizer did not run.
+    pub detail: Option<String>,
 }
 
 impl CallDenied {
@@ -231,6 +234,7 @@ impl CallDenied {
             failed_check_list,
             code: None,
             path: None,
+            detail: None,
         }
     }
 }
@@ -852,6 +856,19 @@ pub fn get_failed_check_list(
 }
 
 fn get_call_denial(
+    error: &Token,
+    server: &str,
+    tool: &str,
+    arguments: &Value,
+    schema: &Value,
+) -> CallDenied {
+    CallDenied {
+        detail: Some(error.to_string()),
+        ..read_call_denial(error, server, tool, arguments, schema)
+    }
+}
+
+fn read_call_denial(
     error: &Token,
     server: &str,
     tool: &str,

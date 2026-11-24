@@ -9,7 +9,7 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from pydantic import AwareDatetime, ConfigDict, Field
+from pydantic import ConfigDict, Field
 from typing_extensions import TypeAliasType
 
 from agentdiet.caveats.model_base import PolicyModel
@@ -106,11 +106,11 @@ class DateRange(PolicyModel):
         frozen=True,
         use_attribute_docstrings=True,
     )
-    after: AwareDatetime | None = None
+    after: str | None = None
     """
     RFC 3339 date-time, in whole seconds
     """
-    before: AwareDatetime | None = None
+    before: str | None = None
     """
     RFC 3339 date-time, in whole seconds
     """

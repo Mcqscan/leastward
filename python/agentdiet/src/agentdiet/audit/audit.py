@@ -4,9 +4,9 @@ Intention:
     issued, caveat block appended, listing served, call decided, token
     rejected and request rejected, the same shape from every emitter (issuer, gateway, embedded
     server, harness), so that the delegation chain and every decision can
-    be read back from the events alone. Events are built here as plain
-    JSON objects and handed to a callback (the sink) the operator chooses;
-    the default writes one JSON line per event to a logger.
+    be read back from the events alone. Events are plain JSON objects
+    handed to a callback (the sink) the operator chooses; the default
+    writes one JSON line per event to a logger.
 
 Implementation details:
     - every event has `event` (its kind), `at` (RFC 3339 UTC with `Z`, in
@@ -64,6 +64,8 @@ Implementation details:
       (such a call is always refused as `out_of_range`). Plain, not keyed:
       a low-entropy argument (a yes/no, a small id) can be found by
       hashing the candidates.
+    - the events are built by the core library, in Rust (`agentdiet._core`,
+      the crate's `audit` module); `PROFILE_VERSION` is the core's.
     - `build_*` functions are pure (they take `now`), so that the profile's
       audit vectors pin them; `Emitter` builds with the current time and
       hands each event to its sink. A sink that raises is logged (ERROR,
@@ -100,21 +102,20 @@ Usage tips:
                             fail_closed=True)
 """
 
-import hashlib
 import json
 import logging
 from datetime import UTC, datetime
 
+from agentdiet import _core
 from agentdiet.caveats import caveats as cv
-from agentdiet.caveats import json_form
-from agentdiet.resource_server import resource_server as rs
+from agentdiet.caveats.model_base import to_json_form
 from agentdiet.tool_schema import tool_schema as ts
 
 # the logger of the default sink and of sink failures
 logger = logging.getLogger("agentdiet.audit")
 
 # version of the profile the events follow
-PROFILE_VERSION = "0.5.2"
+PROFILE_VERSION = _core.PROFILE_VERSION
 
 # event kinds
 TOKEN_ISSUED = "token_issued"
@@ -138,7 +139,7 @@ SERVER = "server"
 HARNESS = "harness"
 
 # token modes
-ISSUER_MODE = "issuer"
+ISSUER_MODE = _core.ISSUER_MODE
 
 ALLOW = "allow"
 DENY = "deny"
@@ -155,18 +156,11 @@ def log_sink(event_dict):
 
 def get_arguments_hash(arguments_dict):
     """Return the SHA-256 of the arguments' canonical JSON, hex, or None beyond binary64."""
-    try:
-        text = ts.to_canonical_json(arguments_dict)
-    except ts.CanonicalJsonError:
-        return None
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
-
+    return _core.audit_get_arguments_hash(arguments_dict)
 
 def format_time(moment):
     """Return an aware datetime as RFC 3339 UTC with `Z`, in milliseconds, truncated."""
-    moment = moment.astimezone(UTC)
-    return f"{moment:%Y-%m-%dT%H:%M:%S}.{moment.microsecond // 1000:03d}Z"
-
+    return _core.audit_format_time(moment)
 
 def get_emitter_dict(kind, name):
     """Return the `emitter` member of an event."""
@@ -175,9 +169,7 @@ def get_emitter_dict(kind, name):
 
 def get_token_dict(token, issuer_key_id):
     """Return the `token` member of an event, for a verified token."""
-    return {"revocation_ids": list(token.revocation_ids), "user": rs.get_user(token),
-            "issuer_key_id": issuer_key_id, "mode": ISSUER_MODE}
-
+    return _core.audit_get_token_dict(token, issuer_key_id)
 
 def build_token_issued(emitter_dict, now, token, issuer_key_id, client_id, server_name,
                        resource_uri, tool_name_list, policy_list, expires_at, catalog=False,
@@ -203,21 +195,10 @@ def build_token_issued(emitter_dict, now, token, issuer_key_id, client_id, serve
     Returns:
         dict: The event.
     """
-    event_dict = _build_event(TOKEN_ISSUED, emitter_dict, now, token, issuer_key_id)
-    event_dict.update({
-        "client": client_id,
-        "server": server_name,
-        "resource": resource_uri,
-        "tools": list(tool_name_list),
-        "policies": [json_form.tool_policy_to_json(policy) for policy in policy_list],
-        "expires_at": _format_expiry(expires_at),
-    })
-    if catalog:
-        event_dict["catalog"] = True
-    if catalog_index:
-        event_dict["catalog_index"] = True
-    return event_dict
-
+    return _core.audit_build_token_issued(
+        *_emitter(emitter_dict), now, token, issuer_key_id, client_id, server_name,
+        resource_uri, list(tool_name_list), _policies(policy_list), expires_at,
+        catalog=catalog, catalog_index=catalog_index)
 
 def build_block_appended(emitter_dict, now, token, issuer_key_id, policy_list, agent=None,
                          expires_at=None):
@@ -235,16 +216,9 @@ def build_block_appended(emitter_dict, now, token, issuer_key_id, policy_list, a
     Returns:
         dict: The event.
     """
-    event_dict = _build_event(BLOCK_APPENDED, emitter_dict, now, token, issuer_key_id)
-    event_dict.update({
-        "block": token.block_count() - 1,
-        "policies": [json_form.tool_policy_to_json(policy) for policy in policy_list],
-        "agent": agent,
-    })
-    if expires_at is not None:
-        event_dict["expires_at"] = _format_expiry(expires_at)
-    return event_dict
-
+    return _core.audit_build_block_appended(
+        *_emitter(emitter_dict), now, token, issuer_key_id, _policies(policy_list),
+        agent=agent, expires_at=expires_at)
 
 def build_listing_served(emitter_dict, now, token, issuer_key_id, server_name, resource_uri,
                          tool_name_list, catalog=False):
@@ -263,11 +237,9 @@ def build_listing_served(emitter_dict, now, token, issuer_key_id, server_name, r
     Returns:
         dict: The event.
     """
-    event_dict = _build_event(LISTING_SERVED, emitter_dict, now, token, issuer_key_id)
-    event_dict.update({"server": server_name, "resource": resource_uri,
-                       "tools": list(tool_name_list), "catalog": catalog})
-    return event_dict
-
+    return _core.audit_build_listing_served(
+        *_emitter(emitter_dict), now, token, issuer_key_id, server_name, resource_uri,
+        list(tool_name_list), catalog=catalog)
 
 def build_call_decided(emitter_dict, now, token, issuer_key_id, server_name, tool_name,
                        resource_uri, arguments_dict, decision, copy_arguments=False):
@@ -289,27 +261,9 @@ def build_call_decided(emitter_dict, now, token, issuer_key_id, server_name, too
     Returns:
         dict: The event.
     """
-    event_dict = _build_event(CALL_DECIDED, emitter_dict, now, token, issuer_key_id)
-    call_dict = {"server": server_name, "tool": tool_name, "resource": resource_uri,
-                 "arguments_hash": get_arguments_hash(arguments_dict)}
-    if copy_arguments:
-        call_dict["arguments"] = arguments_dict
-    event_dict["call"] = call_dict
-    if decision.is_allowed:
-        event_dict["decision"] = ALLOW
-        return event_dict
-
-    event_dict.update({"decision": DENY, "cause": decision.cause})
-    if decision.reason is not None:
-        event_dict["reason"] = decision.reason
-    event_dict["failed_checks"] = [_failed_check_to_json(failed_check)
-                                   for failed_check in decision.failed_check_list]
-    if decision.cause == rs.UNPROJECTABLE:
-        event_dict["code"] = decision.code
-        if decision.path is not None:
-            event_dict["path"] = list(decision.path)
-    return event_dict
-
+    return _core.audit_build_call_decided(
+        *_emitter(emitter_dict), now, token, issuer_key_id, server_name, tool_name,
+        resource_uri, arguments_dict, decision, copy_arguments=copy_arguments)
 
 def build_token_rejected(emitter_dict, now, rejection_class, server_name, resource_uri,
                          token=None, issuer_key_id=None):
@@ -329,13 +283,9 @@ def build_token_rejected(emitter_dict, now, rejection_class, server_name, resour
     Returns:
         dict: The event.
     """
-    if rejection_class == rs.MALFORMED_OR_UNTRUSTED:
-        token = None
-    event_dict = _build_event(TOKEN_REJECTED, emitter_dict, now, token, issuer_key_id)
-    event_dict.update({"class": rejection_class, "server": server_name,
-                       "resource": resource_uri})
-    return event_dict
-
+    return _core.audit_build_token_rejected(
+        *_emitter(emitter_dict), now, rejection_class, server_name, resource_uri,
+        token=token, issuer_key_id=issuer_key_id)
 
 def build_request_rejected(emitter_dict, now, token, issuer_key_id, request_class,
                            server_name, resource_uri, method=None):
@@ -355,11 +305,9 @@ def build_request_rejected(emitter_dict, now, token, issuer_key_id, request_clas
     Returns:
         dict: The event.
     """
-    event_dict = _build_event(REQUEST_REJECTED, emitter_dict, now, token, issuer_key_id)
-    event_dict.update({"class": request_class, "server": server_name,
-                       "resource": resource_uri, "method": method})
-    return event_dict
-
+    return _core.audit_build_request_rejected(
+        *_emitter(emitter_dict), now, token, issuer_key_id, request_class, server_name,
+        resource_uri, method=method)
 
 class Emitter:
     """Builds audit events at the current time and hands them to a sink.
@@ -459,27 +407,14 @@ def append_caveat_block(token, policy_list, schema_by_tool_dict, emitter, issuer
     return child
 
 
-def _build_event(kind, emitter_dict, now, token, issuer_key_id):
-    """Return the members every event has."""
-    event_dict = {"event": kind, "at": format_time(now), "emitter": emitter_dict}
-    if token is not None:
-        event_dict["token"] = get_token_dict(token, issuer_key_id)
-    return event_dict
+def _emitter(emitter_dict):
+    """Return the kind and name of an `emitter` member."""
+    return emitter_dict["kind"], emitter_dict["name"]
 
 
-def _failed_check_to_json(failed_check):
-    """Return one entry of `failed_checks`."""
-    entry_dict = {"origin": failed_check.origin, "type": failed_check.check_type}
-    if failed_check.path is not None:
-        entry_dict["path"] = list(failed_check.path)
-    if failed_check.message is not None:
-        entry_dict["reason"] = failed_check.message
-    return entry_dict
-
-
-def _format_expiry(expires_at):
-    """Return an aware expiry as RFC 3339 UTC with `Z`, whole seconds, as compiled."""
-    return f"{expires_at.astimezone(UTC):%Y-%m-%dT%H:%M:%S}Z"
+def _policies(policy_list):
+    """Return policies as their JSON form, for the core."""
+    return [to_json_form(policy) for policy in policy_list]
 
 
 def _now():

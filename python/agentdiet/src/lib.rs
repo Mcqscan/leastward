@@ -3,6 +3,7 @@
 
 #![forbid(unsafe_code)]
 
+mod audit;
 mod biscuit;
 mod caveats;
 mod compression;
@@ -19,6 +20,7 @@ fn _core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     compression::register(module)?;
     caveats::register(module)?;
     resource_server::register(module)?;
+    audit::register(module)?;
     add_constants(module)?;
     Ok(())
 }

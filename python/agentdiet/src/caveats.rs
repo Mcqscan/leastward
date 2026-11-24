@@ -22,12 +22,9 @@ use crate::tool_schema::{date_time_from_py, json_from_py, path_from_py};
 
 const JSON_FORM: &str = "agentdiet.caveats.json_form";
 
-/// A refusal of the JSON form as `json_form.PolicyFormatError`, any other
-/// as `errors.PolicyError`.
+/// A refusal of the JSON form, or of a parameter read from it, as
+/// `json_form.PolicyFormatError` with its code.
 fn json_form_error(py: Python<'_>, error: &PolicyError) -> PyErr {
-    if error.code != PolicyCode::JsonForm {
-        return policy_error(py, error);
-    }
     let class = py
         .import(JSON_FORM)
         .and_then(|module| module.getattr("PolicyFormatError"))
@@ -69,6 +66,22 @@ fn with_member(value: Value, key: &str, item: Value) -> Value {
     Value::Object(members)
 }
 
+/// A refusal of a constraint built in Python: a malformed field is
+/// `invalid_parameter` (the JSON form's own refusal), any other keeps its
+/// code; raised as `errors.PolicyError`.
+fn constructor_error(py: Python<'_>, error: &PolicyError) -> PyErr {
+    if error.code != PolicyCode::JsonForm {
+        return policy_error(py, error);
+    }
+    policy_error(
+        py,
+        &PolicyError {
+            code: PolicyCode::InvalidParameter,
+            message: error.message.clone(),
+        },
+    )
+}
+
 /// The normalised JSON form of a class's input: a constraint, a
 /// `ToolPolicy` or a `ToolConstraints`, refused as the compiler would.
 #[pyfunction]
@@ -80,15 +93,26 @@ fn normalize_json_form<'py>(
     let data = json_from_py(data)?;
     let normalized = match kind {
         "ToolPolicy" => {
-            let policy =
-                model::tool_policy_from_json(&data).map_err(|error| json_form_error(py, &error))?;
+            let policy = model::tool_policy_from_json(&data)
+                .map_err(|error| constructor_error(py, &error))?;
             json_form::tool_policy_to_json(&policy)
         }
         "ToolConstraints" => {
+            if let Value::Object(members) = &data {
+                if agentdiet::json::get_member(members, "server").is_some() {
+                    return Err(policy_error(
+                        py,
+                        &PolicyError {
+                            code: PolicyCode::InvalidParameter,
+                            message: "tool constraints: unknown keys: ['server']".to_owned(),
+                        },
+                    ));
+                }
+            }
             // read as a policy of a placeholder server, written without it
             let data = with_member(data, "server", Value::string("server"));
-            let policy =
-                model::tool_policy_from_json(&data).map_err(|error| json_form_error(py, &error))?;
+            let policy = model::tool_policy_from_json(&data)
+                .map_err(|error| constructor_error(py, &error))?;
             let Value::Object(members) = json_form::tool_policy_to_json(&policy) else {
                 unreachable!("a policy is an object")
             };
@@ -101,7 +125,8 @@ fn normalize_json_form<'py>(
         }
         class => {
             let data = with_member(data, "type", Value::string(type_of_class(class)));
-            let constraint = constraint_from_json(py, &data)?;
+            let constraint = model::constraint_from_json(&data)
+                .map_err(|error| constructor_error(py, &error))?;
             json_form::constraint_to_json(&constraint)
         }
     };
@@ -321,6 +346,36 @@ fn to_schema_fragment<'py>(
         Some(fragment) => value_to_py(py, &fragment),
         None => Ok(py.None().into_bound(py)),
     }
+}
+
+/// Whether a value passes the grammar of a string constraint, or is one of
+/// the values of `all_items_in` (one item of an array, for the types that
+/// check items).
+#[pyfunction]
+fn accepts(constraint: &Bound<'_, PyAny>, value: &Bound<'_, PyAny>) -> PyResult<bool> {
+    let constraint = constraint_from_py(constraint)?;
+    let value = json_from_py(value)?;
+    if let Constraint::AllItemsIn(all_items_in) = &constraint {
+        return Ok(all_items_in
+            .values
+            .iter()
+            .any(|allowed| messages::is_same_value(&value, allowed)));
+    }
+    Ok(messages::accepts(&constraint, &value))
+}
+
+/// The pattern a typed string constraint compiles to, None for the others.
+#[pyfunction]
+fn get_pattern(constraint: &Bound<'_, PyAny>) -> PyResult<Option<String>> {
+    let pattern = match constraint_from_py(constraint)? {
+        Constraint::EmailInDomain(email) => email.pattern,
+        Constraint::EmailListInDomain(email) => email.pattern,
+        Constraint::UrlHostIn(url) => url.pattern,
+        Constraint::PathBeneath(path_beneath) => path_beneath.pattern,
+        Constraint::NamePrefix(name_prefix) => name_prefix.pattern,
+        _ => return Ok(None),
+    };
+    Ok(Some(pattern))
 }
 
 // ---------------------------------------------------------------- JSON form
@@ -615,6 +670,8 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(describe, module)?)?;
     module.add_function(wrap_pyfunction!(explain_violation, module)?)?;
     module.add_function(wrap_pyfunction!(to_schema_fragment, module)?)?;
+    module.add_function(wrap_pyfunction!(accepts, module)?)?;
+    module.add_function(wrap_pyfunction!(get_pattern, module)?)?;
     module.add_function(wrap_pyfunction!(read_tool_policy_list, module)?)?;
     module.add_function(wrap_pyfunction!(read_tool_policy, module)?)?;
     module.add_function(wrap_pyfunction!(read_constraint, module)?)?;

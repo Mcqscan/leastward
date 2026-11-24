@@ -87,7 +87,7 @@ def test_description_suffix_stays_within_its_cap(grant, max_length):
 def test_a_tool_left_out_by_a_caveat_block_is_hidden(grant, arguments):
     token = grant_token([grant])
     assume(token is not None)
-    block = cv.compile_caveat_block([cv.ToolPolicy(SERVER_NAME, OTHER_TOOL, [])],
+    block = cv.compile_caveat_block([cv.ToolPolicy(server=SERVER_NAME, tool=OTHER_TOOL, constraints=[])],
                                     {**SCHEMA_BY_TOOL, (SERVER_NAME, OTHER_TOOL): SCHEMA})
     token = token.append(block)
     listed = rs.get_listed_tool_set(token, SERVER_NAME, {TOOL_NAME: SCHEMA}, RESOURCE_URI,

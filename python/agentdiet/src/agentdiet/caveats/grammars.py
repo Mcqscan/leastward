@@ -23,14 +23,12 @@ Implementation details:
         is limited to `.` and `+`.
     - an invalid pattern makes `.matches()` return false instead of raising
       an error: `check_pattern` runs every new pattern against a sample that
-      must match, in Biscuit and in Python, and raises an error if either
-      refuses it.
+      must match, and raises an error if the regex engine refuses either.
     - every refusal is an `errors.PolicyError` (a `ValueError`) with the
-      code `parameter_grammar`.
-    - `matches(pattern, value)` is the Python decision: `re.fullmatch` of
-      the same pattern. Python's `$` would accept a trailing newline, but
-      `fullmatch` must consume the whole string, so the decision is the
-      same as Rust's for the constructs used here.
+      code `parameter_grammar`; a parameter of another type than the
+      function takes raises `TypeError`.
+    - `matches(pattern, value)` is the decision of `.matches()`: the same
+      engine, the whole value matched.
     - domains are ASCII only: international domains are given in A-labels
       (`xn--...`), Unicode is refused (no IDNA conversion, which would need
       a dependency: the standard library only has IDNA 2003, which maps

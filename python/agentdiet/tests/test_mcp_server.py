@@ -35,10 +35,10 @@ from datetime import UTC, datetime, timedelta
 import anyio
 import pytest
 from agentdiet import compression
+from agentdiet.biscuit import Biscuit, BiscuitBuilder, Check, KeyPair
 from agentdiet.caveats import caveats as cv
 from agentdiet.mcp_server.mcp_server import ServerAuthorization, get_verified_token
 from agentdiet.resource_server.resource_server import TrustedIssuer
-from biscuit_auth import Biscuit, BiscuitBuilder, Check, KeyPair
 from mcp.server.mcpserver import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.testclient import TestClient
@@ -47,10 +47,10 @@ PROTOCOL_VERSION = "2026-07-28"
 RESOURCE_URI = "https://orders.example/mcp"
 AUTHORIZATION_SERVER = "https://issuer.example"
 METADATA_URL = "https://orders.example/.well-known/oauth-protected-resource/mcp"
-QUERY_POLICY = cv.ToolPolicy("orders", "query_orders",
-                             [cv.AtMost(["amount"], 100, required=False)])
-DELETE_POLICY = cv.ToolPolicy("orders", "delete_orders", [cv.Equals(["customer"], "alice")])
-WHOAMI_POLICY = cv.ToolPolicy("orders", "whoami", [])
+QUERY_POLICY = cv.ToolPolicy(server="orders", tool="query_orders",
+                             constraints=[cv.AtMost(path=["amount"], max=100, required=False)])
+DELETE_POLICY = cv.ToolPolicy(server="orders", tool="delete_orders", constraints=[cv.Equals(path=["customer"], value="alice")])
+WHOAMI_POLICY = cv.ToolPolicy(server="orders", tool="whoami", constraints=[])
 _NO_REBINDING_PROTECTION = TransportSecuritySettings(enable_dns_rebinding_protection=False)
 
 
@@ -326,8 +326,8 @@ def test_denied_call_is_a_tool_error(client, make_token):
 
 
 def test_caveat_block_narrows_calls(client, make_token):
-    caveat_policy = cv.ToolPolicy("orders", "delete_orders", [cv.Equals(["customer"], "bob")])
-    token = make_token([cv.ToolPolicy("orders", "delete_orders", [])],
+    caveat_policy = cv.ToolPolicy(server="orders", tool="delete_orders", constraints=[cv.Equals(path=["customer"], value="bob")])
+    token = make_token([cv.ToolPolicy(server="orders", tool="delete_orders", constraints=[])],
                        caveat_policy_list=[caveat_policy])
 
     assert call_tool(client, token, "delete_orders",

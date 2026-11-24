@@ -27,12 +27,12 @@ Usage tips:
 import copy
 
 import pytest
+from agentdiet.biscuit import AuthorizationError, Fact, KeyPair, Rule
 from agentdiet.caveats import caveats as cv
 from agentdiet.caveats import decompiler as dc
 from agentdiet.caveats import json_form
 from agentdiet.resource_server import resource_server as rs
 from agentdiet.tool_schema import tool_schema as ts
-from biscuit_auth import AuthorizationError, Fact, KeyPair, Rule
 
 SERVER_NAME = "orders"
 TOOL_NAME = "query"
@@ -67,12 +67,12 @@ def _changed(change):
 
 def _make_token(grant_schema_dict=SCHEMA, caveat=False, caveat_tool_name=TOOL_NAME):
     schema_by_tool_dict = {**SCHEMA_BY_TOOL_DICT, (SERVER_NAME, TOOL_NAME): grant_schema_dict}
-    policy_list = [cv.ToolPolicy(SERVER_NAME, TOOL_NAME, [cv.AtMost(["amount"], 10)]),
-                   cv.ToolPolicy(SERVER_NAME, OTHER_TOOL_NAME)]
+    policy_list = [cv.ToolPolicy(server=SERVER_NAME, tool=TOOL_NAME, constraints=[cv.AtMost(path=["amount"], max=10)]),
+                   cv.ToolPolicy(server=SERVER_NAME, tool=OTHER_TOOL_NAME)]
     token = cv.compile_grant_block(policy_list, schema_by_tool_dict).build(KEY_PAIR.private_key)
     if caveat:
         token = token.append(cv.compile_caveat_block(
-            [cv.ToolPolicy(SERVER_NAME, caveat_tool_name)], schema_by_tool_dict))
+            [cv.ToolPolicy(server=SERVER_NAME, tool=caveat_tool_name)], schema_by_tool_dict))
     return token
 
 

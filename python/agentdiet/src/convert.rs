@@ -12,7 +12,7 @@
 //! text, a float otherwise (infinite past binary64); exact decimals as
 //! `Decimal`.
 
-use agentdiet::errors::{InvalidRequestError, PolicyError, ProjectionError};
+use agentdiet::errors::{InvalidRequestCode, InvalidRequestError, PolicyError, ProjectionError};
 use agentdiet::json::{JsonString, Number, NumberKind, Value, HARD_MAX_DEPTH};
 use agentdiet::schema::PathStep;
 use num_bigint::BigInt;
@@ -27,7 +27,8 @@ pub enum ConvertError {
     /// A value of no JSON type (the type's name), or a dict key that is
     /// not a str.
     NotJson(String),
-    /// Nested past the converter's own limit.
+    /// Nested past the converter's own limit: refused `too_deep`, as the
+    /// core's reader refuses such a text.
     TooDeep,
     Python(PyErr),
 }
@@ -44,9 +45,15 @@ impl From<ConvertError> for PyErr {
             ConvertError::NotJson(name) => {
                 PyTypeError::new_err(format!("unsupported JSON value type: {name}"))
             }
-            ConvertError::TooDeep => {
-                PyTypeError::new_err(format!("nested deeper than {HARD_MAX_DEPTH} levels"))
-            }
+            ConvertError::TooDeep => Python::attach(|py| {
+                invalid_request_error(
+                    py,
+                    &InvalidRequestError::new(
+                        InvalidRequestCode::TooDeep,
+                        format!("nested deeper than {HARD_MAX_DEPTH} levels"),
+                    ),
+                )
+            }),
             ConvertError::Python(error) => error,
         }
     }

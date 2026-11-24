@@ -151,14 +151,7 @@ from pathlib import Path
 
 from agentdiet import compression
 from agentdiet.audit import audit
-from agentdiet.caveats import caveats as cv
-from agentdiet.caveats import decompiler as dc
-from agentdiet.caveats import errors as er
-from agentdiet.caveats import json_form
-from agentdiet.resource_server import listing
-from agentdiet.resource_server import resource_server as rs
-from agentdiet.tool_schema import tool_schema as ts
-from biscuit_auth import (
+from agentdiet.biscuit import (
     Algorithm,
     AuthorizationError,
     Biscuit,
@@ -168,6 +161,13 @@ from biscuit_auth import (
     KeyPair,
     PrivateKey,
 )
+from agentdiet.caveats import caveats as cv
+from agentdiet.caveats import decompiler as dc
+from agentdiet.caveats import errors as er
+from agentdiet.caveats import json_form
+from agentdiet.resource_server import listing
+from agentdiet.resource_server import resource_server as rs
+from agentdiet.tool_schema import tool_schema as ts
 
 VECTOR_DIR = Path(__file__).resolve().parents[3] / "spec" / "vectors"
 FAMILY_LIST = ["normalization", "projection", "compilation", "authorization", "decompilation",
@@ -1100,8 +1100,8 @@ def get_compilation_case_list():
     # two patterns whose costs sum to the budget exactly; in floating point
     # (0.28 and 0.0036 per microsecond) the sum rounds above it
     short_prefix, long_prefix = "ab/", "abcde/"
-    short_length = len(cv.NamePrefix(["x"], short_prefix)._pattern)
-    long_length = len(cv.NamePrefix(["x"], long_prefix)._pattern)
+    short_length = len(cv.get_pattern(cv.NamePrefix(path=["x"], prefix=short_prefix)))
+    long_length = len(cv.get_pattern(cv.NamePrefix(path=["x"], prefix=long_prefix)))
     case_list.append({"name": "cost_at_budget", "notes": (
         f"Costs are integers: 240 items x (2800 + 36 x {short_length}) + 40 items x (2800 + "
         f"36 x {long_length}) = {get_cost(240, short_length) + get_cost(40, long_length)}, "
@@ -1116,7 +1116,7 @@ def get_compilation_case_list():
     return case_list
 
 
-EMAIL_PATTERN_LENGTH = len(cv.EmailInDomain(["x"], ["example.com"])._pattern)
+EMAIL_PATTERN_LENGTH = len(cv.get_pattern(cv.EmailInDomain(path=["x"], domains=["example.com"])))
 # the most items an EmailInDomain of one domain may check within a block's budget
 COST_MAX_ITEMS = cv.MAX_PATTERN_COST // (cv.PATTERN_BASE_COST
                                         + cv.PATTERN_CHARACTER_COST * EMAIL_PATTERN_LENGTH)
@@ -1499,7 +1499,7 @@ def get_rejection_case_list():
                     c("max_items", ["strings"], max=100)], tool=OTHER_TOOL),
     ], "compile", "cost_limit", "", "regex checks")
     case_list[-1]["input"]["schemas"] = get_schema_list(SCHEMA, SCHEMA)
-    url_length = len(cv.UrlHostIn(["x"], ["example.com"])._pattern)
+    url_length = len(cv.get_pattern(cv.UrlHostIn(path=["x"], hosts=["example.com"])))
     case_list[-1]["notes"] = (f"Each policy is under the budget ({get_cost(100)} and "
                               f"{get_cost(100, url_length)}), their sum is over it: the "
                               f"budget is per block.")
@@ -1507,8 +1507,8 @@ def get_rejection_case_list():
         c("email_in_domain", ["strings"], domains=[f"d{index}.example.com"
                                                    for index in range(40)]),
     ])], "compile", "cost_limit", "", "regex checks")
-    long_length = len(cv.EmailInDomain(["x"], [f"d{index}.example.com"
-                                               for index in range(40)])._pattern)
+    long_length = len(cv.get_pattern(cv.EmailInDomain(
+        path=["x"], domains=[f"d{index}.example.com" for index in range(40)])))
     case_list[-1]["notes"] = (f"No MaxItems: the default bound of 20 items applies, 20 x "
                               f"(2800 + 36 x {long_length}) = {get_cost(20, long_length)}, "
                               f"over the budget.")
@@ -2914,7 +2914,7 @@ def compute_projection(case_input, _):
     except ts.InvalidRequestError:
         return {"error": "invalid_request"}
     except ts.ProjectionError as error:
-        return {"error": "unprojectable", "code": error.code, "path": error.path_list}
+        return {"error": "unprojectable", "code": error.code, "path": error.path}
     return {"facts": sorted(str(fact) for fact in fact_list)}
 
 
@@ -3001,11 +3001,11 @@ def get_recognized_json(recognized):
     if recognized is None:
         return None
     result = {"kind": recognized.kind}
-    if recognized.server_name is not None:
-        result["server"] = recognized.server_name
-        result["tool"] = recognized.tool_name
-    if recognized.path_list is not None:
-        result["path"] = recognized.path_list
+    if recognized.server is not None:
+        result["server"] = recognized.server
+        result["tool"] = recognized.tool
+    if recognized.path is not None:
+        result["path"] = recognized.path
     if recognized.constraint is not None:
         result["constraint"] = json_form.constraint_to_json(recognized.constraint)
     if recognized.binding_list is not None:

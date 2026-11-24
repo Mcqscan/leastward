@@ -30,9 +30,13 @@ requires-dist = [
 provides-extras = ["server"]
 
 [package.metadata.requires-dev]
-codegen = [{ name = "datamodel-code-generator", specifier = "==0.100.0" }]
+codegen = [
+    { name = "datamodel-code-generator", specifier = "==0.100.0" },
+    { name = "ruff", specifier = "==0.16.10" },
+]
 dev = [
     { name = "ada-url", specifier = "==4.0.0" },
+    { name = "datamodel-code-generator", specifier = "==0.100.0" },
     { name = "hypothesis", specifier = "==6.170.10" },
     { name = "hypothesis-jsonschema", specifier = "==0.23.2" },
     { name = "jsonschema", specifier = ">=4.26.0" },
@@ -40,6 +44,7 @@ dev = [
     { name = "pydantic", specifier = ">=2" },
     { name = "pytest", specifier = ">=8" },
     { name = "rfc8785", specifier = "==0.1.4" },
+    { name = "ruff", specifier = "==0.16.10" },
 ]
 
 [[package]]
