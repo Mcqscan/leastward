@@ -16,7 +16,15 @@
 //! path of a required array follows the same rules: keys under the
 //! parameter rule, indexes from 0 to 2^53 - 1 (`[true]`, `[-1]` or a key
 //! holding `\` leave it unrecognised).
+//!
+//! Round trip (section 8.3): with the tool's schema, a check is read as a
+//! constraint only when compiling that constraint for that tool and schema
+//! writes the same statement (sets compared as sets); otherwise it is
+//! unrecognised. A block compiled against another schema of the tool
+//! (drift) is read as written instead (`recognize_check_as_written`): its
+//! checks would not round-trip on the current schema.
 
+use std::str::FromStr;
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -26,7 +34,7 @@ use crate::date;
 use crate::decimal::Decimal;
 use crate::grammars;
 use crate::json::{JsonString, Members, Number, Value};
-use crate::model::{self, Constraint, Scalar};
+use crate::model::{self, Constraint, Scalar, ToolPolicy};
 use crate::projection::MAX_SAFE_INTEGER;
 use crate::schema::{self, PathStep, SCHEMA_HASH_LENGTH};
 
@@ -398,6 +406,23 @@ static SHAPE_LIST: LazyLock<Vec<Shape>> = LazyLock::new(|| {
 /// shape (section 8.3). `schema_list` gives the tools' schemas, to convert
 /// projected values back to real units.
 pub fn recognize_check(source: &str, schema_list: &[ToolSchema]) -> Option<RecognizedCheck> {
+    read_check(source, schema_list, true)
+}
+
+/// `recognize_check` without the round trip, for the checks of a block
+/// whose binding check names the tool with another schema hash.
+pub fn recognize_check_as_written(
+    source: &str,
+    schema_list: &[ToolSchema],
+) -> Option<RecognizedCheck> {
+    read_check(source, schema_list, false)
+}
+
+fn read_check(
+    source: &str,
+    schema_list: &[ToolSchema],
+    is_round_trip: bool,
+) -> Option<RecognizedCheck> {
     if compiler::is_expiry_check(source) {
         return Some(RecognizedCheck::of_kind(CheckKind::Expiry));
     }
@@ -437,9 +462,62 @@ pub fn recognize_check(source: &str, schema_list: &[ToolSchema]) -> Option<Recog
             .into_iter()
             .map(|(name, literal, _)| (name, literal))
             .collect();
-        return recognize_shape(shape.builder, &parameters, schema_list);
+        let recognized = recognize_shape(shape.builder, &parameters, schema_list)?;
+        if is_round_trip && !is_compiled_as(source, &recognized, schema_list) {
+            return None;
+        }
+        return Some(recognized);
     }
     None
+}
+
+/// Whether a recognised constraint, compiled for its tool on the tool's
+/// schema, writes `source` among its statements; true without a schema.
+pub fn is_compiled_as(
+    source: &str,
+    recognized: &RecognizedCheck,
+    schema_list: &[ToolSchema],
+) -> bool {
+    let (Some(constraint), Some(server), Some(tool)) =
+        (&recognized.constraint, &recognized.server, &recognized.tool)
+    else {
+        return true;
+    };
+    let Some(tool_schema) = schema_list
+        .iter()
+        .find(|entry| entry.server == *server && entry.tool == *tool)
+    else {
+        return true;
+    };
+
+    let policy = ToolPolicy {
+        server: server.clone(),
+        tool: tool.clone(),
+        constraints: vec![constraint.clone()],
+    };
+    let Ok(block) = compiler::check_block(
+        &[policy],
+        std::slice::from_ref(tool_schema),
+        None,
+        &compiler::BlockKind::Caveat,
+    ) else {
+        return false;
+    };
+    let source = canonical_text(source);
+    block.policy_list.iter().any(|policy| {
+        policy.condition_list.iter().any(|condition| {
+            let check = compiler::make_guarded_check(condition, &policy.server, &policy.tool);
+            canonical_text(&check.to_string()) == source
+        })
+    })
+}
+
+/// A check's text as Biscuit renders it (sets in Biscuit's order), or the
+/// text itself when Biscuit does not parse it.
+fn canonical_text(source: &str) -> String {
+    biscuit_auth::builder::Check::from_str(source)
+        .map(|check| check.to_string())
+        .unwrap_or_else(|_| source.to_owned())
 }
 
 fn recognize_shape(
@@ -965,6 +1043,42 @@ mod tests {
             recognized.path,
             Some(vec![PathStep::Key("to".to_owned()), PathStep::Index(0)])
         );
+    }
+
+    #[test]
+    fn a_check_its_constraint_does_not_compile_to_is_unrecognised() {
+        // an optional email_in_domain on a string, at a path typed as an
+        // array of strings: the compiler writes the item form there
+        let schema = r#"{"type": "object", "properties": {"strs": {"type": "array",
+                         "items": {"type": "string"}}, "count": {"type": "integer"}}}"#;
+        let schema_list = vec![ToolSchema {
+            server: "s".to_owned(),
+            tool: "t".to_owned(),
+            schema: read_str(schema, &ReadOptions::lenient()).unwrap(),
+        }];
+        let pattern = grammars::build_email_pattern(&["example.com".to_owned()], false);
+        let source = format!(
+            "reject if mcp:server(\"s\"), mcp:tool(\"t\"), mcp:arg([\"strs\"], $v), \
+             !($v.matches(\"{pattern}\"))"
+        );
+        assert_eq!(recognize_check(&source, &schema_list), None);
+        // as written, and without the schema, it reads as what it says
+        for recognized in [
+            recognize_check_as_written(&source, &schema_list),
+            recognize_check(&source, &[]),
+        ] {
+            assert!(matches!(
+                recognized.and_then(|recognized| recognized.constraint),
+                Some(Constraint::EmailInDomain(_))
+            ));
+        }
+
+        // sets compared as sets: the order of a hand-written set is free
+        let source = guarded(r#"mcp:arg(["count"], $v), {3, 1, 2}.contains($v)"#);
+        assert!(recognize_check(&source, &schema_list).is_some());
+        // a path the schema lacks
+        let source = guarded(r#"mcp:arg(["other"], $v), $v <= 7"#);
+        assert_eq!(recognize_check(&source, &schema_list), None);
     }
 
     #[test]

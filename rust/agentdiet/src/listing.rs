@@ -204,8 +204,19 @@ fn read_token(
             continue;
         }
 
+        let drifted_tool_list = get_drifted_tool_list(&check_list, server, schema_list);
         for source in check_list {
-            let Some(recognized) = decompiler::recognize_check(source, schema_list) else {
+            // a block compiled against another schema of the tool cannot
+            // round-trip on this one: read as written
+            let recognized =
+                decompiler::recognize_check_as_written(source, schema_list).filter(|recognized| {
+                    recognized
+                        .tool
+                        .as_ref()
+                        .is_some_and(|tool| drifted_tool_list.contains(tool))
+                        || decompiler::is_compiled_as(source, recognized, schema_list)
+                });
+            let Some(recognized) = recognized else {
                 reading.has_other_check = true;
                 continue;
             };
@@ -227,6 +238,35 @@ fn read_token(
         }
     }
     Ok(reading)
+}
+
+/// The tools of `server` a block binds to another schema hash than their
+/// schema's.
+fn get_drifted_tool_list(
+    check_list: &[&String],
+    server: &str,
+    schema_list: &[ToolSchema],
+) -> Vec<String> {
+    let mut drifted_tool_list = Vec::new();
+    for source in check_list {
+        let Some(binding_list) =
+            decompiler::recognize_check(source, &[]).and_then(|recognized| recognized.binding_list)
+        else {
+            continue;
+        };
+        for (binding_server, tool, schema_hash) in binding_list {
+            let Some(entry) = schema_list
+                .iter()
+                .find(|entry| binding_server == server && entry.tool == tool)
+            else {
+                continue;
+            };
+            if schema::get_schema_hash(&entry.schema).ok() != Some(schema_hash) {
+                drifted_tool_list.push(tool);
+            }
+        }
+    }
+    drifted_tool_list
 }
 
 /// A string type on an array, marked required when its array is.
