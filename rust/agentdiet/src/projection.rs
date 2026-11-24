@@ -457,27 +457,6 @@ fn convert_number(value: &Decimal, type_set: &TypeSet) -> Result<i64, Projection
     scale(value)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn call_params() {
-        let body = parse_request_body(
-            r#"{"params": {"name": "t", "arguments": {"a": [1, {"b": null}]}}}"#,
-        )
-        .unwrap();
-        let (tool, arguments) = read_call_params(body.get("params").unwrap()).unwrap();
-        assert_eq!(tool, "t");
-        let schema = Value::Object(Vec::new());
-        let fact_list = get_fact_list("s", &tool, &arguments, &schema, 0).unwrap();
-        let mut text_list: Vec<String> = fact_list.iter().map(|fact| fact.to_string()).collect();
-        text_list.sort();
-        assert_eq!(text_list[0], r#"mcp:arg(["a", 0], 1)"#);
-        assert_eq!(text_list[1], r#"mcp:arg(["a", 1, "b"], null)"#);
-    }
-}
-
 /// A path as Python's `repr` of its list writes it (`['items', 0]`), for
 /// messages.
 pub fn python_path_repr(path: &[PathStep]) -> String {
@@ -517,4 +496,25 @@ pub fn python_str_repr(text: &str) -> String {
     }
     output.push(quote);
     output
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn call_params() {
+        let body = parse_request_body(
+            r#"{"params": {"name": "t", "arguments": {"a": [1, {"b": null}]}}}"#,
+        )
+        .unwrap();
+        let (tool, arguments) = read_call_params(body.get("params").unwrap()).unwrap();
+        assert_eq!(tool, "t");
+        let schema = Value::Object(Vec::new());
+        let fact_list = get_fact_list("s", &tool, &arguments, &schema, 0).unwrap();
+        let mut text_list: Vec<String> = fact_list.iter().map(|fact| fact.to_string()).collect();
+        text_list.sort();
+        assert_eq!(text_list[0], r#"mcp:arg(["a", 0], 1)"#);
+        assert_eq!(text_list[1], r#"mcp:arg(["a", 1, "b"], null)"#);
+    }
 }
