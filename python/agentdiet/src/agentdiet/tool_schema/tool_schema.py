@@ -214,7 +214,11 @@ Implementation details:
       bounds the CPU time one authorization may take by default (callers
       may pass their own `max_time`); `max_facts` and `max_iterations` keep
       biscuit's defaults. A refusal at a limit is an `AuthorizationError`
-      whose message holds `LIMIT_ERROR_TEXT`.
+      whose whole message is `LIMIT_ERROR_TEXT` (`is_limit_error`), and one
+      where a check met a value it cannot compare, `TYPE_ERROR_TEXT`
+      (`is_type_error`). Whole messages, not parts: the message of a check
+      failure starts with `authorization failed:` and quotes the failed
+      checks, whose strings a holder writes.
     - `authorize_call()` and `authorize_listing()` add the compiler check
       (`get_compiler_check`): `check if ad:compiler($v), $v >=
       MIN_COMPILER_VERSION` (or `min_compiler_version`), against the
@@ -305,11 +309,11 @@ SCHEMA_HASH_LENGTH = 16
 AUTHORIZER_MAX_TIME = timedelta(milliseconds=20)
 # origin of a failed check written by the authorizer, not by a token block
 AUTHORIZER = "authorizer"
-# in the message of an AuthorizationError raised at a limit (time, facts)
+# the message of an AuthorizationError raised at a limit (time, facts)
 LIMIT_ERROR_TEXT = "Reached Datalog execution limits"
-# in the message of an AuthorizationError raised when an expression of a
+# the message of an AuthorizationError raised when an expression of a
 # check meets a value of a type it cannot compare (e.g. null <= 5)
-TYPE_ERROR_TEXT = "execution failure: Invalid type"
+TYPE_ERROR_TEXT = "Datalog  execution failure: Invalid type"
 
 # the type names of JSON Schema; other names in `type` are left out
 JSON_TYPE_SET = frozenset({"null", "boolean", "object", "array", "number", "string", "integer"})
@@ -649,6 +653,32 @@ def get_failed_check_list(error, token, authorizer_check_list):
     """
     return [source for _, source in
             get_failed_check_detail_list(error, token, authorizer_check_list)]
+
+
+def is_limit_error(error):
+    """Return whether an authorization stopped at one of the authorizer's limits.
+
+    Args:
+        error (AuthorizationError): Error raised by an authorization.
+
+    Returns:
+        bool: True when its whole message is `LIMIT_ERROR_TEXT`; a failed
+        check holding that text in a string is not a limit.
+    """
+    return str(error) == LIMIT_ERROR_TEXT
+
+
+def is_type_error(error):
+    """Return whether an authorization stopped on a value a check cannot compare.
+
+    Args:
+        error (AuthorizationError): Error raised by an authorization.
+
+    Returns:
+        bool: True when its whole message is `TYPE_ERROR_TEXT`; a failed
+        check holding that text in a string is not an evaluation error.
+    """
+    return str(error) == TYPE_ERROR_TEXT
 
 
 def is_allow_policy_matched(error):

@@ -1,6 +1,6 @@
 # The AgentDiet profile
 
-Version 0.5.1, 2026-11-24. Copyright 2026 MCQ SAS. Editor: Konstantin Akhmadeev.
+Version 0.5.2, 2026-11-24. Copyright 2026 MCQ SAS. Editor: Konstantin Akhmadeev.
 
 The conformance vectors of this version are in [`vectors/`](vectors/) (`vectors/VERSION`); changes between versions are in [`CHANGELOG.md`](CHANGELOG.md). The reasons behind the rules are in [`rationale.md`](rationale.md), which is not normative.
 
@@ -63,12 +63,12 @@ The vectors show the rules; they do not replace them. A rule no vector pins (a S
 
 | Version | Value | Where it is written | Changes when |
 | --- | --- | --- | --- |
-| Profile | `0.5.1` | this document, `vectors/VERSION`, `emitter.profile` of audit events (section 10.2) | a vector or a normative rule changes |
+| Profile | `0.5.2` | this document, `vectors/VERSION`, `emitter.profile` of audit events (section 10.2) | a vector or a normative rule changes |
 | Compiler | `3` | `ad:compiler(3)` in grant blocks (section 6.1) | the compiled text changes so that an authorizer or a reader of the previous version would decide or read a block differently |
 | Projection | `2` | `mcp:projection(2)`, emitted by authorizers (section 2.2), and the projection check of every block (section 6.4) | the projection emits facts the previous version does not |
 | Compressed form | `2` | the prefix of a compressed token, `agentdiet-deflate-2.` (section 6.7) | its dictionary changes |
 
-Version 0.5.1 of the profile requires compiler 3 (`MIN_COMPILER_VERSION`, section 7.1) and projection 2, and reads compressed form 2 only. Blocks and authorizers use Biscuit's Datalog 3.3 (section 2.1), and blocks are compared in the rendering of biscuit-rust 6.0.0 (section 6.6).
+Version 0.5.2 of the profile requires compiler 3 (`MIN_COMPILER_VERSION`, section 7.1) and projection 2, and reads compressed form 2 only. Blocks and authorizers use Biscuit's Datalog 3.3 (section 2.1), and blocks are compared in the rendering of biscuit-rust 6.0.0 (section 6.6).
 
 After 0.1, every change to a vector or to a normative rule gives a new profile version, recorded in [`CHANGELOG.md`](CHANGELOG.md). Corrections that change no rule (wording, notes, examples, the rationale) do not. While the major version is 0, a new minor version may refuse what the previous one accepted; an implementation states the profile version it conforms to. A patch version (0.5.1) pins with vectors cases the previous version's rules decided but no vector covered, and corrects a rule where its text and the vectors disagreed; it changes no other version of the table.
 
@@ -1382,6 +1382,8 @@ The messages are joined by line feeds into at most `REASON_LENGTH` = 300 charact
 2. stopped on an evaluation error (a value a check cannot compare): `an argument has a value the token's checks cannot compare (a null, or another type than the check's); send a value of the type the check expects` (`refusal/null_numeric_bound`);
 3. denied without a message, the allow policy not matching (the token has no right for the tool): `the token does not grant the tool Q`, `Q` the quoted tool name (`refusal/no_right`).
 
+What stopped the evaluation is the kind of the error the Biscuit implementation reports, never a text found in its message: a message listing failed checks quotes their sources, whose string literals a holder writes. A failed check holding the text of a limit or of an evaluation error is a failed check like any other (`refusal/limit_text_in_check`, `refusal/type_error_text_in_check`).
+
 **Unprojectable arguments** (section 4.5) are refused before any check, with one text per code, `P` the argument's path (section 8.6) and `TYPES` its node's type set in code point order joined by ` or `:
 
 | Code | Reason |
@@ -1735,6 +1737,7 @@ Vectors:
 - `audit/call_denied_by_two_blocks`
 - `audit/call_unrecognized_check`
 - `audit/forged_failed_check`
+- `audit/limit_text_in_check`
 - `audit/call_required_array`
 - `audit/call_schema_changed`
 - `audit/call_unknown_tool_not_granted`

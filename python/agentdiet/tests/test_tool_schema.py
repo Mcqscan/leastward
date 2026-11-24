@@ -490,7 +490,7 @@ def test_max_time_is_applied():
     try:
         ts.authorize_listing(token, "s", "t", {}, max_time=timedelta(microseconds=1))
     except AuthorizationError as error:
-        assert ts.LIMIT_ERROR_TEXT in str(error)
+        assert ts.is_limit_error(error)
     else:
         raise AssertionError("not stopped at the time limit")
 
