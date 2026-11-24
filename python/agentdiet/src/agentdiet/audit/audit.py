@@ -306,8 +306,8 @@ def build_call_decided(emitter_dict, now, token, issuer_key_id, server_name, too
                                    for failed_check in decision.failed_check_list]
     if decision.cause == rs.UNPROJECTABLE:
         event_dict["code"] = decision.code
-        if decision.path_list is not None:
-            event_dict["path"] = list(decision.path_list)
+        if decision.path is not None:
+            event_dict["path"] = list(decision.path)
     return event_dict
 
 
@@ -470,8 +470,8 @@ def _build_event(kind, emitter_dict, now, token, issuer_key_id):
 def _failed_check_to_json(failed_check):
     """Return one entry of `failed_checks`."""
     entry_dict = {"origin": failed_check.origin, "type": failed_check.check_type}
-    if failed_check.path_list is not None:
-        entry_dict["path"] = list(failed_check.path_list)
+    if failed_check.path is not None:
+        entry_dict["path"] = list(failed_check.path)
     if failed_check.message is not None:
         entry_dict["reason"] = failed_check.message
     return entry_dict

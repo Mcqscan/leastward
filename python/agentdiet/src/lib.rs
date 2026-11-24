@@ -7,6 +7,7 @@ mod biscuit;
 mod caveats;
 mod compression;
 mod convert;
+mod resource_server;
 mod tool_schema;
 
 use pyo3::prelude::*;
@@ -17,6 +18,7 @@ fn _core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     tool_schema::register(module)?;
     compression::register(module)?;
     caveats::register(module)?;
+    resource_server::register(module)?;
     add_constants(module)?;
     Ok(())
 }

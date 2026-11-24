@@ -8,6 +8,13 @@ Intention:
     framework: callers parse HTTP and shape responses themselves.
 
 Implementation details:
+    - every function wraps the core library, in Rust (`agentdiet._core`,
+      the crate's `resource_server` module), except `decide_call`, which
+      sequences the listing question, the deployment's `validate` and
+      `authorize_call` here, so an exception `validate` raises propagates
+      as it is. Verification and authorization release the GIL. The
+      classes (`TrustedIssuer`, `TokenError`, `FailedCheck`,
+      `CallDeniedError`, `CallDecision`) are Python's.
     - trusted issuers are `TrustedIssuer`s keyed by root key id: the token's
       `root_key_id` selects the issuer, whose public key verifies the
       signature. `verify_token` takes the token's text itself (e.g. from the
@@ -173,48 +180,24 @@ Usage tips:
     decision.is_allowed, decision.cause, decision.reason    # False, "checks", "..."
 """
 
-import logging
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
 
-from biscuit_auth import (
-    AuthorizationError,
-    AuthorizerBuilder,
-    Biscuit,
-    Fact,
-    Policy,
-    PublicKey,
-    Rule,
-)
+from agentdiet import _core
+from agentdiet.biscuit import PublicKey
 
-from agentdiet import compression
-from agentdiet.caveats import caveats as cv
-from agentdiet.caveats import decompiler as dc
-from agentdiet.caveats import json_form
-from agentdiet.tool_schema import tool_schema as ts
-
-logger = logging.getLogger(__name__)
-
-# the longest reason given to the agent
-REASON_LENGTH = 300
-# why a token compiled before ts.MIN_COMPILER_VERSION is rejected
-OUTDATED_COMPILER_TEXT = "token compiled by an outdated issuer; get a new token"
-# why a token whose expiry check fails is rejected
-EXPIRED_TEXT = "token expired"
-# why a token whose audience check fails at this endpoint is rejected
-OTHER_AUDIENCE_TEXT = "token is for another server"
+# longest reason of a refusal, in characters
+REASON_LENGTH = _core.REASON_LENGTH
+OUTDATED_COMPILER_TEXT = _core.OUTDATED_COMPILER_TEXT
+EXPIRED_TEXT = _core.EXPIRED_TEXT
+OTHER_AUDIENCE_TEXT = _core.OTHER_AUDIENCE_TEXT
 # reason of a call denied at the authorizer's time limit
-LIMIT_REASON = ("the call is too large for the token's checks (time limit reached); "
-                "send fewer items per call")
+LIMIT_REASON = _core.LIMIT_REASON
 # reason of a call whose argument a check cannot compare (Biscuit aborts)
-TYPE_ERROR_REASON = ("an argument has a value the token's checks cannot compare (a null, or "
-                     "another type than the check's); send a value of the type the check "
-                     "expects")
+TYPE_ERROR_REASON = _core.TYPE_ERROR_REASON
 # reason of a call holding a value of no JSON type
-NOT_JSON_REASON = "argument rejected: an argument is not a JSON value"
+NOT_JSON_REASON = _core.NOT_JSON_REASON
 
-# classes of a rejected token (TokenError.rejection_class), as audit events
-# name them
+# rejection classes of a token (audit events)
 MALFORMED_OR_UNTRUSTED = "malformed_or_untrusted"
 UNTRUSTED_ISSUER = "untrusted_issuer"
 EXPIRED = "expired"
@@ -223,7 +206,7 @@ OUTDATED_COMPILER = "outdated_compiler"
 REJECTION_CLASS_LIST = [MALFORMED_OR_UNTRUSTED, UNTRUSTED_ISSUER, EXPIRED, OTHER_AUDIENCE,
                         OUTDATED_COMPILER]
 
-# causes of a denied call (CallDecision.cause, CallDeniedError.cause)
+# causes of a denied call (audit events)
 UNKNOWN_TOOL = "unknown_tool"
 SCHEMA_CHANGED = "schema_changed"
 CHECKS = "checks"
@@ -235,30 +218,8 @@ VALIDATION = "validation"
 DENIAL_CAUSE_LIST = [UNKNOWN_TOOL, SCHEMA_CHANGED, CHECKS, NO_RIGHT, LIMIT, EVALUATION_ERROR,
                      UNPROJECTABLE, VALIDATION]
 
-# type of a failed check that no compiled shape recognizes
+# the type of a failed check no compiled shape recognizes
 OTHER_CHECK = "other"
-# failed checks that read no argument: kept under a drifted schema binding
-_NON_ARGUMENT_TYPE_SET = {OTHER_CHECK, dc.EXPIRY, dc.COMPILER, dc.PROJECTION, dc.RESOURCE,
-                          dc.SCHEMA_BINDING}
-# per kind of recognized check, its message for the agent
-_MESSAGE_BY_KIND = {
-    dc.COMPILER: "the token was compiled by an outdated issuer; get a new token",
-    dc.PROJECTION: "the token needs a newer version of this server's authorizer",
-}
-# a failed binding check naming the called tool, then one not naming it
-_SCHEMA_CHANGED_MESSAGE = ("the schema of the tool {tool} changed since the token was issued; "
-                           "get a new token")
-_OTHER_TOOLS_MESSAGE = "only the tools {tools} are allowed"
-# per projection error code, the reason of a call; {path} is the argument
-_PROJECTION_REASON_BY_CODE = {
-    ts.WRONG_TYPE: "argument rejected: `{path}` must be of type {types}, as the tool's "
-                   "schema says",
-    ts.TOO_PRECISE: "argument rejected: `{path}` has more than 6 decimals",
-    ts.OUT_OF_RANGE: "argument rejected: `{path}` is out of the range the token's checks "
-                     "can compare",
-    ts.INVALID_DATE_TIME: "argument rejected: `{path}` must be an RFC 3339 date-time with an "
-                          "offset, e.g. 2026-01-01T12:00:00Z",
-}
 
 
 @dataclass(frozen=True)
@@ -315,8 +276,8 @@ class FailedCheck:
         check_type (str): The constraint type of a constraint (JSON form),
             the kind of another recognized check (`schema_binding`,
             `required_array`, ...), or `OTHER_CHECK`.
-        path_list (list | None): Argument path, for constraints and
-            required arrays.
+        path (list | None): Argument path, for constraints and required
+            arrays.
         message (str | None): Its message for the agent, without where it
             comes from; None for an argument check of a block whose
             binding check names the called tool and failed (its values
@@ -326,7 +287,7 @@ class FailedCheck:
 
     origin: int | str
     check_type: str
-    path_list: list | None = None
+    path: list | None = None
     message: str | None = None
 
 
@@ -338,15 +299,15 @@ class CallDeniedError(Exception):
         failed_check_list (list[FailedCheck]): The failed checks, in the
             order Biscuit reports them.
         code (str | None): The projection error code, for `UNPROJECTABLE`.
-        path_list (list | None): The unprojectable argument's path.
+        path (list | None): The unprojectable argument's path.
     """
 
-    def __init__(self, reason, cause, failed_check_list=(), code=None, path_list=None):
+    def __init__(self, reason, cause, failed_check_list=(), code=None, path=None):
         super().__init__(reason)
         self.cause = cause
         self.failed_check_list = list(failed_check_list)
         self.code = code
-        self.path_list = path_list
+        self.path = path
 
 
 @dataclass(frozen=True)
@@ -361,14 +322,14 @@ class CallDecision:
         failed_check_list (list[FailedCheck]): The failed checks; for
             `UNKNOWN_TOOL`, those of the listing question.
         code (str | None): The projection error code, for `UNPROJECTABLE`.
-        path_list (list | None): The unprojectable argument's path.
+        path (list | None): The unprojectable argument's path.
     """
 
     cause: str | None = None
     reason: str | None = None
     failed_check_list: list = field(default_factory=list)
     code: str | None = None
-    path_list: list | None = None
+    path: list | None = None
 
     @property
     def is_allowed(self):
@@ -379,8 +340,7 @@ class CallDecision:
     def from_denial(cls, denied):
         """Return the decision of a CallDeniedError."""
         reason = None if denied.cause == UNKNOWN_TOOL else str(denied)
-        return cls(denied.cause, reason, denied.failed_check_list, denied.code,
-                   denied.path_list)
+        return cls(denied.cause, reason, denied.failed_check_list, denied.code, denied.path)
 
 
 def verify_authorization(authorization_list, issuer_by_key_id_dict, server_name=None,
@@ -406,14 +366,8 @@ def verify_authorization(authorization_list, issuer_by_key_id_dict, server_name=
         TokenError: The header is not one Bearer token, or `verify_token`
             rejects the token.
     """
-    if not authorization_list:
-        raise MissingTokenError("no Authorization header")
-    if len(authorization_list) != 1:
-        raise TokenError("expected exactly one Authorization header")
-    scheme, _, token_b64 = authorization_list[0].strip().partition(" ")
-    if scheme.lower() != "bearer" or not token_b64.strip():
-        raise TokenError("expected a Bearer token")
-    return verify_token(token_b64, issuer_by_key_id_dict, server_name, resource_uri)
+    return _core.rs_verify_authorization(list(authorization_list), issuer_by_key_id_dict,
+                                         server_name, resource_uri)
 
 
 def verify_token(token_b64, issuer_by_key_id_dict, server_name=None, resource_uri=None,
@@ -440,40 +394,13 @@ def verify_token(token_b64, issuer_by_key_id_dict, server_name=None, resource_ur
             expired, bound to another endpoint, compiled by an outdated
             compiler, or its issuer is not trusted for `server_name`.
     """
-    selected_issuer_list = []
-
-    def get_public_key(root_key_id):
-        issuer = issuer_by_key_id_dict.get(root_key_id)
-        selected_issuer_list.append(issuer)
-        # None makes verification fail
-        return issuer.public_key if issuer is not None else None
-
-    try:
-        token = Biscuit.from_bytes(compression.decompress_token(token_b64.strip()),
-                                   get_public_key)
-    # broad on purpose: any decoding or verification failure is a rejection
-    except Exception:  # noqa: BLE001
-        raise TokenError("token is malformed or not signed by a trusted issuer") from None
-    issuer = selected_issuer_list[-1]
-    if server_name is not None and server_name not in issuer.server_set:
-        raise TokenError("token issuer is not trusted for this server", UNTRUSTED_ISSUER,
-                         token, issuer)
-
-    try:
-        _check_expiry(token, now, resource_uri)
-        _check_compiler_version(token)
-    except TokenError as error:
-        error.token, error.issuer = token, issuer
-        raise
-    return token, issuer
+    return _core.rs_verify_token(token_b64, issuer_by_key_id_dict, server_name, resource_uri,
+                                 now)
 
 
 def get_granted_tool_set(token, server_name):
-    """Return the tools of server_name granted by the token's authority block."""
-    authorizer = AuthorizerBuilder().build(token)
-    fact_list = authorizer.query(Rule("granted($tool) <- right({server}, $tool)",
-                                      {"server": server_name}))
-    return {fact.terms[0] for fact in fact_list if isinstance(fact.terms[0], str)}
+    """Return the tools of server_name the authority block grants (`right`)."""
+    return _core.rs_get_granted_tool_set(token, server_name)
 
 
 def get_listed_tool_set(token, server_name, schema_by_tool_name_dict, resource_uri,
@@ -497,62 +424,33 @@ def get_listed_tool_set(token, server_name, schema_by_tool_name_dict, resource_u
     Raises:
         TokenError: The token expired, or is bound to another endpoint.
     """
-    granted_tool_set = get_granted_tool_set(token, server_name)
-    return {tool_name for tool_name, schema_dict in schema_by_tool_name_dict.items()
-            if tool_name in granted_tool_set
-            and _authorize_listing(token, server_name, tool_name, schema_dict, resource_uri,
-                                   max_time, now) is None}
+    return _core.rs_get_listed_tool_set(token, server_name, schema_by_tool_name_dict,
+                                        resource_uri, max_time, now)
 
 
 def is_tool_listed(token, server_name, tool_name, schema_dict, resource_uri, max_time=None,
                    now=None):
-    """Return whether the token lists a tool, before a call of it is authorized.
-
-    A tool the token does not list is unknown to its holder, except when
-    the only checks that hide it are binding checks naming this tool
-    (its schema changed since the token was compiled): then the holder
-    learns it, so that it gets a new token.
-
-    Args:
-        token (Biscuit): Verified token of the request.
-        server_name (str): Name of the called server.
-        tool_name (str): Name of the called tool.
-        schema_dict (dict): The tool's `inputSchema`.
-        resource_uri (str): Canonical URI of the called endpoint.
-        max_time (timedelta | None): Time limit of the authorization.
-        now (datetime | None): Aware time of the call; None means the
-            current time.
-
-    Returns:
-        bool: True when listed, False when the tool is unknown to the token.
+    """Return whether the token lists one tool (see `get_listed_tool_set`).
 
     Raises:
         TokenError: The token expired, or is bound to another endpoint.
         CallDeniedError: Only binding checks naming the tool hide it; the
-            message is the reason for the agent.
+            schema changed since the token was issued (`SCHEMA_CHANGED`).
     """
-    denied = _get_listing_denial(token, server_name, tool_name, schema_dict, resource_uri,
-                                 max_time, now)
-    if denied is None:
-        return True
-    if denied.cause == SCHEMA_CHANGED:
-        raise denied
-    return False
+    return _core.rs_is_tool_listed(token, server_name, tool_name, schema_dict, resource_uri,
+                                   max_time, now)
 
 
 def decide_call(token, server_name, tool_name, arguments_dict, schema_dict, resource_uri,
                 max_time=None, now=None, validate=None):
-    """Decide on one tools/call, as a gateway or an embedded server does.
-
-    First whether the token lists the tool (`is_tool_listed`), then the
-    deployment's own validation, then the authorization (`authorize_call`).
+    """Decide one tools/call: listed, valid, then authorized.
 
     Args:
         token (Biscuit): Verified token of the request.
         server_name (str): Name of the called server.
         tool_name (str): Name of the called tool.
         arguments_dict (dict): Arguments of the call, read by
-            `ts.read_call_params`.
+            `read_call_params`.
         schema_dict (dict | None): The tool's `inputSchema`; None when the
             server has no such tool.
         resource_uri (str): Canonical URI of the called endpoint.
@@ -560,19 +458,20 @@ def decide_call(token, server_name, tool_name, arguments_dict, schema_dict, reso
         now (datetime | None): Aware time of the call; None means the
             current time.
         validate (Callable[[dict], str | None] | None): The deployment's
-            own validation of the arguments, returning the text for the
-            agent of a refusal, or None.
+            argument validation, run once the tool is listed: a message
+            refuses the call (`VALIDATION`); an exception it raises
+            propagates.
 
     Returns:
-        CallDecision: The decision.
+        CallDecision: Allowed, or the cause and reason of the denial.
 
     Raises:
         TokenError: The token expired, or is bound to another endpoint.
     """
     if schema_dict is None:
         return CallDecision(UNKNOWN_TOOL)
-    denied = _get_listing_denial(token, server_name, tool_name, schema_dict, resource_uri,
-                                 max_time, now)
+    denied = _core.rs_get_listing_denial(token, server_name, tool_name, schema_dict,
+                                         resource_uri, max_time, now)
     if denied is not None:
         return CallDecision.from_denial(denied)
 
@@ -591,29 +490,9 @@ def decide_call(token, server_name, tool_name, arguments_dict, schema_dict, reso
 
 def may_use_passthrough(token, server_name, schema_by_tool_name_dict, resource_uri,
                         max_time=None, now=None):
-    """Return whether the token may use the server's non-tool methods.
-
-    No fact describes non-tool methods yet, so the token cannot restrict
-    them one by one. It must at least list one tool of the server: this
-    enforces its audience (`mcp:resource`), its rights on the server, and
-    caveat blocks that remove every tool of the server. Catalog facts do
-    not count.
-
-    Args:
-        token (Biscuit): Verified token of the request.
-        server_name (str): Name of the called server.
-        schema_by_tool_name_dict (Mapping[str, dict]): The server's tools
-            and their `inputSchema`.
-        resource_uri (str): Canonical URI of the called endpoint.
-        max_time (timedelta | None): Time limit of each authorization.
-        now (datetime | None): Aware time of the request; None means the
-            current time.
-
-    Raises:
-        TokenError: The token expired, or is bound to another endpoint.
-    """
-    return bool(get_listed_tool_set(token, server_name, schema_by_tool_name_dict, resource_uri,
-                                    max_time, now))
+    """Return whether the token lists every tool of the server and constrains none."""
+    return _core.rs_may_use_passthrough(token, server_name, schema_by_tool_name_dict,
+                                        resource_uri, max_time, now)
 
 
 def has_catalog_access(token, issuer, server_name):
@@ -622,11 +501,7 @@ def has_catalog_access(token, issuer, server_name):
     True when the issuer is trusted with `catalog=True` and the token's
     authority block holds `catalog(server_name)`.
     """
-    if not issuer.catalog:
-        return False
-    authorizer = AuthorizerBuilder().build(token)
-    fact_list = authorizer.query(Rule("catalog_granted($server) <- catalog($server)"))
-    return any(fact.terms[0] == server_name for fact in fact_list)
+    return _core.rs_has_catalog_access(token, issuer, server_name)
 
 
 def has_catalog_index_access(token, issuer):
@@ -635,329 +510,51 @@ def has_catalog_index_access(token, issuer):
     True when the issuer is trusted with `catalog=True` and the token's
     authority block holds `catalog_index(true)`.
     """
-    if not issuer.catalog:
-        return False
-    authorizer = AuthorizerBuilder().build(token)
-    fact_list = authorizer.query(Rule("index_granted($value) <- catalog_index($value)"))
-    return any(fact.terms[0] is True for fact in fact_list)
+    return _core.rs_has_catalog_index_access(token, issuer)
 
 
 def get_user(token):
     """Return the `user` of the authority block, or None unless it is exactly one string."""
-    authorizer = AuthorizerBuilder().build(token)
-    fact_list = authorizer.query(Rule("subject($user) <- user($user)"))
-    user_set = {fact.terms[0] for fact in fact_list}
-    if len(user_set) != 1 or not isinstance(next(iter(user_set)), str):
-        return None
-    return next(iter(user_set))
+    return _core.rs_get_user(token)
 
 
 def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict, resource_uri,
                    max_time=None, now=None):
-    """Authorize one tools/call against a verified token.
-
-    Args:
-        token (Biscuit): Verified token of the request.
-        server_name (str): Name of the called server.
-        tool_name (str): Name of the called tool.
-        arguments_dict (dict): `params.arguments` of the request, already
-            validated against `schema_dict`.
-        schema_dict (dict): The tool's `inputSchema`.
-        resource_uri (str): Canonical URI of the called endpoint.
-        max_time (timedelta | None): Time limit of the authorization.
-        now (datetime | None): Aware time of the call; None means the
-            current time.
+    """Authorize one tools/call; raise with the reason for the agent when denied.
 
     Raises:
         TokenError: The token expired, or is bound to another endpoint.
-        CallDeniedError: The token's checks or policies deny the call, or an
-            argument cannot be projected into facts; its message is the
-            reason for the agent.
-        ts.InvalidRequestError: The arguments are not an object, or the
-            tool name or the arguments hold a surrogate: an invalid
-            request, not a refusal.
+        CallDeniedError: The call is denied (checks, no right, a limit, an
+            evaluation error, an unprojectable argument).
+        InvalidRequestError: The arguments are not an object, are nested too
+            deep, or hold a surrogate.
     """
-    try:
-        ts.authorize_call(token, server_name, tool_name, arguments_dict, schema_dict,
-                          extra_fact_list=[_get_resource_fact(resource_uri)],
-                          max_time=max_time, now=now)
-    except AuthorizationError as error:
-        _raise_if_token_error(error, token, ts.get_authorizer_check_list())
-        logger.debug("call denied: server=%r tool=%r: %s", server_name, tool_name, error)
-        raise _get_call_denial(error, token, server_name, tool_name, arguments_dict,
-                               schema_dict) from None
-    except ts.ProjectionError as error:
-        raise CallDeniedError(get_projection_reason(error), UNPROJECTABLE, code=error.code,
-                              path_list=error.path_list) from None
-    except TypeError:
-        raise CallDeniedError(NOT_JSON_REASON, UNPROJECTABLE) from None
+    _core.rs_authorize_call(token, server_name, tool_name, arguments_dict, schema_dict,
+                            resource_uri, max_time, now)
 
 
 def get_denial_reason(error, token, server_name, tool_name, arguments_dict, schema_dict):
-    """Return the reason for the agent of a denied call.
-
-    Args:
-        error (AuthorizationError): The denial, by `ts.authorize_call` with
-            its default authorizer checks.
-        token (Biscuit): The token of the call.
-        server_name (str): Name of the called server.
-        tool_name (str): Name of the called tool.
-        arguments_dict (dict): Arguments of the call.
-        schema_dict (dict): The tool's `inputSchema`.
+    """Return the reason for the agent of a denied call (`ts.authorize_call`'s error).
 
     Returns:
         str: One message per failed check (see the module docstring), at
         most `REASON_LENGTH` characters.
     """
-    return str(_get_call_denial(error, token, server_name, tool_name, arguments_dict,
-                                schema_dict))
+    return _core.rs_get_denial_reason(error, server_name, tool_name, arguments_dict,
+                                      schema_dict)
 
 
 def get_failed_check_list(error, token, server_name, tool_name, arguments_dict, schema_dict):
-    """Return the failed checks of a denial, read back.
-
-    Args:
-        error (AuthorizationError): The denial, by `ts.authorize_call` or
-            `ts.authorize_listing` with their default authorizer checks.
-        token (Biscuit): The token of the call.
-        server_name (str): Name of the called server.
-        tool_name (str): Name of the called tool.
-        arguments_dict (dict): Arguments of the call.
-        schema_dict (dict): The tool's `inputSchema`.
-
-    Returns:
-        list[FailedCheck]: One per failed check, in the order Biscuit
-        reports them.
-    """
-    detail_list = ts.get_failed_check_detail_list(error, token, ts.get_authorizer_check_list())
-    schema_by_tool_dict = {(server_name, tool_name): schema_dict}
-    drifted_origin_set = {origin for origin, source in detail_list
-                          if _is_binding_of(source, server_name, tool_name)}
-    is_granted = ts.is_allow_policy_matched(error)
-    failed_check_list = []
-    for origin, source in detail_list:
-        check_type, path_list, message = _describe_failed_check(
-            source, schema_by_tool_dict, arguments_dict, (server_name, tool_name), is_granted)
-        # compiled against another schema: read in the wrong units
-        if origin in drifted_origin_set and check_type not in _NON_ARGUMENT_TYPE_SET:
-            message = None
-        failed_check_list.append(FailedCheck(origin, check_type, path_list, message))
-    return failed_check_list
+    """Return the failed checks of a denied call, read back (list of `FailedCheck`)."""
+    return _core.rs_get_failed_check_list(error, server_name, tool_name, arguments_dict,
+                                          schema_dict)
 
 
 def get_projection_reason(error):
-    """Return the reason for the agent of a call with an unprojectable argument.
-
-    Args:
-        error (ts.ProjectionError): The error of the projection.
-
-    Returns:
-        str: The fixed text of its code (see the module docstring).
-    """
-    return _PROJECTION_REASON_BY_CODE[error.code].format(
-        path=cv.format_path(error.path_list or []), types=" or ".join(error.type_list))
+    """Return the reason for the agent of a call with an unprojectable argument."""
+    return _core.rs_get_projection_reason(error)
 
 
-def is_expired(token):
-    """Return whether an expiry check of a verified token fails now."""
-    try:
-        _check_expiry(token)
-    except TokenError:
-        return True
-    return False
-
-
-def _check_expiry(token, now=None, resource_uri=None):
-    """Raise TokenError if an expiry or audience check of the token fails.
-
-    At now (None: the current time); the audience only when resource_uri
-    is given: without `mcp:resource`, every audience check fails.
-    """
-    if now is None:
-        now = datetime.now(tz=UTC)
-    fact_list = [Fact("time({now})", {"now": now.astimezone(UTC)})]
-    if resource_uri is not None:
-        fact_list.append(_get_resource_fact(resource_uri))
-    builder = ts.build_authorizer_builder(fact_list, [Policy("allow if true")])
-    try:
-        builder.build(token).authorize()
-    # other checks fail without call facts: only expiry and audience count
-    except AuthorizationError as error:
-        _raise_if_token_error(error, token, [], check_audience=resource_uri is not None)
-
-
-def _get_call_denial(error, token, server_name, tool_name, arguments_dict, schema_dict):
-    """Return the CallDeniedError of an AuthorizationError (see the module docstring)."""
-    if ts.is_limit_error(error):
-        return CallDeniedError(LIMIT_REASON, LIMIT)
-    if ts.is_type_error(error):
-        return CallDeniedError(TYPE_ERROR_REASON, EVALUATION_ERROR)
-    failed_check_list = get_failed_check_list(error, token, server_name, tool_name,
-                                              arguments_dict, schema_dict)
-    message_list = []
-    for failed_check in failed_check_list:
-        if failed_check.message is None:
-            continue
-        message = f"{_get_origin_text(failed_check.origin)}: {failed_check.message}"
-        if message not in message_list:
-            message_list.append(message)
-
-    if not message_list:
-        return CallDeniedError(f"the token does not grant the tool {cv.quote_value(tool_name)}",
-                               NO_RIGHT, failed_check_list)
-    return CallDeniedError(_join_messages(message_list), CHECKS, failed_check_list)
-
-
-def _get_listing_denial(token, server_name, tool_name, schema_dict, resource_uri, max_time,
-                        now):
-    """Return None if the token lists the tool, else the CallDeniedError of a call of it.
-
-    Its cause is `SCHEMA_CHANGED` when the only failed checks of the
-    listing question are binding checks naming the tool, else `UNKNOWN_TOOL`
-    (no reason: the tool is unknown to the holder).
-
-    Raises:
-        TokenError: The token expired, or is bound to another endpoint.
-    """
-    if tool_name not in get_granted_tool_set(token, server_name):
-        return CallDeniedError("", UNKNOWN_TOOL)
-    error = _authorize_listing(token, server_name, tool_name, schema_dict, resource_uri,
-                               max_time, now)
-    if error is None:
-        return None
-
-    source_list = ts.get_failed_check_list(error, token, ts.get_authorizer_check_list())
-    is_drift = bool(source_list) and all(
-        _is_binding_of(source, server_name, tool_name) for source in source_list)
-    denied = _get_call_denial(error, token, server_name, tool_name, {}, schema_dict)
-    if is_drift:
-        return CallDeniedError(str(denied), SCHEMA_CHANGED, denied.failed_check_list)
-    return CallDeniedError("", UNKNOWN_TOOL, denied.failed_check_list)
-
-
-def _authorize_listing(token, server_name, tool_name, schema_dict, resource_uri, max_time,
-                       now):
-    """Return None if the token lists the tool, else the AuthorizationError.
-
-    Raises:
-        TokenError: The token expired, or is bound to another endpoint.
-    """
-    try:
-        ts.authorize_listing(token, server_name, tool_name, schema_dict,
-                             extra_fact_list=[_get_resource_fact(resource_uri)],
-                             max_time=max_time, now=now)
-    except AuthorizationError as error:
-        _raise_if_token_error(error, token, ts.get_authorizer_check_list())
-        return error
-    return None
-
-
-def _is_binding_of(source, server_name, tool_name):
-    """Return whether a check source is a binding check naming server_name/tool_name."""
-    recognized = dc.recognize_check(source)
-    return (recognized is not None and recognized.kind == dc.SCHEMA_BINDING
-            and _names_tool(recognized, (server_name, tool_name)))
-
-
-def _names_tool(recognized, tool_key):
-    """Return whether a recognized binding check has an alternative for (server, tool)."""
-    return any((server_name, tool_name) == tool_key
-               for server_name, tool_name, _ in recognized.binding_list)
-
-
-def _check_compiler_version(token):
-    """Raise TokenError if the authority block names only compilers older than the minimum.
-
-    Tokens without `ad:compiler` (e.g. catalog tokens) pass: they are
-    denied at listings and calls, which check the version too.
-    """
-    authorizer = AuthorizerBuilder().build(token)
-    version_list = [fact.terms[0] for fact in
-                    authorizer.query(Rule("version($v) <- ad:compiler($v)"))]
-    is_recent = any(isinstance(version, int) and not isinstance(version, bool)
-                    and version >= ts.MIN_COMPILER_VERSION for version in version_list)
-    if version_list and not is_recent:
-        raise TokenError(OUTDATED_COMPILER_TEXT, OUTDATED_COMPILER)
-
-
-def _raise_if_token_error(error, token, authorizer_check_list, check_audience=True):
-    """Raise TokenError if an AuthorizationError lists a failed expiry or audience check.
-
-    Expiry first. A failed audience check means another endpoint only
-    when the authorizer had `mcp:resource` (check_audience).
-    authorizer_check_list holds the checks of the authorizer that raised
-    the error.
-    """
-    source_list = ts.get_failed_check_list(error, token, authorizer_check_list)
-    if any(cv.is_expiry_check(source) for source in source_list):
-        raise TokenError(EXPIRED_TEXT, EXPIRED) from None
-    if check_audience and any(cv.is_resource_check(source) for source in source_list):
-        raise TokenError(OTHER_AUDIENCE_TEXT, OTHER_AUDIENCE) from None
-
-
-def _get_origin_text(origin):
-    """Return where a failed check comes from, as a reason names it."""
-    if origin == ts.AUTHORIZER:
-        return "server"
-    if origin == 0:
-        return "issuer grant"
-    return f"attenuation block {origin}"
-
-
-def _describe_failed_check(source, schema_by_tool_dict, arguments_dict, tool_key, is_granted):
-    """Return the type, path and message (without its origin) of one failed check.
-
-    tool_key is the called `(server, tool)`; is_granted whether the token
-    grants it (the allow policy matched).
-    """
-    recognized = dc.recognize_check(source, schema_by_tool_dict)
-    if recognized is None:
-        return OTHER_CHECK, None, f"this check failed: {cv.quote_value(source)}"
-    if recognized.kind == dc.CONSTRAINT:
-        value = dc.get_argument_value(arguments_dict, recognized.path_list)
-        return (json_form.get_constraint_type(recognized.constraint), recognized.path_list,
-                recognized.constraint.explain_violation(value))
-    if recognized.kind == dc.REQUIRED_ARRAY:
-        path = cv.format_path(recognized.path_list)
-        return (dc.REQUIRED_ARRAY, recognized.path_list,
-                f"`{path}` is missing; this token requires it")
-
-    if recognized.kind == dc.SCHEMA_BINDING:
-        if _names_tool(recognized, tool_key):
-            return dc.SCHEMA_BINDING, None, _SCHEMA_CHANGED_MESSAGE.format(
-                tool=cv.quote_value(tool_key[1]))
-        # without a right, the reason is that the token does not grant it
-        if not is_granted:
-            return dc.SCHEMA_BINDING, None, None
-        return dc.SCHEMA_BINDING, None, _OTHER_TOOLS_MESSAGE.format(tools=cv.quote_value(
-            [tool_name for _, tool_name, _ in recognized.binding_list]))
-
-    message = _MESSAGE_BY_KIND.get(recognized.kind)
-    # an expiry or audience check: authorize_call raises a token error
-    # before any reason
-    if message is None:
-        message = f"this check failed: {cv.quote_value(source)}"
-    return recognized.kind, None, message
-
-
-def _join_messages(message_list):
-    """Join messages by newlines within REASON_LENGTH, counting the ones left out."""
-    # room for "(and N more)" after the first message, when others follow
-    first_length = REASON_LENGTH
-    if len(message_list) > 1:
-        first_length -= len(f"\n(and {len(message_list) - 1} more)")
-    text = message_list[0]
-    if len(text) > first_length:
-        text = text[:first_length - 3] + "..."
-    for index, message in enumerate(message_list[1:], start=1):
-        remaining_count = len(message_list) - index
-        more = f"\n(and {remaining_count - 1} more)" if remaining_count > 1 else ""
-        if len(text) + 1 + len(message) + len(more) > REASON_LENGTH:
-            return f"{text}\n(and {remaining_count} more)"
-        text += "\n" + message
-    return text
-
-
-def _get_resource_fact(resource_uri):
-    """Return the `mcp:resource(uri)` fact of the called endpoint."""
-    return Fact("mcp:resource({uri})", {"uri": resource_uri})
+def is_expired(token, now=None):
+    """Return whether an expiry check of a verified token fails (now: the current time)."""
+    return _core.rs_is_expired(token, now)
