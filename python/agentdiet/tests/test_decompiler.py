@@ -9,8 +9,13 @@ Intention:
     version, audience and required arrays are recognized too; checks of
     other shapes (raw Datalog, a foreign pattern, a string containing `"`,
     values and bounds no compiler writes, such as `null`, an array, a
-    string bound or a date with an integer) are not; a recognized shape from a
-    forged block renders its values as quoted data. Every violation of
+    string bound or a date with an integer) are not; neither are sets of two
+    kinds (`{1, true}`, which a Python set would merge), dates naming no
+    instant (as a bound, or in a set rendered from a string holding `"`)
+    nor `required_array` paths whose steps are no key or index (`[true]`,
+    `[-1]`); a set of strings and dates lists the strings in code point
+    order, then the dates; a recognized shape from a forged block renders
+    its values as quoted data. Every violation of
     every type, in a real refusal, gives its recognized message, and values
     are quoted within `QUOTE_LENGTH`.
 
@@ -34,6 +39,7 @@ from decimal import Decimal
 import pytest
 from agentdiet.caveats import caveats as cv
 from agentdiet.caveats import decompiler as dc
+from agentdiet.caveats import json_form
 from agentdiet.tool_schema import tool_schema as ts
 from biscuit_auth import AuthorizationError, BiscuitBuilder, Fact, KeyPair
 
@@ -244,6 +250,63 @@ _GUARD = f'mcp:server("{SERVER_NAME}"), mcp:tool("{TOOL_NAME}")'
 ])
 def test_other_shapes_are_not_recognized(source):
     assert dc.recognize_check(source) is None
+
+
+def _exists(condition):
+    """Return a `check if` shape guarded to the tool of the tests."""
+    return (f'check if mcp:server($s), mcp:tool($t), ($s != "{SERVER_NAME}" || '
+            f'$t != "{TOOL_NAME}") or {condition} or mcp:listing(true)')
+
+
+_ONE_OF_SOURCE = _exists('mcp:arg(["status"], $v), VALUES.contains($v)')
+_ALL_ITEMS_IN_SOURCE = (f'reject if {_GUARD}, mcp:arg($p, $v), $p.starts_with(["to"]), '
+                        '!VALUES.contains($v)')
+
+
+@pytest.mark.parametrize("source", [_ONE_OF_SOURCE, _ALL_ITEMS_IN_SOURCE])
+def test_set_of_two_kinds_is_not_recognized(source):
+    # a Python set would merge `true` with `1`, and `false` with `0`
+    assert dc.recognize_check(source.replace("VALUES", "{1, true}")) is None
+    assert dc.recognize_check(source.replace("VALUES", "{false, 0}")) is None
+    assert dc.recognize_check(source.replace("VALUES", '{"a", 1}')) is None
+
+    recognized = dc.recognize_check(source.replace("VALUES", "{true, false}"))
+    assert recognized.constraint.value_set == {True, False}
+
+
+@pytest.mark.parametrize("date", [
+    "2026-13-01T00:00:00Z", "2026-04-31T00:00:00Z", "2026-01-01T24:00:00Z",
+    "2026-01-01T00:00:60Z", "0000-01-01T00:00:00Z",
+])
+def test_date_naming_no_instant_is_not_recognized(date):
+    bound = f'reject if {_GUARD}, mcp:arg(["since"], $v), !($v >= {date})'
+    # rendered from the string `a", <date>, "b`: Biscuit does not escape strings
+    in_set = _ONE_OF_SOURCE.replace("VALUES", f'{{"a", {date}, "b"}}')
+
+    assert dc.recognize_check(bound) is None
+    assert dc.recognize_check(in_set) is None
+    assert dc.recognize_check(bound.replace(date, "2026-01-01T00:00:00Z")).kind == dc.CONSTRAINT
+    assert dc.recognize_check(in_set.replace(date, "2026-01-01T00:00:00Z")).kind == dc.CONSTRAINT
+
+
+@pytest.mark.parametrize("path", [
+    "[true]", "[-1]", '["a\\b"]', '["to", null]', "[2026-01-01T00:00:00Z]", f"[{2**53}]",
+])
+def test_required_array_path_naming_no_argument_is_not_recognized(path):
+    source = _exists('mcp:arg_container(PATH, $k), $k == "array"')
+
+    assert dc.recognize_check(source.replace("PATH", path)) is None
+    assert dc.recognize_check(source.replace("PATH", '["to", 0]')).path_list == ["to", 0]
+
+
+def test_set_of_dates_and_strings_lists_dates_after_strings():
+    source = _ONE_OF_SOURCE.replace("VALUES", '{"b", 2026-01-01T00:00:00Z, "3"}')
+    constraint = dc.recognize_check(source).constraint
+
+    assert json_form.constraint_to_json(constraint)["values"] == ["3", "b",
+                                                                 "2026-01-01T00:00:00Z"]
+    assert constraint.explain_violation("x") == (
+        '`status` = "x" is not one of ["3", "b", 2026-01-01T00:00:00Z]')
 
 
 def test_forged_shape_renders_quoted_values():
