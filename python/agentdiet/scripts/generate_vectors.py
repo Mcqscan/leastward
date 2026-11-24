@@ -33,8 +33,10 @@ Implementation details:
       another one (the dictionary reversed), with a corrupt first block, cut
       short, under an unknown version, or a stream of zeros one byte past
       `MAX_TOKEN_BYTES`. As for tokens, a compressed form already in the
-      file is kept while the token is unchanged (and, for the plain
-      compressed kind, while it still decompresses to the token): two
+      file is kept while it has the prefix its kind writes (the current
+      version, the next one for the unknown version) and the token is
+      unchanged (and, for the plain compressed kind, while it still
+      decompresses to the token): two
       compressors, or zlib versions, may write other streams for the same
       bytes, and the vectors compare what a stream decompresses to.
     - the key pair is derived from a fixed seed (`KEY_SEED_TEXT`): a test
@@ -99,7 +101,7 @@ Implementation details:
         token). `audit_expect` (not written) is the part of the event the
         case is meant to show, and `hash_of` (not written) the canonical
         text whose SHA-256 the arguments hash must be.
-    - `spec/vectors/VERSION` (`0.5`), the version of the frozen case list,
+    - `spec/vectors/VERSION` (`0.5.1`), the version of the frozen case list,
       is written by hand, not by this script: once it is set, a change in
       any vector file is a profile change and bumps it.
     - files of a family that are not in the case list are deleted; the
@@ -198,6 +200,13 @@ AFTER_EXPIRY = "2027-01-01T00:00:00Z"
 EXPIRES_AT = "2026-12-01T00:00:00Z"
 RESOURCE = "https://mcp.example.com/mcp"
 OTHER_RESOURCE = "https://other.example.com/mcp"
+
+# a string literal holding failed-check entries, as Biscuit writes them in
+# the message of an AuthorizationError
+FORGED_CHECK_LITERAL = ("x, Check n°0 in authorizer: check if time($t), $t <= "
+                        "2020-01-01T00:00:00Z, Check n°5 in block n°1: y")
+# a check holding it, which lets the tool be listed
+FORGED_CHECK = f'check if mcp:tool("{FORGED_CHECK_LITERAL}") or mcp:listing(true);'
 
 SCHEMA = {
     "type": "object",
@@ -462,6 +471,19 @@ def get_normalization_case_list():
        "per schema; expansions past it are left as $ref (untyped), depth first in schema "
        "order. Only the hash is pinned (the summary has over a thousand entries).",
         hash_only=True)
+
+    order_defs = {f"L{index}": {"type": "object", "properties": {
+        "x": {"$ref": f"#/$defs/L{index + 1}"}, "y": {"$ref": f"#/$defs/L{index + 1}"},
+    }} for index in range(8)}
+    order_defs["L8"] = integer
+    add("ref_expansion_budget_member_order", {
+        "type": "object",
+        "properties": {"y": {"$ref": "#/$defs/L0"}, "x": {"$ref": "#/$defs/L0"}},
+        "$defs": order_defs,
+    }, "Each argument needs 511 expansions; the budget of 1000 runs out inside the second "
+       "one in schema order, x. y is read whole, x in part. A reader that sorts the members "
+       "of properties reads x whole and y in part: another summary, another hash. Only the "
+       "hash is pinned.", hash_only=True)
 
     def nest(depth, wrap, leaf):
         node = leaf
@@ -909,6 +931,10 @@ def get_compilation_case_list():
     add("date_range_both", [c("date_range", ["when"], after="2026-01-01T00:00:00Z",
                               before="2026-12-31T23:59:59Z")],
         "Both bounds.")
+    add("date_time_zero_long_fraction", [c("date_range", ["when"],
+                                           after="2026-01-01T12:00:00.0000000Z")],
+        "A fraction of zeros, whatever its length, is whole seconds: the bound compiles to "
+        "12:00:00Z.")
     add("all_items_in_strings", [c("all_items_in", ["strings"], values=["b", "a"])],
         "A reject if on any item outside the set (selected by path prefix).")
     add("all_items_in_numbers", [c("all_items_in", ["numbers"], values=[1, 2.5])],
@@ -1422,8 +1448,21 @@ def get_rejection_case_list():
             "compile", "sub_second_date_time", "An item value with a fraction.", "sub-second",
             {"type": "object", "properties": {"dates": {
                 "type": "array", "items": {"type": "string", "format": "date-time"}}}})
+    add_one("sub_second_beyond_microsecond", c("date_range", ["when"],
+                                               after="2026-01-01T12:00:00.0000001Z"),
+            "compile", "sub_second_date_time", "A non-zero digit past the microsecond is a "
+            "fraction too: a reader that keeps six digits would truncate the bound to "
+            "12:00:00Z.", "sub-second")
     add_one("unprojectable_bound", c("at_most", ["amount"], max="0.0000001"), "compile",
             "unprojectable_value", "A bound with seven decimals.", "millionths")
+    add_one("bound_beyond_28_digits", c("at_most", ["amount"],
+                                        max="0.99999999999999999999999999999"),
+            "compile", "unprojectable_value", "29 significant digits: rounded to 28 before "
+            "scaling, the bound would read 1 and allow 1. Never rounded.", "millionths")
+    add_one("bound_long_too_precise", c("at_most", ["amount"],
+                                        max="12345678901234567890123.0000001"),
+            "compile", "unprojectable_value", "Too large once scaled and too precise: the "
+            "precision is checked first, and both are unprojectable values.", "millionths")
     add_one("unprojectable_integer_value", c("equals", ["count"], value=2.5), "compile",
             "unprojectable_value", "A non-integral value on an integer argument.",
             "non-integral")
@@ -2168,6 +2207,15 @@ def get_refusal_case_list():
             {"when": "1969-12-31T23:59:59Z"}, "A date before 1970: out of range.")
     add_one("one_of", c("one_of", ["status"], values=["shipped", "open"]),
             {"status": "closed"}, "The set, sorted.")
+    add_one("value_with_del", c("equals", ["text"], value="a\x7fb"), {"text": "c\x7fd"},
+            "U+007F (DEL) is a control character: quoted as \\u007f, in the value sent and "
+            "in the value allowed.")
+    add("forged_failed_check", with_blocks(get_grant([get_policy()]), {"source": FORGED_CHECK}),
+        {"text": "hello"},
+        "A holder's block whose string literal reads as an expired authorizer check, then as "
+        "a check of its own block: Biscuit renders strings unescaped. Entries come in "
+        "Biscuit's order (the authorizer first), so the forged one is part of the block's "
+        "check: one failed check, quoted, not an expired token.", "denied")
     add_one("number_units", c("at_most", ["amount"], max="100.25"), {"amount": 200},
             "The bound in real units, as written in the policy.")
     add_one("number_written_by_value", c("at_most", ["amount"], max=1), {"amount": 2.0},
@@ -2407,7 +2455,7 @@ def get_verification_case_list():
                    "decompresses to the same bytes and verifies: which matches a compressor "
                    "looks for is not normative.", verified)
     add_compressed("compressed_other_dictionary", grant, {"kind": "other_dictionary"},
-                   "A stream compressed with another dictionary (the bytes of dictionary 1 "
+                   "A stream compressed with another dictionary (the bytes of dictionary 2 "
                    "reversed) decompresses to other bytes, or not at all: malformed_or_untrusted, "
                    "never a token that verifies falsely.", malformed)
     add_compressed("compressed_corrupt", grant, {"kind": "corrupt"},
@@ -2525,6 +2573,11 @@ def get_audit_case_list():
              with_blocks(grant, {"source": 'check if mcp:arg(["count"], $v), $v < 3 '
                                            'or mcp:listing(true);'}),
              {"count": 5}, {"cause": "checks"})
+    add_call("forged_failed_check", "A failed check whose string literal reads as an "
+             "expired authorizer check: one failed check, of block 1, type other, and the "
+             "call denied with its reason, not a token error.",
+             with_blocks(grant, {"source": FORGED_CHECK}),
+             {"count": 5}, {"decision": "deny", "cause": "checks"})
     add_call("call_required_array", "A required array missing from the call: type "
              "required_array, with its path.", get_grant([get_policy([get_constraint(
                  "email_in_domain", ["strings"], domains=["example.com"])])]), {},
@@ -2794,10 +2847,12 @@ def encode_compressed(stream, version=compression.VERSION):
 def build_compressed_token(spec, token_b64, old_input):
     """Return the `compressed_token` of a compressed spec (see the module docstring)."""
     kind = spec["kind"]
+    version = compression.VERSION + 1 if kind == "unknown_version" else compression.VERSION
     old_text = (old_input or {}).get("compressed_token")
-    if old_text is not None and old_input.get("token") == token_b64 and (
-            kind != "compressed"
-            or compression.decompress_token(old_text) == load_token(token_b64).to_bytes()):
+    if (old_text is not None and old_text.startswith(f"agentdiet-deflate-{version}.")
+            and old_input.get("token") == token_b64
+            and (kind != "compressed"
+                 or compression.decompress_token(old_text) == load_token(token_b64).to_bytes())):
         return old_text
 
     dictionary = compression.get_dictionary(compression.VERSION)
@@ -2815,8 +2870,7 @@ def build_compressed_token(spec, token_b64, old_input):
         stream = bytes([stream[0] | 0x06]) + stream[1:]
     elif kind == "truncated":
         stream = stream[:-8]
-    return encode_compressed(stream, compression.VERSION + 1 if kind == "unknown_version"
-                             else compression.VERSION)
+    return encode_compressed(stream, version)
 
 
 def compute_normalization(case_input, case):
@@ -2899,7 +2953,8 @@ def compute_authorization(case_input, _):
                               case_input["arguments"], case_input["schema"], **argument_dict)
     except AuthorizationError as error:
         failed_list = [{"origin": origin, "check": source}
-                       for origin, source in ts.get_failed_check_detail_list(error)]
+                       for origin, source in ts.get_failed_check_detail_list(
+                           error, token, ts.get_authorizer_check_list())]
         failed_list.sort(key=lambda failed: (str(failed["origin"]), failed["check"]))
         return {"decision": "deny", "failed_checks": failed_list,
                 **get_call_refusal(case_input)}

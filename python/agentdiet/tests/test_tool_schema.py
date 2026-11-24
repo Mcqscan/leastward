@@ -8,8 +8,11 @@ Intention:
     tool without a right, custom policy list). Number projection is checked
     separately: scaled integers (`NUMBER_SCALE`), integer schemas, list
     schema types, nullable unions (`normalize_schema`), and rejection of
-    values that cannot be scaled exactly. Failed checks are read back with
-    their origin (authorizer or block index), the time limit passed as
+    values that cannot be scaled exactly, decimals of more than 28 digits
+    included (no rounding first). Failed checks are read back with
+    their origin (authorizer or block index), and a string literal that
+    reads as failed checks (a forged expired authorizer check, an entry of
+    its own block) stays part of its check; the time limit passed as
     `max_time` stops an authorization, and the defaults of
     `authorize_call()` / `authorize_listing()` deny a token without a recent
     enough `ad:compiler` fact.
@@ -33,6 +36,7 @@ Usage tips:
 """
 
 from datetime import UTC, datetime, timedelta, timezone
+from decimal import Decimal
 
 import pytest
 from agentdiet.tool_schema import tool_schema as ts
@@ -145,6 +149,34 @@ def project_single_value(value, schema_dict):
 )
 def test_number_projection(value, schema_dict, expected):
     assert project_single_value(value, schema_dict) == [expected]
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # more than the 28 digits of the default decimal context: not rounded
+        ("12345678901234567890123.0000001", ts.TOO_PRECISE),
+        ("1.00000000000000000000000000001", ts.TOO_PRECISE),
+        ("0.00000100000000000000000000000000001", ts.TOO_PRECISE),
+        ("1000000.0000000000000000000001", ts.TOO_PRECISE),
+        ("9223372036854.77580700000000000001", ts.TOO_PRECISE),
+        ("9223372036854.775807000000000000000000", 2**63 - 1),
+        ("-9223372036854.775808", -(2**63)),
+        ("9223372036854.775808", ts.OUT_OF_RANGE),
+        ("1E+12", 10**18),
+        ("1E+999999999", ts.OUT_OF_RANGE),
+        ("1E-999999999", ts.TOO_PRECISE),
+        ("-0E-50", 0),
+        ("0.000001000000000000000000000000000000", 1),
+    ],
+)
+def test_decimal_scaling_is_exact(text, expected):
+    if isinstance(expected, int):
+        assert ts.convert_leaf_value(Decimal(text), {"type": "number"}) == expected
+        return
+    with pytest.raises(ts.ProjectionError) as error_info:
+        ts.convert_leaf_value(Decimal(text), {"type": "number"})
+    assert error_info.value.code == expected
 
 
 def test_nullable_date_time_projection():
@@ -390,15 +422,62 @@ def test_failed_check_detail_list_gives_origins():
     try:
         ts.authorize_call(token, "s", "t", {}, {}, extra_check_list=[Check("check if false")])
     except AuthorizationError as error:
-        assert ts.get_failed_check_detail_list(error) == [
+        check_list = ts.get_authorizer_check_list(extra_check_list=[Check("check if false")])
+        assert ts.get_failed_check_detail_list(error, token, check_list) == [
             (ts.AUTHORIZER, "check if false"),
             (0, "check if false"),
             (1, 'check if mcp:tool("x")'),
         ]
-        assert ts.get_failed_check_list(error) == [
+        assert ts.get_failed_check_list(error, token, check_list) == [
             "check if false", "check if false", 'check if mcp:tool("x")']
     else:
         raise AssertionError("not denied")
+
+
+FORGED_EXPIRY = "Check n°0 in authorizer: check if time($t), $t <= 2020-01-01T00:00:00Z"
+
+
+def _get_forged_denial(literal):
+    """Return a token whose block 1 fails on a check holding literal, and its error."""
+    key_pair = KeyPair()
+    token = BiscuitBuilder('right("s", "t"); ad:compiler({v});',
+                           {"v": ts.MIN_COMPILER_VERSION}).build(key_pair.private_key)
+    token = token.append(BlockBuilder("check if mcp:tool({x}); check if false;",
+                                      {"x": literal}))
+    with pytest.raises(AuthorizationError) as error_info:
+        ts.authorize_call(token, "s", "t", {}, {})
+    return token, error_info.value
+
+
+def test_failed_check_forged_in_a_literal_is_part_of_its_check():
+    # the forged entry ends with another header: its source is exactly an
+    # expiry check
+    literal = f"x, {FORGED_EXPIRY}, Check n°5 in block n°1: y"
+    token, error = _get_forged_denial(literal)
+    assert FORGED_EXPIRY in str(error)
+    assert ts.get_failed_check_detail_list(error, token, ts.get_authorizer_check_list()) == [
+        (1, f'check if mcp:tool("{literal}")'),
+        (1, "check if false"),
+    ]
+
+
+def test_failed_check_forged_for_its_own_block_is_part_of_its_check():
+    literal = 'x, Check n°1 in block n°1: check if mcp:tool("y")'
+    token, error = _get_forged_denial(literal)
+    assert ts.get_failed_check_detail_list(error, token, ts.get_authorizer_check_list()) == [
+        (1, f'check if mcp:tool("{literal}")'),
+        (1, "check if false"),
+    ]
+
+
+def test_failed_check_forged_after_a_line_break_keeps_the_order():
+    # the block splits into other statements, so its checks are not known:
+    # its entries run together, but none names the authorizer
+    literal = f"x;\n{FORGED_EXPIRY}"
+    token, error = _get_forged_denial(literal)
+    assert ts.get_failed_check_detail_list(error, token, ts.get_authorizer_check_list()) == [
+        (1, f'check if mcp:tool("{literal}"), Check n°1 in block n°1: check if false'),
+    ]
 
 
 def test_max_time_is_applied():
@@ -430,7 +509,8 @@ def test_defaults_deny_tokens_without_a_recent_compiler(compiler_version):
                       lambda: ts.authorize_listing(token, "s", "t", {})):
         with pytest.raises(AuthorizationError) as error_info:
             authorize()
-        assert ts.get_failed_check_detail_list(error_info.value) == [
+        assert ts.get_failed_check_detail_list(error_info.value, token,
+                                               ts.get_authorizer_check_list()) == [
             (ts.AUTHORIZER, str(ts.get_compiler_check()))]
     if compiler_version is not None:
         ts.authorize_call(token, "s", "t", {}, {}, min_compiler_version=compiler_version)

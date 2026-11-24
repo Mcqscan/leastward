@@ -409,13 +409,14 @@ def _get_refusal_row(run, failed_count):
     case = cases.build_constraint_case(cases.TYPE_BY_NAME["equals"], REFUSAL_CONSTRAINT_COUNT,
                                        failed_count).build_token()
     error = _get_denial(case, case.denied_arguments)
-    failed_check_list = rs.get_failed_check_list(error, cases.SERVER_NAME, case.tool_name,
-                                                 case.denied_arguments, case.schema_dict)
+    failed_check_list = rs.get_failed_check_list(error, case.token, cases.SERVER_NAME,
+                                                 case.tool_name, case.denied_arguments,
+                                                 case.schema_dict)
     if len(failed_check_list) != failed_count:
         raise RuntimeError(f"{len(failed_check_list)} failed checks, not {failed_count}")
 
     def get_reason():
-        return rs.get_denial_reason(error, cases.SERVER_NAME, case.tool_name,
+        return rs.get_denial_reason(error, case.token, cases.SERVER_NAME, case.tool_name,
                                     case.denied_arguments, case.schema_dict)
 
     return {

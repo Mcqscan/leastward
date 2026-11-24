@@ -2,6 +2,19 @@
 
 Changes to the profile ([`profile.md`](profile.md)) and its conformance vectors ([`vectors/`](vectors/)), one section per version, newest first. Every change to a vector or a normative rule makes a new version (section 1.3 of the profile); corrections that change no rule are listed under the version they were made in, as "Editorial". Changes to the reference implementation are in the repository's own changelog.
 
+## 0.5.1 (2026-11-24)
+
+Cases the rules of 0.5 decided but no vector pinned, found by reading the profile against the reference implementation, where it decided them otherwise; and one rule changed to match the vectors' reading. No compiled text, compiler, projection or compressed form changes.
+
+- **Long decimal bounds** (section 5.3): a bound is never rounded before it is scaled, whatever its number of digits. A reader computing in a decimal context of 28 digits (Python's default) rounded `0.99999999999999999999999999999` to `1`, so `max` compiled to `1000000` and allowed `1`; it is `unprojectable_value`.
+- **Fractions past the microsecond** (section 5.3): a date-time bound or value with a non-zero digit anywhere in its fraction is `sub_second_date_time`. A reader keeping six digits of the fraction read `12:00:00.0000001Z` as whole seconds. A fraction of zeros, of any length, is whole seconds.
+- **Forged failed checks** (sections 8.4, 10.6): Biscuit renders string literals unescaped, so a literal in a holder's check can read as more failed checks in the text that lists them, an expired authorizer check among them. Those are not failed checks: the call is refused with the reason of the check holding the literal, not as an expired token.
+- **U+007F** (section 8.6): quoted values escape DEL as `\u007f`, with the characters below U+0020. The text said to keep it literal; the reference implementation escaped it.
+- **Member order** (section 3.1): a vector where the expansion budget runs out inside the second member of `properties` in schema order, so that a reader sorting the members gets another hash.
+- **Patch versions** (section 1.3): a patch version pins cases with vectors and corrects rules where text and vectors disagree, and changes no other version.
+- `emitter.profile` of audit events is `"0.5.1"`.
+- **Vectors**: 663 cases (`normalization` 58, `compilation` 66, `rejection` 125, `refusal` 63, `audit` 44, the others unchanged); `vectors/VERSION` 0.5.1. Added: `normalization/ref_expansion_budget_member_order`, `compilation/date_time_zero_long_fraction`, `rejection/bound_beyond_28_digits`, `rejection/bound_long_too_precise`, `rejection/sub_second_beyond_microsecond`, `refusal/value_with_del`, `refusal/forged_failed_check`, `audit/forged_failed_check`. Changed: `verification/compressed_past_cap`, which still held a stream of version 1 and was refused at the version, not at the cap, is a stream of version 2; the note of `verification/compressed_other_dictionary` names dictionary 2. Every `audit` case changes with `emitter.profile`.
+
 ## 0.5 (2026-11-19)
 
 Smaller tokens: each block binds its tools to their schemas in one check, with the schema hashes as byte arrays. A grant of real tool schemas (AgentDojo's 74 tools) is 30% smaller plain and 18% compressed; every token of the overhead benchmark is 11 to 31% smaller plain, and all but one 2 to 19% smaller compressed (a one-tool grant of real schemas: 4% larger).

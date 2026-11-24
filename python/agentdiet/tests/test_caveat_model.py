@@ -158,6 +158,12 @@ def get_call_error(token, arguments_dict, tool_name=QUERY_TOOL_NAME):
     return error_info.value
 
 
+def get_failed_check_list(token, arguments_dict):
+    """Authorize one call that must be denied; return its failed checks."""
+    return ts.get_failed_check_list(get_call_error(token, arguments_dict), token,
+                                    ts.get_authorizer_check_list())
+
+
 def restrict(token, constraint_list, expires_at=None):
     """Append a caveat block: query tool with constraint_list, delete tool free."""
     policy_list = [
@@ -389,15 +395,14 @@ def test_expired_token_failure_is_expiry_check(token, root_key_pair):
     grant_token = verify(cv.compile_grant_block(policy_list, SCHEMA_BY_TOOL_DICT,
                                                 expires_at=expired_at), root_key_pair)
     for expired_token in (restrict(token, [], expires_at=expired_at), grant_token):
-        failed_check_list = ts.get_failed_check_list(get_call_error(expired_token, {}))
+        failed_check_list = get_failed_check_list(expired_token, {})
         assert any(cv.is_expiry_check(check) for check in failed_check_list)
 
 
 def test_constraint_failure_is_not_expiry_check(token):
     caveat_token = restrict(token, [cv.Equals(["customer"], "alice")],
                             expires_at=datetime.now(tz=UTC) + timedelta(hours=1))
-    failed_check_list = ts.get_failed_check_list(get_call_error(caveat_token,
-                                                                {"customer": "bob"}))
+    failed_check_list = get_failed_check_list(caveat_token, {"customer": "bob"})
     assert len(failed_check_list) == 1
     assert not cv.is_expiry_check(failed_check_list[0])
 
@@ -406,8 +411,7 @@ def test_failed_check_list_splits_checks(token):
     # sources containing ", " must not be split
     caveat_token = token.append(BlockBuilder(
         'check if mcp:arg(["customer"], $v), ["a, b"].contains($v); check if false;'))
-    failed_check_list = ts.get_failed_check_list(get_call_error(caveat_token,
-                                                                {"customer": "bob"}))
+    failed_check_list = get_failed_check_list(caveat_token, {"customer": "bob"})
     assert failed_check_list == ['check if mcp:arg(["customer"], $v), ["a, b"].contains($v)',
                                  "check if false"]
 
@@ -589,11 +593,32 @@ def compile_one(constraint):
      errors.SUB_SECOND_DATE_TIME),
     (lambda: compile_one(cv.Forbid(["since"], "2026-01-01T12:00:00.5Z")),
      errors.SUB_SECOND_DATE_TIME),
+    # past the microsecond, which `datetime` drops
+    (lambda: compile_one(cv.DateRange(["since"], after="2026-01-01T12:00:00.0000001Z")),
+     errors.SUB_SECOND_DATE_TIME),
+    (lambda: compile_one(cv.Equals(["since"], "2026-01-01T12:00:00.0000001+02:00")),
+     errors.SUB_SECOND_DATE_TIME),
+    # more digits than the 28 of the default decimal context: not rounded
+    (lambda: compile_one(cv.AtMost(["amount"], Decimal("0.99999999999999999999999999999"))),
+     errors.UNPROJECTABLE_VALUE),
+    (lambda: compile_one(cv.AtMost(["amount"], Decimal("12345678901234567890123.0000001"))),
+     errors.UNPROJECTABLE_VALUE),
 ])
 def test_refusal_has_a_code(build, code):
     with pytest.raises(errors.PolicyError) as error_info:
         build()
     assert error_info.value.code == code
+
+
+def test_date_time_with_a_fraction_of_zeros_compiles():
+    for text in ("2026-01-01T00:00:00.000Z", "2026-01-01T00:00:00.0000000Z"):
+        assert compile_one(cv.DateRange(["since"], after=text)) is not None
+
+
+def test_long_decimal_is_quoted_exactly():
+    value = Decimal("0.1000000000000000000000000000000001")
+    assert cv.quote_value(value) == "0.1000000000000000000000000000000001"
+    assert cv.quote_value(Decimal("1.50")) == "1.5"
 
 
 def test_between_accepts_equal_bounds():

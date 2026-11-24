@@ -176,6 +176,12 @@ def test_decimal_string_in_the_grammar_is_read_exactly(text, expected):
     assert constraint.max_value == expected
 
 
+def test_long_decimal_bound_is_written_exactly():
+    text = "0.1000000000000000000000000000000001"
+    constraint = json_form.constraint_from_json({"type": "at_most", "path": ["x"], "max": text})
+    assert json_form.constraint_to_json(constraint)["max"] == text
+
+
 def test_constraint_to_json_rejects_other_objects():
     with pytest.raises(TypeError):
         json_form.constraint_to_json(cv.ToolPolicy("s", "t"))

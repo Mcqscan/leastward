@@ -201,7 +201,8 @@ def test_hash_as_a_string_does_not_pass_the_binding_check():
     with pytest.raises(AuthorizationError) as error_info:
         authorizer.build(token).authorize()
     assert [dc.recognize_check(source).kind
-            for source in ts.get_failed_check_list(error_info.value)] == [dc.SCHEMA_BINDING]
+            for source in ts.get_failed_check_list(error_info.value, token, [])] == \
+        [dc.SCHEMA_BINDING]
 
 
 # --- drift
@@ -252,7 +253,7 @@ def test_drift_refusal_names_the_cause(caveat, where_list):
     try:
         ts.authorize_call(token, SERVER_NAME, TOOL_NAME, {"amount": 5}, drifted_dict)
     except AuthorizationError as error:
-        reason = rs.get_denial_reason(error, SERVER_NAME, TOOL_NAME, {"amount": 5},
+        reason = rs.get_denial_reason(error, token, SERVER_NAME, TOOL_NAME, {"amount": 5},
                                       drifted_dict)
     else:
         pytest.fail("a drifted schema must deny")
@@ -269,8 +270,9 @@ def test_drift_refusal_leaves_out_checks_read_in_the_wrong_units():
     try:
         ts.authorize_call(token, SERVER_NAME, TOOL_NAME, {"amount": 5}, SCHEMA)
     except AuthorizationError as error:
-        assert len(ts.get_failed_check_list(error)) == 2
-        reason = rs.get_denial_reason(error, SERVER_NAME, TOOL_NAME, {"amount": 5}, SCHEMA)
+        assert len(ts.get_failed_check_list(error, token, ts.get_authorizer_check_list())) == 2
+        reason = rs.get_denial_reason(error, token, SERVER_NAME, TOOL_NAME, {"amount": 5},
+                                      SCHEMA)
     else:
         pytest.fail("a drifted schema must deny")
 

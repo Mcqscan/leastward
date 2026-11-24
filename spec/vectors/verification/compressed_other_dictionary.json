@@ -14,5 +14,5 @@
     "outcome": "token_error",
     "class": "malformed_or_untrusted"
   },
-  "notes": "A stream compressed with another dictionary (the bytes of dictionary 1 reversed) decompresses to other bytes, or not at all: malformed_or_untrusted, never a token that verifies falsely."
+  "notes": "A stream compressed with another dictionary (the bytes of dictionary 2 reversed) decompresses to other bytes, or not at all: malformed_or_untrusted, never a token that verifies falsely."
 }

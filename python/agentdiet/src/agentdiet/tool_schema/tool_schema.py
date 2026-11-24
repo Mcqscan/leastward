@@ -3,7 +3,7 @@ Implementation details:
     - public API, defined first in decreasing order of expected use:
       `parse_request_body`, `read_call_params`, `holds_surrogate`,
       `authorize_call`, `authorize_listing`, `get_compiler_check`,
-      `is_compiler_check`, `get_failed_check_list`,
+      `is_compiler_check`, `get_authorizer_check_list`, `get_failed_check_list`,
       `get_failed_check_detail_list`, `get_block_statement_list`, `get_fact_list`,
       `get_policy_list`, `get_authorizer_source`,
       `build_authorizer_builder`, then the schema helpers shared with
@@ -77,11 +77,26 @@ Implementation details:
     - `get_failed_check_list()` parses the message of an
       `AuthorizationError`, since biscuit-python 0.4.0 exposes failed checks
       only there; `get_failed_check_detail_list()` also gives the origin of
-      each check (`AUTHORIZER`, or the index of its block). A holder can forge entries with string literals in their
-      own checks (e.g. a fake expiry check); use the result only to choose
-      how to report a denial, never to allow. `is_allow_policy_matched()`
-      reads the start of the same message, which Biscuit writes before any
-      check source, so no holder can forge it.
+      each check (`AUTHORIZER`, or the index of its block). The message
+      lists `Check n°N in <origin>: <source>` entries joined by `, `, and
+      Biscuit renders string literals unescaped, so a literal can hold a
+      header of its own. The parse reads the message against the checks
+      the authorizer knows: its own (`authorizer_check_list`, as
+      `get_authorizer_check_list` gives them for `authorize_call` and
+      `authorize_listing`) and those of every block
+      (`get_block_statement_list`). A header starts an entry only if it
+      comes in Biscuit's order (the authorizer's checks, then block 0, 1,
+      and so on, check numbers ascending within one origin) and the entry
+      before it has exactly the source of the check it names; otherwise it
+      is part of that source. Forged entries naming the authorizer, or a
+      block before the forger's, are read as part of the forger's check. A
+      holder can still forge an entry naming a check of their own block or
+      of a later one (their own block splitting into other statements, see
+      below); that only changes the refusals of their own token. Use the
+      result only to choose how to report a denial, never to allow.
+      `is_allow_policy_matched()` reads the start of the same message,
+      which Biscuit writes before any check source, so no holder can forge
+      it.
     - `get_block_statement_list()` reads every statement of every block
       from `Biscuit.block_source`, which renders one statement per line,
       each ending in `;`. Biscuit does not escape strings, so a string
@@ -122,7 +137,9 @@ Implementation details:
       `cap = 100 * NUMBER_SCALE`. Values with more than 6 decimals
       (`TOO_PRECISE`) or outside the signed 64-bit range once scaled
       (`OUT_OF_RANGE`) are unprojectable: no silent rounding, which could
-      pass a cap. Without `number` in the type set, an integral number
+      pass a cap. Scaling shifts the decimal's exponent, in no decimal
+      context, so values of more than 28 significant digits are not
+      rounded first. Without `number` in the type set, an integral number
       (`5` and `5.0` alike, whatever its JSON text) is a plain integer,
       which must be within +-(2^53 - 1) (`OUT_OF_RANGE`; beyond, a
       language reading JSON numbers as doubles would round it); a
@@ -317,6 +334,9 @@ MAX_ARGUMENTS_DEPTH = MAX_DEPTH - 2
 
 _INT64_MIN = -(2**63)
 _INT64_MAX = 2**63 - 1
+# digits of _INT64_MAX, and of NUMBER_SCALE's exponent
+_INT64_DIGITS = 19
+_NUMBER_SCALE_DIGITS = 6
 # integers beyond are not exact in a double
 MAX_SAFE_INTEGER = 2**53 - 1
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
@@ -348,9 +368,13 @@ _COMPILER_CHECK_PATTERN = re.compile(r"check if ad:compiler\(\$v\), \$v >= -?\d+
 _FAILED_CHECK_INTRO = "the following checks failed: "
 # start of an AuthorizationError message whose allow policy matched
 _ALLOW_POLICY_MATCHED_TEXT = "authorization failed: an allow policy matched"
-# separates the failed checks in an AuthorizationError message
-_FAILED_CHECK_SEPARATOR_PATTERN = re.compile(
-    r"(?:, )?Check n°\d+ in (?:block n°(\d+)|(authorizer)): ")
+# starts each failed check in an AuthorizationError message; a string
+# literal of a check can hold it too
+_FAILED_CHECK_HEADER_PATTERN = re.compile(r"Check n°(\d+) in (?:block n°(\d+)|(authorizer)): ")
+# joins the failed checks of an AuthorizationError message
+_FAILED_CHECK_JOINER = ", "
+# a statement of `get_block_statement_list` that is a check
+_CHECK_STATEMENT_PATTERN = re.compile(r"(?:check if|check all|reject if)\b")
 
 
 class ProjectionError(ValueError):
@@ -523,7 +547,7 @@ def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict,
         policy_list = get_policy_list()
     fact_list = get_fact_list(server_name, tool_name, arguments_dict, schema_dict, now)
     fact_list += extra_fact_list or []
-    check_list = [get_compiler_check(min_compiler_version), *(extra_check_list or [])]
+    check_list = get_authorizer_check_list(min_compiler_version, extra_check_list)
     authorizer = build_authorizer_builder(fact_list, policy_list, check_list,
                                           max_time).build(token)
     authorizer.authorize()
@@ -565,7 +589,7 @@ def authorize_listing(token, server_name, tool_name, schema_dict, policy_list=No
                                        now)
     fact_list.append(Fact("mcp:listing(true)"))
     fact_list += extra_fact_list or []
-    check_list = [get_compiler_check(min_compiler_version), *(extra_check_list or [])]
+    check_list = get_authorizer_check_list(min_compiler_version, extra_check_list)
     authorizer = build_authorizer_builder(fact_list, policy_list, check_list,
                                           max_time).build(token)
     authorizer.authorize()
@@ -593,20 +617,38 @@ def is_compiler_check(check_source):
     return _COMPILER_CHECK_PATTERN.fullmatch(check_source) is not None
 
 
-def get_failed_check_list(error):
+def get_authorizer_check_list(min_compiler_version=None, extra_check_list=None):
+    """Return the authorizer checks of `authorize_call` and `authorize_listing`.
+
+    Args:
+        min_compiler_version (int | None): As for `authorize_call`.
+        extra_check_list (list[Check] | None): As for `authorize_call`.
+
+    Returns:
+        list[Check]: The compiler check, then the extra checks.
+    """
+    return [get_compiler_check(min_compiler_version), *(extra_check_list or [])]
+
+
+def get_failed_check_list(error, token, authorizer_check_list):
     """Return the sources of the failed checks of an AuthorizationError.
 
     Args:
         error (AuthorizationError): Error raised by `authorize_call`,
             `authorize_listing` or `Authorizer.authorize()`.
+        token (Biscuit): The token it authorized.
+        authorizer_check_list (list[Check]): The authorizer's checks (see
+            `get_failed_check_detail_list`).
 
     Returns:
         list[str]: One check source per failed check, e.g.
         `check if time($t), $t <= 2026-01-01T00:00:00Z`, in the error's
         order; empty if the error lists no failed check. Holders can forge
-        entries (see the module docstring).
+        entries of their own block and of later blocks only (see the
+        module docstring).
     """
-    return [source for _, source in get_failed_check_detail_list(error)]
+    return [source for _, source in
+            get_failed_check_detail_list(error, token, authorizer_check_list)]
 
 
 def is_allow_policy_matched(error):
@@ -625,30 +667,59 @@ def is_allow_policy_matched(error):
     return str(error).startswith(_ALLOW_POLICY_MATCHED_TEXT)
 
 
-def get_failed_check_detail_list(error):
+def get_failed_check_detail_list(error, token, authorizer_check_list):
     """Return the failed checks of an AuthorizationError with their origin.
 
     Args:
         error (AuthorizationError): Error raised by an authorization.
+        token (Biscuit): The token it authorized.
+        authorizer_check_list (list[Check]): The authorizer's checks, in the
+            order they were added (`get_authorizer_check_list` for
+            `authorize_call` and `authorize_listing`).
 
     Returns:
         list[tuple[int | str, str]]: `(origin, source)` per failed check, in
         the error's order: `origin` is the index of the check's block (0
-        for the authority block) or `AUTHORIZER`. Holders can forge entries
-        (see the module docstring).
+        for the authority block) or `AUTHORIZER`. A holder can forge
+        entries of their own block and of later blocks only (see the
+        module docstring).
     """
     _, intro, check_text = str(error).partition(_FAILED_CHECK_INTRO)
     if not intro:
         return []
-    # split() returns: text before the first separator, then per check its
-    # block index group, its authorizer group and its source
-    part_list = _FAILED_CHECK_SEPARATOR_PATTERN.split(check_text)
+
+    source_by_key_dict = {(-1, index): str(check)
+                          for index, check in enumerate(authorizer_check_list)}
+    for block_index, statement_list in enumerate(get_block_statement_list(token)):
+        check_list = [statement for statement in statement_list
+                      if _CHECK_STATEMENT_PATTERN.match(statement)]
+        for index, source in enumerate(check_list):
+            source_by_key_dict[(block_index, index)] = source
+
+    # per entry: its key, where its header starts, where its source starts;
+    # a header that does not start an entry is part of the source before it
+    entry_list = []
+    for match in _FAILED_CHECK_HEADER_PATTERN.finditer(check_text):
+        check_index, block_index, authorizer = match.groups()
+        key = (-1 if authorizer else int(block_index), int(check_index))
+        if not entry_list:
+            if match.start() == 0:
+                entry_list.append((key, match.start(), match.end()))
+            continue
+
+        previous_key, _, previous_start = entry_list[-1]
+        previous_end = match.start() - len(_FAILED_CHECK_JOINER)
+        expected = source_by_key_dict.get(previous_key)
+        if (key > previous_key
+                and check_text[previous_end:match.start()] == _FAILED_CHECK_JOINER
+                and expected in (None, check_text[previous_start:previous_end])):
+            entry_list.append((key, match.start(), match.end()))
+
     detail_list = []
-    for index in range(1, len(part_list) - 2, 3):
-        block_index, authorizer, source = part_list[index:index + 3]
-        if source:
-            origin = AUTHORIZER if authorizer else int(block_index)
-            detail_list.append((origin, source))
+    end_list = [header_start - len(_FAILED_CHECK_JOINER) for _, header_start, _ in entry_list[1:]]
+    for (key, _, start), end in zip(entry_list, [*end_list, len(check_text)], strict=True):
+        origin = AUTHORIZER if key[0] == -1 else key[0]
+        detail_list.append((origin, check_text[start:end]))
     return detail_list
 
 
@@ -1165,11 +1236,29 @@ def _to_safe_integer(value):
 
 
 def _scale_number(value):
-    """Return value * NUMBER_SCALE as an exact int64, or raise ProjectionError."""
-    scaled = _to_decimal(value) * NUMBER_SCALE
-    if scaled != scaled.to_integral_value():
+    """Return value * NUMBER_SCALE as an exact int64, or raise ProjectionError.
+
+    Works on the digits and the exponent, in no decimal context: a
+    multiplication would round values of more than 28 digits first.
+    `TOO_PRECISE` is checked before `OUT_OF_RANGE`.
+    """
+    sign, digit_tuple, exponent = _to_decimal(value).as_tuple()
+    digit_text = "".join(map(str, digit_tuple))
+    significant_text = digit_text.rstrip("0")
+    if not significant_text:
+        return 0
+
+    # exponent of the last non-zero digit, once scaled
+    exponent += len(digit_text) - len(significant_text) + _NUMBER_SCALE_DIGITS
+    if exponent < 0:
         raise ProjectionError(TOO_PRECISE, f"number not representable in millionths: {value!r}")
-    result = int(scaled)
+    # bounds the integer built below: int64 has 19 digits
+    if len(significant_text) + exponent > _INT64_DIGITS:
+        raise ProjectionError(OUT_OF_RANGE, f"scaled number out of int64 range: {value!r}")
+
+    result = int(significant_text) * 10**exponent
+    if sign:
+        result = -result
     if not _INT64_MIN <= result <= _INT64_MAX:
         raise ProjectionError(OUT_OF_RANGE, f"scaled number out of int64 range: {value!r}")
     return result

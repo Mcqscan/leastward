@@ -50,10 +50,12 @@ Implementation details:
       `100000000` for a `number` argument and `AtMost(["limit"], 100)` to
       `100` for an `integer` one. Pass `Decimal`, not float, for decimals.
     - date-time bounds and values must be whole seconds (biscuit dates
-      have no sub-second part); one with microseconds raises `ValueError`
-      instead of being truncated, which would loosen an `after` bound or
-      let `Equals` pass a call later in the same second. Call arguments are
-      not checked: their sub-seconds are truncated.
+      have no sub-second part); one with a non-zero digit in its fraction,
+      whatever its length (`.0000001Z` too; `.000Z` passes), raises
+      `ValueError` (`sub_second_date_time`) instead of being truncated,
+      which would loosen an `after` bound or let `Equals` pass a call later
+      in the same second. Call arguments are not checked: their sub-seconds
+      are truncated.
     - a bound constraint whose lower bound is above its upper one (in
       projected units) raises `ValueError`: no call could pass it.
     - path indexes must be in [0, 2^53 - 1], the indexes the projection
@@ -286,7 +288,8 @@ Usage tips:
     try:
         ts.authorize_call(token, ...)
     except AuthorizationError as error:
-        failed_check_list = ts.get_failed_check_list(error)
+        failed_check_list = ts.get_failed_check_list(error, token,
+                                                     ts.get_authorizer_check_list())
         expired = any(cv.is_expiry_check(check) for check in failed_check_list)
 
     cv.EmailInDomain(["to"], ["foo.com"]).describe()
@@ -329,6 +332,9 @@ QUOTE_LENGTH = 80
 # ends a string, a line break splits a statement, `\` reads as an escape);
 # line breaks are Unicode's mandatory ones (UAX #14: BK, CR, LF, NL)
 UNSAFE_CHARACTERS = '"\\\n\x0b\x0c\r\x85\u2028\u2029'
+
+# a non-zero digit in the fraction of a date-time text
+_NON_ZERO_FRACTION_PATTERN = re.compile(r"\.[0-9]*[1-9]")
 
 _EXISTS = "exists"
 _REJECT = "reject"
@@ -1307,7 +1313,7 @@ def is_expiry_check(check_source):
 
     Args:
         check_source (str): Source of one check, e.g. an item of
-            `ts.get_failed_check_list(error)`.
+            `ts.get_failed_check_list(error, token, check_list)`.
 
     Returns:
         bool: True for `check if time($t), $t <= <date>` exactly. Expiry
@@ -1536,16 +1542,24 @@ def _convert_leaf_value(value, schema_dict):
 
     A date-time must be whole seconds: biscuit dates have none, and the
     truncation would loosen the check (an `after` bound, an `Equals` that
-    a call later within the same second also passes).
+    a call later within the same second also passes). A date-time string
+    is read from its text: `datetime` keeps 6 digits of the fraction, so
+    `.0000001` would read as whole seconds.
     """
     try:
         result = ts.convert_leaf_value(value, schema_dict)
     except ts.ProjectionError as error:
         raise er.PolicyError(er.UNPROJECTABLE_VALUE, str(error)) from None
 
-    if isinstance(result, datetime) and result.microsecond:
-        raise er.PolicyError(er.SUB_SECOND_DATE_TIME,
-                             f"sub-second date-time: {result.isoformat()!r}")
+    if not isinstance(result, datetime):
+        return result
+    if isinstance(value, str):
+        is_sub_second = _NON_ZERO_FRACTION_PATTERN.search(value) is not None
+    else:
+        is_sub_second = bool(result.microsecond)
+        value = value.isoformat()
+    if is_sub_second:
+        raise er.PolicyError(er.SUB_SECOND_DATE_TIME, f"sub-second date-time: {value!r}")
     return result
 
 
@@ -1815,7 +1829,8 @@ def _render_number(value):
         return str(value)
     if decimal_value == decimal_value.to_integral_value():
         return str(int(decimal_value))
-    return format(decimal_value.normalize(), "f")
+    # normalize() would round to the context's 28 digits; format() does not
+    return format(decimal_value, "f").rstrip("0")
 
 
 def _count(count, noun):

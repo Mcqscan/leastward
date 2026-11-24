@@ -680,9 +680,9 @@ def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict, r
                           extra_fact_list=[_get_resource_fact(resource_uri)],
                           max_time=max_time, now=now)
     except AuthorizationError as error:
-        _raise_if_token_error(error)
+        _raise_if_token_error(error, token, ts.get_authorizer_check_list())
         logger.debug("call denied: server=%r tool=%r: %s", server_name, tool_name, error)
-        raise _get_call_denial(error, server_name, tool_name, arguments_dict,
+        raise _get_call_denial(error, token, server_name, tool_name, arguments_dict,
                                schema_dict) from None
     except ts.ProjectionError as error:
         raise CallDeniedError(get_projection_reason(error), UNPROJECTABLE, code=error.code,
@@ -691,11 +691,13 @@ def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict, r
         raise CallDeniedError(NOT_JSON_REASON, UNPROJECTABLE) from None
 
 
-def get_denial_reason(error, server_name, tool_name, arguments_dict, schema_dict):
+def get_denial_reason(error, token, server_name, tool_name, arguments_dict, schema_dict):
     """Return the reason for the agent of a denied call.
 
     Args:
-        error (AuthorizationError): The denial.
+        error (AuthorizationError): The denial, by `ts.authorize_call` with
+            its default authorizer checks.
+        token (Biscuit): The token of the call.
         server_name (str): Name of the called server.
         tool_name (str): Name of the called tool.
         arguments_dict (dict): Arguments of the call.
@@ -705,14 +707,17 @@ def get_denial_reason(error, server_name, tool_name, arguments_dict, schema_dict
         str: One message per failed check (see the module docstring), at
         most `REASON_LENGTH` characters.
     """
-    return str(_get_call_denial(error, server_name, tool_name, arguments_dict, schema_dict))
+    return str(_get_call_denial(error, token, server_name, tool_name, arguments_dict,
+                                schema_dict))
 
 
-def get_failed_check_list(error, server_name, tool_name, arguments_dict, schema_dict):
+def get_failed_check_list(error, token, server_name, tool_name, arguments_dict, schema_dict):
     """Return the failed checks of a denial, read back.
 
     Args:
-        error (AuthorizationError): The denial.
+        error (AuthorizationError): The denial, by `ts.authorize_call` or
+            `ts.authorize_listing` with their default authorizer checks.
+        token (Biscuit): The token of the call.
         server_name (str): Name of the called server.
         tool_name (str): Name of the called tool.
         arguments_dict (dict): Arguments of the call.
@@ -722,7 +727,7 @@ def get_failed_check_list(error, server_name, tool_name, arguments_dict, schema_
         list[FailedCheck]: One per failed check, in the order Biscuit
         reports them.
     """
-    detail_list = ts.get_failed_check_detail_list(error)
+    detail_list = ts.get_failed_check_detail_list(error, token, ts.get_authorizer_check_list())
     schema_by_tool_dict = {(server_name, tool_name): schema_dict}
     drifted_origin_set = {origin for origin, source in detail_list
                           if _is_binding_of(source, server_name, tool_name)}
@@ -776,17 +781,17 @@ def _check_expiry(token, now=None, resource_uri=None):
         builder.build(token).authorize()
     # other checks fail without call facts: only expiry and audience count
     except AuthorizationError as error:
-        _raise_if_token_error(error, check_audience=resource_uri is not None)
+        _raise_if_token_error(error, token, [], check_audience=resource_uri is not None)
 
 
-def _get_call_denial(error, server_name, tool_name, arguments_dict, schema_dict):
+def _get_call_denial(error, token, server_name, tool_name, arguments_dict, schema_dict):
     """Return the CallDeniedError of an AuthorizationError (see the module docstring)."""
     if ts.LIMIT_ERROR_TEXT in str(error):
         return CallDeniedError(LIMIT_REASON, LIMIT)
     if ts.TYPE_ERROR_TEXT in str(error):
         return CallDeniedError(TYPE_ERROR_REASON, EVALUATION_ERROR)
-    failed_check_list = get_failed_check_list(error, server_name, tool_name, arguments_dict,
-                                              schema_dict)
+    failed_check_list = get_failed_check_list(error, token, server_name, tool_name,
+                                              arguments_dict, schema_dict)
     message_list = []
     for failed_check in failed_check_list:
         if failed_check.message is None:
@@ -819,10 +824,10 @@ def _get_listing_denial(token, server_name, tool_name, schema_dict, resource_uri
     if error is None:
         return None
 
-    source_list = ts.get_failed_check_list(error)
+    source_list = ts.get_failed_check_list(error, token, ts.get_authorizer_check_list())
     is_drift = bool(source_list) and all(
         _is_binding_of(source, server_name, tool_name) for source in source_list)
-    denied = _get_call_denial(error, server_name, tool_name, {}, schema_dict)
+    denied = _get_call_denial(error, token, server_name, tool_name, {}, schema_dict)
     if is_drift:
         return CallDeniedError(str(denied), SCHEMA_CHANGED, denied.failed_check_list)
     return CallDeniedError("", UNKNOWN_TOOL, denied.failed_check_list)
@@ -840,7 +845,7 @@ def _authorize_listing(token, server_name, tool_name, schema_dict, resource_uri,
                              extra_fact_list=[_get_resource_fact(resource_uri)],
                              max_time=max_time, now=now)
     except AuthorizationError as error:
-        _raise_if_token_error(error)
+        _raise_if_token_error(error, token, ts.get_authorizer_check_list())
         return error
     return None
 
@@ -873,13 +878,15 @@ def _check_compiler_version(token):
         raise TokenError(OUTDATED_COMPILER_TEXT, OUTDATED_COMPILER)
 
 
-def _raise_if_token_error(error, check_audience=True):
+def _raise_if_token_error(error, token, authorizer_check_list, check_audience=True):
     """Raise TokenError if an AuthorizationError lists a failed expiry or audience check.
 
     Expiry first. A failed audience check means another endpoint only
     when the authorizer had `mcp:resource` (check_audience).
+    authorizer_check_list holds the checks of the authorizer that raised
+    the error.
     """
-    source_list = ts.get_failed_check_list(error)
+    source_list = ts.get_failed_check_list(error, token, authorizer_check_list)
     if any(cv.is_expiry_check(source) for source in source_list):
         raise TokenError(EXPIRED_TEXT, EXPIRED) from None
     if check_audience and any(cv.is_resource_check(source) for source in source_list):
