@@ -15,8 +15,21 @@
 //! Refusals come in the order of Python's compiler: an empty block, the
 //! user, then per policy its schema and its constraints in order, then the
 //! cost of the block, then the expiry.
+//!
+//! Blocks are assembled as biscuit-auth builders (section 6): a grant block
+//! holds `ad:compiler(3)`, the `user` fact if any and one `right(S, T)` per
+//! policy; every block then checks the projection version, binds its tools
+//! to their schemas (one `mcp:schema(S, T, H)` alternative per policy, in
+//! policy order), holds the guarded conditions of each policy in order and
+//! ends with the expiry check. Each statement is parsed from a fixed
+//! template of placeholders, the values set as parameters: no value is ever
+//! written into Datalog text.
 
-use biscuit_auth::builder::Term;
+use std::str::FromStr;
+use std::sync::LazyLock;
+
+use biscuit_auth::builder::{BiscuitBuilder, BlockBuilder, Check, Term};
+use regex::Regex;
 
 use crate::date::{self, DateTime};
 use crate::errors::{PolicyCode, PolicyError};
@@ -60,6 +73,36 @@ pub const NAME_EXPRESSION: &str = "$v.matches({pattern}) && !$v.contains(\"..\")
                                    !$v.contains(\"//\") && !$v.ends_with(\".lock\")";
 pub const LENGTH_EXPRESSION: &str = "$v.length() <= {max_length}";
 pub const ARRAY_KIND: &str = "array";
+
+const GUARD_PREDICATES: &str = "mcp:server($s), mcp:tool($t)";
+const GUARD_EXPRESSION: &str = "($s != {guard_server} || $t != {guard_tool})";
+const LISTING_ALTERNATIVE: &str = "mcp:listing(true)";
+const REJECT_GUARD: &str = "mcp:server({guard_server}), mcp:tool({guard_tool})";
+/// One alternative of the binding check, per policy.
+pub const BINDING_ALTERNATIVE_CODE: &str = "mcp:schema({server}, {tool}, {schema_hash})";
+pub const BINDING_SEPARATOR: &str = " or ";
+
+const EXPIRY_CHECK_CODE: &str = "check if time($t), $t <= {expires_at}";
+const PROJECTION_CHECK_CODE: &str = "check if mcp:projection($v), $v >= {min_version}";
+const RESOURCE_CHECK_CODE: &str = "check if mcp:resource({resource})";
+const COMPILER_CHECK_CODE: &str = "check if ad:compiler($v), $v >= {min_version}";
+
+fn full_match(pattern: &str) -> Regex {
+    Regex::new(&format!("^(?:{pattern})$")).expect("fixed pattern")
+}
+
+// the fixed checks as Biscuit renders them (dates in whole seconds, UTC)
+static EXPIRY_CHECK: LazyLock<Regex> = LazyLock::new(|| {
+    full_match(
+        r"check if time\(\$t\), \$t <= [0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z",
+    )
+});
+static PROJECTION_CHECK: LazyLock<Regex> =
+    LazyLock::new(|| full_match(r"check if mcp:projection\(\$v\), \$v >= -?[0-9]+"));
+static RESOURCE_CHECK: LazyLock<Regex> =
+    LazyLock::new(|| full_match(r#"check if mcp:resource\("[^"]*"\)"#));
+static COMPILER_CHECK: LazyLock<Regex> =
+    LazyLock::new(|| full_match(r"check if ad:compiler\(\$v\), \$v >= -?[0-9]+"));
 
 /// How a condition denies.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -794,4 +837,244 @@ pub fn compile_constraint(
             compile_max_items(&max_items.path, max_items.max, schema)
         }
     }
+}
+
+/// Parses a fixed template and sets its parameters. Templates are the
+/// module's own constants: a failure is a bug of this module.
+fn make_check(code: &str, parameters: Vec<(String, Term)>) -> Check {
+    let mut check = Check::from_str(code).expect("check template parses");
+    for (name, term) in parameters {
+        check.set(&name, term).expect("template parameter");
+    }
+    check
+}
+
+fn named(parameters: Vec<(&'static str, Term)>) -> Vec<(String, Term)> {
+    parameters
+        .into_iter()
+        .map(|(name, term)| (name.to_owned(), term))
+        .collect()
+}
+
+/// The code of a condition guarded by its tool, with placeholders: a
+/// `reject if` matches calls of the tool only; a `check if` passes for
+/// other tools, when the condition holds, or for a listing.
+pub fn get_guarded_code(quantifier: Quantifier, predicate: &str, expression: &str) -> String {
+    match quantifier {
+        Quantifier::Reject if expression.is_empty() => {
+            format!("reject if {REJECT_GUARD}, {predicate}")
+        }
+        Quantifier::Reject => format!("reject if {REJECT_GUARD}, {predicate}, {expression}"),
+        Quantifier::Exists => format!(
+            "check if {GUARD_PREDICATES}, {GUARD_EXPRESSION} or {predicate}, {expression} \
+             or {LISTING_ALTERNATIVE}"
+        ),
+    }
+}
+
+/// The (quantifier, predicate, expression) shapes of a typed string
+/// constraint: required string, optional string, items of an array.
+pub fn get_string_shape_list(expression: &str) -> Vec<(Quantifier, &'static str, String)> {
+    vec![
+        (Quantifier::Exists, ARG_PREDICATE, expression.to_owned()),
+        (
+            Quantifier::Reject,
+            ARG_PREDICATE,
+            format!("!({expression})"),
+        ),
+        (
+            Quantifier::Reject,
+            ITEM_PREDICATE,
+            format!("{ITEM_PREFIX_EXPRESSION}!({expression})"),
+        ),
+    ]
+}
+
+/// A condition as a check that applies to calls of one tool only.
+fn make_guarded_check(condition: &Condition, server: &str, tool: &str) -> Check {
+    let mut parameters = named(condition.parameters.clone());
+    parameters.push(("guard_server".to_owned(), Term::Str(server.to_owned())));
+    parameters.push(("guard_tool".to_owned(), Term::Str(tool.to_owned())));
+    make_check(
+        &get_guarded_code(
+            condition.quantifier,
+            condition.predicate,
+            &condition.expression,
+        ),
+        parameters,
+    )
+}
+
+/// The check every compiled block starts with:
+/// `check if mcp:projection($v), $v >= <min_version>`.
+pub fn get_projection_check(min_version: i64) -> Check {
+    make_check(
+        PROJECTION_CHECK_CODE,
+        vec![("min_version".to_owned(), Term::Integer(min_version))],
+    )
+}
+
+/// The authorizer's check of the compiler version of the authority block:
+/// `check if ad:compiler($v), $v >= <min_version>`.
+pub fn get_compiler_check(min_version: i64) -> Check {
+    make_check(
+        COMPILER_CHECK_CODE,
+        vec![("min_version".to_owned(), Term::Integer(min_version))],
+    )
+}
+
+/// The audience check binding a token to one endpoint:
+/// `check if mcp:resource(<resource>)`.
+pub fn get_resource_check(resource: &str) -> Result<Check, PolicyError> {
+    check_resource(resource)?;
+    Ok(make_check(
+        RESOURCE_CHECK_CODE,
+        vec![("resource".to_owned(), Term::Str(resource.to_owned()))],
+    ))
+}
+
+/// The binding check of a block: `check if mcp:schema(S1, T1, H1) or ...`,
+/// one alternative per `(server, tool, schema hash)`, in order.
+pub fn get_binding_check(binding_list: &[(String, String, [u8; SCHEMA_HASH_LENGTH])]) -> Check {
+    let mut alternative_list = Vec::new();
+    let mut parameters = Vec::new();
+    for (index, (server, tool, schema_hash)) in binding_list.iter().enumerate() {
+        // only placeholder names are formatted here; values are parameters
+        alternative_list.push(
+            BINDING_ALTERNATIVE_CODE
+                .replace("{server}", &format!("{{server_{index}}}"))
+                .replace("{tool}", &format!("{{tool_{index}}}"))
+                .replace("{schema_hash}", &format!("{{schema_hash_{index}}}")),
+        );
+        parameters.push((format!("server_{index}"), Term::Str(server.clone())));
+        parameters.push((format!("tool_{index}"), Term::Str(tool.clone())));
+        parameters.push((
+            format!("schema_hash_{index}"),
+            Term::Bytes(schema_hash.to_vec()),
+        ));
+    }
+    make_check(
+        &format!("check if {}", alternative_list.join(BINDING_SEPARATOR)),
+        parameters,
+    )
+}
+
+/// The expiry check, the only shape the compiler writes for expiry:
+/// `check if time($t), $t <= <date>`.
+pub fn get_expiry_check(expires_at: u64) -> Check {
+    make_check(
+        EXPIRY_CHECK_CODE,
+        vec![("expires_at".to_owned(), Term::Date(expires_at))],
+    )
+}
+
+/// Whether a check, as Biscuit renders it, is the projection check.
+pub fn is_projection_check(source: &str) -> bool {
+    PROJECTION_CHECK.is_match(source)
+}
+
+/// Whether a check, as Biscuit renders it, is an audience check.
+pub fn is_resource_check(source: &str) -> bool {
+    RESOURCE_CHECK.is_match(source)
+}
+
+/// Whether a check, as Biscuit renders it, is the expiry check the compiler
+/// writes; expiry written in any other form is not recognized.
+pub fn is_expiry_check(source: &str) -> bool {
+    EXPIRY_CHECK.is_match(source)
+}
+
+/// Whether a check, as Biscuit renders it, is the authorizer's compiler
+/// check.
+pub fn is_compiler_check(source: &str) -> bool {
+    COMPILER_CHECK.is_match(source)
+}
+
+/// The checks of a checked block, in order: projection, binding, the
+/// guarded conditions of each policy, expiry.
+fn get_check_list(block: &CheckedBlock) -> Vec<Check> {
+    let binding_list: Vec<_> = block
+        .policy_list
+        .iter()
+        .map(|policy| {
+            (
+                policy.server.clone(),
+                policy.tool.clone(),
+                policy.schema_hash,
+            )
+        })
+        .collect();
+    let mut check_list = vec![
+        get_projection_check(REQUIRED_PROJECTION_VERSION),
+        get_binding_check(&binding_list),
+    ];
+    for policy in &block.policy_list {
+        for condition in &policy.condition_list {
+            check_list.push(make_guarded_check(condition, &policy.server, &policy.tool));
+        }
+    }
+    if let Some(expires_at) = block.expires_at {
+        check_list.push(get_expiry_check(expires_at));
+    }
+    check_list
+}
+
+/// Compiles policies into an attenuation block, which any holder can
+/// append; tools without a policy are denied by it.
+pub fn compile_caveat_block(
+    policy_list: &[ToolPolicy],
+    schema_list: &[ToolSchema],
+    expires_at: Option<&DateTime>,
+) -> Result<BlockBuilder, PolicyError> {
+    let block = check_block(policy_list, schema_list, expires_at, &BlockKind::Caveat)?;
+    let mut builder = BlockBuilder::new();
+    for check in get_check_list(&block) {
+        builder = builder.check(check).expect("compiled check");
+    }
+    Ok(builder)
+}
+
+/// Compiles policies into an authority block that grants their tools, to
+/// sign with the root key: `ad:compiler`, the user, one `right(S, T)` per
+/// policy, then the checks of `compile_caveat_block`.
+pub fn compile_grant_block(
+    policy_list: &[ToolPolicy],
+    schema_list: &[ToolSchema],
+    expires_at: Option<&DateTime>,
+    user: Option<&str>,
+) -> Result<BiscuitBuilder, PolicyError> {
+    let block = check_block(
+        policy_list,
+        schema_list,
+        expires_at,
+        &BlockKind::Grant { user },
+    )?;
+    let mut fact_list = vec![projection::make_fact(
+        "ad:compiler",
+        vec![Term::Integer(COMPILER_VERSION)],
+    )];
+    if let Some(user) = user {
+        fact_list.push(projection::make_fact(
+            "user",
+            vec![Term::Str(user.to_owned())],
+        ));
+    }
+    for policy in policy_list {
+        fact_list.push(projection::make_fact(
+            "right",
+            vec![
+                Term::Str(policy.server.clone()),
+                Term::Str(policy.tool.clone()),
+            ],
+        ));
+    }
+
+    let mut builder = BiscuitBuilder::new();
+    for fact in fact_list {
+        builder = builder.fact(fact).expect("compiled fact");
+    }
+    for check in get_check_list(&block) {
+        builder = builder.check(check).expect("compiled check");
+    }
+    Ok(builder)
 }

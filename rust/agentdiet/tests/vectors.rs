@@ -8,9 +8,10 @@
 //! `json.loads` reads them for the Python runner. Each family is one test
 //! that runs every case and reports all failures together.
 //!
-//! Families run so far: `normalization`, `projection`, `rejection`, and the
-//! compressed cases of `verification` (decompression only: verification
-//! itself comes with the verification of tokens).
+//! Families run so far: `normalization`, `projection`, `compilation`,
+//! `decompilation`, `rejection`, and the compressed cases of `verification`
+//! (decompression only: verification itself comes with the verification of
+//! tokens).
 //!
 //! Usage: `cargo test -p agentdiet --test vectors`; `VECTOR_FILTER=<text>`
 //! runs only the cases whose name contains the text.
@@ -18,10 +19,13 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use agentdiet::compiler::{self, ToolSchema};
 use agentdiet::compression;
 use agentdiet::date;
+use agentdiet::decompiler::{self, RecognizedCheck};
 use agentdiet::errors::PolicyError;
 use agentdiet::json::{self, json_equal, read_str, ReadOptions, Value};
+use agentdiet::json_form;
 use agentdiet::model;
 use agentdiet::projection::{self, FactError, RequestError};
 use agentdiet::schema::{self, PathStep};
@@ -221,55 +225,185 @@ fn policy_error_value(stage: &str, error: &PolicyError) -> Value {
     ])
 }
 
+/// `(server, tool) -> schema` from the `schemas` list of an input, the
+/// last entry of a tool winning, as a Python dict built from the list.
+fn schema_list(input: &Value) -> Vec<ToolSchema> {
+    let mut schema_list: Vec<ToolSchema> = Vec::new();
+    for entry in input.get("schemas").and_then(Value::as_array).unwrap() {
+        let text = |key: &str| entry.get(key).and_then(Value::as_str).unwrap().to_owned();
+        let tool_schema = ToolSchema {
+            server: text("server"),
+            tool: text("tool"),
+            schema: entry.get("schema").unwrap().clone(),
+        };
+        schema_list
+            .retain(|kept| (&kept.server, &kept.tool) != (&tool_schema.server, &tool_schema.tool));
+        schema_list.push(tool_schema);
+    }
+    schema_list
+}
+
+fn key_pair() -> biscuit_auth::KeyPair {
+    let private = biscuit_auth::PrivateKey::from_bytes(
+        &key_bytes("private_key"),
+        biscuit_auth::builder::Algorithm::Ed25519,
+    )
+    .unwrap();
+    biscuit_auth::KeyPair::from(&private)
+}
+
+/// The token holding the compiled block of a compilation input, and the
+/// block's index: a grant block signed with the test key (with the
+/// audience check when `resource` is set), or a caveat block appended to a
+/// token with an empty authority block.
+fn compile_block(
+    input: &Value,
+) -> Result<(biscuit_auth::Biscuit, usize), (&'static str, PolicyError)> {
+    let policy_list = model::tool_policy_list_from_json(input.get("policies").unwrap())
+        .map_err(|error| ("policy", error))?;
+    let resource_check = match input.get("resource").and_then(Value::as_str) {
+        Some(resource) => {
+            Some(compiler::get_resource_check(resource).map_err(|error| ("resource", error))?)
+        }
+        None => None,
+    };
+    let schema_list = schema_list(input);
+    let expires_at = input
+        .get("expires_at")
+        .and_then(Value::as_str)
+        .map(parse_date_time);
+    let key_pair = key_pair();
+    if input.get("block").and_then(Value::as_str) == Some("grant") {
+        let user = input.get("user").and_then(Value::as_str);
+        let mut builder =
+            compiler::compile_grant_block(&policy_list, &schema_list, expires_at.as_ref(), user)
+                .map_err(|error| ("compile", error))?;
+        if let Some(check) = resource_check {
+            builder = builder.check(check).unwrap();
+        }
+        return Ok((builder.build(&key_pair).unwrap(), 0));
+    }
+
+    let block = compiler::compile_caveat_block(&policy_list, &schema_list, expires_at.as_ref())
+        .map_err(|error| ("compile", error))?;
+    let token = biscuit_auth::Biscuit::builder().build(&key_pair).unwrap();
+    Ok((token.append(block).unwrap(), 1))
+}
+
 #[test]
 fn rejection() {
-    run_family("rejection", |input, expected| {
-        let policy_list = match model::tool_policy_list_from_json(input.get("policies").unwrap()) {
-            Ok(policy_list) => policy_list,
-            Err(error) => {
-                return expect_equal(&policy_error_value("policy", &error), expected, "refusal")
-            }
-        };
-        if let Some(resource) = input.get("resource").and_then(Value::as_str) {
-            if let Err(error) = agentdiet::compiler::check_resource(resource) {
-                return expect_equal(&policy_error_value("resource", &error), expected, "refusal");
-            }
+    run_family("rejection", |input, expected| match compile_block(input) {
+        Ok(_) => Err(format!("not refused, expected {expected:?}")),
+        Err((stage, error)) => {
+            expect_equal(&policy_error_value(stage, &error), expected, "refusal")
+        }
+    });
+}
+
+/// What `recognize_check` read, as JSON: the fields that are set.
+fn recognized_json(recognized: Option<RecognizedCheck>) -> Value {
+    let Some(recognized) = recognized else {
+        return Value::Null;
+    };
+    let mut members = vec![("kind".into(), Value::string(recognized.kind.as_str()))];
+    if let (Some(server), Some(tool)) = (recognized.server, recognized.tool) {
+        members.push(("server".into(), Value::string(server)));
+        members.push(("tool".into(), Value::string(tool)));
+    }
+    if let Some(path) = &recognized.path {
+        members.push(("path".into(), path_value(path)));
+    }
+    if let Some(constraint) = &recognized.constraint {
+        members.push((
+            "constraint".into(),
+            json_form::constraint_to_json(constraint),
+        ));
+    }
+    if let Some(binding_list) = recognized.binding_list {
+        let bindings = binding_list
+            .iter()
+            .map(|(server, tool, hash)| {
+                Value::Array(vec![
+                    Value::string(server.clone()),
+                    Value::string(tool.clone()),
+                    Value::string(hex(hash)),
+                ])
+            })
+            .collect();
+        members.push(("bindings".into(), Value::Array(bindings)));
+    }
+    Value::Object(members)
+}
+
+#[test]
+fn compilation() {
+    run_family("compilation", |input, expected| {
+        let (token, index) = compile_block(input)
+            .map_err(|(stage, error)| format!("refused at {stage}: {error}"))?;
+        let source = token.print_block_source(index).unwrap();
+        let expected_source = expected
+            .get("block_source")
+            .and_then(Value::as_str)
+            .unwrap();
+        if source != expected_source {
+            return Err(format!(
+                "block_source:\n{source}\nexpected:\n{expected_source}"
+            ));
         }
 
-        let mut schema_list = Vec::new();
-        for entry in input.get("schemas").and_then(Value::as_array).unwrap() {
-            schema_list.push(agentdiet::compiler::ToolSchema {
-                server: entry
-                    .get("server")
-                    .and_then(Value::as_str)
-                    .unwrap()
-                    .to_owned(),
-                tool: entry
-                    .get("tool")
-                    .and_then(Value::as_str)
-                    .unwrap()
-                    .to_owned(),
-                schema: entry.get("schema").unwrap().clone(),
-            });
+        let schema_list = schema_list(input);
+        let recognized_list = decompiler::get_statement_list(&source)
+            .iter()
+            .map(|statement| recognized_json(decompiler::recognize_check(statement, &schema_list)))
+            .collect();
+        expect_equal(
+            &Value::Array(recognized_list),
+            expected.get("recognized").unwrap(),
+            "recognized",
+        )
+    });
+}
+
+/// The verified token of an input, after checking its blocks' rendering.
+fn load_token(input: &Value) -> Result<biscuit_auth::Biscuit, String> {
+    let text = input.get("token").and_then(Value::as_str).unwrap();
+    let token = biscuit_auth::Biscuit::from_base64(text, public_key())
+        .map_err(|error| error.to_string())?;
+    let source_list: Vec<Value> = (0..token.block_count())
+        .map(|index| Value::string(token.print_block_source(index).unwrap()))
+        .collect();
+    expect_equal(
+        &Value::Array(source_list),
+        input.get("blocks").unwrap(),
+        "blocks",
+    )?;
+    Ok(token)
+}
+
+#[test]
+fn decompilation() {
+    run_family("decompilation", |input, expected| {
+        if input.get("token").is_some() {
+            let token = load_token(input)?;
+            let statement_list = decompiler::get_block_statement_list(&token).unwrap();
+            let actual = Value::Array(
+                statement_list
+                    .into_iter()
+                    .map(|statements| {
+                        Value::Array(statements.into_iter().map(Value::string).collect())
+                    })
+                    .collect(),
+            );
+            return expect_equal(&actual, expected.get("statements").unwrap(), "statements");
         }
-        let expires_at = input
-            .get("expires_at")
-            .and_then(Value::as_str)
-            .map(parse_date_time);
-        let user = input.get("user").and_then(Value::as_str);
-        let block = match input.get("block").and_then(Value::as_str) {
-            Some("grant") => agentdiet::compiler::BlockKind::Grant { user },
-            _ => agentdiet::compiler::BlockKind::Caveat,
-        };
-        match agentdiet::compiler::check_block(
-            &policy_list,
-            &schema_list,
-            expires_at.as_ref(),
-            &block,
-        ) {
-            Ok(_) => Err(format!("not refused, expected {expected:?}")),
-            Err(error) => expect_equal(&policy_error_value("compile", &error), expected, "refusal"),
-        }
+
+        let check = input.get("check").and_then(Value::as_str).unwrap();
+        let recognized = decompiler::recognize_check(check, &schema_list(input));
+        expect_equal(
+            &recognized_json(recognized),
+            expected.get("recognized").unwrap(),
+            "recognized",
+        )
     });
 }
 
@@ -289,15 +423,22 @@ fn parse_date_time(text: &str) -> date::DateTime {
     }
 }
 
-fn public_key() -> biscuit_auth::PublicKey {
+fn key_bytes(name: &str) -> Vec<u8> {
     let text = fs::read_to_string(vector_dir().join("keys.json")).unwrap();
     let keys = read_str(&text, &ReadOptions::lenient()).unwrap();
-    let hex = keys.get("public_key").and_then(Value::as_str).unwrap();
-    let bytes: Vec<u8> = (0..hex.len())
+    let hex = keys.get(name).and_then(Value::as_str).unwrap();
+    (0..hex.len())
         .step_by(2)
         .map(|index| u8::from_str_radix(&hex[index..index + 2], 16).unwrap())
-        .collect();
-    biscuit_auth::PublicKey::from_bytes(&bytes, biscuit_auth::builder::Algorithm::Ed25519).unwrap()
+        .collect()
+}
+
+fn public_key() -> biscuit_auth::PublicKey {
+    biscuit_auth::PublicKey::from_bytes(
+        &key_bytes("public_key"),
+        biscuit_auth::builder::Algorithm::Ed25519,
+    )
+    .unwrap()
 }
 
 /// The compressed cases of `verification`, as far as the text form goes:
