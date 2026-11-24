@@ -1,0 +1,31 @@
+[package]
+name = "agentdiet-fuzz"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+agentdiet = { path = ".." }
+libfuzzer-sys = "0.4"
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+
+# not a member of the repository's workspace: cargo-fuzz builds it on its
+# own, with the nightly toolchain
+[workspace]
+
+[[bin]]
+name = "json_reader"
+path = "fuzz_targets/json_reader.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "compression"
+path = "fuzz_targets/compression.rs"
+test = false
+doc = false
+bench = false

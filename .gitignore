@@ -30,3 +30,6 @@ Claude outputs/
 # IDEs
 *.code-workspace
 *.vscode
+
+# Rust build output
+/target/
