@@ -1,5 +1,5 @@
 [workspace]
-members = ["rust/agentdiet"]
+members = ["rust/agentdiet", "python/agentdiet"]
 # built by cargo-fuzz on its own
 exclude = ["rust/agentdiet/fuzz"]
 resolver = "2"

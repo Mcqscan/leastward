@@ -64,13 +64,10 @@ name = "agentdiet"
 version = "0.1.0"
 source = { editable = "python/agentdiet" }
 dependencies = [
-    { name = "biscuit-python" },
+    { name = "pydantic" },
 ]
 
 [package.optional-dependencies]
-models = [
-    { name = "pydantic" },
-]
 server = [
     { name = "jsonschema" },
     { name = "mcp" },
@@ -90,12 +87,11 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "biscuit-python", specifier = ">=0.4.0" },
     { name = "jsonschema", marker = "extra == 'server'", specifier = ">=4.26.0" },
     { name = "mcp", marker = "extra == 'server'", specifier = ">=2.3.0" },
-    { name = "pydantic", marker = "extra == 'models'", specifier = ">=2" },
+    { name = "pydantic", specifier = ">=2" },
 ]
-provides-extras = ["models", "server"]
+provides-extras = ["server"]
 
 [package.metadata.requires-dev]
 dev = [

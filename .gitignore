@@ -33,3 +33,6 @@ Claude outputs/
 
 # Rust build output
 /target/
+
+# native modules built in place (maturin editable builds)
+*.so
