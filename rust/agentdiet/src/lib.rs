@@ -13,6 +13,7 @@
 #![forbid(unsafe_code)]
 
 pub mod canonical;
+pub mod compression;
 pub mod date;
 pub mod decimal;
 pub mod errors;
