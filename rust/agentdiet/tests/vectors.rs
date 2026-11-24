@@ -18,8 +18,11 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use agentdiet::compression;
 use agentdiet::date;
+use agentdiet::errors::PolicyError;
 use agentdiet::json::{self, json_equal, read_str, ReadOptions, Value};
+use agentdiet::model;
 use agentdiet::projection::{self, FactError, RequestError};
 use agentdiet::schema::{self, PathStep};
 
@@ -79,10 +82,6 @@ fn run_family(family: &str, check: impl Fn(&Value, &Value) -> Result<(), String>
         cases.len(),
         failure_list.join("\n")
     );
-}
-
-fn string(value: &Value) -> Value {
-    value.clone()
 }
 
 fn path_value(path: &[PathStep]) -> Value {
@@ -211,6 +210,131 @@ fn projection() {
                 expect_equal(&actual, expected, "error")
             }
             Err(FactError::Schema(error)) => Err(format!("schema hash: {error}")),
+        }
+    });
+}
+
+fn policy_error_value(stage: &str, error: &PolicyError) -> Value {
+    Value::Object(vec![
+        ("stage".into(), Value::string(stage)),
+        ("class".into(), Value::string(error.code.as_str())),
+    ])
+}
+
+#[test]
+fn rejection() {
+    run_family("rejection", |input, expected| {
+        let policy_list = match model::tool_policy_list_from_json(input.get("policies").unwrap()) {
+            Ok(policy_list) => policy_list,
+            Err(error) => {
+                return expect_equal(&policy_error_value("policy", &error), expected, "refusal")
+            }
+        };
+        if let Some(resource) = input.get("resource").and_then(Value::as_str) {
+            if let Err(error) = agentdiet::compiler::check_resource(resource) {
+                return expect_equal(&policy_error_value("resource", &error), expected, "refusal");
+            }
+        }
+
+        let mut schema_list = Vec::new();
+        for entry in input.get("schemas").and_then(Value::as_array).unwrap() {
+            schema_list.push(agentdiet::compiler::ToolSchema {
+                server: entry
+                    .get("server")
+                    .and_then(Value::as_str)
+                    .unwrap()
+                    .to_owned(),
+                tool: entry
+                    .get("tool")
+                    .and_then(Value::as_str)
+                    .unwrap()
+                    .to_owned(),
+                schema: entry.get("schema").unwrap().clone(),
+            });
+        }
+        let expires_at = input
+            .get("expires_at")
+            .and_then(Value::as_str)
+            .map(parse_date_time);
+        let user = input.get("user").and_then(Value::as_str);
+        let block = match input.get("block").and_then(Value::as_str) {
+            Some("grant") => agentdiet::compiler::BlockKind::Grant { user },
+            _ => agentdiet::compiler::BlockKind::Caveat,
+        };
+        match agentdiet::compiler::check_block(
+            &policy_list,
+            &schema_list,
+            expires_at.as_ref(),
+            &block,
+        ) {
+            Ok(_) => Err(format!("not refused, expected {expected:?}")),
+            Err(error) => expect_equal(&policy_error_value("compile", &error), expected, "refusal"),
+        }
+    });
+}
+
+/// A date-time as Python's `datetime.fromisoformat` reads it: naive without
+/// an offset.
+fn parse_date_time(text: &str) -> date::DateTime {
+    match date::parse_rfc3339(text) {
+        Ok(parsed) => parsed.date_time,
+        Err(_) => {
+            let with_offset = format!("{text}Z");
+            let parsed = date::parse_rfc3339(&with_offset).expect("vector date-time");
+            date::DateTime {
+                offset_seconds: None,
+                ..parsed.date_time
+            }
+        }
+    }
+}
+
+fn public_key() -> biscuit_auth::PublicKey {
+    let text = fs::read_to_string(vector_dir().join("keys.json")).unwrap();
+    let keys = read_str(&text, &ReadOptions::lenient()).unwrap();
+    let hex = keys.get("public_key").and_then(Value::as_str).unwrap();
+    let bytes: Vec<u8> = (0..hex.len())
+        .step_by(2)
+        .map(|index| u8::from_str_radix(&hex[index..index + 2], 16).unwrap())
+        .collect();
+    biscuit_auth::PublicKey::from_bytes(&bytes, biscuit_auth::builder::Algorithm::Ed25519).unwrap()
+}
+
+/// The compressed cases of `verification`, as far as the text form goes:
+/// a verified case decompresses to the bytes of its token, which verify
+/// with the test key; a case refused as `malformed_or_untrusted` does not
+/// decompress, or decompresses to bytes that do not verify.
+#[test]
+fn compressed_tokens() {
+    let root = public_key();
+    run_family("verification", |input, expected| {
+        let Some(text) = input.get("compressed_token").and_then(Value::as_str) else {
+            return Ok(());
+        };
+        let verified = compression::decompress_token(text)
+            .map_err(|error| error.to_string())
+            .and_then(|data| {
+                biscuit_auth::Biscuit::from(&data, root)
+                    .map_err(|error| error.to_string())
+                    .map(|_| data)
+            });
+        match (expected.get("outcome").and_then(Value::as_str), verified) {
+            (Some("verified"), Ok(data)) => {
+                let token = input.get("token").and_then(Value::as_str).unwrap();
+                let plain = compression::decompress_token(token).expect("plain token");
+                if data == plain {
+                    Ok(())
+                } else {
+                    Err("decompressed to other bytes than the token".to_owned())
+                }
+            }
+            (Some("token_error"), Err(_))
+                if expected.get("class").and_then(Value::as_str)
+                    == Some("malformed_or_untrusted") =>
+            {
+                Ok(())
+            }
+            (_, outcome) => Err(format!("got {outcome:?}, expected {expected:?}")),
         }
     });
 }

@@ -256,7 +256,7 @@ mod tests {
                 .map(|index| (index * 7919 % 251) as u8)
                 .collect(),
             vec![0; 300_000],
-            [&DICTIONARY_2[..], &DICTIONARY_2[..], b"tail"].concat(),
+            [DICTIONARY_2, DICTIONARY_2, b"tail"].concat(),
         ];
         for sample in sample_list {
             let text = compress_token(&sample);

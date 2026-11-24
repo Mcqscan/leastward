@@ -334,6 +334,8 @@ fn container_fact(path: &[PathStep], kind: &str) -> Fact {
 pub enum Leaf<'a> {
     Bool(bool),
     Number(&'a Number),
+    /// An exact decimal (a bound of a policy).
+    Decimal(&'a Decimal),
     String(&'a str),
     DateTime(DateTime),
 }
@@ -363,8 +365,16 @@ pub fn convert_leaf_value(leaf: &Leaf, schema: &Value) -> Result<Term, Projectio
     match leaf {
         Leaf::Bool(flag) => Ok(Term::Bool(*flag)),
         Leaf::Number(number) => {
-            let type_set = schema::get_type_set(schema);
-            convert_number(number, &type_set).map(Term::Integer)
+            let value = Decimal::from_number(number).ok_or_else(|| {
+                ProjectionError::new(
+                    ProjectionCode::OutOfRange,
+                    format!("number out of range: {}", number.text()),
+                )
+            })?;
+            convert_number(&value, &schema::get_type_set(schema)).map(Term::Integer)
+        }
+        Leaf::Decimal(value) => {
+            convert_number(value, &schema::get_type_set(schema)).map(Term::Integer)
         }
         Leaf::DateTime(date_time) => {
             if date_time.offset_seconds.is_none() {
@@ -399,29 +409,23 @@ fn date_error(error: DateError) -> ProjectionError {
     }
 }
 
-fn convert_number(number: &Number, type_set: &TypeSet) -> Result<i64, ProjectionError> {
-    let out_of_range = || {
-        ProjectionError::new(
-            ProjectionCode::OutOfRange,
-            format!("number out of range: {}", number.text()),
-        )
-    };
-    let value = Decimal::from_number(number).ok_or_else(out_of_range)?;
+fn convert_number(value: &Decimal, type_set: &TypeSet) -> Result<i64, ProjectionError> {
+    let text = value.to_string();
     let scale = |value: &Decimal| {
         value.scale().map_err(|error| match error {
             ScaleError::TooPrecise => ProjectionError::new(
                 ProjectionCode::TooPrecise,
-                format!("number not representable in millionths: {}", number.text()),
+                format!("number not representable in millionths: {text}"),
             ),
             ScaleError::OutOfRange => ProjectionError::new(
                 ProjectionCode::OutOfRange,
-                format!("scaled number out of int64 range: {}", number.text()),
+                format!("scaled number out of int64 range: {text}"),
             ),
         })
     };
 
     if type_set.contains("number") {
-        return scale(&value);
+        return scale(value);
     }
     if value.is_integral() {
         // JSON parsers may decode `5.0` as a float: 5 whatever the text
@@ -429,19 +433,19 @@ fn convert_number(number: &Number, type_set: &TypeSet) -> Result<i64, Projection
             Some(integer) if integer.abs() <= i128::from(MAX_SAFE_INTEGER) => Ok(integer as i64),
             _ => Err(ProjectionError::new(
                 ProjectionCode::OutOfRange,
-                format!("integer out of range (2^53 - 1): {}", number.text()),
+                format!("integer out of range (2^53 - 1): {}", text),
             )),
         };
     }
     if type_set.contains("integer") {
         let mut error = ProjectionError::new(
             ProjectionCode::WrongType,
-            format!("non-integral value for integer schema: {}", number.text()),
+            format!("non-integral value for integer schema: {}", text),
         );
         error.type_list = type_set.iter().copied().collect();
         return Err(error);
     }
-    scale(&value)
+    scale(value)
 }
 
 #[cfg(test)]

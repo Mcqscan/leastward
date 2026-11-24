@@ -13,10 +13,13 @@
 #![forbid(unsafe_code)]
 
 pub mod canonical;
+pub mod compiler;
 pub mod compression;
 pub mod date;
 pub mod decimal;
 pub mod errors;
+pub mod grammars;
 pub mod json;
+pub mod model;
 pub mod projection;
 pub mod schema;

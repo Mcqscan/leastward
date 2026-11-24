@@ -223,6 +223,23 @@ impl Decimal {
     }
 }
 
+impl std::fmt::Display for Decimal {
+    /// Positional text, or `digitsE+n` when the exponent is far from zero
+    /// (a positional text could be gigabytes long).
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if self.exponent.abs() <= 64 {
+            return formatter.write_str(&self.to_positional());
+        }
+        let digits: String = self
+            .digits
+            .iter()
+            .map(|digit| (b'0' + digit) as char)
+            .collect();
+        let sign = if self.negative { "-" } else { "" };
+        write!(formatter, "{sign}{digits}E{:+}", self.exponent)
+    }
+}
+
 impl Ord for Decimal {
     fn cmp(&self, other: &Self) -> Ordering {
         let sign = |value: &Decimal| {

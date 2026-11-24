@@ -165,7 +165,7 @@ pub fn f64_to_ecmascript(value: f64) -> String {
     }
     let exponent_text = format!(
         "{}{}",
-        if point - 1 >= 0 { '+' } else { '-' },
+        if point >= 1 { '+' } else { '-' },
         (point - 1).abs()
     );
     if digit_count == 1 {
