@@ -17,9 +17,15 @@ Implementation details:
       (`strategies.edge_text`). Random text is a test of its
       own. Crafted blocks take a compiled statement, turn one of its string
       literals (outside set and array literals) into a parameter and give
-      it a crafted string, so Biscuit renders it unescaped.
+      it a crafted string, so Biscuit renders it unescaped. Literal
+      replacements put any literal text (strings, dates with any digits,
+      integers, `true`, `false`, `null`, arrays and sets of any of them,
+      kinds mixed) in the place of one literal of a compiled statement:
+      what a string holding `"` can make Biscuit render there.
     - properties:
-      - reading is total: splitting and recognising never raise;
+      - reading is total: splitting and recognising never raise, whatever
+        literal text stands in a shape's position (a date naming no
+        instant, a set of two kinds, a path of booleans);
       - no misreading: a statement recognised as a constraint or a binding
         check compiles back, from what was recognised, to the same text
         (set items in any order, section 6.6). A crafted statement
@@ -45,7 +51,7 @@ from agentdiet.tool_schema import tool_schema as ts
 from biscuit_auth import BiscuitBuilder, BlockBuilder, Check, DataLogError, KeyPair
 from hypothesis import assume, event, example, given
 from hypothesis import strategies as st
-from strategies import UNSAFE_CHARACTER_LIST, edge_text
+from strategies import UNSAFE_CHARACTER_LIST, edge_integers, edge_text
 from test_properties_compiler import SCHEMA, SCHEMA_BY_TOOL, compile_or_none, policies
 
 _key_pair = KeyPair()
@@ -322,6 +328,65 @@ def test_statements_read_as_themselves(statement):
 @given(statement=edge_text(max_size=40))
 def test_any_text_is_read_without_error(statement):
     check_reads_as_itself(statement)
+
+
+def date_fields(limit):
+    """Draw a date field, mostly around its valid range."""
+    return st.one_of(st.integers(0, limit + 1), st.integers(0, 99))
+
+
+# dates with any digits: most name no instant (month 13, day 31 of a 30-day
+# month, hour 24, second 60, year 0000)
+date_texts = st.builds("{:04d}-{:02d}-{:02d}T{:02d}:{:02d}:{:02d}Z".format,
+                       st.one_of(st.sampled_from([0, 1, 1969, 1970, 2026, 9999]),
+                                 st.integers(0, 9999)),
+                       date_fields(12), date_fields(31), date_fields(23), date_fields(59),
+                       date_fields(59))
+scalar_literal_texts = st.one_of(
+    st.sampled_from(REPLACEMENT_BY_KIND["string"]),
+    edge_text(max_size=8).map(lambda text: f'"{text}"'),
+    date_texts,
+    edge_integers().map(str),
+    st.sampled_from(["true", "false", "null"]),
+)
+literal_lists = st.lists(scalar_literal_texts, max_size=4).map(", ".join)
+literal_texts = st.one_of(
+    scalar_literal_texts,
+    literal_lists.map(lambda text: f"[{text}]"),
+    literal_lists.map(lambda text: f"{{{text}}}"),
+)
+# literals of a compiled statement, a set or array as one; a string is
+# matched whole, so the braces of a pattern are not taken for a set
+LITERAL_POSITION_PATTERN = re.compile(
+    r'\{[^{}]*\}|\[[^\[\]]*\]|"[^"]*"|hex:[0-9a-f]+'
+    r"|\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z|-?\d+|\b(?:true|false|null)\b")
+
+
+@st.composite
+def literal_replaced_statements(draw):
+    """Draw a compiled check with one or two literals replaced by any literal text."""
+    statement = draw(compiled_statements())
+    for _ in range(draw(st.integers(1, 2))):
+        match_list = list(LITERAL_POSITION_PATTERN.finditer(statement))
+        if not match_list:
+            break
+        match = draw(st.sampled_from(match_list))
+        statement = statement[:match.start()] + draw(literal_texts) + statement[match.end():]
+    return statement
+
+
+@given(statement=literal_replaced_statements())
+@example(statement='check if mcp:server($s), mcp:tool($t), ($s != "s" || $t != "t") or '
+                   'mcp:arg(["k"], $v), {"a", 2026-13-01T00:00:00Z, "b"}.contains($v) '
+                   "or mcp:listing(true)")
+@example(statement='check if mcp:server($s), mcp:tool($t), ($s != "s" || $t != "t") or '
+                   'mcp:arg(["k"], $v), {1, true}.contains($v) or mcp:listing(true)')
+@example(statement='check if mcp:server($s), mcp:tool($t), ($s != "s" || $t != "t") or '
+                   'mcp:arg_container([true], $k), $k == "array" or mcp:listing(true)')
+def test_any_literal_is_read_without_error(statement):
+    recognized = dc.recognize_check(statement, SCHEMA_BY_TOOL)
+    event("unrecognized" if recognized is None else recognized.kind)
+    dc.recognize_check(statement)
 
 
 @given(token=crafted_blocks())

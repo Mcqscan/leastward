@@ -292,6 +292,22 @@ def test_split_string_counts_as_another_check():
     assert tool["description"] == "Query orders.\n\n" + _suffix(listing.OTHER_CHECKS_LINE)
 
 
+def test_date_naming_no_instant_counts_as_another_check():
+    # Biscuit does not escape strings: the one string of the set renders as
+    # three items, one of them a date naming no instant
+    raw_block = BlockBuilder(
+        f'check if mcp:server($s), mcp:tool($t), ($s != "{SERVER_NAME}" || '
+        f'$t != "{TOOL_NAME}") or mcp:arg(["status"], $v), '
+        '{"a\\", 2026-13-01T00:00:00Z, \\"b"}.contains($v) or mcp:listing(true)')
+    assert '{"a", 2026-13-01T00:00:00Z, "b"}' in str(raw_block)
+
+    tool, other = _annotate(_make_token([cv.AtMost(["limit"], 5)], raw_block_list=[raw_block]))
+
+    assert tool["description"].endswith(_suffix("`limit`: at most 5 (required)",
+                                                listing.OTHER_CHECKS_LINE))
+    assert other["description"] == "Other.\n\n" + _suffix(listing.OTHER_CHECKS_LINE)
+
+
 def test_string_value_that_could_carry_a_fake_check_is_refused():
     with pytest.raises(ValueError, match="must not contain"):
         cv.Equals(["to"], '");\ncheck if true;\nreject if true', required=False)

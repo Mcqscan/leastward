@@ -22,7 +22,11 @@ Implementation details:
       hand-written check with `"` in a string does not match (generic
       message), and one with `\\` or a line break matches but its
       constraint refuses the value, so it is not recognized either: never
-      misread.
+      misread. Any text can thus reach a literal's position (a string
+      `a", 2026-13-01T00:00:00Z, "b` in a set renders as a set of three
+      items): `recognize_check` never raises, a literal naming no value (a
+      date naming no instant: month 13, hour 24, second 60, year 0000)
+      leaves the check unrecognized.
     - a recognized shape says what the check does, not who wrote it: any
       holder can append a block with the same Datalog. Callers render the
       parameters as quoted data (`cv.quote_value`) and name the block.
@@ -32,11 +36,20 @@ Implementation details:
     - values of value and bound constraints are projected values (numbers
       of `number` arguments in millionths). A value must be a string, an
       integer, a boolean or a date, and a set must not be empty; bounds
-      must be integers or dates, both of one kind. Other literals (`null`,
-      arrays, a string bound, a date with an integer) are not compiled
-      shapes, so the check is not recognized. With the tool's `inputSchema`,
+      must be integers or dates, both of one kind. A set literal is read
+      with its items as written, duplicates of one kind and value removed
+      (`true` and `1` stay two items, unlike in a Python set), and must
+      hold one kind: strings and dates, integers or booleans. Other
+      literals (`null`, arrays, a string bound, a date with an integer, a
+      set of two kinds) are not compiled shapes, so the check is not
+      recognized. With the tool's `inputSchema`,
       they are converted back to real units (`Decimal`); without it, they
       stay projected.
+    - every path read back, the one of `required_array` included, follows
+      the path rules of the constraints (`cv._check_path`): string steps
+      under the parameter rule, integer steps from 0 to 2^53 - 1; a path
+      with any other step (`[true]`, `[-1]`) leaves the check unrecognized,
+      so a path that cannot name an argument is never reported.
     - `Absent` compiles to two checks; each reads back as the whole
       constraint. A `url_host_in` pattern with an optional scheme reads
       back with its first scheme as `default_scheme`.
@@ -132,7 +145,8 @@ def recognize_check(check_source, schema_by_tool_dict=None):
 
     Returns:
         RecognizedCheck | None: None for checks of another shape (raw
-        Datalog, other compilers, string values containing `"`).
+        Datalog, other compilers, string values containing `"`, literals
+        naming no value). Never raises, whatever the text.
     """
     if cv.is_expiry_check(check_source):
         return RecognizedCheck(EXPIRY)
@@ -150,15 +164,17 @@ def recognize_check(check_source, schema_by_tool_dict=None):
         match = shape_pattern.fullmatch(check_source)
         if match is None:
             continue
-        parameter_dict = {name: _parse_literal(text) for name, text in match.groupdict().items()}
-        server_name = parameter_dict.pop("guard_server")
-        tool_name = parameter_dict.pop("guard_tool")
-        if not isinstance(server_name, str) or not isinstance(tool_name, str):
-            return None
-        schema_dict = (schema_by_tool_dict or {}).get((server_name, tool_name))
         try:
+            parameter_dict = {name: _parse_literal(text)
+                              for name, text in match.groupdict().items()}
+            server_name = parameter_dict.pop("guard_server")
+            tool_name = parameter_dict.pop("guard_tool")
+            if not isinstance(server_name, str) or not isinstance(tool_name, str):
+                return None
+            schema_dict = (schema_by_tool_dict or {}).get((server_name, tool_name))
             result = build(parameter_dict, schema_dict)
-        # parameters a constraint refuses: a shape the compiler did not write
+        # a literal naming no value (a date naming no instant) or parameters
+        # a constraint refuses: a shape the compiler did not write
         except (ValueError, TypeError):
             return None
         if result is None:
@@ -202,11 +218,20 @@ def _get_code_pattern(code):
 
 
 def _parse_literal(text):
-    """Return the Python value of one Biscuit literal matched by _LITERAL."""
+    """Return the Python value of one Biscuit literal matched by _LITERAL.
+
+    An array is a list; a set is a tuple of its items in rendered order,
+    without duplicates of the same kind and value (`true` and `1` stay two
+    items). Raises ValueError for a date naming no instant.
+    """
     if text.startswith("["):
         return _parse_sequence(text[1:-1])
     if text.startswith("{"):
-        return set(_parse_sequence(text[1:-1]))
+        item_list = []
+        for item in _parse_sequence(text[1:-1]):
+            if not any(_is_same_literal(item, other) for other in item_list):
+                item_list.append(item)
+        return tuple(item_list)
     if text.startswith('"'):
         return text[1:-1]
     if text in ("true", "false"):
@@ -216,6 +241,11 @@ def _parse_literal(text):
     if "T" in text:
         return datetime.strptime(text, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
     return int(text)
+
+
+def _is_same_literal(value, other):
+    """Return whether two parsed literals have the same kind and value."""
+    return type(value) is type(other) and value == other
 
 
 def _parse_sequence(text):
@@ -242,9 +272,11 @@ def _parse_binding_check(check_source):
 
 
 def _get_path(parameter_dict, name):
+    """Return a path parameter, or raise ValueError unless it follows the path rules."""
     path_list = parameter_dict[name]
     if not isinstance(path_list, list) or not path_list:
         raise ValueError("not a path")
+    cv._check_path(path_list)
     return path_list
 
 
@@ -343,11 +375,17 @@ def _check_value(value):
 
 
 def _check_value_set(value_set):
-    """Raise ValueError or TypeError unless value_set holds compiled values."""
-    if not isinstance(value_set, set) or not value_set:
+    """Raise ValueError or TypeError unless value_set holds compiled values of one kind.
+
+    value_set is a set literal as `_parse_literal` reads it. Strings and
+    dates are one kind (`cv.has_mixed_kinds`).
+    """
+    if not isinstance(value_set, tuple) or not value_set:
         raise ValueError(f"not a constraint value set: {value_set!r}")
     for value in value_set:
         _check_value(value)
+    if cv.has_mixed_kinds(value_set):
+        raise ValueError(f"a constraint value set of more than one kind: {value_set!r}")
 
 
 def _check_bounds(bound_list):
