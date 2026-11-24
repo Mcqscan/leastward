@@ -272,7 +272,7 @@ fn collect_arg_facts(
         if Decimal::from_number(number).is_none() {
             return Err(error(
                 ProjectionCode::OutOfRange,
-                format!("argument {}: number out of range", python_path_repr(&path)),
+                format!("argument {}: number out of range", python_path_repr(path)),
                 path,
             ));
         }
@@ -286,7 +286,7 @@ fn collect_arg_facts(
             ProjectionCode::WrongType,
             format!(
                 "argument {} is not of type {}",
-                python_path_repr(&path),
+                python_path_repr(path),
                 python_list_repr(type_set.iter().map(|name| python_str_repr(name)))
             ),
             path,
@@ -321,7 +321,7 @@ fn collect_arg_facts(
             let leaf = convert_leaf_value(&Leaf::from_value(value), schema).map_err(|inner| {
                 error(
                     inner.code,
-                    format!("argument {}: {inner}", python_path_repr(&path)),
+                    format!("argument {}: {inner}", python_path_repr(path)),
                     path,
                 )
             })?;

@@ -228,7 +228,7 @@ fn authorize_call(
     let token = &token.0;
     let result = py.detach(|| {
         authorization::authorize_call(token, server_name, &tool, &arguments, &schema, &options)
-            .map(|authorizer| AuthorizerBox(authorizer))
+            .map(AuthorizerBox)
     });
     result
         .map(|authorizer| PyAuthorizer(authorizer.0))
