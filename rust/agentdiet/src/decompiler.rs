@@ -12,7 +12,10 @@
 //! (`model::constraint_from_json`), so it satisfies the parameter rules of
 //! its type or the check is unrecognised: a hand-written string holding
 //! `\`, a pattern no compiler writes, a set mixing kinds. With the tool's
-//! schema, integers at a `number` path are divided by 10^6, exactly.
+//! schema, integers at a `number` path are divided by 10^6, exactly. The
+//! path of a required array follows the same rules: keys under the
+//! parameter rule, indexes from 0 to 2^53 - 1 (`[true]`, `[-1]` or a key
+//! holding `\` leave it unrecognised).
 
 use std::sync::LazyLock;
 
@@ -469,7 +472,16 @@ fn recognize_shape(
             if get("array_kind") != Some(&Literal::Str(compiler::ARRAY_KIND.to_owned())) {
                 return None;
             }
-            (CheckKind::RequiredArray, reader.path("path")?, None)
+            let path = reader.path("path")?;
+            // the path rules of a constraint's path: keys under the parameter rule
+            let is_safe = path.iter().all(|step| match step {
+                PathStep::Key(key) => model::check_text(key, false, "argument path step").is_ok(),
+                PathStep::Index(_) => true,
+            });
+            if !is_safe {
+                return None;
+            }
+            (CheckKind::RequiredArray, path, None)
         }
         _ => {
             let (path, json) = reader.constraint_json(builder)?;
@@ -875,6 +887,30 @@ mod tests {
         let source = "check if mcp:server($s), mcp:tool($t), ($s != \"s\" || $t != \"t\") or \
                       mcp:arg([\"when\"], $v), $v >= 2026-13-01T00:00:00Z or mcp:listing(true)";
         assert_eq!(recognize_check(source, &[]), None);
+    }
+
+    #[test]
+    fn a_required_array_path_naming_no_argument_is_unrecognised() {
+        let source =
+            |path: &str| guarded(&format!(r#"mcp:arg_container({path}, $k), $k == "array""#));
+        for path in [
+            "[true]",
+            "[-1]",
+            r#"["to", null]"#,
+            "[2026-01-01T00:00:00Z]",
+            "[9007199254740992]",
+            r#"["a\b"]"#,
+            "[\"a\nb\"]",
+        ] {
+            assert_eq!(recognize_check(&source(path), &[]), None, "{path}");
+        }
+
+        let recognized = recognize_check(&source(r#"["to", 0]"#), &[]).unwrap();
+        assert_eq!(recognized.kind, CheckKind::RequiredArray);
+        assert_eq!(
+            recognized.path,
+            Some(vec![PathStep::Key("to".to_owned()), PathStep::Index(0)])
+        );
     }
 
     #[test]
