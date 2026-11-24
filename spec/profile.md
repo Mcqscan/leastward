@@ -1,6 +1,6 @@
 # The AgentDiet profile
 
-Version 0.5, 2026-11-19. Copyright 2026 MCQ SAS. Editor: Konstantin Akhmadeev.
+Version 0.5.1, 2026-11-24. Copyright 2026 MCQ SAS. Editor: Konstantin Akhmadeev.
 
 The conformance vectors of this version are in [`vectors/`](vectors/) (`vectors/VERSION`); changes between versions are in [`CHANGELOG.md`](CHANGELOG.md). The reasons behind the rules are in [`rationale.md`](rationale.md), which is not normative.
 
@@ -63,14 +63,14 @@ The vectors show the rules; they do not replace them. A rule no vector pins (a S
 
 | Version | Value | Where it is written | Changes when |
 | --- | --- | --- | --- |
-| Profile | `0.5` | this document, `vectors/VERSION`, `emitter.profile` of audit events (section 10.2) | a vector or a normative rule changes |
+| Profile | `0.5.1` | this document, `vectors/VERSION`, `emitter.profile` of audit events (section 10.2) | a vector or a normative rule changes |
 | Compiler | `3` | `ad:compiler(3)` in grant blocks (section 6.1) | the compiled text changes so that an authorizer or a reader of the previous version would decide or read a block differently |
 | Projection | `2` | `mcp:projection(2)`, emitted by authorizers (section 2.2), and the projection check of every block (section 6.4) | the projection emits facts the previous version does not |
 | Compressed form | `2` | the prefix of a compressed token, `agentdiet-deflate-2.` (section 6.7) | its dictionary changes |
 
-Version 0.5 of the profile requires compiler 3 (`MIN_COMPILER_VERSION`, section 7.1) and projection 2, and reads compressed form 2 only. Blocks and authorizers use Biscuit's Datalog 3.3 (section 2.1), and blocks are compared in the rendering of biscuit-rust 6.0.0 (section 6.6).
+Version 0.5.1 of the profile requires compiler 3 (`MIN_COMPILER_VERSION`, section 7.1) and projection 2, and reads compressed form 2 only. Blocks and authorizers use Biscuit's Datalog 3.3 (section 2.1), and blocks are compared in the rendering of biscuit-rust 6.0.0 (section 6.6).
 
-After 0.1, every change to a vector or to a normative rule gives a new profile version, recorded in [`CHANGELOG.md`](CHANGELOG.md). Corrections that change no rule (wording, notes, examples, the rationale) do not. While the major version is 0, a new minor version may refuse what the previous one accepted; an implementation states the profile version it conforms to.
+After 0.1, every change to a vector or to a normative rule gives a new profile version, recorded in [`CHANGELOG.md`](CHANGELOG.md). Corrections that change no rule (wording, notes, examples, the rationale) do not. While the major version is 0, a new minor version may refuse what the previous one accepted; an implementation states the profile version it conforms to. A patch version (0.5.1) pins with vectors cases the previous version's rules decided but no vector covered, and corrects a rule where its text and the vectors disagreed; it changes no other version of the table.
 
 ### 1.4 Vectors
 
@@ -224,7 +224,7 @@ Every other object node is normalised in three steps, with the set of references
    - `normalization/additional_properties`
    - `normalization/array_items`
 
-The nodes are normalised depth first, each in the order of the steps: its references, then the branches of its union in order (their references and unions only), then the members of `properties` in schema order, then `additionalProperties`, then `items`. The budget is spent in that order, so the order decides which references are expanded once it runs out: a reader MUST keep the members of `properties` in the order of the schema's text. Expansions made in branches that are dropped, or in a union that is left as it was (step 2), stay spent.
+The nodes are normalised depth first, each in the order of the steps: its references, then the branches of its union in order (their references and unions only), then the members of `properties` in schema order, then `additionalProperties`, then `items`. The budget is spent in that order, so the order decides which references are expanded once it runs out: a reader MUST keep the members of `properties` in the order of the schema's text (`normalization/ref_expansion_budget_member_order`). Expansions made in branches that are dropped, or in a union that is left as it was (step 2), stay spent.
 
 Note: a root that is not an object (not valid MCP, but possible from a non-conforming server, e.g. the boolean schema `true`) is left as it is: its summary is empty, and the projection reads every argument as untyped (`normalization/non_object_schema`).
 
@@ -572,13 +572,15 @@ When a policy is compiled, its tool's schema is normalised (chapter 3), and each
    - `rejection/not_scalar_object`
    - `rejection/not_scalar_array`
    - `rejection/not_scalar_one_or_many`
-3. each value and bound is converted like an argument at that node (sections 4.3 and 4.4), after a check of its JSON type: a string value needs `string` in the type set, a boolean `boolean`, a number `integer` or `number` (`wrong_type`). A bound written as a decimal string (section 5.2) is a number here, not a string, converted by its exact value: integral when its value is, scaled when it has at most 6 decimals once its trailing zeros are dropped. A value or bound the projection would refuse is `unprojectable_value`. A date-time value or bound with a non-zero fraction of a second is `sub_second_date_time`, never truncated.
+3. each value and bound is converted like an argument at that node (sections 4.3 and 4.4), after a check of its JSON type: a string value needs `string` in the type set, a boolean `boolean`, a number `integer` or `number` (`wrong_type`). A bound written as a decimal string (section 5.2) is a number here, not a string, converted by its exact value: integral when its value is, scaled when it has at most 6 decimals once its trailing zeros are dropped. A value or bound the projection would refuse is `unprojectable_value`, whatever its number of digits: a bound is never rounded, to 28 digits or any other precision, before it is scaled. A date-time value or bound with a non-zero fraction of a second, a non-zero digit at any position of its fraction, is `sub_second_date_time`, never truncated; a fraction of zeros is whole seconds.
    - `rejection/wrong_type_string_value_on_integer`
    - `rejection/wrong_type_string_value_on_boolean`
    - `rejection/wrong_type_boolean_value_on_string`
    - `rejection/wrong_type_number_value_on_string`
    - `rejection/wrong_type_number_item_on_strings`
    - `rejection/unprojectable_bound`
+   - `rejection/bound_beyond_28_digits`
+   - `rejection/bound_long_too_precise`
    - `rejection/unprojectable_integer_bound`
    - `rejection/unprojectable_integer_value`
    - `rejection/unprojectable_integer_value_out_of_range`
@@ -590,6 +592,7 @@ When a policy is compiled, its tool's schema is normalised (chapter 3), and each
    - `rejection/sub_second_forbid`
    - `rejection/sub_second_all_items_in`
    - `rejection/sub_second_date_range_bound`
+   - `rejection/sub_second_beyond_microsecond`
 
 A value converted at a node whose type set holds `number` is scaled; at another numeric node it is an integer, so a bound of `100` on an `integer` argument compiles to `100` and on a `number` argument to `100000000`.
 
@@ -651,6 +654,7 @@ Vectors:
 - `compilation/date_range_after`
 - `compilation/date_range_before_optional`
 - `compilation/date_range_both`
+- `compilation/date_time_zero_long_fraction`
 - `compilation/forbid_integer`
 - `compilation/forbid_number`
 - `compilation/forbid_string`
@@ -1336,7 +1340,7 @@ A recognised check says what the check does, not who wrote it: any holder can ap
 
 An authorizer that refuses a `tools/call` tells the agent why, in the text of the tool error, in plain words: what is wrong, the value sent, how to fix the call, and which block refused it, so that the model knows what it may change. Parameters and values are quoted (section 8.6), so a block written by another holder cannot turn the reason into instructions. The texts of this section are normative as the vectors pin them, byte for byte. An allowed call has no reason (`refusal/allowed`).
 
-**Failed checks.** A denied call gets one message per failed check, in the order Biscuit reports them: the authorizer's checks, then the checks of block 0, block 1, and so on, each block in its order (`refusal/several_reasons_capped`). A check of a block whose binding check names the called tool and failed is left out when it reads as `constraint` or `required_array`: it was compiled against another schema, and its values would be read in the wrong units (`refusal/schema_drift`). Repeated messages are written once.
+**Failed checks.** A denied call gets one message per failed check, in the order Biscuit reports them: the authorizer's checks, then the checks of block 0, block 1, and so on, each block in its order (`refusal/several_reasons_capped`). Biscuit renders string literals unescaped, so a literal in a check can read as more failed checks in a text that lists them; those are not failed checks, and the check that holds the literal is one (`refusal/forged_failed_check`). A check of a block whose binding check names the called tool and failed is left out when it reads as `constraint` or `required_array`: it was compiled against another schema, and its values would be read in the wrong units (`refusal/schema_drift`). Repeated messages are written once.
 
 Each message starts with where the check comes from: `server` for the authorizer, `issuer grant` for block 0, `attenuation block N` for block `N` (`refusal/from_attenuation_block`), then `: ` and:
 
@@ -1485,9 +1489,10 @@ Vectors:
 
 - A **path** in a text is written from its steps: a string step as it is, after a `.` unless it is the first; an integer step as `[` the index `]`. `["filter", "limit"]` is `filter.limit`, `["to", 1]` is `to[1]`.
 - A **quoted value** `Q` is the value's text, cut to `QUOTE_LENGTH` = 80 characters by keeping its first 77 and appending `...` when longer. The text of the value is:
-  - a string: JSON, with `"`, `\`, and the characters below U+0020 escaped (`\"`, `\\`, `\b`, `\f`, `\n`, `\r`, `\t`, others as `\u00xx`), and every character above U+007F escaped as `\uxxxx` in lower-case hexadecimal (characters beyond U+FFFF as their UTF-16 surrogate pair);
+  - a string: JSON, with `"`, `\`, the characters below U+0020 and U+007F (DEL) escaped (`\"`, `\\`, `\b`, `\f`, `\n`, `\r`, `\t`, others as `\u00xx`), and every character above U+007F escaped as `\uxxxx` in lower-case hexadecimal (characters beyond U+FFFF as their UTF-16 surrogate pair);
     - `refusal/wrong_value`
     - `refusal/wrong_value_long`
+    - `refusal/value_with_del`
   - a number: written by its value, not its JSON text, positionally (no exponent), integral values without a fraction or a point, others with the shortest digits that give the value (section 2.4);
     - `refusal/number_written_by_value`
     - `refusal/number_without_exponent`
@@ -1729,6 +1734,7 @@ Vectors:
 - `audit/call_denied_by_caveat`
 - `audit/call_denied_by_two_blocks`
 - `audit/call_unrecognized_check`
+- `audit/forged_failed_check`
 - `audit/call_required_array`
 - `audit/call_schema_changed`
 - `audit/call_unknown_tool_not_granted`

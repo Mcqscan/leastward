@@ -8,6 +8,40 @@ changes are grouped by subproject, then by type (Added, Changed, Removed,
 Fixed, Security). Each entry says what now behaves differently and why it
 matters; the commits hold the implementation details.
 
+## 2026-11-24
+
+### python/agentdiet
+
+#### Changed
+
+- `ts.get_failed_check_list` and `ts.get_failed_check_detail_list` take
+  the token and the authorizer's checks (`ts.get_authorizer_check_list()`
+  gives those of `authorize_call` and `authorize_listing`);
+  `rs.get_denial_reason` and `rs.get_failed_check_list` take the token.
+  The parse uses them to tell failed checks from text in string literals
+  (below).
+- Profile 0.5.1: audit events carry `emitter.profile` `"0.5.1"`; 663
+  vectors.
+
+#### Fixed
+
+- A decimal bound of more than 28 significant digits is refused instead
+  of rounded: `{"type": "at_most", "max": "0.99999999999999999999999999999"}`
+  on a number compiled to `1000000` and allowed `1`. Scaling now works on
+  the decimal's digits, in no decimal context, for bounds and for
+  `Decimal` arguments; such bounds are also written back and quoted
+  without rounding.
+- A date-time bound or value whose fraction is non-zero only past the
+  microsecond (`12:00:00.0000001Z`) is refused (`sub_second_date_time`)
+  instead of being truncated to whole seconds.
+- A holder's string literal can no longer pass for a failed check of the
+  authorizer or of an earlier block: a literal reading as an expired
+  authorizer check made the call a 401 `token expired`, and put a forged
+  entry in the `failed_checks` of the audit event. Entries are kept only
+  in Biscuit's order and when the check they follow has its exact text.
+  A holder can still forge entries of their own block or later ones,
+  which only changes their own refusals.
+
 ## 2026-11-19
 
 ### python/agentdiet

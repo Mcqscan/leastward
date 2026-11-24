@@ -1,0 +1,113 @@
+{
+  "name": "ref_expansion_budget_member_order",
+  "input": {
+    "schema": {
+      "type": "object",
+      "properties": {
+        "y": {
+          "$ref": "#/$defs/L0"
+        },
+        "x": {
+          "$ref": "#/$defs/L0"
+        }
+      },
+      "$defs": {
+        "L0": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "$ref": "#/$defs/L1"
+            },
+            "y": {
+              "$ref": "#/$defs/L1"
+            }
+          }
+        },
+        "L1": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "$ref": "#/$defs/L2"
+            },
+            "y": {
+              "$ref": "#/$defs/L2"
+            }
+          }
+        },
+        "L2": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "$ref": "#/$defs/L3"
+            },
+            "y": {
+              "$ref": "#/$defs/L3"
+            }
+          }
+        },
+        "L3": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "$ref": "#/$defs/L4"
+            },
+            "y": {
+              "$ref": "#/$defs/L4"
+            }
+          }
+        },
+        "L4": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "$ref": "#/$defs/L5"
+            },
+            "y": {
+              "$ref": "#/$defs/L5"
+            }
+          }
+        },
+        "L5": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "$ref": "#/$defs/L6"
+            },
+            "y": {
+              "$ref": "#/$defs/L6"
+            }
+          }
+        },
+        "L6": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "$ref": "#/$defs/L7"
+            },
+            "y": {
+              "$ref": "#/$defs/L7"
+            }
+          }
+        },
+        "L7": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "$ref": "#/$defs/L8"
+            },
+            "y": {
+              "$ref": "#/$defs/L8"
+            }
+          }
+        },
+        "L8": {
+          "type": "integer"
+        }
+      }
+    }
+  },
+  "expected": {
+    "schema_hash": "e246c26d628a52209073dc8fe952d70f"
+  },
+  "notes": "Each argument needs 511 expansions; the budget of 1000 runs out inside the second one in schema order, x. y is read whole, x in part. A reader that sorts the members of properties reads x whole and y in part: another summary, another hash. Only the hash is pinned."
+}
