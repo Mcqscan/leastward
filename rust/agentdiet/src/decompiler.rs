@@ -26,7 +26,7 @@ use crate::date;
 use crate::decimal::Decimal;
 use crate::grammars;
 use crate::json::{JsonString, Members, Number, Value};
-use crate::model::{self, Constraint};
+use crate::model::{self, Constraint, Scalar};
 use crate::projection::MAX_SAFE_INTEGER;
 use crate::schema::{self, PathStep, SCHEMA_HASH_LENGTH};
 
@@ -485,7 +485,8 @@ fn recognize_shape(
         }
         _ => {
             let (path, json) = reader.constraint_json(builder)?;
-            let constraint = model::constraint_from_json(&Value::Object(json)).ok()?;
+            let mut constraint = model::constraint_from_json(&Value::Object(json)).ok()?;
+            keep_dates(&mut constraint, &get);
             (CheckKind::Constraint, path, Some(constraint))
         }
     };
@@ -496,6 +497,59 @@ fn recognize_shape(
         constraint,
         ..RecognizedCheck::of_kind(kind)
     })
+}
+
+/// Gives back their kind to the values of a constraint that were date
+/// literals: the JSON form it was rebuilt through writes them as strings.
+fn keep_dates<'a>(constraint: &mut Constraint, get: &dyn Fn(&str) -> Option<&'a Literal>) {
+    let date_list: Vec<&str> = match (get("value"), get("value_set")) {
+        (Some(Literal::Date(text)), _) => vec![text],
+        (_, Some(Literal::Set(item_list))) => item_list
+            .iter()
+            .filter_map(|item| match item {
+                Literal::Date(text) => Some(text.as_str()),
+                _ => None,
+            })
+            .collect(),
+        _ => return,
+    };
+    if date_list.is_empty() {
+        return;
+    }
+
+    let is_string = |text: &str| match get("value_set") {
+        Some(Literal::Set(item_list)) => item_list.contains(&Literal::Str(text.to_owned())),
+        _ => false,
+    };
+    let restore = |value_list: &mut Vec<Scalar>| {
+        for text in &date_list {
+            let date = Scalar::Date((*text).to_owned());
+            let position = value_list
+                .iter()
+                .position(|value| *value == Scalar::String((*text).to_owned()));
+            match position {
+                // a string of the same text is a member of its own
+                Some(_) if is_string(text) => value_list.push(date),
+                Some(index) => value_list[index] = date,
+                None => {}
+            }
+        }
+    };
+    match constraint {
+        Constraint::Equals(equals) => restore_one(&mut equals.value, &date_list),
+        Constraint::Forbid(forbid) => restore_one(&mut forbid.value, &date_list),
+        Constraint::OneOf(one_of) => restore(&mut one_of.values),
+        Constraint::AllItemsIn(all_items_in) => restore(&mut all_items_in.values),
+        _ => {}
+    }
+}
+
+fn restore_one(value: &mut Scalar, date_list: &[&str]) {
+    if let Scalar::String(text) = value {
+        if date_list.contains(&text.as_str()) {
+            *value = Scalar::Date(text.clone());
+        }
+    }
 }
 
 type Getter<'a> = dyn Fn(&str) -> Option<&'a Literal> + 'a;

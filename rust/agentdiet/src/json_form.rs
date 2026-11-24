@@ -22,6 +22,7 @@
 use std::cmp::Ordering;
 
 use crate::compiler::ToolSchema;
+use crate::date;
 use crate::decimal::Decimal;
 use crate::grammars;
 use crate::json::{get_member, JsonString, Members, Number, NumberKind, Value};
@@ -144,7 +145,7 @@ fn bound_to_json(bound: &Bound) -> Value {
 fn scalar_to_json(value: &Scalar) -> Value {
     match value {
         Scalar::Bool(flag) => Value::Bool(*flag),
-        Scalar::String(text) => Value::string(text.clone()),
+        Scalar::String(text) | Scalar::Date(text) => Value::string(text.clone()),
         Scalar::Number(number) => match (number.kind(), Decimal::from_number(number)) {
             (NumberKind::Decimal, Some(decimal)) if decimal.is_integral() => {
                 Value::Number(Number::from_json_text(decimal.to_positional()))
@@ -160,12 +161,14 @@ fn scalar_to_json(value: &Scalar) -> Value {
 }
 
 /// The order of values in messages and listings: booleans (false first),
-/// numbers by value (non-finite last), strings by code point.
+/// numbers by value (non-finite last), strings by code point, dates in time
+/// order (sections 8.6 and 11.3).
 pub fn compare_values(left: &Scalar, right: &Scalar) -> Ordering {
     let rank = |value: &Scalar| match value {
         Scalar::Bool(_) => 0,
         Scalar::Number(_) => 1,
         Scalar::String(_) => 2,
+        Scalar::Date(_) => 3,
     };
     match (left, right) {
         (Scalar::Bool(left), Scalar::Bool(right)) => left.cmp(right),
@@ -176,6 +179,12 @@ pub fn compare_values(left: &Scalar, right: &Scalar) -> Ordering {
             }
         }
         (Scalar::String(left), Scalar::String(right)) => left.cmp(right),
+        (Scalar::Date(left), Scalar::Date(right)) => {
+            let instant = |text: &str| date::parse_datalog_date(text).ok();
+            instant(left)
+                .cmp(&instant(right))
+                .then_with(|| left.cmp(right))
+        }
         _ => rank(left).cmp(&rank(right)),
     }
 }

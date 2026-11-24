@@ -104,12 +104,16 @@ impl JsonSchema for ArgumentPath {
     }
 }
 
-/// A value compared with an argument: a string, a number or a boolean.
+/// A value compared with an argument: a string, a number or a boolean; or
+/// a date read back from a compiled check (never from the JSON form, whose
+/// date-times are strings).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Scalar {
     Bool(bool),
     Number(Number),
     String(String),
+    /// A date as Biscuit renders it, `YYYY-MM-DDThh:mm:ssZ`.
+    Date(String),
 }
 
 impl JsonSchema for Scalar {
@@ -138,7 +142,9 @@ impl Scalar {
         match self {
             Scalar::Bool(_) => ValueKind::Boolean,
             Scalar::Number(_) => ValueKind::Number,
-            Scalar::String(_) => ValueKind::String,
+            // a date-time string and a date are one kind: on a date-time
+            // argument, strings become dates
+            Scalar::String(_) | Scalar::Date(_) => ValueKind::String,
         }
     }
 

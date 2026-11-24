@@ -422,6 +422,11 @@ fn leaf_of(value: &Scalar) -> Leaf<'_> {
         Scalar::Bool(flag) => Leaf::Bool(*flag),
         Scalar::Number(number) => Leaf::Number(number),
         Scalar::String(text) => Leaf::String(text),
+        Scalar::Date(text) => match date::parse_rfc3339(text) {
+            Ok(parsed) => Leaf::DateTime(parsed.date_time),
+            // not a date: compared as the text it is
+            Err(_) => Leaf::String(text),
+        },
     }
 }
 
@@ -431,7 +436,8 @@ fn convert_value(value: &Scalar, schema: &Value, path: &ArgumentPath) -> Result<
     let (kind, type_list, expected): (&str, &[&str], &str) = match value {
         Scalar::Bool(_) => ("boolean", &["boolean"], "a boolean"),
         Scalar::Number(_) => ("numeric", &["integer", "number"], "an integer/number"),
-        Scalar::String(_) => ("string", &["string"], "a string"),
+        // a date is a date-time string
+        Scalar::String(_) | Scalar::Date(_) => ("string", &["string"], "a string"),
     };
     let type_set = schema::get_type_set(schema);
     if !type_list.iter().any(|name| type_set.contains(name)) {

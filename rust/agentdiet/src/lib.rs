@@ -12,9 +12,16 @@
 //! argument list planners choose from, and `decompiler` the reading of
 //! compiled checks back from their rendered text.
 //! `compression` reads and writes the compressed text form of tokens.
+//! On the resource server's side, `authorization` runs the authorizer of a
+//! call or a listing, `resource_server` verifies tokens and decides on
+//! calls with the reason a refused agent reads (`messages` writes what a
+//! constraint requires and why a value breaks it), `listing` shows a
+//! token's constraints in `tools/list`, and `audit` builds audit events.
 
 #![forbid(unsafe_code)]
 
+pub mod audit;
+pub mod authorization;
 pub mod canonical;
 pub mod compiler;
 pub mod compression;
@@ -25,6 +32,9 @@ pub mod errors;
 pub mod grammars;
 pub mod json;
 pub mod json_form;
+pub mod listing;
+pub mod messages;
 pub mod model;
 pub mod projection;
+pub mod resource_server;
 pub mod schema;

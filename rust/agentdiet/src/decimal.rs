@@ -129,6 +129,64 @@ impl Decimal {
         Decimal::parse(buffer.format_finite(value))
     }
 
+    /// The exact value of a finite binary64 (every binary fraction is a
+    /// finite decimal), None if not finite: Python's comparison of a float
+    /// with an integer or a `Decimal`.
+    pub fn from_f64_exact(value: f64) -> Option<Self> {
+        if !value.is_finite() {
+            return None;
+        }
+        let bits = value.to_bits();
+        let biased = ((bits >> 52) & 0x7ff) as i64;
+        let fraction = bits & ((1 << 52) - 1);
+        let (mantissa, binary_exponent) = if biased == 0 {
+            (fraction, -1074)
+        } else {
+            (fraction | 1 << 52, biased - 1075)
+        };
+
+        // little-endian decimal digits, multiplied in place
+        let mut digits: Vec<u8> = mantissa
+            .to_string()
+            .bytes()
+            .rev()
+            .map(|byte| byte - b'0')
+            .collect();
+        let multiply = |digits: &mut Vec<u8>, factor: u8| {
+            let mut carry = 0;
+            for digit in digits.iter_mut() {
+                let product = *digit * factor + carry;
+                *digit = product % 10;
+                carry = product / 10;
+            }
+            if carry > 0 {
+                digits.push(carry);
+            }
+        };
+        // m * 2^e = m * 5^-e * 10^e for e < 0
+        let (factor, count, exponent) = if binary_exponent >= 0 {
+            (2, binary_exponent, 0)
+        } else {
+            (5, -binary_exponent, binary_exponent)
+        };
+        for _ in 0..count {
+            multiply(&mut digits, factor);
+        }
+        digits.reverse();
+        Some(Decimal::from_parts(value < 0.0, digits, exponent))
+    }
+
+    /// The significant digits as text (empty for zero) and the position of
+    /// the decimal point before them: the value is `0.DIGITS * 10^point`.
+    pub fn significand(&self) -> (String, i64) {
+        let digits = self
+            .digits
+            .iter()
+            .map(|digit| (b'0' + digit) as char)
+            .collect();
+        (digits, self.digits.len() as i64 + self.exponent)
+    }
+
     pub fn from_i64(value: i64) -> Self {
         Decimal::parse(&value.to_string()).expect("integer text")
     }

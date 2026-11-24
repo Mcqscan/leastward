@@ -8,10 +8,9 @@
 //! `json.loads` reads them for the Python runner. Each family is one test
 //! that runs every case and reports all failures together.
 //!
-//! Families run so far: `normalization`, `projection`, `compilation`,
-//! `decompilation`, `rejection`, and the compressed cases of `verification`
-//! (decompression only: verification itself comes with the verification of
-//! tokens).
+//! Every family runs. `verification` also checks that a compressed token
+//! decompresses to the bytes of its plain token; `audit` compares events
+//! as JSON values, member order free.
 //!
 //! Usage: `cargo test -p agentdiet --test vectors`; `VECTOR_FILTER=<text>`
 //! runs only the cases whose name contains the text.
@@ -19,6 +18,8 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use agentdiet::audit::{self, EmitterInfo, Issuance, TokenInfo};
+use agentdiet::authorization::{self, AuthorizeError, AuthorizeOptions, Origin};
 use agentdiet::compiler::{self, ToolSchema};
 use agentdiet::compression;
 use agentdiet::date;
@@ -26,8 +27,10 @@ use agentdiet::decompiler::{self, RecognizedCheck};
 use agentdiet::errors::PolicyError;
 use agentdiet::json::{self, json_equal, read_str, ReadOptions, Value};
 use agentdiet::json_form;
+use agentdiet::listing::{self, ListingOptions};
 use agentdiet::model;
 use agentdiet::projection::{self, FactError, RequestError};
+use agentdiet::resource_server::{self, ResourceError, TrustedIssuer};
 use agentdiet::schema::{self, PathStep};
 
 fn vector_dir() -> PathBuf {
@@ -477,5 +480,543 @@ fn compressed_tokens() {
             }
             (_, outcome) => Err(format!("got {outcome:?}, expected {expected:?}")),
         }
+    });
+}
+
+fn text<'a>(input: &'a Value, key: &str) -> &'a str {
+    input
+        .get(key)
+        .and_then(Value::as_str)
+        .unwrap_or_else(|| panic!("input {key}"))
+}
+
+fn object(members: Vec<(&str, Value)>) -> Value {
+    Value::Object(
+        members
+            .into_iter()
+            .map(|(key, value)| (key.into(), value))
+            .collect(),
+    )
+}
+
+/// The trusted issuer of the runner: the test key under the root key id
+/// the tokens carry (none), for the given servers, with catalog facts.
+fn vector_issuer(server_list: Vec<String>, catalog: bool) -> TrustedIssuer {
+    TrustedIssuer {
+        name: "vectors".to_owned(),
+        root_key_id: None,
+        public_key: public_key(),
+        server_list,
+        catalog,
+    }
+}
+
+/// What `resource_server::authorize_call` says of a denied call.
+fn call_refusal(token: &biscuit_auth::Biscuit, input: &Value) -> Result<Value, String> {
+    let outcome = resource_server::authorize_call(
+        token,
+        text(input, "server"),
+        text(input, "tool"),
+        input.get("arguments").unwrap(),
+        input.get("schema").unwrap(),
+        text(input, "resource"),
+        None,
+        parse_time(text(input, "time")),
+    );
+    match outcome {
+        Err(ResourceError::Denied(denied)) => {
+            Ok(object(vec![("reason", Value::string(denied.reason))]))
+        }
+        Err(ResourceError::Token(error)) => {
+            Ok(object(vec![("token_error", Value::string(error.message))]))
+        }
+        other => Err(format!("denied by authorization, then {other:?}")),
+    }
+}
+
+#[test]
+fn authorization() {
+    run_family("authorization", |input, expected| {
+        let token = load_token(input)?;
+        let options = AuthorizeOptions {
+            extra_fact_list: vec![projection::make_fact(
+                "mcp:resource",
+                vec![biscuit_auth::builder::Term::Str(
+                    text(input, "resource").to_owned(),
+                )],
+            )],
+            ..AuthorizeOptions::at(parse_time(text(input, "time")))
+        };
+        let is_listing = input.get("listing") == Some(&Value::Bool(true));
+        let (server, tool, schema) = (
+            text(input, "server"),
+            text(input, "tool"),
+            input.get("schema").unwrap(),
+        );
+        let outcome = if is_listing {
+            authorization::authorize_listing(&token, server, tool, schema, &options)
+        } else {
+            authorization::authorize_call(
+                &token,
+                server,
+                tool,
+                input.get("arguments").unwrap(),
+                schema,
+                &options,
+            )
+        };
+        let actual = match outcome {
+            Ok(_) => object(vec![
+                ("decision", Value::string("allow")),
+                ("failed_checks", Value::Array(vec![])),
+            ]),
+            Err(AuthorizeError::Denied(error)) => {
+                let mut failed_list = authorization::get_failed_check_list(&error);
+                let origin_text = |origin: &Origin| match origin {
+                    Origin::Block(index) => index.to_string(),
+                    Origin::Authorizer => "authorizer".to_owned(),
+                };
+                failed_list.sort_by(|left, right| {
+                    (origin_text(&left.origin), &left.source)
+                        .cmp(&(origin_text(&right.origin), &right.source))
+                });
+                let failed = failed_list
+                    .iter()
+                    .map(|failed| {
+                        object(vec![
+                            ("origin", failed.origin.to_json()),
+                            ("check", Value::string(failed.source.clone())),
+                        ])
+                    })
+                    .collect();
+                let mut members = vec![
+                    ("decision", Value::string("deny")),
+                    ("failed_checks", Value::Array(failed)),
+                ];
+                if !is_listing {
+                    let Value::Object(refusal) = call_refusal(&token, input)? else {
+                        unreachable!()
+                    };
+                    let (key, value) = refusal.into_iter().next().unwrap();
+                    members.push((
+                        if key.as_str() == "reason" {
+                            "reason"
+                        } else {
+                            "token_error"
+                        },
+                        value,
+                    ));
+                }
+                object(members)
+            }
+            Err(AuthorizeError::Facts(error)) => return Err(format!("not projected: {error:?}")),
+        };
+        expect_equal(&actual, expected, "authorization")
+    });
+}
+
+#[test]
+fn refusal() {
+    run_family("refusal", |input, expected| {
+        let token = load_token(input)?;
+        let (server, tool, schema) = (
+            text(input, "server"),
+            text(input, "tool"),
+            input.get("schema").unwrap(),
+        );
+        let (resource, now) = (text(input, "resource"), parse_time(text(input, "time")));
+        let outcome = if text(input, "operation") == "is_tool_listed" {
+            resource_server::is_tool_listed(&token, server, tool, schema, resource, None, now).map(
+                |listed| {
+                    object(vec![(
+                        "outcome",
+                        Value::string(if listed { "listed" } else { "unknown_tool" }),
+                    )])
+                },
+            )
+        } else {
+            resource_server::authorize_call(
+                &token,
+                server,
+                tool,
+                input.get("arguments").unwrap(),
+                schema,
+                resource,
+                None,
+                now,
+            )
+            .map(|()| object(vec![("outcome", Value::string("allowed"))]))
+        };
+        let actual = match outcome {
+            Ok(actual) => actual,
+            Err(ResourceError::Denied(denied)) => object(vec![
+                ("outcome", Value::string("denied")),
+                ("reason", Value::string(denied.reason)),
+            ]),
+            Err(ResourceError::Token(error)) => object(vec![
+                ("outcome", Value::string("token_error")),
+                ("reason", Value::string(error.message)),
+            ]),
+            Err(error) => return Err(format!("{error:?}")),
+        };
+        expect_equal(&actual, expected, "refusal")
+    });
+}
+
+#[test]
+fn verification() {
+    run_family("verification", |input, expected| {
+        let issuer = vector_issuer(Vec::new(), true);
+        let operation = text(input, "operation");
+        if operation == "verify_token" {
+            let token_text = input
+                .get("compressed_token")
+                .or_else(|| input.get("token"))
+                .and_then(Value::as_str)
+                .unwrap();
+            let outcome = resource_server::verify_token(
+                token_text,
+                std::slice::from_ref(&issuer),
+                None,
+                Some(text(input, "resource")),
+                parse_time(text(input, "time")),
+            );
+            let actual = match outcome {
+                Ok(_) => object(vec![("outcome", Value::string("verified"))]),
+                Err(ResourceError::Token(error)) => {
+                    let mut members = vec![
+                        ("outcome", Value::string("token_error")),
+                        (
+                            "class",
+                            Value::string(error.rejection_class.unwrap().as_str()),
+                        ),
+                    ];
+                    if expected.get("reason").is_some() {
+                        members.push(("reason", Value::string(error.message)));
+                    }
+                    object(members)
+                }
+                Err(error) => return Err(format!("{error:?}")),
+            };
+            return expect_equal(&actual, expected, "verification");
+        }
+
+        let token = load_token(input)?;
+        let actual = match operation {
+            "has_catalog_access" => object(vec![(
+                "allowed",
+                Value::Bool(
+                    resource_server::has_catalog_access(&token, &issuer, text(input, "server"))
+                        .unwrap(),
+                ),
+            )]),
+            "has_catalog_index_access" => object(vec![(
+                "allowed",
+                Value::Bool(resource_server::has_catalog_index_access(&token, &issuer).unwrap()),
+            )]),
+            _ => object(vec![(
+                "user",
+                resource_server::get_user(&token)
+                    .unwrap()
+                    .map_or(Value::Null, Value::string),
+            )]),
+        };
+        expect_equal(&actual, expected, "verification")
+    });
+}
+
+#[test]
+fn listing() {
+    run_family("listing", |input, expected| {
+        let token = load_token(input)?;
+        let server = text(input, "server");
+        let tool_list = input.get("tools").and_then(Value::as_array).unwrap();
+        let schema_list: Vec<(String, Value)> = tool_list
+            .iter()
+            .map(|tool| {
+                (
+                    text(tool, "name").to_owned(),
+                    tool.get("inputSchema").unwrap().clone(),
+                )
+            })
+            .collect();
+        let listed = resource_server::get_listed_tool_set(
+            &token,
+            server,
+            &schema_list,
+            text(input, "resource"),
+            None,
+            parse_time(text(input, "time")),
+        )
+        .map_err(|error| format!("{error:?}"))?;
+        let listed_tool_list: Vec<Value> = tool_list
+            .iter()
+            .filter(|tool| listed.iter().any(|name| name == text(tool, "name")))
+            .cloned()
+            .collect();
+
+        let mut options = ListingOptions::default();
+        if let Some(Value::Bool(flag)) = input.get("description") {
+            options.description = *flag;
+        }
+        if let Some(Value::Bool(flag)) = input.get("keywords") {
+            options.keywords = *flag;
+        }
+        if let Some(Value::Number(number)) = input.get("description_max_length") {
+            options.description_max_length = number.text().parse().unwrap();
+        }
+        let annotated = listing::annotate_tool_list(&token, server, &listed_tool_list, &options)
+            .map_err(|error| error.to_string())?;
+        let actual = annotated
+            .into_iter()
+            .zip(listed_tool_list)
+            .map(|(annotated, tool)| annotated.unwrap_or(tool))
+            .collect();
+        expect_equal(
+            &Value::Array(actual),
+            expected.get("tools").unwrap(),
+            "tools",
+        )
+    });
+}
+
+/// A time of an input in milliseconds from the epoch, truncated.
+fn parse_millisecond(text: &str) -> u64 {
+    let parsed = date::parse_rfc3339(text).expect("vector time");
+    let seconds = parsed.date_time.unix_seconds().expect("aware time");
+    seconds as u64 * 1000 + u64::from(parsed.date_time.microsecond / 1000)
+}
+
+#[test]
+fn audit() {
+    run_family("audit", |input, expected| {
+        let emitter_input = input.get("emitter").unwrap();
+        let emitter = EmitterInfo {
+            kind: text(emitter_input, "kind").to_owned(),
+            name: text(emitter_input, "name").to_owned(),
+        };
+        let time = text(input, "time");
+        let (now, now_millisecond) = (parse_time(time), parse_millisecond(time));
+        let key_id = match input.get("issuer_key_id") {
+            Some(Value::Number(number)) => Some(number.text().parse::<u32>().unwrap()),
+            _ => None,
+        };
+        let optional_text = |key: &str| input.get(key).and_then(Value::as_str);
+        let token_list = |key: &str| -> Vec<String> {
+            input
+                .get(key)
+                .and_then(Value::as_array)
+                .map(|item_list| {
+                    item_list
+                        .iter()
+                        .map(|item| item.as_str().unwrap().to_owned())
+                        .collect()
+                })
+                .unwrap_or_default()
+        };
+        let policies = || {
+            model::tool_policy_list_from_json(input.get("policies").unwrap())
+                .map_err(|error| error.to_string())
+        };
+        let biscuit_error = |error: biscuit_auth::error::Token| error.to_string();
+
+        let event = match text(input, "operation") {
+            "verify" => {
+                let issuer = vector_issuer(token_list("trusted_servers"), false);
+                if input.get("token").is_some() {
+                    load_token(input)?;
+                }
+                let token_text = optional_text("raw_token")
+                    .or_else(|| optional_text("token"))
+                    .unwrap();
+                match resource_server::verify_token(
+                    token_text,
+                    std::slice::from_ref(&issuer),
+                    optional_text("server"),
+                    optional_text("resource"),
+                    now,
+                ) {
+                    Ok(_) => Value::Null,
+                    Err(ResourceError::Token(error)) => {
+                        let token = error.token.as_deref().map(|token| TokenInfo {
+                            token,
+                            issuer_key_id: error.issuer.and(key_id),
+                        });
+                        audit::build_token_rejected(
+                            &emitter,
+                            now_millisecond,
+                            error.rejection_class.unwrap(),
+                            optional_text("server"),
+                            optional_text("resource"),
+                            token,
+                        )
+                        .map_err(biscuit_error)?
+                    }
+                    Err(error) => return Err(format!("{error:?}")),
+                }
+            }
+            "call" => {
+                let token = load_token(input)?;
+                let arguments = match optional_text("arguments_text") {
+                    Some(arguments_text) => projection::parse_request_body(arguments_text)
+                        .map_err(|error| error.to_string())?,
+                    None => input.get("arguments").unwrap().clone(),
+                };
+                let (server, tool, resource) = (
+                    text(input, "server"),
+                    text(input, "tool"),
+                    text(input, "resource"),
+                );
+                let decision = resource_server::decide_call(
+                    &token,
+                    server,
+                    tool,
+                    &arguments,
+                    input.get("schema"),
+                    resource,
+                    None,
+                    now,
+                )
+                .map_err(|error| format!("{error:?}"))?;
+                audit::build_call_decided(
+                    &emitter,
+                    now_millisecond,
+                    TokenInfo {
+                        token: &token,
+                        issuer_key_id: key_id,
+                    },
+                    server,
+                    tool,
+                    resource,
+                    &arguments,
+                    &decision,
+                    input.get("audit_arguments") == Some(&Value::Bool(true)),
+                )
+                .map_err(biscuit_error)?
+            }
+            "request" => {
+                let token = load_token(input)?;
+                let mut method = None;
+                let outcome = match projection::parse_request_body(text(input, "request")) {
+                    Err(RequestError::Invalid(error)) => Err(error),
+                    Err(error) => return Err(format!("request not read: {error}")),
+                    Ok(body) => {
+                        method = body
+                            .get("method")
+                            .and_then(Value::as_str)
+                            .map(str::to_owned);
+                        match method.as_deref() {
+                            Some("tools/call") => {
+                                projection::read_call_params(body.get("params").unwrap())
+                                    .map(|_| ())
+                            }
+                            _ => Ok(()),
+                        }
+                    }
+                };
+                match outcome {
+                    Ok(()) => Value::Null,
+                    Err(error) => audit::build_request_rejected(
+                        &emitter,
+                        now_millisecond,
+                        TokenInfo {
+                            token: &token,
+                            issuer_key_id: key_id,
+                        },
+                        error.code.into(),
+                        text(input, "server"),
+                        text(input, "resource"),
+                        method.as_deref(),
+                    )
+                    .map_err(biscuit_error)?,
+                }
+            }
+            "listing" => {
+                let token = load_token(input)?;
+                let server = text(input, "server");
+                let tool_list: Vec<(String, Value)> = input
+                    .get("tools")
+                    .and_then(Value::as_array)
+                    .unwrap()
+                    .iter()
+                    .map(|tool| {
+                        (
+                            text(tool, "name").to_owned(),
+                            tool.get("schema").unwrap().clone(),
+                        )
+                    })
+                    .collect();
+                let issuer = vector_issuer(Vec::new(), true);
+                let is_catalog = resource_server::has_catalog_access(&token, &issuer, server)
+                    .map_err(biscuit_error)?;
+                let listed = if is_catalog {
+                    tool_list.iter().map(|(name, _)| name.clone()).collect()
+                } else {
+                    resource_server::get_listed_tool_set(
+                        &token,
+                        server,
+                        &tool_list,
+                        text(input, "resource"),
+                        None,
+                        now,
+                    )
+                    .map_err(|error| format!("{error:?}"))?
+                };
+                audit::build_listing_served(
+                    &emitter,
+                    now_millisecond,
+                    TokenInfo {
+                        token: &token,
+                        issuer_key_id: key_id,
+                    },
+                    server,
+                    text(input, "resource"),
+                    &listed,
+                    is_catalog,
+                )
+                .map_err(biscuit_error)?
+            }
+            "issue" => {
+                let token = load_token(input)?;
+                let tool_list = token_list("tools");
+                let policy_list = policies()?;
+                let issuance = Issuance {
+                    client: optional_text("client"),
+                    server: optional_text("server"),
+                    resource: optional_text("resource"),
+                    tool_list: &tool_list,
+                    policy_list: &policy_list,
+                    expires_at: parse_time(text(input, "expires_at")),
+                    catalog: input.get("catalog") == Some(&Value::Bool(true)),
+                    catalog_index: input.get("catalog_index") == Some(&Value::Bool(true)),
+                };
+                audit::build_token_issued(
+                    &emitter,
+                    now_millisecond,
+                    TokenInfo {
+                        token: &token,
+                        issuer_key_id: key_id,
+                    },
+                    &issuance,
+                )
+                .map_err(biscuit_error)?
+            }
+            _ => {
+                let token = load_token(input)?;
+                audit::build_block_appended(
+                    &emitter,
+                    now_millisecond,
+                    TokenInfo {
+                        token: &token,
+                        issuer_key_id: key_id,
+                    },
+                    &policies()?,
+                    optional_text("agent"),
+                    optional_text("expires_at").map(parse_time),
+                )
+                .map_err(biscuit_error)?
+            }
+        };
+        expect_equal(&event, expected.get("event").unwrap(), "event")
     });
 }
