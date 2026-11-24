@@ -7,10 +7,10 @@ Intention:
     and listed tools (caveat blocks, audience binding), catalog access, the
     token's `user`, and call authorization with its reasons for the agent
     (each failed check in plain words, named by block: issuer grant,
-    attenuation block, server; unrecognized checks quoted; deduplicated and
-    capped; time limit; tool not granted; raw error logged) and its time
-    limit. The gateway's own tests check the same behaviour end to end,
-    through HTTP.
+    attenuation block, server; unrecognized checks quoted, a date naming no
+    instant among them; deduplicated and capped; time limit; tool not
+    granted; raw error logged) and its time limit. The gateway's own tests
+    check the same behaviour end to end, through HTTP.
 
 Implementation details:
     - throwaway `KeyPair()`s sign the tokens: `issuer` (root key id 1,
@@ -407,6 +407,22 @@ def test_reason_quotes_unrecognized_checks(make_token, issuer_by_key_id_dict,
     assert _get_denial_reason(token, "query_orders", {"customer": "alice"}) == (
         'attenuation block 1: this check failed: "check if mcp:arg([\\"customer\\"], '
         '\\"bob\\")"')
+
+
+def test_reason_quotes_a_check_holding_a_date_naming_no_instant(make_token,
+                                                              issuer_by_key_id_dict,
+                                                              issuer_key_pair):
+    # Biscuit does not escape strings: the one string of the set renders as
+    # three items, one of them a date naming no instant
+    token_b64 = _append_raw_block(
+        make_token([QUERY_POLICY]), issuer_key_pair.public_key,
+        'check if mcp:server($s), mcp:tool($t), ($s != "orders" || $t != "query_orders") '
+        'or mcp:arg(["customer"], $v), {"a\\", 2026-13-01T00:00:00Z, \\"b"}.contains($v) '
+        "or mcp:listing(true)")
+    token, _ = rs.verify_token(token_b64, issuer_by_key_id_dict, "orders")
+
+    reason = _get_denial_reason(token, "query_orders", {"customer": "alice"})
+    assert reason.startswith('attenuation block 1: this check failed: "check if mcp:server(')
 
 
 def test_reason_of_removed_and_ungranted_tools(make_token, issuer_by_key_id_dict):
