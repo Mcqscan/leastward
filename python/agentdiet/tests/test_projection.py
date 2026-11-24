@@ -93,7 +93,7 @@ def test_older_authorizer_refusal_names_the_cause():
     try:
         _authorize_with_projection(token, None, {})
     except AuthorizationError as error:
-        reason = rs.get_denial_reason(error, SERVER_NAME, TOOL_NAME, {}, SCHEMA)
+        reason = rs.get_denial_reason(error, token, SERVER_NAME, TOOL_NAME, {}, SCHEMA)
     else:
         pytest.fail("an authorizer without mcp:projection must deny")
 

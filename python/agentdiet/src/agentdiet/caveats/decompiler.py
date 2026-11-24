@@ -51,7 +51,7 @@ Implementation details:
 Usage tips:
     from agentdiet.caveats import decompiler
 
-    for source in ts.get_failed_check_list(error):
+    for source in ts.get_failed_check_list(error, token, ts.get_authorizer_check_list()):
         recognized = decompiler.recognize_check(source, {("mail", "send"): schema})
         if recognized is not None and recognized.constraint is not None:
             value = decompiler.get_argument_value(arguments_dict, recognized.path_list)

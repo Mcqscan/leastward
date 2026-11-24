@@ -110,7 +110,7 @@ def test_token_expires(config):
             "now": datetime.now(tz=UTC) + timedelta(hours=2), "uri": RESOURCE_URI,
         }).build(token).authorize()
     assert any(cv.is_expiry_check(check)
-               for check in ts.get_failed_check_list(error_info.value))
+               for check in ts.get_failed_check_list(error_info.value, token, []))
 
 
 def test_issuance_emits_token_issued(config):

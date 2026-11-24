@@ -615,7 +615,8 @@ def _decimal_to_json(value):
     """
     if value == value.to_integral_value():
         return int(value)
-    return format(value.normalize(), "f")
+    # normalize() would round to the context's 28 digits; format() does not
+    return format(value, "f").rstrip("0")
 
 
 def _value_to_json(value, sort=False):

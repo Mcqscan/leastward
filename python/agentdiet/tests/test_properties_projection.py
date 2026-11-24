@@ -16,10 +16,12 @@ Implementation details:
       - it does not depend on the member order of the arguments or of the
         schema: the same facts, or the same error code and path;
       - numbers are projected exactly (section 4.3), checked against a
-        reference written here with `Decimal`: scaled by 10^6 when the
-        type set holds `number`, refused (`too_precise`) rather than
-        rounded, integers within +-(2^53 - 1), scaled values within the
-        signed 64-bit range;
+        reference written here with `Fraction` (no decimal context, so no
+        rounding at 28 digits): scaled by 10^6 when the type set holds
+        `number`, refused (`too_precise`) rather than rounded, integers
+        within +-(2^53 - 1), scaled values within the signed 64-bit range;
+        `Decimal` values of up to 60 digits, as Python callers pass bounds,
+        by the same reference;
       - date-times follow the grammar of section 4.4, checked against a
         reference written here from the ABNF: the instant in UTC, its
         fraction dropped, from 1970 to year 9999;
@@ -36,6 +38,7 @@ import copy
 import re
 from datetime import UTC, datetime, timedelta, timezone
 from decimal import Decimal
+from fractions import Fraction
 
 from agentdiet.tool_schema import tool_schema as ts
 from biscuit_auth import Fact
@@ -157,11 +160,13 @@ def test_projection_is_total_and_order_free(data, schema):
 def reference_number(value, type_list):
     """Return the projected number, or the error code, by sections 2.4 and 4.3."""
     # section 2.4: the shortest decimal that reads back as the binary64 value
-    exact = Decimal(value) if isinstance(value, int) else Decimal(repr(value))
-    integral = exact == exact.to_integral_value()
+    if isinstance(value, float):
+        value = Decimal(repr(value))
+    exact = Fraction(value)
+    integral = exact.denominator == 1
     if "number" in type_list or (not type_list and not integral):
         scaled = exact * 10**6
-        if scaled != scaled.to_integral_value():
+        if scaled.denominator != 1:
             return "too_precise"
         if not -INT64_MAX - 1 <= scaled <= INT64_MAX:
             return "out_of_range"
@@ -185,6 +190,26 @@ def test_numbers_are_projected_exactly(value, type_list):
         assert result == ("error", expected, ["x"])
     else:
         assert arg_fact(["x"], expected) in result[1]
+
+
+@st.composite
+def long_decimals(draw):
+    """Draw decimals of up to 60 digits, beyond the 28 of the default context."""
+    digit_text = draw(st.text("0123456789", min_size=1, max_size=60))
+    exponent = draw(st.integers(-45, 25))
+    sign = draw(st.sampled_from([0, 1]))
+    return Decimal((sign, tuple(int(digit) for digit in digit_text), exponent))
+
+
+@given(value=long_decimals())
+def test_long_decimals_are_scaled_exactly(value):
+    expected = reference_number(value, ["number"])
+    try:
+        result = ts.convert_leaf_value(value, {"type": "number"})
+    except ts.ProjectionError as error:
+        result = error.code
+    event(str(result) if isinstance(result, str) else "scaled")
+    assert result == expected
 
 
 # date-times

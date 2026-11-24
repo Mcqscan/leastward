@@ -300,7 +300,8 @@ def get_message_list(constraint, arguments_dict, projected_dict=None, extra_fact
                           extra_fact_list=extra_fact_list)
 
     message_list = []
-    for source in ts.get_failed_check_list(error_info.value):
+    for source in ts.get_failed_check_list(error_info.value, token,
+                                           ts.get_authorizer_check_list()):
         recognized = dc.recognize_check(source, SCHEMA_BY_TOOL_DICT)
         assert recognized is not None, source
         if recognized.constraint is not None:

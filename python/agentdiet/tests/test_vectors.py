@@ -266,7 +266,8 @@ def test_authorization(case):
                               case_input["arguments"], case_input["schema"], **option_dict)
     except AuthorizationError as error:
         failed_list = [{"origin": origin, "check": source}
-                       for origin, source in ts.get_failed_check_detail_list(error)]
+                       for origin, source in ts.get_failed_check_detail_list(
+                           error, token, ts.get_authorizer_check_list())]
         failed_list.sort(key=lambda failed: (str(failed["origin"]), failed["check"]))
         assert expected == {"decision": "deny", "failed_checks": failed_list,
                             **get_call_refusal(token, case_input)}
