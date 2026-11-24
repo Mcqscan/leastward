@@ -24,6 +24,7 @@ requires-dist = [
 provides-extras = ["server"]
 
 [package.metadata.requires-dev]
+codegen = [{ name = "datamodel-code-generator", specifier = "==0.100.0" }]
 dev = [
     { name = "ada-url", specifier = "==4.0.0" },
     { name = "hypothesis", specifier = "==6.170.10" },

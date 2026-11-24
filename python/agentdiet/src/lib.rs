@@ -4,6 +4,8 @@
 #![forbid(unsafe_code)]
 
 mod biscuit;
+mod caveats;
+mod compression;
 mod convert;
 mod tool_schema;
 
@@ -13,6 +15,8 @@ use pyo3::prelude::*;
 fn _core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     biscuit::register(module)?;
     tool_schema::register(module)?;
+    compression::register(module)?;
+    caveats::register(module)?;
     add_constants(module)?;
     Ok(())
 }

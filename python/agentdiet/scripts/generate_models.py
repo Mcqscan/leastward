@@ -1,0 +1,95 @@
+"""Generate the constraint classes of `agentdiet.caveats` from the core's JSON Schema.
+
+Intention:
+    One constraint model, in the Rust core: its JSON Schema
+    (`rust/agentdiet/schema/policy.schema.json`, derived from the Rust
+    types) is the source of the Python classes, which are generated, never
+    written by hand.
+
+Implementation details:
+    - runs datamodel-code-generator, pinned in the `codegen` dependency
+      group, with fixed options: pydantic v2 models named after the schema
+      titles (`AtMost`, `ToolPolicy`, ...), the JSON form's field names,
+      frozen, unknown fields refused, the `type` tag defaulted (keyword
+      construction without it), numeric bounds as `Decimal`, attribute
+      docstrings from the schema's descriptions, the discriminated union
+      `Constraint` on `type`.
+    - every class derives from `agentdiet.caveats.model_base.PolicyModel`,
+      which validates and normalises through the core.
+    - the output is formatted by ruff and written to
+      `src/agentdiet/caveats/models.py`; `tests/test_generated_models.py`
+      reruns it and fails when the committed file is out of date.
+
+Usage tips:
+    uv run --group codegen python scripts/generate_models.py           # write
+    uv run --group codegen python scripts/generate_models.py --check   # compare
+"""
+
+import argparse
+import json
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+PROJECT_DIR = Path(__file__).resolve().parents[1]
+SCHEMA_PATH = PROJECT_DIR.parents[1] / "rust" / "agentdiet" / "schema" / "policy.schema.json"
+OUTPUT_PATH = PROJECT_DIR / "src" / "agentdiet" / "caveats" / "models.py"
+# pydantic copies field defaults: a list default is not shared
+HEADER = ("# ruff: noqa: RUF012\n"
+          '"""Constraint classes of the JSON form, generated from the core\'s JSON Schema.\n\n'
+          "Do not edit: run `scripts/generate_models.py`.\n"
+          '"""')
+OPTION_LIST = [
+    "--input-file-type", "jsonschema",
+    "--output-model-type", "pydantic_v2.BaseModel",
+    "--target-python-version", "3.11",
+    "--base-class", "agentdiet.caveats.model_base.PolicyModel",
+    "--type-overrides", json.dumps({"Bound": "decimal.Decimal"}),
+    "--use-title-as-name",
+    "--use-schema-description",
+    "--use-field-description",
+    "--use-attribute-docstrings",
+    "--strict-nullable",
+    "--infer-union-discriminators",
+    "--use-one-literal-as-default",
+    "--use-type-alias",
+    "--use-annotated",
+    "--use-standard-collections",
+    "--use-union-operator",
+    "--enable-faux-immutability",
+    "--extra-fields", "forbid",
+    "--disable-timestamp",
+    "--use-double-quotes",
+    "--use-exact-imports",
+    "--formatters", "ruff-format", "ruff-check",
+    "--custom-file-header", HEADER,
+]
+
+
+def generate():
+    """Return the text of the generated module."""
+    with tempfile.TemporaryDirectory() as directory:
+        output_path = Path(directory) / "models.py"
+        subprocess.run([sys.executable, "-m", "datamodel_code_generator", "--input",
+                        str(SCHEMA_PATH), "--output", str(output_path), *OPTION_LIST],
+                       check=True, capture_output=True)
+        return output_path.read_text()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--check", action="store_true",
+                        help="fail when the committed module is out of date")
+    arguments = parser.parse_args()
+
+    text = generate()
+    if arguments.check:
+        if OUTPUT_PATH.read_text() != text:
+            sys.exit(f"{OUTPUT_PATH} is out of date: run scripts/generate_models.py")
+        return
+    OUTPUT_PATH.write_text(text)
+
+
+if __name__ == "__main__":
+    main()
