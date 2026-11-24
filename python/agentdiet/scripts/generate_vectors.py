@@ -101,7 +101,7 @@ Implementation details:
         token). `audit_expect` (not written) is the part of the event the
         case is meant to show, and `hash_of` (not written) the canonical
         text whose SHA-256 the arguments hash must be.
-    - `spec/vectors/VERSION` (`0.5.1`), the version of the frozen case list,
+    - `spec/vectors/VERSION` (`0.5.2`), the version of the frozen case list,
       is written by hand, not by this script: once it is set, a change in
       any vector file is a profile change and bumps it.
     - files of a family that are not in the case list are deleted; the
@@ -2216,6 +2216,16 @@ def get_refusal_case_list():
         "a check of its own block: Biscuit renders strings unescaped. Entries come in "
         "Biscuit's order (the authorizer first), so the forged one is part of the block's "
         "check: one failed check, quoted, not an expired token.", "denied")
+    for name, error_text, kind in [
+            ("limit_text_in_check", "Reached Datalog execution limits", "a limit"),
+            ("type_error_text_in_check", "Datalog  execution failure: Invalid type",
+             "an evaluation error")]:
+        add(name, with_blocks(get_grant([get_policy()]), {
+                "source": f'check if mcp:tool("{error_text}") or mcp:listing(true);'}),
+            {"text": "hello"},
+            f"A holder's failed check whose string literal is the text Biscuit gives "
+            f"{kind}: the evaluation stopped on no {kind.split(' ', 1)[1]}, so the call is "
+            f"refused with the check's own reason, quoted.", "denied")
     add_one("number_units", c("at_most", ["amount"], max="100.25"), {"amount": 200},
             "The bound in real units, as written in the policy.")
     add_one("number_written_by_value", c("at_most", ["amount"], max=1), {"amount": 2.0},
@@ -2577,6 +2587,11 @@ def get_audit_case_list():
              "expired authorizer check: one failed check, of block 1, type other, and the "
              "call denied with its reason, not a token error.",
              with_blocks(grant, {"source": FORGED_CHECK}),
+             {"count": 5}, {"decision": "deny", "cause": "checks"})
+    add_call("limit_text_in_check", "A failed check whose string literal is the text "
+             "Biscuit gives a limit: cause checks, not limit.",
+             with_blocks(grant, {"source": 'check if mcp:tool("Reached Datalog execution '
+                                           'limits") or mcp:listing(true);'}),
              {"count": 5}, {"decision": "deny", "cause": "checks"})
     add_call("call_required_array", "A required array missing from the call: type "
              "required_array, with its path.", get_grant([get_policy([get_constraint(

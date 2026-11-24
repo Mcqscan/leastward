@@ -124,9 +124,11 @@ Implementation details:
       rest). A refusal at the authorizer's limits (the time limit of
       `max_time`) says the call is too large for the token's checks
       (`LIMIT_REASON`); one where a check met a value it cannot compare
-      (`ts.TYPE_ERROR_TEXT`: a `null` against a bound or a pattern, or a
-      value of another type than the check's) says so (`TYPE_ERROR_REASON`:
-      Biscuit aborts, so no failed check is reported); one without a
+      (a `null` against a bound or a pattern, or a value of another type
+      than the check's) says so (`TYPE_ERROR_REASON`: Biscuit aborts, so no
+      failed check is reported); both are told by the error's whole message
+      (`ts.is_limit_error`, `ts.is_type_error`), which a failed check
+      holding the same text in a string cannot equal; one without a
       message says the token does not grant the tool. A failed binding
       check reads by the called tool: named, its schema changed since the
       token was compiled; not named, the block does not allow it ("only
@@ -786,9 +788,9 @@ def _check_expiry(token, now=None, resource_uri=None):
 
 def _get_call_denial(error, token, server_name, tool_name, arguments_dict, schema_dict):
     """Return the CallDeniedError of an AuthorizationError (see the module docstring)."""
-    if ts.LIMIT_ERROR_TEXT in str(error):
+    if ts.is_limit_error(error):
         return CallDeniedError(LIMIT_REASON, LIMIT)
-    if ts.TYPE_ERROR_TEXT in str(error):
+    if ts.is_type_error(error):
         return CallDeniedError(TYPE_ERROR_REASON, EVALUATION_ERROR)
     failed_check_list = get_failed_check_list(error, token, server_name, tool_name,
                                               arguments_dict, schema_dict)
