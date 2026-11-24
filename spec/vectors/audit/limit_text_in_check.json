@@ -1,0 +1,142 @@
+{
+  "name": "limit_text_in_check",
+  "input": {
+    "token": "Et0ECvADCgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2NoZW1hCgptY3A6c2VydmVyCgFzCghtY3A6dG9vbAoBdAoHbWNwOmFyZwoFY291bnQKC21jcDpsaXN0aW5nCgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgGIgkKBwiACBICEAMiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIYIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnMpEBClIKAggbEggIhwgSAwiICBIICIkIEgMIiggaOAoFCgMIiAgKBQoDGIIICgQaAggWChYiFBIFCgMIiggSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBCiwKAggbEhEIiwgSB0oFCgMYjAgSAwiFCBoTCgUKAwiFCAoECgIQZAoEGgIIAgoNCgIIGxIHCI0IEgIwATIoCiYKAggbEgcIBRIDCIoIGhcKBQoDCIoICggKBiCAnLjYBgoEGgIIAjIQCg4KAggbEggIjggSAxiPCBIkCAASILZi29ILWO2nri5rxNmcVrZmFr847ZGeo7PVMxcAjulYGkDAAtT5lQYsVltmbN8ClMmCDJkAhalIGnfe8gSTQD-b2O89i55iTN1YeGDWsi0I2kArOV0RBJXJipcKDAl_k8MOKAEasQEKRQogUmVhY2hlZCBEYXRhbG9nIGV4ZWN1dGlvbiBsaW1pdHMYAzIfCg4KAggbEggIiQgSAxiQCAoNCgIIGxIHCI0IEgIwARIkCAASIJc_AZEatua8ifyVgVERJsvqA7qTlN7WaItjqC6rWa5RGkDthGm94HqQh6t66Wk8aOH9MhM9H9sU6hXzpNzoDTwGmAQz5TXEQmBEO3MrEAuZQs4rkGvO7MVJQ7rothJrLWYCKAEiIgogvVfPy4qYu8b2weDBpNj7J-g25moZEAaYK70nVOpFmWQ=",
+    "blocks": [
+      "ad:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"count\"], $v), $v <= 100 or mcp:listing(true);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
+      "check if mcp:tool(\"Reached Datalog execution limits\") or mcp:listing(true);\n"
+    ],
+    "operation": "call",
+    "emitter": {
+      "kind": "gateway",
+      "name": "https://mcp.example.com"
+    },
+    "time": "2026-06-01T00:00:00.123456Z",
+    "issuer_key_id": 7,
+    "server": "example",
+    "tool": "tool",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "free text"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "open",
+            "closed",
+            "shipped"
+          ]
+        },
+        "count": {
+          "type": "integer"
+        },
+        "amount": {
+          "type": "number"
+        },
+        "flag": {
+          "type": "boolean"
+        },
+        "when": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "to": {
+          "type": "string",
+          "format": "email"
+        },
+        "url": {
+          "type": "string",
+          "format": "uri"
+        },
+        "file": {
+          "type": "string"
+        },
+        "branch": {
+          "type": "string"
+        },
+        "strings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "numbers": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "filter": {
+          "type": "object",
+          "properties": {
+            "limit": {
+              "type": "integer"
+            },
+            "region": {
+              "type": "string"
+            }
+          }
+        },
+        "page": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "text"
+      ]
+    },
+    "resource": "https://mcp.example.com/mcp",
+    "audit_arguments": false,
+    "arguments": {
+      "count": 5
+    }
+  },
+  "expected": {
+    "event": {
+      "event": "call_decided",
+      "at": "2026-06-01T00:00:00.123Z",
+      "emitter": {
+        "kind": "gateway",
+        "name": "https://mcp.example.com",
+        "profile": "0.5.2"
+      },
+      "token": {
+        "revocation_ids": [
+          "c002d4f995062c565b666cdf0294c9820c990085a9481a77def20493403f9bd8ef3d8b9e624cdd587860d6b22d08da402b395d110495c98a970a0c097f93c30e",
+          "ed8469bde07a9087ab7ae9693c68e1fd32133d1fdb14ea15f3a4dce80d3c06980433e535c44260443b732b100b9942ce2b906bceecc54943bae8b6126b2d6602"
+        ],
+        "user": "alice",
+        "issuer_key_id": 7,
+        "mode": "issuer"
+      },
+      "call": {
+        "server": "example",
+        "tool": "tool",
+        "resource": "https://mcp.example.com/mcp",
+        "arguments_hash": "a7b59f14220279bf034e35863bb5c8f0e489b130e214b6eead2d04fe26f2ea8b"
+      },
+      "decision": "deny",
+      "cause": "checks",
+      "reason": "attenuation block 1: this check failed: \"check if mcp:tool(\\\"Reached Datalog execution limits\\\") or mcp:listing(true)\"",
+      "failed_checks": [
+        {
+          "origin": 1,
+          "type": "other",
+          "reason": "this check failed: \"check if mcp:tool(\\\"Reached Datalog execution limits\\\") or mcp:listing(true)\""
+        }
+      ]
+    }
+  },
+  "notes": "A failed check whose string literal is the text Biscuit gives a limit: cause checks, not limit."
+}

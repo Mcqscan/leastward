@@ -489,6 +489,24 @@ def test_reason_at_the_time_limit(make_token, issuer_by_key_id_dict):
                       "send fewer items per call")
 
 
+@pytest.mark.parametrize("text", [ts.LIMIT_ERROR_TEXT, ts.TYPE_ERROR_TEXT,
+                                  "execution failure: Invalid type"])
+def test_reason_of_a_check_holding_an_error_text(make_token, issuer_by_key_id_dict,
+                                                issuer_key_pair, text):
+    # the error quotes the failed check: its text holds the string, which
+    # is no limit and no evaluation error
+    token_b64 = _append_raw_block(make_token([QUERY_POLICY]), issuer_key_pair.public_key,
+                                  f'check if mcp:tool("{text}") or mcp:listing(true)')
+    token, _ = rs.verify_token(token_b64, issuer_by_key_id_dict, "orders")
+    with pytest.raises(rs.CallDeniedError) as error_info:
+        rs.authorize_call(token, "orders", "query_orders", {"customer": "alice"},
+                          QUERY_SCHEMA, RESOURCE_URI)
+
+    assert error_info.value.cause == rs.CHECKS
+    assert str(error_info.value).startswith(
+        'attenuation block 1: this check failed: "check if mcp:tool(\\"')
+
+
 def test_listing_uses_the_time_limit(make_token, issuer_by_key_id_dict):
     token, _ = rs.verify_token(make_token([QUERY_POLICY]), issuer_by_key_id_dict, "orders")
     assert rs.get_listed_tool_set(token, "orders", ORDERS_TOOL_LIST, RESOURCE_URI,

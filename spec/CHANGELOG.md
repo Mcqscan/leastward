@@ -2,6 +2,14 @@
 
 Changes to the profile ([`profile.md`](profile.md)) and its conformance vectors ([`vectors/`](vectors/)), one section per version, newest first. Every change to a vector or a normative rule makes a new version (section 1.3 of the profile); corrections that change no rule are listed under the version they were made in, as "Editorial". Changes to the reference implementation are in the repository's own changelog.
 
+## 0.5.2 (2026-11-24)
+
+A case the rules of 0.5.1 decided but no vector pinned, where the reference implementation decided it otherwise. No compiled text, compiler, projection or compressed form changes.
+
+- **Limit and evaluation error texts** (section 8.4): the fixed reasons of a call stopped at a limit or on a value a check cannot compare are given when the evaluation stopped so, read from the kind of the error, never from a text in its message. A reader searching the message refused a call as stopped at a limit, or on an evaluation error, when a failed check of a holder's block held that text in a string; it is a failed check, refused with its own reason, of cause `checks`.
+- `emitter.profile` of audit events is `"0.5.2"`.
+- **Vectors**: 666 cases (`refusal` 65, `audit` 45, the others unchanged); `vectors/VERSION` 0.5.2. Added: `refusal/limit_text_in_check`, `refusal/type_error_text_in_check`, `audit/limit_text_in_check`. Every `audit` case changes with `emitter.profile`.
+
 ## 0.5.1 (2026-11-24)
 
 Cases the rules of 0.5 decided but no vector pinned, found by reading the profile against the reference implementation, where it decided them otherwise; and one rule changed to match the vectors' reading. No compiled text, compiler, projection or compressed form changes.
