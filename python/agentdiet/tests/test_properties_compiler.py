@@ -12,6 +12,9 @@ Implementation details:
     - properties:
       - reading the JSON form is total: policies, or `PolicyError` with a
         code of `errors.CODE_LIST`, on any JSON;
+      - messages quote values as Python's `repr` does (the reader's
+        `unknown constraint type: ...` on any JSON value), but for
+        characters assigned since Python's Unicode version;
       - JSON form round trip: written then read, a policy is unchanged;
       - compiling is total: a block, or `PolicyError` with a listed code;
       - every statement of a compiled block is one line, every string
@@ -38,6 +41,7 @@ Usage tips:
 """
 
 import re
+import unicodedata
 from datetime import UTC, datetime
 
 from agentdiet.biscuit import AuthorizationError, KeyPair
@@ -274,6 +278,35 @@ def test_json_form_reading_is_total(value):
         json_form.tool_policy_list_from_json(value)
     except errors.PolicyError as error:
         assert error.code in errors.CODE_LIST
+
+
+def escape_unassigned(text):
+    """Escape the characters unassigned in Python's Unicode database as `repr` does.
+
+    The core escapes by the Unicode version of its `regex` crate: it
+    writes as they are the characters assigned since Python's version.
+    """
+    return "".join(repr(character)[1:-1] if unicodedata.category(character) == "Cn"
+                   else character for character in text)
+
+
+@given(value=st.one_of(json_values(), st.floats(allow_nan=False, allow_infinity=False)))
+@example(value=["\x7f\x80\xa0\xad\u0378\u200b\u2028\ue000\U000e0001", "it's", "'\"", -0.0])
+@example(value={"a": [1e16, 1e-05, 2**70, -(2**64), None, True]})
+def test_messages_quote_values_as_python_repr_does(value):
+    # the reader's and the compiler's messages reach the consent page and
+    # agents; the core imitates Python's repr by hand
+    if isinstance(value, str) and value in json_form.CONSTRAINT_KEY_SET_BY_TYPE:
+        return
+
+    constraint = {"type": value, "path": ["s"]}
+    try:
+        json_form.tool_policy_list_from_json(
+            [{"server": SERVER_NAME, "tool": TOOL_NAME, "constraints": [constraint]}])
+    except errors.PolicyError as error:
+        assert escape_unassigned(str(error)) == f"unknown constraint type: {value!r}"
+    else:
+        raise AssertionError("an unknown constraint type was read")
 
 
 @given(policy=policies())
