@@ -68,9 +68,25 @@ fn serialization_error(error: impl std::fmt::Display) -> PyErr {
 
 // ---------------------------------------------------------------- terms
 
+/// The deepest nesting of a term read from Python, deeper than a token can
+/// hold (biscuit-auth decodes tokens with prost, limited to 100 nested
+/// messages).
+pub const MAX_TERM_DEPTH: usize = 100;
+
 /// A Biscuit term from a Python value: bool, int, str, aware datetime,
-/// bytes, None, list or tuple (array), set (set), dict (map).
+/// bytes, None, list or tuple (array), set (set), dict (map). Nested past
+/// `MAX_TERM_DEPTH` (a cyclic list included) is no term: a recursion
+/// without a limit would overflow the stack and abort the process.
 pub fn term_from_py(value: &Bound<'_, PyAny>) -> PyResult<Term> {
+    read_term(value, 0)
+}
+
+fn read_term(value: &Bound<'_, PyAny>, depth: usize) -> PyResult<Term> {
+    if depth > MAX_TERM_DEPTH {
+        return Err(DataLogError::new_err(format!(
+            "Invalid term value: nested deeper than {MAX_TERM_DEPTH} levels"
+        )));
+    }
     if value.is_none() {
         return Ok(Term::Null);
     }
@@ -99,14 +115,14 @@ pub fn term_from_py(value: &Bound<'_, PyAny>) -> PyResult<Term> {
     if value.is_instance_of::<PyList>() || value.is_instance_of::<PyTuple>() {
         let item_list = value
             .try_iter()?
-            .map(|item| term_from_py(&item?))
+            .map(|item| read_term(&item?, depth + 1))
             .collect::<PyResult<Vec<Term>>>()?;
         return Ok(Term::Array(item_list));
     }
     if value.is_instance_of::<PySet>() || value.is_instance_of::<PyFrozenSet>() {
         let item_set = value
             .try_iter()?
-            .map(|item| term_from_py(&item?))
+            .map(|item| read_term(&item?, depth + 1))
             .collect::<PyResult<BTreeSet<Term>>>()?;
         return Ok(Term::Set(item_set));
     }
@@ -121,7 +137,7 @@ pub fn term_from_py(value: &Bound<'_, PyAny>) -> PyResult<Term> {
                         .map_err(|_| DataLogError::new_err("Invalid term value"))?,
                 )
             };
-            map.insert(key, term_from_py(&item)?);
+            map.insert(key, read_term(&item, depth + 1)?);
         }
         return Ok(Term::Map(map));
     }

@@ -8,6 +8,37 @@ changes are grouped by subproject, then by type (Added, Changed, Removed,
 Fixed, Security). Each entry says what now behaves differently and why it
 matters; the commits hold the implementation details.
 
+## 2026-11-25
+
+### rust/agentdiet
+
+#### Changed
+
+- A tool's schema is normalized and hashed once per process (the last 256
+  schemas are kept), instead of at every listing, call and recognized
+  check. Within the `$ref` expansion budget, a schema of 200 KB can
+  normalize to 2 million nodes: hashing one took 8.8 s and 1.9 GB, now
+  3.3 s and 1.1 GB the first time and 3 ms afterwards.
+
+#### Fixed
+
+- A `Decimal` of a Python caller with a long exponent, as a bound or a
+  constraint value (`AtMost(path=["amount"], max=Decimal("1E+999999999999"))`),
+  aborted the process when the core wrote it without an exponent (an
+  allocation of 1 TB). Bounds and values longer than 4,300 digits written
+  out are refused (`PolicyError`); arguments are projected by value as
+  before (`out_of_range`, `too_precise`) and quoted by their text.
+
+### python/agentdiet
+
+#### Fixed
+
+- A Biscuit term parameter nested deeper than 100 levels, or a cyclic list,
+  overflowed the stack and killed the process; it raises `DataLogError`.
+- Converting a Python value nested to the 1,000-level limit took 1.4 MiB of
+  stack for lists, more than the threads of CPython on musl get (about
+  900 KiB): it now takes about 560 KiB for lists and dicts alike.
+
 ## 2026-11-24
 
 ### python/agentdiet
