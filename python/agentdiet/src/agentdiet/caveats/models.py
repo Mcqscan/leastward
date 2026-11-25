@@ -6,25 +6,22 @@ Do not edit: run `scripts/generate_models.py`.
 
 from __future__ import annotations
 
-from decimal import Decimal
 from typing import Annotated, Literal
 
 from pydantic import ConfigDict, Field
 from typing_extensions import TypeAliasType
 
-from agentdiet.caveats.model_base import PolicyModel, Scalar
+from agentdiet.caveats.model_base import (
+    ArgumentPath,
+    Bound,
+    DateBound,
+    PolicyModel,
+    Scalar,
+)
 
 ArgumentPath1 = TypeAliasType(
     "ArgumentPath1", Annotated[int, Field(ge=0, le=9007199254740991)]
 )
-
-
-ArgumentPath = TypeAliasType(
-    "ArgumentPath", Annotated[list[str | ArgumentPath1], Field(min_length=1)]
-)
-"""
-mcp:arg path: object keys and array indexes, e.g. ["to"] or ["filters", "max_price"]
-"""
 
 
 Bound1 = TypeAliasType(
@@ -45,7 +42,7 @@ class AtMost(PolicyModel):
         frozen=True,
         use_attribute_docstrings=True,
     )
-    max: Decimal
+    max: Bound
     path: ArgumentPath
     required: bool = True
     """
@@ -65,7 +62,7 @@ class AtLeast(PolicyModel):
         frozen=True,
         use_attribute_docstrings=True,
     )
-    min: Decimal
+    min: Bound
     path: ArgumentPath
     required: bool = True
     """
@@ -85,8 +82,8 @@ class Between(PolicyModel):
         frozen=True,
         use_attribute_docstrings=True,
     )
-    max: Decimal
-    min: Decimal
+    max: Bound
+    min: Bound
     path: ArgumentPath
     required: bool = True
     """
@@ -106,11 +103,11 @@ class DateRange(PolicyModel):
         frozen=True,
         use_attribute_docstrings=True,
     )
-    after: str | None = None
+    after: DateBound | None = None
     """
     RFC 3339 date-time, in whole seconds
     """
-    before: str | None = None
+    before: DateBound | None = None
     """
     RFC 3339 date-time, in whole seconds
     """
@@ -447,7 +444,7 @@ class ToolConstraints(PolicyModel):
         frozen=True,
         use_attribute_docstrings=True,
     )
-    constraints: list[Constraint] | None = None
+    constraints: Annotated[list[Constraint], Field(validate_default=True)] = []
     tool: Annotated[str, Field(min_length=1)]
 
 
@@ -461,7 +458,7 @@ class ToolPolicy(PolicyModel):
         frozen=True,
         use_attribute_docstrings=True,
     )
-    constraints: list[Constraint] | None = None
+    constraints: Annotated[list[Constraint], Field(validate_default=True)] = []
     server: Annotated[str, Field(min_length=1)]
     tool: Annotated[str, Field(min_length=1)]
 
