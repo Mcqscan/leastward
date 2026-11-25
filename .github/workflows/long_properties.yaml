@@ -1,11 +1,15 @@
 # Long run of the property tests of python/agentdiet: 10 000 examples per
-# property (HYPOTHESIS_PROFILE=long), the differential tests included.
-# About half an hour on a GitHub runner; too long for the pre-push hook and
+# property (HYPOTHESIS_PROFILE=long), the differential tests included; and
+# the fuzz targets of the Rust core (rust/agentdiet/fuzz: the JSON reader,
+# the compressed form both ways), 15 minutes each, with cargo-fuzz on the
+# nightly toolchain.
+# About half an hour each on a GitHub runner; too long for the pre-push hook and
 # for every push to a pull request, which may change during review. It runs:
 # - every night (02:00 UTC), on each branch, main included, with a commit
 #   of the last 24 hours that touches what the tests cover (PATH_LIST
-#   below: the library, its tests, the vectors they take seeds from, the
-#   lock file); a night without such a commit runs nothing but the check;
+#   below: the library, its tests, the Rust core it is built on, the
+#   vectors they take seeds from, the lock files); a night without such a
+#   commit runs nothing but the check;
 # - when a release tag is pushed;
 # - by hand: gh workflow run long_properties.yaml --ref <branch>
 # It reports and blocks nothing: a pushed tag cannot be held back. A failed
@@ -48,7 +52,9 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           REF_NAME: ${{ github.ref_name }}
-          PATH_LIST: python/agentdiet spec/vectors spec/compression uv.lock pyproject.toml
+          PATH_LIST: >-
+            python/agentdiet rust Cargo.toml Cargo.lock spec/vectors spec/compression
+            uv.lock pyproject.toml
         run: |
           if [ "$EVENT_NAME" != schedule ]; then
             echo "ref_list=$(jq -cn --arg ref "$REF_NAME" '[$ref]')" >> "$GITHUB_OUTPUT"
@@ -96,6 +102,7 @@ jobs:
         with:
           ref: ${{ matrix.ref }}
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
+      # builds the native module of agentdiet with the runner's Rust
       - name: Install the workspace
         working-directory: .
         run: uv sync --locked --all-packages
@@ -126,3 +133,36 @@ jobs:
       - name: The rest of the suite
         if: ${{ !cancelled() }}
         run: uv run pytest -v -m "$ALL" --ignore-glob "tests/test_properties_*.py"
+
+  fuzz:
+    needs: select
+    if: needs.select.outputs.ref_list != '[]'
+    name: fuzz ${{ matrix.target }} (${{ matrix.ref }})
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: ${{ fromJSON(needs.select.outputs.ref_list) }}
+        target: [json_reader, compression]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: rust/agentdiet
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ matrix.ref }}
+      - name: Install the nightly toolchain and cargo-fuzz
+        run: |
+          rustup toolchain install nightly --profile minimal
+          cargo install cargo-fuzz --locked --version 0.13.2
+      - name: Fuzz
+        env:
+          TARGET: ${{ matrix.target }}
+        run: cargo +nightly fuzz run "$TARGET" -- -max_total_time=900
+      # the input that failed, to reproduce with `cargo +nightly fuzz run <target> <file>`
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: failure()
+        with:
+          name: fuzz-${{ matrix.target }}-${{ strategy.job-index }}
+          path: rust/agentdiet/fuzz/artifacts

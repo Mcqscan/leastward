@@ -31,13 +31,13 @@ Usage tips:
 import re
 
 import pytest
+from agentdiet.biscuit import AuthorizationError, Biscuit, BiscuitBuilder, BlockBuilder, KeyPair
 from agentdiet.caveats import caveats as cv
 from agentdiet.caveats import decompiler as dc
 from agentdiet.caveats import errors as er
 from agentdiet.caveats import grammars as gr
 from agentdiet.resource_server import resource_server as rs
 from agentdiet.tool_schema import tool_schema as ts
-from biscuit_auth import AuthorizationError, Biscuit, BiscuitBuilder, BlockBuilder, KeyPair
 
 SERVER_NAME = "mail.b.com"
 TOOL_NAME = "send"
@@ -80,7 +80,7 @@ def token(root_key_pair):
 
 def restrict(token, constraint_list):
     """Append one caveat block holding constraint_list for the tool."""
-    policy = cv.ToolPolicy(SERVER_NAME, TOOL_NAME, constraint_list)
+    policy = cv.ToolPolicy(server=SERVER_NAME, tool=TOOL_NAME, constraints=constraint_list)
     return token.append(cv.compile_caveat_block([policy], SCHEMA_BY_TOOL_DICT))
 
 
@@ -99,7 +99,7 @@ def is_allowed(token, arguments_dict):
 
 def compile_source(constraint_list):
     """Return the Datalog of a caveat block holding constraint_list."""
-    policy = cv.ToolPolicy(SERVER_NAME, TOOL_NAME, constraint_list)
+    policy = cv.ToolPolicy(server=SERVER_NAME, tool=TOOL_NAME, constraints=constraint_list)
     return str(cv.compile_caveat_block([policy], SCHEMA_BY_TOOL_DICT))
 
 
@@ -141,7 +141,7 @@ EMAIL_CASE_LIST = [
 
 @pytest.mark.parametrize(("value", "expected"), EMAIL_CASE_LIST)
 def test_email_in_domain(token, value, expected):
-    restricted = restrict(token, [cv.EmailInDomain(["value"], ["foo.com", "bar.org"])])
+    restricted = restrict(token, [cv.EmailInDomain(path=["value"], domains=["foo.com", "bar.org"])])
     assert is_allowed(restricted, {"value": value}) is expected
 
 
@@ -156,7 +156,7 @@ def test_email_in_domain(token, value, expected):
     ("alice@foo.com.evil.com", False),
 ])
 def test_email_in_domain_with_subdomains(token, value, expected):
-    restricted = restrict(token, [cv.EmailInDomain(["value"], ["foo.com"],
+    restricted = restrict(token, [cv.EmailInDomain(path=["value"], domains=["foo.com"],
                                                    include_subdomains=True)])
     assert is_allowed(restricted, {"value": value}) is expected
 
@@ -177,7 +177,7 @@ def test_email_in_domain_with_subdomains(token, value, expected):
     ("alice@foo.com,\nbob@foo.com", False),
 ])
 def test_email_list_in_domain(token, value, expected):
-    restricted = restrict(token, [cv.EmailListInDomain(["value"], ["foo.com"])])
+    restricted = restrict(token, [cv.EmailListInDomain(path=["value"], domains=["foo.com"])])
     assert is_allowed(restricted, {"value": value}) is expected
 
 
@@ -222,7 +222,7 @@ URL_CASE_LIST = [
 
 @pytest.mark.parametrize(("value", "expected"), URL_CASE_LIST)
 def test_url_host_in(token, value, expected):
-    restricted = restrict(token, [cv.UrlHostIn(["value"], ["foo.com"])])
+    restricted = restrict(token, [cv.UrlHostIn(path=["value"], hosts=["foo.com"])])
     assert is_allowed(restricted, {"value": value}) is expected
 
 
@@ -238,8 +238,8 @@ def test_url_host_in(token, value, expected):
     ([5000], ("git",), "git://foo.com/", False),
 ])
 def test_url_host_in_ports(token, port_list, scheme_list, value, expected):
-    restricted = restrict(token, [cv.UrlHostIn(["value"], ["foo.com"], scheme_list=scheme_list,
-                                               port_list=port_list)])
+    restricted = restrict(token, [cv.UrlHostIn(path=["value"], hosts=["foo.com"],
+                                               schemes=scheme_list, ports=port_list)])
     assert is_allowed(restricted, {"value": value}) is expected
 
 
@@ -276,7 +276,7 @@ PATH_CASE_LIST = [
 
 @pytest.mark.parametrize(("value", "expected"), PATH_CASE_LIST)
 def test_path_beneath(token, value, expected):
-    restricted = restrict(token, [cv.PathBeneath(["value"], "/data/alice/")])
+    restricted = restrict(token, [cv.PathBeneath(path=["value"], root="/data/alice/")])
     assert is_allowed(restricted, {"value": value}) is expected
 
 
@@ -290,7 +290,7 @@ def test_path_beneath(token, value, expected):
     ("x", False),
 ])
 def test_path_beneath_root(token, value, expected):
-    restricted = restrict(token, [cv.PathBeneath(["value"], "/")])
+    restricted = restrict(token, [cv.PathBeneath(path=["value"], root="/")])
     assert is_allowed(restricted, {"value": value}) is expected
 
 
@@ -313,12 +313,12 @@ def test_path_beneath_root(token, value, expected):
     ("agent/x\n", False),
 ])
 def test_name_prefix(token, value, expected):
-    restricted = restrict(token, [cv.NamePrefix(["value"], "agent/")])
+    restricted = restrict(token, [cv.NamePrefix(path=["value"], prefix="agent/")])
     assert is_allowed(restricted, {"value": value}) is expected
 
 
 def test_name_prefix_junction_is_checked(token):
-    restricted = restrict(token, [cv.NamePrefix(["value"], "projects/p1.")])
+    restricted = restrict(token, [cv.NamePrefix(path=["value"], prefix="projects/p1.")])
     assert is_allowed(restricted, {"value": "projects/p1.x"})
     assert not is_allowed(restricted, {"value": "projects/p1../x"})
 
@@ -333,7 +333,7 @@ def test_name_prefix_junction_is_checked(token):
     ("\U0001f600a", False),
 ])
 def test_max_length_counts_bytes(token, value, expected):
-    restricted = restrict(token, [cv.MaxLength(["value"], 4)])
+    restricted = restrict(token, [cv.MaxLength(path=["value"], max=4)])
     assert is_allowed(restricted, {"value": value}) is expected
 
 
@@ -347,17 +347,17 @@ def test_max_length_counts_bytes(token, value, expected):
     (["a", "b", {"k": "c"}], False),
 ])
 def test_max_items(token, value_list, expected):
-    restricted = restrict(token, [cv.MaxItems(["values"], 2)])
+    restricted = restrict(token, [cv.MaxItems(path=["values"], max=2)])
     assert is_allowed(restricted, {"values": value_list}) is expected
 
 
 def test_max_items_absent_array_passes(token):
-    restricted = restrict(token, [cv.MaxItems(["values"], 2)])
+    restricted = restrict(token, [cv.MaxItems(path=["values"], max=2)])
     assert is_allowed(restricted, {})
 
 
 def test_max_items_zero_allows_only_empty(token):
-    restricted = restrict(token, [cv.MaxItems(["values"], 0)])
+    restricted = restrict(token, [cv.MaxItems(path=["values"], max=0)])
     assert is_allowed(restricted, {"values": []})
     assert not is_allowed(restricted, {"values": ["a"]})
 
@@ -379,13 +379,14 @@ def test_max_items_zero_allows_only_empty(token):
     (["value"], {"other": "x"}, True),
 ])
 def test_absent(token, path_list, arguments_dict, expected):
-    restricted = restrict(token, [cv.Absent(path_list)])
+    restricted = restrict(token, [cv.Absent(path=path_list)])
     assert is_allowed(restricted, arguments_dict) is expected
 
 
 def test_absent_on_an_untyped_argument(root_key_pair):
     schema = {"type": "object", "properties": {"any": {}}}
-    policy = cv.ToolPolicy(SERVER_NAME, TOOL_NAME, [cv.Absent(["any"])])
+    policy = cv.ToolPolicy(server=SERVER_NAME, tool=TOOL_NAME,
+                           constraints=[cv.Absent(path=["any"])])
     granted = cv.compile_grant_block([policy], {(SERVER_NAME, TOOL_NAME): schema}).build(
         root_key_pair.private_key)
 
@@ -403,24 +404,24 @@ def test_absent_on_an_untyped_argument(root_key_pair):
 
 def test_absent_refuses_an_unknown_path():
     with pytest.raises(er.PolicyError) as error_info:
-        compile_source([cv.Absent(["missing"])])
+        compile_source([cv.Absent(path=["missing"])])
     assert error_info.value.code == er.UNKNOWN_PATH
 
 
 def test_absent_reads_back():
-    source = compile_source([cv.Absent(["filter", "region"])])
+    source = compile_source([cv.Absent(path=["filter", "region"])])
     recognized_list = [dc.recognize_check(line.strip().rstrip(";"), SCHEMA_BY_TOOL_DICT)
                        for line in source.splitlines() if line.startswith("reject if")]
     assert [recognized.constraint for recognized in recognized_list] == [
-        cv.Absent(["filter", "region"])] * 2
+        cv.Absent(path=["filter", "region"])] * 2
 
 
 def test_absent_texts():
-    absent = cv.Absent(["filter", "region"])
-    assert absent.describe() == "`filter.region`: must be left out"
-    assert absent.explain_violation("eu") == (
+    absent = cv.Absent(path=["filter", "region"])
+    assert cv.describe(absent) == "`filter.region`: must be left out"
+    assert cv.explain_violation(absent, "eu") == (
         "`filter.region` must be left out; this token does not allow it")
-    assert absent.to_schema_fragment() is None
+    assert cv.to_schema_fragment(absent) is None
 
 
 @pytest.mark.parametrize(("value", "expected"), [
@@ -441,32 +442,38 @@ def test_absent_texts():
     (" foo.com", False),
 ])
 def test_url_host_in_default_scheme(token, value, expected):
-    restricted = restrict(token, [cv.UrlHostIn(["value"], ["foo.com"],
-                                               scheme_list=("https", "http"),
-                                               port_list=[80, 443], default_scheme="http")])
+    restricted = restrict(token, [cv.UrlHostIn(path=["value"], hosts=["foo.com"],
+                                               schemes=("https", "http"),
+                                               ports=[80, 443], default_scheme="http")])
     assert is_allowed(restricted, {"value": value}) is expected
 
 
 def test_url_host_in_default_scheme_comes_first():
-    url = cv.UrlHostIn(["value"], ["foo.com"], scheme_list=("https", "HTTP"),
+    url = cv.UrlHostIn(path=["value"], hosts=["foo.com"], schemes=("https", "HTTP"),
                        default_scheme="Http")
-    assert url.scheme_list == ["http", "https"] and url.default_scheme == "http"
-    assert url == cv.UrlHostIn(["value"], ["foo.com"], scheme_list=("http", "https"),
+    assert url.schemes == ["http", "https"] and url.default_scheme == "http"
+    assert url == cv.UrlHostIn(path=["value"], hosts=["foo.com"], schemes=("http", "https"),
                                default_scheme="http")
-    assert url.describe() == ("`value`: a URL (http or https, or without a scheme for http) "
-                              "on foo.com, without user info (required)")
+    assert cv.describe(url) == ("`value`: a URL (http or https, or without a scheme for http) "
+                               "on foo.com, without user info (required)")
 
 
-@pytest.mark.parametrize("default_scheme", ["ftp", "", 1, ["http"]])
-def test_url_host_in_default_scheme_outside_the_schemes(default_scheme):
+@pytest.mark.parametrize(("default_scheme", "code"), [
+    ("ftp", er.PARAMETER_GRAMMAR),
+    # not a scheme name at all: refused as a malformed field
+    ("", er.INVALID_PARAMETER),
+    (1, er.INVALID_PARAMETER),
+    (["http"], er.INVALID_PARAMETER),
+])
+def test_url_host_in_default_scheme_outside_the_schemes(default_scheme, code):
     with pytest.raises(er.PolicyError) as error_info:
-        cv.UrlHostIn(["value"], ["foo.com"], scheme_list=("https", "http"),
+        cv.UrlHostIn(path=["value"], hosts=["foo.com"], schemes=("https", "http"),
                      default_scheme=default_scheme)
-    assert error_info.value.code == er.PARAMETER_GRAMMAR
+    assert error_info.value.code == code
 
 
 def test_url_host_in_default_scheme_reads_back():
-    url = cv.UrlHostIn(["value"], ["foo.com"], scheme_list=("https", "http"),
+    url = cv.UrlHostIn(path=["value"], hosts=["foo.com"], schemes=("https", "http"),
                        default_scheme="http", required=False)
     source = compile_source([url])
     (line,) = [line for line in source.splitlines() if line.startswith("reject if")]
@@ -476,18 +483,21 @@ def test_url_host_in_default_scheme_reads_back():
 # fail-closed behaviour, on one representative of each grammar
 
 STRING_CONSTRAINT_FACTORY_LIST = [
-    pytest.param(lambda path, required: cv.EmailInDomain(path, ["foo.com"], required=required),
+    pytest.param(lambda path, required: cv.EmailInDomain(path=path, domains=["foo.com"],
+                                                         required=required),
                  "a@foo.com", id="email"),
-    pytest.param(lambda path, required: cv.EmailListInDomain(path, ["foo.com"],
+    pytest.param(lambda path, required: cv.EmailListInDomain(path=path, domains=["foo.com"],
                                                              required=required),
                  "a@foo.com", id="email_list"),
-    pytest.param(lambda path, required: cv.UrlHostIn(path, ["foo.com"], required=required),
+    pytest.param(lambda path, required: cv.UrlHostIn(path=path, hosts=["foo.com"],
+                                                     required=required),
                  "https://foo.com/", id="url"),
-    pytest.param(lambda path, required: cv.PathBeneath(path, "/data", required=required),
+    pytest.param(lambda path, required: cv.PathBeneath(path=path, root="/data", required=required),
                  "/data/x", id="path"),
-    pytest.param(lambda path, required: cv.NamePrefix(path, "agent/", required=required),
+    pytest.param(lambda path, required: cv.NamePrefix(path=path, prefix="agent/",
+                                                      required=required),
                  "agent/x", id="prefix"),
-    pytest.param(lambda path, required: cv.MaxLength(path, 10, required=required),
+    pytest.param(lambda path, required: cv.MaxLength(path=path, max=10, required=required),
                  "short", id="length"),
 ]
 
@@ -516,13 +526,16 @@ def test_optional_string_constraint_fails_closed(token, factory, good):
 
 
 ARRAY_CONSTRAINT_FACTORY_LIST = [
-    pytest.param(lambda required: cv.EmailInDomain(["values"], ["foo.com"], required=required),
+    pytest.param(lambda required: cv.EmailInDomain(path=["values"], domains=["foo.com"],
+                                                   required=required),
                  "a@foo.com", "a@evil.com", id="email"),
-    pytest.param(lambda required: cv.UrlHostIn(["values"], ["foo.com"], required=required),
+    pytest.param(lambda required: cv.UrlHostIn(path=["values"], hosts=["foo.com"],
+                                               required=required),
                  "https://foo.com/", "https://evil.com/", id="url"),
-    pytest.param(lambda required: cv.PathBeneath(["values"], "/data", required=required),
+    pytest.param(lambda required: cv.PathBeneath(path=["values"], root="/data", required=required),
                  "/data/x", "/etc/x", id="path"),
-    pytest.param(lambda required: cv.NamePrefix(["values"], "agent/", required=required),
+    pytest.param(lambda required: cv.NamePrefix(path=["values"], prefix="agent/",
+                                                required=required),
                  "agent/x", "main", id="prefix"),
 ]
 
@@ -557,23 +570,23 @@ def test_optional_array_checks_a_scalar_sent_in_its_place(token, factory, good, 
 
 
 def test_array_gets_default_max_items(token):
-    restricted = restrict(token, [cv.EmailInDomain(["values"], ["foo.com"])])
+    restricted = restrict(token, [cv.EmailInDomain(path=["values"], domains=["foo.com"])])
     full_list = [f"user{index}@foo.com" for index in range(cv.DEFAULT_MAX_ITEMS)]
     assert is_allowed(restricted, {"values": full_list})
     assert not is_allowed(restricted, {"values": [*full_list, "one@foo.com"]})
 
 
 def test_explicit_max_items_replaces_the_default(token):
-    restricted = restrict(token, [cv.EmailInDomain(["values"], ["foo.com"]),
-                                  cv.MaxItems(["values"], 30)])
+    restricted = restrict(token, [cv.EmailInDomain(path=["values"], domains=["foo.com"]),
+                                  cv.MaxItems(path=["values"], max=30)])
     assert is_allowed(restricted, {"values": [f"u{index}@foo.com" for index in range(30)]})
     assert not is_allowed(restricted, {"values": [f"u{index}@foo.com" for index in range(31)]})
 
 
 def test_two_blocks_intersect(token):
-    issuer_block = restrict(token, [cv.EmailInDomain(["value"], ["foo.com"],
+    issuer_block = restrict(token, [cv.EmailInDomain(path=["value"], domains=["foo.com"],
                                                      include_subdomains=True)])
-    attenuated = restrict(issuer_block, [cv.EmailInDomain(["value"], ["bar.foo.com"])])
+    attenuated = restrict(issuer_block, [cv.EmailInDomain(path=["value"], domains=["bar.foo.com"])])
     assert is_allowed(attenuated, {"value": "x@bar.foo.com"})
     assert not is_allowed(attenuated, {"value": "x@foo.com"})
     assert not is_allowed(attenuated, {"value": "x@baz.foo.com"})
@@ -581,19 +594,19 @@ def test_two_blocks_intersect(token):
 
 
 def test_constraint_only_applies_to_its_argument(token):
-    restricted = restrict(token, [cv.EmailInDomain(["value"], ["foo.com"])])
+    restricted = restrict(token, [cv.EmailInDomain(path=["value"], domains=["foo.com"])])
     assert is_allowed(restricted, {"value": "a@foo.com", "other": "a@evil.com"})
 
 
 @pytest.mark.parametrize("constraint", [
-    cv.EmailInDomain(["value"], ["foo.com"]),
-    cv.EmailListInDomain(["value"], ["foo.com"]),
-    cv.UrlHostIn(["value"], ["foo.com"]),
-    cv.PathBeneath(["value"], "/data"),
-    cv.NamePrefix(["value"], "agent/"),
-    cv.MaxLength(["value"], 1),
-    cv.MaxItems(["values"], 0),
-    cv.EmailInDomain(["values"], ["foo.com"]),
+    cv.EmailInDomain(path=["value"], domains=["foo.com"]),
+    cv.EmailListInDomain(path=["value"], domains=["foo.com"]),
+    cv.UrlHostIn(path=["value"], hosts=["foo.com"]),
+    cv.PathBeneath(path=["value"], root="/data"),
+    cv.NamePrefix(path=["value"], prefix="agent/"),
+    cv.MaxLength(path=["value"], max=1),
+    cv.MaxItems(path=["values"], max=0),
+    cv.EmailInDomain(path=["values"], domains=["foo.com"]),
 ])
 def test_listing_passes_typed_constraints(token, constraint):
     ts.authorize_listing(restrict(token, [constraint]), SERVER_NAME, TOOL_NAME, SCHEMA)
@@ -615,13 +628,13 @@ _ALLOW = ('check if mcp:projection($v), $v >= 2;\n'
 
 GOLDEN_CASE_LIST = [
     pytest.param(
-        [cv.EmailInDomain(["value"], ["Foo.com"])],
+        [cv.EmailInDomain(path=["value"], domains=["Foo.com"])],
         _ALLOW
         + f'check if {_CHECK_GUARD} or mcp:arg(["value"], $v), '
           f'$v.matches("^{_LOCAL}@(?:[Ff][Oo][Oo]\\.[Cc][Oo][Mm])$") or mcp:listing(true);\n',
         id="email-required"),
     pytest.param(
-        [cv.EmailInDomain(["value"], ["foo.com", "bar.org"], include_subdomains=True,
+        [cv.EmailInDomain(path=["value"], domains=["foo.com", "bar.org"], include_subdomains=True,
                           required=False)],
         _ALLOW
         + f'reject if {_GUARD}, mcp:arg(["value"], $v), '
@@ -629,7 +642,7 @@ GOLDEN_CASE_LIST = [
           f'|[Bb][Aa][Rr]\\.[Oo][Rr][Gg])$"));\n',
         id="email-optional-subdomains"),
     pytest.param(
-        [cv.EmailInDomain(["values"], ["foo.com"])],
+        [cv.EmailInDomain(path=["values"], domains=["foo.com"])],
         _ALLOW
         + f'reject if {_GUARD}, mcp:arg($p, $v), $p.starts_with(["values"]), '
           f'!($v.matches("^{_LOCAL}@(?:[Ff][Oo][Oo]\\.[Cc][Oo][Mm])$"));\n'
@@ -639,15 +652,15 @@ GOLDEN_CASE_LIST = [
         + f'reject if {_GUARD}, mcp:arg_container(["values", 20], $item_kind);\n',
         id="email-array"),
     pytest.param(
-        [cv.EmailListInDomain(["value"], ["foo.com"])],
+        [cv.EmailListInDomain(path=["value"], domains=["foo.com"])],
         _ALLOW
         + f'check if {_CHECK_GUARD} or mcp:arg(["value"], $v), '
           f'$v.matches("^{_LOCAL}@(?:[Ff][Oo][Oo]\\.[Cc][Oo][Mm])'
           f'(?:, ?{_LOCAL}@(?:[Ff][Oo][Oo]\\.[Cc][Oo][Mm]))*$") or mcp:listing(true);\n',
         id="email-list"),
     pytest.param(
-        [cv.UrlHostIn(["value"], ["foo.com"], scheme_list=("https", "http"),
-                      port_list=[443, 80])],
+        [cv.UrlHostIn(path=["value"], hosts=["foo.com"], schemes=("https", "http"),
+                      ports=[443, 80])],
         _ALLOW
         + f'check if {_CHECK_GUARD} or mcp:arg(["value"], $v), '
           f'$v.matches("^(?:[Hh][Tt][Tt][Pp][Ss]|[Hh][Tt][Tt][Pp])://'
@@ -655,7 +668,7 @@ GOLDEN_CASE_LIST = [
           f'or mcp:listing(true);\n',
         id="url-ports"),
     pytest.param(
-        [cv.UrlHostIn(["value"], ["foo.com"], include_subdomains=True)],
+        [cv.UrlHostIn(path=["value"], hosts=["foo.com"], include_subdomains=True)],
         _ALLOW
         + f'check if {_CHECK_GUARD} or mcp:arg(["value"], $v), '
           f'$v.matches("^(?:[Hh][Tt][Tt][Pp][Ss])://(?:{_LABEL}\\.)*'
@@ -663,31 +676,31 @@ GOLDEN_CASE_LIST = [
           f'or mcp:listing(true);\n',
         id="url-subdomains"),
     pytest.param(
-        [cv.PathBeneath(["value"], "/data/my files/")],
+        [cv.PathBeneath(path=["value"], root="/data/my files/")],
         _ALLOW
         + f'check if {_CHECK_GUARD} or mcp:arg(["value"], $v), '
           f'$v.matches("^/data/my files(?:/{_SEGMENT})*$") or mcp:listing(true);\n',
         id="path"),
     pytest.param(
-        [cv.PathBeneath(["value"], "/")],
+        [cv.PathBeneath(path=["value"], root="/")],
         _ALLOW
         + f'check if {_CHECK_GUARD} or mcp:arg(["value"], $v), '
           f'$v.matches("^/(?:{_SEGMENT}(?:/{_SEGMENT})*)?$") or mcp:listing(true);\n',
         id="path-root"),
     pytest.param(
-        [cv.NamePrefix(["value"], "agent/v1.")],
+        [cv.NamePrefix(path=["value"], prefix="agent/v1.")],
         _ALLOW
         + f'check if {_CHECK_GUARD} or mcp:arg(["value"], $v), '
           f'$v.matches("^agent/v1\\.[A-Za-z0-9._/-]*$") && !$v.contains("..") '
           f'&& !$v.contains("//") && !$v.ends_with(".lock") or mcp:listing(true);\n',
         id="prefix"),
     pytest.param(
-        [cv.MaxLength(["value"], 100, required=False)],
+        [cv.MaxLength(path=["value"], max=100, required=False)],
         _ALLOW
         + f'reject if {_GUARD}, mcp:arg(["value"], $v), !($v.length() <= 100);\n',
         id="max-length"),
     pytest.param(
-        [cv.MaxItems(["values"], 3)],
+        [cv.MaxItems(path=["values"], max=3)],
         _ALLOW
         + f'reject if {_GUARD}, mcp:arg(["values", 3], $item);\n'
         + f'reject if {_GUARD}, mcp:arg_container(["values", 3], $item_kind);\n',
@@ -730,10 +743,10 @@ EMAIL_COST = get_cost(gr.build_email_pattern(["foo.com"], False))
 
 def test_pattern_cost_counts_strings():
     count = int(cv.MAX_PATTERN_COST // EMAIL_COST)
-    constraint_list = [cv.EmailInDomain([f"string_{index}"], ["foo.com"])
+    constraint_list = [cv.EmailInDomain(path=[f"string_{index}"], domains=["foo.com"])
                        for index in range(count)]
     compile_source(constraint_list)
-    constraint_list.append(cv.EmailInDomain(["value"], ["foo.com"]))
+    constraint_list.append(cv.EmailInDomain(path=["value"], domains=["foo.com"]))
     with pytest.raises(ValueError, match="ms per call"):
         compile_source(constraint_list)
 
@@ -741,20 +754,22 @@ def test_pattern_cost_counts_strings():
 def test_pattern_cost_counts_array_items():
     # each array at the default item bound
     count = int(cv.MAX_PATTERN_COST // (EMAIL_COST * cv.DEFAULT_MAX_ITEMS))
-    constraint_list = [cv.EmailInDomain([f"array_{index}"], ["foo.com"])
+    constraint_list = [cv.EmailInDomain(path=[f"array_{index}"], domains=["foo.com"])
                        for index in range(count)]
     compile_source(constraint_list)
     with pytest.raises(ValueError, match="ms per call"):
-        compile_source([*constraint_list, cv.EmailInDomain([f"array_{count}"], ["foo.com"])])
+        compile_source([*constraint_list,
+                        cv.EmailInDomain(path=[f"array_{count}"], domains=["foo.com"])])
 
 
 def test_pattern_cost_uses_explicit_max_items():
     count = int(cv.MAX_PATTERN_COST // get_cost(
         gr.build_url_pattern(["foo.com"], False, ["https"], None)))
-    compile_source([cv.UrlHostIn(["values"], ["foo.com"]), cv.MaxItems(["values"], count)])
+    compile_source([cv.UrlHostIn(path=["values"], hosts=["foo.com"]),
+                    cv.MaxItems(path=["values"], max=count)])
     with pytest.raises(ValueError, match="ms per call"):
-        compile_source([cv.UrlHostIn(["values"], ["foo.com"]),
-                        cv.MaxItems(["values"], count + 1)])
+        compile_source([cv.UrlHostIn(path=["values"], hosts=["foo.com"]),
+                        cv.MaxItems(path=["values"], max=count + 1)])
 
 
 def test_pattern_cost_grows_with_the_pattern():
@@ -762,32 +777,32 @@ def test_pattern_cost_grows_with_the_pattern():
     count = int(cv.MAX_PATTERN_COST // get_cost(
         gr.build_email_pattern(domain_list, False)))
     assert cv.DEFAULT_MAX_ITEMS <= count < 2 * cv.DEFAULT_MAX_ITEMS
-    compile_source([cv.EmailInDomain(["values"], domain_list)])
+    compile_source([cv.EmailInDomain(path=["values"], domains=domain_list)])
     with pytest.raises(ValueError, match="ms per call"):
-        compile_source([cv.EmailInDomain(["values"], domain_list),
-                        cv.MaxItems(["values"], count + 1)])
+        compile_source([cv.EmailInDomain(path=["values"], domains=domain_list),
+                        cv.MaxItems(path=["values"], max=count + 1)])
 
 
 def test_length_and_items_cost_nothing():
-    constraint_list = [cv.MaxLength([f"string_{index}"], 10) for index in range(200)]
+    constraint_list = [cv.MaxLength(path=[f"string_{index}"], max=10) for index in range(200)]
     compile_source(constraint_list)
 
 
 # compile-time refusals
 
 @pytest.mark.parametrize("constraint", [
-    cv.EmailInDomain(["since"], ["foo.com"]),
-    cv.EmailInDomain(["count"], ["foo.com"]),
-    cv.EmailInDomain(["mixed"], ["foo.com"]),
-    cv.EmailInDomain(["filter"], ["foo.com"]),
-    cv.EmailInDomain(["numbers"], ["foo.com"]),
-    cv.EmailInDomain(["nested"], ["foo.com"]),
-    cv.EmailInDomain(["unknown"], ["foo.com"]),
-    cv.EmailListInDomain(["values"], ["foo.com"]),
-    cv.MaxLength(["values"], 10),
-    cv.MaxLength(["count"], 10),
-    cv.MaxItems(["value"], 1),
-    cv.PathBeneath(["count"], "/data"),
+    cv.EmailInDomain(path=["since"], domains=["foo.com"]),
+    cv.EmailInDomain(path=["count"], domains=["foo.com"]),
+    cv.EmailInDomain(path=["mixed"], domains=["foo.com"]),
+    cv.EmailInDomain(path=["filter"], domains=["foo.com"]),
+    cv.EmailInDomain(path=["numbers"], domains=["foo.com"]),
+    cv.EmailInDomain(path=["nested"], domains=["foo.com"]),
+    cv.EmailInDomain(path=["unknown"], domains=["foo.com"]),
+    cv.EmailListInDomain(path=["values"], domains=["foo.com"]),
+    cv.MaxLength(path=["values"], max=10),
+    cv.MaxLength(path=["count"], max=10),
+    cv.MaxItems(path=["value"], max=1),
+    cv.PathBeneath(path=["count"], root="/data"),
 ])
 def test_wrong_argument_type_is_rejected_at_compile_time(constraint):
     with pytest.raises(ValueError):
@@ -795,41 +810,41 @@ def test_wrong_argument_type_is_rejected_at_compile_time(constraint):
 
 
 @pytest.mark.parametrize("factory", [
-    lambda: cv.EmailInDomain(["value"], []),
-    lambda: cv.EmailInDomain(["value"], "foo.com"),
-    lambda: cv.EmailInDomain(["value"], ["bücher.de"]),
-    lambda: cv.EmailInDomain(["value"], ["foo.com."]),
-    lambda: cv.EmailInDomain(["value"], [".foo.com"]),
-    lambda: cv.EmailInDomain(["value"], ["foo..com"]),
-    lambda: cv.EmailInDomain(["value"], ["-foo.com"]),
-    lambda: cv.EmailInDomain(["value"], ["foo_bar.com"]),
-    lambda: cv.EmailInDomain(["value"], ["127.0.0.1"]),
-    lambda: cv.EmailInDomain(["value"], ["foo.123"]),
-    lambda: cv.EmailInDomain(["value"], ["0x7f000001"]),
-    lambda: cv.EmailInDomain(["value"], ["a" * 64 + ".com"]),
-    lambda: cv.EmailInDomain(["value"], ["foo.com|evil.com"]),
-    lambda: cv.EmailInDomain(["value"], ["foo.com"], include_subdomains="yes"),
-    lambda: cv.UrlHostIn(["value"], ["foo.com"], scheme_list=()),
-    lambda: cv.UrlHostIn(["value"], ["foo.com"], scheme_list=("ht tp",)),
-    lambda: cv.UrlHostIn(["value"], ["foo.com"], scheme_list="https"),
-    lambda: cv.UrlHostIn(["value"], ["foo.com"], port_list=[0]),
-    lambda: cv.UrlHostIn(["value"], ["foo.com"], port_list=[65536]),
-    lambda: cv.UrlHostIn(["value"], ["foo.com"], port_list=[True]),
-    lambda: cv.UrlHostIn(["value"], ["foo.com"], port_list=[]),
-    lambda: cv.PathBeneath(["value"], "data"),
-    lambda: cv.PathBeneath(["value"], "/data/../etc"),
-    lambda: cv.PathBeneath(["value"], "/data/./x"),
-    lambda: cv.PathBeneath(["value"], "/data//x"),
-    lambda: cv.PathBeneath(["value"], "/data\\x"),
-    lambda: cv.PathBeneath(["value"], "/data/café"),
-    lambda: cv.NamePrefix(["value"], ""),
-    lambda: cv.NamePrefix(["value"], "a..b"),
-    lambda: cv.NamePrefix(["value"], "a//b"),
-    lambda: cv.NamePrefix(["value"], "a b"),
-    lambda: cv.NamePrefix(["value"], 'a"b'),
-    lambda: cv.MaxLength(["value"], -1),
-    lambda: cv.MaxLength(["value"], True),
-    lambda: cv.MaxItems(["values"], 1.5),
+    lambda: cv.EmailInDomain(path=["value"], domains=[]),
+    lambda: cv.EmailInDomain(path=["value"], domains="foo.com"),
+    lambda: cv.EmailInDomain(path=["value"], domains=["bücher.de"]),
+    lambda: cv.EmailInDomain(path=["value"], domains=["foo.com."]),
+    lambda: cv.EmailInDomain(path=["value"], domains=[".foo.com"]),
+    lambda: cv.EmailInDomain(path=["value"], domains=["foo..com"]),
+    lambda: cv.EmailInDomain(path=["value"], domains=["-foo.com"]),
+    lambda: cv.EmailInDomain(path=["value"], domains=["foo_bar.com"]),
+    lambda: cv.EmailInDomain(path=["value"], domains=["127.0.0.1"]),
+    lambda: cv.EmailInDomain(path=["value"], domains=["foo.123"]),
+    lambda: cv.EmailInDomain(path=["value"], domains=["0x7f000001"]),
+    lambda: cv.EmailInDomain(path=["value"], domains=["a" * 64 + ".com"]),
+    lambda: cv.EmailInDomain(path=["value"], domains=["foo.com|evil.com"]),
+    lambda: cv.EmailInDomain(path=["value"], domains=["foo.com"], include_subdomains="yes"),
+    lambda: cv.UrlHostIn(path=["value"], hosts=["foo.com"], schemes=()),
+    lambda: cv.UrlHostIn(path=["value"], hosts=["foo.com"], schemes=("ht tp",)),
+    lambda: cv.UrlHostIn(path=["value"], hosts=["foo.com"], schemes="https"),
+    lambda: cv.UrlHostIn(path=["value"], hosts=["foo.com"], ports=[0]),
+    lambda: cv.UrlHostIn(path=["value"], hosts=["foo.com"], ports=[65536]),
+    lambda: cv.UrlHostIn(path=["value"], hosts=["foo.com"], ports=[True]),
+    lambda: cv.UrlHostIn(path=["value"], hosts=["foo.com"], ports=[]),
+    lambda: cv.PathBeneath(path=["value"], root="data"),
+    lambda: cv.PathBeneath(path=["value"], root="/data/../etc"),
+    lambda: cv.PathBeneath(path=["value"], root="/data/./x"),
+    lambda: cv.PathBeneath(path=["value"], root="/data//x"),
+    lambda: cv.PathBeneath(path=["value"], root="/data\\x"),
+    lambda: cv.PathBeneath(path=["value"], root="/data/café"),
+    lambda: cv.NamePrefix(path=["value"], prefix=""),
+    lambda: cv.NamePrefix(path=["value"], prefix="a..b"),
+    lambda: cv.NamePrefix(path=["value"], prefix="a//b"),
+    lambda: cv.NamePrefix(path=["value"], prefix="a b"),
+    lambda: cv.NamePrefix(path=["value"], prefix='a"b'),
+    lambda: cv.MaxLength(path=["value"], max=-1),
+    lambda: cv.MaxLength(path=["value"], max=True),
+    lambda: cv.MaxItems(path=["values"], max=1.5),
 ])
 def test_invalid_parameter_is_rejected(factory):
     with pytest.raises(ValueError):
@@ -837,16 +852,16 @@ def test_invalid_parameter_is_rejected(factory):
 
 
 def test_parameters_are_normalized():
-    assert cv.EmailInDomain(["value"], ["FOO.com", "foo.com"]).domain_list == ["foo.com"]
-    url = cv.UrlHostIn(["value"], ["foo.com"], scheme_list=["HTTPS"], port_list=[443, 443])
-    assert url.scheme_list == ["https"]
-    assert url.port_list == [443]
-    assert cv.PathBeneath(["value"], "/data/").root == "/data"
-    assert cv.PathBeneath(["value"], "/").root == "/"
+    assert cv.EmailInDomain(path=["value"], domains=["FOO.com", "foo.com"]).domains == ["foo.com"]
+    url = cv.UrlHostIn(path=["value"], hosts=["foo.com"], schemes=["HTTPS"], ports=[443, 443])
+    assert url.schemes == ["https"]
+    assert url.ports == [443]
+    assert cv.PathBeneath(path=["value"], root="/data/").root == "/data"
+    assert cv.PathBeneath(path=["value"], root="/").root == "/"
 
 
 def test_ascii_domain_in_a_labels_is_accepted(token):
-    restricted = restrict(token, [cv.EmailInDomain(["value"], ["xn--bcher-kva.de"])])
+    restricted = restrict(token, [cv.EmailInDomain(path=["value"], domains=["xn--bcher-kva.de"])])
     assert is_allowed(restricted, {"value": "a@xn--bcher-kva.de"})
     assert not is_allowed(restricted, {"value": "a@bücher.de"})
 
@@ -854,7 +869,7 @@ def test_ascii_domain_in_a_labels_is_accepted(token):
 # compiler version
 
 def test_grant_block_carries_the_compiler_version():
-    builder = cv.compile_grant_block([cv.ToolPolicy(SERVER_NAME, TOOL_NAME)],
+    builder = cv.compile_grant_block([cv.ToolPolicy(server=SERVER_NAME, tool=TOOL_NAME)],
                                      SCHEMA_BY_TOOL_DICT)
     assert f"ad:compiler({cv.COMPILER_VERSION});" in str(builder)
 
@@ -873,7 +888,7 @@ def raw_token(root_key_pair):
 
 
 def test_compiler_check(root_key_pair, raw_token):
-    granted = cv.compile_grant_block([cv.ToolPolicy(SERVER_NAME, TOOL_NAME)],
+    granted = cv.compile_grant_block([cv.ToolPolicy(server=SERVER_NAME, tool=TOOL_NAME)],
                                      SCHEMA_BY_TOOL_DICT).build(root_key_pair.private_key)
     _authorize_with_compiler_check(granted)
     with pytest.raises(AuthorizationError):
@@ -885,7 +900,7 @@ def test_compiler_check(root_key_pair, raw_token):
 
 def test_compiler_fact_of_an_appended_block_does_not_count(raw_token):
     forged = raw_token.append(cv.compile_caveat_block(
-        [cv.ToolPolicy(SERVER_NAME, TOOL_NAME)], SCHEMA_BY_TOOL_DICT))
+        [cv.ToolPolicy(server=SERVER_NAME, tool=TOOL_NAME)], SCHEMA_BY_TOOL_DICT))
     forged = forged.append(BlockBuilder("ad:compiler(99);"))
     with pytest.raises(AuthorizationError):
         _authorize_with_compiler_check(forged)
@@ -907,7 +922,7 @@ def test_resource_server_lists_no_tool_for_tokens_without_compiler_version(
         raw_token, root_key_pair):
     resource_uri = "https://mcp.b.com/mcp"
     assert rs.get_listed_tool_set(raw_token, SERVER_NAME, {TOOL_NAME: SCHEMA}, resource_uri) == set()
-    granted = cv.compile_grant_block([cv.ToolPolicy(SERVER_NAME, TOOL_NAME)],
+    granted = cv.compile_grant_block([cv.ToolPolicy(server=SERVER_NAME, tool=TOOL_NAME)],
                                      SCHEMA_BY_TOOL_DICT).build(root_key_pair.private_key)
     assert rs.get_listed_tool_set(granted, SERVER_NAME, {TOOL_NAME: SCHEMA}, resource_uri) == {
         TOOL_NAME}

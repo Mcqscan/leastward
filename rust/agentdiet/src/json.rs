@@ -257,7 +257,10 @@ impl fmt::Display for ReadError {
             ReadError::Syntax { message, offset } => {
                 write!(formatter, "not JSON: {message} at byte {offset}")
             }
-            ReadError::DuplicateName(name) => write!(formatter, "duplicate member name {name:?}"),
+            ReadError::DuplicateName(name) => {
+                let quoted = crate::projection::python_str_repr(name);
+                write!(formatter, "duplicate member name {quoted}")
+            }
             ReadError::TooDeep => write!(formatter, "nested deeper than the limit"),
             ReadError::Surrogate => write!(formatter, "a string holds a UTF-16 surrogate"),
         }

@@ -34,11 +34,11 @@ Usage tips:
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from agentdiet.biscuit import BiscuitBuilder
 from agentdiet.caveats import caveats as cv
 from agentdiet.mcp_server.mcp_server import ServerAuthorization
 from agentdiet.resource_server.listing import DESCRIPTION_HEADER
 from agentdiet.resource_server.resource_server import TrustedIssuer
-from biscuit_auth import BiscuitBuilder
 from conftest import (
     AUTHORIZATION_SERVER,
     PROTOCOL_VERSION,
@@ -52,9 +52,9 @@ from starlette.testclient import TestClient
 
 RESOURCE_URI = f"{PUBLIC_BASE_URL}/orders/mcp"
 METADATA_URL = f"{PUBLIC_BASE_URL}/.well-known/oauth-protected-resource/orders/mcp"
-QUERY_POLICY = cv.ToolPolicy("orders", "query_orders", [cv.AtMost(["amount"], 100,
+QUERY_POLICY = cv.ToolPolicy(server="orders", tool="query_orders", constraints=[cv.AtMost(path=["amount"], max=100,
                                                                  required=False)])
-DELETE_POLICY = cv.ToolPolicy("orders", "delete_orders", [cv.Equals(["customer"], "alice")])
+DELETE_POLICY = cv.ToolPolicy(server="orders", tool="delete_orders", constraints=[cv.Equals(path=["customer"], value="alice")])
 
 
 @pytest.fixture
@@ -236,8 +236,8 @@ def test_denied_call(target, make_token):
 
 
 def test_caveat_block_narrows_calls(target, make_token):
-    caveat_policy = cv.ToolPolicy("orders", "query_orders",
-                                  [cv.AtMost(["amount"], 20, required=False)])
+    caveat_policy = cv.ToolPolicy(server="orders", tool="query_orders",
+                                  constraints=[cv.AtMost(path=["amount"], max=20, required=False)])
     token = make_token([QUERY_POLICY], caveat_policy_list=[caveat_policy])
 
     assert read_message(_call(target, token, "query_orders",
@@ -246,8 +246,8 @@ def test_caveat_block_narrows_calls(target, make_token):
                               {"customer": "alice", "amount": 50}))["result"]["isError"] is True
 
 
-EMAIL_POLICY = cv.ToolPolicy("orders", "query_orders",
-                            [cv.EmailInDomain(["customer"], ["foo.com"])])
+EMAIL_POLICY = cv.ToolPolicy(server="orders", tool="query_orders",
+                            constraints=[cv.EmailInDomain(path=["customer"], domains=["foo.com"])])
 
 
 @pytest.mark.parametrize(("customer", "expected_error"), [

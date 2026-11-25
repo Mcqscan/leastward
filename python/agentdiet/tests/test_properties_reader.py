@@ -44,11 +44,11 @@ Usage tips:
 import json
 import re
 
+from agentdiet.biscuit import BiscuitBuilder, BlockBuilder, Check, DataLogError, KeyPair
 from agentdiet.caveats import caveats as cv
 from agentdiet.caveats import decompiler as dc
 from agentdiet.caveats import errors
 from agentdiet.tool_schema import tool_schema as ts
-from biscuit_auth import BiscuitBuilder, BlockBuilder, Check, DataLogError, KeyPair
 from hypothesis import assume, event, example, given
 from hypothesis import strategies as st
 from strategies import UNSAFE_CHARACTER_LIST, edge_integers, edge_text
@@ -246,7 +246,8 @@ def recompile(constraint, pair, schema):
     Returns (statement list, None), or ([], the code of the refusal).
     """
     try:
-        block = cv.compile_caveat_block([cv.ToolPolicy(*pair, [constraint])], {pair: schema})
+        block = cv.compile_caveat_block(
+            [cv.ToolPolicy(server=pair[0], tool=pair[1], constraints=[constraint])], {pair: schema})
     except errors.PolicyError as error:
         return [], error.code
     return [sorted_sets(item) for item in ts.get_block_statement_list(
@@ -263,7 +264,9 @@ def check_reads_as_itself(statement):
     SCHEMA does not fit (a path it lacks, a value of another type than its
     argument) is read for what it does (section 8.3): it must recompile on a
     schema built for its path; one with a value no compiler accepts must
-    hold its path as written.
+    hold its path as written. With SCHEMA, a check is read as a constraint
+    only when the constraint compiles back to it (the round trip): a check
+    left unrecognised there must not.
     """
     recognized = dc.recognize_check(statement, SCHEMA_BY_TOOL)
     event("unrecognized" if recognized is None else recognized.kind)
@@ -272,27 +275,35 @@ def check_reads_as_itself(statement):
     if recognized.kind == dc.SCHEMA_BINDING:
         pair_list = [(server, tool) for server, tool, _ in recognized.binding_list]
     else:
-        pair_list = [(recognized.server_name, recognized.tool_name)]
-        recognized = dc.recognize_check(statement, {pair_list[0]: SCHEMA})
+        pair_list = [(recognized.server, recognized.tool)]
+        with_schema = dc.recognize_check(statement, {pair_list[0]: SCHEMA})
+        if with_schema is None:
+            # the round trip (section 8.3): the constraint read as written
+            # does not compile to this statement on SCHEMA
+            recompiled, _ = recompile(recognized.constraint, pair_list[0], SCHEMA)
+            assert sorted_sets(statement) not in recompiled, statement
+            return
+        recognized = with_schema
     schema_by_tool = {pair: SCHEMA for pair in pair_list}
 
     try:
         if recognized.kind == dc.SCHEMA_BINDING:
             # the names a ToolPolicy accepts; the hashes are written as read
             for server, tool in pair_list:
-                cv.ToolPolicy(server, tool, [])
+                cv.ToolPolicy(server=server, tool=tool, constraints=[])
             block = BlockBuilder()
             block.add_check(cv.get_binding_check(recognized.binding_list))
         else:
             block = cv.compile_caveat_block(
-                [cv.ToolPolicy(*pair_list[0], [recognized.constraint])], schema_by_tool)
+                [cv.ToolPolicy(server=pair_list[0][0], tool=pair_list[0][1],
+                               constraints=[recognized.constraint])], schema_by_tool)
     except errors.PolicyError as error:
         code_set = {error.code}
-        if error.code in SCHEMA_ERROR_CODE_LIST and isinstance(recognized.path_list[0], str):
+        if error.code in SCHEMA_ERROR_CODE_LIST and isinstance(recognized.path[0], str):
             # a check SCHEMA does not fit: it recompiles on a schema that does,
             # unless its value is one no compiler accepts
             fitting_list = [recompile(recognized.constraint, pair_list[0],
-                                      nest_leaf(recognized.path_list, leaf))
+                                      nest_leaf(recognized.path, leaf))
                             for leaf in FITTING_LEAF_LIST]
             if any(sorted_sets(statement) in recompiled for recompiled, _ in fitting_list):
                 return
@@ -302,7 +313,7 @@ def check_reads_as_itself(statement):
         if code_set & set(SCHEMA_ERROR_CODE_LIST + VALUE_ERROR_CODE_LIST):
             # a path or value no compiler accepts: the path read as written;
             # max_items writes the path followed by an index, hence the prefix
-            path_text = json.dumps(recognized.path_list, ensure_ascii=False)[:-1]
+            path_text = json.dumps(recognized.path, ensure_ascii=False)[:-1]
             assert path_text in statement, (path_text, statement)
             return
         assert error.code in (errors.INVALID_PARAMETER, errors.PARAMETER_RULE), statement

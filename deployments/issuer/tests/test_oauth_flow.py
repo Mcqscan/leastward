@@ -58,7 +58,7 @@ from conftest import (
 )
 from starlette.testclient import TestClient
 
-QUERY_POLICY = cv.ToolPolicy("orders", "query_orders", [cv.Equals(["customer"], "alice")])
+QUERY_POLICY = cv.ToolPolicy(server="orders", tool="query_orders", constraints=[cv.Equals(path=["customer"], value="alice")])
 
 
 def get_store(issuer):
@@ -144,7 +144,7 @@ def test_full_flow_issues_token(issuer, signing_key_pair):
     request_id = log_in(issuer, start_authorization(issuer, code_challenge))
     pending = get_store(issuer).get_request(request_id)
     assert pending.user == "alice"
-    assert [right.tool_name for right in pending.right_list] == ["query_orders",
+    assert [right.tool for right in pending.right_list] == ["query_orders",
                                                                  "refund_order"]
 
     query_dict = approve(issuer, request_id)
@@ -191,7 +191,7 @@ def test_rights_follow_idp_groups(config_dict, write_config, fake_idp, tmp_path)
             _, code_challenge = make_pkce_pair()
             request_id = log_in(client, start_authorization(client, code_challenge))
             pending = app.state.authorization_store.get_request(request_id)
-            assert [right.tool_name for right in pending.right_list] == expected_list
+            assert [right.tool for right in pending.right_list] == expected_list
 
 
 def test_session_cookie_and_framing_headers(issuer):
@@ -385,8 +385,8 @@ def test_denied_consent_redirects_with_access_denied(issuer):
     ([QUERY_POLICY], 3601),
     ([QUERY_POLICY], True),
     ([], 600),
-    ([cv.ToolPolicy("orders", "delete_orders")], 600),
-    ([cv.ToolPolicy("orders", "query_orders", [cv.AtMost(["customer"], 5)])], 600),
+    ([cv.ToolPolicy(server="orders", tool="delete_orders")], 600),
+    ([cv.ToolPolicy(server="orders", tool="query_orders", constraints=[cv.AtMost(path=["customer"], max=5)])], 600),
 ])
 def test_invalid_approval_is_rejected(issuer, policy_list, lifetime_seconds):
     _, code_challenge = make_pkce_pair()

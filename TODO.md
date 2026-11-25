@@ -51,7 +51,7 @@ hash of profile v0 (V2). Steps, in dependency order:
 1. **Signed summary in the authority block.** The issuer adds one
    `ad:arg(server, tool, path, kind)` fact per summarised argument of each
    granted tool. Holder API: read the facts from the token (`Fact` exposes its
-   terms in biscuit-python), rebuild a minimal schema, then compile with the
+   terms in `agentdiet.biscuit`), rebuild a minimal schema, then compile with the
    existing `compile_caveat_block`, which rejects wrong paths, types and units
    before the block is appended. Open: every holder sees the argument names and
    types of the granted tools (acceptable?).

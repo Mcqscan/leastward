@@ -217,6 +217,9 @@ pub struct CallDenied {
     pub code: Option<ProjectionCode>,
     /// The unprojectable argument's path.
     pub path: Option<Vec<PathStep>>,
+    /// Biscuit's error, as text, for the operator's logs; None when the
+    /// authorizer did not run.
+    pub detail: Option<String>,
 }
 
 impl CallDenied {
@@ -231,6 +234,7 @@ impl CallDenied {
             failed_check_list,
             code: None,
             path: None,
+            detail: None,
         }
     }
 }
@@ -827,6 +831,7 @@ pub fn get_failed_check_list(
     detail_list
         .iter()
         .map(|failed| {
+            let is_drifted = drifted_origin_list.contains(&failed.origin);
             let (check_type, path, mut message) = describe_failed_check(
                 &failed.source,
                 &schema_list,
@@ -834,11 +839,10 @@ pub fn get_failed_check_list(
                 server,
                 tool,
                 is_granted,
+                is_drifted,
             );
             // compiled against another schema: read in the wrong units
-            if drifted_origin_list.contains(&failed.origin)
-                && !NON_ARGUMENT_TYPE_LIST.contains(&check_type.as_str())
-            {
+            if is_drifted && !NON_ARGUMENT_TYPE_LIST.contains(&check_type.as_str()) {
                 message = None;
             }
             FailedCheck {
@@ -852,6 +856,19 @@ pub fn get_failed_check_list(
 }
 
 fn get_call_denial(
+    error: &Token,
+    server: &str,
+    tool: &str,
+    arguments: &Value,
+    schema: &Value,
+) -> CallDenied {
+    CallDenied {
+        detail: Some(error.to_string()),
+        ..read_call_denial(error, server, tool, arguments, schema)
+    }
+}
+
+fn read_call_denial(
     error: &Token,
     server: &str,
     tool: &str,
@@ -922,9 +939,16 @@ fn describe_failed_check(
     server: &str,
     tool: &str,
     is_granted: bool,
+    is_drifted: bool,
 ) -> (String, Option<Vec<PathStep>>, Option<String>) {
     let other = || format!("this check failed: {}", quote_text(source));
-    let Some(recognized) = decompiler::recognize_check(source, schema_list) else {
+    // a block compiled against another schema cannot round-trip on this one
+    let recognized = if is_drifted {
+        decompiler::recognize_check_as_written(source, schema_list)
+    } else {
+        decompiler::recognize_check(source, schema_list)
+    };
+    let Some(recognized) = recognized else {
         return (OTHER_CHECK.to_owned(), None, Some(other()));
     };
     match recognized.kind {

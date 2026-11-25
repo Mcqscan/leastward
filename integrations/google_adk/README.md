@@ -208,8 +208,7 @@ AD_OAUTH_CLIENT_ID=<client id pre-registered at the issuer>
 The root token is obtained on the first delegation (sign-in and consent in
 the browser, see "Getting the token"). It must grant every tool the
 sub-agents use, so approve them all on the consent page. It is verified with
-the issuer's public key from its JWKS: biscuit-python can append a block to
-an unverified token but cannot serialize the result. When the root token is
+the issuer's public key from its JWKS before a block is appended. When the root token is
 renewed, the sub-agents' tokens are derived again.
 
 ### How the token is narrowed
@@ -327,10 +326,10 @@ What is enforced and what is not:
 
 ### How the model writes policies
 
-`policies` is a typed parameter, `list[ToolConstraintsModel]`, from the
-framework's typed models (`agentdiet.caveats.policy_models`, the same
-models Studio uses for its API; needs the `agentdiet[models]` extra). A
-`ToolConstraintsModel` is a policy without `server`: the harness adds the
+`policies` is a typed parameter, `list[ToolConstraints]`, from the
+library's constraint classes (`agentdiet.caveats.caveats`, generated from
+the core's JSON Schema and validated by the core). A
+`ToolConstraints` is a policy without `server`: the harness adds the
 server of the root token (see "Server name" below). ADK puts the models' JSON schema in the
 function declaration, so the model sees every constraint type with its
 fields (`max`, `values`, ...) instead of a prose description.

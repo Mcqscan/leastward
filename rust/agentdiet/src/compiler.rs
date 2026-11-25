@@ -897,7 +897,7 @@ pub fn get_string_shape_list(expression: &str) -> Vec<(Quantifier, &'static str,
 }
 
 /// A condition as a check that applies to calls of one tool only.
-fn make_guarded_check(condition: &Condition, server: &str, tool: &str) -> Check {
+pub(crate) fn make_guarded_check(condition: &Condition, server: &str, tool: &str) -> Check {
     let mut parameters = named(condition.parameters.clone());
     parameters.push(("guard_server".to_owned(), Term::Str(server.to_owned())));
     parameters.push(("guard_tool".to_owned(), Term::Str(tool.to_owned())));

@@ -24,7 +24,7 @@ import base64
 import zlib
 
 from agentdiet import compression
-from biscuit_auth import Biscuit, BiscuitBuilder, BlockBuilder, Fact, KeyPair
+from agentdiet.biscuit import Biscuit, BiscuitBuilder, BlockBuilder, Fact, KeyPair
 from hypothesis import assume, given
 from hypothesis import strategies as st
 from strategies import edge_text

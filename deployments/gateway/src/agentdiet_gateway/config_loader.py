@@ -133,10 +133,10 @@ from datetime import timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from agentdiet.biscuit import PublicKey
 from agentdiet.resource_server.listing import DESCRIPTION_MAX_LENGTH
 from agentdiet.resource_server.resource_server import TrustedIssuer
 from agentdiet.tool_schema.tool_schema import AUTHORIZER_MAX_TIME
-from biscuit_auth import PublicKey
 from mcp_types.version import (
     HANDSHAKE_PROTOCOL_VERSIONS,
     KNOWN_PROTOCOL_VERSIONS,

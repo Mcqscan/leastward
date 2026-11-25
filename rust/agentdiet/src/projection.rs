@@ -56,7 +56,7 @@ fn map_read_error(error: ReadError) -> RequestError {
         ReadError::Syntax { .. } => RequestError::NotJson(error.to_string()),
         ReadError::DuplicateName(name) => InvalidRequestError::new(
             InvalidRequestCode::DuplicateName,
-            format!("duplicate member name {name:?}"),
+            format!("duplicate member name {}", python_str_repr(&name)),
         )
         .into(),
         ReadError::TooDeep => InvalidRequestError::new(
@@ -272,7 +272,7 @@ fn collect_arg_facts(
         if Decimal::from_number(number).is_none() {
             return Err(error(
                 ProjectionCode::OutOfRange,
-                format!("argument {path:?}: number out of range"),
+                format!("argument {}: number out of range", python_path_repr(path)),
                 path,
             ));
         }
@@ -284,7 +284,11 @@ fn collect_arg_facts(
     {
         return Err(error(
             ProjectionCode::WrongType,
-            format!("argument {path:?} is not of type {type_set:?}"),
+            format!(
+                "argument {} is not of type {}",
+                python_path_repr(path),
+                python_list_repr(type_set.iter().map(|name| python_str_repr(name)))
+            ),
             path,
         ));
     }
@@ -314,8 +318,13 @@ fn collect_arg_facts(
         }
         Value::Null => fact_list.push(make_fact("mcp:arg", vec![path_term(path), Term::Null])),
         _ => {
-            let leaf = convert_leaf_value(&Leaf::from_value(value), schema)
-                .map_err(|inner| error(inner.code, format!("argument {path:?}: {inner}"), path))?;
+            let leaf = convert_leaf_value(&Leaf::from_value(value), schema).map_err(|inner| {
+                error(
+                    inner.code,
+                    format!("argument {}: {inner}", python_path_repr(path)),
+                    path,
+                )
+            })?;
             fact_list.push(make_fact("mcp:arg", vec![path_term(path), leaf]));
         }
     }
@@ -446,6 +455,47 @@ fn convert_number(value: &Decimal, type_set: &TypeSet) -> Result<i64, Projection
         return Err(error);
     }
     scale(value)
+}
+
+/// A path as Python's `repr` of its list writes it (`['items', 0]`), for
+/// messages.
+pub fn python_path_repr(path: &[PathStep]) -> String {
+    python_list_repr(path.iter().map(|step| match step {
+        PathStep::Key(key) => python_str_repr(key),
+        PathStep::Index(index) => index.to_string(),
+    }))
+}
+
+fn python_list_repr(item_list: impl Iterator<Item = String>) -> String {
+    format!("[{}]", item_list.collect::<Vec<_>>().join(", "))
+}
+
+/// A string as Python's `repr` writes it.
+pub fn python_str_repr(text: &str) -> String {
+    let quote = if text.contains('\'') && !text.contains('"') {
+        '"'
+    } else {
+        '\''
+    };
+    let mut output = String::from(quote);
+    for character in text.chars() {
+        match character {
+            '\\' => output.push_str("\\\\"),
+            '\n' => output.push_str("\\n"),
+            '\r' => output.push_str("\\r"),
+            '\t' => output.push_str("\\t"),
+            _ if character == quote => {
+                output.push('\\');
+                output.push(character);
+            }
+            _ if (character as u32) < 0x20 || character as u32 == 0x7f => {
+                output.push_str(&format!("\\x{:02x}", character as u32));
+            }
+            _ => output.push(character),
+        }
+    }
+    output.push(quote);
+    output
 }
 
 #[cfg(test)]

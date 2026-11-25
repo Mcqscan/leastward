@@ -23,9 +23,9 @@ Implementation details:
         tools that look sensitive (a recipient, a URL, a path, a branch)
         but were left unconstrained (`unconstrained`), also logged, so the
         model can narrow its next grants. They do not stop the sub-agent.
-    - `policies` is typed `list[ToolConstraintsModel]` (framework
-      `policy_models`), so the function declaration carries the schema of
-      every constraint type; it is validated again before compiling
+    - `policies` is typed `list[ToolConstraints]`
+      (`agentdiet.caveats.caveats`), so the function declaration carries
+      the schema of every constraint type; it is validated again before compiling
       (`TokenAttenuator.parse_policy_models`), since ADK passes arguments it
       cannot convert through as raw dicts.
     - a refused call reaches the sub-agent as a tool error naming the
@@ -62,7 +62,7 @@ Usage tips:
 import logging
 
 from agentdiet.caveats import json_form
-from agentdiet.caveats.policy_models import ToolConstraintsModel
+from agentdiet.caveats.caveats import ToolConstraints
 from google.adk.agents import LlmAgent
 from google.adk.tools import FunctionTool, ToolContext
 
@@ -98,7 +98,7 @@ class Spawner:
         }
 
     async def spawn_sub_agent(self, task: str, instruction: str,
-                              policies: list[ToolConstraintsModel],
+                              policies: list[ToolConstraints],
                               tool_context: ToolContext) -> dict:
         """Run a new sub-agent allowed only what policies grants.
 
@@ -124,7 +124,7 @@ class Spawner:
                                                     policy_list, agent=SUB_AGENT_NAME)
         except ValueError as error:
             return {"error": str(error)}
-        tool_name_list = [policy.tool_name for policy in policy_list]
+        tool_name_list = [policy.tool for policy in policy_list]
         logger.info("granted block for task %r:\n%s", task,
                     token.block_source(token.block_count() - 1))
         unconstrained_list = [

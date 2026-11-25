@@ -20,11 +20,11 @@ Usage tips:
 """
 
 import pytest
+from agentdiet.biscuit import BlockBuilder, Check, KeyPair
 from agentdiet.caveats import caveats as cv
 from agentdiet.caveats import decompiler as dc
 from agentdiet.caveats import json_form
 from agentdiet.tool_schema import tool_schema as ts
-from biscuit_auth import BlockBuilder, Check, KeyPair
 
 SERVER_NAME = "mail"
 TOOL_NAME = "send"
@@ -47,15 +47,15 @@ def _get_unsafe_text_list():
 def _get_bad_constraint_factory_list():
     """Return functions building a constraint around one string parameter."""
     return [
-        lambda text: cv.Equals(["status"], text),
-        lambda text: cv.OneOf(["status"], {"open", text}),
-        lambda text: cv.AllItemsIn(["to"], {text}),
-        lambda text: cv.Forbid(["status"], text),
-        lambda text: cv.Equals([text], "x"),
-        lambda text: cv.AtMost(["filters", text], 1),
-        lambda text: cv.MaxItems([text], 1),
-        lambda text: cv.EmailInDomain([text], ["foo.com"]),
-        lambda text: cv.NamePrefix([text], "agent/"),
+        lambda text: cv.Equals(path=["status"], value=text),
+        lambda text: cv.OneOf(path=["status"], values=["open", text]),
+        lambda text: cv.AllItemsIn(path=["to"], values=[text]),
+        lambda text: cv.Forbid(path=["status"], value=text),
+        lambda text: cv.Equals(path=[text], value="x"),
+        lambda text: cv.AtMost(path=["filters", text], max=1),
+        lambda text: cv.MaxItems(path=[text], max=1),
+        lambda text: cv.EmailInDomain(path=[text], domains=["foo.com"]),
+        lambda text: cv.NamePrefix(path=[text], prefix="agent/"),
     ]
 
 
@@ -69,19 +69,19 @@ def test_unsafe_string_parameter_is_refused(factory, text):
 @pytest.mark.parametrize("text", _get_unsafe_text_list(), ids=repr)
 def test_unsafe_server_or_tool_name_is_refused(text):
     with pytest.raises(ValueError, match="server name"):
-        cv.ToolPolicy(text, TOOL_NAME)
+        cv.ToolPolicy(server=text, tool=TOOL_NAME)
     with pytest.raises(ValueError, match="tool name"):
-        cv.ToolPolicy(SERVER_NAME, text)
+        cv.ToolPolicy(server=SERVER_NAME, tool=text)
 
 
 @pytest.mark.parametrize("name", ["", None, 1])
 def test_empty_or_non_string_name_is_refused(name):
     with pytest.raises(ValueError, match="non-empty string"):
-        cv.ToolPolicy(name, TOOL_NAME)
+        cv.ToolPolicy(server=name, tool=TOOL_NAME)
 
 
 def test_unsafe_user_and_resource_uri_are_refused():
-    policy = cv.ToolPolicy(SERVER_NAME, TOOL_NAME)
+    policy = cv.ToolPolicy(server=SERVER_NAME, tool=TOOL_NAME)
     with pytest.raises(ValueError, match="user"):
         cv.compile_grant_block([policy], SCHEMA_BY_TOOL_DICT, user='alice"')
     with pytest.raises(ValueError, match="resource URI"):
@@ -91,7 +91,7 @@ def test_unsafe_user_and_resource_uri_are_refused():
 def test_safe_strings_are_kept():
     # quotes and backslashes are refused, other punctuation and Unicode are not
     for text in ["", "it's", "a;b", "été", "a\tb", "{x}"]:
-        assert cv.Equals(["status"], text).value == text
+        assert cv.Equals(path=["status"], value=text).value == text
 
 
 def test_json_form_reports_unsafe_strings_as_format_errors():
@@ -104,12 +104,12 @@ def test_json_form_reports_unsafe_strings_as_format_errors():
 
 
 def test_compiled_statements_render_one_per_line():
-    policy = cv.ToolPolicy(SERVER_NAME, TOOL_NAME, [
-        cv.Equals(["status"], "it's; done"),
-        cv.OneOf(["status"], {"open", "a;b"}, required=False),
-        cv.AtMost(["limit"], 5),
-        cv.EmailInDomain(["to"], ["foo.com"]),
-        cv.AllItemsIn(["to"], {"x@foo.com"}),
+    policy = cv.ToolPolicy(server=SERVER_NAME, tool=TOOL_NAME, constraints=[
+        cv.Equals(path=["status"], value="it's; done"),
+        cv.OneOf(path=["status"], values=["open", "a;b"], required=False),
+        cv.AtMost(path=["limit"], max=5),
+        cv.EmailInDomain(path=["to"], domains=["foo.com"]),
+        cv.AllItemsIn(path=["to"], values=["x@foo.com"]),
     ])
     token = cv.compile_grant_block([policy], SCHEMA_BY_TOOL_DICT, user="alice;\tbob").build(
         KEY_PAIR.private_key)

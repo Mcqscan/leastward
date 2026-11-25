@@ -15,8 +15,8 @@ Implementation details:
     - the root agent has no MCP tools: its only tool is
       `delegate(agent_name, task, policies)`, which runs the sub-agent once
       (`gateway_tokens.run_sub_agent`) and returns its final answer.
-      `policies` is optional and typed `list[ToolConstraintsModel]`
-      (framework `policy_models`), validated again before compiling.
+      `policies` is optional and typed `list[ToolConstraints]`
+      (`agentdiet.caveats.caveats`), validated again before compiling.
     - the root token comes from the MCP authorization flow
       (`../gateway_login.py`), run on the first delegation; token handling
       (verification with the issuer's JWKS keys, schemas fetched through
@@ -56,7 +56,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from agentdiet.caveats import json_form
-from agentdiet.caveats.policy_models import ToolConstraintsModel
+from agentdiet.caveats.caveats import ToolConstraints
 from google.adk.agents import LlmAgent
 from google.adk.tools import FunctionTool, ToolContext
 
@@ -84,7 +84,7 @@ class SubAgentSpec:
 
     @property
     def tool_name_list(self):
-        return [policy.tool_name for policy in self.policy_list]
+        return [policy.tool for policy in self.policy_list]
 
 
 def load_subagent_specs(path):
@@ -98,7 +98,7 @@ def load_subagent_specs(path):
         policy_list = json_form.tool_policy_list_from_json(entry["policies"])
         spec_by_name[entry["name"]] = SubAgentSpec(entry["name"], entry["description"],
                                                    entry["instruction"], policy_list)
-    server_set = {policy.server_name for spec in spec_by_name.values()
+    server_set = {policy.server for spec in spec_by_name.values()
                   for policy in spec.policy_list}
     if len(server_set) != 1:
         raise SubAgentConfigError(f"{path}: policies must name one server, found "
@@ -140,7 +140,7 @@ class Delegator:
         return token
 
     async def delegate(self, agent_name: str, task: str, tool_context: ToolContext,
-                       policies: list[ToolConstraintsModel] | None = None) -> dict:
+                       policies: list[ToolConstraints] | None = None) -> dict:
         """Delegate a task to a sub-agent and return its answer.
 
         Args:
@@ -165,14 +165,14 @@ class Delegator:
             tool_name_list = spec.tool_name_list
             if policies:
                 task_policy_list = await self.attenuator.parse_policy_models(policies)
-                outside_list = [policy.tool_name for policy in task_policy_list
-                                if policy.tool_name not in spec.tool_name_list]
+                outside_list = [policy.tool for policy in task_policy_list
+                                if policy.tool not in spec.tool_name_list]
                 if outside_list:
                     return {"error": f"{agent_name} cannot use {outside_list}, only "
                                      f"{spec.tool_name_list}"}
                 token = await self.attenuator.attenuate(token, task_policy_list,
                                                         agent=agent_name)
-                tool_name_list = [policy.tool_name for policy in task_policy_list]
+                tool_name_list = [policy.tool for policy in task_policy_list]
                 logger.info("task block for %s, task %r:\n%s", agent_name, task,
                             token.block_source(token.block_count() - 1))
         except ValueError as error:

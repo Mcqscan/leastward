@@ -11,8 +11,9 @@ Intention:
 Implementation details:
     - frozen files: every `spec/compression/dictionary_<N>.bin` has the
       SHA-256 the profile states (section 6.7 of `spec/profile.md`) and the
-      library's `DICTIONARY_SHA256`, and the package's copy is the same
-      bytes; an accidental edit or regeneration fails here.
+      library's `DICTIONARY_SHA256`, and the core's copy
+      (`compression.get_dictionary`) is the same bytes; an accidental edit
+      or regeneration fails here.
     - reproducible generation: `scripts/generate_dictionary.py` (loaded by
       path) writes into a temporary directory twice, the same bytes both
       times, and refuses to overwrite. It is not compared with the frozen
@@ -34,21 +35,21 @@ from pathlib import Path
 
 import pytest
 from agentdiet import compression
+from agentdiet.biscuit import Biscuit, BiscuitValidationError, BlockBuilder, KeyPair
 from agentdiet.caveats import caveats as cv
 from agentdiet.resource_server import resource_server as rs
-from biscuit_auth import Biscuit, BiscuitValidationError, BlockBuilder, KeyPair
 
 REPOSITORY_DIR = Path(__file__).resolve().parents[3]
 SPEC_DICTIONARY_DIR = REPOSITORY_DIR / "spec" / "compression"
-PACKAGE_DICTIONARY_DIR = Path(compression.__file__).parent
 PROFILE_PATH = REPOSITORY_DIR / "spec" / "profile.md"
 GENERATOR_PATH = Path(__file__).resolve().parents[1] / "scripts" / "generate_dictionary.py"
 
 SCHEMA = {"type": "object", "properties": {"customer": {"type": "string"},
                                            "amount": {"type": "number"}}}
 SCHEMA_BY_TOOL_DICT = {("orders", "query_orders"): SCHEMA}
-POLICY = cv.ToolPolicy("orders", "query_orders", [cv.Equals(["customer"], "acme"),
-                                                  cv.AtMost(["amount"], 100)])
+POLICY = cv.ToolPolicy(server="orders", tool="query_orders",
+                       constraints=[cv.Equals(path=["customer"], value="acme"),
+                                    cv.AtMost(path=["amount"], max=100)])
 
 
 @pytest.fixture(scope="module")
@@ -219,7 +220,6 @@ def test_dictionary_files_are_frozen():
         assert digest == compression.DICTIONARY_SHA256[version]
         assert f"`compression/dictionary_{version}.bin`" in profile_text
         assert digest in profile_text
-        assert (PACKAGE_DICTIONARY_DIR / path.name).read_bytes() == data
         assert compression.get_dictionary(version) == data
         assert len(data) <= compression.MAX_DICTIONARY_BYTES
 

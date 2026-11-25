@@ -39,17 +39,16 @@ from datetime import UTC, datetime, timedelta, timezone
 from decimal import Decimal
 
 import pytest
-from agentdiet.tool_schema import tool_schema as ts
-from biscuit_auth import (
+from agentdiet.biscuit import (
     AuthorizationError,
     Biscuit,
     BiscuitBuilder,
     BlockBuilder,
     Check,
     KeyPair,
-    Policy,
     Rule,
 )
+from agentdiet.tool_schema import tool_schema as ts
 
 SERVER_NAME = "orders.b.com"
 TOOL_NAME = "query_orders"
@@ -406,14 +405,6 @@ def test_tool_without_right_is_denied(token):
         )
 
 
-def test_custom_policy_list(token):
-    # custom policies replace the default ones
-    ts.authorize_call(
-        token, SERVER_NAME, "delete_orders", TOOL_ARGUMENTS_DICT, TOOL_INPUT_SCHEMA_DICT,
-        policy_list=[Policy("allow if true")],
-    )
-
-
 def test_failed_check_detail_list_gives_origins():
     key_pair = KeyPair()
     token = BiscuitBuilder('right("s", "t"); ad:compiler({v}); check if false;',
@@ -471,12 +462,13 @@ def test_failed_check_forged_for_its_own_block_is_part_of_its_check():
 
 
 def test_failed_check_forged_after_a_line_break_keeps_the_order():
-    # the block splits into other statements, so its checks are not known:
-    # its entries run together, but none names the authorizer
+    # the failed checks are Biscuit's own list, not read from its text: a
+    # line break in a string changes nothing
     literal = f"x;\n{FORGED_EXPIRY}"
     token, error = _get_forged_denial(literal)
     assert ts.get_failed_check_detail_list(error, token, ts.get_authorizer_check_list()) == [
-        (1, f'check if mcp:tool("{literal}"), Check n°1 in block n°1: check if false'),
+        (1, f'check if mcp:tool("{literal}")'),
+        (1, "check if false"),
     ]
 
 

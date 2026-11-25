@@ -9,20 +9,22 @@ authors = [
 ]
 requires-python = ">=3.11"
 dependencies = [
-    "biscuit-python>=0.4.0",
+    "pydantic>=2",
 ]
 
 [project.optional-dependencies]
-models = [
-    "pydantic>=2",
-]
 server = [
     "jsonschema>=4.26.0",
     "mcp>=2.3.0",
 ]
 
 [dependency-groups]
+codegen = [
+    "datamodel-code-generator==0.100.0",
+    "ruff==0.16.10",
+]
 dev = [
+    {include-group = "codegen"},
     "ada-url==4.0.0",
     "hypothesis==6.170.10",
     "hypothesis-jsonschema==0.23.2",
@@ -34,8 +36,27 @@ dev = [
 ]
 
 [build-system]
-requires = ["uv_build>=0.8.13,<0.9.0"]
-build-backend = "uv_build"
+requires = ["maturin>=1.9.4,<2"]
+build-backend = "maturin"
+
+# the native module `agentdiet._core`, built from the binding crate
+# (`Cargo.toml`, `src/*.rs`) on the core crate (`rust/agentdiet`)
+[tool.maturin]
+python-source = "src"
+module-name = "agentdiet._core"
+
+# rebuild the native module when the Rust sources change, the core crate's
+# included (uv only watches the project's own files otherwise)
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "Cargo.toml" },
+    { file = "src/**/*.rs" },
+    { file = "../../Cargo.toml" },
+    { file = "../../Cargo.lock" },
+    { file = "../../rust/agentdiet/Cargo.toml" },
+    { file = "../../rust/agentdiet/src/**" },
+]
 
 [tool.pytest.ini_options]
 markers = [

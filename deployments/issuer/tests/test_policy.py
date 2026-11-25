@@ -27,13 +27,13 @@ def write_policy(tmp_path, data):
 
 
 def get_tool_name_list(right_list):
-    return [right.tool_name for right in right_list]
+    return [right.tool for right in right_list]
 
 
 def test_no_policy_grants_every_tool():
     right_list = get_rights(None, [], "orders", TOOL_NAME_LIST)
     assert get_tool_name_list(right_list) == TOOL_NAME_LIST
-    assert all(right.server_name == "orders" and not right.constraint_list
+    assert all(right.server == "orders" and not right.constraints
                for right in right_list)
 
 

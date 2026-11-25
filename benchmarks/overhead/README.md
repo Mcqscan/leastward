@@ -1,6 +1,6 @@
 # AgentDiet overhead
 
-What AgentDiet costs in time and token size, measured on the core library ([python/agentdiet](../../python/agentdiet)) alone: no model, no network, no running gateway or server. The inputs are fixed (schemas, policies, calls, root key, time), so reruns on one machine are comparable; results are published with the machine and the versions they were measured on.
+What AgentDiet costs in time and token size, measured on the core library ([python/agentdiet](../../python/agentdiet), the Python binding of the Rust core) alone: no model, no network, no running gateway or server. The inputs are fixed (schemas, policies, calls, root key, time), so reruns on one machine are comparable; results are published with the machine and the versions they were measured on.
 
 ## What is measured
 
@@ -29,28 +29,27 @@ uv run --group plots python -m agentdiet_overhead.report --machine <name> --plot
 uv run pytest                                                    # smoke run and case checks
 ```
 
-`run` writes `results/<name>/overhead.json`: per measure and point, the median, quartiles, min and max of 11 runs (each at least 50 ms long, after a warm-up), and the machine, OS, Python, biscuit-python, biscuit-rust and agentdiet versions and commit. `report` writes the tables below from it, and with `--plots` three PNGs next to it. `--only` reruns some measures and merges them into the machine's existing results, which then name the rerun (commit, date). `--quick` runs the first two values of each grid with few repeats, for tests.
+`run` writes `results/<name>/overhead.json`: per measure and point, the median, quartiles, min and max of 11 runs (each at least 50 ms long, after a warm-up), and the machine, OS, Python, biscuit-rust and agentdiet versions and commit. `report` writes the tables below from it, and with `--plots` three PNGs next to it. `--only` reruns some measures and merges them into the machine's existing results, which then name the rerun (commit, date). `--quick` runs the first two values of each grid with few repeats, for tests.
 
 Close other programs and keep the laptop on mains power: frequency scaling makes the spread larger.
 
 ## Findings
 
-On one laptop core (Intel Core i7-10750H, Python 3.11, biscuit-python 0.4.0), from the tables below:
+On one laptop core (Intel Core i7-10750H, Python 3.11), the library on the Rust core (biscuit-rust 6.0.0 through the Python binding), from the tables below:
 
-- **A typical token costs well under a millisecond per call.** One tool with a few constraints in one or two blocks is a token of 1 to 2 KB; verifying it (`rs.verify_token`) takes 0.25 to 0.4 ms, authorizing a call 0.2 to 0.5 ms, and the full decision of a gateway or embedded server (`rs.decide_call`) 0.5 to 1 ms.
-- **Costs grow linearly, with no cliff:** about 35 µs per value or bound constraint, 70 to 90 µs per pattern constraint on a string, 45 to 80 µs per item of an array under a pattern, 25 µs per tool in the grant, 30 µs per block in the authorization and 130 µs per block in the verification.
-- **Compressed, tokens fit the header line about five times longer.** A plain token passes the 8190-byte `Authorization` line of common servers beyond about 14 tools of two constraints, 35 constraints in one block, or 11 blocks of two constraints (about 400 B per such tool, 160 B per constraint, 530 B per block); a grant of AgentDojo's real tools near 28 tools (about 210 B per tool). In compressed form, the form the issuer hands out, the AgentDojo grants shrink 2.2 to 4.5 times: all 74 tools (81 constraints) take a 4746-byte line, and the limit comes near 140 such tools, about 41 compressed bytes per added tool. Small tokens shrink about 3 times either way (855 B to 277 B, a 412-character line). The grids, which repeat one tool or block, shrink up to 24 times and reach the line only near 380 tools or 57 blocks: a best case, not what a real grant gets. The dictionary halves small tokens against DEFLATE alone (599 B without it, 278 B with it); on large real grants it gains about 9%.
-- **One binding check per block made tokens smaller.** Each block now binds its tools to their schemas in one check, with the hashes as byte arrays, and caveat blocks have no tool allow-list. Against the previous compiler and dictionary, on the same inputs: 11 to 15% smaller plain on the grids, 26 to 31% on the AgentDojo grants of 4 tools or more; compressed, 2 to 19% smaller on the grids and 13 to 18% on those AgentDojo grants (74 tools: 4302 B to 3528 B). The one-tool AgentDojo grant is 4% larger compressed (315 B to 329 B), its only gain being the plain 12%. Authorization got 7 to 11% faster on the tools and blocks grids (256 tools: 7.7 ms to 6.7 ms), and stayed the same within the precision elsewhere.
-- **Compression adds no meaningful time.** Reading the compressed form (`decompress_token`, then `Biscuit.from_bytes`) costs 10 to 150 µs more than `Biscuit.from_base64` on the plain one (on the 74-tool AgentDojo grant 90 µs, about 5% of its `rs.verify_token`), and `rs.verify_token` takes the same time on both forms within the precision. Compressing costs 0.1 ms for a small token to 1.4 ms at 256 tools, paid once per issuance or attenuation. A dictionary generated now gives the same sizes as dictionary 2 (ratio 1.000 on the mean and on the small tokens).
-- **No single authorization reached the default 20 ms limit.** The largest blocks the compiler accepts take 13 to 19 ms in all (`name_prefix` at 267 constraints: 18.5 ms), so the cost cap keeps one block under the limit on this machine, with little margin; a slower machine or several such blocks reach it, and the call is then refused (`limit`), which fails closed. `rs.decide_call` runs two evaluations (the listing question, then the authorization), so at 256 tools it takes about 18 ms (21 to 22 ms with the previous compiler).
-- **The cost model is conservative.** Measured, a pattern costs 0.69 to 0.91 of the model's estimate on a string (0.57 to 0.94 across three runs, see Precision) and 0.66 to 1.0 per array item; the 10 ms of `MAX_PATTERN_COST` is 7 to 9 ms of pattern time here. No change of `MAX_PATTERN_COST`, `PATTERN_BASE_COST` or `DEFAULT_MAX_ITEMS` is suggested by these numbers. `email_list_in_domain` evaluates one pattern on the whole list, so its cost does not grow with the addresses at these sizes.
-- **The projection redoes the schema at every call.** `ts.get_fact_list` normalises the tool's schema and hashes its summary on each call, without a cache: about 60 µs for a one-argument tool, plus about 25 µs per argument (declared and sent), a third to a half of an authorization. A cache by schema would remove most of it.
-- **Writing is cheap for one grant:** compiling takes about 60 µs per constraint, signing or appending about 0.1 ms plus 10 µs per constraint; 64 tools of 16 constraints compile in 64 ms.
-- **Refusals and listings stay small:** the refusal reason costs about 40 µs per failed check (its text is capped at 300 characters); the annotated tool list about 50 µs per constraint shown.
+- **The Rust core made the library's own work faster and left Biscuit's unchanged.** Against the same measures on the Python implementation (biscuit-python 0.4.0 on the same biscuit-rust, 2026-11-19): the projection of a call is about 10 times faster (a one-argument tool: about 65 µs to 8 µs; 64 constraints: 1.76 ms to 0.17 ms); `ts.authorize_call` is 1.5 to 2.5 times faster on the constraints grid (medians 0.40 to 0.69 of before) and on the blocks grid; compiling a grant or caveat block is 3 times faster (64 tools of 16 constraints: 65 ms to 22 ms). Signing, appending, `Biscuit.from_base64` and the tools grid's authorizations (Datalog evaluation over many rules) are the same within the precision. Refusal reasons and listings got slower, from reading checks back (next bullet), and so did compressing large repetitive tokens (below).
+- **Refusal reasons and listings got 2 to 3 times slower:** a block's checks are now read back as constraints only when compiling the constraint again on the tool's schema writes the same check (section 8.3 of the profile, version 0.6). The refusal reason costs about 110 µs per failed check (40 µs before), the annotated tool list about 130 µs per constraint shown (50 µs before); reading one check back costs about 190 µs with the schema against 40 µs without, the schema crossing the binding at each call included. A refusal stays under 2 ms (its text is capped at 300 characters, so at most a few checks are described); a listing of 64 tools of 16 constraints takes 133 ms, paid on `tools/list`. Compiling each tool's policy once per listing, instead of once per check, would remove most of it.
+- **A typical token costs well under a millisecond per call.** One tool with a few constraints in one or two blocks is a token of 1 to 2 KB; verifying it (`rs.verify_token`) takes 0.2 to 0.4 ms, authorizing a call 0.1 to 0.2 ms, and the full decision of a gateway or embedded server (`rs.decide_call`) 0.2 to 0.5 ms.
+- **Costs grow linearly, with no cliff:** about 11 µs per value or bound constraint (`all_items_in` more, its checks growing with its values), 40 to 70 µs per pattern constraint on a string, 25 to 50 µs per item of an array under a pattern, 30 µs per tool in the grant, 25 µs per block in the authorization and 95 µs per block in the verification.
+- **Compressed, tokens fit the header line about five times longer.** A plain token passes the 8190-byte `Authorization` line of common servers beyond about 14 tools of two constraints, 35 constraints in one block, or 11 blocks of two constraints (about 400 B per such tool, 160 B per constraint, 530 B per block); a grant of AgentDojo's real tools near 28 tools (about 210 B per tool). In compressed form, the form the issuer hands out, the AgentDojo grants shrink 2.2 to 4.3 times: all 74 tools (81 constraints) take a 4902-byte line, and the limit comes near 130 such tools, about 44 compressed bytes per added tool. Small tokens shrink about 3 times either way (855 B to 279 B, a 414-character line). The grids, which repeat one tool or block, shrink up to 20 times and reach the line only near 300 tools or 57 blocks: a best case, not what a real grant gets. The core's own DEFLATE writer (fixed Huffman codes) gives streams within 1% of zlib's level 6 on small tokens and up to 3% larger on the largest AgentDojo grant (3528 B to 3645 B).
+- **One binding check per block made tokens smaller** (measured on the Python implementation, 2026-11-19). Each block binds its tools to their schemas in one check, with the hashes as byte arrays, and caveat blocks have no tool allow-list. Against the previous compiler and dictionary, on the same inputs: 11 to 15% smaller plain on the grids, 26 to 31% on the AgentDojo grants of 4 tools or more; compressed, 2 to 19% smaller on the grids and 13 to 18% on those AgentDojo grants. Authorization got 7 to 11% faster on the tools and blocks grids.
+- **Compression adds little time.** Reading the compressed form (`decompress_token`, then `Biscuit.from_bytes`) costs 20 to 100 µs more than `Biscuit.from_base64` on the plain one (on the 74-tool AgentDojo grant 80 µs, about 4% of its `rs.verify_token`), and `rs.verify_token` takes the same time on both forms within the precision. Compressing costs 50 to 70 µs for a small token (half of zlib's time before) and 0.9 ms for the 74-tool AgentDojo grant, but 7.7 ms at 256 identical tools (1.4 ms with zlib): the writer's match search slows on long repetitive input. It is paid once per issuance or attenuation. A dictionary generated now gives 0.98 of the sizes of dictionary 2 on the mean and the same on small tokens: no new version needed.
+- **No single authorization reached the default 20 ms limit.** The largest blocks the compiler accepts take 8 to 11 ms in all (`name_prefix` at 267 constraints: 10.7 ms; 18.5 ms before), so the cost cap now keeps one block well under the limit on this machine. `rs.decide_call` runs two evaluations (the listing question, then the authorization), so at 256 tools it takes about 21 ms, each evaluation under the limit.
+- **The cost model is conservative.** Measured, a pattern costs 0.66 to 0.86 of the model's estimate on a string and 0.65 to 0.77 per array item; the 10 ms of `MAX_PATTERN_COST` is 6.6 to 8.6 ms of pattern time here. The patterns' share is unchanged from the Python implementation (Biscuit evaluates them); what the Rust core removed is overhead around them. No change of `MAX_PATTERN_COST`, `PATTERN_BASE_COST` or `DEFAULT_MAX_ITEMS` is suggested by these numbers. `email_list_in_domain` evaluates one pattern on the whole list, so its cost does not grow with the addresses at these sizes.
+- **The projection no longer needs a schema cache.** `ts.get_fact_list` still normalises the tool's schema and hashes its summary on each call, but in 8 to 60 µs for the tools here (65 µs and more before), a tenth of an authorization or less.
+- **Writing is cheap for one grant:** compiling takes about 20 µs per constraint, signing or appending about 0.1 ms plus 10 µs per constraint; 64 tools of 16 constraints compile in 22 ms.
 
-**Precision.** Within one run the interquartile range is about 1% of the median, but a second run right after the committed one differed by a median of 12% per timing (by measure from −12% to +19%: frequency scaling on a laptop with turbo under the `powersave` governor), and one point (256 tools, allowed call) by a factor of 2.5 under a passing load. Read the numbers to about 20%.
-
-The measures run again for the compressed form (verification, constraints, tools, blocks, writing) came out within the precision of the first run. Those run again for one binding check per block (verification, constraints, arrays, tools, blocks, writing, compression) did too, except where the bullet above says; the `compression` timings are lower than its previous rerun's by 20 to 45%, about what that rerun had lost to the machine's state, so compare its timings with each other rather than across runs.
+**Precision.** Within one run the interquartile range is about 1% of the median, but runs on this laptop differ by a median of about 12% per timing (frequency scaling with turbo under the `powersave` governor), and single points by more under a passing load. Read the numbers to about 20%; the comparisons with the Python implementation above are medians of the ratios over each grid, the same machine and settings.
 
 Plots: [authorization against constraints](results/laptop-i7-10750h/authorization_constraints.png), [against blocks and tools](results/laptop-i7-10750h/authorization_blocks_tools.png), [token size](results/laptop-i7-10750h/token_size.png).
 
@@ -60,7 +59,7 @@ Plots: [authorization against constraints](results/laptop-i7-10750h/authorizatio
 
 ### Run
 
-Machine `laptop-i7-10750h`: Intel(R) Core(TM) i7-10750H CPU @ 2.60GHz, 12 logical CPUs, 15 GiB, governor `powersave`; Linux-6.8.0-149-generic-x86_64-with-glibc2.39; CPython 3.11.13; agentdiet 0.1.0 at `ad68655`, biscuit-python 0.4.0 (biscuit-rust 6.0.0); 2026-11-19T12:16:09+00:00. Rerun at `eb42f60`, 2026-11-19T14:58:15+00:00: verification, constraints, tools, blocks, writing, compression. Rerun at `f2c5b9c`, 2026-11-19T15:41:49+00:00: compression. Rerun at `c02dc36`, 2026-11-19T16:54:59+00:00: verification, constraints, arrays, tools, blocks, writing, compression.
+Machine `laptop-i7-10750h`: Intel(R) Core(TM) i7-10750H CPU @ 2.60GHz, 12 logical CPUs, 15 GiB, governor `powersave`; Linux-6.8.0-149-generic-x86_64-with-glibc2.39; CPython 3.11.13; agentdiet 0.1.0 at `ec457aa`, biscuit-rust 6.0.0; 2026-11-25T08:52:29+00:00.
 
 Medians of 11 runs of at least 50 ms each, after a warm-up; spreads (quartiles, min, max) in the JSON. `!`: one authorization over the default authorizer time limit (20 ms), or a header line over 8190 bytes.
 
@@ -68,188 +67,188 @@ Medians of 11 runs of at least 50 ms each, after a warm-up; spreads (quartiles, 
 
 | blocks | token | header line | compressed | header line | `Biscuit.from_base64` | `rs.verify_token` |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 855 B | 1162 | 277 B | 412 | 72 µs | 256 µs |
-| 2 | 1382 B | 1866 | 407 B | 585 | 124 µs | 398 µs |
-| 4 | 2436 B | 3270 | 626 B | 877 | 227 µs | 647 µs |
-| 8 | 4544 B | 6082 | 1060 B | 1456 | 442 µs | 1.12 ms |
-| 16 | 8760 B | 11702 ! | 1912 B | 2592 | 862 µs | 2.17 ms |
-| 32 | 17192 B | 22946 ! | 3551 B | 4777 | 1.78 ms | 4.23 ms |
+| 1 | 855 B | 1162 | 279 B | 414 | 75 µs | 205 µs |
+| 2 | 1382 B | 1866 | 407 B | 585 | 128 µs | 362 µs |
+| 4 | 2436 B | 3270 | 623 B | 873 | 242 µs | 566 µs |
+| 8 | 4544 B | 6082 | 1062 B | 1458 | 468 µs | 1.30 ms |
+| 16 | 8760 B | 11702 ! | 1925 B | 2609 | 894 µs | 1.93 ms |
+| 32 | 17192 B | 22946 ! | 3668 B | 4933 | 1.76 ms | 3.10 ms |
 
 ### Authorization against constraints in one block (`ts.authorize_call`, allowed)
 
 | type | 1 | 2 | 4 | 8 | 16 | 32 | 64 | largest compiled; first refused |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `equals` | 155 µs | 195 µs | 274 µs | 419 µs | 707 µs | 1.29 ms | 2.45 ms |  |
-| `one_of` | 152 µs | 197 µs | 286 µs | 445 µs | 756 µs | 1.41 ms | 2.55 ms |  |
-| `at_most` | 154 µs | 196 µs | 279 µs | 428 µs | 726 µs | 1.31 ms | 2.47 ms |  |
-| `between` | 160 µs | 210 µs | 302 µs | 472 µs | 799 µs | 1.45 ms | 2.75 ms |  |
-| `date_range` | 168 µs | 222 µs | 314 µs | 494 µs | 837 µs | 1.51 ms | 2.86 ms |  |
-| `forbid` | 140 µs | 190 µs | 267 µs | 408 µs | 683 µs | 1.25 ms | 2.37 ms |  |
-| `absent` | 144 µs | 170 µs | 183 µs | 292 µs | 610 µs | 702 µs | 1.26 ms |  |
-| `max_length` | 179 µs | 227 µs | 355 µs | 455 µs | 857 µs | 1.47 ms | 2.78 ms |  |
-| `max_items` | 229 µs | 331 µs | 526 µs | 905 µs | 1.67 ms | 3.20 ms | 6.35 ms |  |
-| `all_items_in` | 234 µs | 337 µs | 547 µs | 982 µs | 1.98 ms | 4.43 ms | 11.33 ms |  |
-| `email_in_domain` | 231 µs | 333 µs | 518 µs | 864 µs | 1.56 ms | 2.89 ms | 5.62 ms | 169: 13.44 ms; 170: `cost_limit` |
-| `url_host_in` | 232 µs | 334 µs | 528 µs | 888 µs | 1.60 ms | 3.02 ms | 5.84 ms | 149: 13.42 ms; 150: `cost_limit` |
-| `path_beneath` | 221 µs | 313 µs | 482 µs | 794 µs | 1.41 ms | 2.64 ms | 5.07 ms | 151: 11.89 ms; 152: `cost_limit` |
-| `name_prefix` | 201 µs | 278 µs | 412 µs | 659 µs | 1.14 ms | 2.17 ms | 4.05 ms | 267: 20.91 ms !; 268: `cost_limit` |
+| `equals` | 76 µs | 90 µs | 138 µs | 200 µs | 245 µs | 431 µs | 792 µs |  |
+| `one_of` | 66 µs | 79 µs | 109 µs | 160 µs | 273 µs | 478 µs | 892 µs |  |
+| `at_most` | 64 µs | 77 µs | 104 µs | 154 µs | 256 µs | 450 µs | 936 µs |  |
+| `between` | 68 µs | 92 µs | 113 µs | 171 µs | 291 µs | 518 µs | 968 µs |  |
+| `date_range` | 65 µs | 80 µs | 112 µs | 168 µs | 290 µs | 512 µs | 961 µs |  |
+| `forbid` | 56 µs | 63 µs | 78 µs | 106 µs | 171 µs | 291 µs | 537 µs |  |
+| `absent` | 59 µs | 70 µs | 88 µs | 129 µs | 210 µs | 423 µs | 702 µs |  |
+| `max_length` | 86 µs | 101 µs | 107 µs | 158 µs | 262 µs | 575 µs | 855 µs |  |
+| `max_items` | 74 µs | 91 µs | 131 µs | 203 µs | 363 µs | 668 µs | 1.36 ms |  |
+| `all_items_in` | 75 µs | 95 µs | 145 µs | 274 µs | 651 µs | 1.86 ms | 6.17 ms |  |
+| `email_in_domain` | 128 µs | 188 µs | 305 µs | 528 µs | 989 µs | 1.87 ms | 3.68 ms | 169: 9.60 ms; 170: `cost_limit` |
+| `url_host_in` | 141 µs | 215 µs | 357 µs | 625 µs | 1.17 ms | 2.26 ms | 4.45 ms | 149: 10.31 ms; 150: `cost_limit` |
+| `path_beneath` | 129 µs | 190 µs | 306 µs | 528 µs | 970 µs | 1.82 ms | 3.53 ms | 151: 8.34 ms; 152: `cost_limit` |
+| `name_prefix` | 109 µs | 154 µs | 239 µs | 395 µs | 706 µs | 1.59 ms | 2.55 ms | 267: 10.72 ms; 268: `cost_limit` |
 
 ### Authorization at 8 constraints, every timing
 
 | type | projection | `ts.authorize_call` allowed | denied | `rs.authorize_call` denied, with reason | `rs.decide_call` allowed | denied |
 | --- | --- | --- | --- | --- | --- | --- |
-| `equals` | 246 µs | 419 µs | 429 µs | 511 µs | 774 µs | 863 µs |
-| `one_of` | 251 µs | 445 µs | 458 µs | 565 µs | 839 µs | 963 µs |
-| `at_most` | 254 µs | 428 µs | 446 µs | 540 µs | 792 µs | 912 µs |
-| `between` | 284 µs | 472 µs | 484 µs | 613 µs | 844 µs | 988 µs |
-| `date_range` | 302 µs | 494 µs | 506 µs | 649 µs | 890 µs | 1.05 ms |
-| `forbid` | 271 µs | 408 µs | 416 µs | 497 µs | 711 µs | 799 µs |
-| `absent` | 122 µs | 292 µs | 299 µs | 415 µs | 606 µs | 753 µs |
-| `max_length` | 323 µs | 455 µs | 472 µs | 642 µs | 955 µs | 1.17 ms |
-| `max_items` | 690 µs | 905 µs | 980 µs | 1.07 ms | 1.38 ms | 1.55 ms |
-| `all_items_in` | 674 µs | 982 µs | 987 µs | 1.11 ms | 1.46 ms | 1.58 ms |
-| `email_in_domain` | 278 µs | 864 µs | 878 µs | 1.23 ms | 1.27 ms | 1.63 ms |
-| `url_host_in` | 252 µs | 888 µs | 895 µs | 1.31 ms | 1.26 ms | 1.68 ms |
-| `path_beneath` | 251 µs | 794 µs | 804 µs | 1.10 ms | 1.17 ms | 1.48 ms |
-| `name_prefix` | 251 µs | 659 µs | 669 µs | 929 µs | 1.07 ms | 1.33 ms |
+| `equals` | 29 µs | 200 µs | 225 µs | 300 µs | 532 µs | 558 µs |
+| `one_of` | 20 µs | 160 µs | 175 µs | 299 µs | 382 µs | 528 µs |
+| `at_most` | 27 µs | 154 µs | 166 µs | 274 µs | 346 µs | 482 µs |
+| `between` | 27 µs | 171 µs | 184 µs | 311 µs | 393 µs | 545 µs |
+| `date_range` | 26 µs | 168 µs | 183 µs | 317 µs | 394 µs | 555 µs |
+| `forbid` | 21 µs | 106 µs | 115 µs | 184 µs | 239 µs | 332 µs |
+| `absent` | 17 µs | 129 µs | 142 µs | 226 µs | 322 µs | 433 µs |
+| `max_length` | 21 µs | 158 µs | 171 µs | 290 µs | 367 µs | 513 µs |
+| `max_items` | 60 µs | 203 µs | 218 µs | 317 µs | 413 µs | 542 µs |
+| `all_items_in` | 48 µs | 274 µs | 280 µs | 420 µs | 485 µs | 633 µs |
+| `email_in_domain` | 22 µs | 528 µs | 541 µs | 858 µs | 758 µs | 1.09 ms |
+| `url_host_in` | 22 µs | 625 µs | 638 µs | 1.17 ms | 853 µs | 1.41 ms |
+| `path_beneath` | 22 µs | 528 µs | 544 µs | 842 µs | 759 µs | 1.12 ms |
+| `name_prefix` | 22 µs | 395 µs | 409 µs | 690 µs | 665 µs | 979 µs |
 
 ### Authorization against arrays of strings and items (`ts.authorize_call`, allowed)
 
 | type | arrays | 1 item | 5 items | 10 items | 20 items |
 | --- | --- | --- | --- | --- | --- |
-| `email_in_domain[]` | 1 | 354 µs | 537 µs | 831 µs | 1.42 ms |
-| `email_in_domain[]` | 2 | 430 µs | 918 µs | 1.51 ms | 2.65 ms |
-| `email_in_domain[]` | 4 | 690 µs | 1.67 ms | 2.84 ms | 5.13 ms |
-| `email_in_domain[]` | 8 | 1.22 ms | 3.19 ms | 5.68 ms | 10.33 ms |
-| `url_host_in[]` | 1 | 294 µs | 596 µs | 945 µs | 1.63 ms |
-| `url_host_in[]` | 2 | 451 µs | 1.03 ms | 1.75 ms | 3.15 ms |
-| `url_host_in[]` | 4 | 738 µs | 1.92 ms | 3.33 ms | 6.17 ms |
+| `email_in_domain[]` | 1 | 156 µs | 340 µs | 548 µs | 963 µs |
+| `email_in_domain[]` | 2 | 281 µs | 658 µs | 1.12 ms | 2.06 ms |
+| `email_in_domain[]` | 4 | 455 µs | 1.24 ms | 2.17 ms | 4.04 ms |
+| `email_in_domain[]` | 8 | 807 µs | 2.47 ms | 4.42 ms | 8.45 ms |
+| `url_host_in[]` | 1 | 163 µs | 378 µs | 637 µs | 1.15 ms |
+| `url_host_in[]` | 2 | 262 µs | 678 µs | 1.20 ms | 2.23 ms |
+| `url_host_in[]` | 4 | 438 µs | 1.30 ms | 2.84 ms | 5.21 ms |
 | `url_host_in[]` | 8 | `cost_limit` |  |  |  |
-| `path_beneath[]` | 1 | 283 µs | 537 µs | 834 µs | 1.44 ms |
-| `path_beneath[]` | 2 | 537 µs | 1.17 ms | 1.81 ms | 3.17 ms |
-| `path_beneath[]` | 4 | 836 µs | 2.03 ms | 3.34 ms | 6.10 ms |
+| `path_beneath[]` | 1 | 170 µs | 370 µs | 596 µs | 1.06 ms |
+| `path_beneath[]` | 2 | 275 µs | 650 µs | 1.12 ms | 2.12 ms |
+| `path_beneath[]` | 4 | 425 µs | 1.17 ms | 2.07 ms | 3.84 ms |
 | `path_beneath[]` | 8 | `cost_limit` |  |  |  |
-| `name_prefix[]` | 1 | 311 µs | 499 µs | 844 µs | 1.15 ms |
-| `name_prefix[]` | 2 | 426 µs | 804 µs | 1.26 ms | 2.15 ms |
-| `name_prefix[]` | 4 | 685 µs | 1.44 ms | 2.35 ms | 4.15 ms |
-| `name_prefix[]` | 8 | 1.18 ms | 3.16 ms | 4.69 ms | 8.69 ms |
-| `email_list_in_domain` | 1 | 270 µs | 277 µs | 277 µs | 276 µs |
-| `email_list_in_domain` | 2 | 406 µs | 417 µs | 413 µs | 416 µs |
-| `email_list_in_domain` | 4 | 654 µs | 675 µs | 653 µs | 657 µs |
-| `email_list_in_domain` | 8 | 1.08 ms | 1.13 ms | 1.13 ms | 1.14 ms |
+| `name_prefix[]` | 1 | 140 µs | 248 µs | 373 µs | 614 µs |
+| `name_prefix[]` | 2 | 231 µs | 431 µs | 636 µs | 1.12 ms |
+| `name_prefix[]` | 4 | 420 µs | 876 µs | 2.05 ms | 3.12 ms |
+| `name_prefix[]` | 8 | 731 µs | 1.80 ms | 4.44 ms | 6.58 ms |
+| `email_list_in_domain` | 1 | 223 µs | 210 µs | 207 µs | 189 µs |
+| `email_list_in_domain` | 2 | 317 µs | 296 µs | 302 µs | 290 µs |
+| `email_list_in_domain` | 4 | 482 µs | 562 µs | 563 µs | 429 µs |
+| `email_list_in_domain` | 8 | 782 µs | 820 µs | 950 µs | 949 µs |
 
 ### Authorization against tools per grant
 
 | tools | token | header line | compressed | header line | projection | `ts.authorize_call` allowed | denied | `rs.authorize_call` denied, with reason | `rs.decide_call` allowed | denied |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 855 B | 1162 | 279 B | 414 | 108 µs | 217 µs | 224 µs | 347 µs | 449 µs | 574 µs |
-| 4 | 2044 B | 2750 | 414 B | 594 | 107 µs | 276 µs | 283 µs | 402 µs | 609 µs | 736 µs |
-| 16 | 6802 B | 9094 ! | 641 B | 897 | 109 µs | 510 µs | 520 µs | 631 µs | 1.27 ms | 1.39 ms |
-| 64 | 25860 B | 34502 ! | 1385 B | 1889 | 108 µs | 1.44 ms | 1.45 ms | 1.60 ms | 3.98 ms | 4.12 ms |
-| 256 | 102240 B | 136342 ! | 4280 B | 5749 | 109 µs | 6.68 ms | 6.55 ms | 6.60 ms | 17.79 ms | 17.83 ms |
+| 1 | 855 B | 1162 | 278 B | 413 | 13 µs | 123 µs | 147 µs | 270 µs | 267 µs | 477 µs |
+| 4 | 2044 B | 2750 | 410 B | 589 | 12 µs | 187 µs | 200 µs | 359 µs | 434 µs | 599 µs |
+| 16 | 6802 B | 9094 ! | 620 B | 869 | 13 µs | 451 µs | 488 µs | 609 µs | 1.23 ms | 1.39 ms |
+| 64 | 25860 B | 34502 ! | 1502 B | 2045 | 12 µs | 1.54 ms | 1.60 ms | 1.69 ms | 4.35 ms | 4.64 ms |
+| 256 | 102240 B | 136342 ! | 5026 B | 6744 | 12 µs | 7.60 ms | 7.66 ms | 7.76 ms | 21.00 ms | 21.28 ms |
 
 ### Authorization against blocks
 
 | blocks | token | header line | compressed | header line | projection | `ts.authorize_call` allowed | denied | `rs.authorize_call` denied, with reason | `rs.decide_call` allowed | denied |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 855 B | 1162 | 278 B | 413 | 107 µs | 217 µs | 263 µs | 425 µs | 534 µs | 603 µs |
-| 2 | 1382 B | 1866 | 408 B | 586 | 117 µs | 278 µs | 286 µs | 385 µs | 538 µs | 672 µs |
-| 4 | 2436 B | 3270 | 625 B | 876 | 111 µs | 306 µs | 314 µs | 439 µs | 685 µs | 815 µs |
-| 8 | 4544 B | 6082 | 1060 B | 1456 | 112 µs | 410 µs | 418 µs | 550 µs | 972 µs | 1.14 ms |
-| 16 | 8760 B | 11702 ! | 1907 B | 2585 | 113 µs | 617 µs | 627 µs | 770 µs | 1.54 ms | 1.74 ms |
-| 32 | 17192 B | 22946 ! | 3550 B | 4776 | 113 µs | 1.07 ms | 1.08 ms | 1.18 ms | 2.66 ms | 2.75 ms |
+| 1 | 855 B | 1162 | 278 B | 413 | 12 µs | 98 µs | 93 µs | 208 µs | 194 µs | 337 µs |
+| 2 | 1382 B | 1866 | 405 B | 582 | 10 µs | 112 µs | 124 µs | 299 µs | 325 µs | 511 µs |
+| 4 | 2436 B | 3270 | 626 B | 877 | 11 µs | 184 µs | 222 µs | 327 µs | 473 µs | 581 µs |
+| 8 | 4544 B | 6082 | 1057 B | 1452 | 10 µs | 264 µs | 280 µs | 397 µs | 670 µs | 821 µs |
+| 16 | 8760 B | 11702 ! | 1928 B | 2613 | 10 µs | 461 µs | 475 µs | 593 µs | 1.22 ms | 1.40 ms |
+| 32 | 17192 B | 22946 ! | 3666 B | 4930 | 10 µs | 849 µs | 869 µs | 1.01 ms | 2.29 ms | 2.86 ms |
 
 ### Writing
 
 | tools | constraints per tool | `compile_grant_block` | `compile_caveat_block` | sign | append | token | compressed | with the caveat block | compressed |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 1 | 132 µs | 100 µs | 90 µs | 81 µs | 666 B | 239 B | 1011 B | 359 B |
-| 1 | 4 | 314 µs | 288 µs | 135 µs | 126 µs | 1205 B | 335 B | 2048 B | 461 B |
-| 1 | 16 | 1.05 ms | 1.02 ms | 297 µs | 297 µs | 2986 B | 530 B | 5436 B | 676 B |
-| 16 | 1 | 1.56 ms | 1.44 ms | 355 µs | 333 µs | 3883 B | 509 B | 7079 B | 664 B |
-| 16 | 4 | 4.59 ms | 4.48 ms | 927 µs | 952 µs | 11892 B | 863 B | 23056 B | 1120 B |
-| 16 | 16 | 15.86 ms | 15.77 ms | 2.75 ms | 2.92 ms | 37780 B | 2034 B | 74658 B | 3440 B |
-| 64 | 1 | 6.63 ms | 6.38 ms | 1.09 ms | 1.04 ms | 14203 B | 1049 B | 26519 B | 1345 B |
-| 64 | 4 | 18.78 ms | 18.49 ms | 3.24 ms | 3.49 ms | 46118 B | 2002 B | 90308 B | 3303 B |
-| 64 | 16 | 65.48 ms | 64.95 ms | 10.93 ms | 11.95 ms | 149140 B | 6016 B | 296178 B | 10962 B |
+| 1 | 1 | 49 µs | 40 µs | 93 µs | 97 µs | 666 B | 238 B | 1011 B | 359 B |
+| 1 | 4 | 117 µs | 97 µs | 132 µs | 123 µs | 1205 B | 333 B | 2048 B | 459 B |
+| 1 | 16 | 365 µs | 353 µs | 285 µs | 287 µs | 2986 B | 529 B | 5436 B | 673 B |
+| 16 | 1 | 502 µs | 462 µs | 337 µs | 344 µs | 3883 B | 506 B | 7079 B | 660 B |
+| 16 | 4 | 1.39 ms | 1.38 ms | 914 µs | 953 µs | 11892 B | 830 B | 23056 B | 1082 B |
+| 16 | 16 | 4.86 ms | 4.75 ms | 2.83 ms | 2.90 ms | 37780 B | 2027 B | 74658 B | 3525 B |
+| 64 | 1 | 2.32 ms | 2.31 ms | 1.05 ms | 1.01 ms | 14203 B | 1177 B | 26519 B | 1446 B |
+| 64 | 4 | 5.84 ms | 5.81 ms | 3.35 ms | 3.46 ms | 46118 B | 2157 B | 90308 B | 3670 B |
+| 64 | 16 | 21.74 ms | 21.67 ms | 11.97 ms | 19.04 ms | 149140 B | 6405 B | 296178 B | 11966 B |
 
 ### Token size against constraints
 
 | constraints | `equals` token | header line | compressed | header line | `email_in_domain` token | header line | compressed | header line |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | 666 B | 910 | 239 B | 361 | 747 B | 1018 | 240 B | 362 |
-| 2 | 822 B | 1118 | 248 B | 373 | 903 B | 1226 | 247 B | 372 |
-| 4 | 1134 B | 1534 | 261 B | 390 | 1215 B | 1642 | 260 B | 389 |
+| 2 | 822 B | 1118 | 248 B | 373 | 903 B | 1226 | 246 B | 370 |
+| 4 | 1134 B | 1534 | 260 B | 389 | 1215 B | 1642 | 260 B | 389 |
 | 8 | 1758 B | 2366 | 289 B | 428 | 1839 B | 2474 | 288 B | 426 |
-| 16 | 3012 B | 4038 | 350 B | 509 | 3093 B | 4146 | 349 B | 508 |
-| 32 | 5524 B | 7390 | 465 B | 662 | 5605 B | 7498 | 465 B | 662 |
-| 64 | 10548 B | 14086 ! | 643 B | 900 | 10629 B | 14194 ! | 641 B | 897 |
-| 169 |  |  |  |  | 27185 B | 36270 ! | 1200 B | 1642 |
+| 16 | 3012 B | 4038 | 347 B | 505 | 3093 B | 4146 | 345 B | 502 |
+| 32 | 5524 B | 7390 | 459 B | 654 | 5605 B | 7498 | 459 B | 654 |
+| 64 | 10548 B | 14086 ! | 693 B | 966 | 10629 B | 14194 ! | 692 B | 965 |
+| 169 |  |  |  |  | 27185 B | 36270 ! | 1456 B | 1984 |
 
 ### Compression (blocks and tools grids, AgentDojo tools)
 
 | grid point | token | header line | compressed | header line | ratio | `compress_token` | `decompress_token`, `Biscuit.from_bytes` | `Biscuit.from_base64` (plain) | `rs.verify_token`, plain | compressed |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 blocks | 855 B | 1162 | 277 B | 412 | 3.1 | 107 µs | 85 µs | 75 µs | 257 µs | 267 µs |
-| 2 blocks | 1382 B | 1866 | 409 B | 588 | 3.4 | 126 µs | 139 µs | 126 µs | 395 µs | 409 µs |
-| 4 blocks | 2436 B | 3270 | 628 B | 880 | 3.9 | 157 µs | 246 µs | 228 µs | 645 µs | 653 µs |
-| 8 blocks | 4544 B | 6082 | 1062 B | 1458 | 4.3 | 191 µs | 463 µs | 435 µs | 1.13 ms | 1.14 ms |
-| 16 blocks | 8760 B | 11702 ! | 1906 B | 2584 | 4.6 | 252 µs | 903 µs | 848 µs | 2.07 ms | 2.08 ms |
-| 32 blocks | 17192 B | 22946 ! | 3550 B | 4776 | 4.8 | 352 µs | 1.74 ms | 1.65 ms | 3.89 ms | 3.91 ms |
-| 1 tools | 855 B | 1162 | 278 B | 413 | 3.1 | 108 µs | 85 µs | 75 µs | 256 µs | 268 µs |
-| 4 tools | 2044 B | 2750 | 414 B | 594 | 4.9 | 145 µs | 106 µs | 92 µs | 466 µs | 431 µs |
-| 16 tools | 6802 B | 9094 ! | 642 B | 898 | 10.6 | 186 µs | 170 µs | 146 µs | 1.39 ms | 1.12 ms |
-| 64 tools | 25860 B | 34502 ! | 1387 B | 1892 | 18.6 | 406 µs | 494 µs | 435 µs | 3.94 ms | 3.99 ms |
-| 256 tools | 102240 B | 136342 ! | 4282 B | 5752 | 23.9 | 1.38 ms | 1.65 ms | 1.51 ms | 20.66 ms | 16.89 ms |
-| 1 AgentDojo tools | 779 B | 1062 | 329 B | 481 | 2.4 | 108 µs | 76 µs | 66 µs | 206 µs | 217 µs |
-| 4 AgentDojo tools | 1021 B | 1386 | 472 B | 672 | 2.2 | 126 µs | 81 µs | 69 µs | 240 µs | 251 µs |
-| 16 AgentDojo tools | 3377 B | 4526 | 1162 B | 1592 | 2.9 | 223 µs | 127 µs | 102 µs | 514 µs | 532 µs |
-| 64 AgentDojo tools | 13363 B | 17842 ! | 3115 B | 4196 | 4.3 | 495 µs | 321 µs | 241 µs | 1.59 ms | 1.62 ms |
-| 74 AgentDojo tools | 15808 B | 21102 ! | 3528 B | 4746 | 4.5 | 555 µs | 364 µs | 273 µs | 1.85 ms | 1.88 ms |
+| 1 blocks | 855 B | 1162 | 279 B | 414 | 3.1 | 53 µs | 104 µs | 83 µs | 218 µs | 312 µs |
+| 2 blocks | 1382 B | 1866 | 406 B | 584 | 3.4 | 68 µs | 168 µs | 135 µs | 337 µs | 385 µs |
+| 4 blocks | 2436 B | 3270 | 625 B | 876 | 3.9 | 82 µs | 332 µs | 240 µs | 595 µs | 627 µs |
+| 8 blocks | 4544 B | 6082 | 1057 B | 1452 | 4.3 | 121 µs | 525 µs | 481 µs | 1.08 ms | 1.12 ms |
+| 16 blocks | 8760 B | 11702 ! | 1933 B | 2620 | 4.5 | 199 µs | 983 µs | 935 µs | 2.05 ms | 2.04 ms |
+| 32 blocks | 17192 B | 22946 ! | 3671 B | 4937 | 4.7 | 412 µs | 1.89 ms | 1.92 ms | 3.79 ms | 3.78 ms |
+| 1 tools | 855 B | 1162 | 277 B | 412 | 3.1 | 63 µs | 108 µs | 82 µs | 216 µs | 241 µs |
+| 4 tools | 2044 B | 2750 | 408 B | 586 | 5.0 | 115 µs | 131 µs | 92 µs | 398 µs | 413 µs |
+| 16 tools | 6802 B | 9094 ! | 619 B | 868 | 11.0 | 222 µs | 208 µs | 212 µs | 1.03 ms | 1.04 ms |
+| 64 tools | 25860 B | 34502 ! | 1502 B | 2045 | 17.2 | 1.23 ms | 485 µs | 434 µs | 3.31 ms | 3.32 ms |
+| 256 tools | 102240 B | 136342 ! | 5026 B | 6744 | 20.3 | 7.69 ms | 1.51 ms | 1.44 ms | 17.40 ms | 18.06 ms |
+| 1 AgentDojo tools | 779 B | 1062 | 328 B | 480 | 2.4 | 67 µs | 110 µs | 83 µs | 210 µs | 243 µs |
+| 4 AgentDojo tools | 1021 B | 1386 | 471 B | 670 | 2.2 | 99 µs | 123 µs | 90 µs | 243 µs | 276 µs |
+| 16 AgentDojo tools | 3377 B | 4526 | 1164 B | 1594 | 2.9 | 249 µs | 175 µs | 135 µs | 561 µs | 613 µs |
+| 64 AgentDojo tools | 13363 B | 17842 ! | 3210 B | 4322 | 4.2 | 722 µs | 403 µs | 313 µs | 1.78 ms | 1.82 ms |
+| 74 AgentDojo tools | 15808 B | 21102 ! | 3645 B | 4902 | 4.3 | 876 µs | 437 µs | 357 µs | 2.28 ms | 2.31 ms |
 
-A dictionary generated now from the current compiler gives 1.000 of the bytes of dictionary 2 on these tokens (geometric mean), and 1.000 on the small token it compresses best (`blocks` grid, 1; small: at most two tools or blocks): within 10% on the mean and on every small token: the frozen dictionary is current.
+A dictionary generated now from the current compiler gives 0.982 of the bytes of dictionary 2 on these tokens (geometric mean), and 1.000 on the small token it compresses best (`blocks` grid, 1; small: at most two tools or blocks): within 10% on the mean and on every small token: the frozen dictionary is current.
 
 ### Refusal reason
 
 | failed constraints (of 16) | reason characters | `rs.get_denial_reason` |
 | --- | --- | --- |
-| 1 | 55 | 43 µs |
-| 4 | 223 | 151 µs |
-| 16 | 288 | 631 µs |
+| 1 | 55 | 128 µs |
+| 4 | 223 | 532 µs |
+| 16 | 288 | 1.80 ms |
 
 ### Listing
 
 | tools | constraints per tool | `annotate_tool_list` |
 | --- | --- | --- |
-| 1 | 0 | 31 µs |
-| 1 | 4 | 263 µs |
-| 1 | 16 | 1.04 ms |
-| 16 | 0 | 211 µs |
-| 16 | 4 | 3.29 ms |
-| 16 | 16 | 13.41 ms |
-| 64 | 0 | 673 µs |
-| 64 | 4 | 13.03 ms |
-| 64 | 16 | 53.03 ms |
+| 1 | 0 | 18 µs |
+| 1 | 4 | 435 µs |
+| 1 | 16 | 2.21 ms |
+| 16 | 0 | 116 µs |
+| 16 | 4 | 6.77 ms |
+| 16 | 16 | 38.79 ms |
+| 64 | 0 | 402 µs |
+| 64 | 4 | 29.35 ms |
+| 64 | 16 | 132.91 ms |
 
 ### Cost model
 
-Patterns on strings; per constraint, beyond a check without pattern (`equals`: 36.4 µs per constraint):
+Patterns on strings; per constraint, beyond a check without pattern (`equals`: 11.1 µs per constraint):
 
 | type | pattern characters | model per constraint (µs) | measured per constraint (µs) | measured / model | largest block (constraints) | its model cost | measured pattern part | measured authorization | measured / model |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `email_in_domain` | 86 | 59.0 | 42.4 | 0.72 | 169 | 9.96 ms | 7.17 ms | 13.44 ms | 0.72 |
-| `url_host_in` | 108 | 66.9 | 52.6 | 0.79 | 149 | 9.97 ms | 7.87 ms | 13.42 ms | 0.79 |
-| `path_beneath` | 105 | 65.8 | 41.2 | 0.63 | 151 | 9.94 ms | 6.28 ms | 11.89 ms | 0.63 |
-| `name_prefix` | 26 | 37.4 | 41.6 | 1.11 | 267 | 9.98 ms | 11.08 ms | 20.91 ms | 1.11 |
+| `email_in_domain` | 86 | 59.0 | 45.3 | 0.77 | 169 | 9.96 ms | 7.65 ms | 9.60 ms | 0.77 |
+| `url_host_in` | 108 | 66.9 | 57.6 | 0.86 | 149 | 9.97 ms | 8.58 ms | 10.31 ms | 0.86 |
+| `path_beneath` | 105 | 65.8 | 43.5 | 0.66 | 151 | 9.94 ms | 6.59 ms | 8.34 ms | 0.66 |
+| `name_prefix` | 26 | 37.4 | 28.7 | 0.77 | 267 | 9.98 ms | 7.68 ms | 10.72 ms | 0.77 |
 
 Patterns on the items of one array; per item, beyond the projection of the item:
 
 | type | pattern characters | model per item (µs) | measured per item (µs) | measured / model |
 | --- | --- | --- | --- | --- |
-| `email_in_domain[]` | 86 | 59.0 | 41.6 | 0.70 |
-| `url_host_in[]` | 108 | 66.9 | 53.7 | 0.80 |
-| `path_beneath[]` | 105 | 65.8 | 44.8 | 0.68 |
-| `name_prefix[]` | 26 | 37.4 | 26.8 | 0.72 |
-| `email_list_in_domain` | 178 |  | 0.2 |  |
+| `email_in_domain[]` | 86 | 59.0 | 41.6 | 0.71 |
+| `url_host_in[]` | 108 | 66.9 | 51.4 | 0.77 |
+| `path_beneath[]` | 105 | 65.8 | 45.7 | 0.69 |
+| `name_prefix[]` | 26 | 37.4 | 24.1 | 0.65 |
+| `email_list_in_domain` | 178 |  | -1.6 |  |
 
 <!-- results:end -->

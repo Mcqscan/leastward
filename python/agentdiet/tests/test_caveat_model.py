@@ -40,10 +40,7 @@ from datetime import UTC, datetime, timedelta, timezone
 from decimal import Decimal
 
 import pytest
-from agentdiet.caveats import caveats as cv
-from agentdiet.caveats import errors
-from agentdiet.tool_schema import tool_schema as ts
-from biscuit_auth import (
+from agentdiet.biscuit import (
     AuthorizationError,
     Biscuit,
     BiscuitBuilder,
@@ -51,6 +48,9 @@ from biscuit_auth import (
     KeyPair,
     Rule,
 )
+from agentdiet.caveats import caveats as cv
+from agentdiet.caveats import errors
+from agentdiet.tool_schema import tool_schema as ts
 
 SERVER_NAME = "orders.b.com"
 QUERY_TOOL_NAME = "query_orders"
@@ -167,8 +167,8 @@ def get_failed_check_list(token, arguments_dict):
 def restrict(token, constraint_list, expires_at=None):
     """Append a caveat block: query tool with constraint_list, delete tool free."""
     policy_list = [
-        cv.ToolPolicy(SERVER_NAME, QUERY_TOOL_NAME, constraint_list),
-        cv.ToolPolicy(SERVER_NAME, DELETE_TOOL_NAME),
+        cv.ToolPolicy(server=SERVER_NAME, tool=QUERY_TOOL_NAME, constraints=constraint_list),
+        cv.ToolPolicy(server=SERVER_NAME, tool=DELETE_TOOL_NAME),
     ]
     return token.append(
         cv.compile_caveat_block(policy_list, SCHEMA_BY_TOOL_DICT, expires_at=expires_at)
@@ -182,144 +182,145 @@ START_PLUS_TWO = datetime(2026, 1, 1, 2, 0, tzinfo=timezone(timedelta(hours=2)))
 
 # (constraint, call arguments, expected allow)
 CONSTRAINT_CASE_LIST = [
-    pytest.param(cv.Equals(["customer"], "alice"), {"customer": "alice"}, True,
+    pytest.param(cv.Equals(path=["customer"], value="alice"), {"customer": "alice"}, True,
                  id="equals-allow"),
-    pytest.param(cv.Equals(["customer"], "alice"), {"customer": "bob"}, False,
+    pytest.param(cv.Equals(path=["customer"], value="alice"), {"customer": "bob"}, False,
                  id="equals-deny"),
-    pytest.param(cv.Equals(["customer"], "alice"), {}, False, id="equals-missing-deny"),
-    pytest.param(cv.Equals(["filter", "region"], "eu"), {"filter": {"region": "eu"}}, True,
-                 id="equals-nested-allow"),
-    pytest.param(cv.Equals(["filter", "region"], "eu"), {"filter": {"region": "us"}}, False,
-                 id="equals-nested-deny"),
-    pytest.param(cv.OneOf(["status"], {"open", "shipped"}), {"status": "open"}, True,
+    pytest.param(cv.Equals(path=["customer"], value="alice"), {}, False, id="equals-missing-deny"),
+    pytest.param(cv.Equals(path=["filter", "region"], value="eu"), {"filter": {"region": "eu"}},
+                 True, id="equals-nested-allow"),
+    pytest.param(cv.Equals(path=["filter", "region"], value="eu"), {"filter": {"region": "us"}},
+                 False, id="equals-nested-deny"),
+    pytest.param(cv.OneOf(path=["status"], values=["open", "shipped"]), {"status": "open"}, True,
                  id="one-of-allow"),
-    pytest.param(cv.OneOf(["status"], {"open", "shipped"}), {"status": "lost"}, False,
+    pytest.param(cv.OneOf(path=["status"], values=["open", "shipped"]), {"status": "lost"}, False,
                  id="one-of-deny"),
     # integer argument: bound used as is
-    pytest.param(cv.AtMost(["limit"], 100), {"limit": 100}, True, id="at-most-int-boundary"),
-    pytest.param(cv.AtMost(["limit"], 100), {"limit": 101}, False, id="at-most-int-deny"),
-    pytest.param(cv.AtMost(["limit"], 100), {}, False, id="at-most-missing-deny"),
+    pytest.param(cv.AtMost(path=["limit"], max=100), {"limit": 100}, True,
+                 id="at-most-int-boundary"),
+    pytest.param(cv.AtMost(path=["limit"], max=100), {"limit": 101}, False, id="at-most-int-deny"),
+    pytest.param(cv.AtMost(path=["limit"], max=100), {}, False, id="at-most-missing-deny"),
     # number argument: bound scaled by the schema type
-    pytest.param(cv.AtMost(["amount"], Decimal(100)), {"amount": 99.99}, True,
+    pytest.param(cv.AtMost(path=["amount"], max=Decimal(100)), {"amount": 99.99}, True,
                  id="at-most-number-allow"),
-    pytest.param(cv.AtMost(["amount"], Decimal(100)), {"amount": 100.000001}, False,
+    pytest.param(cv.AtMost(path=["amount"], max=Decimal(100)), {"amount": 100.000001}, False,
                  id="at-most-number-deny"),
-    pytest.param(cv.AtMost(["amount"], 100), {"amount": 100}, True,
+    pytest.param(cv.AtMost(path=["amount"], max=100), {"amount": 100}, True,
                  id="at-most-number-int-bound"),
-    pytest.param(cv.AtLeast(["limit"], 10), {"limit": 10}, True, id="at-least-allow"),
-    pytest.param(cv.AtLeast(["limit"], 10), {"limit": 9}, False, id="at-least-deny"),
-    pytest.param(cv.Between(["amount"], Decimal("1.5"), Decimal("2.5")), {"amount": 2}, True,
-                 id="between-allow"),
-    pytest.param(cv.Between(["amount"], Decimal("1.5"), Decimal("2.5")), {"amount": 1.4},
-                 False, id="between-deny"),
+    pytest.param(cv.AtLeast(path=["limit"], min=10), {"limit": 10}, True, id="at-least-allow"),
+    pytest.param(cv.AtLeast(path=["limit"], min=10), {"limit": 9}, False, id="at-least-deny"),
+    pytest.param(cv.Between(path=["amount"], min=Decimal("1.5"), max=Decimal("2.5")),
+                 {"amount": 2}, True, id="between-allow"),
+    pytest.param(cv.Between(path=["amount"], min=Decimal("1.5"), max=Decimal("2.5")),
+                 {"amount": 1.4}, False, id="between-deny"),
     # non-UTC call arguments compare as instants: 02:00+02:00 is START
-    pytest.param(cv.DateRange(["since"], after=START, before=END),
+    pytest.param(cv.DateRange(path=["since"], after=START, before=END),
                  {"since": "2026-01-01T02:00:00+02:00"}, True, id="date-range-non-utc-arg-allow"),
-    pytest.param(cv.DateRange(["since"], after=START, before=END),
+    pytest.param(cv.DateRange(path=["since"], after=START, before=END),
                  {"since": "2026-01-01T01:59:59+02:00"}, False, id="date-range-non-utc-arg-deny"),
     # non-UTC bounds, as datetime or string, compare as instants too
-    pytest.param(cv.DateRange(["since"], after=START_PLUS_TWO),
+    pytest.param(cv.DateRange(path=["since"], after=START_PLUS_TWO),
                  {"since": "2026-01-01T00:00:00Z"}, True, id="date-range-non-utc-bound-allow"),
-    pytest.param(cv.DateRange(["since"], after=START_PLUS_TWO),
+    pytest.param(cv.DateRange(path=["since"], after=START_PLUS_TWO),
                  {"since": "2025-12-31T23:59:59Z"}, False, id="date-range-non-utc-bound-deny"),
-    pytest.param(cv.DateRange(["since"], after="2026-01-01T02:00:00+02:00"),
+    pytest.param(cv.DateRange(path=["since"], after="2026-01-01T02:00:00+02:00"),
                  {"since": "2026-01-01T00:00:00Z"}, True,
                  id="date-range-non-utc-string-bound-allow"),
-    pytest.param(cv.DateRange(["since"], after=START, before=END),
+    pytest.param(cv.DateRange(path=["since"], after=START, before=END),
                  {"since": "2026-03-01T00:00:00Z"}, True, id="date-range-allow"),
-    pytest.param(cv.DateRange(["since"], after=START, before=END),
+    pytest.param(cv.DateRange(path=["since"], after=START, before=END),
                  {"since": "2026-07-01T00:00:00Z"}, False, id="date-range-deny"),
-    pytest.param(cv.DateRange(["since"], after="2026-01-01T00:00:00Z"),
+    pytest.param(cv.DateRange(path=["since"], after="2026-01-01T00:00:00Z"),
                  {"since": "2025-12-31T00:00:00Z"}, False, id="date-range-string-bound"),
-    pytest.param(cv.AllItemsIn(["status_list"], {"open", "shipped"}),
+    pytest.param(cv.AllItemsIn(path=["status_list"], values=["open", "shipped"]),
                  {"status_list": ["open", "shipped"], "customer": "alice"}, True,
                  id="all-items-allow"),
-    pytest.param(cv.AllItemsIn(["status_list"], {"open", "shipped"}),
+    pytest.param(cv.AllItemsIn(path=["status_list"], values=["open", "shipped"]),
                  {"status_list": ["open", "lost"]}, False, id="all-items-deny"),
-    pytest.param(cv.AllItemsIn(["status_list"], {"open"}), {}, True,
+    pytest.param(cv.AllItemsIn(path=["status_list"], values=["open"]), {}, True,
                  id="all-items-absent-allow"),
-    pytest.param(cv.Forbid(["customer"], "bob"), {"customer": "alice"}, True,
+    pytest.param(cv.Forbid(path=["customer"], value="bob"), {"customer": "alice"}, True,
                  id="forbid-allow"),
-    pytest.param(cv.Forbid(["customer"], "bob"), {"customer": "bob"}, False,
+    pytest.param(cv.Forbid(path=["customer"], value="bob"), {"customer": "bob"}, False,
                  id="forbid-deny"),
-    pytest.param(cv.Forbid(["customer"], "bob"), {}, True, id="forbid-absent-allow"),
+    pytest.param(cv.Forbid(path=["customer"], value="bob"), {}, True, id="forbid-absent-allow"),
     # a container where a scalar is typed: no leaf at the path, so the
     # `reject if` on its value could not fire; the projection refuses it
-    pytest.param(cv.AtMost(["amount"], 10, required=False), {"amount": [20]}, False,
+    pytest.param(cv.AtMost(path=["amount"], max=10, required=False), {"amount": [20]}, False,
                  id="optional-at-most-array-deny"),
-    pytest.param(cv.AtMost(["amount"], 10, required=False), {"amount": {"x": 20}}, False,
+    pytest.param(cv.AtMost(path=["amount"], max=10, required=False), {"amount": {"x": 20}}, False,
                  id="optional-at-most-object-deny"),
-    pytest.param(cv.AtMost(["amount"], 10, required=False), {"amount": [5]}, False,
+    pytest.param(cv.AtMost(path=["amount"], max=10, required=False), {"amount": [5]}, False,
                  id="optional-at-most-conforming-array-deny"),
     # empty containers project no leaf at all; a lenient tool may read 0
-    pytest.param(cv.AtLeast(["limit"], 5, required=False), {"limit": []}, False,
+    pytest.param(cv.AtLeast(path=["limit"], min=5, required=False), {"limit": []}, False,
                  id="optional-at-least-empty-array-deny"),
-    pytest.param(cv.AtLeast(["limit"], 5, required=False), {"limit": {}}, False,
+    pytest.param(cv.AtLeast(path=["limit"], min=5, required=False), {"limit": {}}, False,
                  id="optional-at-least-empty-object-deny"),
-    pytest.param(cv.Equals(["customer"], "alice", required=False), {"customer": ["bob"]},
+    pytest.param(cv.Equals(path=["customer"], value="alice", required=False), {"customer": ["bob"]},
                  False, id="optional-equals-array-deny"),
-    pytest.param(cv.OneOf(["status"], {"open"}, required=False), {"status": ["lost"]}, False,
-                 id="optional-one-of-array-deny"),
-    pytest.param(cv.DateRange(["since"], before=END, required=False),
+    pytest.param(cv.OneOf(path=["status"], values=["open"], required=False), {"status": ["lost"]},
+                 False, id="optional-one-of-array-deny"),
+    pytest.param(cv.DateRange(path=["since"], before=END, required=False),
                  {"since": ["2026-07-01T00:00:00Z"]}, False, id="optional-date-range-array-deny"),
-    pytest.param(cv.Forbid(["status"], "closed"), {"status": ["closed"]}, False,
+    pytest.param(cv.Forbid(path=["status"], value="closed"), {"status": ["closed"]}, False,
                  id="forbid-array-deny"),
-    pytest.param(cv.Forbid(["status"], "closed"), {"status": []}, False,
+    pytest.param(cv.Forbid(path=["status"], value="closed"), {"status": []}, False,
                  id="forbid-empty-array-deny"),
     # required constraints already deny: no leaf at the path
-    pytest.param(cv.AtMost(["amount"], 10), {"amount": [5]}, False,
+    pytest.param(cv.AtMost(path=["amount"], max=10), {"amount": [5]}, False,
                  id="required-at-most-array-deny"),
     # containers elsewhere, or on the way to the constrained leaf, pass
-    pytest.param(cv.Forbid(["customer"], "bob"),
+    pytest.param(cv.Forbid(path=["customer"], value="bob"),
                  {"customer": "alice", "status_list": [], "filter": {}}, True,
                  id="forbid-unrelated-containers-allow"),
-    pytest.param(cv.Equals(["filter", "region"], "eu", required=False),
+    pytest.param(cv.Equals(path=["filter", "region"], value="eu", required=False),
                  {"filter": {"region": "eu"}}, True, id="optional-nested-leaf-allow"),
-    pytest.param(cv.Equals(["filter", "region"], "eu", required=False),
+    pytest.param(cv.Equals(path=["filter", "region"], value="eu", required=False),
                  {"filter": {"region": ["us"]}}, False, id="optional-nested-array-deny"),
     # AllItemsIn: only the array itself may be a container (type check)
-    pytest.param(cv.AllItemsIn(["status_list"], {"open"}), {"status_list": []}, True,
+    pytest.param(cv.AllItemsIn(path=["status_list"], values=["open"]), {"status_list": []}, True,
                  id="all-items-empty-allow"),
-    pytest.param(cv.AllItemsIn(["status_list"], {"open"}), {"status_list": {"lost": "open"}},
-                 False, id="all-items-object-deny"),
-    pytest.param(cv.AllItemsIn(["status_list"], {"open"}), {"status_list": {}}, False,
+    pytest.param(cv.AllItemsIn(path=["status_list"], values=["open"]),
+                 {"status_list": {"lost": "open"}}, False, id="all-items-object-deny"),
+    pytest.param(cv.AllItemsIn(path=["status_list"], values=["open"]), {"status_list": {}}, False,
                  id="all-items-empty-object-deny"),
-    pytest.param(cv.AllItemsIn(["status_list"], {"open"}), {"status_list": [["open"]]},
+    pytest.param(cv.AllItemsIn(path=["status_list"], values=["open"]), {"status_list": [["open"]]},
                  False, id="all-items-nested-array-deny"),
-    pytest.param(cv.AllItemsIn(["status_list"], {"open"}), {"status_list": [{"x": "open"}]},
-                 False, id="all-items-object-item-deny"),
+    pytest.param(cv.AllItemsIn(path=["status_list"], values=["open"]),
+                 {"status_list": [{"x": "open"}]}, False, id="all-items-object-item-deny"),
     # nullable unions are typed like their non-null branch
-    pytest.param(cv.AtMost(["opt_limit"], 10), {"opt_limit": 10}, True,
+    pytest.param(cv.AtMost(path=["opt_limit"], max=10), {"opt_limit": 10}, True,
                  id="nullable-int-allow"),
-    pytest.param(cv.AtMost(["opt_limit"], 10), {"opt_limit": 11}, False,
+    pytest.param(cv.AtMost(path=["opt_limit"], max=10), {"opt_limit": 11}, False,
                  id="nullable-int-deny"),
-    pytest.param(cv.AtMost(["opt_limit"], 10, required=False), {}, True,
+    pytest.param(cv.AtMost(path=["opt_limit"], max=10, required=False), {}, True,
                  id="nullable-int-absent-allow"),
     # explicit null: comparing null is a type error, which fails closed
-    pytest.param(cv.AtMost(["opt_limit"], 10), {"opt_limit": None}, False,
+    pytest.param(cv.AtMost(path=["opt_limit"], max=10), {"opt_limit": None}, False,
                  id="nullable-int-null-deny"),
-    pytest.param(cv.AtMost(["opt_limit"], 10, required=False), {"opt_limit": None}, False,
+    pytest.param(cv.AtMost(path=["opt_limit"], max=10, required=False), {"opt_limit": None}, False,
                  id="nullable-int-optional-null-deny"),
-    pytest.param(cv.AtMost(["opt_amount"], Decimal("1.5")), {"opt_amount": 1.5}, True,
+    pytest.param(cv.AtMost(path=["opt_amount"], max=Decimal("1.5")), {"opt_amount": 1.5}, True,
                  id="nullable-number-allow"),
-    pytest.param(cv.AtMost(["opt_amount"], Decimal("1.5")), {"opt_amount": 1.6}, False,
+    pytest.param(cv.AtMost(path=["opt_amount"], max=Decimal("1.5")), {"opt_amount": 1.6}, False,
                  id="nullable-number-deny"),
-    pytest.param(cv.DateRange(["opt_since"], before=END), {"opt_since": "2026-03-01T00:00:00Z"},
-                 True, id="nullable-date-allow"),
-    pytest.param(cv.DateRange(["opt_since"], before=END), {"opt_since": "2026-07-01T00:00:00Z"},
-                 False, id="nullable-date-deny"),
+    pytest.param(cv.DateRange(path=["opt_since"], before=END),
+                 {"opt_since": "2026-03-01T00:00:00Z"}, True, id="nullable-date-allow"),
+    pytest.param(cv.DateRange(path=["opt_since"], before=END),
+                 {"opt_since": "2026-07-01T00:00:00Z"}, False, id="nullable-date-deny"),
     # nested models are typed through their reference
-    pytest.param(cv.AtMost(["model", "max_price"], Decimal("12.5")),
+    pytest.param(cv.AtMost(path=["model", "max_price"], max=Decimal("12.5")),
                  {"model": {"region": "eu", "max_price": 12}}, True, id="model-number-allow"),
-    pytest.param(cv.AtMost(["model", "max_price"], Decimal("12.5")),
+    pytest.param(cv.AtMost(path=["model", "max_price"], max=Decimal("12.5")),
                  {"model": {"region": "eu", "max_price": 13}}, False, id="model-number-deny"),
-    pytest.param(cv.Equals(["model", "region"], "eu"), {"model": {"region": "us"}}, False,
-                 id="model-string-deny"),
-    pytest.param(cv.AtMost(["opt_model", "max_price"], 10, required=False), {}, True,
+    pytest.param(cv.Equals(path=["model", "region"], value="eu"), {"model": {"region": "us"}},
+                 False, id="model-string-deny"),
+    pytest.param(cv.AtMost(path=["opt_model", "max_price"], max=10, required=False), {}, True,
                  id="optional-model-absent-allow"),
-    pytest.param(cv.AtMost(["opt_model", "max_price"], 10, required=False),
+    pytest.param(cv.AtMost(path=["opt_model", "max_price"], max=10, required=False),
                  {"opt_model": {"max_price": 11}}, False, id="optional-model-deny"),
-    pytest.param(cv.Equals(["tree", "label"], "root"), {"tree": {"label": "root"}}, True,
+    pytest.param(cv.Equals(path=["tree", "label"], value="root"), {"tree": {"label": "root"}}, True,
                  id="recursive-model-first-level-allow"),
 ]
 
@@ -331,7 +332,8 @@ def test_caveat_constraint(token, constraint, arguments_dict, expected):
 
 @pytest.mark.parametrize(("constraint", "arguments_dict", "expected"), CONSTRAINT_CASE_LIST)
 def test_grant_constraint(root_key_pair, constraint, arguments_dict, expected):
-    policy_list = [cv.ToolPolicy(SERVER_NAME, QUERY_TOOL_NAME, [constraint])]
+    policy_list = [cv.ToolPolicy(server=SERVER_NAME, tool=QUERY_TOOL_NAME,
+                                 constraints=[constraint])]
     grant_token = verify(cv.compile_grant_block(policy_list, SCHEMA_BY_TOOL_DICT),
                          root_key_pair)
     assert is_allowed(grant_token, arguments_dict) is expected
@@ -343,12 +345,12 @@ def test_grant_constraint(root_key_pair, constraint, arguments_dict, expected):
 )
 def test_optional_constraint(token, arguments_dict, expected):
     # required=False: "if present, then at most 100"
-    caveat_token = restrict(token, [cv.AtMost(["limit"], 100, required=False)])
+    caveat_token = restrict(token, [cv.AtMost(path=["limit"], max=100, required=False)])
     assert is_allowed(caveat_token, arguments_dict) is expected
 
 
 def test_constraint_only_applies_to_its_tool(token):
-    caveat_token = restrict(token, [cv.Equals(["customer"], "alice")])
+    caveat_token = restrict(token, [cv.Equals(path=["customer"], value="alice")])
     assert not is_allowed(caveat_token, {"customer": "bob"})
     assert is_allowed(caveat_token, {"customer": "bob"}, tool_name=DELETE_TOOL_NAME)
 
@@ -359,7 +361,7 @@ def test_unlisted_tool_is_denied_by_caveat_block(token):
 
 
 def test_grant_block_grants_only_listed_tools(root_key_pair):
-    policy_list = [cv.ToolPolicy(SERVER_NAME, QUERY_TOOL_NAME)]
+    policy_list = [cv.ToolPolicy(server=SERVER_NAME, tool=QUERY_TOOL_NAME)]
     grant_token = verify(cv.compile_grant_block(policy_list, SCHEMA_BY_TOOL_DICT),
                          root_key_pair)
     assert is_allowed(grant_token, {})
@@ -367,8 +369,8 @@ def test_grant_block_grants_only_listed_tools(root_key_pair):
 
 
 def test_constraints_combine_with_and(token):
-    caveat_token = restrict(token, [cv.Equals(["customer"], "alice"),
-                                    cv.AtMost(["limit"], 100)])
+    caveat_token = restrict(token, [cv.Equals(path=["customer"], value="alice"),
+                                    cv.AtMost(path=["limit"], max=100)])
     assert is_allowed(caveat_token, {"customer": "alice", "limit": 50})
     assert not is_allowed(caveat_token, {"customer": "bob", "limit": 50})
     assert not is_allowed(caveat_token, {"customer": "alice", "limit": 150})
@@ -383,7 +385,7 @@ def test_expiry(token, offset, expected):
 
 def test_expiry_with_an_offset_is_written_in_utc():
     expires_at = datetime(2026, 6, 30, 14, 0, 0, tzinfo=timezone(timedelta(hours=2)))
-    policy_list = [cv.ToolPolicy(SERVER_NAME, QUERY_TOOL_NAME)]
+    policy_list = [cv.ToolPolicy(server=SERVER_NAME, tool=QUERY_TOOL_NAME)]
     source = str(cv.compile_caveat_block(policy_list, SCHEMA_BY_TOOL_DICT,
                                          expires_at=expires_at))
     assert "check if time($t), $t <= 2026-06-30T12:00:00Z;" in source
@@ -391,7 +393,7 @@ def test_expiry_with_an_offset_is_written_in_utc():
 
 def test_expired_token_failure_is_expiry_check(token, root_key_pair):
     expired_at = datetime.now(tz=UTC) - timedelta(hours=1)
-    policy_list = [cv.ToolPolicy(SERVER_NAME, QUERY_TOOL_NAME)]
+    policy_list = [cv.ToolPolicy(server=SERVER_NAME, tool=QUERY_TOOL_NAME)]
     grant_token = verify(cv.compile_grant_block(policy_list, SCHEMA_BY_TOOL_DICT,
                                                 expires_at=expired_at), root_key_pair)
     for expired_token in (restrict(token, [], expires_at=expired_at), grant_token):
@@ -400,7 +402,7 @@ def test_expired_token_failure_is_expiry_check(token, root_key_pair):
 
 
 def test_constraint_failure_is_not_expiry_check(token):
-    caveat_token = restrict(token, [cv.Equals(["customer"], "alice")],
+    caveat_token = restrict(token, [cv.Equals(path=["customer"], value="alice")],
                             expires_at=datetime.now(tz=UTC) + timedelta(hours=1))
     failed_check_list = get_failed_check_list(caveat_token, {"customer": "bob"})
     assert len(failed_check_list) == 1
@@ -434,32 +436,33 @@ def test_is_expiry_check_rejects_other_shapes(check_source):
 
 
 LISTING_CONSTRAINT_LIST = [
-    cv.Equals(["customer"], "alice"),
-    cv.OneOf(["status"], {"open"}),
-    cv.AtMost(["limit"], 100),
-    cv.AtMost(["limit"], 100, required=False),
-    cv.DateRange(["since"], after=START),
-    cv.AllItemsIn(["status_list"], {"open"}),
-    cv.Forbid(["customer"], "bob"),
+    cv.Equals(path=["customer"], value="alice"),
+    cv.OneOf(path=["status"], values=["open"]),
+    cv.AtMost(path=["limit"], max=100),
+    cv.AtMost(path=["limit"], max=100, required=False),
+    cv.DateRange(path=["since"], after=START),
+    cv.AllItemsIn(path=["status_list"], values=["open"]),
+    cv.Forbid(path=["customer"], value="bob"),
 ]
 
 
 @pytest.mark.parametrize("constraint", LISTING_CONSTRAINT_LIST)
 def test_listing_passes_argument_constraints(token, root_key_pair, constraint):
     assert is_listed(restrict(token, [constraint]))
-    policy_list = [cv.ToolPolicy(SERVER_NAME, QUERY_TOOL_NAME, [constraint])]
+    policy_list = [cv.ToolPolicy(server=SERVER_NAME, tool=QUERY_TOOL_NAME,
+                                 constraints=[constraint])]
     assert is_listed(verify(cv.compile_grant_block(policy_list, SCHEMA_BY_TOOL_DICT),
                             root_key_pair))
 
 
 def test_listing_hides_tool_removed_by_caveat_block(token):
-    caveat_token = restrict(token, [cv.Equals(["customer"], "alice")])
+    caveat_token = restrict(token, [cv.Equals(path=["customer"], value="alice")])
     assert is_listed(caveat_token, tool_name=DELETE_TOOL_NAME)
     assert not is_listed(caveat_token, tool_name=UNLISTED_TOOL_NAME)
 
 
 def test_listing_hides_ungranted_tool(root_key_pair):
-    policy_list = [cv.ToolPolicy(SERVER_NAME, QUERY_TOOL_NAME)]
+    policy_list = [cv.ToolPolicy(server=SERVER_NAME, tool=QUERY_TOOL_NAME)]
     grant_token = verify(cv.compile_grant_block(policy_list, SCHEMA_BY_TOOL_DICT),
                          root_key_pair)
     assert not is_listed(grant_token, tool_name=DELETE_TOOL_NAME)
@@ -478,8 +481,8 @@ def test_listing_hides_tool_with_raw_argument_check(token):
 
 
 def test_listing_fact_in_appended_block_does_not_pass_grant_checks(root_key_pair):
-    policy_list = [cv.ToolPolicy(SERVER_NAME, QUERY_TOOL_NAME, [cv.Equals(["customer"],
-                                                                          "alice")])]
+    policy_list = [cv.ToolPolicy(server=SERVER_NAME, tool=QUERY_TOOL_NAME,
+                                 constraints=[cv.Equals(path=["customer"], value="alice")])]
     grant_token = verify(cv.compile_grant_block(policy_list, SCHEMA_BY_TOOL_DICT),
                          root_key_pair)
     forged_token = grant_token.append(BlockBuilder("mcp:listing(true);"))
@@ -487,7 +490,7 @@ def test_listing_fact_in_appended_block_does_not_pass_grant_checks(root_key_pair
 
 
 def test_grant_block_user_fact(root_key_pair):
-    policy_list = [cv.ToolPolicy(SERVER_NAME, QUERY_TOOL_NAME)]
+    policy_list = [cv.ToolPolicy(server=SERVER_NAME, tool=QUERY_TOOL_NAME)]
     grant_token = verify(cv.compile_grant_block(policy_list, SCHEMA_BY_TOOL_DICT,
                                                 user="alice"), root_key_pair)
     authorizer = ts.authorize_call(grant_token, SERVER_NAME, QUERY_TOOL_NAME, {},
@@ -498,7 +501,7 @@ def test_grant_block_user_fact(root_key_pair):
 
 @pytest.mark.parametrize("user", ["", 5])
 def test_invalid_user_is_rejected(user):
-    policy_list = [cv.ToolPolicy(SERVER_NAME, QUERY_TOOL_NAME)]
+    policy_list = [cv.ToolPolicy(server=SERVER_NAME, tool=QUERY_TOOL_NAME)]
     with pytest.raises(ValueError):
         cv.compile_grant_block(policy_list, SCHEMA_BY_TOOL_DICT, user=user)
 
@@ -506,50 +509,55 @@ def test_invalid_user_is_rejected(user):
 @pytest.mark.parametrize(
     "constraint",
     [
-        pytest.param(cv.Equals(["no_such_argument"], "x"), id="unknown-path"),
-        pytest.param(cv.Equals(["filter"], "x"), id="equals-on-object"),
-        pytest.param(cv.AtMost(["customer"], 10), id="at-most-on-string"),
-        pytest.param(cv.AtMost(["limit"], Decimal("1.5")), id="non-integral-int-bound"),
-        pytest.param(cv.AtMost(["amount"], Decimal("0.0000001")), id="unscalable-bound"),
-        pytest.param(cv.DateRange(["customer"], after=START), id="date-range-on-string"),
-        pytest.param(cv.DateRange(["since"]), id="date-range-without-bounds"),
+        pytest.param(cv.Equals(path=["no_such_argument"], value="x"), id="unknown-path"),
+        pytest.param(cv.Equals(path=["filter"], value="x"), id="equals-on-object"),
+        pytest.param(cv.AtMost(path=["customer"], max=10), id="at-most-on-string"),
+        pytest.param(cv.AtMost(path=["limit"], max=Decimal("1.5")), id="non-integral-int-bound"),
+        pytest.param(cv.AtMost(path=["amount"], max=Decimal("0.0000001")), id="unscalable-bound"),
+        pytest.param(cv.DateRange(path=["customer"], after=START), id="date-range-on-string"),
+        pytest.param(cv.DateRange(path=["since"]), id="date-range-without-bounds"),
         # naive on purpose: the compiler must reject it
-        pytest.param(cv.DateRange(["since"], after=datetime(2026, 1, 1)),  # noqa: DTZ001
+        pytest.param(cv.DateRange(path=["since"], after=datetime(2026, 1, 1)),  # noqa: DTZ001
                      id="naive-bound"),
-        pytest.param(cv.DateRange(["since"], after="2026-01-01T00:00:00.9Z"),
+        pytest.param(cv.DateRange(path=["since"], after="2026-01-01T00:00:00.9Z"),
                      id="sub-second-bound"),
-        pytest.param(cv.AllItemsIn(["customer"], {"x"}), id="all-items-on-string"),
+        pytest.param(cv.AllItemsIn(path=["customer"], values=["x"]), id="all-items-on-string"),
         # numbers on non-numeric arguments: `5` and `5.0` project differently
-        pytest.param(cv.Equals(["untyped"], 5), id="equals-number-on-untyped"),
-        pytest.param(cv.OneOf(["untyped"], {5, 6}), id="one-of-number-on-untyped"),
-        pytest.param(cv.Forbid(["untyped"], Decimal(5)), id="forbid-number-on-untyped"),
-        pytest.param(cv.Forbid(["customer"], 5), id="forbid-number-on-string"),
-        pytest.param(cv.AllItemsIn(["untyped_list"], {5}), id="all-items-number-on-untyped"),
+        pytest.param(cv.Equals(path=["untyped"], value=5), id="equals-number-on-untyped"),
+        pytest.param(cv.OneOf(path=["untyped"], values=[5, 6]), id="one-of-number-on-untyped"),
+        pytest.param(cv.Forbid(path=["untyped"], value=Decimal(5)), id="forbid-number-on-untyped"),
+        pytest.param(cv.Forbid(path=["customer"], value=5), id="forbid-number-on-string"),
+        pytest.param(cv.AllItemsIn(path=["untyped_list"], values=[5]),
+                     id="all-items-number-on-untyped"),
         # untyped or "one or many" paths: a scalar constraint has no meaning
         # for a container there
-        pytest.param(cv.Forbid(["untyped"], "x"), id="forbid-string-on-untyped"),
-        pytest.param(cv.Equals(["untyped"], True), id="equals-bool-on-untyped"),
-        pytest.param(cv.AllItemsIn(["untyped_list"], {"x"}), id="all-items-on-untyped-items"),
-        pytest.param(cv.Forbid(["one_or_many"], "x"), id="forbid-on-one-or-many"),
-        pytest.param(cv.Equals(["one_or_many"], "x", required=False),
+        pytest.param(cv.Forbid(path=["untyped"], value="x"), id="forbid-string-on-untyped"),
+        pytest.param(cv.Equals(path=["untyped"], value=True), id="equals-bool-on-untyped"),
+        pytest.param(cv.AllItemsIn(path=["untyped_list"], values=["x"]),
+                     id="all-items-on-untyped-items"),
+        pytest.param(cv.Forbid(path=["one_or_many"], value="x"), id="forbid-on-one-or-many"),
+        pytest.param(cv.Equals(path=["one_or_many"], value="x", required=False),
                      id="optional-equals-on-one-or-many"),
-        pytest.param(cv.AllItemsIn(["nested_list"], {"x"}), id="all-items-on-nested-list"),
+        pytest.param(cv.AllItemsIn(path=["nested_list"], values=["x"]),
+                     id="all-items-on-nested-list"),
         # a real union stays untyped
-        pytest.param(cv.AtMost(["int_or_str"], 5), id="at-most-on-int-or-str"),
-        pytest.param(cv.Equals(["int_or_str"], 5), id="equals-number-on-int-or-str"),
+        pytest.param(cv.AtMost(path=["int_or_str"], max=5), id="at-most-on-int-or-str"),
+        pytest.param(cv.Equals(path=["int_or_str"], value=5), id="equals-number-on-int-or-str"),
         # deeper levels of a recursive model stay unresolved
-        pytest.param(cv.Equals(["tree", "children", 0, "label"], "leaf"),
+        pytest.param(cv.Equals(path=["tree", "children", 0, "label"], value="leaf"),
                      id="recursive-model-second-level"),
     ],
 )
 def test_invalid_constraint_is_rejected_at_compile_time(constraint):
-    policy_list = [cv.ToolPolicy(SERVER_NAME, QUERY_TOOL_NAME, [constraint])]
+    policy_list = [cv.ToolPolicy(server=SERVER_NAME, tool=QUERY_TOOL_NAME,
+                                 constraints=[constraint])]
     with pytest.raises(ValueError):
         cv.compile_caveat_block(policy_list, SCHEMA_BY_TOOL_DICT)
 
 
 def test_missing_schema_is_rejected():
-    policy_list = [cv.ToolPolicy(SERVER_NAME, "unknown_tool", [cv.Equals(["x"], 1)])]
+    policy_list = [cv.ToolPolicy(server=SERVER_NAME, tool="unknown_tool",
+                                 constraints=[cv.Equals(path=["x"], value=1)])]
     with pytest.raises(ValueError):
         cv.compile_caveat_block(policy_list, SCHEMA_BY_TOOL_DICT)
 
@@ -560,48 +568,53 @@ def test_empty_caveat_block_is_rejected():
 
 
 def compile_one(constraint):
-    policy_list = [cv.ToolPolicy(SERVER_NAME, QUERY_TOOL_NAME, [constraint])]
+    policy_list = [cv.ToolPolicy(server=SERVER_NAME, tool=QUERY_TOOL_NAME,
+                                 constraints=[constraint])]
     return cv.compile_caveat_block(policy_list, SCHEMA_BY_TOOL_DICT)
 
 
 @pytest.mark.parametrize(("build", "code"), [
-    (lambda: cv.ToolPolicy("", QUERY_TOOL_NAME), errors.INVALID_PARAMETER),
-    (lambda: cv.MaxItems(["x"], -1), errors.INVALID_PARAMETER),
-    (lambda: cv.EmailInDomain(["x"], ["example.com"], include_subdomains=1),
+    (lambda: cv.ToolPolicy(server="", tool=QUERY_TOOL_NAME), errors.INVALID_PARAMETER),
+    (lambda: cv.MaxItems(path=["x"], max=-1), errors.INVALID_PARAMETER),
+    (lambda: cv.EmailInDomain(path=["x"], domains=["example.com"], include_subdomains=1),
      errors.INVALID_PARAMETER),
-    (lambda: cv.EmailInDomain(["x"], ["ex\u00e4mple.com"]), errors.PARAMETER_GRAMMAR),
-    (lambda: cv.Equals(["x"], 'a"b'), errors.PARAMETER_RULE),
+    (lambda: cv.EmailInDomain(path=["x"], domains=["ex\u00e4mple.com"]), errors.PARAMETER_GRAMMAR),
+    (lambda: cv.Equals(path=["x"], value='a"b'), errors.PARAMETER_RULE),
     (lambda: cv.compile_caveat_block([], SCHEMA_BY_TOOL_DICT), errors.EMPTY_BLOCK),
     (lambda: cv.compile_grant_block([], SCHEMA_BY_TOOL_DICT), errors.EMPTY_BLOCK),
     # the projection emits indexes from 0 to 2^53 - 1 only
-    (lambda: cv.AtMost(["status_list", -1], 5), errors.INVALID_PARAMETER),
-    (lambda: cv.AtMost(["status_list", 2**53], 5), errors.INVALID_PARAMETER),
-    (lambda: cv.AtMost(["status_list", True], 5), errors.INVALID_PARAMETER),
+    (lambda: cv.AtMost(path=["status_list", -1], max=5), errors.INVALID_PARAMETER),
+    (lambda: cv.AtMost(path=["status_list", 2**53], max=5), errors.INVALID_PARAMETER),
+    (lambda: cv.AtMost(path=["status_list", True], max=5), errors.INVALID_PARAMETER),
     # a Python set merges True with 1: a mix would lose a value
-    (lambda: cv.OneOf(["limit"], {True, 2}), errors.INVALID_PARAMETER),
-    (lambda: cv.AllItemsIn(["status_list"], [False, Decimal("0.5")]), errors.INVALID_PARAMETER),
-    (lambda: compile_one(cv.Between(["limit"], 10, 1)), errors.EMPTY_RANGE),
-    (lambda: compile_one(cv.Between(["amount"], Decimal("1.5"), Decimal("1.25"))),
+    (lambda: cv.OneOf(path=["limit"], values=[True, 2]), errors.INVALID_PARAMETER),
+    (lambda: cv.AllItemsIn(path=["status_list"], values=[False, Decimal("0.5")]),
+     errors.INVALID_PARAMETER),
+    (lambda: compile_one(cv.Between(path=["limit"], min=10, max=1)), errors.EMPTY_RANGE),
+    (lambda: compile_one(cv.Between(path=["amount"], min=Decimal("1.5"), max=Decimal("1.25"))),
      errors.EMPTY_RANGE),
-    (lambda: compile_one(cv.DateRange(["since"], after=END, before=START)), errors.EMPTY_RANGE),
+    (lambda: compile_one(cv.DateRange(path=["since"], after=END, before=START)),
+     errors.EMPTY_RANGE),
     # whole seconds only: a truncated value would pass later calls too
-    (lambda: compile_one(cv.DateRange(["since"], after="2026-01-01T00:00:00.9Z")),
+    (lambda: compile_one(cv.DateRange(path=["since"], after="2026-01-01T00:00:00.9Z")),
      errors.SUB_SECOND_DATE_TIME),
-    (lambda: compile_one(cv.Equals(["since"], "2026-01-01T12:00:00.5Z")),
+    (lambda: compile_one(cv.Equals(path=["since"], value="2026-01-01T12:00:00.5Z")),
      errors.SUB_SECOND_DATE_TIME),
-    (lambda: compile_one(cv.OneOf(["since"], {START, "2026-01-01T12:00:00.5Z"})),
+    (lambda: compile_one(cv.OneOf(path=["since"], values=[START, "2026-01-01T12:00:00.5Z"])),
      errors.SUB_SECOND_DATE_TIME),
-    (lambda: compile_one(cv.Forbid(["since"], "2026-01-01T12:00:00.5Z")),
+    (lambda: compile_one(cv.Forbid(path=["since"], value="2026-01-01T12:00:00.5Z")),
      errors.SUB_SECOND_DATE_TIME),
     # past the microsecond, which `datetime` drops
-    (lambda: compile_one(cv.DateRange(["since"], after="2026-01-01T12:00:00.0000001Z")),
+    (lambda: compile_one(cv.DateRange(path=["since"], after="2026-01-01T12:00:00.0000001Z")),
      errors.SUB_SECOND_DATE_TIME),
-    (lambda: compile_one(cv.Equals(["since"], "2026-01-01T12:00:00.0000001+02:00")),
+    (lambda: compile_one(cv.Equals(path=["since"], value="2026-01-01T12:00:00.0000001+02:00")),
      errors.SUB_SECOND_DATE_TIME),
     # more digits than the 28 of the default decimal context: not rounded
-    (lambda: compile_one(cv.AtMost(["amount"], Decimal("0.99999999999999999999999999999"))),
+    (lambda: compile_one(cv.AtMost(path=["amount"],
+                                   max=Decimal("0.99999999999999999999999999999"))),
      errors.UNPROJECTABLE_VALUE),
-    (lambda: compile_one(cv.AtMost(["amount"], Decimal("12345678901234567890123.0000001"))),
+    (lambda: compile_one(cv.AtMost(path=["amount"],
+                                   max=Decimal("12345678901234567890123.0000001"))),
      errors.UNPROJECTABLE_VALUE),
 ])
 def test_refusal_has_a_code(build, code):
@@ -612,7 +625,7 @@ def test_refusal_has_a_code(build, code):
 
 def test_date_time_with_a_fraction_of_zeros_compiles():
     for text in ("2026-01-01T00:00:00.000Z", "2026-01-01T00:00:00.0000000Z"):
-        assert compile_one(cv.DateRange(["since"], after=text)) is not None
+        assert compile_one(cv.DateRange(path=["since"], after=text)) is not None
 
 
 def test_long_decimal_is_quoted_exactly():
@@ -622,13 +635,14 @@ def test_long_decimal_is_quoted_exactly():
 
 
 def test_between_accepts_equal_bounds():
-    compile_one(cv.Between(["limit"], 5, 5))
-    compile_one(cv.DateRange(["since"], after=START, before=START))
+    compile_one(cv.Between(path=["limit"], min=5, max=5))
+    compile_one(cv.DateRange(path=["since"], after=START, before=START))
 
 
 def test_all_items_in_needs_an_array_only_argument():
     # on `string | string[]`, a string would be no item: nothing would check it
-    policy = cv.ToolPolicy(SERVER_NAME, QUERY_TOOL_NAME, [cv.AllItemsIn(["to"], {"a"})])
+    policy = cv.ToolPolicy(server=SERVER_NAME, tool=QUERY_TOOL_NAME,
+                           constraints=[cv.AllItemsIn(path=["to"], values=["a"])])
     schema = {"type": "object", "properties": {"to": {"type": ["string", "array"],
                                                       "items": {"type": "string"}}}}
     with pytest.raises(errors.PolicyError) as error_info:
