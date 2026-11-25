@@ -25,9 +25,11 @@ Implementation details:
          hex digits, or percent-encoded bytes that are not UTF-8, does not
          resolve. A `$ref` with other siblings, an external or
          dangling reference, a reference already being expanded on the
-         current path (recursive models: the deeper levels), and every
-         reference past `_MAX_REF_EXPANSION_COUNT` expansions per schema
-         (against exponential blow-up) are left as they are.
+         current path (recursive models: the deeper levels), every
+         reference past 1,000 expansions per schema (against exponential
+         blow-up), and a reference whose target holds more JSON values than
+         are left of 100,000 per schema (the values inlined so far
+         counted) are left as they are.
       2. nullable unions are collapsed, the way Pydantic renders optional
          arguments (`int | None` ->
          `{"anyOf": [{"type": "integer"}, {"type": "null"}]}` ->

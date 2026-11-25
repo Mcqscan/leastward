@@ -66,6 +66,10 @@ Bias: only remote servers that answer without credentials are reached. Packages 
 
 The normalisation rules and their negative list stay as written: every keyword not named is ignored, an untyped node gets no constraint, `const`, `enum`, tuples and `patternProperties` are not typing sources. Candidates for a later version, by reach: "one or many" scalar constraints, same-type unions merged, `format: date`.
 
+### Expansion budgets (0.6.1)
+
+Schemas come from servers, which an authorizer does not control, and are read at every listing and call. The count budget (1000 expansions) stops exponential blow-up but not a large target referenced many times: a 206 KB schema whose definition of 6,000 values (2,000 properties) is referenced a thousand times normalises to two million nodes. In the reference implementation, its hash took 8.8 s and 1.9 GB before the implementation was tuned, 3.3 s and 1.1 GB after (a development laptop; `get_schema_hash` from Python). A failed allocation aborts a native process, the gateway with it. The size budget (100,000 values inlined per schema) bounds the result to the schema plus 100,000 values: the same schema hashes in about 40 ms and 40 MB. The survey above found 29 references in all, in 1.5 % of servers: the budget is set far above what such schemas inline (its size was not measured per reference), and no vector's hash changed.
+
 ## Compiled blocks: generated checks, not data facts with fixed rules
 
 Question: should a compiled block carry one data fact per constraint plus a fixed rule text per constraint kind, the same text in every block and every language, instead of one generated check per constraint? The idea is that the security logic becomes one Datalog text reviewed once, that each implementation only writes facts, and that reading a block back becomes reading facts rather than matching check text.

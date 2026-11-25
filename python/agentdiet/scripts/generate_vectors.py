@@ -101,7 +101,7 @@ Implementation details:
         token). `audit_expect` (not written) is the part of the event the
         case is meant to show, and `hash_of` (not written) the canonical
         text whose SHA-256 the arguments hash must be.
-    - `spec/vectors/VERSION` (`0.6`), the version of the frozen case list,
+    - `spec/vectors/VERSION` (`0.6.1`), the version of the frozen case list,
       is written by hand, not by this script: once it is set, a change in
       any vector file is a profile change and bumps it.
     - files of a family that are not in the case list are deleted; the
@@ -484,6 +484,24 @@ def get_normalization_case_list():
        "one in schema order, x. y is read whole, x in part. A reader that sorts the members "
        "of properties reads x whole and y in part: another summary, another hash. Only the "
        "hash is pinned.", hash_only=True)
+
+    # 1 object + type + the array and its items: 1001 values
+    medium = {"type": "integer", "examples": [0] * 998}
+    size_properties = {f"p{index:02d}": {"$ref": "#/$defs/Medium"} for index in range(100)}
+    size_properties["q"] = {"$ref": "#/$defs/Small"}
+    add("ref_expansion_size_budget", {
+        "type": "object",
+        "properties": size_properties,
+        "$defs": {"Medium": medium, "Small": string},
+    }, "Medium holds 1001 JSON values (its object, type and the array of examples with its 998 "
+       "items). The size budget of 100000 values inlines it 99 times (99099 values) and has "
+       "901 left: p99 stays a $ref (untyped), within the count budget. Small (2 values) still "
+       "fits, so q, met later, is expanded. The normalized schema is not pinned (it holds the "
+       "examples 99 times).",
+        summary_only=True,
+        expect={"summary": [{"path": [f"p{index:02d}"], "type": ["integer"]}
+                            for index in range(99)]
+                + [{"path": ["p99"], "type": []}, {"path": ["q"], "type": ["string"]}]})
 
     def nest(depth, wrap, leaf):
         node = leaf
@@ -2950,6 +2968,9 @@ def compute_normalization(case_input, case):
                 "same_hash": schema_hash == edited_hash}
     if case.get("hash_only"):
         return {"schema_hash": ts.get_schema_hash(schema).hex()}
+    if case.get("summary_only"):
+        return {"summary": ts.get_argument_summary(schema),
+                "schema_hash": ts.get_schema_hash(schema).hex()}
     return {"normalized": ts.normalize_schema(schema),
             "summary": ts.get_argument_summary(schema),
             "schema_hash": ts.get_schema_hash(schema).hex()}

@@ -14,11 +14,15 @@ matters; the commits hold the implementation details.
 
 #### Changed
 
+- Profile 0.6.1: a size budget for `$ref` expansions,
+  `MAX_REF_EXPANSION_SIZE` = 100,000 JSON values inlined per schema,
+  besides the 1,000 expansions. Within the count alone, a 200 KB schema
+  whose definition is referenced a thousand times normalized to 2 million
+  nodes: hashing it took 8.8 s and 1.9 GB, now about 40 ms and 40 MB.
+  Audit events carry `emitter.profile` `"0.6.1"`; 677 vectors.
 - A tool's schema is normalized and hashed once per process (the last 256
   schemas are kept), instead of at every listing, call and recognized
-  check. Within the `$ref` expansion budget, a schema of 200 KB can
-  normalize to 2 million nodes: hashing one took 8.8 s and 1.9 GB, now
-  3.3 s and 1.1 GB the first time and 3 ms afterwards.
+  check.
 
 #### Fixed
 

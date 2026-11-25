@@ -9,9 +9,10 @@
 //!    digits without a leading zero. A token holding a `%` not followed by
 //!    two hex digits, or percent-encoded bytes that are not UTF-8, does not
 //!    resolve. A `$ref` with other siblings, an external or dangling
-//!    reference, a reference already being expanded on the current path, and
-//!    every reference past `MAX_REF_EXPANSION_COUNT` expansions per schema are
-//!    left as they are.
+//!    reference, a reference already being expanded on the current path,
+//!    every reference past `MAX_REF_EXPANSION_COUNT` expansions per schema,
+//!    and a reference whose target holds more JSON values than are left of
+//!    `MAX_REF_EXPANSION_SIZE` per schema are left as they are.
 //! 2. nullable unions are collapsed: an `anyOf` / `oneOf` that leaves exactly
 //!    one typed branch once its `{"type": "null"}` branches are dropped, or a
 //!    one-branch `allOf`, is merged with the parent's other keywords.
@@ -40,6 +41,10 @@ use crate::json::{
 pub const SCHEMA_HASH_LENGTH: usize = 16;
 /// `$ref` expansions per normalized schema, against exponential blow-up.
 pub const MAX_REF_EXPANSION_COUNT: usize = 1000;
+/// JSON values inlined by `$ref` expansions per normalized schema: a target
+/// is expanded only when its size (`value_count`) fits in what is left.
+/// The normalized schema has at most this many values more than the schema.
+pub const MAX_REF_EXPANSION_SIZE: usize = 100_000;
 
 /// The type names of JSON Schema; other names in `type` make a node untyped.
 pub const JSON_TYPE_LIST: [&str; 7] = [
@@ -226,6 +231,8 @@ fn normalize_uncached(schema: &Value) -> Value {
             let mut resolver = RefResolver {
                 root: schema,
                 remaining: MAX_REF_EXPANSION_COUNT,
+                remaining_size: MAX_REF_EXPANSION_SIZE,
+                size_by_reference: HashMap::new(),
             };
             Value::Object(normalize(members.clone(), &mut resolver, &[], 0))
         }
@@ -236,11 +243,14 @@ fn normalize_uncached(schema: &Value) -> Value {
 struct RefResolver<'a> {
     root: &'a Value,
     remaining: usize,
+    remaining_size: usize,
+    // a target is counted once, however many nodes reference it
+    size_by_reference: HashMap<String, usize>,
 }
 
-impl RefResolver<'_> {
+impl<'a> RefResolver<'a> {
     /// The target of a local reference, None if it does not resolve.
-    fn resolve(&self, reference: &str) -> Option<&Value> {
+    fn resolve(&self, reference: &str) -> Option<&'a Value> {
         if reference == "#" {
             return Some(self.root);
         }
@@ -361,10 +371,21 @@ fn inline_ref(
             return (members, refs);
         }
         let target = match resolver.resolve(&reference) {
-            Some(Value::Object(target)) => target.clone(),
+            Some(target @ Value::Object(_)) => target,
             _ => return (members, refs),
         };
+        let size = *resolver
+            .size_by_reference
+            .entry(reference.clone())
+            .or_insert_with(|| value_count(target));
+        if size > resolver.remaining_size {
+            return (members, refs);
+        }
+        let Value::Object(target) = target.clone() else {
+            unreachable!("matched as an object");
+        };
         resolver.remaining -= 1;
+        resolver.remaining_size -= size;
         // {**target, **siblings}
         let mut merged = target;
         for (key, value) in siblings {
@@ -373,6 +394,23 @@ fn inline_ref(
         members = merged;
         refs.push(reference);
     }
+}
+
+/// The number of JSON values in a value, itself included: every object,
+/// array, string, number, boolean and null at any depth (member names are
+/// not values).
+pub fn value_count(value: &Value) -> usize {
+    let mut count = 0;
+    let mut pending = vec![value];
+    while let Some(node) = pending.pop() {
+        count += 1;
+        match node {
+            Value::Array(items) => pending.extend(items),
+            Value::Object(members) => pending.extend(members.iter().map(|(_, child)| child)),
+            _ => {}
+        }
+    }
+    count
 }
 
 /// Inlines the references of one node and collapses its union, not its
