@@ -17,6 +17,11 @@ Implementation details:
       pydantic's `ValidationError`, as pydantic does for any validator.
     - frozen: a field changed after construction would skip the core's
       validation.
+    - a `datetime` among the values of `Equals`, `OneOf`, `AllItemsIn` and
+      `Forbid` is a date of the core (compared as an instant, listed after
+      strings) and stays a `datetime` in the model; it crosses to the core
+      as a `DateText`, its RFC 3339 text. Other dates (`DateRange` bounds) are
+      their text.
 
 Usage tips:
     Not used directly: `from agentdiet.caveats.caveats import AtMost, ToolPolicy`.
@@ -24,18 +29,26 @@ Usage tips:
 
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, ValidationError, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, ValidationError, model_validator
 
 from agentdiet import _core
 from agentdiet.caveats import errors
+
+# a value given as a date: equals, one_of, all_items_in and forbid compare
+# it as a date (an instant), not as a string
+Scalar = str | int | float | bool | AwareDatetime
+
+
+class DateText(str):
+    """The RFC 3339 text of a `datetime`, which the core reads as a date."""
 
 
 def to_json_form(value):
     """Return a value with its models and dates as their JSON form.
 
     Models become dicts of their fields (None fields left out), dates their
-    RFC 3339 text (`Z` for UTC, as the decompiler reads them back); decimals
-    stay `Decimal`, read by the core exactly.
+    RFC 3339 text (`Z` for UTC, as the decompiler reads them back) as a
+    `DateText`; decimals stay `Decimal`, read by the core exactly.
     """
     if isinstance(value, BaseModel):
         return {key: to_json_form(item) for key, item in value if item is not None}
@@ -45,8 +58,8 @@ def to_json_form(value):
         return [to_json_form(item) for item in value]
     if isinstance(value, datetime):
         if value.utcoffset() is not None and not value.utcoffset():
-            return value.isoformat().replace("+00:00", "Z")
-        return value.isoformat()
+            return DateText(value.isoformat().replace("+00:00", "Z"))
+        return DateText(value.isoformat())
     return value
 
 

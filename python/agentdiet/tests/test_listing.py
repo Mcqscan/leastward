@@ -107,9 +107,7 @@ def _suffix(*line_list):
     (cv.Equals(path=["amount"], value=Decimal("2.5")), {"const": 2.5}),
     (cv.Equals(path=["status"], value="open"), {"const": "open"}),
     (cv.Equals(path=["flag"], value=True), {"const": True}),
-    # a date given in Python is its RFC 3339 text in the JSON form
-    (cv.Equals(path=["since"], value=datetime(2026, 1, 1, tzinfo=UTC)),
-     {"const": "2026-01-01T00:00:00Z"}),
+    (cv.Equals(path=["since"], value=datetime(2026, 1, 1, tzinfo=UTC)), None),
     (cv.OneOf(path=["status"], values=["shipped", "open"]), {"enum": ["open", "shipped"]}),
     (cv.AtMost(path=["amount"], max=Decimal(100)), {"maximum": 100}),
     (cv.AtMost(path=["amount"], max=Decimal("12.25")), {"maximum": 12.25}),

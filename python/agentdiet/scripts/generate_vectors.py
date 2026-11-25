@@ -1474,7 +1474,7 @@ def get_rejection_case_list():
             "out of range")
     add_one("unprojectable_date_bound_before_1970", c("date_range", ["when"],
                                                       after="1969-12-31T23:59:59Z"),
-            "compile", "unprojectable_value", "A date bound before 1970.", "before 1970")
+            "compile", "unprojectable_value", "A date bound before 1970.", "out of range")
     add_one("unprojectable_date_bound_not_rfc3339", c("date_range", ["when"],
                                                       after="2026-01-01 00:00:00Z"),
             "compile", "unprojectable_value", "A date bound that is not RFC 3339 (a space "

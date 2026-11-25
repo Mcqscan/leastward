@@ -16,6 +16,8 @@ Implementation details:
       `Constraint` on `type`.
     - every class derives from `agentdiet.caveats.model_base.PolicyModel`,
       which validates and normalises through the core.
+    - values (`Scalar`) also take a `datetime`, a date of the core
+      (`model_base.Scalar`).
     - date bounds stay their RFC 3339 text (`DateRange.after`, `before`),
       checked by the compiler as the JSON form's are: a parsed `datetime`
       would lose digits past the microsecond and refuse naive text before
@@ -50,7 +52,9 @@ OPTION_LIST = [
     "--output-model-type", "pydantic_v2.BaseModel",
     "--target-python-version", "3.11",
     "--base-class", "agentdiet.caveats.model_base.PolicyModel",
-    "--type-overrides", json.dumps({"Bound": "decimal.Decimal", "DateRange.after": "builtins.str",
+    "--type-overrides", json.dumps({"Bound": "decimal.Decimal",
+                                   "Scalar": "agentdiet.caveats.model_base.Scalar",
+                                   "DateRange.after": "builtins.str",
                                    "DateRange.before": "builtins.str"}),
     "--use-title-as-name",
     "--use-schema-description",

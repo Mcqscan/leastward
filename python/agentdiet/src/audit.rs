@@ -7,14 +7,14 @@ use agentdiet::authorization::Origin;
 use agentdiet::date;
 use agentdiet::errors::ProjectionCode;
 use agentdiet::json::Value;
-use agentdiet::model::{self, ToolPolicy};
 use agentdiet::resource_server::{CallDecision, DenialCause, FailedCheck, RejectionClass};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyString;
 
 use crate::biscuit::{authorization_error, PyBiscuit};
-use crate::convert::{policy_error, value_to_py};
+use crate::caveats::policy_list_from_py;
+use crate::convert::value_to_py;
 use crate::tool_schema::{date_time_from_py, json_from_py, path_from_py};
 
 fn unknown(kind: &str, value: &str) -> PyErr {
@@ -91,17 +91,6 @@ fn millisecond_from_py(now: &Bound<'_, PyAny>) -> PyResult<u64> {
 fn date_from_py(moment: &Bound<'_, PyAny>) -> PyResult<u64> {
     date::to_datalog_date(&date_time_from_py(moment)?)
         .map_err(|_| PyValueError::new_err("expires_at must be an aware datetime after 1970"))
-}
-
-fn policy_list_from_py(policy_list: &Bound<'_, PyAny>) -> PyResult<Vec<ToolPolicy>> {
-    let py = policy_list.py();
-    policy_list
-        .try_iter()?
-        .map(|policy| {
-            model::tool_policy_from_json(&json_from_py(&policy?)?)
-                .map_err(|error| policy_error(py, &error))
-        })
-        .collect()
 }
 
 fn optional_path(value: &Bound<'_, PyAny>) -> PyResult<Option<Vec<agentdiet::schema::PathStep>>> {

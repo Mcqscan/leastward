@@ -12,7 +12,7 @@ from typing import Annotated, Literal
 from pydantic import ConfigDict, Field
 from typing_extensions import TypeAliasType
 
-from agentdiet.caveats.model_base import PolicyModel
+from agentdiet.caveats.model_base import PolicyModel, Scalar
 
 ArgumentPath1 = TypeAliasType(
     "ArgumentPath1", Annotated[int, Field(ge=0, le=9007199254740991)]
@@ -336,9 +336,6 @@ class Absent(PolicyModel):
     )
     path: ArgumentPath
     type: Literal["absent"] = "absent"
-
-
-Scalar = TypeAliasType("Scalar", str | int | float | bool)
 
 
 class Equals(PolicyModel):

@@ -302,15 +302,15 @@ def test_required_array_path_naming_no_argument_is_not_recognized(path):
     assert dc.recognize_check(source.replace("PATH", '["to", 0]')).path == ["to", 0]
 
 
-def test_set_of_dates_and_strings_reads_dates_as_their_text():
-    # the core keeps the kind of a date read back (dates after strings in
-    # its refusals and listings, its own unit test); a constraint handed
-    # to Python holds the JSON form, where a date is its RFC 3339 text
+def test_set_of_dates_and_strings_lists_dates_after_strings():
     source = _ONE_OF_SOURCE.replace("VALUES", '{"b", 2026-01-01T00:00:00Z, "3"}')
     constraint = dc.recognize_check(source).constraint
 
-    assert json_form.constraint_to_json(constraint)["values"] == ["2026-01-01T00:00:00Z", "3",
-                                                                 "b"]
+    assert constraint.values == ["3", "b", datetime(2026, 1, 1, tzinfo=UTC)]
+    assert json_form.constraint_to_json(constraint)["values"] == ["3", "b",
+                                                                 "2026-01-01T00:00:00Z"]
+    assert cv.explain_violation(constraint, "x") == (
+        '`status` = "x" is not one of ["3", "b", 2026-01-01T00:00:00Z]')
 
 
 def test_forged_shape_renders_quoted_values():
