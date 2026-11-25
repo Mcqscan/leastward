@@ -42,16 +42,109 @@ matters; the commits hold the implementation details.
   allocation of 1 TB). Bounds and values longer than 4,300 digits written
   out are refused (`PolicyError`); arguments are projected by value as
   before (`out_of_range`, `too_precise`) and quoted by their text.
+- A `datetime` value (Python callers only) on a string argument without
+  `format: date-time` compiled to a date term, which never equals the
+  argument's string: an `Equals` denied every call, a `Forbid` was void. It
+  is refused (`wrong_type`).
+- Refusal messages of policies (the JSON form reader, the grammars, the
+  compiler) quoted values, keys and paths in Rust's debug form
+  (`unknown argument path: [Key("a"), Index(0)]`); they quote them as
+  Python's `repr` does again, escaping the characters `str.isprintable`
+  rejects (controls, format characters such as U+202E, non-ASCII spaces,
+  unassigned code points), so invisible and bidirectional characters no
+  longer reach the consent page or an agent's tool error as they are. A
+  date bound that is not RFC 3339 is named in its message again.
 
 ### python/agentdiet
 
+#### Added
+
+- `agentdiet.InternalError`, an `Exception`: a defect of the native module
+  (a Rust panic) raises it from any call. pyo3's `PanicException` is a
+  `BaseException`, which the `except Exception` handlers written to deny
+  on any error let through.
+
+#### Changed
+
+- The package is the Python binding of the Rust core (`rust/agentdiet`):
+  the native module `agentdiet._core` is built by maturin, so installing
+  from source needs a Rust toolchain. Decisions, compiled text, hashes,
+  refusal and listing texts and compressed tokens are the same, pinned by
+  the profile's vectors in Rust and through the binding.
+- Biscuit tokens, keys and builders come from `agentdiet.biscuit`, under
+  biscuit-python's names; the package no longer depends on `biscuit_auth`.
+  Authorizations release the GIL.
+- The constraint classes and `ToolPolicy` are generated from the core's
+  JSON Schema (`agentdiet.caveats.models`). Their JSON Schema, which the ADK
+  agents show the model, requires `type`, gives `constraints` as an array
+  defaulting to `[]`, and describes paths, decimal bounds and date-time
+  bounds as the core's schema does.
+- Tuples among call arguments are arrays (they were refused); `int` keys
+  are refused (they were turned into strings). `parse_request_body` raises
+  a plain `ValueError` for a body that is not JSON.
+
+#### Removed
+
+- The `policy_list` argument of `tool_schema.authorize_call` and
+  `authorize_listing`: no caller passed one, and the policies are the
+  profile's.
+- `agentdiet.caveats.policy_models` (`Constraint`, `ToolConstraintsModel`,
+  `ToolPolicyModel`, `policy_list_to_json`): the generated classes replace
+  them.
+
 #### Fixed
 
+- A `datetime` value of a constraint was read back as a date by its text
+  anywhere in the policy, so a plain string with the same text in another
+  constraint became a date term: `Forbid(path=["customer"],
+  value="2026-01-01T00:00:00Z")` beside an `Equals` of that `datetime`
+  let `customer = "2026-01-01T00:00:00Z"` through. Dates are read
+  constraint by constraint.
+- A naive `datetime`, one before 1970 or one with microseconds was kept as
+  a string constraint; it is refused at construction (`unprojectable_value`,
+  `sub_second_date_time`), `DateRange` bounds included.
+- Constructing a constraint from a cyclic list, or one nested 50,000 deep,
+  crashed the process; it is refused past 1,000 levels.
+- Python code run by the binding while it reads a dict (a property of a
+  trusted issuer, a `Decimal` or `datetime` subclass) could panic it by
+  resizing the dict; an `Authorizer` used from another thread panicked
+  (now pyo3's `RuntimeError`).
 - A Biscuit term parameter nested deeper than 100 levels, or a cyclic list,
   overflowed the stack and killed the process; it raises `DataLogError`.
 - Converting a Python value nested to the 1,000-level limit took 1.4 MiB of
   stack for lists, more than the threads of CPython on musl get (about
   900 KiB): it now takes about 560 KiB for lists and dicts alike.
+
+### gateway
+
+#### Fixed
+
+- A session whose token's expiry could not be read crashed the session
+  reaper, and with it every upstream connection while the process kept
+  serving; the session is closed instead.
+- An error while acquiring a session could leave its request counted, so
+  the session was never closed as idle.
+
+### issuer
+
+#### Fixed
+
+- An error while compressing a token at `/token` answers `server_error`
+  instead of a bare 500; rights are computed before a request is bound to
+  its user, so an error there leaves no half-bound request.
+
+### Repository
+
+#### Added
+
+- `wheels.yaml` installs each of the six wheels on its own platform
+  (Linux x86_64 and arm64, musllinux, macOS arm64 and x86_64, Windows),
+  without the sources, and runs the library's tests against it.
+
+#### Fixed
+
+- The tests and generators read and write their files as UTF-8 whatever
+  the locale: on Windows they read the vectors as cp1252.
 
 ## 2026-11-24
 

@@ -161,7 +161,6 @@ job.
 
 Optional arguments:
 
-- `policy_list`: replaces the default allow/deny policies.
 - `extra_fact_list`: server-side facts, e.g. a `spent(...)` total from a
   ledger, for checks that need state the token can't carry.
 - `extra_check_list`: more server-side checks.
@@ -521,7 +520,7 @@ profile, sections 2.4, 2.5 and 4.3.
   schema nodes deeper than 64 levels are not read, so arguments there are
   untyped and take no constraint.
 
-See [TODO.md](../../TODO.md#framework) for planned work.
+See [TODO.md](../../TODO.md#core-library) for planned work.
 
 ## Development
 

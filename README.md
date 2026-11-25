@@ -17,7 +17,7 @@ Here is the summary of each:
 | [deployments/gateway](deployments/gateway) | MCP gateway: verifies and authorizes tokens, proxies to MCP servers |
 | [integrations](integrations) | integrations with agent frameworks (Google ADK) and an MCP server in embedded mode |
 | [demo](demo) | Docker Compose demo of the whole flow |
-| [benchmarks/overhead](benchmarks/overhead/README.md) | overhead microbenchmarks of the core library: verification, authorization, token size, compile and sign times, with results |
+| [benchmarks](benchmarks/README.md) | overhead of the core library ([overhead](benchmarks/overhead/README.md)); per-task grants checked against published prompt-injection traces ([agentdojo](benchmarks/agentdojo/README.md), [agentdyn](benchmarks/agentdyn/README.md)), with results |
 
 ## Install
 
@@ -36,10 +36,10 @@ Cargo workspace of the root `Cargo.toml`), so `uv sync` needs a Rust toolchain
 | `cd deployments/gateway && uv run pytest` | same, for one subproject, then runs its tests |
 | `cd integrations/google_adk && uv sync` | the framework and the ADK integration, in its own `.venv` |
 
-The `integrations` and `benchmarks/overhead` stay outside the workspace, so their
-dependencies never constrain core packages; `benchmarks/overhead` takes the core library
-as an editable path dependency. `demo/notes_server_2025`, the demo's server on `mcp` 1.x,
-stays outside too (own `uv.lock`).
+The `integrations` and `benchmarks` stay outside the workspace, each with its own
+`uv.lock`, so their dependencies never constrain core packages; the benchmarks take the
+core library as an editable path dependency. `demo/notes_server_2025`, the demo's server
+on `mcp` 1.x, and `demo/browser_tests` (Playwright) stay outside too.
 The consent page is a pnpm project (`deployments/issuer/studio/frontend`).
 
 ## Git hooks
