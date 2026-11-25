@@ -161,7 +161,6 @@ job.
 
 Optional arguments:
 
-- `policy_list`: replaces the default allow/deny policies.
 - `extra_fact_list`: server-side facts, e.g. a `spent(...)` total from a
   ledger, for checks that need state the token can't carry.
 - `extra_check_list`: more server-side checks.
