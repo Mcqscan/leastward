@@ -21,7 +21,9 @@ Implementation details:
       `Forbid` is a date of the core (compared as an instant, listed after
       strings) and stays a `datetime` in the model; it crosses to the core
       as a `DateText`, its RFC 3339 text. Other dates (`DateRange` bounds) are
-      their text.
+      their text. A naive or sub-second `datetime` is refused, as is a value
+      given in one constraint both as a string and as a `datetime` of the
+      same text; a date compiles on `date-time` arguments only.
 
 Usage tips:
     Not used directly: `from agentdiet.caveats.caveats import AtMost, ToolPolicy`.

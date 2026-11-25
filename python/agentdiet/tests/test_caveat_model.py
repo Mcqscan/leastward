@@ -22,7 +22,11 @@ Intention:
     validation errors (including numeric values on arguments without an
     `integer` / `number` type, untyped or "one or many" paths,
     sub-second date-time bounds and values, a lower bound above the upper
-    one, path indexes the projection never emits), each with its code.
+    one, path indexes the projection never emits, a `datetime` value on an
+    argument without `date-time`), each with its code. A naive or
+    sub-second `datetime`, or one given beside a string of the same text in
+    one constraint, is refused at construction; a string beside a date of
+    the same text in another constraint stays a string.
 
 Implementation details:
     - one throwaway `KeyPair()`; the base token grants both tools with no
@@ -516,9 +520,6 @@ def test_invalid_user_is_rejected(user):
         pytest.param(cv.AtMost(path=["amount"], max=Decimal("0.0000001")), id="unscalable-bound"),
         pytest.param(cv.DateRange(path=["customer"], after=START), id="date-range-on-string"),
         pytest.param(cv.DateRange(path=["since"]), id="date-range-without-bounds"),
-        # naive on purpose: the compiler must reject it
-        pytest.param(cv.DateRange(path=["since"], after=datetime(2026, 1, 1)),  # noqa: DTZ001
-                     id="naive-bound"),
         pytest.param(cv.DateRange(path=["since"], after="2026-01-01T00:00:00.9Z"),
                      id="sub-second-bound"),
         pytest.param(cv.AllItemsIn(path=["customer"], values=["x"]), id="all-items-on-string"),
@@ -604,6 +605,29 @@ def compile_one(constraint):
      errors.SUB_SECOND_DATE_TIME),
     (lambda: compile_one(cv.Forbid(path=["since"], value="2026-01-01T12:00:00.5Z")),
      errors.SUB_SECOND_DATE_TIME),
+    # a datetime is a date only when it names an instant in whole seconds:
+    # naive and sub-second ones are refused, not kept as their text
+    (lambda: cv.DateRange(path=["since"], after=datetime(2026, 1, 1)),  # noqa: DTZ001
+     errors.UNPROJECTABLE_VALUE),
+    (lambda: cv.Equals(path=["since"], value=datetime(2026, 1, 1)),  # noqa: DTZ001
+     errors.UNPROJECTABLE_VALUE),
+    (lambda: cv.OneOf(path=["since"], values=[START, datetime(2026, 1, 2)]),  # noqa: DTZ001
+     errors.UNPROJECTABLE_VALUE),
+    (lambda: cv.Forbid(path=["since"], value=datetime(1969, 12, 31, tzinfo=UTC)),
+     errors.UNPROJECTABLE_VALUE),
+    (lambda: cv.Equals(path=["since"], value=START.replace(microsecond=5)),
+     errors.SUB_SECOND_DATE_TIME),
+    (lambda: cv.DateRange(path=["since"], before=START.replace(microsecond=5)),
+     errors.SUB_SECOND_DATE_TIME),
+    (lambda: cv.AllItemsIn(path=["status_list"], values=[START.replace(microsecond=5)]),
+     errors.SUB_SECOND_DATE_TIME),
+    # one text both as a string and as a date: the core would read one string
+    (lambda: cv.OneOf(path=["since"], values=["2026-01-01T00:00:00Z", START]),
+     errors.INVALID_PARAMETER),
+    # a date never equals the string term of an argument without `date-time`
+    (lambda: compile_one(cv.Equals(path=["customer"], value=START)), errors.WRONG_TYPE),
+    (lambda: compile_one(cv.Forbid(path=["customer"], value=START)), errors.WRONG_TYPE),
+    (lambda: compile_one(cv.OneOf(path=["customer"], values=["a", START])), errors.WRONG_TYPE),
     # past the microsecond, which `datetime` drops
     (lambda: compile_one(cv.DateRange(path=["since"], after="2026-01-01T12:00:00.0000001Z")),
      errors.SUB_SECOND_DATE_TIME),
@@ -621,6 +645,19 @@ def test_refusal_has_a_code(build, code):
     with pytest.raises(errors.PolicyError) as error_info:
         build()
     assert error_info.value.code == code
+
+
+def test_string_stays_a_string_beside_a_date_of_the_same_text(token):
+    # the dates of a policy are read constraint by constraint: a string
+    # elsewhere with a date's text is no date (a date would never equal the
+    # argument's string, and the forbidden string would pass)
+    caveat_token = restrict(token, [
+        cv.Forbid(path=["customer"], value="2026-01-01T00:00:00Z"),
+        cv.Equals(path=["since"], value=START, required=False),
+    ])
+
+    assert not is_allowed(caveat_token, {"customer": "2026-01-01T00:00:00Z"})
+    assert is_allowed(caveat_token, {"customer": "alice", "since": "2026-01-01T00:00:00Z"})
 
 
 def test_date_time_with_a_fraction_of_zeros_compiles():

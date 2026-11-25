@@ -630,6 +630,7 @@ Every constraint compiles to one or more **conditions**. A condition is either a
   - `rejection/wrong_type_date_range_on_string`
   - `rejection/wrong_type_date_range_on_integer`
 - `forbid` passes an absent argument, and denies only the one value: an explicit `null` on a nullable argument passes (`authorization/forbid_nullable_null`).
+- `forbid` compares a string code point by code point, without case folding, trimming or Unicode normalisation: `"É"`, `"é "` and `"é"` written with a combining accent all pass `forbid` of `"é"`. A server that normalises its input before acting on it can receive the forbidden value that way. To limit a free-text argument, allow values (`equals`, `one_of`, the typed string constraints of section 5.5) rather than forbid one; numbers, booleans and date-times compare as values, whatever their notation.
 - Under the other constraints of this table, an explicit `null` on a nullable argument denies the call, in one of two ways:
   - `equals`: `null` is unequal to the value, so the condition fails like any other value, and the refusal explains the `null` (section 8.7) (`authorization/equals_nullable_null`);
   - `one_of`, `at_most`, `at_least`, `between` and `date_range`: comparing `null` is an evaluation error, and both forms fail closed on it (section 7.3) (`authorization/nullable_optional_null`).

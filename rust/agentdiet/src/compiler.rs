@@ -7,7 +7,9 @@
 //! arguments, against the normalized schema, so that both type an argument
 //! the same way: a value of another JSON type than its argument, an untyped
 //! argument, a scalar constraint on an argument that may be a container,
-//! a bound that does not project, a sub-second date-time are refused.
+//! a bound that does not project, a sub-second date-time are refused, and
+//! so is a date value (given as a date by a Python caller) on an argument
+//! without the `date-time` format.
 //! Arrays checked item by item by a regex get `max_items(path, 20)` unless
 //! the policy bounds them, and the regex checks of a block are bounded by a
 //! cost budget (`MAX_PATTERN_COST`).
@@ -444,6 +446,16 @@ fn convert_value(value: &Scalar, schema: &Value, path: &ArgumentPath) -> Result<
         return Err(PolicyError::new(
             PolicyCode::WrongType,
             format!("{kind} value needs {expected} argument: {:?}", path.0),
+        ));
+    }
+
+    // a date compares with date-time arguments only: on another string it
+    // would never equal the argument's string term
+    let is_date_time = schema.get("format").and_then(Value::as_str) == Some("date-time");
+    if matches!(value, Scalar::Date(_)) && !is_date_time {
+        return Err(PolicyError::new(
+            PolicyCode::WrongType,
+            format!("date value needs a date-time argument: {:?}", path.0),
         ));
     }
     convert_leaf(&leaf_of(value), schema)

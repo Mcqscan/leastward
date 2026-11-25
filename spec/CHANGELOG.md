@@ -9,6 +9,7 @@ A bound on the size of a normalised schema. No compiled text, compiler, projecti
 - **Size budget** (section 3.1): a reference is expanded only when its target's size, the number of JSON values it holds, is at most what is left of `MAX_REF_EXPANSION_SIZE` = 100000 values per schema; each expansion spends its target's size, besides one of the 1000 expansions of `MAX_REF_EXPANSION_COUNT`. A target too large for what is left keeps its `$ref`, and a smaller one met later is still expanded. Within the count budget alone, a 200 KB schema whose definition of 6000 values was referenced a thousand times normalised to two million nodes, and took seconds and gigabytes to hash at every read; a normalised schema now holds at most 100000 values more than the schema.
 - `emitter.profile` of audit events is `"0.6.1"`.
 - **Vectors**: 677 cases (`normalization` 59, the others unchanged); `vectors/VERSION` 0.6.1. Added: `normalization/ref_expansion_size_budget`. The 43 `audit` cases that expect an event change with `emitter.profile`.
+- **Editorial**: `forbid` compares strings exactly, without case folding, trimming or Unicode normalisation, and is no way to limit a free-text argument (section 5.4).
 
 ## 0.6 (2026-11-25)
 
