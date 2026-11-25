@@ -9,7 +9,10 @@
 //! code point order of their keys, array items by index, a container's type
 //! checked before its children; the first unprojectable value is reported.
 
+use std::sync::LazyLock;
+
 use biscuit_auth::builder::{Fact, Term};
+use regex::Regex;
 
 use crate::date::{self, DateError, DateTime};
 use crate::decimal::{Decimal, ScaleError};
@@ -26,6 +29,13 @@ pub const NUMBER_SCALE: i64 = 1_000_000;
 pub const MAX_ARGUMENTS_DEPTH: usize = MAX_DEPTH - 2;
 /// Integers beyond are not exact in a double.
 pub const MAX_SAFE_INTEGER: i64 = (1 << 53) - 1;
+
+/// Characters Python's `repr` escapes: those `str.isprintable` rejects, by
+/// general category (other but surrogates, which a `str` cannot hold; line
+/// and paragraph separators; spaces but the ASCII one).
+static NON_PRINTABLE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Zl}\p{Zp}\p{Zs}--\x20]").expect("valid pattern")
+});
 
 /// Why a request body is not read.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -483,7 +493,11 @@ pub fn python_repr(value: &Value) -> String {
             NumberKind::Json if number.is_integer_text() => Decimal::parse(number.text())
                 .map(|decimal| decimal.to_positional())
                 .unwrap_or_else(|| number.text().to_owned()),
-            NumberKind::Json => python_float_repr(number.to_f64()),
+            NumberKind::Json => match number.to_f64() {
+                float if float.is_infinite() && float < 0.0 => "-inf".to_owned(),
+                float if float.is_infinite() => "inf".to_owned(),
+                float => python_float_repr(float),
+            },
             NumberKind::Decimal => format!("Decimal({})", python_str_repr(number.text())),
             NumberKind::NonFinite => "inf".to_owned(),
         },
@@ -501,7 +515,10 @@ pub fn python_repr(value: &Value) -> String {
     }
 }
 
-/// A string as Python's `repr` writes it.
+/// A string as Python's `repr` writes it: characters `str.isprintable`
+/// rejects escaped (`\x..`, `\u....`, `\U........`), by the Unicode
+/// version of the `regex` crate, which may differ from Python's on
+/// characters assigned in between.
 pub fn python_str_repr(text: &str) -> String {
     let quote = if text.contains('\'') && !text.contains('"') {
         '"'
@@ -519,14 +536,27 @@ pub fn python_str_repr(text: &str) -> String {
                 output.push('\\');
                 output.push(character);
             }
-            _ if (character as u32) < 0x20 || character as u32 == 0x7f => {
-                output.push_str(&format!("\\x{:02x}", character as u32));
+            _ if character.is_ascii_graphic() || character == ' ' => output.push(character),
+            _ if is_non_printable(character) => {
+                let code = character as u32;
+                if code < 0x100 {
+                    output.push_str(&format!("\\x{code:02x}"));
+                } else if code < 0x10000 {
+                    output.push_str(&format!("\\u{code:04x}"));
+                } else {
+                    output.push_str(&format!("\\U{code:08x}"));
+                }
             }
             _ => output.push(character),
         }
     }
     output.push(quote);
     output
+}
+
+fn is_non_printable(character: char) -> bool {
+    let mut buffer = [0; 4];
+    NON_PRINTABLE.is_match(character.encode_utf8(&mut buffer))
 }
 
 #[cfg(test)]
@@ -548,6 +578,11 @@ mod tests {
             "Decimal('1.50')"
         );
         assert_eq!(python_repr(&Value::Number(Number::non_finite())), "inf");
+        assert_eq!(python_repr(&parse_request_body("-1e400").unwrap()), "-inf");
+        assert_eq!(
+            python_str_repr("\u{7f}\u{a0}é\u{200b}\u{2028}😀\u{e0001}\u{10ffff}"),
+            r"'\x7f\xa0é\u200b\u2028😀\U000e0001\U0010ffff'"
+        );
         assert_eq!(
             python_path_repr(&[PathStep::Key("a".to_owned()), PathStep::Index(0)]),
             "['a', 0]"
