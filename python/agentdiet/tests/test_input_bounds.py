@@ -4,8 +4,8 @@ Intention:
     the process, now that the core is native code (a stack overflow or a
     failed allocation aborts, where Python raised): values nested to the
     converter's limit (`HARD_MAX_DEPTH`, 1,000 levels) convert within a
-    1 MiB thread stack (what CPython gives threads on musl), and deeper ones
-    are refused; a `Decimal` whose positional text would need more than
+    1 MiB thread stack (what CPython gives threads on musl), the date search
+    of a constraint class's input included, and deeper ones are refused; a `Decimal` whose positional text would need more than
     4,300 digits (`1E+999999999`) is refused as a bound or a constraint
     value, and projected as an argument by its value (`out_of_range` or
     `too_precise`), without being written out; a Biscuit term nested past
@@ -70,9 +70,15 @@ def test_values_at_the_depth_limit_convert_in_a_small_thread():
                      lambda value: (value,)):
             print(_core.get_depth(nest(0, {DEPTH}, wrap)))
         print(len(ts.to_canonical_json(nest(0, {DEPTH}, lambda value: {{"a": value}}))))
+        constraint = {{"type": "equals", "path": ["a"], "value": 1,
+                      "other": nest(0, {DEPTH - 1}, lambda value: [value])}}
+        try:
+            _core.normalize_json_form("constraint", constraint)
+        except Exception as error:
+            print(type(error).__name__)
     """)
 
-    assert output == [str(DEPTH)] * 3 + [str(6 * DEPTH + 1), "done"]
+    assert output == [str(DEPTH)] * 3 + [str(6 * DEPTH + 1), "PolicyError", "done"]
 
 
 def test_deeper_values_are_refused_in_a_small_thread():

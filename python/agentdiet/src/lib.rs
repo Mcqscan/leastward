@@ -8,6 +8,7 @@ mod biscuit;
 mod caveats;
 mod compression;
 mod convert;
+mod panics;
 mod resource_server;
 mod tool_schema;
 
@@ -21,6 +22,7 @@ fn _core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     caveats::register(module)?;
     resource_server::register(module)?;
     audit::register(module)?;
+    panics::register(module)?;
     add_constants(module)?;
     Ok(())
 }

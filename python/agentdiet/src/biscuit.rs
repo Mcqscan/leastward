@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::str::FromStr;
 use std::time::Duration;
 
+use agentdiet_python_macros::catch_panics;
 use biscuit_auth::builder::{self, MapKey, Term};
 use biscuit_auth::error;
 use biscuit_auth::{
@@ -128,7 +129,7 @@ fn read_term(value: &Bound<'_, PyAny>, depth: usize) -> PyResult<Term> {
     }
     if let Ok(dict) = value.cast::<PyDict>() {
         let mut map = BTreeMap::new();
-        for (key, item) in dict.iter() {
+        for (key, item) in dict.copy()?.iter() {
             let key = if let Ok(text) = key.cast::<PyString>() {
                 MapKey::Str(text.to_str()?.to_owned())
             } else {
@@ -199,7 +200,7 @@ type ScopeParameters = HashMap<String, PublicKey>;
 fn read_parameters(parameters: Option<&Bound<'_, PyDict>>) -> PyResult<Parameters> {
     let mut map = HashMap::new();
     if let Some(parameters) = parameters {
-        for (name, value) in parameters.iter() {
+        for (name, value) in parameters.copy()?.iter() {
             map.insert(name.extract::<String>()?, term_from_py(&value)?);
         }
     }
@@ -239,6 +240,7 @@ impl From<PyAlgorithm> for biscuit_auth::Algorithm {
 #[derive(Clone)]
 pub struct PyPublicKey(pub PublicKey);
 
+#[catch_panics]
 #[pymethods]
 impl PyPublicKey {
     /// A public key from its text form, `ed25519/<hex>` or `secp256r1/<hex>`.
@@ -273,6 +275,7 @@ impl PyPublicKey {
 #[derive(Clone)]
 pub struct PyPrivateKey(pub PrivateKey);
 
+#[catch_panics]
 #[pymethods]
 impl PyPrivateKey {
     /// A private key from its text form, `ed25519-private/<hex>` or
@@ -307,6 +310,7 @@ impl PyPrivateKey {
 #[pyclass(name = "KeyPair", module = "agentdiet.biscuit", frozen)]
 pub struct PyKeyPair(pub PrivateKey);
 
+#[catch_panics]
 #[pymethods]
 impl PyKeyPair {
     /// A new random Ed25519 key pair.
@@ -361,6 +365,7 @@ fn with_root<T>(
 #[derive(Clone)]
 pub struct PyBiscuit(pub Biscuit);
 
+#[catch_panics]
 #[pymethods]
 impl PyBiscuit {
     #[staticmethod]
@@ -419,6 +424,7 @@ fn hex_list(id_list: Vec<Vec<u8>>) -> Vec<String> {
 #[pyclass(name = "UnverifiedBiscuit", module = "agentdiet.biscuit", frozen)]
 pub struct PyUnverifiedBiscuit(pub UnverifiedBiscuit);
 
+#[catch_panics]
 #[pymethods]
 impl PyUnverifiedBiscuit {
     /// A token parsed without its root key: its signatures between blocks
@@ -486,6 +492,7 @@ impl PyUnverifiedBiscuit {
 #[derive(Clone)]
 pub struct PyBiscuitBuilder(pub BiscuitBuilder);
 
+#[catch_panics]
 #[pymethods]
 impl PyBiscuitBuilder {
     #[new]
@@ -544,6 +551,7 @@ impl PyBiscuitBuilder {
 #[derive(Clone)]
 pub struct PyBlockBuilder(pub BlockBuilder);
 
+#[catch_panics]
 #[pymethods]
 impl PyBlockBuilder {
     #[new]
@@ -619,6 +627,7 @@ pub struct PyAuthorizerLimits {
 #[derive(Clone)]
 pub struct PyAuthorizerBuilder(pub AuthorizerBuilder);
 
+#[catch_panics]
 #[pymethods]
 impl PyAuthorizerBuilder {
     #[new]
@@ -672,9 +681,10 @@ impl PyAuthorizerBuilder {
     }
 }
 
-#[pyclass(name = "Authorizer", module = "agentdiet.biscuit", unsendable)]
+#[pyclass(name = "Authorizer", module = "agentdiet.biscuit")]
 pub struct PyAuthorizer(pub Authorizer);
 
+#[catch_panics]
 #[pymethods]
 impl PyAuthorizer {
     /// Runs the checks and policies; the index of the allow policy that
@@ -715,6 +725,7 @@ fn set_parameters<T>(
 #[derive(Clone)]
 pub struct PyFact(pub builder::Fact);
 
+#[catch_panics]
 #[pymethods]
 impl PyFact {
     #[new]
@@ -755,6 +766,7 @@ impl PyFact {
 #[derive(Clone)]
 pub struct PyRule(pub builder::Rule);
 
+#[catch_panics]
 #[pymethods]
 impl PyRule {
     #[new]
@@ -776,6 +788,7 @@ impl PyRule {
 #[derive(Clone)]
 pub struct PyCheck(pub builder::Check);
 
+#[catch_panics]
 #[pymethods]
 impl PyCheck {
     #[new]
@@ -801,6 +814,7 @@ impl PyCheck {
 #[derive(Clone)]
 pub struct PyPolicy(pub builder::Policy);
 
+#[catch_panics]
 #[pymethods]
 impl PyPolicy {
     #[new]

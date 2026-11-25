@@ -14,6 +14,7 @@ use agentdiet::decompiler;
 use agentdiet::json::Value;
 use agentdiet::projection::{self, FactError, Leaf, RequestError};
 use agentdiet::schema::{self, PathStep};
+use agentdiet_python_macros::catch_panics;
 use biscuit_auth::builder::Term;
 use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
@@ -118,6 +119,7 @@ fn authorize_error(py: Python<'_>, error: AuthorizeError) -> PyErr {
     }
 }
 
+#[catch_panics]
 #[pyfunction]
 fn parse_request_body(py: Python<'_>, body: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
     let parsed = if let Ok(text) = body.cast::<PyString>() {
@@ -142,6 +144,7 @@ fn parse_request_body(py: Python<'_>, body: &Bound<'_, PyAny>) -> PyResult<Py<Py
     }
 }
 
+#[catch_panics]
 #[pyfunction]
 fn read_call_params<'py>(
     py: Python<'py>,
@@ -157,11 +160,13 @@ fn read_call_params<'py>(
     Ok((tool, value_to_py(py, &arguments)?))
 }
 
+#[catch_panics]
 #[pyfunction]
 fn get_depth(value: &Bound<'_, PyAny>) -> PyResult<usize> {
     Ok(json_from_py(value)?.depth())
 }
 
+#[catch_panics]
 #[pyfunction]
 fn holds_surrogate(value: &Bound<'_, PyAny>) -> PyResult<bool> {
     Ok(json_from_py(value)?.holds_surrogate())
@@ -197,6 +202,7 @@ pub fn tool_name_from_py(py: Python<'_>, tool: &Bound<'_, PyString>) -> PyResult
     })
 }
 
+#[catch_panics]
 #[pyfunction]
 #[pyo3(signature = (token, server_name, tool_name, arguments_dict, schema_dict,
                     extra_fact_list=None, extra_check_list=None, max_time=None,
@@ -235,6 +241,7 @@ fn authorize_call(
         .map_err(|error| authorize_error(py, error))
 }
 
+#[catch_panics]
 #[pyfunction]
 #[pyo3(signature = (token, server_name, tool_name, schema_dict, extra_fact_list=None,
                     extra_check_list=None, max_time=None, min_compiler_version=None, now=None))]
@@ -272,6 +279,7 @@ fn authorize_listing(
 /// An authorizer carried out of a section without the GIL.
 struct AuthorizerBox(biscuit_auth::Authorizer);
 
+#[catch_panics]
 #[pyfunction]
 #[pyo3(signature = (min_version=None))]
 fn get_compiler_check(min_version: Option<i64>) -> PyCheck {
@@ -280,11 +288,13 @@ fn get_compiler_check(min_version: Option<i64>) -> PyCheck {
     ))
 }
 
+#[catch_panics]
 #[pyfunction]
 fn is_compiler_check(check_source: &str) -> bool {
     compiler::is_compiler_check(check_source)
 }
 
+#[catch_panics]
 #[pyfunction]
 #[pyo3(signature = (min_compiler_version=None, extra_check_list=None))]
 fn get_authorizer_check_list(
@@ -299,6 +309,7 @@ fn get_authorizer_check_list(
 
 /// `(origin, source)` per failed check of an `AuthorizationError`, in
 /// Biscuit's order: the index of the check's block, or `"authorizer"`.
+#[catch_panics]
 #[pyfunction]
 #[pyo3(signature = (error, token=None, authorizer_check_list=None))]
 fn get_failed_check_detail_list<'py>(
@@ -321,6 +332,7 @@ fn get_failed_check_detail_list<'py>(
         .collect()
 }
 
+#[catch_panics]
 #[pyfunction]
 #[pyo3(signature = (error, token=None, authorizer_check_list=None))]
 fn get_failed_check_list(
@@ -336,16 +348,19 @@ fn get_failed_check_list(
         .collect())
 }
 
+#[catch_panics]
 #[pyfunction]
 fn is_limit_error(error: &Bound<'_, PyAny>) -> PyResult<bool> {
     Ok(authorization::is_limit_error(&get_token_error(error)?))
 }
 
+#[catch_panics]
 #[pyfunction]
 fn is_type_error(error: &Bound<'_, PyAny>) -> PyResult<bool> {
     Ok(authorization::is_type_error(&get_token_error(error)?))
 }
 
+#[catch_panics]
 #[pyfunction]
 fn is_allow_policy_matched(error: &Bound<'_, PyAny>) -> PyResult<bool> {
     Ok(authorization::is_allow_policy_matched(&get_token_error(
@@ -353,11 +368,13 @@ fn is_allow_policy_matched(error: &Bound<'_, PyAny>) -> PyResult<bool> {
     )?))
 }
 
+#[catch_panics]
 #[pyfunction]
 fn get_block_statement_list(py: Python<'_>, token: &PyBiscuit) -> PyResult<Vec<Vec<String>>> {
     decompiler::get_block_statement_list(&token.0).map_err(|error| authorization_error(py, error))
 }
 
+#[catch_panics]
 #[pyfunction]
 #[pyo3(signature = (server_name, tool_name, arguments_dict, schema_dict, now=None))]
 fn get_fact_list(
@@ -377,6 +394,7 @@ fn get_fact_list(
         .map_err(|error| fact_error(py, &error))
 }
 
+#[catch_panics]
 #[pyfunction]
 fn get_policy_list() -> Vec<PyPolicy> {
     authorization::get_policy_list()
@@ -385,6 +403,7 @@ fn get_policy_list() -> Vec<PyPolicy> {
         .collect()
 }
 
+#[catch_panics]
 #[pyfunction]
 fn get_authorizer_source(
     fact_list: Vec<PyRef<'_, PyFact>>,
@@ -394,6 +413,7 @@ fn get_authorizer_source(
     authorization::get_authorizer_source(&fact_list, &self::policy_list(policy_list))
 }
 
+#[catch_panics]
 #[pyfunction]
 #[pyo3(signature = (fact_list, policy_list, check_list=None, max_time=None))]
 fn build_authorizer_builder(
@@ -410,6 +430,7 @@ fn build_authorizer_builder(
     ))
 }
 
+#[catch_panics]
 #[pyfunction]
 fn normalize_schema<'py>(
     py: Python<'py>,
@@ -422,6 +443,7 @@ fn normalize_schema<'py>(
     value_to_py(py, &schema::normalize_schema(&schema))
 }
 
+#[catch_panics]
 #[pyfunction]
 fn get_argument_summary<'py>(
     py: Python<'py>,
@@ -434,6 +456,7 @@ fn get_argument_summary<'py>(
         .collect()
 }
 
+#[catch_panics]
 #[pyfunction]
 fn get_schema_hash<'py>(
     py: Python<'py>,
@@ -444,6 +467,7 @@ fn get_schema_hash<'py>(
     Ok(PyBytes::new(py, &hash))
 }
 
+#[catch_panics]
 #[pyfunction]
 fn convert_leaf_value<'py>(
     py: Python<'py>,
@@ -496,6 +520,7 @@ pub fn path_from_py(path: &Bound<'_, PyAny>) -> PyResult<Vec<PathStep>> {
         .collect()
 }
 
+#[catch_panics]
 #[pyfunction]
 fn get_sub_schema<'py>(
     py: Python<'py>,
@@ -509,6 +534,7 @@ fn get_sub_schema<'py>(
     }
 }
 
+#[catch_panics]
 #[pyfunction]
 fn get_type_set<'py>(
     py: Python<'py>,
@@ -518,6 +544,7 @@ fn get_type_set<'py>(
     PySet::new(py, schema::get_type_set(&schema))
 }
 
+#[catch_panics]
 #[pyfunction]
 fn to_canonical_json(py: Python<'_>, value: &Bound<'_, PyAny>) -> PyResult<String> {
     let value = json_from_py(value)?;

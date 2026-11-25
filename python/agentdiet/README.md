@@ -65,6 +65,10 @@ names of biscuit-python (`Biscuit`, `KeyPair`, `BiscuitBuilder`,
 `AuthorizationError`, ...), with the methods this package and its callers
 use.
 
+A defect of the native module (a Rust panic) raises `agentdiet.InternalError`,
+an `Exception`, from any call: `except Exception` handlers that deny on any
+error deny on it too.
+
 ## Usage
 
 ### Issuer: grant tools

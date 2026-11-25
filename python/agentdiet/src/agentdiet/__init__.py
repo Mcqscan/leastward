@@ -12,9 +12,17 @@ Implementation details:
     - Biscuit tokens and keys: `agentdiet.biscuit`, biscuit-auth's types
       under biscuit-python's names. Runtime dependency: pydantic (the
       generated constraint classes).
+    - `InternalError` (an `Exception`): a defect of the core library, a Rust
+      panic in any call of the package; pyo3's own `PanicException` is a
+      `BaseException`, which handlers that deny on any error
+      (`except Exception`) would let through.
 
 Usage tips:
     uv sync                 # create .venv and install the package
     uv run python -c "import agentdiet"
     uv add <dependency>     # add a runtime dependency
 """
+
+from agentdiet._core import InternalError
+
+__all__ = ["InternalError"]

@@ -8,6 +8,7 @@ use agentdiet::date;
 use agentdiet::errors::ProjectionCode;
 use agentdiet::json::Value;
 use agentdiet::resource_server::{CallDecision, DenialCause, FailedCheck, RejectionClass};
+use agentdiet_python_macros::catch_panics;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyString;
@@ -144,16 +145,19 @@ fn emitter(kind: String, name: String) -> EmitterInfo {
     EmitterInfo { kind, name }
 }
 
+#[catch_panics]
 #[pyfunction]
 fn audit_format_time(now: &Bound<'_, PyAny>) -> PyResult<String> {
     Ok(audit::format_time(millisecond_from_py(now)?))
 }
 
+#[catch_panics]
 #[pyfunction]
 fn audit_get_arguments_hash(arguments_dict: &Bound<'_, PyAny>) -> PyResult<Option<String>> {
     Ok(audit::get_arguments_hash(&json_from_py(arguments_dict)?))
 }
 
+#[catch_panics]
 #[pyfunction]
 #[pyo3(signature = (token, issuer_key_id))]
 fn audit_get_token_dict<'py>(
@@ -170,6 +174,7 @@ fn audit_get_token_dict<'py>(
     )
 }
 
+#[catch_panics]
 #[pyfunction]
 #[pyo3(signature = (kind, name, now, token, issuer_key_id, client_id, server_name,
                     resource_uri, tool_name_list, policy_list, expires_at, catalog=false,
@@ -215,6 +220,7 @@ fn audit_build_token_issued<'py>(
     event_to_py(py, event)
 }
 
+#[catch_panics]
 #[pyfunction]
 #[pyo3(signature = (kind, name, now, token, issuer_key_id, policy_list, agent=None,
                     expires_at=None))]
@@ -245,6 +251,7 @@ fn audit_build_block_appended<'py>(
     event_to_py(py, event)
 }
 
+#[catch_panics]
 #[pyfunction]
 #[pyo3(signature = (kind, name, now, token, issuer_key_id, server_name, resource_uri,
                     tool_name_list, catalog=false))]
@@ -277,6 +284,7 @@ fn audit_build_listing_served<'py>(
     event_to_py(py, event)
 }
 
+#[catch_panics]
 #[pyfunction]
 #[pyo3(signature = (kind, name, now, token, issuer_key_id, server_name, tool_name,
                     resource_uri, arguments_dict, decision, copy_arguments=false))]
@@ -313,6 +321,7 @@ fn audit_build_call_decided<'py>(
     event_to_py(py, event)
 }
 
+#[catch_panics]
 #[pyfunction]
 #[pyo3(signature = (kind, name, now, rejection_class, server_name, resource_uri, token=None,
                     issuer_key_id=None))]
@@ -343,6 +352,7 @@ fn audit_build_token_rejected<'py>(
     event_to_py(py, event)
 }
 
+#[catch_panics]
 #[pyfunction]
 #[pyo3(signature = (kind, name, now, token, issuer_key_id, request_class, server_name,
                     resource_uri, method=None))]
