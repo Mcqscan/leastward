@@ -3309,7 +3309,7 @@ def generate_file_text_by_path():
                 raise AssertionError(f"{family}/{name}: duplicate case name")
             name_set.add(name)
             path = VECTOR_DIR / family / f"{name}.json"
-            old_input = json.loads(path.read_text())["input"] if path.exists() else None
+            old_input = json.loads(path.read_text(encoding="utf-8"))["input"] if path.exists() else None
 
             case_input = dict(case["input"])
             compressed_spec = case_input.pop("compressed", None)
@@ -3359,7 +3359,7 @@ def read_case_dict_at(ref):
 
 def read_case_dict():
     """Return `{(family, name): case}` of the vector files in the working tree."""
-    return {(family, path.stem): json.loads(path.read_text())
+    return {(family, path.stem): json.loads(path.read_text(encoding="utf-8"))
             for family in FAMILY_LIST for path in sorted((VECTOR_DIR / family).glob("*.json"))}
 
 
@@ -3518,7 +3518,7 @@ def main():
                     for path in (VECTOR_DIR / family).glob("*.json")}
     stale_set = existing_set - text_by_path.keys()
     changed_list = [path for path, text in text_by_path.items()
-                    if not path.exists() or path.read_text() != text]
+                    if not path.exists() or path.read_text(encoding="utf-8") != text]
     if args.check:
         for path in sorted(changed_list):
             print(f"differs: {path.relative_to(VECTOR_DIR)}")
@@ -3528,7 +3528,7 @@ def main():
 
     for path in changed_list:
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text_by_path[path])
+        path.write_text(text_by_path[path], encoding="utf-8")
     for path in stale_set:
         path.unlink()
     print(f"{len(text_by_path)} files, {len(changed_list)} written, {len(stale_set)} deleted")

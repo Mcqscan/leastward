@@ -90,7 +90,7 @@ def generate():
         subprocess.run([sys.executable, "-m", "datamodel_code_generator", "--input",
                         str(SCHEMA_PATH), "--output", str(output_path), *OPTION_LIST],
                        check=True, capture_output=True)
-        text = output_path.read_text()
+        text = output_path.read_text(encoding="utf-8")
 
     # the generator's ruff runs outside the project: sort the imports as
     # the project's configuration does (first-party `agentdiet` last)
@@ -109,10 +109,10 @@ def main():
 
     text = generate()
     if arguments.check:
-        if OUTPUT_PATH.read_text() != text:
+        if OUTPUT_PATH.read_text(encoding="utf-8") != text:
             sys.exit(f"{OUTPUT_PATH} is out of date: run scripts/generate_models.py")
         return
-    OUTPUT_PATH.write_text(text)
+    OUTPUT_PATH.write_text(text, encoding="utf-8")
 
 
 if __name__ == "__main__":
