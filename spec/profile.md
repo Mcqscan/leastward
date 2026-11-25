@@ -1,6 +1,6 @@
 # The AgentDiet profile
 
-Version 0.5.2, 2026-11-24. Copyright 2026 MCQ SAS. Editor: Konstantin Akhmadeev.
+Version 0.6, 2026-11-25. Copyright 2026 MCQ SAS. Editor: Konstantin Akhmadeev.
 
 The conformance vectors of this version are in [`vectors/`](vectors/) (`vectors/VERSION`); changes between versions are in [`CHANGELOG.md`](CHANGELOG.md). The reasons behind the rules are in [`rationale.md`](rationale.md), which is not normative.
 
@@ -63,12 +63,12 @@ The vectors show the rules; they do not replace them. A rule no vector pins (a S
 
 | Version | Value | Where it is written | Changes when |
 | --- | --- | --- | --- |
-| Profile | `0.5.2` | this document, `vectors/VERSION`, `emitter.profile` of audit events (section 10.2) | a vector or a normative rule changes |
+| Profile | `0.6` | this document, `vectors/VERSION`, `emitter.profile` of audit events (section 10.2) | a vector or a normative rule changes |
 | Compiler | `3` | `ad:compiler(3)` in grant blocks (section 6.1) | the compiled text changes so that an authorizer or a reader of the previous version would decide or read a block differently |
 | Projection | `2` | `mcp:projection(2)`, emitted by authorizers (section 2.2), and the projection check of every block (section 6.4) | the projection emits facts the previous version does not |
 | Compressed form | `2` | the prefix of a compressed token, `agentdiet-deflate-2.` (section 6.7) | its dictionary changes |
 
-Version 0.5.2 of the profile requires compiler 3 (`MIN_COMPILER_VERSION`, section 7.1) and projection 2, and reads compressed form 2 only. Blocks and authorizers use Biscuit's Datalog 3.3 (section 2.1), and blocks are compared in the rendering of biscuit-rust 6.0.0 (section 6.6).
+Version 0.6 of the profile requires compiler 3 (`MIN_COMPILER_VERSION`, section 7.1) and projection 2, and reads compressed form 2 only. Blocks and authorizers use Biscuit's Datalog 3.3 (section 2.1), and blocks are compared in the rendering of biscuit-rust 6.0.0 (section 6.6).
 
 After 0.1, every change to a vector or to a normative rule gives a new profile version, recorded in [`CHANGELOG.md`](CHANGELOG.md). Corrections that change no rule (wording, notes, examples, the rationale) do not. While the major version is 0, a new minor version may refuse what the previous one accepted; an implementation states the profile version it conforms to. A patch version (0.5.1) pins with vectors cases the previous version's rules decided but no vector covered, and corrects a rule where its text and the vectors disagreed; it changes no other version of the table.
 
@@ -1218,6 +1218,13 @@ The time an authorization may take is a deployment setting, not a conformance ma
 
 This chapter is for **readers**: implementations that describe a token to its holder, in the reason of a refusal (section 8.4) or in a listing (section 8.5). A reader reads blocks from their rendered text (section 6.6), by the grammar of this chapter. Nothing read back is used to allow a call: decisions are the authorizer's (chapter 7).
 
+What a reader guarantees:
+
+- it never fails, whatever the text of a block: what it cannot read is unrecognised (section 8.3);
+- a reading changes no decision; it changes the class of a token error only for the token whose holder wrote the check (section 7.1);
+- for the checks a compiler writes, the reading is exact: the compilation vectors give every statement's reading;
+- for checks a holder writes, the reading is best effort: a check is read as a constraint only when the compiler writes that check for that constraint on the tool's schema (the round trip, section 8.3), and the values of a check are always quoted (section 8.6), so a block cannot write free text into a refusal or a listing.
+
 ### 8.1 Statements
 
 The statements of a block are its text split at every `;` followed by a line feed (U+000A), each piece with leading and trailing white space removed, empty pieces dropped.
@@ -1246,12 +1253,15 @@ bytes       = "hex:" *(2LCHEX)                     ; in the binding check only
 LCHEX       = DIGIT / %x61-66                      ; 0-9 a-f
 ```
 
-A string literal is `"` followed by any characters but `"` up to the next `"`: the parameter rule makes this exact for compiled blocks. Its value is the text between the quotes, with nothing unescaped. A hand-written string holding `"` does not read as one literal. A date is the instant it names, in UTC. The items of an array or a set are separated by `, ` exactly; the items of a set may come in any order (section 6.6). Biscuit renders an empty set `{,}`, which is not a literal, and an empty map `{}`, which reads as a set without items; neither is read as a constraint (section 8.3).
+A string literal is `"` followed by any characters but `"` up to the next `"`: the parameter rule makes this exact for compiled blocks. Its value is the text between the quotes, with nothing unescaped. A hand-written string holding `"` does not read as one literal. A date is the instant it names, in UTC; a date naming no instant (month 13, the 31st of a 30-day month, hour 24, second 60, year 0000) is no literal, and a check holding one is unrecognised. The items of an array or a set are separated by `, ` exactly; the items of a set may come in any order (section 6.6). Biscuit renders an empty set `{,}`, which is not a literal, and an empty map `{}`, which reads as a set without items; neither is read as a constraint (section 8.3).
 
 Vectors:
 
 - `decompilation/quote_in_string`
 - `decompilation/quote_in_set`
+- `decompilation/invalid_date_literal`
+- `decompilation/invalid_date_in_set`
+- `listing/invalid_date_literal`
 
 ### 8.3 Recognised shapes
 
@@ -1309,12 +1319,12 @@ Vectors:
 - `reject` `mcp:arg(PATH, $absent)`, `$absent != null`:
   - `decompilation/absent_without_null_exclusion`
 
-The guard's `S` and `T` MUST be strings and `PATH` a non-empty array. Then:
+The guard's `S` and `T` MUST be strings and `PATH` a non-empty array whose steps follow the path rules of a constraint (section 5.2): string steps under the parameter rule, integer steps from 0 to 2^53 − 1. This holds for the `PATH` of `required_array` too; a path with any other step cannot name an argument, and the check is unrecognised (`decompilation/required_array_boolean_step`, `decompilation/required_array_negative_index`). Then:
 
 - **Required.** The `exists` form reads as required, the `reject` forms as optional; the items form of a typed string constraint reads as optional, since whether its array is required is the separate `required_array` check.
 - **Patterns.** `E` is `$v.matches(PATTERN)`, the `name_prefix` expression with its pattern, or `$v.length() <= N` (`max_length`). A `PATTERN` reads as the typed string constraint whose normalised parameters build exactly that text (section 5.5): `email_in_domain`, `email_list_in_domain` (not in the items form), `url_host_in` or `path_beneath` for `.matches`, `name_prefix` for its own expression. There is at most one; when there is none, the check is unrecognised. So only patterns a compiler writes are recognised. A `url_host_in` pattern whose scheme part is optional reads with `default_scheme` its first scheme.
 - **Units.** With the tool's schema, a value or bound read as an integer at a path whose node (section 3.4, in the normalised schema; for `all_items_in`, the node of `items`) has `number` in its type set is divided by 10^6, exactly: the value in real units. Without the schema, values stay in projected units (`decompilation/projected_units_without_schema`). In the JSON form, a bound read back is written as an integer when integral, else as its shortest decimal string (`compilation/at_most_number_canonical_readback`).
-- **Parameters.** The constraint read back MUST satisfy the parameter rules of its type (sections 5.2 and 5.5), else the check is unrecognised: a hand-written string holding `\` or a line break matches a shape but is not read as a constraint (`decompilation/backslash_in_string`). A value read back (`VALUE`, the items of `SET`) is a string, an integer, a boolean or a date, and a set is not empty; a bound (`MIN`, `MAX`) is an integer or a date, both bounds of one kind. Any other literal (`null`, an array, a string or boolean bound such as `$v >= "5"`) makes the check unrecognised.
+- **Parameters.** The constraint read back MUST satisfy the parameter rules of its type (sections 5.2 and 5.5), else the check is unrecognised: a hand-written string holding `\` or a line break matches a shape but is not read as a constraint (`decompilation/backslash_in_string`). A value read back (`VALUE`, the items of `SET`) is a string, an integer, a boolean or a date, and a set is not empty and of one kind: strings and dates, integers, or booleans (`decompilation/mixed_kind_set`); a date among strings keeps its kind, written after them (section 11.3); a bound (`MIN`, `MAX`) is an integer or a date, both bounds of one kind. Any other literal (`null`, an array, a string or boolean bound such as `$v >= "5"`) makes the check unrecognised.
   - `decompilation/string_bound`
   - `decompilation/boolean_bound`
   - `decompilation/date_and_integer_bounds`
@@ -1323,6 +1333,11 @@ The guard's `S` and `T` MUST be strings and `PATH` a non-empty array. Then:
   - `decompilation/forbid_null`
   - `decompilation/empty_set`
   - `decompilation/empty_map`
+- **Round trip.** With the tool's schema, a check is read as a constraint only when compiling that constraint for that tool and schema (sections 5 and 6.5) writes the same statement among its statements, sets compared as sets; otherwise the check is unrecognised. So a holder's check that matches a shape at a node of another type, or that no compiler writes there, is not described as a constraint it does not enforce. The checks of a block whose binding check names the tool with another hash (its schema changed, section 7.4) are read without the round trip: they were compiled against another schema, and section 8.4 leaves their messages out. Without the schema, a check is read as written.
+  - `decompilation/shape_on_another_type`
+  - `decompilation/shape_on_another_type_without_schema`
+  - `refusal/one_of_date_and_string`
+  - `refusal/all_items_in_object_item`
 
 A check that matches no shape, or whose values fail these rules, is **unrecognised**: it is never read as a constraint.
 
@@ -1541,7 +1556,6 @@ Each constraint has a **requirement** `R`, a **description** for listings, and a
   - `refusal/all_items_in`
   - `refusal/all_items_in_date_times`
   - `refusal/email_in_domain_items`
-  - `refusal/all_items_in_object_item`
 - another object or array: `` `P` must be a single value: R ``;
 - for a typed string constraint, a string it accepts (the denial came from another check): `` `P` must be R ``. The value and bound constraints have no such case: a value they would accept still gets the common case.
 
@@ -1908,6 +1922,7 @@ An implementation that writes policies in the JSON form (an emitter in `policies
 - `values` are in the order of section 8.6: booleans (`false` first), numbers in numeric order, strings in code point order, date-times in time order. A value is written once.
   - `compilation/set_numeric_order`
   - `compilation/set_string_order`
+  - `decompilation/date_and_string_set`
 - bounds (`min`, `max` of `at_most`, `at_least`, `between`) are written as integers when integral, otherwise as decimal strings in their shortest exact form: no exponent, no `+`, no leading zero but the one before the point of a value below 1, no trailing zero in the fraction (`"7.5"` for `"007.50"`, `"0.25"`);
   - `compilation/at_most_number_canonical_readback`
   - `compilation/decimal_string_by_value`

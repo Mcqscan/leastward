@@ -1,0 +1,29 @@
+{
+  "name": "shape_on_another_type_without_schema",
+  "input": {
+    "check": "reject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg([\"strings\"], $v), !($v.matches(\"^[A-Za-z0-9_+-]+(?:\\.[A-Za-z0-9_+-]+)*@(?:[Ee][Xx][Aa][Mm][Pp][Ll][Ee]\\.[Cc][Oo][Mm])$\"))",
+    "schemas": []
+  },
+  "expected": {
+    "recognized": {
+      "kind": "constraint",
+      "server": "example",
+      "tool": "tool",
+      "path": [
+        "strings"
+      ],
+      "constraint": {
+        "type": "email_in_domain",
+        "path": [
+          "strings"
+        ],
+        "domains": [
+          "example.com"
+        ],
+        "include_subdomains": false,
+        "required": false
+      }
+    }
+  },
+  "notes": "The same check without the tool's schema: read as written."
+}

@@ -1,0 +1,30 @@
+{
+  "name": "date_and_string_set",
+  "input": {
+    "check": "check if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"status\"], $v), {\"b\", 2026-01-01T00:00:00Z, \"3\"}.contains($v) or mcp:listing(true)",
+    "schemas": []
+  },
+  "expected": {
+    "recognized": {
+      "kind": "constraint",
+      "server": "example",
+      "tool": "tool",
+      "path": [
+        "status"
+      ],
+      "constraint": {
+        "type": "one_of",
+        "path": [
+          "status"
+        ],
+        "values": [
+          "3",
+          "b",
+          "2026-01-01T00:00:00Z"
+        ],
+        "required": true
+      }
+    }
+  },
+  "notes": "A set of strings and a date: one kind (dates are strings of the model), the date listed after the strings."
+}

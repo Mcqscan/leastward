@@ -101,7 +101,7 @@ Implementation details:
         token). `audit_expect` (not written) is the part of the event the
         case is meant to show, and `hash_of` (not written) the canonical
         text whose SHA-256 the arguments hash must be.
-    - `spec/vectors/VERSION` (`0.5.2`), the version of the frozen case list,
+    - `spec/vectors/VERSION` (`0.6`), the version of the frozen case list,
       is written by hand, not by this script: once it is set, a change in
       any vector file is a profile change and bumps it.
     - files of a family that are not in the case list are deleted; the
@@ -1632,6 +1632,43 @@ def get_decompilation_case_list():
     ]:
         add(name, check, notes, expect=unrecognized)
 
+    # literals and paths that name no value, and the round trip with a schema
+    one_of_shape = (f'check if {guard} or mcp:arg(["status"], $v), VALUES.contains($v) or '
+                    f"mcp:listing(true)")
+    for name, check, notes in [
+        ("mixed_kind_set", one_of_shape.replace("VALUES", "{1, true}"),
+         ("A set of two kinds: no constraint takes it (a reader merging true with 1 would "
+          "read one_of [1]).")),
+        ("invalid_date_literal", (f'check if {guard} or mcp:arg(["when"], $v), '
+                                 f"$v >= 2026-13-01T00:00:00Z or mcp:listing(true)"),
+         "A date literal naming no instant (month 13)."),
+        ("invalid_date_in_set", one_of_shape.replace(
+            "VALUES", '{"a", 2026-13-01T00:00:00Z, "b"}'),
+         ("A set rendered from one string holding quotes (Biscuit renders strings "
+          "unescaped), whose middle reads as a date naming no instant.")),
+        ("required_array_boolean_step", (f"check if {guard} or mcp:arg_container([true], "
+                                        f'$k), $k == "array" or mcp:listing(true)'),
+         "A required array whose path step is neither a key nor an index."),
+        ("required_array_negative_index", (f"check if {guard} or mcp:arg_container([-1], "
+                                          f'$k), $k == "array" or mcp:listing(true)'),
+         "A required array whose path step is a negative index."),
+    ]:
+        add(name, check, notes, schemas=[], expect=unrecognized)
+    add("date_and_string_set", one_of_shape.replace("VALUES", '{"b", 2026-01-01T00:00:00Z, '
+                                                              '"3"}'),
+        "A set of strings and a date: one kind (dates are strings of the model), the date "
+        "listed after the strings.", schemas=[])
+    email_shape = get_caveat_statement_list([get_policy([c(
+        "email_in_domain", ["strings"], domains=["example.com"])])])[2].replace(
+        'mcp:arg($p, $v), $p.starts_with(["strings"])', 'mcp:arg(["strings"], $v)')
+    add("shape_on_another_type", email_shape,
+        "The shape of email_in_domain on a string, at a path the schema types as an array "
+        "of strings: it never fires (items are at [\"strings\", i]), and compiling "
+        "email_in_domain there writes another statement, so it is not read as that "
+        "constraint.", expect=unrecognized)
+    add("shape_on_another_type_without_schema", email_shape,
+        "The same check without the tool's schema: read as written.", schemas=[])
+
     # statements of whole blocks
     grant = get_grant([get_policy([c("at_most", ["count"], max=10)])])
     case_list.append({"name": "statements_compiled_blocks", "notes": "Every statement of "
@@ -2030,6 +2067,12 @@ def get_listing_case_list():
 
     both = [get_policy(), get_policy(tool=OTHER_TOOL)]
     add("unconstrained", get_grant(both), "Tools without constraints are listed as they are.")
+    guard = f'mcp:server($s), mcp:tool($t), ($s != "{SERVER}" || $t != "{TOOL}")'
+    add("invalid_date_literal", with_blocks(get_grant(both), {"source": (
+        f'check if {guard} or mcp:arg(["status"], $v), '
+        f'{{"a\\", 2026-13-01T00:00:00Z, \\"b"}}.contains($v) or mcp:listing(true);')}),
+        "A holder's check whose string literal renders as a set holding a date that names "
+        "no instant: not recognized, counted among the other checks.")
     add("numeric_bounds", get_grant([get_policy([c("at_most", ["count"], max=10),
                                                  c("at_least", ["amount"], min="0.5",
                                                    required=False)]),
@@ -2207,6 +2250,15 @@ def get_refusal_case_list():
             {"when": "1969-12-31T23:59:59Z"}, "A date before 1970: out of range.")
     add_one("one_of", c("one_of", ["status"], values=["shipped", "open"]),
             {"status": "closed"}, "The set, sorted.")
+    guard = f'mcp:server($s), mcp:tool($t), ($s != "{SERVER}" || $t != "{TOOL}")'
+    add("one_of_date_and_string", with_blocks(get_grant([get_policy()]), {"source": (
+        f'check if {guard} or mcp:arg(["status"], $v), '
+        f'{{"b\\", 2026-01-01T00:00:00Z, \\"3"}}.contains($v) or mcp:listing(true);')}),
+        {"text": text, "status": "closed"},
+        "A holder's set rendered from one string holding quotes (Biscuit renders strings "
+        "unescaped): it reads as strings and a date, which no compiler writes on this "
+        "schema (the round trip), so it is refused with the check's text.",
+        "denied")
     add_one("value_with_del", c("equals", ["text"], value="a\x7fb"), {"text": "c\x7fd"},
             "U+007F (DEL) is a control character: quoted as \\u007f, in the value sent and "
             "in the value allowed.")
@@ -2256,8 +2308,9 @@ def get_refusal_case_list():
                                                           schema=untyped_items_schema), {
         "source": f'reject if mcp:server("{SERVER}"), mcp:tool("{TOOL}"), mcp:arg($p, $v), '
                   '$p.starts_with(["u"]), !{"a"}.contains($v);'}),
-        {"u": [{"k": "v"}]}, "A hand-written all_items_in on untyped items: an item that is "
-        "an object is not quoted, the reason asks for a single value.", "denied",
+        {"u": [{"k": "v"}]}, "A hand-written all_items_in on untyped items, where the "
+        "compiler refuses all_items_in: no compiler writes it (the round trip), so the check "
+        "is refused with its text, not read as all_items_in.", "denied",
         schema=untyped_items_schema)
     nullable_array_schema = {"type": "object", "properties": {
         "tags": {"type": ["array", "null"], "items": {"type": "string"}}}}

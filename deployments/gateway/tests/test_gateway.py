@@ -53,6 +53,7 @@ from datetime import UTC, datetime, timedelta
 import anyio
 import pytest
 from agentdiet import compression
+from agentdiet.audit import audit
 from agentdiet.caveats import caveats as cv
 from agentdiet_gateway import app as app_module
 from agentdiet_gateway import upstream as upstream_module
@@ -499,7 +500,7 @@ def test_denied_call_emits_call_decided(audited, make_token):
                   {"customer": "alice", "amount": 500})
     (event,) = event_list
     assert event["event"] == "call_decided"
-    assert event["emitter"] == {"kind": "gateway", "name": PUBLIC_BASE_URL, "profile": "0.5.2"}
+    assert event["emitter"] == {"kind": "gateway", "name": PUBLIC_BASE_URL, "profile": audit.PROFILE_VERSION}
     assert event["token"]["user"] == "alice"
     assert event["token"]["issuer_key_id"] == 1
     assert event["call"]["tool"] == "query_orders"

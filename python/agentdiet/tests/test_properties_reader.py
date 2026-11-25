@@ -264,7 +264,9 @@ def check_reads_as_itself(statement):
     SCHEMA does not fit (a path it lacks, a value of another type than its
     argument) is read for what it does (section 8.3): it must recompile on a
     schema built for its path; one with a value no compiler accepts must
-    hold its path as written.
+    hold its path as written. With SCHEMA, a check is read as a constraint
+    only when the constraint compiles back to it (the round trip): a check
+    left unrecognised there must not.
     """
     recognized = dc.recognize_check(statement, SCHEMA_BY_TOOL)
     event("unrecognized" if recognized is None else recognized.kind)
@@ -274,7 +276,14 @@ def check_reads_as_itself(statement):
         pair_list = [(server, tool) for server, tool, _ in recognized.binding_list]
     else:
         pair_list = [(recognized.server, recognized.tool)]
-        recognized = dc.recognize_check(statement, {pair_list[0]: SCHEMA})
+        with_schema = dc.recognize_check(statement, {pair_list[0]: SCHEMA})
+        if with_schema is None:
+            # the round trip (section 8.3): the constraint read as written
+            # does not compile to this statement on SCHEMA
+            recompiled, _ = recompile(recognized.constraint, pair_list[0], SCHEMA)
+            assert sorted_sets(statement) not in recompiled, statement
+            return
+        recognized = with_schema
     schema_by_tool = {pair: SCHEMA for pair in pair_list}
 
     try:

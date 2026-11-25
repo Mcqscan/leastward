@@ -35,6 +35,7 @@ from datetime import UTC, datetime, timedelta
 import anyio
 import pytest
 from agentdiet import compression
+from agentdiet.audit import audit
 from agentdiet.biscuit import Biscuit, BiscuitBuilder, Check, KeyPair
 from agentdiet.caveats import caveats as cv
 from agentdiet.mcp_server.mcp_server import ServerAuthorization, get_verified_token
@@ -429,7 +430,7 @@ def test_call_emits_call_decided(client, make_token, audit_event_list):
               {"customer": "alice", "amount": 500})
 
     (event,) = [event for event in audit_event_list if event["event"] == "call_decided"]
-    assert event["emitter"] == {"kind": "server", "name": RESOURCE_URI, "profile": "0.5.2"}
+    assert event["emitter"] == {"kind": "server", "name": RESOURCE_URI, "profile": audit.PROFILE_VERSION}
     assert event["token"]["user"] == "alice"
     assert (event["decision"], event["cause"]) == ("deny", "checks")
     assert event["failed_checks"][0]["type"] == "at_most"

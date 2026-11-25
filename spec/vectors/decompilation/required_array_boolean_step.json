@@ -1,0 +1,11 @@
+{
+  "name": "required_array_boolean_step",
+  "input": {
+    "check": "check if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg_container([true], $k), $k == \"array\" or mcp:listing(true)",
+    "schemas": []
+  },
+  "expected": {
+    "recognized": null
+  },
+  "notes": "A required array whose path step is neither a key nor an index."
+}

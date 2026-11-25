@@ -1,0 +1,11 @@
+{
+  "name": "mixed_kind_set",
+  "input": {
+    "check": "check if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"status\"], $v), {1, true}.contains($v) or mcp:listing(true)",
+    "schemas": []
+  },
+  "expected": {
+    "recognized": null
+  },
+  "notes": "A set of two kinds: no constraint takes it (a reader merging true with 1 would read one_of [1])."
+}

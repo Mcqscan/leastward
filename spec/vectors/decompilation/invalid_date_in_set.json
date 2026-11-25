@@ -1,0 +1,11 @@
+{
+  "name": "invalid_date_in_set",
+  "input": {
+    "check": "check if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"status\"], $v), {\"a\", 2026-13-01T00:00:00Z, \"b\"}.contains($v) or mcp:listing(true)",
+    "schemas": []
+  },
+  "expected": {
+    "recognized": null
+  },
+  "notes": "A set rendered from one string holding quotes (Biscuit renders strings unescaped), whose middle reads as a date naming no instant."
+}
