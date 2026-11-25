@@ -21,8 +21,8 @@ import json
 import anyio
 import pytest
 from agentdiet import compression
+from agentdiet.biscuit import KeyPair
 from agentdiet.caveats import caveats as cv
-from biscuit_auth import KeyPair
 from mcp.server.transport_security import TransportSecuritySettings
 from server import make_authorization, make_server
 from starlette.testclient import TestClient
@@ -56,7 +56,7 @@ def make_token(key_pair, server):
                            for tool in anyio.run(server.list_tools)}
 
     def make(tool_name_list, user):
-        builder = cv.compile_grant_block([cv.ToolPolicy("todos", name, [])
+        builder = cv.compile_grant_block([cv.ToolPolicy(server="todos", tool=name, constraints=[])
                                           for name in tool_name_list],
                                          schema_by_tool_dict, user=user)
         builder.set_root_key_id(1)

@@ -53,13 +53,14 @@ from datetime import UTC, datetime, timedelta
 import anyio
 import pytest
 from agentdiet import compression
+from agentdiet.audit import audit
+from agentdiet.biscuit import Biscuit, BiscuitBuilder, BlockBuilder
 from agentdiet.caveats import caveats as cv
 from agentdiet_gateway import app as app_module
 from agentdiet_gateway import upstream as upstream_module
 from agentdiet_gateway.app import create_app
 from agentdiet_gateway.config_loader import load_config
 from agentdiet_gateway.upstream import UpstreamError
-from biscuit_auth import Biscuit, BiscuitBuilder, BlockBuilder
 from conftest import (
     AUTHORIZATION_SERVER,
     PROTOCOL_VERSION,
@@ -74,10 +75,10 @@ from conftest import (
 from mcp.server.subscriptions import InMemorySubscriptionBus
 from starlette.testclient import TestClient
 
-QUERY_POLICY = cv.ToolPolicy("orders", "query_orders", [cv.AtMost(["amount"], 100,
+QUERY_POLICY = cv.ToolPolicy(server="orders", tool="query_orders", constraints=[cv.AtMost(path=["amount"], max=100,
                                                                  required=False)])
-DELETE_POLICY = cv.ToolPolicy("orders", "delete_orders", [cv.Equals(["customer"], "alice")])
-COUNT_POLICY = cv.ToolPolicy("orders", "count_orders", [])
+DELETE_POLICY = cv.ToolPolicy(server="orders", tool="delete_orders", constraints=[cv.Equals(path=["customer"], value="alice")])
+COUNT_POLICY = cv.ToolPolicy(server="orders", tool="count_orders", constraints=[])
 _META = ('"_meta": {"io.modelcontextprotocol/protocolVersion": "' + PROTOCOL_VERSION
          + '", "io.modelcontextprotocol/clientCapabilities": {}}')
 _REFRESH_TIMEOUT_S = 5
@@ -441,7 +442,7 @@ def test_call_of_nonexistent_tool_is_unknown_tool(gateway, make_token):
 
 def test_attenuated_token_refuses_removed_tool(gateway, make_token):
     token = make_token([QUERY_POLICY, DELETE_POLICY], caveat_policy_list=[
-        cv.ToolPolicy("orders", "query_orders", [cv.AtMost(["amount"], 20, required=False)]),
+        cv.ToolPolicy(server="orders", tool="query_orders", constraints=[cv.AtMost(path=["amount"], max=20, required=False)]),
     ])
     response, message = call_tool(gateway, token, "delete_orders", {"customer": "alice"})
     assert response.status_code == 400
@@ -465,7 +466,7 @@ def test_audience_bound_token_works_on_its_server(gateway, make_token):
 
 
 def test_audience_bound_token_is_401_on_other_server(gateway, make_token):
-    token = make_token([QUERY_POLICY, cv.ToolPolicy("billing", "query_orders", [])],
+    token = make_token([QUERY_POLICY, cv.ToolPolicy(server="billing", tool="query_orders", constraints=[])],
                        resource=f"{PUBLIC_BASE_URL}/billing/mcp")
     for response in [mcp_post(gateway, "tools/list", {}, token),
                      mcp_post(gateway, "tools/call",
@@ -499,7 +500,7 @@ def test_denied_call_emits_call_decided(audited, make_token):
                   {"customer": "alice", "amount": 500})
     (event,) = event_list
     assert event["event"] == "call_decided"
-    assert event["emitter"] == {"kind": "gateway", "name": PUBLIC_BASE_URL, "profile": "0.5.2"}
+    assert event["emitter"] == {"kind": "gateway", "name": PUBLIC_BASE_URL, "profile": audit.PROFILE_VERSION}
     assert event["token"]["user"] == "alice"
     assert event["token"]["issuer_key_id"] == 1
     assert event["call"]["tool"] == "query_orders"
@@ -750,7 +751,7 @@ def test_token_signed_by_wrong_key_is_401(gateway, make_token, other_key_pair):
 def test_issuer_not_trusted_for_server_is_401(gateway, make_token, other_key_pair):
     token = make_token([QUERY_POLICY], key_pair=other_key_pair, root_key_id=2)
     assert mcp_post(gateway, "tools/list", {}, token, server="orders").status_code == 401
-    billing_policy = cv.ToolPolicy("billing", "query_orders", [])
+    billing_policy = cv.ToolPolicy(server="billing", tool="query_orders", constraints=[])
     token = make_token([billing_policy], key_pair=other_key_pair, root_key_id=2)
     response = mcp_post(gateway, "tools/list", {}, token, server="billing")
     assert response.status_code == 200
@@ -859,7 +860,7 @@ def test_nan_is_rejected(gateway, make_token):
                         make_token([QUERY_POLICY]), body=body)
     assert response.status_code == 400
     assert response.json()["error"]["code"] == -32700
-    assert "not JSON: NaN" in response.json()["error"]["message"]
+    assert "not JSON" in response.json()["error"]["message"]
 
 
 def test_notification_is_rejected(gateway, make_token):
@@ -904,7 +905,7 @@ def test_non_tool_method_without_passthrough_is_method_not_found(gateway, make_t
 
 
 def test_non_tool_method_with_passthrough_is_forwarded(gateway, make_token, upstream):
-    token = make_token([cv.ToolPolicy("billing", "query_orders", [])])
+    token = make_token([cv.ToolPolicy(server="billing", tool="query_orders", constraints=[])])
     response = mcp_post(gateway, "resources/read", {"uri": "orders://all"}, token,
                         server="billing")
     assert response.status_code == 200
@@ -919,7 +920,7 @@ def test_non_tool_method_with_passthrough_is_forwarded(gateway, make_token, upst
 
 
 def test_passthrough_refuses_token_bound_to_other_server(gateway, make_token, upstream):
-    token = make_token([QUERY_POLICY, cv.ToolPolicy("billing", "query_orders", [])],
+    token = make_token([QUERY_POLICY, cv.ToolPolicy(server="billing", tool="query_orders", constraints=[])],
                        resource=f"{PUBLIC_BASE_URL}/orders/mcp")
     response = mcp_post(gateway, "resources/read", {"uri": "orders://all"}, token,
                         server="billing")
@@ -932,7 +933,7 @@ def test_passthrough_refuses_token_without_rights_on_server(gateway, make_token,
 
 def test_passthrough_refuses_token_whose_caveats_remove_every_tool(gateway, make_token,
                                                                     upstream):
-    token = make_token([QUERY_POLICY, cv.ToolPolicy("billing", "query_orders", [])],
+    token = make_token([QUERY_POLICY, cv.ToolPolicy(server="billing", tool="query_orders", constraints=[])],
                        caveat_policy_list=[QUERY_POLICY])
     _assert_passthrough_refused(gateway, token, upstream)
 

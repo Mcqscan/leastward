@@ -68,10 +68,10 @@ import secrets
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urlsplit
 
+from agentdiet.biscuit import Fact, KeyPair
 from agentdiet.caveats import json_form
 from agentdiet.resource_server import resource_server as rs
 from agentdiet.tool_schema import tool_schema as ts
-from biscuit_auth import Fact, KeyPair
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
@@ -150,7 +150,7 @@ def get_route_list(config, store):
         if not csrf_token:
             csrf_token = secrets.token_urlsafe(32)
             request.session[_CSRF_SESSION_KEY] = csrf_token
-        right_name_set = {right.tool_name for right in pending.right_list}
+        right_name_set = {right.tool for right in pending.right_list}
         return {
             "request_id": pending.request_id,
             "client": {"client_id": pending.client.client_id, "name": pending.client.name,

@@ -101,7 +101,7 @@ Implementation details:
         token). `audit_expect` (not written) is the part of the event the
         case is meant to show, and `hash_of` (not written) the canonical
         text whose SHA-256 the arguments hash must be.
-    - `spec/vectors/VERSION` (`0.5.2`), the version of the frozen case list,
+    - `spec/vectors/VERSION` (`0.6.1`), the version of the frozen case list,
       is written by hand, not by this script: once it is set, a change in
       any vector file is a profile change and bumps it.
     - files of a family that are not in the case list are deleted; the
@@ -151,14 +151,7 @@ from pathlib import Path
 
 from agentdiet import compression
 from agentdiet.audit import audit
-from agentdiet.caveats import caveats as cv
-from agentdiet.caveats import decompiler as dc
-from agentdiet.caveats import errors as er
-from agentdiet.caveats import json_form
-from agentdiet.resource_server import listing
-from agentdiet.resource_server import resource_server as rs
-from agentdiet.tool_schema import tool_schema as ts
-from biscuit_auth import (
+from agentdiet.biscuit import (
     Algorithm,
     AuthorizationError,
     Biscuit,
@@ -168,6 +161,13 @@ from biscuit_auth import (
     KeyPair,
     PrivateKey,
 )
+from agentdiet.caveats import caveats as cv
+from agentdiet.caveats import decompiler as dc
+from agentdiet.caveats import errors as er
+from agentdiet.caveats import json_form
+from agentdiet.resource_server import listing
+from agentdiet.resource_server import resource_server as rs
+from agentdiet.tool_schema import tool_schema as ts
 
 VECTOR_DIR = Path(__file__).resolve().parents[3] / "spec" / "vectors"
 FAMILY_LIST = ["normalization", "projection", "compilation", "authorization", "decompilation",
@@ -484,6 +484,24 @@ def get_normalization_case_list():
        "one in schema order, x. y is read whole, x in part. A reader that sorts the members "
        "of properties reads x whole and y in part: another summary, another hash. Only the "
        "hash is pinned.", hash_only=True)
+
+    # 1 object + type + the array and its items: 1001 values
+    medium = {"type": "integer", "examples": [0] * 998}
+    size_properties = {f"p{index:02d}": {"$ref": "#/$defs/Medium"} for index in range(100)}
+    size_properties["q"] = {"$ref": "#/$defs/Small"}
+    add("ref_expansion_size_budget", {
+        "type": "object",
+        "properties": size_properties,
+        "$defs": {"Medium": medium, "Small": string},
+    }, "Medium holds 1001 JSON values (its object, type and the array of examples with its 998 "
+       "items). The size budget of 100000 values inlines it 99 times (99099 values) and has "
+       "901 left: p99 stays a $ref (untyped), within the count budget. Small (2 values) still "
+       "fits, so q, met later, is expanded. The normalized schema is not pinned (it holds the "
+       "examples 99 times).",
+        summary_only=True,
+        expect={"summary": [{"path": [f"p{index:02d}"], "type": ["integer"]}
+                            for index in range(99)]
+                + [{"path": ["p99"], "type": []}, {"path": ["q"], "type": ["string"]}]})
 
     def nest(depth, wrap, leaf):
         node = leaf
@@ -1100,8 +1118,8 @@ def get_compilation_case_list():
     # two patterns whose costs sum to the budget exactly; in floating point
     # (0.28 and 0.0036 per microsecond) the sum rounds above it
     short_prefix, long_prefix = "ab/", "abcde/"
-    short_length = len(cv.NamePrefix(["x"], short_prefix)._pattern)
-    long_length = len(cv.NamePrefix(["x"], long_prefix)._pattern)
+    short_length = len(cv.get_pattern(cv.NamePrefix(path=["x"], prefix=short_prefix)))
+    long_length = len(cv.get_pattern(cv.NamePrefix(path=["x"], prefix=long_prefix)))
     case_list.append({"name": "cost_at_budget", "notes": (
         f"Costs are integers: 240 items x (2800 + 36 x {short_length}) + 40 items x (2800 + "
         f"36 x {long_length}) = {get_cost(240, short_length) + get_cost(40, long_length)}, "
@@ -1116,7 +1134,7 @@ def get_compilation_case_list():
     return case_list
 
 
-EMAIL_PATTERN_LENGTH = len(cv.EmailInDomain(["x"], ["example.com"])._pattern)
+EMAIL_PATTERN_LENGTH = len(cv.get_pattern(cv.EmailInDomain(path=["x"], domains=["example.com"])))
 # the most items an EmailInDomain of one domain may check within a block's budget
 COST_MAX_ITEMS = cv.MAX_PATTERN_COST // (cv.PATTERN_BASE_COST
                                         + cv.PATTERN_CHARACTER_COST * EMAIL_PATTERN_LENGTH)
@@ -1474,7 +1492,7 @@ def get_rejection_case_list():
             "out of range")
     add_one("unprojectable_date_bound_before_1970", c("date_range", ["when"],
                                                       after="1969-12-31T23:59:59Z"),
-            "compile", "unprojectable_value", "A date bound before 1970.", "before 1970")
+            "compile", "unprojectable_value", "A date bound before 1970.", "out of range")
     add_one("unprojectable_date_bound_not_rfc3339", c("date_range", ["when"],
                                                       after="2026-01-01 00:00:00Z"),
             "compile", "unprojectable_value", "A date bound that is not RFC 3339 (a space "
@@ -1499,7 +1517,7 @@ def get_rejection_case_list():
                     c("max_items", ["strings"], max=100)], tool=OTHER_TOOL),
     ], "compile", "cost_limit", "", "regex checks")
     case_list[-1]["input"]["schemas"] = get_schema_list(SCHEMA, SCHEMA)
-    url_length = len(cv.UrlHostIn(["x"], ["example.com"])._pattern)
+    url_length = len(cv.get_pattern(cv.UrlHostIn(path=["x"], hosts=["example.com"])))
     case_list[-1]["notes"] = (f"Each policy is under the budget ({get_cost(100)} and "
                               f"{get_cost(100, url_length)}), their sum is over it: the "
                               f"budget is per block.")
@@ -1507,8 +1525,8 @@ def get_rejection_case_list():
         c("email_in_domain", ["strings"], domains=[f"d{index}.example.com"
                                                    for index in range(40)]),
     ])], "compile", "cost_limit", "", "regex checks")
-    long_length = len(cv.EmailInDomain(["x"], [f"d{index}.example.com"
-                                               for index in range(40)])._pattern)
+    long_length = len(cv.get_pattern(cv.EmailInDomain(
+        path=["x"], domains=[f"d{index}.example.com" for index in range(40)])))
     case_list[-1]["notes"] = (f"No MaxItems: the default bound of 20 items applies, 20 x "
                               f"(2800 + 36 x {long_length}) = {get_cost(20, long_length)}, "
                               f"over the budget.")
@@ -1631,6 +1649,43 @@ def get_decompilation_case_list():
           "read back is not empty.")),
     ]:
         add(name, check, notes, expect=unrecognized)
+
+    # literals and paths that name no value, and the round trip with a schema
+    one_of_shape = (f'check if {guard} or mcp:arg(["status"], $v), VALUES.contains($v) or '
+                    f"mcp:listing(true)")
+    for name, check, notes in [
+        ("mixed_kind_set", one_of_shape.replace("VALUES", "{1, true}"),
+         ("A set of two kinds: no constraint takes it (a reader merging true with 1 would "
+          "read one_of [1]).")),
+        ("invalid_date_literal", (f'check if {guard} or mcp:arg(["when"], $v), '
+                                 f"$v >= 2026-13-01T00:00:00Z or mcp:listing(true)"),
+         "A date literal naming no instant (month 13)."),
+        ("invalid_date_in_set", one_of_shape.replace(
+            "VALUES", '{"a", 2026-13-01T00:00:00Z, "b"}'),
+         ("A set rendered from one string holding quotes (Biscuit renders strings "
+          "unescaped), whose middle reads as a date naming no instant.")),
+        ("required_array_boolean_step", (f"check if {guard} or mcp:arg_container([true], "
+                                        f'$k), $k == "array" or mcp:listing(true)'),
+         "A required array whose path step is neither a key nor an index."),
+        ("required_array_negative_index", (f"check if {guard} or mcp:arg_container([-1], "
+                                          f'$k), $k == "array" or mcp:listing(true)'),
+         "A required array whose path step is a negative index."),
+    ]:
+        add(name, check, notes, schemas=[], expect=unrecognized)
+    add("date_and_string_set", one_of_shape.replace("VALUES", '{"b", 2026-01-01T00:00:00Z, '
+                                                              '"3"}'),
+        "A set of strings and a date: one kind (dates are strings of the model), the date "
+        "listed after the strings.", schemas=[])
+    email_shape = get_caveat_statement_list([get_policy([c(
+        "email_in_domain", ["strings"], domains=["example.com"])])])[2].replace(
+        'mcp:arg($p, $v), $p.starts_with(["strings"])', 'mcp:arg(["strings"], $v)')
+    add("shape_on_another_type", email_shape,
+        "The shape of email_in_domain on a string, at a path the schema types as an array "
+        "of strings: it never fires (items are at [\"strings\", i]), and compiling "
+        "email_in_domain there writes another statement, so it is not read as that "
+        "constraint.", expect=unrecognized)
+    add("shape_on_another_type_without_schema", email_shape,
+        "The same check without the tool's schema: read as written.", schemas=[])
 
     # statements of whole blocks
     grant = get_grant([get_policy([c("at_most", ["count"], max=10)])])
@@ -2030,6 +2085,12 @@ def get_listing_case_list():
 
     both = [get_policy(), get_policy(tool=OTHER_TOOL)]
     add("unconstrained", get_grant(both), "Tools without constraints are listed as they are.")
+    guard = f'mcp:server($s), mcp:tool($t), ($s != "{SERVER}" || $t != "{TOOL}")'
+    add("invalid_date_literal", with_blocks(get_grant(both), {"source": (
+        f'check if {guard} or mcp:arg(["status"], $v), '
+        f'{{"a\\", 2026-13-01T00:00:00Z, \\"b"}}.contains($v) or mcp:listing(true);')}),
+        "A holder's check whose string literal renders as a set holding a date that names "
+        "no instant: not recognized, counted among the other checks.")
     add("numeric_bounds", get_grant([get_policy([c("at_most", ["count"], max=10),
                                                  c("at_least", ["amount"], min="0.5",
                                                    required=False)]),
@@ -2207,6 +2268,15 @@ def get_refusal_case_list():
             {"when": "1969-12-31T23:59:59Z"}, "A date before 1970: out of range.")
     add_one("one_of", c("one_of", ["status"], values=["shipped", "open"]),
             {"status": "closed"}, "The set, sorted.")
+    guard = f'mcp:server($s), mcp:tool($t), ($s != "{SERVER}" || $t != "{TOOL}")'
+    add("one_of_date_and_string", with_blocks(get_grant([get_policy()]), {"source": (
+        f'check if {guard} or mcp:arg(["status"], $v), '
+        f'{{"b\\", 2026-01-01T00:00:00Z, \\"3"}}.contains($v) or mcp:listing(true);')}),
+        {"text": text, "status": "closed"},
+        "A holder's set rendered from one string holding quotes (Biscuit renders strings "
+        "unescaped): it reads as strings and a date, which no compiler writes on this "
+        "schema (the round trip), so it is refused with the check's text.",
+        "denied")
     add_one("value_with_del", c("equals", ["text"], value="a\x7fb"), {"text": "c\x7fd"},
             "U+007F (DEL) is a control character: quoted as \\u007f, in the value sent and "
             "in the value allowed.")
@@ -2256,8 +2326,9 @@ def get_refusal_case_list():
                                                           schema=untyped_items_schema), {
         "source": f'reject if mcp:server("{SERVER}"), mcp:tool("{TOOL}"), mcp:arg($p, $v), '
                   '$p.starts_with(["u"]), !{"a"}.contains($v);'}),
-        {"u": [{"k": "v"}]}, "A hand-written all_items_in on untyped items: an item that is "
-        "an object is not quoted, the reason asks for a single value.", "denied",
+        {"u": [{"k": "v"}]}, "A hand-written all_items_in on untyped items, where the "
+        "compiler refuses all_items_in: no compiler writes it (the round trip), so the check "
+        "is refused with its text, not read as all_items_in.", "denied",
         schema=untyped_items_schema)
     nullable_array_schema = {"type": "object", "properties": {
         "tags": {"type": ["array", "null"], "items": {"type": "string"}}}}
@@ -2897,6 +2968,9 @@ def compute_normalization(case_input, case):
                 "same_hash": schema_hash == edited_hash}
     if case.get("hash_only"):
         return {"schema_hash": ts.get_schema_hash(schema).hex()}
+    if case.get("summary_only"):
+        return {"summary": ts.get_argument_summary(schema),
+                "schema_hash": ts.get_schema_hash(schema).hex()}
     return {"normalized": ts.normalize_schema(schema),
             "summary": ts.get_argument_summary(schema),
             "schema_hash": ts.get_schema_hash(schema).hex()}
@@ -2914,7 +2988,7 @@ def compute_projection(case_input, _):
     except ts.InvalidRequestError:
         return {"error": "invalid_request"}
     except ts.ProjectionError as error:
-        return {"error": "unprojectable", "code": error.code, "path": error.path_list}
+        return {"error": "unprojectable", "code": error.code, "path": error.path}
     return {"facts": sorted(str(fact) for fact in fact_list)}
 
 
@@ -3001,11 +3075,11 @@ def get_recognized_json(recognized):
     if recognized is None:
         return None
     result = {"kind": recognized.kind}
-    if recognized.server_name is not None:
-        result["server"] = recognized.server_name
-        result["tool"] = recognized.tool_name
-    if recognized.path_list is not None:
-        result["path"] = recognized.path_list
+    if recognized.server is not None:
+        result["server"] = recognized.server
+        result["tool"] = recognized.tool
+    if recognized.path is not None:
+        result["path"] = recognized.path
     if recognized.constraint is not None:
         result["constraint"] = json_form.constraint_to_json(recognized.constraint)
     if recognized.binding_list is not None:

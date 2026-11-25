@@ -34,7 +34,7 @@ Implementation details:
       or rules); the authority block's facts being read by the fixed rules
       of every later block; and design A's id collision with the
       authority block, then the same case with block-unique ids.
-    - part 2 measures, with biscuit-python, the bytes a caveat block adds to
+    - part 2 measures, with `agentdiet.biscuit`, the bytes a caveat block adds to
       a token (first block, then a second identical block, which reuses the
       token's symbol table) and the median authorization time of a call,
       for four policy sets.
@@ -61,10 +61,7 @@ import time
 from decimal import Decimal
 from pathlib import Path
 
-from agentdiet.caveats import caveats as cv
-from agentdiet.caveats import grammars as gr
-from agentdiet.tool_schema import tool_schema as ts
-from biscuit_auth import (
+from agentdiet.biscuit import (
     AuthorizationError,
     AuthorizerBuilder,
     BiscuitBuilder,
@@ -73,6 +70,9 @@ from biscuit_auth import (
     KeyPair,
     Rule,
 )
+from agentdiet.caveats import caveats as cv
+from agentdiet.caveats import grammars as gr
+from agentdiet.tool_schema import tool_schema as ts
 
 MAX_TIME = "20ms"
 TIMING_RUN_COUNT = 200
@@ -395,10 +395,11 @@ def build_current_block(spec_list, required, _):
     for server, tool, kind_list in spec_list:
         constraint_list = []
         if "at_most" in kind_list:
-            constraint_list.append(cv.AtMost(["amount"], BOUND, required=required))
+            constraint_list.append(cv.AtMost(path=["amount"], max=BOUND, required=required))
         if "matches" in kind_list:
-            constraint_list.append(cv.EmailInDomain(["to"], DOMAIN_LIST, required=required))
-        policy_list.append(cv.ToolPolicy(server, tool, constraint_list))
+            constraint_list.append(cv.EmailInDomain(path=["to"], domains=DOMAIN_LIST,
+                                                    required=required))
+        policy_list.append(cv.ToolPolicy(server=server, tool=tool, constraints=constraint_list))
     schema_by_tool_dict = {(server, tool): SCHEMA_DICT for server, tool, _ in spec_list}
     return cv.compile_caveat_block(policy_list, schema_by_tool_dict)
 
@@ -457,7 +458,7 @@ def build_design_a_block(spec_list, required, nonce):
 
 
 def print_read_back():
-    """Show what biscuit-python gives back of an appended block's facts."""
+    """Show what `agentdiet.biscuit` gives back of an appended block's facts."""
     key_pair = KeyPair()
     token = BiscuitBuilder('right("mail", "send");').build(key_pair.private_key)
     token = token.append(build_design_b_block([("mail", "send", ["at_most"])], True, 1))

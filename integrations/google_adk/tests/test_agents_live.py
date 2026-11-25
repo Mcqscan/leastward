@@ -50,8 +50,8 @@ import json
 from dataclasses import dataclass
 
 import pytest
+from agentdiet.biscuit import Biscuit
 from agentdiet.caveats import decompiler
-from biscuit_auth import Biscuit
 from google.adk.runners import InMemoryRunner
 from google.genai import types
 
@@ -301,7 +301,7 @@ def get_argument_constraint_list(token, tool_name, path_list):
     for check_source in source.split(";\n"):
         recognized = decompiler.recognize_check(check_source.strip().rstrip(";"))
         if (recognized is not None and recognized.constraint is not None
-                and recognized.tool_name == tool_name and recognized.path_list == path_list):
+                and recognized.tool == tool_name and recognized.path == path_list):
             constraint_list.append(recognized.constraint)
     return constraint_list
 

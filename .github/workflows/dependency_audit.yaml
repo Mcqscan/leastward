@@ -11,17 +11,22 @@
 #   dev dependencies included: only React ships, but the dev tools (Vite,
 #   TypeScript, ESLint) run on developers' machines and in the issuer image
 #   build. It reads the lock file only (no install).
+# - cargo deny, on the Cargo workspace (Cargo.lock: the Rust core and the
+#   Python binding crate; configuration in deny.toml): RustSec advisories,
+#   licences, sources, and banned crates (C zlib, which the compressed form
+#   does without). Advisories it ignores are listed in deny.toml, with their
+#   reasons.
 # It runs:
 # - every night (03:00 UTC), on main (GitHub runs schedules on the default
 #   branch only); a failed scheduled run is notified to whoever last changed
 #   the schedule;
-# - on a push, to any branch, that changes a lock file, the ignore list or
-#   this workflow;
+# - on a push, to any branch, that changes a lock file, the ignore list,
+#   deny.toml or this workflow;
 # - by hand: gh workflow run dependency_audit.yaml --ref <branch>
 # Advisories listed in .github/audit_ignore.txt are ignored, with the reasons
 # given there. Fix a finding by upgrading: `uv lock --upgrade-package <name>`,
 # or `pnpm update <name>` (of the dependency that pulls it in), in the project
-# of the lock file.
+# of the lock file, or `cargo update -p <name>`.
 
 name: dependency audit
 
@@ -32,6 +37,8 @@ on:
     paths:
       - "**/uv.lock"
       - "**/pnpm-lock.yaml"
+      - Cargo.lock
+      - deny.toml
       - .github/audit_ignore.txt
       - .github/workflows/dependency_audit.yaml
   workflow_dispatch:
@@ -112,3 +119,14 @@ jobs:
           fi
 
           pnpm audit
+
+  cargo-deny:
+    name: cargo deny (Rust core)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Install cargo-deny
+        run: cargo install cargo-deny --locked --version 0.20.2
+      - name: Audit
+        run: cargo deny --locked check

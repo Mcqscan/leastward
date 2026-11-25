@@ -23,19 +23,20 @@ from datetime import UTC, datetime
 
 import pytest
 from agentdiet.audit import audit
+from agentdiet.biscuit import KeyPair
 from agentdiet.caveats import caveats as cv
 from agentdiet.tool_schema import tool_schema as ts
-from biscuit_auth import KeyPair
 
 SCHEMA_BY_TOOL_DICT = {("notes", "read"): {"type": "object",
                                            "properties": {"count": {"type": "integer"}}}}
-READ_POLICY = cv.ToolPolicy("notes", "read", [cv.AtMost(["count"], 10)])
+READ_POLICY = cv.ToolPolicy(server="notes", tool="read",
+                            constraints=[cv.AtMost(path=["count"], max=10)])
 
 
 @pytest.fixture
 def token():
-    builder = cv.compile_grant_block([cv.ToolPolicy("notes", "read")], SCHEMA_BY_TOOL_DICT,
-                                     user="alice")
+    builder = cv.compile_grant_block([cv.ToolPolicy(server="notes", tool="read")],
+                                     SCHEMA_BY_TOOL_DICT, user="alice")
     return builder.build(KeyPair().private_key)
 
 

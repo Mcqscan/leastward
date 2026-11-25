@@ -125,8 +125,7 @@ def render_metadata(result):
                     f"governor `{machine['cpu_governor']}`; {metadata['os']['platform']}; "
                     f"{metadata['python']['implementation']} {metadata['python']['version']}; "
                     f"agentdiet {version_dict['agentdiet']} at `{commit}`{dirty_text}, "
-                    f"biscuit-python {version_dict['biscuit_python']} "
-                    f"(biscuit-rust {version_dict['biscuit_rust']}); {metadata['date']}.")
+                    f"biscuit-rust {version_dict['biscuit_rust']}; {metadata['date']}.")
     rerun_text = "".join(
         f" Rerun at `{(rerun['metadata']['git']['commit'] or '')[:7]}`"
         f"{' (uncommitted changes)' if rerun['metadata']['git']['dirty'] else ''}, "

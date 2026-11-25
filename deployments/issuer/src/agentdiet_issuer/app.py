@@ -9,8 +9,7 @@ Intention:
 Implementation details:
     - `GET /jwks.json`: the public halves of every configured signing key,
       as OKP JWKs (RFC 8037) with `kid` = root key id (see `keys.py`), for
-      the gateway operator and for harnesses that attenuate tokens offline
-      (biscuit-python 0.4.0 must verify a token before appending a block).
+      the gateway operator and for harnesses that attenuate tokens offline.
       Any origin may read it (CORS, see `cors.py`).
     - OAuth metadata, `/authorize` and `/token`: see `oauth.py`; clients
       with a metadata document: see `client_metadata.py`; IdP login

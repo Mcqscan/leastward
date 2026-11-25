@@ -40,12 +40,12 @@ Usage tips:
 import re
 from datetime import UTC, datetime
 
+from agentdiet.biscuit import AuthorizationError, KeyPair
 from agentdiet.caveats import caveats as cv
 from agentdiet.caveats import decompiler as dc
 from agentdiet.caveats import errors, json_form
 from agentdiet.resource_server import resource_server as rs
 from agentdiet.tool_schema import tool_schema as ts
-from biscuit_auth import AuthorizationError, KeyPair
 from hypothesis import event, example, given
 from hypothesis import strategies as st
 from reference_evaluator import passes
@@ -361,7 +361,8 @@ def test_caveat_block_decision_equals_the_reference(policy, arguments):
     block = compile_or_none([policy], "caveat")
     if block is None:
         return
-    base = cv.compile_grant_block([cv.ToolPolicy(SERVER_NAME, TOOL_NAME, [])], SCHEMA_BY_TOOL)
+    base = cv.compile_grant_block(
+        [cv.ToolPolicy(server=SERVER_NAME, tool=TOOL_NAME, constraints=[])], SCHEMA_BY_TOOL)
     token = base.build(_key_pair.private_key).append(block)
     assert is_allowed(token, arguments) is expected_decision([policy], arguments), \
         token.block_source(1)
@@ -392,7 +393,7 @@ _block_bindings = st.lists(st.tuples(st.sampled_from(_TOOL_KEY_LIST), st.integer
 
 
 def _compile_bindings(binding_list, kind):
-    policy_list = [cv.ToolPolicy(*key, []) for key, _ in binding_list]
+    policy_list = [cv.ToolPolicy(server=server, tool=tool) for (server, tool), _ in binding_list]
     # one schema per policy: the dict is read per (server, tool), so the
     # policies of a tool given twice share the last one
     schema_by_tool = {key: _SCHEMA_VARIANT_LIST[variant] for key, variant in binding_list}

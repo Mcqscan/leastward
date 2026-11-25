@@ -4,9 +4,10 @@
 # Run by hand:
 #   pre-commit run --all-files                      (commit-stage hooks)
 #   pre-commit run --hook-stage pre-push --all-files
-# Commit stage: fast checks on the staged files. Push stage: the tests and
-# the consent page's type check and lint, only for the subprojects touched by
-# the pushed commits.
+# Commit stage: fast checks on the staged files. Push stage: the tests, clippy
+# and the consent page's type check and lint, only for the subprojects touched
+# by the pushed commits (the Python packages built on the Rust core count a
+# change of the core as theirs).
 
 default_install_hook_types: [pre-commit, pre-push]
 default_stages: [pre-commit]
@@ -46,6 +47,12 @@ repos:
         files: (^|/)(pyproject\.toml|uv\.lock)$
         exclude: ^integrations/
         pass_filenames: false
+      - id: cargo-fmt
+        name: cargo fmt
+        entry: cargo fmt --all --check
+        language: system
+        files: \.rs$
+        pass_filenames: false
       - id: uv-lock-check-adk
         name: uv.lock of the ADK integration in sync
         entry: uv lock --check --project integrations/google_adk
@@ -59,25 +66,39 @@ repos:
         files: ^(python/agentdiet/pyproject\.toml|integrations/mcp_server/(pyproject\.toml|uv\.lock))$
         pass_filenames: false
 
+      - id: cargo-clippy
+        name: cargo clippy
+        entry: cargo clippy --workspace --all-targets --locked -- -D warnings
+        language: system
+        files: ^(rust/|python/agentdiet/(src/.*\.rs|Cargo\.toml)$|Cargo\.(toml|lock)$)
+        pass_filenames: false
+        stages: [pre-push]
+      - id: cargo-test
+        name: Rust core tests
+        entry: cargo test --workspace --locked -q
+        language: system
+        files: ^(rust/|python/agentdiet/(src/.*\.rs|Cargo\.toml)$|Cargo\.(toml|lock)$|spec/(vectors|compression)/)
+        pass_filenames: false
+        stages: [pre-push]
       - id: pytest-framework
         name: framework tests
         entry: bash -c 'cd python/agentdiet && uv run pytest -q'
         language: system
-        files: ^(python/agentdiet/|pyproject\.toml$|uv\.lock$)
+        files: ^(python/agentdiet/|rust/agentdiet/src/|Cargo\.(toml|lock)$|pyproject\.toml$|uv\.lock$)
         pass_filenames: false
         stages: [pre-push]
       - id: pytest-gateway
         name: gateway tests
         entry: bash -c 'cd deployments/gateway && uv run pytest -q'
         language: system
-        files: ^(python/agentdiet/|deployments/gateway/|pyproject\.toml$|uv\.lock$)
+        files: ^(python/agentdiet/|rust/agentdiet/src/|Cargo\.(toml|lock)$|deployments/gateway/|pyproject\.toml$|uv\.lock$)
         pass_filenames: false
         stages: [pre-push]
       - id: pytest-issuer
         name: issuer tests
         entry: bash -c 'cd deployments/issuer && uv run pytest -q'
         language: system
-        files: ^(python/agentdiet/|deployments/gateway/|deployments/issuer/|pyproject\.toml$|uv\.lock$)
+        files: ^(python/agentdiet/|rust/agentdiet/src/|Cargo\.(toml|lock)$|deployments/gateway/|deployments/issuer/|pyproject\.toml$|uv\.lock$)
         pass_filenames: false
         stages: [pre-push]
       - id: studio-check

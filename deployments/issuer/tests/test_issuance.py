@@ -22,18 +22,18 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from agentdiet.audit import audit
+from agentdiet.biscuit import AuthorizationError, AuthorizerBuilder, Fact, Rule
 from agentdiet.caveats import caveats as cv
 from agentdiet.tool_schema import tool_schema as ts
 from agentdiet_issuer.catalog import make_catalog_index_token, make_catalog_token
 from agentdiet_issuer.config_loader import load_config
 from agentdiet_issuer.issuance import issue_token
 from agentdiet_issuer.policy import get_rights
-from biscuit_auth import AuthorizationError, AuthorizerBuilder, Fact, Rule
 from conftest import SCHEMA_BY_TOOL_DICT, verify
 
 RESOURCE_URI = "https://gateway.example/orders/mcp"
 RIGHT_LIST = get_rights(None, [], "orders", ["query_orders", "refund_order"])
-QUERY_ALICE = cv.ToolPolicy("orders", "query_orders", [cv.Equals(["customer"], "alice")])
+QUERY_ALICE = cv.ToolPolicy(server="orders", tool="query_orders", constraints=[cv.Equals(path=["customer"], value="alice")])
 
 
 @pytest.fixture
@@ -164,7 +164,7 @@ def test_catalog_tokens_emit_token_issued(config, server_name):
 @pytest.mark.parametrize(("right_list", "approved_policy_list", "match"), [
     ([], [QUERY_ALICE], "no rights"),
     (RIGHT_LIST[1:], [QUERY_ALICE], "not granted to the user"),
-    (RIGHT_LIST, [cv.ToolPolicy("billing", "query_orders")], "not granted to the user"),
+    (RIGHT_LIST, [cv.ToolPolicy(server="billing", tool="query_orders")], "not granted to the user"),
     (RIGHT_LIST, [], "at least one ToolPolicy"),
 ])
 def test_inconsistent_input_is_rejected(config, right_list, approved_policy_list, match):

@@ -10,7 +10,8 @@ Intention:
     suggested types (by format, then name, then kind), and that
     `get_unconstrained_argument_list()` reports the arguments with a format
     or name suggestion and no constraint. `constraint_to_json()` gives back
-    the JSON form, with every key of the type.
+    the JSON form, with every key of the type. Refusal messages quote values,
+    keys and paths as Python's `repr` writes them.
 
 Usage tips:
     uv run pytest tests/test_json_form.py -v
@@ -50,51 +51,52 @@ SCHEMA = {
     ("json_dict", "expected"),
     [
         ({"type": "equals", "path": ["customer"], "value": "alice"},
-         cv.Equals(["customer"], "alice")),
+         cv.Equals(path=["customer"], value="alice")),
         ({"type": "one_of", "path": ["customer"], "values": ["a", "b"], "required": False},
-         cv.OneOf(["customer"], {"a", "b"}, False)),
+         cv.OneOf(path=["customer"], values=["a", "b"], required=False)),
         ({"type": "at_most", "path": ["amount"], "max": "0.1"},
-         cv.AtMost(["amount"], Decimal("0.1"))),
+         cv.AtMost(path=["amount"], max=Decimal("0.1"))),
         ({"type": "at_most", "path": ["amount"], "max": 0.1},
-         cv.AtMost(["amount"], Decimal("0.1"))),
+         cv.AtMost(path=["amount"], max=Decimal("0.1"))),
         ({"type": "at_least", "path": ["limit"], "min": 10},
-         cv.AtLeast(["limit"], Decimal(10))),
+         cv.AtLeast(path=["limit"], min=Decimal(10))),
         ({"type": "between", "path": ["limit"], "min": 1, "max": 5},
-         cv.Between(["limit"], Decimal(1), Decimal(5))),
+         cv.Between(path=["limit"], min=Decimal(1), max=Decimal(5))),
         ({"type": "date_range", "path": ["since"], "after": "2026-01-01T00:00:00Z"},
-         cv.DateRange(["since"], "2026-01-01T00:00:00Z", None)),
+         cv.DateRange(path=["since"], after="2026-01-01T00:00:00Z", before=None)),
         ({"type": "all_items_in", "path": ["status_list"], "values": ["open"]},
-         cv.AllItemsIn(["status_list"], {"open"})),
+         cv.AllItemsIn(path=["status_list"], values=["open"])),
         ({"type": "forbid", "path": ["customer"], "value": "bob"},
-         cv.Forbid(["customer"], "bob")),
+         cv.Forbid(path=["customer"], value="bob")),
         ({"type": "email_in_domain", "path": ["to"], "domains": ["Foo.com"]},
-         cv.EmailInDomain(["to"], ["foo.com"])),
+         cv.EmailInDomain(path=["to"], domains=["foo.com"])),
         ({"type": "email_in_domain", "path": ["to"], "domains": ["foo.com"],
           "include_subdomains": True, "required": False},
-         cv.EmailInDomain(["to"], ["foo.com"], True, False)),
+         cv.EmailInDomain(path=["to"], domains=["foo.com"], include_subdomains=True,
+                          required=False)),
         ({"type": "email_list_in_domain", "path": ["to"], "domains": ["foo.com"]},
-         cv.EmailListInDomain(["to"], ["foo.com"])),
+         cv.EmailListInDomain(path=["to"], domains=["foo.com"])),
         ({"type": "url_host_in", "path": ["url"], "hosts": ["foo.com"]},
-         cv.UrlHostIn(["url"], ["foo.com"])),
+         cv.UrlHostIn(path=["url"], hosts=["foo.com"])),
         ({"type": "url_host_in", "path": ["url"], "hosts": ["foo.com"],
           "schemes": ["https", "http"], "ports": [8443]},
-         cv.UrlHostIn(["url"], ["foo.com"], scheme_list=["https", "http"], port_list=[8443])),
+         cv.UrlHostIn(path=["url"], hosts=["foo.com"], schemes=["https", "http"], ports=[8443])),
         ({"type": "path_beneath", "path": ["file"], "root": "/data/"},
-         cv.PathBeneath(["file"], "/data")),
+         cv.PathBeneath(path=["file"], root="/data")),
         ({"type": "name_prefix", "path": ["branch"], "prefix": "agent/"},
-         cv.NamePrefix(["branch"], "agent/")),
+         cv.NamePrefix(path=["branch"], prefix="agent/")),
         ({"type": "max_length", "path": ["body"], "max": 100, "required": False},
-         cv.MaxLength(["body"], 100, False)),
+         cv.MaxLength(path=["body"], max=100, required=False)),
         ({"type": "max_items", "path": ["to"], "max": 5},
-         cv.MaxItems(["to"], 5)),
-        ({"type": "absent", "path": ["cc"]}, cv.Absent(["cc"])),
+         cv.MaxItems(path=["to"], max=5)),
+        ({"type": "absent", "path": ["cc"]}, cv.Absent(path=["cc"])),
         ({"type": "url_host_in", "path": ["url"], "hosts": ["foo.com"],
           "schemes": ["https", "http"], "default_scheme": "HTTP"},
-         cv.UrlHostIn(["url"], ["foo.com"], scheme_list=["http", "https"],
+         cv.UrlHostIn(path=["url"], hosts=["foo.com"], schemes=["http", "https"],
                       default_scheme="http")),
         ({"type": "url_host_in", "path": ["url"], "hosts": ["foo.com"],
           "default_scheme": None},
-         cv.UrlHostIn(["url"], ["foo.com"])),
+         cv.UrlHostIn(path=["url"], hosts=["foo.com"])),
     ],
 )
 def test_constraint_from_json(json_dict, expected):
@@ -104,30 +106,30 @@ def test_constraint_from_json(json_dict, expected):
 @pytest.mark.parametrize(
     ("constraint", "expected"),
     [
-        (cv.Equals(["limit"], Decimal(100), required=False),
+        (cv.Equals(path=["limit"], value=Decimal(100), required=False),
          {"type": "equals", "path": ["limit"], "value": 100, "required": False}),
-        (cv.OneOf(["status"], {"b", "c", "a"}),
+        (cv.OneOf(path=["status"], values=["b", "c", "a"]),
          {"type": "one_of", "path": ["status"], "values": ["a", "b", "c"], "required": True}),
-        (cv.AtMost(["amount"], Decimal("12.5")),
+        (cv.AtMost(path=["amount"], max=Decimal("12.5")),
          {"type": "at_most", "path": ["amount"], "max": "12.5", "required": True}),
-        (cv.AtLeast(["amount"], Decimal("007.50")),
+        (cv.AtLeast(path=["amount"], min=Decimal("007.50")),
          {"type": "at_least", "path": ["amount"], "min": "7.5", "required": True}),
-        (cv.AtLeast(["amount"], Decimal("1E-6")),
+        (cv.AtLeast(path=["amount"], min=Decimal("1E-6")),
          {"type": "at_least", "path": ["amount"], "min": "0.000001", "required": True}),
-        (cv.Between(["limit"], 1, 5),
+        (cv.Between(path=["limit"], min=1, max=5),
          {"type": "between", "path": ["limit"], "min": 1, "max": 5, "required": True}),
-        (cv.DateRange(["since"], datetime(2026, 1, 1, tzinfo=UTC)),
+        (cv.DateRange(path=["since"], after=datetime(2026, 1, 1, tzinfo=UTC)),
          {"type": "date_range", "path": ["since"], "after": "2026-01-01T00:00:00Z",
           "required": True}),
-        (cv.UrlHostIn(["url"], ["Foo.com"]),
+        (cv.UrlHostIn(path=["url"], hosts=["Foo.com"]),
          {"type": "url_host_in", "path": ["url"], "hosts": ["foo.com"],
           "include_subdomains": False, "schemes": ["https"], "required": True}),
-        (cv.UrlHostIn(["url"], ["foo.com"], scheme_list=["http"], port_list=[8080]),
+        (cv.UrlHostIn(path=["url"], hosts=["foo.com"], schemes=["http"], ports=[8080]),
          {"type": "url_host_in", "path": ["url"], "hosts": ["foo.com"],
           "include_subdomains": False, "schemes": ["http"], "ports": [8080], "required": True}),
-        (cv.MaxItems(["to"], 5), {"type": "max_items", "path": ["to"], "max": 5}),
-        (cv.Absent(["cc"]), {"type": "absent", "path": ["cc"]}),
-        (cv.UrlHostIn(["url"], ["foo.com"], scheme_list=["https", "http"],
+        (cv.MaxItems(path=["to"], max=5), {"type": "max_items", "path": ["to"], "max": 5}),
+        (cv.Absent(path=["cc"]), {"type": "absent", "path": ["cc"]}),
+        (cv.UrlHostIn(path=["url"], hosts=["foo.com"], schemes=["https", "http"],
                       default_scheme="http"),
          {"type": "url_host_in", "path": ["url"], "hosts": ["foo.com"],
           "include_subdomains": False, "schemes": ["http", "https"],
@@ -173,7 +175,7 @@ def test_decimal_string_outside_the_grammar_is_refused(text):
                                                 ("007.10", Decimal("7.1"))])
 def test_decimal_string_in_the_grammar_is_read_exactly(text, expected):
     constraint = json_form.constraint_from_json({"type": "at_most", "path": ["x"], "max": text})
-    assert constraint.max_value == expected
+    assert constraint.max == expected
 
 
 def test_long_decimal_bound_is_written_exactly():
@@ -184,7 +186,7 @@ def test_long_decimal_bound_is_written_exactly():
 
 def test_constraint_to_json_rejects_other_objects():
     with pytest.raises(TypeError):
-        json_form.constraint_to_json(cv.ToolPolicy("s", "t"))
+        json_form.constraint_to_json(cv.ToolPolicy(server="s", tool="t"))
 
 
 @pytest.mark.parametrize(
@@ -258,8 +260,9 @@ def test_tool_policy_list_from_json():
         {"server": "s", "tool": "u"},
     ])
     assert policy_list == [
-        cv.ToolPolicy("s", "t", [cv.Equals(["customer"], "alice")]),
-        cv.ToolPolicy("s", "u", []),
+        cv.ToolPolicy(server="s", tool="t",
+                      constraints=[cv.Equals(path=["customer"], value="alice")]),
+        cv.ToolPolicy(server="s", tool="u", constraints=[]),
     ]
 
 
@@ -372,8 +375,9 @@ def test_suggested_types(path, expected):
 
 
 def test_unconstrained_argument_list():
-    policy_list = [cv.ToolPolicy("mail", "send", [cv.EmailInDomain(["to"], ["foo.com"]),
-                                                  cv.MaxItems(["cc"], 3)])]
+    policy_list = [cv.ToolPolicy(server="mail", tool="send",
+                                 constraints=[cv.EmailInDomain(path=["to"], domains=["foo.com"]),
+                                              cv.MaxItems(path=["cc"], max=3)])]
     result_list = json_form.get_unconstrained_argument_list(
         policy_list, {("mail", "send"): MAIL_SCHEMA})
     assert [tuple(result["path"]) for result in result_list] == [
@@ -385,7 +389,7 @@ def test_unconstrained_argument_list():
 
 
 def test_unconstrained_argument_list_skips_tools_without_schema():
-    policy_list = [cv.ToolPolicy("mail", "other")]
+    policy_list = [cv.ToolPolicy(server="mail", tool="other")]
     assert json_form.get_unconstrained_argument_list(policy_list, {}) == []
 
 
@@ -399,3 +403,40 @@ def test_parsed_policy_compiles():
     source = str(cv.compile_caveat_block(policy_list, {("s", "t"): SCHEMA}))
     assert "$v <= 100" in source
     assert "$v <= 12500000" in source
+
+
+@pytest.mark.parametrize(
+    ("constraint_json", "message"),
+    [
+        ({"type": None, "path": ["customer"]}, "unknown constraint type: None"),
+        ({"path": ["customer"]}, "unknown constraint type: None"),
+        ({"type": ["x", 1, True], "path": ["customer"]},
+         "unknown constraint type: ['x', 1, True]"),
+        ({"type": "equals", "path": ["customer"], "value": "a", "zz": 1, "aa": 2},
+         "equals: unknown keys ['aa', 'zz']"),
+        ({"type": "at_most", "path": ["limit"], "max": "it's"},
+         "'max' is not a decimal number: \"it's\""),
+        ({"type": "path_beneath", "path": ["customer"], "root": "data"},
+         "path_beneath: root must be an absolute POSIX path: 'data'"),
+        ({"type": "equals", "path": ["filter", "nope"], "value": "a"},
+         "unknown argument path: ['filter', 'nope']"),
+        ({"type": "at_most", "path": ["customer"], "max": 1},
+         "numeric bound needs an argument typed integer or number only: ['customer']"),
+        ({"type": "date_range", "path": ["since"], "after": "yesterday"},
+         "not an RFC 3339 date-time: 'yesterday'"),
+    ],
+)
+def test_messages_quote_values_as_python_does(constraint_json, message):
+    # the consent page and agents show these messages: values as Python's
+    # repr writes them, not Rust's debug form
+    with pytest.raises(ValueError) as raised:
+        policy_list = json_form.tool_policy_list_from_json(
+            [{"server": "s", "tool": "t", "constraints": [constraint_json]}])
+        cv.compile_caveat_block(policy_list, {("s", "t"): SCHEMA})
+    assert str(raised.value) == message
+
+
+def test_missing_schema_message_quotes_names_as_python_does():
+    policy_list = [cv.ToolPolicy(server="s", tool="t")]
+    with pytest.raises(ValueError, match=r"^no inputSchema for tool: \('s', 't'\)$"):
+        cv.compile_caveat_block(policy_list, {})

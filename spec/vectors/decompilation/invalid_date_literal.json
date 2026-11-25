@@ -1,0 +1,11 @@
+{
+  "name": "invalid_date_literal",
+  "input": {
+    "check": "check if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"when\"], $v), $v >= 2026-13-01T00:00:00Z or mcp:listing(true)",
+    "schemas": []
+  },
+  "expected": {
+    "recognized": null
+  },
+  "notes": "A date literal naming no instant (month 13)."
+}

@@ -20,7 +20,7 @@ Implementation details:
       error, both deny). `absent` fails on any other value, object or
       array.
     - typed strings are decided by the reference predicates of
-      `test_grammars.py` (written without regular expressions), with the
+      `reference_grammars.py` (written without regular expressions), with the
       parameters normalised as section 5.5 says (domains in lower case).
     - arrays of strings under a typed string constraint get the item bound
       of section 5.6: the smallest `max_items` of the same policy on that
@@ -36,7 +36,7 @@ Usage tips:
 from datetime import UTC, datetime
 from decimal import Decimal
 
-from test_grammars import (
+from reference_grammars import (
     is_address,
     is_address_list,
     is_name_under_prefix,

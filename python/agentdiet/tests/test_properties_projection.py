@@ -40,8 +40,8 @@ from datetime import UTC, datetime, timedelta, timezone
 from decimal import Decimal
 from fractions import Fraction
 
+from agentdiet.biscuit import Fact
 from agentdiet.tool_schema import tool_schema as ts
-from biscuit_auth import Fact
 from hypothesis import event, given
 from hypothesis import strategies as st
 from hypothesis_jsonschema import from_schema
@@ -63,7 +63,7 @@ def project(arguments, schema):
         fact_list = ts.get_fact_list(SERVER_NAME, TOOL_NAME, arguments, schema, now=NOW)
     except ts.ProjectionError as error:
         assert error.code in ts.PROJECTION_ERROR_CODE_LIST
-        return "error", error.code, error.path_list
+        return "error", error.code, error.path
     return "facts", sorted(str(fact) for fact in fact_list)
 
 

@@ -11,10 +11,12 @@ checks each `tools/call` against the token before running it.
 
 ## How it works
 
-This package is the reference implementation of the
-[AgentDiet profile](../../spec/profile.md), which specifies all of the
-following so that implementations in other languages accept and refuse the
-same calls; it passes the profile's vectors (`tests/test_vectors.py`).
+This package is the Python binding of the reference implementation of the
+[AgentDiet profile](../../spec/profile.md), the Rust core
+([rust/agentdiet](../../rust/agentdiet), on the `biscuit-auth` crate). The
+profile specifies all of the following so that implementations in other
+languages accept and refuse the same calls; the core and this package pass
+the profile's vectors (`cargo test`, `tests/test_vectors.py`).
 
 1. **Projection.** A `tools/call` is turned into Datalog facts, typed by the
    tool's `inputSchema` (profile, chapters 3 and 4):
@@ -47,14 +49,25 @@ same calls; it passes the profile's vectors (`tests/test_vectors.py`).
 
 ## Install
 
-Requires Python 3.11+.
+Requires Python 3.11+, and a Rust toolchain ([rustup](https://rustup.rs/))
+to build the native module from source.
 
 ```bash
 uv sync
 ```
 
-Extras: `agentdiet[models]` (pydantic models of policies), `agentdiet[server]`
+`uv sync` builds the native module (`agentdiet._core`) with maturin, and
+builds it again when the Rust sources change. Extra: `agentdiet[server]`
 (embedded mode for MCP SDK servers: `mcp`, `jsonschema`).
+
+Biscuit tokens, keys and builders are in `agentdiet.biscuit`, under the
+names of biscuit-python (`Biscuit`, `KeyPair`, `BiscuitBuilder`,
+`AuthorizationError`, ...), with the methods this package and its callers
+use.
+
+A defect of the native module (a Rust panic) raises `agentdiet.InternalError`,
+an `Exception`, from any call: `except Exception` handlers that deny on any
+error deny on it too.
 
 ## Usage
 
@@ -65,13 +78,13 @@ from decimal import Decimal
 from agentdiet.caveats import caveats as cv
 
 policy_list = [
-    cv.ToolPolicy("orders.b.com", "query_orders", [
-        cv.OneOf(["status"], {"open", "shipped"}),
-        cv.AtMost(["amount"], Decimal("100")),
-        cv.AtMost(["limit"], 100, required=False),
+    cv.ToolPolicy(server="orders.b.com", tool="query_orders", constraints=[
+        cv.OneOf(path=["status"], values=["open", "shipped"]),
+        cv.AtMost(path=["amount"], max=Decimal("100")),
+        cv.AtMost(path=["limit"], max=100, required=False),
     ]),
-    cv.ToolPolicy("orders.b.com", "delete_orders", [
-        cv.Equals(["customer"], "alice"),
+    cv.ToolPolicy(server="orders.b.com", tool="delete_orders", constraints=[
+        cv.Equals(path=["customer"], value="alice"),
     ]),
 ]
 # inputSchema of each tool, from the server's tools/list
@@ -88,7 +101,8 @@ token = cv.compile_grant_block(policy_list, schema_by_tool_dict,
 
 ```python
 block = cv.compile_caveat_block(
-    [cv.ToolPolicy("orders.b.com", "query_orders", [cv.AtMost(["amount"], 20)])],
+    [cv.ToolPolicy(server="orders.b.com", tool="query_orders",
+                   constraints=[cv.AtMost(path=["amount"], max=20)])],
     schema_by_tool_dict,
 )
 token = token.append(block)
@@ -104,10 +118,11 @@ compressed, `agentdiet-deflate-2.` and the base64 of a raw DEFLATE stream
 compressed with a dictionary that ships with the profile. Compressed tokens
 are about a third of the size of plain ones on small grants, and a fifth to
 a half on large ones (about 140 tools of real schemas fit the usual
-8190-byte header line, against about 28 plain). Hand tokens out compressed; read either form.
+8190-byte header line, against about 28 plain). Hand tokens out compressed;
+read either form.
 
 ```python
-from biscuit_auth import Biscuit
+from agentdiet.biscuit import Biscuit
 from agentdiet import compression
 
 text = compression.compress_token(token)           # "agentdiet-deflate-2.…"
@@ -122,7 +137,7 @@ stream that decompresses past 1 MiB. `rs.verify_token` reads both forms.
 ### Server: authorize a call
 
 ```python
-from biscuit_auth import Biscuit
+from agentdiet.biscuit import Biscuit
 from agentdiet.tool_schema import tool_schema as ts
 
 token = Biscuit.from_base64(token_b64, root_public_key)  # verifies signature
@@ -133,7 +148,7 @@ ts.authorize_call(token, "orders.b.com", "query_orders",
                   input_schema_dict)   # the tool's inputSchema
 ```
 
-`authorize_call` raises `biscuit_auth.AuthorizationError` on deny. Its
+`authorize_call` raises `agentdiet.biscuit.AuthorizationError` on deny. Its
 defaults are what a conformant authorizer does: besides the call's arguments
 it adds `mcp:projection(ts.PROJECTION_VERSION)` (compiled blocks check it,
 so an authorizer older than a token denies), `mcp:schema(server, tool,
@@ -153,8 +168,8 @@ Optional arguments:
 - `min_compiler_version`: the oldest compiler version accepted, default
   `ts.MIN_COMPILER_VERSION`.
 - `max_time`: time limit of the authorization (`timedelta`), default
-  `ts.AUTHORIZER_MAX_TIME` (20 ms). Biscuit holds the GIL while it
-  evaluates, so a slow authorization pauses the whole process.
+  `ts.AUTHORIZER_MAX_TIME` (20 ms). The authorization runs without the
+  GIL, so other threads go on meanwhile.
 
 To inspect the generated Datalog without authorizing:
 
@@ -245,9 +260,9 @@ tool_list = listing.annotate_tool_list(token, "orders", listed_tool_list)
 ```
 
 Each listed tool gets its constraints appended to its description
-(`describe()`, under "Limits of this token (calls outside them are
+(`cv.describe`, under "Limits of this token (calls outside them are
 refused):") and JSON Schema keywords in a copy of its `inputSchema`
-(`to_schema_fragment()`), never stricter than the token: `required`,
+(`cv.to_schema_fragment`), never stricter than the token: `required`,
 `maximum`, `minimum`, `const`, `enum`, `maxItems`, `items.enum`, only where
 the argument is reached through plain `properties`; several blocks and the
 server's own keywords are intersected. Constraints come from the checks the
@@ -341,25 +356,26 @@ An attenuated token has another key, hence its own session.
 
 Each constraint targets one argument by its path (keys and array indexes, as in
 `mcp:arg`, e.g. `["filters", "max_price"]`). Constraints in one `ToolPolicy`
-are combined with AND.
+are combined with AND. Constructors take keyword arguments only, with the
+names of the JSON form (below).
 
 | Constraint                         | Passes when                              | Argument type              |
 | ---------------------------------- | ---------------------------------------- | -------------------------- |
 | `Equals(path, value)`              | argument equals `value`                  | scalar                     |
-| `OneOf(path, value_set)`           | argument is in `value_set`               | scalar                     |
-| `AtMost(path, max_value)`          | argument <= `max_value`                  | `integer`, `number`        |
-| `AtLeast(path, min_value)`         | argument >= `min_value`                  | `integer`, `number`        |
+| `OneOf(path, values)`              | argument is in `values`                  | scalar                     |
+| `AtMost(path, max)`                | argument <= `max`                        | `integer`, `number`        |
+| `AtLeast(path, min)`               | argument >= `min`                        | `integer`, `number`        |
 | `Between(path, min, max)`          | `min` <= argument <= `max`               | `integer`, `number`        |
 | `DateRange(path, after, before)`   | `after` <= argument <= `before`          | `string`, `date-time`      |
-| `AllItemsIn(path, value_set)`      | every item is in `value_set`             | array of scalars           |
+| `AllItemsIn(path, values)`         | every item is in `values`                | array of scalars           |
 | `Forbid(path, value)`              | argument is not `value`                  | scalar                     |
-| `EmailInDomain(path, domain_list, include_subdomains=False)` | one bare address in a domain | `string`, array of strings |
-| `EmailListInDomain(path, domain_list, include_subdomains=False)` | addresses in a domain, separated by `,` and at most one space | `string` |
-| `UrlHostIn(path, host_list, include_subdomains=False, scheme_list=("https",), port_list=None, default_scheme=None)` | URL on a host | `string`, array of strings |
+| `EmailInDomain(path, domains, include_subdomains=False)` | one bare address in a domain | `string`, array of strings |
+| `EmailListInDomain(path, domains, include_subdomains=False)` | addresses in a domain, separated by `,` and at most one space | `string` |
+| `UrlHostIn(path, hosts, include_subdomains=False, schemes=["https"], ports=None, default_scheme=None)` | URL on a host | `string`, array of strings |
 | `PathBeneath(path, root)`          | `root` or an absolute path under it      | `string`, array of strings |
 | `NamePrefix(path, prefix)`         | name starting with `prefix`              | `string`, array of strings |
-| `MaxLength(path, max_length)`      | at most `max_length` UTF-8 bytes         | `string`                   |
-| `MaxItems(path, max_count)`        | at most `max_count` items                | array                      |
+| `MaxLength(path, max)`             | at most `max` UTF-8 bytes                | `string`                   |
+| `MaxItems(path, max)`              | at most `max` items                      | array                      |
 | `Absent(path)`                     | argument is not sent, or is `null`       | any                        |
 
 - **Missing arguments.** By default (`required=True`) a missing argument
@@ -375,20 +391,23 @@ are combined with AND.
   lexical check: it holds only if the server does not follow symlinks out of
   `root`** (no symlinks under `root`, the server confined at `root`, or a
   resolver such as `openat2` with `RESOLVE_BENEATH`).
-  `UrlHostIn` with `default_scheme` (one of `scheme_list`) also accepts a URL
+  `UrlHostIn` with `default_scheme` (one of `schemes`) also accepts a URL
   without a scheme (`www.example.com/page`); set it only for a tool that adds
   that scheme before parsing the string.
 - **Cost.** A typed string constraint on an array needs a bound on its size:
   without a `MaxItems` on the same path in the same policy, the compiler adds
-  `MaxItems(path, 20)` (`cv.DEFAULT_MAX_ITEMS`). A block whose patterns exceed
+  `MaxItems(path=path, max=20)` (`cv.DEFAULT_MAX_ITEMS`). A block whose patterns exceed
   the cost budget (`cv.MAX_PATTERN_COST`, profile section 5.6) is refused.
-- **Messages.** Every constraint has `describe()` (one line in plain words)
-  and `explain_violation(value)` (what is wrong and how to fix the call),
-  used in refusal reasons, and `to_schema_fragment()` (JSON Schema keywords
-  never stricter than the check, or None), used in listings. Their texts are
+- **Messages.** `cv.describe(constraint)` (one line in plain words) and
+  `cv.explain_violation(constraint, value)` (what is wrong and how to fix
+  the call) are used in refusal reasons, `cv.to_schema_fragment(constraint)`
+  (JSON Schema keywords never stricter than the check, or None) in
+  listings. Their texts are
   the profile's (sections 8.4 to 8.7).
 - **Units.** Values are given in real units and converted with the
-  argument's schema. Use `Decimal`, not `float`, for fractional values.
+  argument's schema. Use `Decimal`, not `float`, for fractional values. A
+  `Decimal` bound or value that would take more than 4,300 digits written
+  without an exponent (`Decimal("1E+5000")`) is refused.
 - **Refusals.** Constructing or compiling a policy raises
   `errors.PolicyError` (a `ValueError`) when it cannot be enforced as written
   (unknown path, numeric bound on a string, a string holding `"`, `\` or a
@@ -430,32 +449,27 @@ Malformed input raises `json_form.PolicyFormatError` (a `ValueError`).
 
 `json_form` refuses unknown keys, of a policy or of a constraint type: a
 misspelled `"constriants"` or `"maximum"` is an error, not a restriction
-silently dropped. The typed models below accept the same keys and give
+silently dropped. The constraint classes accept the same keys and give
 per-field errors to error-prone writers (API clients, LLMs).
 
 ### Typed models
 
-`agentdiet.caveats.policy_models` describes the JSON form with pydantic
-models: one model per constraint type, discriminated by `type`, strict
-scalar types, and unknown fields rejected. Their JSON schema can document an
-API (Studio's OpenAPI spec) or type an LLM tool parameter. Needs the
-`models` extra:
-
-```bash
-uv add "agentdiet[models]"
-```
+The constraint classes and `ToolPolicy` are pydantic models, generated from
+the core's JSON Schema ([rust/agentdiet/schema/policy.schema.json](../../rust/agentdiet/schema/policy.schema.json))
+into `agentdiet.caveats.models`: one model per constraint type,
+discriminated by `type`, unknown fields rejected, frozen. The core validates
+and normalises each one at construction, with the rules the compiler
+applies to a constraint alone; the rest (paths, types) waits for the
+tool's schema at compilation. Their JSON schema can document an
+API or type an LLM tool parameter.
 
 ```python
-from agentdiet.caveats.policy_models import ToolPolicyModel, policy_list_to_json
-
-policy_model_list = [ToolPolicyModel.model_validate(d) for d in json_list]  # ValidationError
-policy_list = json_form.tool_policy_list_from_json(policy_list_to_json(policy_model_list))
+policy_list = [cv.ToolPolicy.model_validate(d) for d in json_list]  # ValidationError
 ```
 
-`ToolConstraintsModel` is the same policy without `server`, for callers that
-imply it (e.g. an agent bound to one server); add the server before dumping.
-The models check the shape only: `json_form` and the compiler stay the
-authority on validity.
+`cv.ToolConstraints` is the same policy without `server`, for callers that
+imply it (e.g. an agent bound to one server): build a `ToolPolicy` from its
+`tool` and `constraints` with the server added.
 
 `json_form.get_argument_list(input_schema)` lists the arguments of a tool
 that constraints can target, for building policy editors and for planners
@@ -512,8 +526,14 @@ See [TODO.md](../../TODO.md#framework) for planned work.
 ## Development
 
 ```bash
-uv run pytest
+uv run pytest                     # Python suite, vectors through the binding
+cargo test                        # Rust core and its vectors runner, from the repository root
+uv run --group codegen python scripts/generate_models.py   # after a change of the constraint model
 ```
+
+The constraint model is the core's (`rust/agentdiet/src`); its JSON Schema
+is committed and `caveats/models.py` is generated from it, both with an
+up-to-date test.
 
 The property tests (`tests/test_properties_*.py`, Hypothesis) run with
 the suite, 100 examples each. Their long run, 10 000 examples each with the

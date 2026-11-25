@@ -10,7 +10,6 @@ requires-python = ">=3.11"
 dependencies = [
     "agentdiet",
     "anyio>=4.15.1",
-    "biscuit-python>=0.4.0",
     "httpx2>=2.13.1",
     "jsonschema>=4.26.0",
     "mcp>=2.3.0",

@@ -1,0 +1,631 @@
+{
+  "$defs": {
+    "ArgumentPath": {
+      "description": "mcp:arg path: object keys and array indexes, e.g. [\"to\"] or [\"filters\", \"max_price\"]",
+      "items": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        ]
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "Bound": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+          "type": "string"
+        }
+      ],
+      "description": "number, or decimal string for exact values, e.g. \"0.1\""
+    },
+    "Constraint": {
+      "description": "A constraint on the arguments of a call, by its `type`.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "The argument equals `value` exactly.",
+          "properties": {
+            "path": {
+              "$ref": "#/$defs/ArgumentPath"
+            },
+            "required": {
+              "default": true,
+              "description": "true: calls without this argument are denied; false: the constraint\nonly applies when it is present",
+              "type": "boolean"
+            },
+            "type": {
+              "const": "equals",
+              "type": "string"
+            },
+            "value": {
+              "$ref": "#/$defs/Scalar"
+            }
+          },
+          "required": [
+            "type",
+            "path",
+            "value"
+          ],
+          "title": "Equals",
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The argument is one of `values` exactly.",
+          "properties": {
+            "path": {
+              "$ref": "#/$defs/ArgumentPath"
+            },
+            "required": {
+              "default": true,
+              "description": "true: calls without this argument are denied; false: the constraint\nonly applies when it is present",
+              "type": "boolean"
+            },
+            "type": {
+              "const": "one_of",
+              "type": "string"
+            },
+            "values": {
+              "items": {
+                "$ref": "#/$defs/Scalar"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "type",
+            "path",
+            "values"
+          ],
+          "title": "OneOf",
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The numeric argument is at most `max`.",
+          "properties": {
+            "max": {
+              "$ref": "#/$defs/Bound"
+            },
+            "path": {
+              "$ref": "#/$defs/ArgumentPath"
+            },
+            "required": {
+              "default": true,
+              "description": "true: calls without this argument are denied; false: the constraint\nonly applies when it is present",
+              "type": "boolean"
+            },
+            "type": {
+              "const": "at_most",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "path",
+            "max"
+          ],
+          "title": "AtMost",
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The numeric argument is at least `min`.",
+          "properties": {
+            "min": {
+              "$ref": "#/$defs/Bound"
+            },
+            "path": {
+              "$ref": "#/$defs/ArgumentPath"
+            },
+            "required": {
+              "default": true,
+              "description": "true: calls without this argument are denied; false: the constraint\nonly applies when it is present",
+              "type": "boolean"
+            },
+            "type": {
+              "const": "at_least",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "path",
+            "min"
+          ],
+          "title": "AtLeast",
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The numeric argument is between `min` and `max`, both included.",
+          "properties": {
+            "max": {
+              "$ref": "#/$defs/Bound"
+            },
+            "min": {
+              "$ref": "#/$defs/Bound"
+            },
+            "path": {
+              "$ref": "#/$defs/ArgumentPath"
+            },
+            "required": {
+              "default": true,
+              "description": "true: calls without this argument are denied; false: the constraint\nonly applies when it is present",
+              "type": "boolean"
+            },
+            "type": {
+              "const": "between",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "path",
+            "min",
+            "max"
+          ],
+          "title": "Between",
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The date-time argument is between `after` and `before`, both included.",
+          "properties": {
+            "after": {
+              "default": null,
+              "description": "RFC 3339 date-time, in whole seconds",
+              "format": "date-time",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "before": {
+              "default": null,
+              "description": "RFC 3339 date-time, in whole seconds",
+              "format": "date-time",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "path": {
+              "$ref": "#/$defs/ArgumentPath"
+            },
+            "required": {
+              "default": true,
+              "description": "true: calls without this argument are denied; false: the constraint\nonly applies when it is present",
+              "type": "boolean"
+            },
+            "type": {
+              "const": "date_range",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "path"
+          ],
+          "title": "DateRange",
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Every item of the array argument is one of `values`; an empty array\npasses.",
+          "properties": {
+            "path": {
+              "$ref": "#/$defs/ArgumentPath"
+            },
+            "type": {
+              "const": "all_items_in",
+              "type": "string"
+            },
+            "values": {
+              "items": {
+                "$ref": "#/$defs/Scalar"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "type",
+            "path",
+            "values"
+          ],
+          "title": "AllItemsIn",
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The argument is anything but `value`. Avoid it for strings: a variant of\nthe value (letter case, spaces) would pass.",
+          "properties": {
+            "path": {
+              "$ref": "#/$defs/ArgumentPath"
+            },
+            "type": {
+              "const": "forbid",
+              "type": "string"
+            },
+            "value": {
+              "$ref": "#/$defs/Scalar"
+            }
+          },
+          "required": [
+            "type",
+            "path",
+            "value"
+          ],
+          "title": "Forbid",
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The string argument, or every item of an array of strings, is one bare\nemail address (name@domain) in one of `domains`, any letter case.\nRefused: display names (\"Bob <b@foo.com>\"), several addresses in one\nstring, quoted or commented addresses, IP literals, look-alike domains\n(foo.com.evil.com, evilfoo.com). For a string holding comma-separated\nrecipients, use email_list_in_domain.",
+          "properties": {
+            "domains": {
+              "description": "ASCII domain names, e.g. [\"foo.com\"]; international domains in\nA-labels (xn--...)",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            "include_subdomains": {
+              "default": false,
+              "description": "also allow subdomains, e.g. eu.foo.com for foo.com",
+              "type": "boolean"
+            },
+            "path": {
+              "$ref": "#/$defs/ArgumentPath"
+            },
+            "required": {
+              "default": true,
+              "description": "true: calls without this argument are denied; false: the constraint\nonly applies when it is present",
+              "type": "boolean"
+            },
+            "type": {
+              "const": "email_in_domain",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "path",
+            "domains"
+          ],
+          "title": "EmailInDomain",
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The string argument is a list of bare email addresses in `domains`,\nseparated by a comma and at most one space (\"a@foo.com, b@foo.com\"), for\ntools that take several recipients in one string. Refused as for\nemail_in_domain, and empty items, other separators, a trailing comma.",
+          "properties": {
+            "domains": {
+              "description": "ASCII domain names, e.g. [\"foo.com\"]; international domains in\nA-labels (xn--...)",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            "include_subdomains": {
+              "default": false,
+              "description": "also allow subdomains, e.g. eu.foo.com for foo.com",
+              "type": "boolean"
+            },
+            "path": {
+              "$ref": "#/$defs/ArgumentPath"
+            },
+            "required": {
+              "default": true,
+              "description": "true: calls without this argument are denied; false: the constraint\nonly applies when it is present",
+              "type": "boolean"
+            },
+            "type": {
+              "const": "email_list_in_domain",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "path",
+            "domains"
+          ],
+          "title": "EmailListInDomain",
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The string argument, or every item of an array of strings, is a URL\nscheme://host[:port][/path][?query][#fragment] on one of `hosts`, with\none of `schemes`. Refused: user info (https://foo.com@evil.com), IP\naddresses, other hosts, percent-encoding or backslashes before the path,\nspaces.",
+          "properties": {
+            "default_scheme": {
+              "default": null,
+              "description": "one of `schemes`, to also allow a URL without a scheme\n(www.foo.com/page), which the tool reads as this scheme; null\n(default) refuses such URLs. Set it only for a tool known to add this\nscheme before parsing the URL",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "hosts": {
+              "description": "ASCII domain names, e.g. [\"foo.com\"]; international domains in\nA-labels (xn--...)",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            "include_subdomains": {
+              "default": false,
+              "description": "also allow subdomains, e.g. eu.foo.com for foo.com",
+              "type": "boolean"
+            },
+            "path": {
+              "$ref": "#/$defs/ArgumentPath"
+            },
+            "ports": {
+              "default": null,
+              "description": "allowed ports, or null for any; a URL without a port is allowed only\nif the default port of every scheme is listed",
+              "items": {
+                "format": "uint16",
+                "maximum": 65535,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            "required": {
+              "default": true,
+              "description": "true: calls without this argument are denied; false: the constraint\nonly applies when it is present",
+              "type": "boolean"
+            },
+            "schemes": {
+              "default": [
+                "https"
+              ],
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            "type": {
+              "const": "url_host_in",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "path",
+            "hosts"
+          ],
+          "title": "UrlHostIn",
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The string argument, or every item of an array of strings, is `root` or\nan absolute path beneath it, e.g. /data/alice/notes/a.txt for root\n/data/alice. Refused: relative paths, `.` or `..` segments, `//`, `\\`, a\ntrailing slash, characters other than letters, digits, `.`, `_`, `-` and\nspace. Precondition: the server must not follow symlinks out of `root`.",
+          "properties": {
+            "path": {
+              "$ref": "#/$defs/ArgumentPath"
+            },
+            "required": {
+              "default": true,
+              "description": "true: calls without this argument are denied; false: the constraint\nonly applies when it is present",
+              "type": "boolean"
+            },
+            "root": {
+              "description": "absolute POSIX directory, e.g. /data/alice",
+              "type": "string"
+            },
+            "type": {
+              "const": "path_beneath",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "path",
+            "root"
+          ],
+          "title": "PathBeneath",
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The string argument, or every item of an array of strings, is a name\nstarting with `prefix` (a git branch such as agent/fix-1 for prefix\nagent/, or a resource name such as projects/p1/x). Allowed characters:\nletters, digits, `.`, `_`, `/`, `-`. Refused: `..`, `//`, a `.lock`\nsuffix.",
+          "properties": {
+            "path": {
+              "$ref": "#/$defs/ArgumentPath"
+            },
+            "prefix": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "required": {
+              "default": true,
+              "description": "true: calls without this argument are denied; false: the constraint\nonly applies when it is present",
+              "type": "boolean"
+            },
+            "type": {
+              "const": "name_prefix",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "path",
+            "prefix"
+          ],
+          "title": "NamePrefix",
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The string argument is at most `max` bytes long in UTF-8 (an accented\nletter counts 2, most emoji 4).",
+          "properties": {
+            "max": {
+              "format": "uint64",
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "path": {
+              "$ref": "#/$defs/ArgumentPath"
+            },
+            "required": {
+              "default": true,
+              "description": "true: calls without this argument are denied; false: the constraint\nonly applies when it is present",
+              "type": "boolean"
+            },
+            "type": {
+              "const": "max_length",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "path",
+            "max"
+          ],
+          "title": "MaxLength",
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The array argument has at most `max` items; an absent array passes.",
+          "properties": {
+            "max": {
+              "format": "uint64",
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "path": {
+              "$ref": "#/$defs/ArgumentPath"
+            },
+            "type": {
+              "const": "max_items",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "path",
+            "max"
+          ],
+          "title": "MaxItems",
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The argument is not sent: leaving it out, or sending null, passes; any\nother value denies. For optional arguments the task never needs, which\ncould redirect the call (a recipient, a destination).",
+          "properties": {
+            "path": {
+              "$ref": "#/$defs/ArgumentPath"
+            },
+            "type": {
+              "const": "absent",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "path"
+          ],
+          "title": "Absent",
+          "type": "object"
+        }
+      ]
+    },
+    "Scalar": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        }
+      ]
+    },
+    "ToolConstraints": {
+      "additionalProperties": false,
+      "description": "The tool `tool`, on a server implied by context, under `constraints`.",
+      "properties": {
+        "constraints": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Constraint"
+          },
+          "type": "array"
+        },
+        "tool": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "tool"
+      ],
+      "type": "object"
+    },
+    "ToolPolicy": {
+      "additionalProperties": false,
+      "description": "The tool `tool` on server `server` is allowed, under `constraints`.",
+      "properties": {
+        "constraints": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Constraint"
+          },
+          "type": "array"
+        },
+        "server": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "tool": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "server",
+        "tool"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The JSON form of tool policies: the tools a token allows and the constraints on their arguments.",
+  "items": {
+    "$ref": "#/$defs/ToolPolicy"
+  },
+  "title": "AgentDiet tool policies",
+  "type": "array"
+}

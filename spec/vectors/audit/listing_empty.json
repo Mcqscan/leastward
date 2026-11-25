@@ -108,7 +108,7 @@
       "emitter": {
         "kind": "server",
         "name": "https://mcp.example.com/mcp",
-        "profile": "0.5.2"
+        "profile": "0.6.1"
       },
       "token": {
         "revocation_ids": [

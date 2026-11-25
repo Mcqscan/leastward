@@ -12,8 +12,8 @@ Usage tips:
 """
 
 import pytest
+from agentdiet.biscuit import Biscuit, BiscuitBuilder, BlockBuilder, KeyPair
 from agentdiet.sessions import sessions
-from biscuit_auth import Biscuit, BiscuitBuilder, BlockBuilder, KeyPair
 
 
 @pytest.fixture

@@ -25,7 +25,7 @@ Implementation details:
       sends the issuer's own logs (audit events of issued tokens, failed
       logins) to stderr at INFO level.
     - runtime dependencies: `agentdiet`, installed editable from
-      `../../python/agentdiet`; `biscuit-python`; the `mcp` SDK (client for
+      `../../python/agentdiet` (Biscuit tokens included); the `mcp` SDK (client for
       catalog reads); `starlette` and `uvicorn`; `authlib` with `httpx`
       (OpenID Connect client); `itsdangerous` (signed session cookie);
       `httpcore2` (client metadata document fetches, behind an SSRF guard).

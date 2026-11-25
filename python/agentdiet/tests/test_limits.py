@@ -21,10 +21,10 @@ Usage tips:
 import time
 
 import pytest
+from agentdiet.biscuit import AuthorizationError, BiscuitBuilder, Check, KeyPair
 from agentdiet.caveats import caveats as cv
 from agentdiet.caveats import grammars as gr
 from agentdiet.tool_schema import tool_schema as ts
-from biscuit_auth import AuthorizationError, BiscuitBuilder, Check, KeyPair
 
 SERVER_NAME = "mail.b.com"
 TOOL_NAME = "send"
@@ -68,9 +68,9 @@ def test_block_at_the_cost_budget_stays_within_the_time_limit(key_pair):
     max_count = cv.MAX_PATTERN_COST // (cost * len(ARRAY_NAME_LIST))
     constraint_list = []
     for name in ARRAY_NAME_LIST:
-        constraint_list += [cv.EmailInDomain([name], domain_list),
-                            cv.MaxItems([name], max_count)]
-    policy = cv.ToolPolicy(SERVER_NAME, TOOL_NAME, constraint_list)
+        constraint_list += [cv.EmailInDomain(path=[name], domains=domain_list),
+                            cv.MaxItems(path=[name], max=max_count)]
+    policy = cv.ToolPolicy(server=SERVER_NAME, tool=TOOL_NAME, constraints=constraint_list)
     token = cv.compile_grant_block([policy], SCHEMA_BY_TOOL_DICT).build(key_pair.private_key)
     arguments_dict = {name: [f"user{index}@foo.com" for index in range(max_count)]
                       for name in ARRAY_NAME_LIST}

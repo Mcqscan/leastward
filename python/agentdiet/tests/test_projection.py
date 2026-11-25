@@ -19,12 +19,12 @@ Usage tips:
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from agentdiet.biscuit import AuthorizationError, Fact, KeyPair
 from agentdiet.caveats import caveats as cv
 from agentdiet.caveats import decompiler as dc
 from agentdiet.caveats import errors
 from agentdiet.resource_server import resource_server as rs
 from agentdiet.tool_schema import tool_schema as ts
-from biscuit_auth import AuthorizationError, Fact, KeyPair
 
 SERVER_NAME = "orders"
 TOOL_NAME = "query"
@@ -34,11 +34,11 @@ KEY_PAIR = KeyPair()
 
 
 def _make_token(with_caveat):
-    policy = cv.ToolPolicy(SERVER_NAME, TOOL_NAME)
+    policy = cv.ToolPolicy(server=SERVER_NAME, tool=TOOL_NAME)
     token = cv.compile_grant_block([policy], SCHEMA_BY_TOOL_DICT).build(KEY_PAIR.private_key)
     if with_caveat:
-        caveat_policy = cv.ToolPolicy(SERVER_NAME, TOOL_NAME, [
-            cv.AtMost(["limit"], 5, required=False)])
+        caveat_policy = cv.ToolPolicy(server=SERVER_NAME, tool=TOOL_NAME, constraints=[
+            cv.AtMost(path=["limit"], max=5, required=False)])
         token = token.append(cv.compile_caveat_block([caveat_policy], SCHEMA_BY_TOOL_DICT))
     return token
 
@@ -111,7 +111,13 @@ def test_date_time_out_of_python_range_is_unprojectable(value):
 
 def test_date_bound_out_of_python_range_is_refused():
     after = datetime(9999, 12, 31, 23, 59, 59, tzinfo=timezone(timedelta(hours=-1)))
-    policy = cv.ToolPolicy("server", "tool", [cv.DateRange(["when"], after=after)])
+    # a `datetime` bound is checked at construction, a text bound when compiled
+    with pytest.raises(errors.PolicyError) as error_info:
+        cv.DateRange(path=["when"], after=after)
+    assert error_info.value.code == errors.UNPROJECTABLE_VALUE
+
+    policy = cv.ToolPolicy(server="server", tool="tool", constraints=[
+        cv.DateRange(path=["when"], after=after.isoformat())])
     schema = {"type": "object", "properties": {"when": {"type": "string",
                                                         "format": "date-time"}}}
     with pytest.raises(errors.PolicyError) as error_info:

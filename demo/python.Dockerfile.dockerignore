@@ -9,3 +9,5 @@
 **/*.key
 **/.env
 **/config.local*.json
+**/*.so
+**/target

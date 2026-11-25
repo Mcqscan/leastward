@@ -29,7 +29,7 @@
   },
   "expected": {
     "outcome": "denied",
-    "reason": "attenuation block 1: `u[0]` must be a single value: one of [\"a\"]"
+    "reason": "attenuation block 1: this check failed: \"reject if mcp:server(\\\"example\\\"), mcp:tool(\\\"tool\\\"), mcp:arg($p, $v), $p.s..."
   },
-  "notes": "A hand-written all_items_in on untyped items: an item that is an object is not quoted, the reason asks for a single value."
+  "notes": "A hand-written all_items_in on untyped items, where the compiler refuses all_items_in: no compiler writes it (the round trip), so the check is refused with its text, not read as all_items_in."
 }

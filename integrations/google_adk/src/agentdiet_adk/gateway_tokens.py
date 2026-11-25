@@ -16,10 +16,9 @@ Implementation details:
       (`gateway_login.py`: MCP authorization flow, token kept until it
       expires), reads either text form of it (`agentdiet.compression`:
       compressed, as the issuer hands it out, or plain) and verifies it
-      with the issuer's public keys from its JWKS (biscuit-python cannot
-      serialize a token parsed without verification). When the login hands out a new token (the previous
-      one expired), the keys are fetched again, so key rotation is
-      followed. The server's tools are fetched through the gateway with the
+      with the issuer's public keys from its JWKS. When the login hands
+      out a new token (the previous one expired), the keys are fetched
+      again, so key rotation is followed. The server's tools are fetched through the gateway with the
       root token on first use and cached: their `inputSchema`s are needed
       to compile policies. Attenuation is offline:
       `agentdiet.audit.append_caveat_block` compiles the caveat block,
@@ -30,7 +29,7 @@ Implementation details:
       `agentdiet.audit` logger). The root key id of the event is the one
       the root token was verified with.
     - policies written by a model are typed tool parameters,
-      `list[ToolConstraintsModel]` (framework `policy_models`, a policy
+      `list[ToolConstraints]` (`agentdiet.caveats.caveats`, a policy
       without `server`): ADK puts their JSON schema in the function
       declaration, so the model sees each constraint type and its fields.
     - the server name (the `mcp:server` value of the checks) comes from the
@@ -68,9 +67,9 @@ import os
 
 from agentdiet import compression
 from agentdiet.audit import audit
+from agentdiet.biscuit import AuthorizerBuilder, Biscuit, Rule
+from agentdiet.caveats import caveats as cv
 from agentdiet.caveats import json_form
-from agentdiet.caveats.policy_models import ToolConstraintsModel, policy_list_to_json
-from biscuit_auth import AuthorizerBuilder, Biscuit, Rule
 from google.adk.agents import LlmAgent
 from google.adk.tools import AgentTool, ToolContext
 from google.adk.tools.mcp_tool import McpToolset, StreamableHTTPConnectionParams
@@ -94,7 +93,7 @@ POLICIES_HELP = (
 # name of the attenuator's default audit emitter
 HARNESS_NAME = "agentdiet_adk"
 
-_POLICY_MODEL_LIST_ADAPTER = TypeAdapter(list[ToolConstraintsModel])
+_POLICY_MODEL_LIST_ADAPTER = TypeAdapter(list[cv.ToolConstraints])
 
 
 def get_server_name(token):
@@ -178,7 +177,7 @@ class TokenAttenuator:
                 for tool in await self.get_mcp_tool_list()}
 
     async def parse_policy_models(self, policy_list):
-        """Return ToolPolicy objects on this server from ToolConstraintsModels.
+        """Return ToolPolicy objects on this server from ToolConstraints.
 
         Items may also be dicts: ADK passes those through when it fails to
         convert them, so they are validated here.
@@ -190,8 +189,8 @@ class TokenAttenuator:
                                 for detail in error.errors())
             raise json_form.PolicyFormatError(f"invalid policies: {message}") from None
         server_name = await self.get_server_name()
-        return json_form.tool_policy_list_from_json(
-            [{**entry, "server": server_name} for entry in policy_list_to_json(model_list)])
+        return [cv.ToolPolicy(server=server_name, tool=model.tool, constraints=model.constraints)
+                for model in model_list]
 
     async def get_unconstrained_argument_list(self, policy_list):
         """Return the sensitive-looking arguments policy_list leaves unconstrained."""

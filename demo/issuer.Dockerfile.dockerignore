@@ -10,3 +10,5 @@
 **/.env
 **/config.local*.json
 **/dist
+**/*.so
+**/target

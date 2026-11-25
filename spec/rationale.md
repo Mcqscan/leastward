@@ -1,6 +1,6 @@
 # AgentDiet profile: rationale
 
-Why the profile is written the way it is: the evaluations behind its choices, with what was measured and how to measure it again. Not normative; the profile text says what an implementation must do. Written for version 0.1 of the profile and updated for 0.2, 0.3 and 0.4, against biscuit-python 0.4.0, biscuit-rust 6.0.0 and biscuit-cli 0.6.0.
+Why the profile is written the way it is: the evaluations behind its choices, with what was measured and how to measure it again. Not normative; the profile text says what an implementation must do. Written for version 0.1 of the profile and updated for 0.2, 0.3 and 0.4, against biscuit-python 0.4.0, biscuit-rust 6.0.0 and biscuit-cli 0.6.0. The reference implementation has since moved to a Rust core on biscuit-rust 6.0.0, with Python as its binding: the measurements below were made with biscuit-python, on the same Biscuit engine.
 
 ## Conformance: vectors, by role
 
@@ -65,6 +65,10 @@ Bias: only remote servers that answer without credentials are reached. Packages 
 ### Consequence
 
 The normalisation rules and their negative list stay as written: every keyword not named is ignored, an untyped node gets no constraint, `const`, `enum`, tuples and `patternProperties` are not typing sources. Candidates for a later version, by reach: "one or many" scalar constraints, same-type unions merged, `format: date`.
+
+### Expansion budgets (0.6.1)
+
+Schemas come from servers, which an authorizer does not control, and are read at every listing and call. The count budget (1000 expansions) stops exponential blow-up but not a large target referenced many times: a 206 KB schema whose definition of 6,000 values (2,000 properties) is referenced a thousand times normalises to two million nodes. In the reference implementation, its hash took 8.8 s and 1.9 GB before the implementation was tuned, 3.3 s and 1.1 GB after (a development laptop; `get_schema_hash` from Python). A failed allocation aborts a native process, the gateway with it. The size budget (100,000 values inlined per schema) bounds the result to the schema plus 100,000 values: the same schema hashes in 70 ms, the Python process peaking at 38 MB. The survey above found 29 references in all, in 1.5 % of servers: the budget is set far above what such schemas inline (its size was not measured per reference), and no vector's hash changed.
 
 ## Compiled blocks: generated checks, not data facts with fixed rules
 

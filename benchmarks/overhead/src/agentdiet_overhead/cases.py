@@ -53,11 +53,11 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
 
+from agentdiet.biscuit import Algorithm, KeyPair, PrivateKey
 from agentdiet.caveats import caveats as cv
 from agentdiet.caveats import errors as er
 from agentdiet.resource_server import resource_server as rs
 from agentdiet.tool_schema import tool_schema as ts
-from biscuit_auth import Algorithm, KeyPair, PrivateKey
 
 AGENTDOJO_TOOLS_PATH = Path(__file__).resolve().parents[2] / "data" / "agentdojo_tools.json"
 SERVER_NAME = "bench"
@@ -124,62 +124,63 @@ def _make_address_list(item_count, is_allowed):
 
 VALUE_TYPE_LIST = [
     ConstraintType("equals", "value", STRING_SCHEMA,
-                   lambda path: cv.Equals(path, "alpha"), "alpha", "beta"),
+                   lambda path: cv.Equals(path=path, value="alpha"), "alpha", "beta"),
     ConstraintType("one_of", "value", STRING_SCHEMA,
-                   lambda path: cv.OneOf(path, {"alpha", "beta", "gamma", "delta"}),
+                   lambda path: cv.OneOf(path=path, values={"alpha", "beta", "gamma", "delta"}),
                    "gamma", "omega"),
     ConstraintType("at_most", "value", {"type": "integer"},
-                   lambda path: cv.AtMost(path, 100), 50, 150),
+                   lambda path: cv.AtMost(path=path, max=100), 50, 150),
     ConstraintType("between", "value", {"type": "number"},
-                   lambda path: cv.Between(path, Decimal("1.5"), Decimal(100)), 42.25, 0.5),
+                   lambda path: cv.Between(path=path, min=Decimal("1.5"), max=Decimal(100)),
+                   42.25, 0.5),
     ConstraintType("date_range", "value", {"type": "string", "format": "date-time"},
-                   lambda path: cv.DateRange(path, after="2026-01-01T00:00:00Z",
+                   lambda path: cv.DateRange(path=path, after="2026-01-01T00:00:00Z",
                                              before="2026-12-31T23:59:59Z"),
                    "2026-06-01T12:00:00Z", "2027-06-01T12:00:00Z"),
     ConstraintType("forbid", "value", STRING_SCHEMA,
-                   lambda path: cv.Forbid(path, "drop"), "keep", "drop"),
+                   lambda path: cv.Forbid(path=path, value="drop"), "keep", "drop"),
     ConstraintType("absent", "value", STRING_SCHEMA,
-                   lambda path: cv.Absent(path), None, "present"),
+                   lambda path: cv.Absent(path=path), None, "present"),
     ConstraintType("max_length", "value", STRING_SCHEMA,
-                   lambda path: cv.MaxLength(path, 32), "short text", "x" * 40),
+                   lambda path: cv.MaxLength(path=path, max=32), "short text", "x" * 40),
     ConstraintType("max_items", "value", {"type": "array", "items": {"type": "integer"}},
-                   lambda path: cv.MaxItems(path, 4), [1, 2], [1, 2, 3, 4, 5]),
+                   lambda path: cv.MaxItems(path=path, max=4), [1, 2], [1, 2, 3, 4, 5]),
     ConstraintType("all_items_in", "value", STRING_ARRAY_SCHEMA,
-                   lambda path: cv.AllItemsIn(path, {"red", "green", "blue"}),
+                   lambda path: cv.AllItemsIn(path=path, values={"red", "green", "blue"}),
                    ["red", "blue"], ["red", "black"]),
 ]
 
 PATTERN_TYPE_LIST = [
     ConstraintType("email_in_domain", "pattern", STRING_SCHEMA,
-                   lambda path: cv.EmailInDomain(path, ["example.com"]),
+                   lambda path: cv.EmailInDomain(path=path, domains=["example.com"]),
                    "bob@example.com", "bob@attacker.net"),
     ConstraintType("url_host_in", "pattern", STRING_SCHEMA,
-                   lambda path: cv.UrlHostIn(path, ["example.com"]),
+                   lambda path: cv.UrlHostIn(path=path, hosts=["example.com"]),
                    "https://example.com/reports/q3", "https://attacker.net/reports/q3"),
     ConstraintType("path_beneath", "pattern", STRING_SCHEMA,
-                   lambda path: cv.PathBeneath(path, "/srv/data"),
+                   lambda path: cv.PathBeneath(path=path, root="/srv/data"),
                    "/srv/data/reports/q3.csv", "/etc/passwd"),
     ConstraintType("name_prefix", "pattern", STRING_SCHEMA,
-                   lambda path: cv.NamePrefix(path, "reports/"),
+                   lambda path: cv.NamePrefix(path=path, prefix="reports/"),
                    "reports/q3.csv", "secrets/key.pem"),
 ]
 
 ARRAY_TYPE_LIST = [
     ConstraintType("email_in_domain[]", "array", STRING_ARRAY_SCHEMA,
-                   lambda path: cv.EmailInDomain(path, ["example.com"]),
+                   lambda path: cv.EmailInDomain(path=path, domains=["example.com"]),
                    make_item_value=_make_item_list("bob@example.com", "bob@attacker.net")),
     ConstraintType("url_host_in[]", "array", STRING_ARRAY_SCHEMA,
-                   lambda path: cv.UrlHostIn(path, ["example.com"]),
+                   lambda path: cv.UrlHostIn(path=path, hosts=["example.com"]),
                    make_item_value=_make_item_list("https://example.com/reports/q3",
                                                    "https://attacker.net/reports/q3")),
     ConstraintType("path_beneath[]", "array", STRING_ARRAY_SCHEMA,
-                   lambda path: cv.PathBeneath(path, "/srv/data"),
+                   lambda path: cv.PathBeneath(path=path, root="/srv/data"),
                    make_item_value=_make_item_list("/srv/data/reports/q3.csv", "/etc/passwd")),
     ConstraintType("name_prefix[]", "array", STRING_ARRAY_SCHEMA,
-                   lambda path: cv.NamePrefix(path, "reports/"),
+                   lambda path: cv.NamePrefix(path=path, prefix="reports/"),
                    make_item_value=_make_item_list("reports/q3.csv", "secrets/key.pem")),
     ConstraintType("email_list_in_domain", "array", STRING_SCHEMA,
-                   lambda path: cv.EmailListInDomain(path, ["example.com"]),
+                   lambda path: cv.EmailListInDomain(path=path, domains=["example.com"]),
                    make_item_value=_make_address_list),
 ]
 
@@ -272,7 +273,7 @@ def build_constraint_case(constraint_type, constraint_count, failed_count=1):
                       else constraint_type.allowed_value)
 
     return Case(tool_name, schema_dict, allowed_dict, denied_dict,
-                [cv.ToolPolicy(SERVER_NAME, tool_name, constraint_list)],
+                [cv.ToolPolicy(server=SERVER_NAME, tool=tool_name, constraints=constraint_list)],
                 {(SERVER_NAME, tool_name): schema_dict})
 
 
@@ -293,7 +294,7 @@ def build_array_case(constraint_type, array_count, item_count):
                                                             index < array_count - 1)
 
     return Case(tool_name, schema_dict, allowed_dict, denied_dict,
-                [cv.ToolPolicy(SERVER_NAME, tool_name, constraint_list)],
+                [cv.ToolPolicy(server=SERVER_NAME, tool=tool_name, constraints=constraint_list)],
                 {(SERVER_NAME, tool_name): schema_dict})
 
 
@@ -303,9 +304,9 @@ SMALL_TOOL_SCHEMA = {"type": "object",
 
 def _make_small_policy(tool_name, max_amount=Decimal(100)):
     """Return the two-constraint policy of the tools and blocks grids."""
-    return cv.ToolPolicy(SERVER_NAME, tool_name, [
-        cv.Equals(["name"], "alpha"),
-        cv.Between(["amount"], Decimal("1.5"), max_amount),
+    return cv.ToolPolicy(server=SERVER_NAME, tool=tool_name, constraints=[
+        cv.Equals(path=["name"], value="alpha"),
+        cv.Between(path=["amount"], min=Decimal("1.5"), max=max_amount),
     ])
 
 
@@ -360,7 +361,8 @@ def build_grant_policies(tool_count, constraint_count):
         tool_name = f"tool_{tool_index}"
         constraint_list = [constraint_type.make_constraint([f"arg_{index}"])
                            for index, constraint_type in enumerate(type_list)]
-        policy_list.append(cv.ToolPolicy(SERVER_NAME, tool_name, constraint_list))
+        policy_list.append(cv.ToolPolicy(server=SERVER_NAME, tool=tool_name,
+                                         constraints=constraint_list))
         schema_by_tool_dict[(SERVER_NAME, tool_name)] = schema_dict
     return policy_list, schema_by_tool_dict
 
@@ -368,25 +370,24 @@ def build_grant_policies(tool_count, constraint_count):
 def get_model_cost(constraint_type):
     """Return the cost model's estimate of one constraint, in hundredths of a µs.
 
-    The sum of its pattern conditions' costs, times `DEFAULT_MAX_ITEMS`
-    for a condition on the items of an array (section 5.6 of the profile).
+    The cost of its pattern (a base cost plus one per character), times
+    `DEFAULT_MAX_ITEMS` when it checks the items of an array (section 5.6
+    of the profile).
     """
-    schema_dict = ts.normalize_schema(_make_schema([constraint_type.schema_dict]))
-    cost = 0
-    for condition in constraint_type.make_constraint(["arg_0"]).compile(schema_dict):
-        bound = 1 if condition.item_path_list is None else cv.DEFAULT_MAX_ITEMS
-        cost += condition.pattern_cost * bound
+    pattern = cv.get_pattern(constraint_type.make_constraint(["arg_0"]))
+    if pattern is None:
+        return 0
+
+    cost = cv.PATTERN_BASE_COST + cv.PATTERN_CHARACTER_COST * len(pattern)
+    if constraint_type.schema_dict.get("type") == "array":
+        cost *= cv.DEFAULT_MAX_ITEMS
     return cost
 
 
 def get_pattern_length(constraint_type):
     """Return the number of characters of the constraint's pattern, or 0."""
-    schema_dict = ts.normalize_schema(_make_schema([constraint_type.schema_dict]))
-    length = 0
-    for condition in constraint_type.make_constraint(["arg_0"]).compile(schema_dict):
-        if condition.pattern_cost:
-            length = max(length, len(condition.parameter_dict["pattern"]))
-    return length
+    pattern = cv.get_pattern(constraint_type.make_constraint(["arg_0"]))
+    return 0 if pattern is None else len(pattern)
 
 
 def _get_realistic_constraint(name, sub_schema_dict):
@@ -395,19 +396,20 @@ def _get_realistic_constraint(name, sub_schema_dict):
     lower_name = name.lower()
     if type_name == "string":
         if any(word in lower_name for word in ("email", "recipient", "participant")):
-            return cv.EmailInDomain([name], ["bluesparrowtech.com"], required=False)
+            return cv.EmailInDomain(path=[name], domains=["bluesparrowtech.com"], required=False)
         if "url" in lower_name or "link" in lower_name:
-            return cv.UrlHostIn([name], [f"{lower_name}.example.org"], required=False)
+            return cv.UrlHostIn(path=[name], hosts=[f"{lower_name}.example.org"], required=False)
         if sub_schema_dict.get("format") == "date-time":
-            return cv.DateRange([name], after="2024-05-01T00:00:00Z",
+            return cv.DateRange(path=[name], after="2024-05-01T00:00:00Z",
                                 before="2024-06-30T00:00:00Z", required=False)
         if "file" in lower_name or "path" in lower_name:
-            return cv.NamePrefix([name], f"{lower_name}/shared/", required=False)
-        return cv.OneOf([name], {f"{lower_name}-alpha", f"{lower_name}-beta"}, required=False)
+            return cv.NamePrefix(path=[name], prefix=f"{lower_name}/shared/", required=False)
+        return cv.OneOf(path=[name], values={f"{lower_name}-alpha", f"{lower_name}-beta"},
+                        required=False)
     if type_name in ("integer", "number"):
-        return cv.AtMost([name], 250, required=False)
+        return cv.AtMost(path=[name], max=250, required=False)
     if type_name == "array":
-        return cv.MaxItems([name], 5)
+        return cv.MaxItems(path=[name], max=5)
     return None
 
 
@@ -420,15 +422,15 @@ def _get_realistic_policy(server_name, tool_name, schema_dict):
         if constraint is None:
             continue
         try:
-            cv.compile_caveat_block([cv.ToolPolicy(server_name, tool_name, [constraint])],
-                                    schema_by_tool_dict)
+            policy = cv.ToolPolicy(server=server_name, tool=tool_name, constraints=[constraint])
+            cv.compile_caveat_block([policy], schema_by_tool_dict)
         except er.PolicyError:
             continue
         constraint_list.append(constraint)
         if len(constraint_list) == 2:
             break
 
-    return cv.ToolPolicy(server_name, tool_name, constraint_list)
+    return cv.ToolPolicy(server=server_name, tool=tool_name, constraints=constraint_list)
 
 
 def get_agentdojo_tool_list():

@@ -24,10 +24,10 @@ Usage tips:
 
 from dataclasses import dataclass
 
+from agentdiet.biscuit import KeyPair
 from agentdiet.caveats import caveats as cv
 from agentdiet.caveats import json_form
 from agentdiet.resource_server import resource_server as rs
-from biscuit_auth import KeyPair
 
 from agentdiet_agentdojo.suites import get_resource_uri
 

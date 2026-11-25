@@ -9,7 +9,9 @@ Intention:
     (each failed check in plain words, named by block: issuer grant,
     attenuation block, server; unrecognized checks quoted, a date naming no
     instant among them; deduplicated and capped; time limit; tool not
-    granted; raw error logged) and its time limit. The gateway's own tests
+    granted; raw error logged) and its time limit; decisions and listings
+    made from several threads at once on one token, the core running
+    without the GIL, equal to the serial ones. The gateway's own tests
     check the same behaviour end to end, through HTTP.
 
 Implementation details:
@@ -25,13 +27,14 @@ Usage tips:
     uv run pytest tests/test_resource_server.py
 """
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from agentdiet.biscuit import Biscuit, BiscuitBuilder, BlockBuilder, Check, KeyPair
 from agentdiet.caveats import caveats as cv
 from agentdiet.resource_server import resource_server as rs
 from agentdiet.tool_schema import tool_schema as ts
-from biscuit_auth import Biscuit, BiscuitBuilder, BlockBuilder, Check, KeyPair
 
 RESOURCE_URI = "https://mcp.example/orders/mcp"
 QUERY_SCHEMA = {
@@ -49,9 +52,9 @@ SCHEMA_BY_TOOL_DICT = {
     ("orders", "delete_orders"): DELETE_SCHEMA,
     ("billing", "query_orders"): QUERY_SCHEMA,
 }
-QUERY_POLICY = cv.ToolPolicy("orders", "query_orders",
-                             [cv.AtMost(["amount"], 100, required=False)])
-DELETE_POLICY = cv.ToolPolicy("orders", "delete_orders", [])
+QUERY_POLICY = cv.ToolPolicy(server="orders", tool="query_orders",
+                             constraints=[cv.AtMost(path=["amount"], max=100, required=False)])
+DELETE_POLICY = cv.ToolPolicy(server="orders", tool="delete_orders", constraints=[])
 # the server's tools and their schemas, as listings take them
 ORDERS_TOOL_LIST = {"query_orders": QUERY_SCHEMA, "delete_orders": DELETE_SCHEMA,
                     "count_orders": {"type": "object"}}
@@ -196,7 +199,7 @@ def test_verify_token_rejects_wrong_key(make_token, issuer_by_key_id_dict, other
 
 def test_verify_token_rejects_issuer_not_trusted_for_server(make_token, issuer_by_key_id_dict,
                                                             other_key_pair):
-    token_b64 = make_token([cv.ToolPolicy("billing", "query_orders", [])],
+    token_b64 = make_token([cv.ToolPolicy(server="billing", tool="query_orders", constraints=[])],
                            key_pair=other_key_pair, root_key_id=2)
 
     with pytest.raises(rs.TokenError, match="not trusted for this server"):
@@ -334,8 +337,8 @@ def test_authorize_call_allows_and_denies(make_token, issuer_by_key_id_dict):
 
 
 def test_authorize_call_respects_caveat_block(make_token, issuer_by_key_id_dict):
-    caveat_policy = cv.ToolPolicy("orders", "query_orders",
-                                  [cv.AtMost(["amount"], 20, required=False)])
+    caveat_policy = cv.ToolPolicy(server="orders", tool="query_orders",
+                                  constraints=[cv.AtMost(path=["amount"], max=20, required=False)])
     token, _ = rs.verify_token(make_token([QUERY_POLICY], caveat_policy_list=[caveat_policy]),
                                issuer_by_key_id_dict, "orders")
 
@@ -384,8 +387,9 @@ def _get_denial_reason(token, tool_name, arguments_dict, schema_dict=QUERY_SCHEM
 
 
 def test_reason_names_the_block_and_explains(make_token, issuer_by_key_id_dict):
-    caveat_policy = cv.ToolPolicy("orders", "query_orders",
-                                  [cv.EmailInDomain(["customer"], ["foo.com"])])
+    caveat_policy = cv.ToolPolicy(server="orders", tool="query_orders",
+                                  constraints=[cv.EmailInDomain(path=["customer"],
+                                                                domains=["foo.com"])])
     token, _ = rs.verify_token(make_token([QUERY_POLICY], caveat_policy_list=[caveat_policy]),
                                issuer_by_key_id_dict, "orders")
 
@@ -455,8 +459,9 @@ def test_reason_is_deduplicated_and_capped(make_token, issuer_by_key_id_dict):
     schema_dict = {"type": "object", "properties": {
         f"to_{index}": {"type": "array", "items": {"type": "string"}} for index in range(4)}}
     schema_by_tool_dict = {**SCHEMA_BY_TOOL_DICT, ("orders", "send"): schema_dict}
-    policy = cv.ToolPolicy("orders", "send", [cv.EmailInDomain([f"to_{index}"], ["foo.com"])
-                                              for index in range(4)])
+    policy = cv.ToolPolicy(server="orders", tool="send",
+                           constraints=[cv.EmailInDomain(path=[f"to_{index}"], domains=["foo.com"])
+                                        for index in range(4)])
     builder = cv.compile_grant_block([policy], schema_by_tool_dict)
     builder.set_root_key_id(1)
     token = builder.build(KeyPair().private_key)
@@ -472,8 +477,9 @@ def test_reason_is_deduplicated_and_capped(make_token, issuer_by_key_id_dict):
 
 
 def test_long_single_reason_is_cut(make_token, issuer_by_key_id_dict):
-    caveat_policy = cv.ToolPolicy("orders", "query_orders", [
-        cv.EmailInDomain(["customer"], [f"domain{index}.example.com" for index in range(20)])])
+    caveat_policy = cv.ToolPolicy(server="orders", tool="query_orders", constraints=[
+        cv.EmailInDomain(path=["customer"],
+                         domains=[f"domain{index}.example.com" for index in range(20)])])
     token, _ = rs.verify_token(make_token([QUERY_POLICY], caveat_policy_list=[caveat_policy]),
                                issuer_by_key_id_dict, "orders")
     reason = _get_denial_reason(token, "query_orders", {"customer": "x@evil.com"})
@@ -522,3 +528,34 @@ def test_denial_logs_the_raw_error(make_token, issuer_by_key_id_dict, caplog):
     (record,) = [record for record in caplog.records if record.name == rs.__name__]
     assert "call denied: server='orders' tool='query_orders'" in record.getMessage()
     assert "$v <= 100000000" in record.getMessage()
+
+
+def test_parallel_decisions_on_one_token_match_serial_ones(make_token, issuer_by_key_id_dict):
+    caveat_policy = cv.ToolPolicy(server="orders", tool="query_orders",
+                                  constraints=[cv.Forbid(path=["customer"], value="bob")])
+    token_b64 = make_token([QUERY_POLICY], caveat_policy_list=[caveat_policy])
+    token, _ = rs.verify_token(token_b64, issuer_by_key_id_dict, "orders")
+    call_list = [
+        ("query_orders", {"customer": "alice", "amount": 50}, QUERY_SCHEMA),
+        ("query_orders", {"customer": "alice", "amount": 500}, QUERY_SCHEMA),
+        ("query_orders", {"customer": "bob"}, QUERY_SCHEMA),
+        ("query_orders", {"customer": 3}, QUERY_SCHEMA),
+        ("delete_orders", {"customer": "alice"}, DELETE_SCHEMA),
+    ]
+
+    def decide(index):
+        tool_name, arguments_dict, schema_dict = call_list[index % len(call_list)]
+        decision = rs.decide_call(token, "orders", tool_name, arguments_dict, schema_dict,
+                                  RESOURCE_URI)
+        listed_tool_set = rs.get_listed_tool_set(token, "orders", ORDERS_TOOL_LIST,
+                                                 RESOURCE_URI)
+        return decision.cause, decision.reason, decision.code, sorted(listed_tool_set)
+
+    serial_list = [decide(index) for index in range(len(call_list))]
+    assert len({result[:2] for result in serial_list}) == len(call_list)
+
+    # the core runs without the GIL: the threads authorize on one token at
+    # once; the 20 ms time limit is far above these checks' cost
+    with ThreadPoolExecutor(max_workers=8) as executor:
+        parallel_list = list(executor.map(decide, range(40 * len(call_list))))
+    assert parallel_list == serial_list * 40

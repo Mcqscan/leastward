@@ -1,0 +1,11 @@
+{
+  "name": "required_array_negative_index",
+  "input": {
+    "check": "check if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg_container([-1], $k), $k == \"array\" or mcp:listing(true)",
+    "schemas": []
+  },
+  "expected": {
+    "recognized": null
+  },
+  "notes": "A required array whose path step is a negative index."
+}

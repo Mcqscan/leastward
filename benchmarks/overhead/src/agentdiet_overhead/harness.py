@@ -18,10 +18,9 @@ Implementation details:
       smoke run of the tests.
     - `get_metadata`: CPU model (`/proc/cpuinfo`, else `platform`), logical
       CPUs, memory, CPU frequency governor when Linux exposes it, OS and
-      kernel, Python, biscuit-python and agentdiet versions, the
-      biscuit-rust version biscuit-python wraps (`BISCUIT_RUST_BY_PYTHON`:
-      the binding does not expose it; `unknown` for a version not listed),
-      the repository's git commit and whether the tree had changes, the
+      kernel, Python and agentdiet versions, the biscuit-rust version the
+      core is built on (read from the repository's `Cargo.lock`, None when
+      it is not found), the repository's git commit and whether the tree had changes, the
       date, and the harness settings.
 
 Usage tips:
@@ -36,12 +35,13 @@ import platform
 import statistics
 import subprocess
 import timeit
+import tomllib
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-# biscuit-auth (Rust) version of each biscuit-python release, from its Cargo.toml
-BISCUIT_RUST_BY_PYTHON = {"0.4.0": "6.0.0"}
+# the Cargo lock of the repository, which pins the core's biscuit-auth
+CARGO_LOCK_PATH = Path(__file__).resolve().parents[4] / "Cargo.lock"
 
 
 @dataclass(frozen=True)
@@ -125,6 +125,16 @@ def _get_governor():
         return None
 
 
+def _get_biscuit_rust_version():
+    """Return the biscuit-auth version of the repository's Cargo lock, or None."""
+    try:
+        package_list = tomllib.loads(CARGO_LOCK_PATH.read_text())["package"]
+    except (OSError, tomllib.TOMLDecodeError, KeyError):
+        return None
+    return next((package["version"] for package in package_list
+                 if package["name"] == "biscuit-auth"), None)
+
+
 def _get_git_state():
     """Return (commit, whether the tree had changes) of the repository, or (None, None)."""
     directory = Path(__file__).resolve().parent
@@ -141,7 +151,6 @@ def _get_git_state():
 
 def get_metadata(machine_name, settings):
     """Return the description of the machine, the versions and the settings."""
-    biscuit_python_version = importlib.metadata.version("biscuit-python")
     commit, is_dirty = _get_git_state()
     return {
         "machine": {
@@ -162,8 +171,7 @@ def get_metadata(machine_name, settings):
         },
         "versions": {
             "agentdiet": importlib.metadata.version("agentdiet"),
-            "biscuit_python": biscuit_python_version,
-            "biscuit_rust": BISCUIT_RUST_BY_PYTHON.get(biscuit_python_version, "unknown"),
+            "biscuit_rust": _get_biscuit_rust_version(),
         },
         "git": {"commit": commit, "dirty": is_dirty},
         "date": datetime.now(UTC).isoformat(timespec="seconds"),

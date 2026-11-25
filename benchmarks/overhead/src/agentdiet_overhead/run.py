@@ -98,12 +98,12 @@ from datetime import timedelta
 from pathlib import Path
 
 from agentdiet import compression
+from agentdiet.biscuit import AuthorizationError, Biscuit, Fact
 from agentdiet.caveats import caveats as cv
 from agentdiet.caveats import errors as er
 from agentdiet.resource_server import listing
 from agentdiet.resource_server import resource_server as rs
 from agentdiet.tool_schema import tool_schema as ts
-from biscuit_auth import AuthorizationError, Biscuit, Fact
 
 from agentdiet_overhead import cases
 from agentdiet_overhead.harness import FULL_SETTINGS, QUICK_SETTINGS, get_metadata, measure
