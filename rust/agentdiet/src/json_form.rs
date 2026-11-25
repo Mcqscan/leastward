@@ -538,11 +538,11 @@ fn get_argument(entry: &Value, summary: &[Value], normalized: &Value) -> Option<
 
 /// The constraint targets of a tool's `inputSchema`.
 pub fn get_argument_list(schema: &Value) -> Vec<Value> {
-    let normalized = schema::normalize_schema(schema);
-    let summary = schema::summarize(&normalized);
+    let normalized = &schema::get_normalized(schema).value;
+    let summary = schema::summarize(normalized);
     summary
         .iter()
-        .filter_map(|entry| get_argument(entry, &summary, &normalized))
+        .filter_map(|entry| get_argument(entry, &summary, normalized))
         .collect()
 }
 

@@ -48,7 +48,9 @@ Implementation details:
       What is left as is stays untyped (fail closed: no numeric or date
       constraint compiles on it). `get_fact_list` applies it, and so do the
       compiler and `json_form`: the projection and the compiler must type
-      every argument the same way.
+      every argument the same way. A schema is normalized and hashed once:
+      the core keeps the last 256 results per
+      process, keyed by the schema as given (member order included).
     - `get_argument_summary()` lists every argument path the compiler can
       target in the normalized schema: through `properties` (the property
       name as the step), `additionalProperties` (step `null`: any other

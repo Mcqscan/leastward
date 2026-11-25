@@ -28,6 +28,7 @@
 //!   tool it gave.
 
 use std::cmp::Ordering;
+use std::collections::HashMap;
 
 use biscuit_auth::Biscuit;
 
@@ -37,7 +38,7 @@ use crate::decompiler::{self, CheckKind};
 use crate::json::{get_member, set_member, Number, NumberKind, Value};
 use crate::messages::{self, format_path, python_json_dumps};
 use crate::model::Constraint;
-use crate::schema::{self, PathStep};
+use crate::schema::{self, PathStep, SCHEMA_HASH_LENGTH};
 
 pub const DESCRIPTION_HEADER: &str = "Limits of this token (calls outside them are refused):";
 pub const OTHER_CHECKS_LINE: &str = "this token has other checks that may refuse some calls";
@@ -248,6 +249,8 @@ fn get_drifted_tool_list(
     schema_list: &[ToolSchema],
 ) -> Vec<String> {
     let mut drifted_tool_list = Vec::new();
+    // a block may name a tool in many alternatives: hash each schema once
+    let mut hash_by_tool: HashMap<&str, Option<[u8; SCHEMA_HASH_LENGTH]>> = HashMap::new();
     for source in check_list {
         let Some(binding_list) =
             decompiler::recognize_check(source, &[]).and_then(|recognized| recognized.binding_list)
@@ -261,7 +264,10 @@ fn get_drifted_tool_list(
             else {
                 continue;
             };
-            if schema::get_schema_hash(&entry.schema).ok() != Some(schema_hash) {
+            let actual = *hash_by_tool
+                .entry(entry.tool.as_str())
+                .or_insert_with(|| schema::get_schema_hash(&entry.schema).ok());
+            if actual != Some(schema_hash) {
                 drifted_tool_list.push(tool);
             }
         }
@@ -572,7 +578,7 @@ fn get_line_list(
     has_other_check: bool,
     schema: Option<&Value>,
 ) -> Vec<String> {
-    let normalized = schema.map(schema::normalize_schema);
+    let normalized = schema.map(schema::get_normalized);
     let mut line_by_path: Vec<(Vec<PathStep>, Vec<String>)> = limit_list
         .iter()
         .map(|(path, _)| (path.clone(), Vec::new()))
@@ -582,7 +588,7 @@ fn get_line_list(
         let is_array = messages::is_item_string_type(constraint)
             && normalized
                 .as_ref()
-                .is_some_and(|normalized| is_array(normalized, path));
+                .is_some_and(|normalized| is_array(&normalized.value, path));
         let line = messages::describe(constraint, is_array);
         let (_, path_line_list) = line_by_path
             .iter_mut()

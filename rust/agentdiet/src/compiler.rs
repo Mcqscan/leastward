@@ -227,18 +227,18 @@ pub fn check_block(
                     ),
                 )
             })?;
-        let schema_hash = schema::get_schema_hash(&tool_schema.schema).map_err(|error| {
+        let normalized = schema::get_normalized(&tool_schema.schema);
+        let schema_hash = normalized.hash.clone().map_err(|error| {
             PolicyError::new(PolicyCode::ParameterRule, format!("schema: {error}"))
         })?;
 
         // typed as the projection types call arguments
-        let normalized = schema::normalize_schema(&tool_schema.schema);
+        let normalized = &normalized.value;
         let mut condition_list = Vec::new();
         for constraint in &policy.constraints {
-            condition_list.extend(compile_constraint(constraint, &normalized)?);
+            condition_list.extend(compile_constraint(constraint, normalized)?);
         }
-        let policy_cost =
-            bound_pattern_cost(&policy.constraints, &mut condition_list, &normalized)?;
+        let policy_cost = bound_pattern_cost(&policy.constraints, &mut condition_list, normalized)?;
         cost += policy_cost;
         checked_list.push(PolicyConditions {
             server: policy.server.clone(),
