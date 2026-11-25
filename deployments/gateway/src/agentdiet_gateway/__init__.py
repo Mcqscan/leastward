@@ -18,7 +18,7 @@ Implementation details:
       sends the gateway's own logs (e.g. one line per `tools/call`
       decision) to stderr at INFO level.
     - runtime dependencies: `agentdiet`, installed editable from
-      `../../python/agentdiet`; `biscuit-python`; the `mcp` SDK (client,
+      `../../python/agentdiet` (Biscuit tokens included); the `mcp` SDK (client,
       header validation, types); `starlette` and `uvicorn`; `httpx2`;
       `jsonschema`.
 

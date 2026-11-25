@@ -44,7 +44,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 import httpx2
 import pytest
 from agentdiet import compression
-from biscuit_auth import Biscuit
+from agentdiet.biscuit import Biscuit
 from dotenv import load_dotenv
 
 load_dotenv(Path(__file__).parents[1] / ".env")

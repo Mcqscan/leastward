@@ -17,7 +17,7 @@ Implementation details:
       its parent's), `user` (the authority block's `user` when it is
       exactly one string, else None), `issuer_key_id` (the root key id
       the token was verified or signed with, passed by the emitter:
-      biscuit-python's verified `Biscuit` does not expose it) and `mode`
+      a verified `Biscuit` does not expose it) and `mode`
       (`issuer`; the JWT-bound mode will add `jti`).
     - kinds and their fields:
       - `token_issued` (issuer): `client`, `server`, `resource`, `tools`

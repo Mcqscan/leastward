@@ -29,7 +29,7 @@ Implementation details:
       operator would write them; `write_config` writes it next to the key
       and tools files and returns its path.
     - `verify` returns a verified token with the root key id it named:
-      biscuit-python 0.4.0 exposes the id only to the key provider.
+      a verified `Biscuit` exposes the id only to the key provider.
     - client metadata documents (CIMD): `RecordingBackend` is httpcore2's
       mock network backend that also records the (host, port) of each
       connection and answers every connection with the same raw HTTP

@@ -38,9 +38,9 @@ Implementation details:
       request runs the flow again (no refresh tokens in v1 of the issuer).
     - issuer key: the gateway's protected resource metadata names the
       issuer, whose metadata gives `jwks_uri`; the Ed25519 OKP keys
-      (RFC 8037) are mapped by `kid` (the Biscuit `root_key_id`). The key
-      is only needed because biscuit-python cannot serialize a token parsed
-      without verification: the gateway verifies every request anyway.
+      (RFC 8037) are mapped by `kid` (the Biscuit `root_key_id`). The
+      harness verifies the root token with it before appending a block;
+      the gateway verifies every request anyway.
 
 Usage tips:
     login = login_from_env()          # AD_GATEWAY_URL, AD_OAUTH_CLIENT_ID,
@@ -65,7 +65,7 @@ from pathlib import Path
 from urllib.parse import parse_qsl, quote, urlsplit
 
 import httpx2
-from biscuit_auth import Algorithm, PublicKey
+from agentdiet.biscuit import Algorithm, PublicKey
 from mcp.client.auth import OAuthClientProvider, OAuthFlowError
 from mcp.shared.auth import (
     AuthorizationCodeResult,

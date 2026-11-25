@@ -34,7 +34,7 @@ def result():
 def test_quick_run_has_every_measure(result):
     assert set(result["measures"]) == set(MEASURE_LIST)
     assert all(result["measures"][name] for name in MEASURE_LIST)
-    assert result["metadata"]["versions"]["biscuit_python"]
+    assert result["metadata"]["versions"]["biscuit_rust"]
     assert result["quick"] is True
 
 

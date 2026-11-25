@@ -75,7 +75,7 @@ def test_grant_policies_cycle_through_the_value_types():
 
     assert len(policy_list) == 2
     assert len(schema_by_tool_dict) == 2
-    type_list = [type(constraint) for constraint in policy_list[0].constraint_list]
+    type_list = [type(constraint) for constraint in policy_list[0].constraints]
     assert type_list[0] is type_list[10] is cv.Equals
     cases.build_token(policy_list, schema_by_tool_dict)
 
