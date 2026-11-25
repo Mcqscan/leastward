@@ -25,9 +25,11 @@ Implementation details:
          hex digits, or percent-encoded bytes that are not UTF-8, does not
          resolve. A `$ref` with other siblings, an external or
          dangling reference, a reference already being expanded on the
-         current path (recursive models: the deeper levels), and every
-         reference past `_MAX_REF_EXPANSION_COUNT` expansions per schema
-         (against exponential blow-up) are left as they are.
+         current path (recursive models: the deeper levels), every
+         reference past 1,000 expansions per schema (against exponential
+         blow-up), and a reference whose target holds more JSON values than
+         are left of 100,000 per schema (the values inlined so far
+         counted) are left as they are.
       2. nullable unions are collapsed, the way Pydantic renders optional
          arguments (`int | None` ->
          `{"anyOf": [{"type": "integer"}, {"type": "null"}]}` ->
@@ -48,7 +50,9 @@ Implementation details:
       What is left as is stays untyped (fail closed: no numeric or date
       constraint compiles on it). `get_fact_list` applies it, and so do the
       compiler and `json_form`: the projection and the compiler must type
-      every argument the same way.
+      every argument the same way. A schema is normalized and hashed once:
+      the core keeps the last 256 results per
+      process, keyed by the schema as given (member order included).
     - `get_argument_summary()` lists every argument path the compiler can
       target in the normalized schema: through `properties` (the property
       name as the step), `additionalProperties` (step `null`: any other

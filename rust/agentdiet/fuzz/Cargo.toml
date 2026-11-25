@@ -11,6 +11,7 @@ cargo-fuzz = true
 agentdiet = { path = ".." }
 libfuzzer-sys = "0.4"
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+sha2 = "0.10"
 
 # not a member of the repository's workspace: cargo-fuzz builds it on its
 # own, with the nightly toolchain
@@ -26,6 +27,34 @@ bench = false
 [[bin]]
 name = "compression"
 path = "fuzz_targets/compression.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "schema"
+path = "fuzz_targets/schema.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "projection"
+path = "fuzz_targets/projection.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "decompiler"
+path = "fuzz_targets/decompiler.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "decimal"
+path = "fuzz_targets/decimal.rs"
 test = false
 doc = false
 bench = false

@@ -9,9 +9,10 @@
 //!    digits without a leading zero. A token holding a `%` not followed by
 //!    two hex digits, or percent-encoded bytes that are not UTF-8, does not
 //!    resolve. A `$ref` with other siblings, an external or dangling
-//!    reference, a reference already being expanded on the current path, and
-//!    every reference past `MAX_REF_EXPANSION_COUNT` expansions per schema are
-//!    left as they are.
+//!    reference, a reference already being expanded on the current path,
+//!    every reference past `MAX_REF_EXPANSION_COUNT` expansions per schema,
+//!    and a reference whose target holds more JSON values than are left of
+//!    `MAX_REF_EXPANSION_SIZE` per schema are left as they are.
 //! 2. nullable unions are collapsed: an `anyOf` / `oneOf` that leaves exactly
 //!    one typed branch once its `{"type": "null"}` branches are dropped, or a
 //!    one-branch `allOf`, is merged with the parent's other keywords.
@@ -20,16 +21,30 @@
 //! `additionalProperties`, `items`, and per union branch) keep their other
 //! members but lose their children and their union. Members keep their
 //! order throughout: the expansion budget depends on it.
+//!
+//! A schema is normalized and hashed once per process (`get_normalized`,
+//! the last `SCHEMA_CACHE_SIZE` schemas): within the expansion budget, a
+//! schema of a few hundred kilobytes can still normalize to millions of
+//! nodes.
+
+use std::collections::HashMap;
+use std::sync::{Arc, LazyLock, Mutex};
 
 use sha2::{Digest, Sha256};
 
-use crate::canonical::to_canonical_json;
-use crate::json::{get_member, set_member, JsonString, Members, Number, Value, MAX_DEPTH};
+use crate::canonical::{write_string, CanonicalJsonError};
+use crate::json::{
+    get_member, set_member, JsonString, Members, Number, NumberKind, Value, MAX_DEPTH,
+};
 
 /// Bytes of SHA-256 kept in the schema hash of `mcp:schema`.
 pub const SCHEMA_HASH_LENGTH: usize = 16;
 /// `$ref` expansions per normalized schema, against exponential blow-up.
 pub const MAX_REF_EXPANSION_COUNT: usize = 1000;
+/// JSON values inlined by `$ref` expansions per normalized schema: a target
+/// is expanded only when its size (`value_count`) fits in what is left.
+/// The normalized schema has at most this many values more than the schema.
+pub const MAX_REF_EXPANSION_SIZE: usize = 100_000;
 
 /// The type names of JSON Schema; other names in `type` make a node untyped.
 pub const JSON_TYPE_LIST: [&str; 7] = [
@@ -57,7 +72,15 @@ pub type TypeSet = std::collections::BTreeSet<&'static str>;
 /// The type names of a node's `type`, unique, in their order; empty
 /// (untyped) when `type` is missing or holds anything but the seven names.
 pub fn get_type_list(schema: &Value) -> Vec<&'static str> {
-    let item_list: Vec<&Value> = match schema.get("type") {
+    match schema {
+        Value::Object(members) => get_member_type_list(members),
+        _ => Vec::new(),
+    }
+}
+
+/// The type names of an object node, by its members (see `get_type_list`).
+fn get_member_type_list(members: &Members) -> Vec<&'static str> {
+    let item_list: Vec<&Value> = match get_member(members, "type") {
         None | Some(Value::Null) => return Vec::new(),
         Some(Value::Array(items)) => items.iter().collect(),
         Some(other) => vec![other],
@@ -88,17 +111,130 @@ pub fn get_type_set(schema: &Value) -> TypeSet {
     get_type_list(schema).into_iter().collect()
 }
 
+fn get_member_type_set(members: &Members) -> TypeSet {
+    get_member_type_list(members).into_iter().collect()
+}
+
 /// A copy of a schema with local `$ref`s inlined and unions collapsed (see
 /// the module documentation); a value that is not an object is returned
-/// unchanged.
+/// unchanged. A copy of the cached normalization (`get_normalized`).
 pub fn normalize_schema(schema: &Value) -> Value {
+    get_normalized(schema).value.clone()
+}
+
+/// A tool's schema normalized, with its schema hash (section 3.3).
+#[derive(Debug)]
+pub struct NormalizedSchema {
+    pub value: Value,
+    pub hash: Result<[u8; SCHEMA_HASH_LENGTH], CanonicalJsonError>,
+}
+
+/// Normalized schemas the process keeps; the cache is emptied when full.
+pub const SCHEMA_CACHE_SIZE: usize = 256;
+
+type SchemaCache = HashMap<[u8; 32], Arc<NormalizedSchema>>;
+
+static SCHEMA_CACHE: LazyLock<Mutex<SchemaCache>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
+/// The normalized schema and schema hash of a tool's schema, computed once
+/// per schema and kept in a process-wide cache keyed by the schema as given
+/// (member order, number texts and lone surrogates included). Listings,
+/// calls and refusals read the same schemas again and again, and a schema
+/// at the expansion budget costs seconds to normalize and hash.
+pub fn get_normalized(schema: &Value) -> Arc<NormalizedSchema> {
+    let key = fingerprint(schema);
+    if let Some(found) = lock_cache().get(&key) {
+        return Arc::clone(found);
+    }
+
+    let value = normalize_uncached(schema);
+    let hash = hash_summary(&value);
+    let normalized = Arc::new(NormalizedSchema { value, hash });
+    let mut cache = lock_cache();
+    if cache.len() >= SCHEMA_CACHE_SIZE {
+        cache.clear();
+    }
+    cache.insert(key, Arc::clone(&normalized));
+    normalized
+}
+
+fn lock_cache() -> std::sync::MutexGuard<'static, SchemaCache> {
+    SCHEMA_CACHE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// SHA-256 of an unambiguous encoding of a value: every node by a tag, then
+/// its length and content, in document order, without recursion.
+fn fingerprint(value: &Value) -> [u8; 32] {
+    enum Item<'a> {
+        Node(&'a Value),
+        Key(&'a JsonString),
+    }
+
+    fn write(hasher: &mut Sha256, tag: u8, length: usize, content: &[u8]) {
+        hasher.update([tag]);
+        hasher.update((length as u64).to_le_bytes());
+        hasher.update(content);
+    }
+
+    fn write_string(hasher: &mut Sha256, tag: u8, text: &JsonString) {
+        // a lone surrogate is kept as U+FFFD in the text: tag it apart
+        let tag = if text.has_surrogate() {
+            tag.to_ascii_uppercase()
+        } else {
+            tag
+        };
+        write(hasher, tag, text.as_str().len(), text.as_str().as_bytes());
+    }
+
+    let mut hasher = Sha256::new();
+    let mut pending = vec![Item::Node(value)];
+    while let Some(item) = pending.pop() {
+        match item {
+            Item::Key(key) => write_string(&mut hasher, b'k', key),
+            Item::Node(Value::Null) => write(&mut hasher, b'z', 0, b""),
+            Item::Node(Value::Bool(flag)) => write(&mut hasher, b'b', 1, &[u8::from(*flag)]),
+            Item::Node(Value::Number(number)) => {
+                let tag = match number.kind() {
+                    NumberKind::Json => b'n',
+                    NumberKind::Decimal => b'd',
+                    NumberKind::NonFinite => b'i',
+                };
+                write(
+                    &mut hasher,
+                    tag,
+                    number.text().len(),
+                    number.text().as_bytes(),
+                );
+            }
+            Item::Node(Value::String(text)) => write_string(&mut hasher, b's', text),
+            Item::Node(Value::Array(items)) => {
+                write(&mut hasher, b'a', items.len(), b"");
+                pending.extend(items.iter().rev().map(Item::Node));
+            }
+            Item::Node(Value::Object(members)) => {
+                write(&mut hasher, b'o', members.len(), b"");
+                for (key, child) in members.iter().rev() {
+                    pending.push(Item::Node(child));
+                    pending.push(Item::Key(key));
+                }
+            }
+        }
+    }
+    hasher.finalize().into()
+}
+
+fn normalize_uncached(schema: &Value) -> Value {
     match schema {
         Value::Object(members) => {
             let mut resolver = RefResolver {
                 root: schema,
                 remaining: MAX_REF_EXPANSION_COUNT,
+                remaining_size: MAX_REF_EXPANSION_SIZE,
+                size_by_reference: HashMap::new(),
             };
-            Value::Object(normalize(members, &mut resolver, &[], 0))
+            Value::Object(normalize(members.clone(), &mut resolver, &[], 0))
         }
         other => other.clone(),
     }
@@ -107,11 +243,14 @@ pub fn normalize_schema(schema: &Value) -> Value {
 struct RefResolver<'a> {
     root: &'a Value,
     remaining: usize,
+    remaining_size: usize,
+    // a target is counted once, however many nodes reference it
+    size_by_reference: HashMap<String, usize>,
 }
 
-impl RefResolver<'_> {
+impl<'a> RefResolver<'a> {
     /// The target of a local reference, None if it does not resolve.
-    fn resolve(&self, reference: &str) -> Option<&Value> {
+    fn resolve(&self, reference: &str) -> Option<&'a Value> {
         if reference == "#" {
             return Some(self.root);
         }
@@ -167,7 +306,7 @@ fn has_key(members: &Members, key: &str) -> bool {
 /// Normalizes one node at `depth`; `refs` holds the references being
 /// expanded on its path.
 fn normalize(
-    members: &Members,
+    members: Members,
     resolver: &mut RefResolver,
     refs: &[String],
     depth: usize,
@@ -175,19 +314,20 @@ fn normalize(
     if depth >= MAX_DEPTH {
         return truncate(members);
     }
-    let (node, refs) = normalize_node(members.clone(), resolver, refs.to_vec(), depth);
-    let mut result = node;
+    let (mut result, refs) = normalize_node(members, resolver, refs.to_vec(), depth);
     for (key, value) in result.iter_mut() {
         match (key.as_str(), value) {
             ("properties", Value::Object(properties)) => {
                 for (_, sub_schema) in properties.iter_mut() {
                     if let Value::Object(sub_members) = sub_schema {
-                        *sub_members = normalize(sub_members, resolver, &refs, depth + 1);
+                        let taken = std::mem::take(sub_members);
+                        *sub_members = normalize(taken, resolver, &refs, depth + 1);
                     }
                 }
             }
             ("additionalProperties" | "items", Value::Object(sub_members)) => {
-                *sub_members = normalize(sub_members, resolver, &refs, depth + 1);
+                let taken = std::mem::take(sub_members);
+                *sub_members = normalize(taken, resolver, &refs, depth + 1);
             }
             _ => {}
         }
@@ -196,13 +336,12 @@ fn normalize(
 }
 
 /// A node at `MAX_DEPTH` as it is, without its children and its union.
-fn truncate(members: &Members) -> Members {
+fn truncate(members: Members) -> Members {
     members
-        .iter()
+        .into_iter()
         .filter(|(key, _)| {
             !CHILD_KEY_LIST.contains(&key.as_str()) && !UNION_KEY_LIST.contains(&key.as_str())
         })
-        .cloned()
         .collect()
 }
 
@@ -232,10 +371,21 @@ fn inline_ref(
             return (members, refs);
         }
         let target = match resolver.resolve(&reference) {
-            Some(Value::Object(target)) => target.clone(),
+            Some(target @ Value::Object(_)) => target,
             _ => return (members, refs),
         };
+        let size = *resolver
+            .size_by_reference
+            .entry(reference.clone())
+            .or_insert_with(|| value_count(target));
+        if size > resolver.remaining_size {
+            return (members, refs);
+        }
+        let Value::Object(target) = target.clone() else {
+            unreachable!("matched as an object");
+        };
         resolver.remaining -= 1;
+        resolver.remaining_size -= size;
         // {**target, **siblings}
         let mut merged = target;
         for (key, value) in siblings {
@@ -244,6 +394,23 @@ fn inline_ref(
         members = merged;
         refs.push(reference);
     }
+}
+
+/// The number of JSON values in a value, itself included: every object,
+/// array, string, number, boolean and null at any depth (member names are
+/// not values).
+pub fn value_count(value: &Value) -> usize {
+    let mut count = 0;
+    let mut pending = vec![value];
+    while let Some(node) = pending.pop() {
+        count += 1;
+        match node {
+            Value::Array(items) => pending.extend(items),
+            Value::Object(members) => pending.extend(members.iter().map(|(_, child)| child)),
+            _ => {}
+        }
+    }
+    count
 }
 
 /// Inlines the references of one node and collapses its union, not its
@@ -290,7 +457,7 @@ fn collapse_union(
     // a branch is one level deeper than its node
     let branch_pair_list: Vec<(Members, Vec<String>)> = if depth + 1 >= MAX_DEPTH {
         branch_list
-            .iter()
+            .into_iter()
             .map(|branch| (truncate(branch), refs.clone()))
             .collect()
     } else {
@@ -305,7 +472,7 @@ fn collapse_union(
     } else {
         branch_pair_list
             .into_iter()
-            .filter(|(branch, _)| get_type_list(&Value::Object(branch.clone())) != ["null"])
+            .filter(|(branch, _)| get_member_type_list(branch) != ["null"])
             .collect()
     };
     if typed_pair_list.len() != 1 {
@@ -313,7 +480,7 @@ fn collapse_union(
     }
     let typed_count = typed_pair_list.len();
     let (branch, branch_refs) = typed_pair_list.into_iter().next().expect("one branch");
-    let type_set = get_type_set(&Value::Object(branch.clone()));
+    let type_set = get_member_type_set(&branch);
     // an untyped branch (unresolved $ref, {}) would become "null only"
     if type_set.is_empty() {
         return (members, refs);
@@ -377,8 +544,7 @@ fn collect_summary(members: &Members, path: &[Value], summary: &mut Vec<Value>) 
         };
         let mut child_path = path.to_vec();
         child_path.push(step);
-        let child_value = Value::Object(child_members.clone());
-        let type_list: Vec<Value> = get_type_set(&child_value)
+        let type_list: Vec<Value> = get_member_type_set(child_members)
             .into_iter()
             .map(Value::string)
             .collect();
@@ -395,29 +561,96 @@ fn collect_summary(members: &Members, path: &[Value], summary: &mut Vec<Value>) 
 }
 
 /// The schema hash of a tool's schema, as in `mcp:schema` (section 3.3).
-pub fn get_schema_hash(
-    schema: &Value,
-) -> Result<[u8; SCHEMA_HASH_LENGTH], crate::canonical::CanonicalJsonError> {
-    hash_summary(&normalize_schema(schema))
+pub fn get_schema_hash(schema: &Value) -> Result<[u8; SCHEMA_HASH_LENGTH], CanonicalJsonError> {
+    get_normalized(schema).hash.clone()
 }
 
 /// The schema hash of a normalized schema: summary entries sorted by the
 /// canonical JSON of their path (by code points), the list as canonical
 /// JSON in UTF-8, SHA-256, first 16 bytes.
-pub fn hash_summary(
-    normalized: &Value,
-) -> Result<[u8; SCHEMA_HASH_LENGTH], crate::canonical::CanonicalJsonError> {
+///
+/// Each entry is written to its canonical text as the summary is walked and
+/// the sorted list is streamed to the digest, without building the summary
+/// as values: a schema at the expansion budget has millions of entries.
+pub fn hash_summary(normalized: &Value) -> Result<[u8; SCHEMA_HASH_LENGTH], CanonicalJsonError> {
     let mut keyed = Vec::new();
-    for entry in summarize(normalized) {
-        let key = to_canonical_json(entry.get("path").expect("summary entries have a path"))?;
-        keyed.push((key, entry));
+    if let Value::Object(members) = normalized {
+        collect_canonical_entries(members, &mut Vec::new(), &mut keyed)?;
     }
     keyed.sort_by(|(left, _), (right, _)| left.cmp(right));
-    let summary = Value::Array(keyed.into_iter().map(|(_, entry)| entry).collect());
-    let digest = Sha256::digest(to_canonical_json(&summary)?.as_bytes());
+
+    let mut hasher = Sha256::new();
+    hasher.update(b"[");
+    for (index, (_, entry)) in keyed.iter().enumerate() {
+        if index > 0 {
+            hasher.update(b",");
+        }
+        hasher.update(entry.as_bytes());
+    }
+    hasher.update(b"]");
+    let digest = hasher.finalize();
     let mut hash = [0; SCHEMA_HASH_LENGTH];
     hash.copy_from_slice(&digest[..SCHEMA_HASH_LENGTH]);
     Ok(hash)
+}
+
+/// The summary entries under a node as `(canonical path, canonical entry)`,
+/// in the order of `collect_summary`; `path` holds the canonical text of
+/// each step above the node. An entry's members are written in canonical
+/// order: `format`, `path`, `type`.
+fn collect_canonical_entries(
+    members: &Members,
+    path: &mut Vec<String>,
+    keyed: &mut Vec<(String, String)>,
+) -> Result<(), CanonicalJsonError> {
+    let mut child_list: Vec<(String, Option<&Value>)> = Vec::new();
+    if let Some(Value::Object(properties)) = get_member(members, "properties") {
+        for (key, value) in properties {
+            if key.has_surrogate() {
+                return Err(CanonicalJsonError::Surrogate);
+            }
+            let mut step = String::new();
+            write_string(key.as_str(), &mut step);
+            child_list.push((step, Some(value)));
+        }
+    }
+    child_list.push((
+        "null".to_owned(),
+        get_member(members, "additionalProperties"),
+    ));
+    child_list.push(("0".to_owned(), get_member(members, "items")));
+
+    for (step, child) in child_list {
+        let child_members = match child {
+            Some(Value::Object(child_members)) => child_members,
+            _ => continue,
+        };
+        path.push(step);
+        let key = format!("[{}]", path.join(","));
+        let mut entry = String::from("{");
+        if let Some(Value::String(format)) = get_member(child_members, "format") {
+            if format.has_surrogate() {
+                return Err(CanonicalJsonError::Surrogate);
+            }
+            entry.push_str("\"format\":");
+            write_string(format.as_str(), &mut entry);
+            entry.push(',');
+        }
+        entry.push_str("\"path\":");
+        entry.push_str(&key);
+        entry.push_str(",\"type\":[");
+        let type_list: Vec<String> = get_member_type_set(child_members)
+            .into_iter()
+            .map(|name| format!("\"{name}\""))
+            .collect();
+        entry.push_str(&type_list.join(","));
+        entry.push_str("]}");
+        keyed.push((key, entry));
+
+        collect_canonical_entries(child_members, path, keyed)?;
+        path.pop();
+    }
+    Ok(())
 }
 
 /// A step of an argument path: an object key, or an array index.
@@ -468,6 +701,94 @@ mod tests {
             &normalized,
             &read(r#"{"title": "x", "type": ["integer", "null"]}"#)
         ));
+    }
+
+    /// The schema hash as the summary values give it: the reference of the
+    /// streamed `hash_summary`.
+    fn hash_by_values(normalized: &Value) -> Result<Vec<u8>, CanonicalJsonError> {
+        use crate::canonical::to_canonical_json;
+
+        let mut keyed = Vec::new();
+        for entry in summarize(normalized) {
+            keyed.push((to_canonical_json(entry.get("path").unwrap())?, entry));
+        }
+        keyed.sort_by(|(left, _), (right, _)| left.cmp(right));
+        let summary = Value::Array(keyed.into_iter().map(|(_, entry)| entry).collect());
+        let digest = Sha256::digest(to_canonical_json(&summary)?.as_bytes());
+        Ok(digest[..SCHEMA_HASH_LENGTH].to_vec())
+    }
+
+    #[test]
+    fn streamed_hash_is_the_hash_of_the_summary() {
+        for text in [
+            r#"{}"#,
+            r#"[1]"#,
+            r#"{"type": "object", "properties": {"b": {"type": "string",
+                "format": "date-time"}, "a\"\u00e9": {"type": ["integer", "null"]},
+                "c": {"type": "array", "items": {"type": "object",
+                "additionalProperties": {"type": "number"}}}}}"#,
+            r#"{"properties": {"x": {"format": 5}, "y": {"type": "bogus"}}}"#,
+        ] {
+            let normalized = normalize_uncached(&read(text));
+            assert_eq!(
+                hash_summary(&normalized).map(|hash| hash.to_vec()),
+                hash_by_values(&normalized),
+                "{text}"
+            );
+        }
+
+        for text in [
+            r#"{"properties": {"\ud800": {"type": "string"}}}"#,
+            r#"{"properties": {"x": {"format": "\ud800"}}}"#,
+        ] {
+            let normalized = normalize_uncached(&read(text));
+            assert_eq!(
+                hash_summary(&normalized),
+                Err(CanonicalJsonError::Surrogate)
+            );
+            assert_eq!(
+                hash_by_values(&normalized),
+                Err(CanonicalJsonError::Surrogate)
+            );
+        }
+    }
+
+    #[test]
+    fn schemas_are_normalized_once() {
+        let schema = read(r#"{"properties": {"cache_test": {"type": "string"}}}"#);
+        let first = get_normalized(&schema);
+        assert!(Arc::ptr_eq(&first, &get_normalized(&schema.clone())));
+        assert_eq!(first.value, normalize_uncached(&schema));
+        assert_eq!(get_schema_hash(&schema), hash_summary(&first.value));
+    }
+
+    #[test]
+    fn fingerprints_tell_apart_what_normalization_reads() {
+        let pair_list = [
+            (r#"{"a": 1, "b": 2}"#, r#"{"b": 2, "a": 1}"#),
+            (r#"[1]"#, r#"[1.0]"#),
+            (r#"["ab"]"#, r#"["a", "b"]"#),
+            (r#"[["a"], "b"]"#, r#"[["a", "b"]]"#),
+            (r#"{"a": "b"}"#, r#"["a", "b"]"#),
+            (r#"["\ud800"]"#, r#"["\ufffd"]"#),
+            (r#"[true]"#, r#"[false]"#),
+            (r#"[null]"#, r#"[]"#),
+        ];
+        for (left, right) in pair_list {
+            assert_ne!(
+                fingerprint(&read(left)),
+                fingerprint(&read(right)),
+                "{left} {right}"
+            );
+        }
+        assert_ne!(
+            fingerprint(&Value::Number(Number::from_json_text("1"))),
+            fingerprint(&Value::Number(Number::from_decimal_text("1")))
+        );
+        assert_eq!(
+            fingerprint(&read(r#"{"a": [1]}"#)),
+            fingerprint(&read(r#"{"a":[1]}"#))
+        );
     }
 
     #[test]

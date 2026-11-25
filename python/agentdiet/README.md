@@ -401,7 +401,9 @@ names of the JSON form (below).
   listings. Their texts are
   the profile's (sections 8.4 to 8.7).
 - **Units.** Values are given in real units and converted with the
-  argument's schema. Use `Decimal`, not `float`, for fractional values.
+  argument's schema. Use `Decimal`, not `float`, for fractional values. A
+  `Decimal` bound or value that would take more than 4,300 digits written
+  without an exponent (`Decimal("1E+5000")`) is refused.
 - **Refusals.** Constructing or compiling a policy raises
   `errors.PolicyError` (a `ValueError`) when it cannot be enforced as written
   (unknown path, numeric bound on a string, a string holding `"`, `\` or a

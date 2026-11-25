@@ -539,10 +539,10 @@ fn recognize_shape(
     let schema = schema_list
         .iter()
         .find(|entry| entry.server == *server && entry.tool == *tool)
-        .map(|entry| schema::normalize_schema(&entry.schema));
+        .map(|entry| schema::get_normalized(&entry.schema));
     let reader = Reader {
         get: &get,
-        schema: schema.as_ref(),
+        schema: schema.as_ref().map(|normalized| &normalized.value),
     };
 
     let (kind, path, constraint) = match builder {

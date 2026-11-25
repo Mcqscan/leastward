@@ -202,15 +202,13 @@ pub fn get_fact_list(
         .into());
     }
 
-    let mut normalized = schema::normalize_schema(schema);
-    if !matches!(normalized, Value::Object(_)) {
-        normalized = Value::Object(Vec::new());
-    }
-    let schema_hash = schema::hash_summary(&normalized).map_err(FactError::Schema)?;
+    // a schema that is not an object types nothing and hashes as `{}`
+    let normalized = schema::get_normalized(schema);
+    let schema_hash = normalized.hash.clone().map_err(FactError::Schema)?;
     let mut fact_list = get_context_fact_list(server, tool, &schema_hash, now);
     let empty = Value::Object(Vec::new());
     for (key, value) in sorted_members(members) {
-        let child_schema = get_property_schema(&normalized, key.as_str()).unwrap_or(&empty);
+        let child_schema = get_property_schema(&normalized.value, key.as_str()).unwrap_or(&empty);
         collect_arg_facts(
             value,
             child_schema,

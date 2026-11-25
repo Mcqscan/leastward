@@ -20,10 +20,10 @@
 
 use schemars::JsonSchema;
 
-use crate::decimal::Decimal;
+use crate::decimal::{Decimal, MAX_DECIMAL_DIGITS};
 use crate::errors::{PolicyCode, PolicyError};
 use crate::grammars;
-use crate::json::{get_member, Members, Number, Value};
+use crate::json::{get_member, Members, Number, NumberKind, Value};
 use crate::projection::MAX_SAFE_INTEGER;
 use crate::schema::PathStep;
 
@@ -686,8 +686,30 @@ fn get_required(members: &Members) -> Result<bool, PolicyError> {
 fn get_value(members: &Members, key: &str) -> Result<(Scalar, bool), PolicyError> {
     match get_member(members, key) {
         None => Err(format_error(format!("missing '{key}'"))),
-        Some(value) => to_scalar(value)
-            .ok_or_else(|| format_error(format!("'{key}' must be a string, number or boolean"))),
+        Some(value) => {
+            if let Value::Number(number) = value {
+                check_decimal_length(number, key)?;
+            }
+            to_scalar(value)
+                .ok_or_else(|| format_error(format!("'{key}' must be a string, number or boolean")))
+        }
+    }
+}
+
+/// Refuses a `Decimal` of a Python caller longer than `MAX_DECIMAL_DIGITS`
+/// digits positionally (`1E+999999999`): the JSON form and the messages
+/// write numbers positionally.
+fn check_decimal_length(number: &Number, key: &str) -> Result<(), PolicyError> {
+    if number.kind() != &NumberKind::Decimal {
+        return Ok(());
+    }
+    match Decimal::parse(number.text()) {
+        Some(decimal) if decimal.positional_digit_count() > MAX_DECIMAL_DIGITS => {
+            Err(format_error(format!(
+                "'{key}' has more than {MAX_DECIMAL_DIGITS} digits written without an exponent"
+            )))
+        }
+        _ => Ok(()),
     }
 }
 
@@ -715,6 +737,9 @@ fn get_value_set(members: &Members) -> Result<(Vec<Scalar>, TextList), PolicyErr
     let mut value_list = Vec::new();
     let mut text_list = Vec::new();
     for item in item_list {
+        if let Value::Number(number) = item {
+            check_decimal_length(number, "values")?;
+        }
         let (value, has_surrogate) = to_scalar(item)
             .ok_or_else(|| format_error("'values' items must be strings, numbers or booleans"))?;
         if let Scalar::String(text) = &value {
@@ -761,9 +786,12 @@ fn get_decimal(members: &Members, key: &str) -> Result<Bound, PolicyError> {
     };
     match get_member(members, key) {
         None | Some(Value::Null) => Err(format_error(format!("missing '{key}'"))),
-        Some(Value::Number(number)) => Decimal::from_number(number)
-            .map(Bound)
-            .ok_or_else(|| not_decimal(number.text())),
+        Some(Value::Number(number)) => {
+            check_decimal_length(number, key)?;
+            Decimal::from_number(number)
+                .map(Bound)
+                .ok_or_else(|| not_decimal(number.text()))
+        }
         Some(Value::String(text)) => {
             if !is_decimal_text(text.as_str()) {
                 return Err(not_decimal(text.as_str()));

@@ -77,10 +77,41 @@ pub fn value_from_py(value: &Bound<'_, PyAny>) -> Result<Value, ConvertError> {
     read_value(value, 0)
 }
 
+// containers here, scalars in `read_scalar`: the frame that recurses stays
+// small, as 1,000 levels of it must fit in a thread's stack
 fn read_value(value: &Bound<'_, PyAny>, depth: usize) -> Result<Value, ConvertError> {
     if depth > HARD_MAX_DEPTH {
         return Err(ConvertError::TooDeep);
     }
+    if let Ok(dict) = value.cast::<PyDict>() {
+        let mut members = Vec::with_capacity(dict.len());
+        for (key, item) in dict.iter() {
+            let Ok(key) = key.cast::<PyString>() else {
+                return Err(ConvertError::NotJson(type_name(&key)));
+            };
+            members.push((string_from_py(key), read_value(&item, depth + 1)?));
+        }
+        return Ok(Value::Object(members));
+    }
+    if let Ok(list) = value.cast::<PyList>() {
+        let mut item_list = Vec::with_capacity(list.len());
+        for item in list.iter() {
+            item_list.push(read_value(&item, depth + 1)?);
+        }
+        return Ok(Value::Array(item_list));
+    }
+    if let Ok(tuple) = value.cast::<PyTuple>() {
+        let mut item_list = Vec::with_capacity(tuple.len());
+        for item in tuple.iter() {
+            item_list.push(read_value(&item, depth + 1)?);
+        }
+        return Ok(Value::Array(item_list));
+    }
+    read_scalar(value)
+}
+
+#[inline(never)]
+fn read_scalar(value: &Bound<'_, PyAny>) -> Result<Value, ConvertError> {
     if value.is_none() {
         return Ok(Value::Null);
     }
@@ -104,23 +135,6 @@ fn read_value(value: &Bound<'_, PyAny>, depth: usize) -> Result<Value, ConvertEr
         }
         let text: String = value.str()?.extract()?;
         return Ok(Value::Number(Number::from_decimal_text(text)));
-    }
-    if let Ok(dict) = value.cast::<PyDict>() {
-        let mut members = Vec::with_capacity(dict.len());
-        for (key, item) in dict.iter() {
-            let Ok(key) = key.cast::<PyString>() else {
-                return Err(ConvertError::NotJson(type_name(&key)));
-            };
-            members.push((string_from_py(key), read_value(&item, depth + 1)?));
-        }
-        return Ok(Value::Object(members));
-    }
-    if value.is_instance_of::<PyList>() || value.is_instance_of::<PyTuple>() {
-        let item_list = value
-            .try_iter()?
-            .map(|item| read_value(&item?, depth + 1))
-            .collect::<Result<Vec<_>, _>>()?;
-        return Ok(Value::Array(item_list));
     }
     Err(ConvertError::NotJson(type_name(value)))
 }

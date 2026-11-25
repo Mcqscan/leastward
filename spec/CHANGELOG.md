@@ -2,6 +2,14 @@
 
 Changes to the profile ([`profile.md`](profile.md)) and its conformance vectors ([`vectors/`](vectors/)), one section per version, newest first. Every change to a vector or a normative rule makes a new version (section 1.3 of the profile); corrections that change no rule are listed under the version they were made in, as "Editorial". Changes to the reference implementation are in the repository's own changelog.
 
+## 0.6.1 (2026-11-25)
+
+A bound on the size of a normalised schema. No compiled text, compiler, projection or compressed form changes; the hash of every schema within the new budget, every schema of the vectors included, is unchanged.
+
+- **Size budget** (section 3.1): a reference is expanded only when its target's size, the number of JSON values it holds, is at most what is left of `MAX_REF_EXPANSION_SIZE` = 100000 values per schema; each expansion spends its target's size, besides one of the 1000 expansions of `MAX_REF_EXPANSION_COUNT`. A target too large for what is left keeps its `$ref`, and a smaller one met later is still expanded. Within the count budget alone, a 200 KB schema whose definition of 6000 values was referenced a thousand times normalised to two million nodes, and took seconds and gigabytes to hash at every read; a normalised schema now holds at most 100000 values more than the schema.
+- `emitter.profile` of audit events is `"0.6.1"`.
+- **Vectors**: 677 cases (`normalization` 59, the others unchanged); `vectors/VERSION` 0.6.1. Added: `normalization/ref_expansion_size_budget`. The 43 `audit` cases that expect an event change with `emitter.profile`.
+
 ## 0.6 (2026-11-25)
 
 Readers state what they guarantee, and read a holder's check as a constraint only when a compiler would write it. No compiled text, compiler, projection or compressed form changes.
