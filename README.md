@@ -11,7 +11,8 @@ Here is the summary of each:
 | Directory | Contents |
 | --------- | -------- |
 | [spec](spec) | the AgentDiet profile: how tool calls are authorized with Biscuit tokens, with its conformance vectors |
-| [python/agentdiet](python/agentdiet) | core library `agentdiet`, reference implementation of the profile: caveat compiler, tool schemas, token verification and call authorization, embedded mode for MCP SDK servers |
+| [rust/agentdiet](rust/agentdiet) | Rust core, reference implementation of the profile on biscuit-rust: caveat compiler, tool schemas, token verification and call authorization, listings, refusals, compressed form |
+| [python/agentdiet](python/agentdiet) | core library `agentdiet`, the Python binding of the Rust core, with the embedded mode for MCP SDK servers |
 | [deployments/issuer](deployments/issuer) | OAuth 2.1 authorization server that issues the tokens, with its consent page (React, [studio](deployments/issuer/studio)) |
 | [deployments/gateway](deployments/gateway) | MCP gateway: verifies and authorizes tokens, proxies to MCP servers |
 | [integrations](integrations) | integrations with agent frameworks (Google ADK) and an MCP server in embedded mode |
@@ -23,6 +24,10 @@ Here is the summary of each:
 The Python subprojects (`python/agentdiet`, `deployments/gateway`, `deployments/issuer`,
 `demo/notes_server`, `demo/notes_embedded`) form one `uv` workspace:
 one `uv.lock`, one `.venv` at the root. Each stays a separate package.
+`python/agentdiet` builds its native module from the Rust core (`rust/agentdiet`, in the
+Cargo workspace of the root `Cargo.toml`), so `uv sync` needs a Rust toolchain
+([rustup](https://rustup.rs/)); it rebuilds the module when the Rust sources change.
+`cargo test` at the root runs the core's tests and its vectors runner.
 
 | Command | Installs |
 | ------- | -------- |
@@ -49,8 +54,8 @@ git config blame.ignoreRevsFile .git-blame-ignore-revs   # optional: blame skips
 
 | Stage | Checks |
 | ----- | ------ |
-| commit (staged files) | whitespace and final newline, YAML/TOML/JSON syntax, merge markers, large files, private keys, secrets (`gitleaks`), `ruff check` (settings in the root `pyproject.toml`), `uv.lock` in sync |
-| push (touched subprojects) | `pytest` in `python/agentdiet`, `deployments/gateway`, `deployments/issuer`; `tsc` and `eslint` in `deployments/issuer/studio/frontend` |
+| commit (staged files) | whitespace and final newline, YAML/TOML/JSON syntax, merge markers, large files, private keys, secrets (`gitleaks`), `ruff check` (settings in the root `pyproject.toml`), `uv.lock` in sync, `cargo fmt` |
+| push (touched subprojects) | `cargo clippy` and `cargo test` for the Rust crates; `pytest` in `python/agentdiet`, `deployments/gateway`, `deployments/issuer` (also when the Rust core changes); `tsc` and `eslint` in `deployments/issuer/studio/frontend` |
 
 `pre-commit run --all-files` runs the commit checks on everything;
 `git commit --no-verify` / `git push --no-verify` skip them.

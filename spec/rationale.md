@@ -1,6 +1,6 @@
 # AgentDiet profile: rationale
 
-Why the profile is written the way it is: the evaluations behind its choices, with what was measured and how to measure it again. Not normative; the profile text says what an implementation must do. Written for version 0.1 of the profile and updated for 0.2, 0.3 and 0.4, against biscuit-python 0.4.0, biscuit-rust 6.0.0 and biscuit-cli 0.6.0.
+Why the profile is written the way it is: the evaluations behind its choices, with what was measured and how to measure it again. Not normative; the profile text says what an implementation must do. Written for version 0.1 of the profile and updated for 0.2, 0.3 and 0.4, against biscuit-python 0.4.0, biscuit-rust 6.0.0 and biscuit-cli 0.6.0. The reference implementation has since moved to a Rust core on biscuit-rust 6.0.0, with Python as its binding: the measurements below were made with biscuit-python, on the same Biscuit engine.
 
 ## Conformance: vectors, by role
 
