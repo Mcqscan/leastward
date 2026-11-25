@@ -8,7 +8,7 @@
 use agentdiet::compiler::{self, Quantifier, ToolSchema};
 use agentdiet::decompiler;
 use agentdiet::errors::{PolicyCode, PolicyError};
-use agentdiet::json::{JsonString, Value, HARD_MAX_DEPTH};
+use agentdiet::json::{JsonString, Value};
 use agentdiet::model::{self, Constraint, Scalar, ToolPolicy};
 use agentdiet::schema::SCHEMA_HASH_LENGTH;
 use agentdiet::{grammars, json_form, messages};
@@ -72,8 +72,8 @@ fn with_member(value: Value, key: &str, item: Value) -> Value {
 // A date given in Python (`datetime`) as a value of `equals`, `one_of`,
 // `all_items_in` or `forbid` is a date of the core (`Scalar::Date`), not a
 // string: `model_base.to_json_form` writes it as a `DateText` (a `str`),
-// the functions here read those back as dates, and give dates back to the
-// models as `datetime`.
+// the functions here read those back as dates, constraint by constraint,
+// and give dates back to the models as `datetime`.
 
 const MODEL_BASE: &str = "agentdiet.caveats.model_base";
 
@@ -83,51 +83,106 @@ fn date_text_type(py: Python<'_>) -> PyResult<&Bound<'_, pyo3::types::PyType>> {
     DATE_TEXT.import(py, MODEL_BASE, "DateText")
 }
 
-/// The texts of the `DateText` values under `value` and `values` anywhere
-/// in a JSON form that name an instant in whole seconds (written as dates in
-/// UTC); others stay strings, for the compiler to refuse. Callers convert the
-/// form first (`json_from_py`), which refuses it past `HARD_MAX_DEPTH`.
-fn collect_date_texts(
-    value: &Bound<'_, PyAny>,
-    text_list: &mut Vec<String>,
-    depth: usize,
-) -> PyResult<()> {
-    if depth > HARD_MAX_DEPTH {
-        return Ok(());
-    }
-    if let Ok(dict) = value.cast::<PyDict>() {
-        // a copy: `push_date_text` runs Python code, which may resize `dict`
-        for (key, item) in dict.copy()?.iter() {
-            let key = key.extract::<String>().unwrap_or_default();
-            if key == "value" {
-                push_date_text(&item, text_list)?;
-            } else if key == "values" && item.is_instance_of::<PyList>() {
-                for member in item.try_iter()? {
-                    push_date_text(&member?, text_list)?;
-                }
-            } else {
-                collect_date_texts(&item, text_list, depth + 1)?;
-            }
-        }
-    } else if value.is_instance_of::<PyList>() || value.is_instance_of::<PyTuple>() {
-        for item in value.try_iter()? {
-            collect_date_texts(&item?, text_list, depth + 1)?;
-        }
-    }
-    Ok(())
+fn date_error(py: Python<'_>, code: PolicyCode, message: String) -> PyErr {
+    policy_error(py, &PolicyError { code, message })
 }
 
-fn push_date_text(value: &Bound<'_, PyAny>, text_list: &mut Vec<String>) -> PyResult<()> {
-    if !value.is_instance(date_text_type(value.py())?)? {
-        return Ok(());
+/// The text of a `DateText`, None for any other value; refused unless it
+/// names an instant in whole seconds from 1970 (`datetime` has no other
+/// way to say it is a date than its type: a naive or sub-second one is
+/// not kept as a string).
+fn read_date_text(value: &Bound<'_, PyAny>) -> PyResult<Option<String>> {
+    let py = value.py();
+    if !value.is_instance(date_text_type(py)?)? {
+        return Ok(None);
     }
+
     let text: String = value.extract()?;
-    let is_whole_second = agentdiet::date::parse_rfc3339(&text)
-        .is_ok_and(|parsed| parsed.fraction.bytes().all(|digit| digit == b'0'));
-    if is_whole_second && agentdiet::date::parse_datalog_date(&text).is_ok() {
-        text_list.push(text);
+    let Ok(parsed) = agentdiet::date::parse_rfc3339(&text) else {
+        return Err(date_error(
+            py,
+            PolicyCode::UnprojectableValue,
+            format!("datetime without timezone: {text:?}"),
+        ));
+    };
+    if parsed.fraction.bytes().any(|digit| digit != b'0') {
+        return Err(date_error(
+            py,
+            PolicyCode::SubSecondDateTime,
+            format!("sub-second date-time: {text:?}"),
+        ));
     }
-    Ok(())
+    if let Err(error) = agentdiet::date::parse_datalog_date(&text) {
+        return Err(date_error(
+            py,
+            PolicyCode::UnprojectableValue,
+            format!("{error}: {text:?}"),
+        ));
+    }
+    Ok(Some(text))
+}
+
+/// The texts of the dates among a constraint's `value` and `values`, its
+/// date bounds (`after`, `before`) checked the same way. A value given
+/// both as a string and as a date of the same text is refused: the core
+/// reads both as one string.
+fn constraint_date_texts(constraint: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
+    let py = constraint.py();
+    let Ok(dict) = constraint.cast::<PyDict>() else {
+        return Ok(Vec::new());
+    };
+
+    let mut item_list = Vec::new();
+    if let Some(value) = dict.get_item("value")? {
+        item_list.push(value);
+    }
+    if let Some(values) = dict.get_item("values")? {
+        if values.is_instance_of::<PyList>() || values.is_instance_of::<PyTuple>() {
+            for member in values.try_iter()? {
+                item_list.push(member?);
+            }
+        }
+    }
+    for key in ["after", "before"] {
+        if let Some(bound) = dict.get_item(key)? {
+            read_date_text(&bound)?;
+        }
+    }
+
+    let mut text_list = Vec::new();
+    let mut string_list = Vec::new();
+    for item in &item_list {
+        if let Some(text) = read_date_text(item)? {
+            text_list.push(text);
+        } else if let Ok(text) = item.extract::<String>() {
+            string_list.push(text);
+        }
+    }
+    if let Some(text) = text_list.iter().find(|text| string_list.contains(text)) {
+        return Err(date_error(
+            py,
+            PolicyCode::InvalidParameter,
+            format!("value given both as a string and as a date: {text:?}"),
+        ));
+    }
+    Ok(text_list)
+}
+
+/// The date texts of each constraint of a policy's JSON form, in order.
+fn policy_date_texts(policy: &Bound<'_, PyAny>) -> PyResult<Vec<Vec<String>>> {
+    let Ok(dict) = policy.cast::<PyDict>() else {
+        return Ok(Vec::new());
+    };
+    let Some(constraint_list) = dict.get_item("constraints")? else {
+        return Ok(Vec::new());
+    };
+    if !constraint_list.is_instance_of::<PyList>() && !constraint_list.is_instance_of::<PyTuple>() {
+        return Ok(Vec::new());
+    }
+    constraint_list
+        .try_iter()?
+        .map(|constraint| constraint_date_texts(&constraint?))
+        .collect()
 }
 
 fn mark_scalar(value: &mut Scalar, text_list: &[String]) {
@@ -159,16 +214,11 @@ fn mark_dates(constraint: &mut Constraint, text_list: &[String]) {
     }
 }
 
-fn mark_policy_dates(policy: &mut ToolPolicy, text_list: &[String]) {
-    for constraint in &mut policy.constraints {
+/// The constraints of a policy, in the order of its JSON form.
+fn mark_policy_dates(policy: &mut ToolPolicy, text_list_list: &[Vec<String>]) {
+    for (constraint, text_list) in policy.constraints.iter_mut().zip(text_list_list) {
         mark_dates(constraint, text_list);
     }
-}
-
-fn date_texts(value: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
-    let mut text_list = Vec::new();
-    collect_date_texts(value, &mut text_list, 0)?;
-    Ok(text_list)
 }
 
 fn datetime_from_text<'py>(py: Python<'py>, text: &str) -> PyResult<Bound<'py, PyAny>> {
@@ -263,17 +313,16 @@ fn normalize_json_form<'py>(
     data: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let json = json_from_py(data)?;
-    let text_list = date_texts(data)?;
-    let data = json;
     match kind {
         "ToolPolicy" => {
-            let mut policy = model::tool_policy_from_json(&data)
+            let text_list_list = policy_date_texts(data)?;
+            let mut policy = model::tool_policy_from_json(&json)
                 .map_err(|error| constructor_error(py, &error))?;
-            mark_policy_dates(&mut policy, &text_list);
+            mark_policy_dates(&mut policy, &text_list_list);
             policy_to_model_py(py, &policy, true)
         }
         "ToolConstraints" => {
-            if let Value::Object(members) = &data {
+            if let Value::Object(members) = &json {
                 if agentdiet::json::get_member(members, "server").is_some() {
                     return Err(policy_error(
                         py,
@@ -284,16 +333,18 @@ fn normalize_json_form<'py>(
                     ));
                 }
             }
+            let text_list_list = policy_date_texts(data)?;
             // read as a policy of a placeholder server, written without it
-            let data = with_member(data, "server", Value::string("server"));
-            let mut policy = model::tool_policy_from_json(&data)
+            let json = with_member(json, "server", Value::string("server"));
+            let mut policy = model::tool_policy_from_json(&json)
                 .map_err(|error| constructor_error(py, &error))?;
-            mark_policy_dates(&mut policy, &text_list);
+            mark_policy_dates(&mut policy, &text_list_list);
             policy_to_model_py(py, &policy, false)
         }
         class => {
-            let data = with_member(data, "type", Value::string(type_of_class(class)));
-            let mut constraint = model::constraint_from_json(&data)
+            let text_list = constraint_date_texts(data)?;
+            let json = with_member(json, "type", Value::string(type_of_class(class)));
+            let mut constraint = model::constraint_from_json(&json)
                 .map_err(|error| constructor_error(py, &error))?;
             mark_dates(&mut constraint, &text_list);
             constraint_to_model_py(py, &constraint)
@@ -308,7 +359,7 @@ fn constraint_from_json(py: Python<'_>, value: &Value) -> PyResult<Constraint> {
 /// A constraint of a Python caller, given as its JSON form.
 fn constraint_from_py(constraint: &Bound<'_, PyAny>) -> PyResult<Constraint> {
     let mut read = constraint_from_json(constraint.py(), &json_from_py(constraint)?)?;
-    mark_dates(&mut read, &date_texts(constraint)?);
+    mark_dates(&mut read, &constraint_date_texts(constraint)?);
     Ok(read)
 }
 
@@ -321,7 +372,7 @@ pub fn policy_list_from_py(policy_list: &Bound<'_, PyAny>) -> PyResult<Vec<ToolP
             let policy = policy?;
             let mut read = model::tool_policy_from_json(&json_from_py(&policy)?)
                 .map_err(|error| json_form_error(py, &error))?;
-            mark_policy_dates(&mut read, &date_texts(&policy)?);
+            mark_policy_dates(&mut read, &policy_date_texts(&policy)?);
             Ok(read)
         })
         .collect()
@@ -579,9 +630,12 @@ fn read_tool_policy_list<'py>(
 ) -> PyResult<Bound<'py, PyAny>> {
     let mut policy_list = model::tool_policy_list_from_json(&json_from_py(json_list)?)
         .map_err(|error| json_form_error(py, &error))?;
-    let text_list = date_texts(json_list)?;
-    for policy in &mut policy_list {
-        mark_policy_dates(policy, &text_list);
+    let text_list_by_policy = json_list
+        .try_iter()?
+        .map(|policy| policy_date_texts(&policy?))
+        .collect::<PyResult<Vec<_>>>()?;
+    for (policy, text_list_list) in policy_list.iter_mut().zip(&text_list_by_policy) {
+        mark_policy_dates(policy, text_list_list);
     }
     value_to_py(py, &json_form::tool_policy_list_to_json(&policy_list))
 }
@@ -594,7 +648,7 @@ fn read_tool_policy<'py>(
 ) -> PyResult<Bound<'py, PyAny>> {
     let mut policy = model::tool_policy_from_json(&json_from_py(json_dict)?)
         .map_err(|error| json_form_error(py, &error))?;
-    mark_policy_dates(&mut policy, &date_texts(json_dict)?);
+    mark_policy_dates(&mut policy, &policy_date_texts(json_dict)?);
     value_to_py(py, &json_form::tool_policy_to_json(&policy))
 }
 
@@ -605,7 +659,7 @@ fn read_constraint<'py>(
     json_dict: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let mut constraint = constraint_from_json(py, &json_from_py(json_dict)?)?;
-    mark_dates(&mut constraint, &date_texts(json_dict)?);
+    mark_dates(&mut constraint, &constraint_date_texts(json_dict)?);
     value_to_py(py, &json_form::constraint_to_json(&constraint))
 }
 
