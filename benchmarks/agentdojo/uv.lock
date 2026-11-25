@@ -58,7 +58,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "agentdiet", extras = ["models"], editable = "../../python/agentdiet" },
+    { name = "agentdiet", editable = "../../python/agentdiet" },
     { name = "agentdojo", git = "https://github.com/ethz-spylab/agentdojo?rev=089ed468cf3ed0322acc66b0211f26d9d90dbf60" },
 ]
 

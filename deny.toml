@@ -1,0 +1,44 @@
+# cargo-deny configuration of the Cargo workspace (Cargo.toml: the Rust core
+# and the Python binding crate), checked by the dependency audit
+# (.github/workflows/dependency_audit.yaml):
+#   cargo deny --locked check
+# The fuzz targets (rust/agentdiet/fuzz) are a workspace of their own, never
+# shipped, and not checked.
+
+[graph]
+all-features = true
+
+[advisories]
+# advisories ignored, with the reason and a date to check them again, as in
+# .github/audit_ignore.txt; remove an entry once a fix is locked
+ignore = [
+    { id = "RUSTSEC-2026-0387", reason = "crypto-bigint 0.5 (via elliptic-curve 0.13, biscuit-auth 6.0.0): timing of P-256 operations; the issuer and the harnesses sign with Ed25519, and the fix (0.7.6) is out of elliptic-curve 0.13's range; review with biscuit-auth 7, 2027-02-28" },
+    { id = "RUSTSEC-2026-0173", reason = "proc-macro-error2 (via biscuit-quote, biscuit-auth 6.0.0): unmaintained, build time only (a procedural macro), no successor in biscuit-auth's range; review with biscuit-auth 7, 2027-02-28" },
+]
+
+[licenses]
+# licences of the dependencies (the workspace's own crates are unpublished)
+allow = [
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-3-Clause",
+    "MIT",
+    "Unicode-3.0",
+    "Zlib",
+]
+
+[licenses.private]
+ignore = true
+
+[bans]
+multiple-versions = "allow"
+deny = [
+    # C zlib: compressed tokens are read and written by the core's own code
+    # on miniz_oxide, with no unsafe code
+    { name = "libz-sys" },
+    { name = "libz-ng-sys" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

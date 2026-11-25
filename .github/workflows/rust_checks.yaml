@@ -1,0 +1,46 @@
+# Checks of the Rust core (rust/agentdiet) and of its Python binding crate
+# (python/agentdiet): formatting, clippy with warnings as errors, and the
+# tests, the Rust vectors runner included (it reads spec/vectors, and the
+# compression tests read spec/compression). The Python suites stay local (the
+# pre-push hook).
+# It runs on pull requests and pushes that change the crates, the vectors,
+# the dictionaries, the Cargo workspace or this workflow, and by hand:
+#   gh workflow run rust_checks.yaml --ref <branch>
+# The toolchain is the runner's stable Rust; the workspace's rust-version
+# (Cargo.toml) is the oldest it builds with.
+
+name: rust checks
+
+on:
+  pull_request:
+    paths: &rust_paths
+      - "rust/**"
+      - "python/agentdiet/**"
+      - "spec/vectors/**"
+      - "spec/compression/**"
+      - Cargo.toml
+      - Cargo.lock
+      - .github/workflows/rust_checks.yaml
+  push:
+    paths: *rust_paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Install the components
+        run: rustup component add rustfmt clippy
+      - name: Formatting
+        run: cargo fmt --all --check
+      - name: Clippy
+        if: ${{ !cancelled() }}
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Tests
+        if: ${{ !cancelled() }}
+        run: cargo test --workspace --locked

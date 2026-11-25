@@ -34,7 +34,7 @@ Implementation details:
       or rules); the authority block's facts being read by the fixed rules
       of every later block; and design A's id collision with the
       authority block, then the same case with block-unique ids.
-    - part 2 measures, with biscuit-python, the bytes a caveat block adds to
+    - part 2 measures, with `agentdiet.biscuit`, the bytes a caveat block adds to
       a token (first block, then a second identical block, which reuses the
       token's symbol table) and the median authorization time of a call,
       for four policy sets.
@@ -458,7 +458,7 @@ def build_design_a_block(spec_list, required, nonce):
 
 
 def print_read_back():
-    """Show what biscuit-python gives back of an appended block's facts."""
+    """Show what `agentdiet.biscuit` gives back of an appended block's facts."""
     key_pair = KeyPair()
     token = BiscuitBuilder('right("mail", "send");').build(key_pair.private_key)
     token = token.append(build_design_b_block([("mail", "send", ["at_most"])], True, 1))

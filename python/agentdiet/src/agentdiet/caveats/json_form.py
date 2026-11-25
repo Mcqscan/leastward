@@ -52,7 +52,8 @@ Implementation details:
     - Keys other than the ones above are refused
       (`TOOL_POLICY_KEY_SET`, `CONSTRAINT_KEY_SET_BY_TYPE`): a typo such as
       `"constriants"` or `"maximum"` would otherwise drop a restriction
-      silently. `agentdiet.caveats.policy_models` describes the same keys.
+      silently. The generated classes (`agentdiet.caveats.models`) have the
+      same keys.
     - Malformed input raises `PolicyFormatError` (an `errors.PolicyError`,
       so a `ValueError`: it is bad input data, not a programming error)
       with a message naming the field, also for parameters the constraints
