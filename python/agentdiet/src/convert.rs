@@ -85,7 +85,7 @@ fn read_value(value: &Bound<'_, PyAny>, depth: usize) -> Result<Value, ConvertEr
     }
     if let Ok(dict) = value.cast::<PyDict>() {
         let mut members = Vec::with_capacity(dict.len());
-        for (key, item) in dict.iter() {
+        for (key, item) in dict.copy()?.iter() {
             let Ok(key) = key.cast::<PyString>() else {
                 return Err(ConvertError::NotJson(type_name(&key)));
             };

@@ -2,17 +2,20 @@
 //! core's `compression` module.
 
 use agentdiet::compression;
+use agentdiet_python_macros::catch_panics;
 use pyo3::exceptions::PyKeyError;
 use pyo3::prelude::*;
 use pyo3::types::PyBytes;
 
 use crate::convert::module_error;
 
+#[catch_panics]
 #[pyfunction]
 fn compress_token_bytes(py: Python<'_>, data: &[u8]) -> String {
     py.detach(|| compression::compress_token(data))
 }
 
+#[catch_panics]
 #[pyfunction]
 fn decompress_token<'py>(py: Python<'py>, text: &str) -> PyResult<Bound<'py, PyBytes>> {
     match py.detach(|| compression::decompress_token(text)) {
@@ -26,6 +29,7 @@ fn decompress_token<'py>(py: Python<'py>, text: &str) -> PyResult<Bound<'py, PyB
     }
 }
 
+#[catch_panics]
 #[pyfunction]
 fn get_dictionary(py: Python<'_>, version: u32) -> PyResult<Bound<'_, PyBytes>> {
     compression::get_dictionary(version)

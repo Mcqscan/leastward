@@ -8,10 +8,11 @@
 use agentdiet::compiler::{self, Quantifier, ToolSchema};
 use agentdiet::decompiler;
 use agentdiet::errors::{PolicyCode, PolicyError};
-use agentdiet::json::{JsonString, Value};
+use agentdiet::json::{JsonString, Value, HARD_MAX_DEPTH};
 use agentdiet::model::{self, Constraint, Scalar, ToolPolicy};
 use agentdiet::schema::SCHEMA_HASH_LENGTH;
 use agentdiet::{grammars, json_form, messages};
+use agentdiet_python_macros::catch_panics;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict, PyList, PyString, PyTuple};
@@ -84,10 +85,19 @@ fn date_text_type(py: Python<'_>) -> PyResult<&Bound<'_, pyo3::types::PyType>> {
 
 /// The texts of the `DateText` values under `value` and `values` anywhere
 /// in a JSON form that name an instant in whole seconds (written as dates in
-/// UTC); others stay strings, for the compiler to refuse.
-fn collect_date_texts(value: &Bound<'_, PyAny>, text_list: &mut Vec<String>) -> PyResult<()> {
+/// UTC); others stay strings, for the compiler to refuse. Callers convert the
+/// form first (`json_from_py`), which refuses it past `HARD_MAX_DEPTH`.
+fn collect_date_texts(
+    value: &Bound<'_, PyAny>,
+    text_list: &mut Vec<String>,
+    depth: usize,
+) -> PyResult<()> {
+    if depth > HARD_MAX_DEPTH {
+        return Ok(());
+    }
     if let Ok(dict) = value.cast::<PyDict>() {
-        for (key, item) in dict.iter() {
+        // a copy: `push_date_text` runs Python code, which may resize `dict`
+        for (key, item) in dict.copy()?.iter() {
             let key = key.extract::<String>().unwrap_or_default();
             if key == "value" {
                 push_date_text(&item, text_list)?;
@@ -96,12 +106,12 @@ fn collect_date_texts(value: &Bound<'_, PyAny>, text_list: &mut Vec<String>) -> 
                     push_date_text(&member?, text_list)?;
                 }
             } else {
-                collect_date_texts(&item, text_list)?;
+                collect_date_texts(&item, text_list, depth + 1)?;
             }
         }
     } else if value.is_instance_of::<PyList>() || value.is_instance_of::<PyTuple>() {
         for item in value.try_iter()? {
-            collect_date_texts(&item?, text_list)?;
+            collect_date_texts(&item?, text_list, depth + 1)?;
         }
     }
     Ok(())
@@ -157,7 +167,7 @@ fn mark_policy_dates(policy: &mut ToolPolicy, text_list: &[String]) {
 
 fn date_texts(value: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
     let mut text_list = Vec::new();
-    collect_date_texts(value, &mut text_list)?;
+    collect_date_texts(value, &mut text_list, 0)?;
     Ok(text_list)
 }
 
@@ -245,14 +255,16 @@ fn constructor_error(py: Python<'_>, error: &PolicyError) -> PyErr {
 
 /// The normalised JSON form of a class's input: a constraint, a
 /// `ToolPolicy` or a `ToolConstraints`, refused as the compiler would.
+#[catch_panics]
 #[pyfunction]
 fn normalize_json_form<'py>(
     py: Python<'py>,
     kind: &str,
     data: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyAny>> {
+    let json = json_from_py(data)?;
     let text_list = date_texts(data)?;
-    let data = json_from_py(data)?;
+    let data = json;
     match kind {
         "ToolPolicy" => {
             let mut policy = model::tool_policy_from_json(&data)
@@ -324,7 +336,8 @@ fn schema_list_from_py(schema_by_tool: Option<&Bound<'_, PyAny>>) -> PyResult<Ve
         return Ok(Vec::new());
     }
     let dict = schema_by_tool.cast::<PyDict>()?;
-    dict.iter()
+    dict.copy()?
+        .iter()
         .map(|(key, schema)| {
             let (server, tool): (String, String) = key.extract()?;
             Ok(ToolSchema {
@@ -336,6 +349,7 @@ fn schema_list_from_py(schema_by_tool: Option<&Bound<'_, PyAny>>) -> PyResult<Ve
         .collect()
 }
 
+#[catch_panics]
 #[pyfunction]
 #[pyo3(signature = (tool_policy_list, schema_by_tool_dict, expires_at=None))]
 fn compile_caveat_block(
@@ -352,6 +366,7 @@ fn compile_caveat_block(
         .map_err(|error| policy_error(py, &error))
 }
 
+#[catch_panics]
 #[pyfunction]
 #[pyo3(signature = (tool_policy_list, schema_by_tool_dict, expires_at=None, user=None))]
 fn compile_grant_block(
@@ -373,6 +388,7 @@ fn compile_grant_block(
 
 /// The checks one constraint compiles to on a tool's schema, without
 /// their tool guard: `(code, parameters)` per condition.
+#[catch_panics]
 #[pyfunction]
 fn compile_constraint<'py>(
     py: Python<'py>,
@@ -395,17 +411,20 @@ fn compile_constraint<'py>(
         .collect())
 }
 
+#[catch_panics]
 #[pyfunction]
 #[pyo3(signature = (min_version=compiler::REQUIRED_PROJECTION_VERSION))]
 fn get_projection_check(min_version: i64) -> PyCheck {
     PyCheck(compiler::get_projection_check(min_version))
 }
 
+#[catch_panics]
 #[pyfunction]
 fn is_projection_check(check_source: &str) -> bool {
     compiler::is_projection_check(check_source)
 }
 
+#[catch_panics]
 #[pyfunction]
 fn get_resource_check(py: Python<'_>, resource_uri: &str) -> PyResult<PyCheck> {
     compiler::get_resource_check(resource_uri)
@@ -413,11 +432,13 @@ fn get_resource_check(py: Python<'_>, resource_uri: &str) -> PyResult<PyCheck> {
         .map_err(|error| policy_error(py, &error))
 }
 
+#[catch_panics]
 #[pyfunction]
 fn is_resource_check(check_source: &str) -> bool {
     compiler::is_resource_check(check_source)
 }
 
+#[catch_panics]
 #[pyfunction]
 fn is_expiry_check(check_source: &str) -> bool {
     compiler::is_expiry_check(check_source)
@@ -429,6 +450,7 @@ fn hash_from_py(hash: &Bound<'_, PyAny>) -> PyResult<[u8; SCHEMA_HASH_LENGTH]> {
         .map_err(|_| PyValueError::new_err("a schema hash has 16 bytes"))
 }
 
+#[catch_panics]
 #[pyfunction]
 fn get_binding_check(binding_list: Vec<(String, String, Bound<'_, PyAny>)>) -> PyResult<PyCheck> {
     let binding_list = binding_list
@@ -448,6 +470,7 @@ fn quantifier(name: &str) -> PyResult<Quantifier> {
     }
 }
 
+#[catch_panics]
 #[pyfunction]
 fn get_guarded_code(quantifier_name: &str, predicate: &str, expression: &str) -> PyResult<String> {
     Ok(compiler::get_guarded_code(
@@ -457,12 +480,14 @@ fn get_guarded_code(quantifier_name: &str, predicate: &str, expression: &str) ->
     ))
 }
 
+#[catch_panics]
 #[pyfunction]
 fn format_path(path_list: &Bound<'_, PyAny>) -> PyResult<String> {
     Ok(messages::format_path(&path_from_py(path_list)?))
 }
 
 /// A value quoted as refusals quote it; None for an absent value.
+#[catch_panics]
 #[pyfunction]
 #[pyo3(signature = (value, is_missing=false))]
 fn quote_value(value: &Bound<'_, PyAny>, is_missing: bool) -> PyResult<String> {
@@ -472,6 +497,7 @@ fn quote_value(value: &Bound<'_, PyAny>, is_missing: bool) -> PyResult<String> {
     Ok(messages::quote_value(Some(&json_from_py(value)?)))
 }
 
+#[catch_panics]
 #[pyfunction]
 #[pyo3(signature = (constraint, is_array=false))]
 fn describe(constraint: &Bound<'_, PyAny>, is_array: bool) -> PyResult<String> {
@@ -481,6 +507,7 @@ fn describe(constraint: &Bound<'_, PyAny>, is_array: bool) -> PyResult<String> {
     ))
 }
 
+#[catch_panics]
 #[pyfunction]
 #[pyo3(signature = (constraint, value, is_missing=false))]
 fn explain_violation(
@@ -498,6 +525,7 @@ fn explain_violation(
     ))
 }
 
+#[catch_panics]
 #[pyfunction]
 fn to_schema_fragment<'py>(
     py: Python<'py>,
@@ -512,6 +540,7 @@ fn to_schema_fragment<'py>(
 /// Whether a value passes the grammar of a string constraint, or is one of
 /// the values of `all_items_in` (one item of an array, for the types that
 /// check items).
+#[catch_panics]
 #[pyfunction]
 fn accepts(constraint: &Bound<'_, PyAny>, value: &Bound<'_, PyAny>) -> PyResult<bool> {
     let constraint = constraint_from_py(constraint)?;
@@ -526,6 +555,7 @@ fn accepts(constraint: &Bound<'_, PyAny>, value: &Bound<'_, PyAny>) -> PyResult<
 }
 
 /// The pattern a typed string constraint compiles to, None for the others.
+#[catch_panics]
 #[pyfunction]
 fn get_pattern(constraint: &Bound<'_, PyAny>) -> PyResult<Option<String>> {
     let pattern = match constraint_from_py(constraint)? {
@@ -541,6 +571,7 @@ fn get_pattern(constraint: &Bound<'_, PyAny>) -> PyResult<Option<String>> {
 
 // ---------------------------------------------------------------- JSON form
 
+#[catch_panics]
 #[pyfunction]
 fn read_tool_policy_list<'py>(
     py: Python<'py>,
@@ -555,6 +586,7 @@ fn read_tool_policy_list<'py>(
     value_to_py(py, &json_form::tool_policy_list_to_json(&policy_list))
 }
 
+#[catch_panics]
 #[pyfunction]
 fn read_tool_policy<'py>(
     py: Python<'py>,
@@ -566,6 +598,7 @@ fn read_tool_policy<'py>(
     value_to_py(py, &json_form::tool_policy_to_json(&policy))
 }
 
+#[catch_panics]
 #[pyfunction]
 fn read_constraint<'py>(
     py: Python<'py>,
@@ -576,6 +609,7 @@ fn read_constraint<'py>(
     value_to_py(py, &json_form::constraint_to_json(&constraint))
 }
 
+#[catch_panics]
 #[pyfunction]
 fn get_argument_list<'py>(
     py: Python<'py>,
@@ -587,6 +621,7 @@ fn get_argument_list<'py>(
         .collect()
 }
 
+#[catch_panics]
 #[pyfunction]
 fn get_unconstrained_argument_list<'py>(
     py: Python<'py>,
@@ -601,6 +636,7 @@ fn get_unconstrained_argument_list<'py>(
         .collect()
 }
 
+#[catch_panics]
 #[pyfunction]
 fn sort_values<'py>(
     py: Python<'py>,
@@ -630,41 +666,49 @@ fn grammar<T>(py: Python<'_>, result: Result<T, PolicyError>) -> PyResult<T> {
     result.map_err(|error| policy_error(py, &error))
 }
 
+#[catch_panics]
 #[pyfunction]
 fn normalize_domain(py: Python<'_>, domain: &str) -> PyResult<String> {
     grammar(py, grammars::normalize_domain(domain))
 }
 
+#[catch_panics]
 #[pyfunction]
 fn normalize_domain_list(py: Python<'_>, domain_list: Vec<String>) -> PyResult<Vec<String>> {
     grammar(py, grammars::normalize_domain_list(&domain_list))
 }
 
+#[catch_panics]
 #[pyfunction]
 fn normalize_root(py: Python<'_>, root: &str) -> PyResult<String> {
     grammar(py, grammars::normalize_root(root))
 }
 
+#[catch_panics]
 #[pyfunction]
 fn normalize_prefix(py: Python<'_>, prefix: &str) -> PyResult<String> {
     grammar(py, grammars::normalize_prefix(prefix))
 }
 
+#[catch_panics]
 #[pyfunction]
 fn build_email_pattern(domain_list: Vec<String>, include_subdomains: bool) -> String {
     grammars::build_email_pattern(&domain_list, include_subdomains)
 }
 
+#[catch_panics]
 #[pyfunction]
 fn build_email_list_pattern(domain_list: Vec<String>, include_subdomains: bool) -> String {
     grammars::build_email_list_pattern(&domain_list, include_subdomains)
 }
 
+#[catch_panics]
 #[pyfunction]
 fn normalize_scheme_list(py: Python<'_>, scheme_list: Vec<String>) -> PyResult<Vec<String>> {
     grammar(py, grammars::normalize_scheme_list(&scheme_list))
 }
 
+#[catch_panics]
 #[pyfunction]
 fn normalize_default_scheme(
     py: Python<'_>,
@@ -677,11 +721,13 @@ fn normalize_default_scheme(
     )
 }
 
+#[catch_panics]
 #[pyfunction]
 fn normalize_port_list(py: Python<'_>, port_list: Option<Vec<i128>>) -> PyResult<Option<Vec<u16>>> {
     grammar(py, grammars::normalize_port_list(port_list.as_deref()))
 }
 
+#[catch_panics]
 #[pyfunction]
 #[pyo3(signature = (host_list, include_subdomains, scheme_list, port_list, optional_scheme=false))]
 fn build_url_pattern(
@@ -700,6 +746,7 @@ fn build_url_pattern(
     )
 }
 
+#[catch_panics]
 #[pyfunction]
 #[allow(clippy::type_complexity)]
 fn parse_url_pattern(
@@ -722,41 +769,49 @@ fn parse_url_pattern(
     })
 }
 
+#[catch_panics]
 #[pyfunction]
 fn build_path_pattern(root: &str) -> String {
     grammars::build_path_pattern(root)
 }
 
+#[catch_panics]
 #[pyfunction]
 fn build_prefix_pattern(prefix: &str) -> String {
     grammars::build_prefix_pattern(prefix)
 }
 
+#[catch_panics]
 #[pyfunction]
 fn parse_email_pattern(pattern: &str) -> Option<(Vec<String>, bool)> {
     grammars::parse_email_pattern(pattern)
 }
 
+#[catch_panics]
 #[pyfunction]
 fn parse_email_list_pattern(pattern: &str) -> Option<(Vec<String>, bool)> {
     grammars::parse_email_list_pattern(pattern)
 }
 
+#[catch_panics]
 #[pyfunction]
 fn parse_path_pattern(pattern: &str) -> Option<String> {
     grammars::parse_path_pattern(pattern)
 }
 
+#[catch_panics]
 #[pyfunction]
 fn parse_prefix_pattern(pattern: &str) -> Option<String> {
     grammars::parse_prefix_pattern(pattern)
 }
 
+#[catch_panics]
 #[pyfunction]
 fn matches(pattern: &str, value: &str) -> bool {
     grammars::matches(pattern, value)
 }
 
+#[catch_panics]
 #[pyfunction]
 fn check_pattern(py: Python<'_>, pattern: &str, sample: &str) -> PyResult<()> {
     grammar(py, grammars::check_pattern(pattern, sample))
@@ -766,6 +821,7 @@ fn check_pattern(py: Python<'_>, pattern: &str, sample: &str) -> PyResult<()> {
 
 /// What a compiled check means, as a dict (`kind`, `server`, `tool`,
 /// `path`, `constraint` as its JSON form, `binding_list`), or None.
+#[catch_panics]
 #[pyfunction]
 #[pyo3(signature = (check_source, schema_by_tool_dict=None))]
 fn recognize_check<'py>(

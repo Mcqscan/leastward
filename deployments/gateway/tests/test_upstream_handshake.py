@@ -11,9 +11,10 @@ Intention:
     tasks and duplicated names left out, paging limits), the connection log
     and the ping that finds a dead control connection. Agent sessions: one
     per token (attenuated tokens included) or one shared, closed when idle,
-    when their token expires, on eviction (`max_sessions_per_user`) and at
-    shutdown, refused at `max_sessions`, opened again once when lost (404 or
-    400), refused when answering an unlisted revision, absent on a
+    when their token expires (or its expiry cannot be read), on eviction
+    (`max_sessions_per_user`) and at shutdown, refused at `max_sessions`,
+    opened again once when lost (404 or 400), refused when answering an
+    unlisted revision, absent on a
     stateless server. Translation: ids, `_meta` envelope and
     `progressToken` removed, headers, `resultType`, JSON and SSE responses,
     foreign ids dropped, server requests answered and not relayed, log
@@ -64,6 +65,7 @@ from datetime import UTC, datetime, timedelta
 import anyio
 import httpx
 import pytest
+from agentdiet import _core
 from agentdiet.caveats import caveats as cv
 from agentdiet_gateway import upstream as upstream_module
 from agentdiet_gateway import upstream_handshake
@@ -589,6 +591,21 @@ def test_session_is_closed_when_its_token_expires(older_config_dict, write_confi
         session_id = _logged_calls(older_upstream, "count_calls")[-1]["headers"]["mcp-session-id"]
         _wait_for(lambda: _is_deleted(older_upstream, session_id), "session not deleted")
     assert "server 'orders': agent session of user 'alice' closed: token expired" in caplog.messages
+
+
+def test_session_is_closed_when_its_token_expiry_cannot_be_read(
+        older_config_dict, write_config, older_upstream, issuer_key_pair, monkeypatch, caplog):
+    monkeypatch.setattr(upstream_handshake, "_REAP_INTERVAL_S", 0.1)
+    monkeypatch.setattr(upstream_handshake, "is_expired",
+                        lambda token: _core._panic_for_tests("expiry"))
+    with (caplog.at_level(logging.INFO, logger="agentdiet_gateway"),
+          _start_gateway(older_config_dict, write_config) as client):
+        _call(client, _session_token(issuer_key_pair), "count_calls")
+        session_id = _logged_calls(older_upstream, "count_calls")[-1]["headers"]["mcp-session-id"]
+        _wait_for(lambda: _is_deleted(older_upstream, session_id), "session not deleted")
+    assert "server 'orders': agent session of user 'alice' closed: token expired" in caplog.messages
+    assert "server 'orders': cannot read the expiry of a session's token" in caplog.messages
+    assert not any("connection lost (" in message for message in caplog.messages)
 
 
 def test_user_at_max_sessions_per_user_loses_their_oldest(older_config_dict, write_config,

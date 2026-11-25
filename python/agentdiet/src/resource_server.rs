@@ -13,6 +13,7 @@ use agentdiet::listing::{self, ListingOptions};
 use agentdiet::resource_server::{
     self as rs, CallDenied, FailedCheck, ResourceError, TrustedIssuer, NOT_JSON_REASON,
 };
+use agentdiet_python_macros::catch_panics;
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList, PySet, PyString};
 
@@ -46,7 +47,7 @@ fn issuer_list_from_py<'py>(
     let dict = issuer_by_key_id.cast::<PyDict>()?;
     let mut issuer_list = Vec::new();
     let mut object_list = Vec::new();
-    for (root_key_id, issuer) in dict.iter() {
+    for (root_key_id, issuer) in dict.copy()?.iter() {
         issuer_list.push(issuer_from_py(root_key_id.extract()?, &issuer)?);
         object_list.push(issuer);
     }
@@ -165,6 +166,7 @@ fn verified<'py>(
     }
 }
 
+#[catch_panics]
 #[pyfunction]
 #[pyo3(signature = (authorization_list, issuer_by_key_id_dict, server_name=None,
                     resource_uri=None, now=None))]
@@ -191,6 +193,7 @@ fn rs_verify_authorization<'py>(
     verified(result, py, &object_list)
 }
 
+#[catch_panics]
 #[pyfunction]
 #[pyo3(signature = (token_b64, issuer_by_key_id_dict, server_name=None, resource_uri=None,
                     now=None))]
@@ -209,6 +212,7 @@ fn rs_verify_token<'py>(
     verified(result, py, &object_list)
 }
 
+#[catch_panics]
 #[pyfunction]
 #[pyo3(signature = (token, now=None))]
 fn rs_is_expired(token: &PyBiscuit, now: Option<&Bound<'_, PyAny>>) -> PyResult<bool> {
@@ -219,6 +223,7 @@ fn query<T>(py: Python<'_>, result: Result<T, biscuit_auth::error::Token>) -> Py
     result.map_err(|error| authorization_error(py, error))
 }
 
+#[catch_panics]
 #[pyfunction]
 fn rs_get_granted_tool_set<'py>(
     py: Python<'py>,
@@ -231,6 +236,7 @@ fn rs_get_granted_tool_set<'py>(
     )
 }
 
+#[catch_panics]
 #[pyfunction]
 fn rs_has_catalog_access(
     py: Python<'_>,
@@ -242,6 +248,7 @@ fn rs_has_catalog_access(
     query(py, rs::has_catalog_access(&token.0, &issuer, server_name))
 }
 
+#[catch_panics]
 #[pyfunction]
 fn rs_has_catalog_index_access(
     py: Python<'_>,
@@ -252,6 +259,7 @@ fn rs_has_catalog_index_access(
     query(py, rs::has_catalog_index_access(&token.0, &issuer))
 }
 
+#[catch_panics]
 #[pyfunction]
 fn rs_get_user(py: Python<'_>, token: &PyBiscuit) -> PyResult<Option<String>> {
     query(py, rs::get_user(&token.0))
@@ -268,6 +276,7 @@ fn tool_list_from_py(schema_by_tool_name: &Bound<'_, PyAny>) -> PyResult<Vec<(St
         .collect()
 }
 
+#[catch_panics]
 #[pyfunction]
 #[pyo3(signature = (token, server_name, schema_by_tool_name_dict, resource_uri, max_time=None,
                     now=None))]
@@ -292,6 +301,7 @@ fn rs_get_listed_tool_set<'py>(
     }
 }
 
+#[catch_panics]
 #[pyfunction]
 #[pyo3(signature = (token, server_name, schema_by_tool_name_dict, resource_uri, max_time=None,
                     now=None))]
@@ -315,6 +325,7 @@ fn rs_may_use_passthrough(
 
 /// None if the token lists the tool, else the `CallDeniedError` (not
 /// raised) of a call of it.
+#[catch_panics]
 #[pyfunction]
 #[pyo3(signature = (token, server_name, tool_name, schema_dict, resource_uri, max_time=None,
                     now=None))]
@@ -352,6 +363,7 @@ fn rs_get_listing_denial<'py>(
     }
 }
 
+#[catch_panics]
 #[pyfunction]
 #[pyo3(signature = (token, server_name, tool_name, schema_dict, resource_uri, max_time=None,
                     now=None))]
@@ -383,6 +395,7 @@ fn rs_is_tool_listed(
     .map_err(|error| resource_error(py, error, &[]))
 }
 
+#[catch_panics]
 #[pyfunction]
 #[pyo3(signature = (token, server_name, tool_name, arguments_dict, schema_dict, resource_uri,
                     max_time=None, now=None))]
@@ -427,6 +440,7 @@ fn rs_authorize_call(
     .map_err(|error| resource_error(py, error, &[]))
 }
 
+#[catch_panics]
 #[pyfunction]
 fn rs_get_denial_reason(
     error: &Bound<'_, PyAny>,
@@ -444,6 +458,7 @@ fn rs_get_denial_reason(
     ))
 }
 
+#[catch_panics]
 #[pyfunction]
 fn rs_get_failed_check_list<'py>(
     py: Python<'py>,
@@ -477,6 +492,7 @@ fn projection_code(code: &str) -> Option<ProjectionCode> {
 }
 
 /// The reason for the agent of a `tool_schema.ProjectionError`.
+#[catch_panics]
 #[pyfunction]
 fn rs_get_projection_reason(error: &Bound<'_, PyAny>) -> PyResult<String> {
     let code: String = error.getattr("code")?.extract()?;
@@ -508,6 +524,7 @@ fn rs_get_projection_reason(error: &Bound<'_, PyAny>) -> PyResult<String> {
 
 /// The annotated copies of listed tools, None for a tool with nothing to
 /// show (`listing.annotate_tool_list`).
+#[catch_panics]
 #[pyfunction]
 #[pyo3(signature = (token, server_name, tool_list, description=true, keywords=true,
                     description_max_length=listing::DESCRIPTION_MAX_LENGTH))]
