@@ -40,9 +40,9 @@ Usage tips:
 import os
 
 import uvicorn
+from agentdiet.biscuit import PublicKey
 from agentdiet.mcp_server.mcp_server import ServerAuthorization, get_verified_token
 from agentdiet.resource_server.resource_server import TrustedIssuer
-from biscuit_auth import PublicKey
 from mcp.server.mcpserver import MCPServer
 
 SERVER_NAME = "notes_embedded"

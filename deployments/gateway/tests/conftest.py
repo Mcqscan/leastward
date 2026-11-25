@@ -60,10 +60,10 @@ from typing import Annotated
 import anyio
 import pytest
 import uvicorn
+from agentdiet.biscuit import Check, KeyPair
 from agentdiet.caveats import caveats as cv
 from agentdiet_gateway.app import create_app
 from agentdiet_gateway.config_loader import load_config
-from biscuit_auth import Check, KeyPair
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.tools.base import Tool
 from mcp.server.subscriptions import InMemorySubscriptionBus, ToolsListChanged

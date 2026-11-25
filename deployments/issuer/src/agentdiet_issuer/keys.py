@@ -23,7 +23,7 @@ Usage tips:
     get_jwks_dict([signing_key])   # {"keys": [{"kty": "OKP", ...}]}
 
     # create a key file (keep it out of git)
-    uv run python -c "from biscuit_auth import KeyPair; print(repr(KeyPair().private_key))" \\
+    uv run python -c "from agentdiet.biscuit import KeyPair; print(repr(KeyPair().private_key))" \\
         > issuer-1.key && chmod 600 issuer-1.key
 """
 
@@ -31,7 +31,7 @@ import base64
 import os
 from dataclasses import dataclass, field
 
-from biscuit_auth import KeyPair, PrivateKey, PublicKey
+from agentdiet.biscuit import KeyPair, PrivateKey, PublicKey
 
 _ED25519_PRIVATE_PREFIX = "ed25519-private/"
 

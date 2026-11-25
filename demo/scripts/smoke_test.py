@@ -1,6 +1,9 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["httpx>=0.28.1", "biscuit-python==0.4.0"]
+# dependencies = ["httpx>=0.28.1", "agentdiet"]
+#
+# [tool.uv.sources]
+# agentdiet = { path = "../../python/agentdiet", editable = true }
 # ///
 """
 Intention:
@@ -72,7 +75,7 @@ import time
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 import httpx
-from biscuit_auth import BiscuitBuilder, PrivateKey
+from agentdiet.biscuit import BiscuitBuilder, PrivateKey
 
 PROTOCOL_VERSION = "2026-07-28"
 CLIENT_ID = "demo-cli"

@@ -98,7 +98,7 @@ def get_rights(rights_policy, group_list, server_name, tool_name_list):
         granted_tool_set = set(rights_policy.default_tool_set)
         for group in group_list:
             granted_tool_set |= rights_policy.tool_set_by_group_dict.get(group, frozenset())
-    return [cv.ToolPolicy(server_name, tool_name) for tool_name in tool_name_list
+    return [cv.ToolPolicy(server=server_name, tool=tool_name) for tool_name in tool_name_list
             if (server_name, tool_name) in granted_tool_set]
 
 
@@ -109,9 +109,9 @@ def _load_tool_set(entry_list, where):
     except ValueError as error:
         raise RightsPolicyError(f"{where}: {error}") from None
     for tool_policy in tool_policy_list:
-        if tool_policy.constraint_list:
-            raise RightsPolicyError(f"{where}: {tool_policy.server_name}/"
-                                    f"{tool_policy.tool_name}: argument constraints are not "
+        if tool_policy.constraints:
+            raise RightsPolicyError(f"{where}: {tool_policy.server}/"
+                                    f"{tool_policy.tool}: argument constraints are not "
                                     "supported in rights (v1)")
-    return frozenset((tool_policy.server_name, tool_policy.tool_name)
+    return frozenset((tool_policy.server, tool_policy.tool)
                      for tool_policy in tool_policy_list)

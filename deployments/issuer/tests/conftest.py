@@ -53,10 +53,10 @@ import httpcore2
 import httpx
 import pytest
 from agentdiet import compression
+from agentdiet.biscuit import Biscuit, KeyPair
 from agentdiet_issuer.app import create_app
 from agentdiet_issuer.client_metadata import ClientMetadataResolver
 from agentdiet_issuer.config_loader import load_config
-from biscuit_auth import Biscuit, KeyPair
 from fake_idp import FakeIdp, ServerThread
 from starlette.testclient import TestClient
 

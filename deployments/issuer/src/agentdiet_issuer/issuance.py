@@ -81,11 +81,11 @@ def build_caveat_block(approved_policy_list, right_list, schema_by_tool_dict):
         ValueError: No tool approved, an approved tool is not a right, or
             a constraint does not fit its argument's schema.
     """
-    right_set = {(right.server_name, right.tool_name) for right in right_list}
+    right_set = {(right.server, right.tool) for right in right_list}
     for tool_policy in approved_policy_list:
-        if (tool_policy.server_name, tool_policy.tool_name) not in right_set:
+        if (tool_policy.server, tool_policy.tool) not in right_set:
             raise ValueError(f"tool not granted to the user: "
-                             f"{tool_policy.server_name}/{tool_policy.tool_name}")
+                             f"{tool_policy.server}/{tool_policy.tool}")
     return cv.compile_caveat_block(approved_policy_list, schema_by_tool_dict)
 
 
@@ -126,6 +126,6 @@ def issue_token(signing_key, client_id, user, server_name, resource_uri, right_l
     token = builder.build(signing_key.private_key).append(block)
     if emitter is not None:
         emitter.token_issued(token, signing_key.root_key_id, client_id, server_name,
-                             resource_uri, [right.tool_name for right in right_list],
+                             resource_uri, [right.tool for right in right_list],
                              approved_policy_list, expires_at)
     return token

@@ -15,9 +15,9 @@ Usage tips:
 
 import base64
 
+from agentdiet.biscuit import Algorithm, KeyPair, PublicKey
 from agentdiet_issuer.app import create_app
 from agentdiet_issuer.config_loader import load_config
-from biscuit_auth import Algorithm, KeyPair, PublicKey
 from starlette.testclient import TestClient
 
 

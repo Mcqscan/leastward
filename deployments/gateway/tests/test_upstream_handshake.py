@@ -86,7 +86,7 @@ from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 from starlette.testclient import TestClient
 from test_gateway import _append_raw_block, _get_tool_name_list, _make_raw_token
 
-QUERY_POLICY = cv.ToolPolicy("orders", "query_orders", [])
+QUERY_POLICY = cv.ToolPolicy(server="orders", tool="query_orders", constraints=[])
 _TIMEOUT_S = 5
 
 
