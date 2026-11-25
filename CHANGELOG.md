@@ -12,6 +12,16 @@ matters; the commits hold the implementation details.
 
 ### rust/agentdiet
 
+#### Added
+
+- Fuzz targets for schema reading (`schema`), the projection
+  (`projection`), reading blocks back (`decompiler`) and decimals of
+  Python callers (`decimal`), seeded from the vectors by
+  `fuzz/seed_corpus.py`. The nightly run fuzzes all six targets and fails
+  on an allocation past 256 MB or an input taking over 10 s, as on a
+  crash: the long-exponent abort and the schema blow-up below were of
+  these kinds.
+
 #### Changed
 
 - Profile 0.6.1: a size budget for `$ref` expansions,
