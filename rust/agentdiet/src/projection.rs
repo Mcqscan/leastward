@@ -14,7 +14,8 @@ use biscuit_auth::builder::{Fact, Term};
 use crate::date::{self, DateError, DateTime};
 use crate::decimal::{Decimal, ScaleError};
 use crate::errors::{InvalidRequestCode, InvalidRequestError, ProjectionCode, ProjectionError};
-use crate::json::{self, get_member, Number, ReadError, ReadOptions, Value, MAX_DEPTH};
+use crate::json::{self, get_member, Number, NumberKind, ReadError, ReadOptions, Value, MAX_DEPTH};
+use crate::messages::python_float_repr;
 use crate::schema::{self, PathStep, TypeSet};
 
 /// Version of the projection: which facts the authorizer emits.
@@ -464,8 +465,40 @@ pub fn python_path_repr(path: &[PathStep]) -> String {
     }))
 }
 
-fn python_list_repr(item_list: impl Iterator<Item = String>) -> String {
+/// A list of items already written, as Python's `repr` of a list writes it.
+pub fn python_list_repr(item_list: impl Iterator<Item = String>) -> String {
     format!("[{}]", item_list.collect::<Vec<_>>().join(", "))
+}
+
+/// A JSON value as Python's `repr` writes what `json.loads` reads it into
+/// (`None`, `True`, `'text'`, `[1, 2.5]`, `{'a': 1}`), for messages; a
+/// `Decimal` of a Python caller as `Decimal('1.5')`, a non-finite number as
+/// `inf`. Lone surrogates are written as the replacement characters the
+/// value holds.
+pub fn python_repr(value: &Value) -> String {
+    match value {
+        Value::Null => "None".to_owned(),
+        Value::Bool(flag) => if *flag { "True" } else { "False" }.to_owned(),
+        Value::Number(number) => match number.kind() {
+            NumberKind::Json if number.is_integer_text() => Decimal::parse(number.text())
+                .map(|decimal| decimal.to_positional())
+                .unwrap_or_else(|| number.text().to_owned()),
+            NumberKind::Json => python_float_repr(number.to_f64()),
+            NumberKind::Decimal => format!("Decimal({})", python_str_repr(number.text())),
+            NumberKind::NonFinite => "inf".to_owned(),
+        },
+        Value::String(text) => python_str_repr(text.as_str()),
+        Value::Array(item_list) => python_list_repr(item_list.iter().map(python_repr)),
+        Value::Object(members) => {
+            let member_list: Vec<String> = members
+                .iter()
+                .map(|(key, item)| {
+                    format!("{}: {}", python_str_repr(key.as_str()), python_repr(item))
+                })
+                .collect();
+            format!("{{{}}}", member_list.join(", "))
+        }
+    }
 }
 
 /// A string as Python's `repr` writes it.
@@ -499,6 +532,27 @@ pub fn python_str_repr(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn python_repr_of_json_values() {
+        let value = parse_request_body(
+            r#"{"a": [null, true, false, 0, -3, 1.5, 1e2, "it's", "x"], "b": {}}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            python_repr(&value),
+            r#"{'a': [None, True, False, 0, -3, 1.5, 100.0, "it's", 'x'], 'b': {}}"#
+        );
+        assert_eq!(
+            python_repr(&Value::Number(Number::from_decimal_text("1.50"))),
+            "Decimal('1.50')"
+        );
+        assert_eq!(python_repr(&Value::Number(Number::non_finite())), "inf");
+        assert_eq!(
+            python_path_repr(&[PathStep::Key("a".to_owned()), PathStep::Index(0)]),
+            "['a', 0]"
+        );
+    }
 
     #[test]
     fn call_params() {

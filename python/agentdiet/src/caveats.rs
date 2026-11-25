@@ -10,6 +10,7 @@ use agentdiet::decompiler;
 use agentdiet::errors::{PolicyCode, PolicyError};
 use agentdiet::json::{JsonString, Value};
 use agentdiet::model::{self, Constraint, Scalar, ToolPolicy};
+use agentdiet::projection::python_str_repr;
 use agentdiet::schema::SCHEMA_HASH_LENGTH;
 use agentdiet::{grammars, json_form, messages};
 use agentdiet_python_macros::catch_panics;
@@ -102,21 +103,21 @@ fn read_date_text(value: &Bound<'_, PyAny>) -> PyResult<Option<String>> {
         return Err(date_error(
             py,
             PolicyCode::UnprojectableValue,
-            format!("datetime without timezone: {text:?}"),
+            format!("datetime without timezone: {}", python_str_repr(&text)),
         ));
     };
     if parsed.fraction.bytes().any(|digit| digit != b'0') {
         return Err(date_error(
             py,
             PolicyCode::SubSecondDateTime,
-            format!("sub-second date-time: {text:?}"),
+            format!("sub-second date-time: {}", python_str_repr(&text)),
         ));
     }
     if let Err(error) = agentdiet::date::parse_datalog_date(&text) {
         return Err(date_error(
             py,
             PolicyCode::UnprojectableValue,
-            format!("{error}: {text:?}"),
+            format!("{error}: {}", python_str_repr(&text)),
         ));
     }
     Ok(Some(text))
@@ -162,7 +163,10 @@ fn constraint_date_texts(constraint: &Bound<'_, PyAny>) -> PyResult<Vec<String>>
         return Err(date_error(
             py,
             PolicyCode::InvalidParameter,
-            format!("value given both as a string and as a date: {text:?}"),
+            format!(
+                "value given both as a string and as a date: {}",
+                python_str_repr(text)
+            ),
         ));
     }
     Ok(text_list)
@@ -516,7 +520,8 @@ fn quantifier(name: &str) -> PyResult<Quantifier> {
         "exists" => Ok(Quantifier::Exists),
         "reject" => Ok(Quantifier::Reject),
         _ => Err(PyValueError::new_err(format!(
-            "unknown quantifier {name:?}"
+            "unknown quantifier {}",
+            python_str_repr(name)
         ))),
     }
 }

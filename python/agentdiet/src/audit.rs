@@ -7,6 +7,7 @@ use agentdiet::authorization::Origin;
 use agentdiet::date;
 use agentdiet::errors::ProjectionCode;
 use agentdiet::json::Value;
+use agentdiet::projection::python_str_repr;
 use agentdiet::resource_server::{CallDecision, DenialCause, FailedCheck, RejectionClass};
 use agentdiet_python_macros::catch_panics;
 use pyo3::exceptions::PyValueError;
@@ -19,7 +20,7 @@ use crate::convert::value_to_py;
 use crate::tool_schema::{date_time_from_py, json_from_py, path_from_py};
 
 fn unknown(kind: &str, value: &str) -> PyErr {
-    PyValueError::new_err(format!("unknown {kind}: {value:?}"))
+    PyValueError::new_err(format!("unknown {kind}: {}", python_str_repr(value)))
 }
 
 fn denial_cause(text: &str) -> PyResult<DenialCause> {

@@ -10,7 +10,8 @@ Intention:
     suggested types (by format, then name, then kind), and that
     `get_unconstrained_argument_list()` reports the arguments with a format
     or name suggestion and no constraint. `constraint_to_json()` gives back
-    the JSON form, with every key of the type.
+    the JSON form, with every key of the type. Refusal messages quote values,
+    keys and paths as Python's `repr` writes them.
 
 Usage tips:
     uv run pytest tests/test_json_form.py -v
@@ -402,3 +403,40 @@ def test_parsed_policy_compiles():
     source = str(cv.compile_caveat_block(policy_list, {("s", "t"): SCHEMA}))
     assert "$v <= 100" in source
     assert "$v <= 12500000" in source
+
+
+@pytest.mark.parametrize(
+    ("constraint_json", "message"),
+    [
+        ({"type": None, "path": ["customer"]}, "unknown constraint type: None"),
+        ({"path": ["customer"]}, "unknown constraint type: None"),
+        ({"type": ["x", 1, True], "path": ["customer"]},
+         "unknown constraint type: ['x', 1, True]"),
+        ({"type": "equals", "path": ["customer"], "value": "a", "zz": 1, "aa": 2},
+         "equals: unknown keys ['aa', 'zz']"),
+        ({"type": "at_most", "path": ["limit"], "max": "it's"},
+         "'max' is not a decimal number: \"it's\""),
+        ({"type": "path_beneath", "path": ["customer"], "root": "data"},
+         "path_beneath: root must be an absolute POSIX path: 'data'"),
+        ({"type": "equals", "path": ["filter", "nope"], "value": "a"},
+         "unknown argument path: ['filter', 'nope']"),
+        ({"type": "at_most", "path": ["customer"], "max": 1},
+         "numeric bound needs an argument typed integer or number only: ['customer']"),
+        ({"type": "date_range", "path": ["since"], "after": "yesterday"},
+         "not an RFC 3339 date-time: 'yesterday'"),
+    ],
+)
+def test_messages_quote_values_as_python_does(constraint_json, message):
+    # the consent page and agents show these messages: values as Python's
+    # repr writes them, not Rust's debug form
+    with pytest.raises(ValueError) as raised:
+        policy_list = json_form.tool_policy_list_from_json(
+            [{"server": "s", "tool": "t", "constraints": [constraint_json]}])
+        cv.compile_caveat_block(policy_list, {("s", "t"): SCHEMA})
+    assert str(raised.value) == message
+
+
+def test_missing_schema_message_quotes_names_as_python_does():
+    policy_list = [cv.ToolPolicy(server="s", tool="t")]
+    with pytest.raises(ValueError, match=r"^no inputSchema for tool: \('s', 't'\)$"):
+        cv.compile_caveat_block(policy_list, {})
