@@ -9,7 +9,9 @@ Intention:
     (each failed check in plain words, named by block: issuer grant,
     attenuation block, server; unrecognized checks quoted, a date naming no
     instant among them; deduplicated and capped; time limit; tool not
-    granted; raw error logged) and its time limit. The gateway's own tests
+    granted; raw error logged) and its time limit; decisions and listings
+    made from several threads at once on one token, the core running
+    without the GIL, equal to the serial ones. The gateway's own tests
     check the same behaviour end to end, through HTTP.
 
 Implementation details:
@@ -25,6 +27,7 @@ Usage tips:
     uv run pytest tests/test_resource_server.py
 """
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -525,3 +528,34 @@ def test_denial_logs_the_raw_error(make_token, issuer_by_key_id_dict, caplog):
     (record,) = [record for record in caplog.records if record.name == rs.__name__]
     assert "call denied: server='orders' tool='query_orders'" in record.getMessage()
     assert "$v <= 100000000" in record.getMessage()
+
+
+def test_parallel_decisions_on_one_token_match_serial_ones(make_token, issuer_by_key_id_dict):
+    caveat_policy = cv.ToolPolicy(server="orders", tool="query_orders",
+                                  constraints=[cv.Forbid(path=["customer"], value="bob")])
+    token_b64 = make_token([QUERY_POLICY], caveat_policy_list=[caveat_policy])
+    token, _ = rs.verify_token(token_b64, issuer_by_key_id_dict, "orders")
+    call_list = [
+        ("query_orders", {"customer": "alice", "amount": 50}, QUERY_SCHEMA),
+        ("query_orders", {"customer": "alice", "amount": 500}, QUERY_SCHEMA),
+        ("query_orders", {"customer": "bob"}, QUERY_SCHEMA),
+        ("query_orders", {"customer": 3}, QUERY_SCHEMA),
+        ("delete_orders", {"customer": "alice"}, DELETE_SCHEMA),
+    ]
+
+    def decide(index):
+        tool_name, arguments_dict, schema_dict = call_list[index % len(call_list)]
+        decision = rs.decide_call(token, "orders", tool_name, arguments_dict, schema_dict,
+                                  RESOURCE_URI)
+        listed_tool_set = rs.get_listed_tool_set(token, "orders", ORDERS_TOOL_LIST,
+                                                 RESOURCE_URI)
+        return decision.cause, decision.reason, decision.code, sorted(listed_tool_set)
+
+    serial_list = [decide(index) for index in range(len(call_list))]
+    assert len({result[:2] for result in serial_list}) == len(call_list)
+
+    # the core runs without the GIL: the threads authorize on one token at
+    # once; the 20 ms time limit is far above these checks' cost
+    with ThreadPoolExecutor(max_workers=8) as executor:
+        parallel_list = list(executor.map(decide, range(40 * len(call_list))))
+    assert parallel_list == serial_list * 40
