@@ -2,6 +2,10 @@
 # module is built from the Rust core: one abi3 wheel per platform, for
 # Python 3.11 and later (manylinux x86_64 and aarch64, musllinux x86_64,
 # macOS arm64 and x86_64, Windows x86_64), and the source distribution.
+# Each wheel is then installed, without the sources, on the platform it is
+# for, and the library's tests run against it: macOS x86_64 on an Intel
+# runner (the wheel is cross-built on an arm one), musllinux in a
+# python:3.11-alpine container (musl threads get small stacks).
 # It runs when a release tag is pushed and by hand:
 #   gh workflow run wheels.yaml --ref <branch>
 # The wheels are kept as artifacts of the run; nothing is published.
@@ -75,3 +79,68 @@ jobs:
         with:
           name: sdist
           path: python/agentdiet/dist
+
+  test:
+    name: test (${{ matrix.name }})
+    needs: wheel
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: manylinux x86_64
+            runner: ubuntu-latest
+            artifact: wheel-ubuntu-latest-x86_64-auto
+          - name: manylinux aarch64
+            runner: ubuntu-24.04-arm
+            artifact: wheel-ubuntu-24.04-arm-aarch64-auto
+          - name: musllinux x86_64
+            runner: ubuntu-latest
+            container: python:3.11-alpine
+            artifact: wheel-ubuntu-latest-x86_64-musllinux_1_2
+          - name: macOS arm64
+            runner: macos-latest
+            artifact: wheel-macos-latest-aarch64-
+          - name: macOS x86_64
+            runner: macos-15-intel
+            artifact: wheel-macos-latest-x86_64-
+          - name: Windows x86_64
+            runner: windows-latest
+            artifact: wheel-windows-latest-x64-
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.container }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install bash and uv (Alpine)
+        if: ${{ matrix.container }}
+        shell: sh
+        run: |
+          apk add --no-cache bash git
+          pip install --root-user-action=ignore uv==0.8.13
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      # the checkout belongs to another user than the container's root
+      - name: Trust the checkout (Alpine)
+        if: ${{ matrix.container }}
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
+        if: ${{ !matrix.container }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: ${{ matrix.artifact }}
+          path: wheel
+      # the test dependencies from the lock file, agentdiet from the wheel
+      # only: the tests import the installed package (src layout), no build
+      - name: Install the wheel and the test dependencies
+        run: |
+          uv sync --locked --package agentdiet --no-install-package agentdiet
+          uv pip install --no-deps wheel/*.whl
+      # the time of the block at the compiler's cost budget depends on the
+      # runner's hardware (19 ms on the Intel macOS one), not on the wheel
+      - name: Test
+        working-directory: python/agentdiet
+        run: |
+          uv run --no-sync python -c "import agentdiet._core as core; print(core.__file__)"
+          uv run --no-sync pytest -q --deselect \
+            tests/test_limits.py::test_block_at_the_cost_budget_stays_within_the_time_limit

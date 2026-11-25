@@ -80,7 +80,7 @@ def canonical(schema, definition_dict):
 
 
 def get_core_definition_by_title():
-    schema = json.loads(CORE_SCHEMA_PATH.read_text())
+    schema = json.loads(CORE_SCHEMA_PATH.read_text(encoding="utf-8"))
     definition_dict = schema["$defs"]
     by_title = {definition["title"]: canonical(definition, definition_dict)
                 for definition in definition_dict["Constraint"]["oneOf"]}

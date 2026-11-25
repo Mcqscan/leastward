@@ -209,7 +209,7 @@ def test_verify_token_refuses_a_compressed_token_of_another_key(token, issuer_by
 
 def test_dictionary_files_are_frozen():
     spec_path_list = sorted(SPEC_DICTIONARY_DIR.glob("dictionary_*.bin"))
-    profile_text = PROFILE_PATH.read_text()
+    profile_text = PROFILE_PATH.read_text(encoding="utf-8")
 
     assert [path.name for path in spec_path_list] == [
         f"dictionary_{version}.bin" for version in sorted(compression.DICTIONARY_SHA256)]

@@ -25,7 +25,7 @@ REFERENCE_LIST = ["reference_evaluator", "reference_grammars"]
 
 def get_imported_module_list(module_name):
     """Return the top-level names of the modules a test module imports."""
-    tree = ast.parse((TESTS_DIR / f"{module_name}.py").read_text())
+    tree = ast.parse((TESTS_DIR / f"{module_name}.py").read_text(encoding="utf-8"))
     name_list = []
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
