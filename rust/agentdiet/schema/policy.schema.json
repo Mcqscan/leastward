@@ -578,6 +578,7 @@
       "description": "The tool `tool`, on a server implied by context, under `constraints`.",
       "properties": {
         "constraints": {
+          "default": [],
           "items": {
             "$ref": "#/$defs/Constraint"
           },
@@ -598,6 +599,7 @@
       "description": "The tool `tool` on server `server` is allowed, under `constraints`.",
       "properties": {
         "constraints": {
+          "default": [],
           "items": {
             "$ref": "#/$defs/Constraint"
           },

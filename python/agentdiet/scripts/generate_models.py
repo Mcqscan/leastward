@@ -11,17 +11,20 @@ Implementation details:
       group with ruff (the pre-commit hook's version), with fixed options: pydantic v2 models named after the schema
       titles (`AtMost`, `ToolPolicy`, ...), the JSON form's field names,
       frozen, unknown fields refused, the `type` tag defaulted (keyword
-      construction without it), numeric bounds as `Decimal`, attribute
+      construction without it), attribute
       docstrings from the schema's descriptions, the discriminated union
       `Constraint` on `type`.
     - every class derives from `agentdiet.caveats.model_base.PolicyModel`,
       which validates and normalises through the core.
-    - values (`Scalar`) also take a `datetime`, a date of the core
-      (`model_base.Scalar`).
-    - date bounds stay their RFC 3339 text (`DateRange.after`, `before`),
-      checked by the compiler as the JSON form's are: a parsed `datetime`
-      would lose digits past the microsecond and refuse naive text before
-      the compiler can give its code.
+    - types replaced by hand-written ones of `model_base`, whose JSON
+      Schema keeps the core's keywords and descriptions (the generator would
+      put an alias's description in a docstring, out of the JSON Schema):
+      paths (`ArgumentPath`), numeric bounds (`Bound`, a `Decimal`), values
+      (`Scalar`, which also takes a `datetime`, a date of the core), date
+      bounds (`DateBound`, their RFC 3339 text, checked by the compiler as
+      the JSON form's are: a parsed `datetime` would lose digits past the
+      microsecond and refuse naive text before the compiler can give its
+      code).
     - the output is formatted by ruff, its imports sorted with the
       project's configuration, and written to
       `src/agentdiet/caveats/models.py`; `tests/test_generated_models.py`
@@ -52,10 +55,13 @@ OPTION_LIST = [
     "--output-model-type", "pydantic_v2.BaseModel",
     "--target-python-version", "3.11",
     "--base-class", "agentdiet.caveats.model_base.PolicyModel",
-    "--type-overrides", json.dumps({"Bound": "decimal.Decimal",
-                                   "Scalar": "agentdiet.caveats.model_base.Scalar",
-                                   "DateRange.after": "builtins.str",
-                                   "DateRange.before": "builtins.str"}),
+    "--type-overrides", json.dumps({
+        "ArgumentPath": "agentdiet.caveats.model_base.ArgumentPath",
+        "Bound": "agentdiet.caveats.model_base.Bound",
+        "Scalar": "agentdiet.caveats.model_base.Scalar",
+        "DateRange.after": "agentdiet.caveats.model_base.DateBound",
+        "DateRange.before": "agentdiet.caveats.model_base.DateBound",
+    }),
     "--use-title-as-name",
     "--use-schema-description",
     "--use-field-description",

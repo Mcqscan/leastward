@@ -17,22 +17,79 @@ Implementation details:
     - a date bound without an offset is kept as its text: the compiler
       refuses it with its code (`unprojectable_value`), as for the JSON
       form.
+    - the JSON Schema of each class (shown to models as a function
+      declaration) is compared with its definition in the core's schema,
+      both in one canonical form: references resolved, titles and
+      discriminators dropped, `oneOf` read as `anyOf`, a nullable `type`
+      list as an `anyOf` with `null`. Two differences are left out: Rust's
+      integer formats (`uint16`, `uint64`; not JSON Schema formats), and the
+      constraints of a policy, compared class by class.
 
 Usage tips:
     uv run pytest tests/test_policy_models.py -v
 """
 
+import json
 import typing
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 from agentdiet.caveats import caveats as cv
 from agentdiet.caveats import json_form
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
 
+CORE_SCHEMA_PATH = (Path(__file__).resolve().parents[3] / "rust" / "agentdiet" / "schema"
+                    / "policy.schema.json")
 
 def make_policy(constraint):
     return {"server": "s", "tool": "t", "constraints": [constraint]}
+
+
+def canonical(schema, definition_dict):
+    """Return a JSON Schema in the canonical form of the comparison."""
+    if isinstance(schema, list):
+        return [canonical(item, definition_dict) for item in schema]
+    if not isinstance(schema, dict):
+        return schema
+
+    while "$ref" in schema:
+        sibling_dict = {key: value for key, value in schema.items() if key != "$ref"}
+        schema = {**definition_dict[schema["$ref"].rsplit("/", 1)[1]], **sibling_dict}
+
+    result = {key: canonical(value, definition_dict) for key, value in schema.items()
+              if key not in ("title", "discriminator", "$defs")}
+    if str(result.get("format", "")).startswith("uint"):
+        del result["format"]
+    if "oneOf" in result:
+        result["anyOf"] = result.pop("oneOf")
+    if "required" in result:
+        result["required"] = sorted(result["required"])
+    if isinstance(result.get("type"), list):
+        type_list = result.pop("type")
+        annotation_dict = {key: result.pop(key) for key in ("description", "default")
+                           if key in result}
+        branch_list = [{**result, "type": item} for item in type_list if item != "null"]
+        result = {"anyOf": [*branch_list, {"type": "null"}], **annotation_dict}
+    properties = result.get("properties", {})
+    if "constraints" in properties:
+        properties["constraints"] = {key: value for key, value in properties["constraints"].items()
+                                     if key != "items"}
+
+    return result
+
+
+def get_core_definition_by_title():
+    schema = json.loads(CORE_SCHEMA_PATH.read_text())
+    definition_dict = schema["$defs"]
+    by_title = {definition["title"]: canonical(definition, definition_dict)
+                for definition in definition_dict["Constraint"]["oneOf"]}
+    for title in ("ToolPolicy", "ToolConstraints"):
+        by_title[title] = canonical(definition_dict[title], definition_dict)
+    return by_title
+
+
+CORE_DEFINITION_BY_TITLE = get_core_definition_by_title()
 
 
 def test_constraint_union_covers_every_type():
@@ -143,6 +200,26 @@ def test_typed_constraint_dump_parses_with_json_form(constraint, expected):
 def test_malformed_typed_constraint_is_rejected(constraint):
     with pytest.raises(ValidationError):
         cv.ToolPolicy.model_validate(make_policy(constraint))
+
+
+@pytest.mark.parametrize("title", sorted(CORE_DEFINITION_BY_TITLE))
+def test_json_schema_says_what_the_core_says(title):
+    schema = getattr(cv, title).model_json_schema()
+    assert canonical(schema, schema.get("$defs", {})) == CORE_DEFINITION_BY_TITLE[title]
+
+
+def test_function_declaration_requires_the_constraint_type():
+    schema = TypeAdapter(list[cv.ToolConstraints]).json_schema()
+    equals = schema["$defs"]["Equals"]
+    assert "type" in equals["required"]
+    assert "default" not in equals["properties"]["type"]
+    with pytest.raises(ValidationError, match="unknown constraint type"):
+        TypeAdapter(list[cv.ToolConstraints]).validate_python(
+            [{"tool": "t", "constraints": [{"path": ["a"], "value": 1}]}])
+
+
+def test_constraint_type_defaults_in_keyword_construction():
+    assert cv.Equals(path=["a"], value=1).type == "equals"
 
 
 def test_typed_models_describe_themselves():

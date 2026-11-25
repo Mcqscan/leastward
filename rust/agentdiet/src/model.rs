@@ -47,7 +47,7 @@ pub struct ToolPolicy {
     pub server: String,
     #[schemars(length(min = 1))]
     pub tool: String,
-    #[schemars(default)]
+    #[schemars(default, extend("default" = []))]
     pub constraints: Vec<Constraint>,
 }
 
@@ -57,7 +57,7 @@ pub struct ToolPolicy {
 pub struct ToolConstraints {
     #[schemars(length(min = 1))]
     pub tool: String,
-    #[schemars(default)]
+    #[schemars(default, extend("default" = []))]
     pub constraints: Vec<Constraint>,
 }
 
