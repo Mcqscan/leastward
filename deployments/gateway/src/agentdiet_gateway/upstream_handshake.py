@@ -51,14 +51,14 @@ Implementation details:
       - key: `agentdiet.sessions.get_session_key(token)` with `"session":
         "per_token"`, one key for every token with `"shared"`. Concurrent
         first requests of a key open one session (a lock per key).
-      - closed (DELETE) once every token seen with the key has expired, or
-        after `session_idle_seconds` without a request in flight, checked
-        every `_REAP_INTERVAL_S` while the control connection is up; or on
-        eviction; or at shutdown. Calls in flight finish first: a closed
-        session takes no new request, and is deleted when its last one
-        ends. A session without an id (stateless server) is only forgotten:
-        no DELETE. Each opening and closing is logged (INFO) with the
-        token's `user` and the reason.
+      - closed (DELETE) once every token seen with the key has expired (or its
+        expiry cannot be read), or after `session_idle_seconds` without a
+        request in flight, checked every `_REAP_INTERVAL_S` while the control
+        connection is up; or on eviction; or at shutdown. Calls in flight
+        finish first: a closed session takes no new request, and is deleted
+        when its last one ends. A session without an id (stateless server) is
+        only forgotten: no DELETE. Each opening and closing is logged (INFO)
+        with the token's `user` and the reason.
       - limits, for sessions with an id under `"per_token"`: a user (the
         token's `user` fact; tokens without one count as one user) at
         `max_sessions_per_user` gets their least recently used session
@@ -485,10 +485,12 @@ class HandshakeUpstream(Upstream):
                 if not lock.locked() and not lock.statistics().tasks_waiting:
                     self._lock_by_key_dict.pop(key, None)
 
+        # read before counting the request: an error leaves the session as it was
+        token_id = None if key is _SHARED_SESSION_KEY else tuple(token.revocation_ids)
         session.in_flight += 1
         session.last_used = anyio.current_time()
-        if key is not _SHARED_SESSION_KEY:
-            session.token_by_id_dict.setdefault(tuple(token.revocation_ids), token)
+        if token_id is not None:
+            session.token_by_id_dict.setdefault(token_id, token)
         return session
 
     async def _release(self, session):
@@ -624,8 +626,21 @@ class HandshakeUpstream(Upstream):
                     continue
                 if not session.in_flight and now - session.last_used >= idle_s:
                     await self._close_session(session, "idle")
-                elif all(is_expired(token) for token in session.token_by_id_dict.values()):
+                elif all(self._is_expired(token) for token in session.token_by_id_dict.values()):
                     await self._close_session(session, "token expired")
+
+    def _is_expired(self, token):
+        """Whether a token kept by a session has expired; an error of the core counts as expired.
+
+        The reaper runs in the control connection's task group: an exception
+        would drop the connection at every pass while the session lasts.
+        """
+        try:
+            return is_expired(token)
+        except Exception:
+            logger.exception("server %r: cannot read the expiry of a session's token",
+                             self.config.name)
+            return True
 
     async def _close(self):
         """Close every agent session, at shutdown."""
