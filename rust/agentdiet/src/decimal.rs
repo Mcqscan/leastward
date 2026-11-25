@@ -30,6 +30,13 @@ pub enum ScaleError {
 // exponents beyond are out of any range this module answers for
 const EXPONENT_LIMIT: i64 = 1 << 40;
 
+/// The most digits of a decimal of a Python caller written positionally, as
+/// many as an integer text may hold (`json::MAX_INTEGER_DIGITS`): a
+/// `Decimal` keeps its exponent (`1E+999999999`), so its positional text
+/// could take gigabytes. Policies refuse longer decimals and messages quote
+/// them by their text; scaling (`scale`) never writes them.
+pub const MAX_DECIMAL_DIGITS: u64 = crate::json::MAX_INTEGER_DIGITS as u64;
+
 impl Decimal {
     pub fn zero() -> Self {
         Decimal {
@@ -189,6 +196,19 @@ impl Decimal {
 
     pub fn from_i64(value: i64) -> Self {
         Decimal::parse(&value.to_string()).expect("integer text")
+    }
+
+    /// The number of digits of the positional text (`to_positional`).
+    pub fn positional_digit_count(&self) -> u64 {
+        let length = self.digits.len() as u64;
+        if self.exponent >= 0 {
+            length + self.exponent as u64
+        } else if length as i64 + self.exponent > 0 {
+            length
+        } else {
+            // `0.` and the zeros before the digits
+            1 + self.exponent.unsigned_abs()
+        }
     }
 
     pub fn is_zero(&self) -> bool {
@@ -383,6 +403,18 @@ mod tests {
             Decimal::from_number(&big).unwrap().to_positional(),
             "123456789012345678901234567890"
         );
+    }
+
+    #[test]
+    fn positional_digit_count() {
+        let count = |text: &str| Decimal::parse(text).unwrap().positional_digit_count();
+        assert_eq!(count("1E+4299"), 4300);
+        assert_eq!(count("-12.5"), 3);
+        assert_eq!(count("0.05"), 3);
+        assert_eq!(count("1E-4299"), 4300);
+        assert_eq!(count("0E+999999999999"), 0);
+        assert!(count("1E+999999999999") > MAX_DECIMAL_DIGITS);
+        assert_eq!(scale("1E-999999999999"), Err(ScaleError::TooPrecise));
     }
 
     #[test]

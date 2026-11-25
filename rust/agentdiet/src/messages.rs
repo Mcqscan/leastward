@@ -15,7 +15,7 @@
 //! (`decompiler`): their dates (`Scalar::Date`, the bounds of
 //! `date_range`) are written as Biscuit renders them.
 
-use crate::decimal::Decimal;
+use crate::decimal::{Decimal, MAX_DECIMAL_DIGITS};
 use crate::grammars;
 use crate::json::{Number, NumberKind, Value};
 use crate::json_form::sort_values;
@@ -118,10 +118,15 @@ fn render_value(value: &Value) -> String {
 }
 
 /// A number positionally: integral values without a fraction, no exponent;
-/// `inf` beyond the binary64 range.
+/// `inf` beyond the binary64 range; a number longer than
+/// `MAX_DECIMAL_DIGITS` digits positionally (a `Decimal` of a Python caller,
+/// `1E+999999999`) by its text.
 pub fn render_number(number: &Number) -> String {
     match Decimal::from_number(number) {
-        Some(decimal) => decimal.to_positional(),
+        Some(decimal) if decimal.positional_digit_count() <= MAX_DECIMAL_DIGITS => {
+            decimal.to_positional()
+        }
+        Some(_) => number.text().to_owned(),
         None if number.kind() == &NumberKind::Json && number.text().starts_with('-') => {
             "-inf".to_owned()
         }
