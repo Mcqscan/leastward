@@ -24,7 +24,7 @@ use crate::decimal::{Decimal, MAX_DECIMAL_DIGITS};
 use crate::errors::{PolicyCode, PolicyError};
 use crate::grammars;
 use crate::json::{get_member, Members, Number, NumberKind, Value};
-use crate::projection::MAX_SAFE_INTEGER;
+use crate::projection::{python_list_repr, python_repr, python_str_repr, MAX_SAFE_INTEGER};
 use crate::schema::PathStep;
 
 /// Characters no string written into a block may hold: `"`, `\` and line
@@ -518,13 +518,19 @@ pub fn check_text(text: &str, has_surrogate: bool, label: &str) -> Result<(), Po
     {
         return Err(PolicyError::new(
             PolicyCode::ParameterRule,
-            format!("{label} must not contain '\"', '\\' or a line break: {text:?}"),
+            format!(
+                "{label} must not contain '\"', '\\' or a line break: {}",
+                python_str_repr(text)
+            ),
         ));
     }
     if has_surrogate {
         return Err(PolicyError::new(
             PolicyCode::ParameterRule,
-            format!("{label} must be Unicode text, without a UTF-16 surrogate: {text:?}"),
+            format!(
+                "{label} must be Unicode text, without a UTF-16 surrogate: {}",
+                python_str_repr(text)
+            ),
         ));
     }
     Ok(())
@@ -569,7 +575,10 @@ fn require_known_keys(
         .collect();
     if !unknown.is_empty() {
         unknown.sort();
-        return Err(format_error(format!("{label}: unknown keys {unknown:?}")));
+        return Err(format_error(format!(
+            "{label}: unknown keys {}",
+            python_list_repr(unknown.iter().map(|key| python_str_repr(key)))
+        )));
     }
     Ok(())
 }
@@ -780,8 +789,8 @@ fn is_decimal_text(text: &str) -> bool {
 fn get_decimal(members: &Members, key: &str) -> Result<Bound, PolicyError> {
     let not_decimal = |text: &str| {
         format_error(format!(
-            "'{key}' is not a decimal number: \
-                                                         {text:?}"
+            "'{key}' is not a decimal number: {}",
+            python_str_repr(text)
         ))
     };
     match get_member(members, key) {
@@ -878,7 +887,12 @@ pub fn constraint_from_json(value: &Value) -> Result<Constraint, PolicyError> {
         Some(Value::String(text)) if constraint_keys(text.as_str()).is_some() => {
             text.as_str().to_owned()
         }
-        other => return Err(format_error(format!("unknown constraint type: {other:?}"))),
+        other => {
+            return Err(format_error(format!(
+                "unknown constraint type: {}",
+                other.map_or_else(|| "None".to_owned(), python_repr)
+            )))
+        }
     };
     let mut key_list = vec!["type", "path"];
     key_list.extend_from_slice(constraint_keys(&constraint_type).expect("known type"));

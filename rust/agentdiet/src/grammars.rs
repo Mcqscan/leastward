@@ -25,6 +25,7 @@ use biscuit_auth::{AuthorizerBuilder, AuthorizerLimits};
 use regex::Regex;
 
 use crate::errors::{PolicyCode, PolicyError};
+use crate::projection::{python_list_repr, python_str_repr};
 
 const SUBDOMAINS: &str = r"(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)*";
 // dot-atom of RFC 5322, without the characters mail parsers disagree on
@@ -83,13 +84,14 @@ fn grammar_error(message: String) -> PolicyError {
 pub fn normalize_domain(domain: &str) -> Result<String, PolicyError> {
     if domain.is_empty() {
         return Err(grammar_error(format!(
-            "domain must be a non-empty string: {domain:?}"
+            "domain must be a non-empty string: {}",
+            python_str_repr(domain)
         )));
     }
     if !domain.is_ascii() {
         return Err(grammar_error(format!(
-            "domain must be ASCII; give international domains in A-labels (xn--...): \
-             {domain:?}"
+            "domain must be ASCII; give international domains in A-labels (xn--...): {}",
+            python_str_repr(domain)
         )));
     }
     let ascii_domain = domain.to_ascii_lowercase();
@@ -104,8 +106,8 @@ pub fn normalize_domain(domain: &str) -> Result<String, PolicyError> {
             .is_some_and(|first| first.is_ascii_alphabetic());
     if !is_valid {
         return Err(grammar_error(format!(
-            "invalid domain {domain:?}: expected LDH labels, the last one starting with a \
-             letter"
+            "invalid domain {}: expected LDH labels, the last one starting with a letter",
+            python_str_repr(domain)
         )));
     }
     Ok(ascii_domain)
@@ -140,7 +142,10 @@ pub fn normalize_scheme_list(scheme_list: &[String]) -> Result<Vec<String>, Poli
         // Python's `str.lower()`: Unicode lower case (the Kelvin sign is `k`)
         let lowered = scheme.to_lowercase();
         if !SCHEME.is_match(&lowered) {
-            return Err(grammar_error(format!("invalid URL scheme: {scheme:?}")));
+            return Err(grammar_error(format!(
+                "invalid URL scheme: {}",
+                python_str_repr(scheme)
+            )));
         }
         if !result.contains(&lowered) {
             result.push(lowered);
@@ -161,7 +166,9 @@ pub fn normalize_default_scheme(
     let lowered = default_scheme.to_lowercase();
     if !scheme_list.contains(&lowered) {
         return Err(grammar_error(format!(
-            "the default scheme must be one of the schemes {scheme_list:?}: {default_scheme:?}"
+            "the default scheme must be one of the schemes {}: {}",
+            python_list_repr(scheme_list.iter().map(|scheme| python_str_repr(scheme))),
+            python_str_repr(default_scheme)
         )));
     }
     Ok(Some(lowered))
@@ -195,7 +202,8 @@ pub fn normalize_port_list(port_list: Option<&[i128]>) -> Result<Option<Vec<u16>
 pub fn normalize_root(root: &str) -> Result<String, PolicyError> {
     if !root.starts_with('/') {
         return Err(grammar_error(format!(
-            "root must be an absolute POSIX path: {root:?}"
+            "root must be an absolute POSIX path: {}",
+            python_str_repr(root)
         )));
     }
     if root == "/" {
@@ -205,7 +213,9 @@ pub fn normalize_root(root: &str) -> Result<String, PolicyError> {
     for segment in root[1..].split('/') {
         if !PATH_SEGMENT_PATTERN.is_match(segment) {
             return Err(grammar_error(format!(
-                "invalid root segment {segment:?} in {root:?}"
+                "invalid root segment {} in {}",
+                python_str_repr(segment),
+                python_str_repr(root)
             )));
         }
     }
@@ -216,7 +226,10 @@ pub fn normalize_root(root: &str) -> Result<String, PolicyError> {
 /// `//`.
 pub fn normalize_prefix(prefix: &str) -> Result<String, PolicyError> {
     if !NAME.is_match(prefix) || prefix.contains("..") || prefix.contains("//") {
-        return Err(grammar_error(format!("invalid name prefix: {prefix:?}")));
+        return Err(grammar_error(format!(
+            "invalid name prefix: {}",
+            python_str_repr(prefix)
+        )));
     }
     Ok(prefix.to_owned())
 }
@@ -454,7 +467,12 @@ pub fn matches(pattern: &str, value: &str) -> bool {
 /// evaluates an invalid pattern to false without an error, which would make
 /// a check deny every call.
 pub fn check_pattern(pattern: &str, sample: &str) -> Result<(), PolicyError> {
-    let refused = || grammar_error(format!("generated pattern refused by biscuit: {pattern:?}"));
+    let refused = || {
+        grammar_error(format!(
+            "generated pattern refused by biscuit: {}",
+            python_str_repr(pattern)
+        ))
+    };
     let mut check =
         Check::try_from("check if sample($v), $v.matches({pattern})").map_err(|_| refused())?;
     check

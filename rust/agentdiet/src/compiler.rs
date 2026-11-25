@@ -34,10 +34,10 @@ use biscuit_auth::builder::{BiscuitBuilder, BlockBuilder, Check, Term};
 use regex::Regex;
 
 use crate::date::{self, DateTime};
-use crate::errors::{PolicyCode, PolicyError};
+use crate::errors::{PolicyCode, PolicyError, ProjectionCode};
 use crate::json::Value;
 use crate::model::{self, ArgumentPath, Bound, Constraint, Scalar, ToolPolicy};
-use crate::projection::{self, Leaf};
+use crate::projection::{self, python_path_repr, python_str_repr, Leaf};
 use crate::schema::{self, PathStep, SCHEMA_HASH_LENGTH};
 
 /// Version of the compiler, written as `ad:compiler(3)` in grant blocks.
@@ -224,8 +224,9 @@ pub fn check_block(
                 PolicyError::new(
                     PolicyCode::NoSchema,
                     format!(
-                        "no inputSchema for tool: ({:?}, {:?})",
-                        policy.server, policy.tool
+                        "no inputSchema for tool: ({}, {})",
+                        python_str_repr(&policy.server),
+                        python_str_repr(&policy.tool)
                     ),
                 )
             })?;
@@ -339,7 +340,7 @@ fn get_argument_schema<'a>(
     schema::get_sub_schema(schema, &path.0).ok_or_else(|| {
         PolicyError::new(
             PolicyCode::UnknownPath,
-            format!("unknown argument path: {:?}", path.0),
+            format!("unknown argument path: {}", python_path_repr(&path.0)),
         )
     })
 }
@@ -363,7 +364,10 @@ fn get_scalar_schema<'a>(schema: &'a Value, path: &ArgumentPath) -> Result<&'a V
         };
         return Err(PolicyError::new(
             code,
-            format!("constraint needs a scalar-typed argument: {:?}", path.0),
+            format!(
+                "constraint needs a scalar-typed argument: {}",
+                python_path_repr(&path.0)
+            ),
         ));
     }
     Ok(sub_schema)
@@ -415,7 +419,10 @@ fn get_string_kind(
     };
     Err(type_error(
         sub_schema,
-        format!("constraint needs {expected} (not date-time): {:?}", path.0),
+        format!(
+            "constraint needs {expected} (not date-time): {}",
+            python_path_repr(&path.0)
+        ),
     ))
 }
 
@@ -445,7 +452,10 @@ fn convert_value(value: &Scalar, schema: &Value, path: &ArgumentPath) -> Result<
     if !type_list.iter().any(|name| type_set.contains(name)) {
         return Err(PolicyError::new(
             PolicyCode::WrongType,
-            format!("{kind} value needs {expected} argument: {:?}", path.0),
+            format!(
+                "{kind} value needs {expected} argument: {}",
+                python_path_repr(&path.0)
+            ),
         ));
     }
 
@@ -455,7 +465,10 @@ fn convert_value(value: &Scalar, schema: &Value, path: &ArgumentPath) -> Result<
     if matches!(value, Scalar::Date(_)) && !is_date_time {
         return Err(PolicyError::new(
             PolicyCode::WrongType,
-            format!("date value needs a date-time argument: {:?}", path.0),
+            format!(
+                "date value needs a date-time argument: {}",
+                python_path_repr(&path.0)
+            ),
         ));
     }
     convert_leaf(&leaf_of(value), schema)
@@ -464,8 +477,15 @@ fn convert_value(value: &Scalar, schema: &Value, path: &ArgumentPath) -> Result<
 /// Converts a value or bound like a projected argument; a date-time must be
 /// whole seconds, read from its text.
 fn convert_leaf(leaf: &Leaf, schema: &Value) -> Result<Term, PolicyError> {
-    let term = projection::convert_leaf_value(leaf, schema)
-        .map_err(|error| PolicyError::new(PolicyCode::UnprojectableValue, error.message))?;
+    let term = projection::convert_leaf_value(leaf, schema).map_err(|error| {
+        let message = match (error.code, leaf) {
+            (ProjectionCode::InvalidDateTime, Leaf::String(text)) => {
+                format!("{}: {}", error.message, python_str_repr(text))
+            }
+            _ => error.message,
+        };
+        PolicyError::new(PolicyCode::UnprojectableValue, message)
+    })?;
     if let (Term::Date(_), Leaf::String(text)) = (&term, leaf) {
         let fraction = date::parse_rfc3339(text)
             .map(|parsed| parsed.fraction)
@@ -473,7 +493,7 @@ fn convert_leaf(leaf: &Leaf, schema: &Value) -> Result<Term, PolicyError> {
         if fraction.bytes().any(|digit| digit != b'0') {
             return Err(PolicyError::new(
                 PolicyCode::SubSecondDateTime,
-                format!("sub-second date-time: {text:?}"),
+                format!("sub-second date-time: {}", python_str_repr(text)),
             ));
         }
     }
@@ -597,7 +617,10 @@ fn make_bound_condition(
     if min.is_none() && max.is_none() {
         return Err(PolicyError::new(
             PolicyCode::NoBounds,
-            format!("bound constraint without bounds: {:?}", path.0),
+            format!(
+                "bound constraint without bounds: {}",
+                python_path_repr(&path.0)
+            ),
         ));
     }
     let sub_schema = get_scalar_schema(schema, path)?;
@@ -608,7 +631,10 @@ fn make_bound_condition(
     if is_date && !is_date_time {
         return Err(PolicyError::new(
             PolicyCode::WrongType,
-            format!("DateRange needs a date-time string argument: {:?}", path.0),
+            format!(
+                "DateRange needs a date-time string argument: {}",
+                python_path_repr(&path.0)
+            ),
         ));
     }
     if !is_date
@@ -619,8 +645,8 @@ fn make_bound_condition(
         return Err(PolicyError::new(
             PolicyCode::WrongType,
             format!(
-                "numeric bound needs an argument typed integer or number only: {:?}",
-                path.0
+                "numeric bound needs an argument typed integer or number only: {}",
+                python_path_repr(&path.0)
             ),
         ));
     }
@@ -645,7 +671,10 @@ fn make_bound_condition(
         if low > high {
             return Err(PolicyError::new(
                 PolicyCode::EmptyRange,
-                format!("lower bound above the upper bound: {:?}", path.0),
+                format!(
+                    "lower bound above the upper bound: {}",
+                    python_path_repr(&path.0)
+                ),
             ));
         }
     }
@@ -667,7 +696,10 @@ fn compile_max_items(
     if !is_array_schema(sub_schema) {
         return Err(type_error(
             sub_schema,
-            format!("MaxItems needs an array argument: {:?}", path.0),
+            format!(
+                "MaxItems needs an array argument: {}",
+                python_path_repr(&path.0)
+            ),
         ));
     }
     // indexes are contiguous: an item at max_count means one too many
@@ -758,7 +790,10 @@ pub fn compile_constraint(
             if !is_array_schema(sub_schema) {
                 return Err(type_error(
                     sub_schema,
-                    format!("AllItemsIn needs an array argument: {:?}", path.0),
+                    format!(
+                        "AllItemsIn needs an array argument: {}",
+                        python_path_repr(&path.0)
+                    ),
                 ));
             }
             let mut item_path = path.0.clone();
