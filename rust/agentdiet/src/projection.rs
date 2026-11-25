@@ -56,7 +56,7 @@ fn map_read_error(error: ReadError) -> RequestError {
         ReadError::Syntax { .. } => RequestError::NotJson(error.to_string()),
         ReadError::DuplicateName(name) => InvalidRequestError::new(
             InvalidRequestCode::DuplicateName,
-            format!("duplicate member name {name:?}"),
+            format!("duplicate member name {}", python_str_repr(&name)),
         )
         .into(),
         ReadError::TooDeep => InvalidRequestError::new(
