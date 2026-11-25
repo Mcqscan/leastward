@@ -33,7 +33,7 @@ def get_case_set():
 
 def get_cited_set(file_name):
     """Return the vector cases a file of spec/ cites."""
-    return set(CITATION_PATTERN.findall((SPEC_DIR / file_name).read_text()))
+    return set(CITATION_PATTERN.findall((SPEC_DIR / file_name).read_text(encoding="utf-8")))
 
 
 def test_every_case_is_cited_by_the_profile():

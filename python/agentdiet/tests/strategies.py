@@ -314,7 +314,7 @@ def schemas(draw, max_leaves=10, min_properties=0):
 
 def load_vector_inputs(family):
     """Return the `input` of every case of a vector family."""
-    return [json.loads(path.read_text())["input"]
+    return [json.loads(path.read_text(encoding="utf-8"))["input"]
             for path in sorted((VECTOR_DIR / family).glob("*.json"))]
 
 

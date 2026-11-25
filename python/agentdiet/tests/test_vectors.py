@@ -125,7 +125,7 @@ FAMILY_LIST = ["normalization", "projection", "compilation", "authorization", "d
                "listing", "refusal", "verification", "rejection", "audit"]
 CASE_KEY_LIST = ["name", "input", "expected", "notes"]
 
-_KEY_DICT = json.loads((VECTOR_DIR / "keys.json").read_text())
+_KEY_DICT = json.loads((VECTOR_DIR / "keys.json").read_text(encoding="utf-8"))
 PRIVATE_KEY = PrivateKey.from_bytes(bytes.fromhex(_KEY_DICT["private_key"]), Algorithm.Ed25519)
 PUBLIC_KEY = PublicKey.from_bytes(bytes.fromhex(_KEY_DICT["public_key"]), Algorithm.Ed25519)
 
@@ -133,7 +133,7 @@ PUBLIC_KEY = PublicKey.from_bytes(bytes.fromhex(_KEY_DICT["public_key"]), Algori
 def load_case_list(family):
     """Return the cases of a family, as pytest parameters named after their file."""
     path_list = sorted((VECTOR_DIR / family).glob("*.json"))
-    return [pytest.param(json.loads(path.read_text()), id=path.stem) for path in path_list]
+    return [pytest.param(json.loads(path.read_text(encoding="utf-8")), id=path.stem) for path in path_list]
 
 
 def parse_time(text):
@@ -162,7 +162,7 @@ def test_family_has_cases_in_the_case_format(family):
     path_list = sorted((VECTOR_DIR / family).glob("*.json"))
     assert path_list
     for path in path_list:
-        case = json.loads(path.read_text())
+        case = json.loads(path.read_text(encoding="utf-8"))
         assert list(case) == CASE_KEY_LIST
         assert case["name"] == path.stem
 
