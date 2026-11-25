@@ -111,7 +111,8 @@ def test_date_time_out_of_python_range_is_unprojectable(value):
 
 def test_date_bound_out_of_python_range_is_refused():
     after = datetime(9999, 12, 31, 23, 59, 59, tzinfo=timezone(timedelta(hours=-1)))
-    policy = cv.ToolPolicy(server="server", tool="tool", constraints=[cv.DateRange(path=["when"], after=after)])
+    policy = cv.ToolPolicy(server="server", tool="tool",
+                           constraints=[cv.DateRange(path=["when"], after=after)])
     schema = {"type": "object", "properties": {"when": {"type": "string",
                                                         "format": "date-time"}}}
     with pytest.raises(errors.PolicyError) as error_info:

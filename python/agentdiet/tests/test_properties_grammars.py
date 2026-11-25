@@ -132,7 +132,8 @@ prefix = st.text(alphabet=string.ascii_letters + string.digits + "._/-", min_siz
 
 @given(domain_list, st.booleans())
 def test_email_parameters_read_back(domains, include_subdomains):
-    constraint = cv.EmailInDomain(path=["v"], domains=domains, include_subdomains=include_subdomains)
+    constraint = cv.EmailInDomain(path=["v"], domains=domains,
+                                  include_subdomains=include_subdomains)
     pattern = gr.build_email_pattern(constraint.domains, include_subdomains)
     assert gr.parse_email_pattern(pattern) == (constraint.domains, include_subdomains)
     list_pattern = gr.build_email_list_pattern(constraint.domains, include_subdomains)

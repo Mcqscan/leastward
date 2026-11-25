@@ -187,7 +187,8 @@ valid_name = st.text(alphabet=string.ascii_letters + string.digits + "._/-",
 
 EMAIL_CONSTRAINT = cv.EmailInDomain(path=["value"], domains=DOMAIN_LIST)
 EMAIL_TOKEN = make_token(EMAIL_CONSTRAINT)
-SUBDOMAIN_CONSTRAINT = cv.EmailInDomain(path=["value"], domains=DOMAIN_LIST, include_subdomains=True)
+SUBDOMAIN_CONSTRAINT = cv.EmailInDomain(path=["value"], domains=DOMAIN_LIST,
+                                        include_subdomains=True)
 SUBDOMAIN_TOKEN = make_token(SUBDOMAIN_CONSTRAINT)
 EMAIL_LIST_CONSTRAINT = cv.EmailListInDomain(path=["value"], domains=DOMAIN_LIST)
 EMAIL_LIST_TOKEN = make_token(EMAIL_LIST_CONSTRAINT)
@@ -196,8 +197,8 @@ URL_TOKEN = make_token(URL_CONSTRAINT)
 URL_PORT_CONSTRAINT = cv.UrlHostIn(path=["value"], hosts=HOST_LIST, schemes=("https", "http"),
                                    ports=[443, 8443])
 URL_PORT_TOKEN = make_token(URL_PORT_CONSTRAINT)
-URL_DEFAULT_SCHEME_CONSTRAINT = cv.UrlHostIn(path=["value"], hosts=HOST_LIST, include_subdomains=True,
-                                             schemes=("https", "http"),
+URL_DEFAULT_SCHEME_CONSTRAINT = cv.UrlHostIn(path=["value"], hosts=HOST_LIST,
+                                             include_subdomains=True, schemes=("https", "http"),
                                              ports=[443, 8443, 80], default_scheme="http")
 URL_DEFAULT_SCHEME_TOKEN = make_token(URL_DEFAULT_SCHEME_CONSTRAINT)
 PATH_CONSTRAINT = cv.PathBeneath(path=["value"], root=ROOT)

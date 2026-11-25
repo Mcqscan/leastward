@@ -69,8 +69,8 @@ CONSTRAINT_LIST = [
     cv.EmailListInDomain(path=["rcpt"], domains=["foo.com"]),
     cv.EmailListInDomain(path=["rcpt"], domains=["foo.com"], required=False),
     cv.UrlHostIn(path=["url"], hosts=["foo.com"]),
-    cv.UrlHostIn(path=["url"], hosts=["foo.com"], include_subdomains=True, schemes=["https", "http"],
-                 ports=[8443], required=False),
+    cv.UrlHostIn(path=["url"], hosts=["foo.com"], include_subdomains=True,
+                 schemes=["https", "http"], ports=[8443], required=False),
     cv.PathBeneath(path=["path"], root="/"),
     cv.PathBeneath(path=["path"], root="/data/my files", required=False),
     cv.NamePrefix(path=["branch"], prefix="agent/"),
@@ -86,7 +86,8 @@ CONSTRAINT_LIST = [
     cv.Between(path=["amount"], min=Decimal(1), max=Decimal(2)),
     cv.DateRange(path=["since"], after=datetime(2026, 1, 1, tzinfo=UTC)),
     cv.DateRange(path=["since"], before=datetime(2027, 1, 1, tzinfo=UTC), required=False),
-    cv.DateRange(path=["since"], after=datetime(2026, 1, 1, tzinfo=UTC), before=datetime(2027, 1, 1, tzinfo=UTC)),
+    cv.DateRange(path=["since"], after=datetime(2026, 1, 1, tzinfo=UTC),
+                 before=datetime(2027, 1, 1, tzinfo=UTC)),
     cv.Forbid(path=["limit"], value=7),
     cv.Forbid(path=["status"], value="x"),
 ]
@@ -166,7 +167,8 @@ def test_default_max_items_is_recognized():
 
 
 def test_values_stay_projected_without_schema():
-    (constraint,) = set(map(repr, recognize_constraint(cv.AtMost(path=["amount"], max=Decimal("12.5")),
+    (constraint,) = set(map(repr, recognize_constraint(cv.AtMost(path=["amount"],
+                                                                 max=Decimal("12.5")),
                                                        None)))
     assert constraint == repr(cv.AtMost(path=["amount"], max=12500000))
 
@@ -192,7 +194,8 @@ def test_resource_check_is_recognized():
 
 def test_binding_check_with_several_tools():
     other_schema = {"type": "object", "properties": {"note": {"type": "string"}}}
-    policy_list = [cv.ToolPolicy(server=SERVER_NAME, tool=TOOL_NAME), cv.ToolPolicy(server="other", tool="tool"),
+    policy_list = [cv.ToolPolicy(server=SERVER_NAME, tool=TOOL_NAME),
+                   cv.ToolPolicy(server="other", tool="tool"),
                    cv.ToolPolicy(server=SERVER_NAME, tool=TOOL_NAME)]
     block = cv.compile_caveat_block(policy_list, {**SCHEMA_BY_TOOL_DICT,
                                                   ("other", "tool"): other_schema})
@@ -380,7 +383,8 @@ def get_message_list(constraint, arguments_dict, projected_dict=None, extra_fact
     (cv.EmailInDomain(path=["rcpt"], domains=["foo.com"]), {"rcpt": "x@evil.com"},
      ('`rcpt` = "x@evil.com" is not one bare email address in foo.com; send one bare address '
       'per item or argument, e.g. name@foo.com')),
-    (cv.EmailInDomain(path=["to"], domains=["foo.com"]), {"to": ["a@foo.com", "x@foo.com, b@evil.com"]},
+    (cv.EmailInDomain(path=["to"], domains=["foo.com"]),
+     {"to": ["a@foo.com", "x@foo.com, b@evil.com"]},
      ('`to[1]` = "x@foo.com, b@evil.com" is not one bare email address in foo.com; send one '
       'bare address per item or argument, e.g. name@foo.com')),
     (cv.EmailInDomain(path=["rcpt"], domains=["foo.com"]), {},

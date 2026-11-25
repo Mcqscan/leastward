@@ -71,7 +71,8 @@ SCHEMA = {
          cv.EmailInDomain(path=["to"], domains=["foo.com"])),
         ({"type": "email_in_domain", "path": ["to"], "domains": ["foo.com"],
           "include_subdomains": True, "required": False},
-         cv.EmailInDomain(path=["to"], domains=["foo.com"], include_subdomains=True, required=False)),
+         cv.EmailInDomain(path=["to"], domains=["foo.com"], include_subdomains=True,
+                          required=False)),
         ({"type": "email_list_in_domain", "path": ["to"], "domains": ["foo.com"]},
          cv.EmailListInDomain(path=["to"], domains=["foo.com"])),
         ({"type": "url_host_in", "path": ["url"], "hosts": ["foo.com"]},
@@ -258,7 +259,8 @@ def test_tool_policy_list_from_json():
         {"server": "s", "tool": "u"},
     ])
     assert policy_list == [
-        cv.ToolPolicy(server="s", tool="t", constraints=[cv.Equals(path=["customer"], value="alice")]),
+        cv.ToolPolicy(server="s", tool="t",
+                      constraints=[cv.Equals(path=["customer"], value="alice")]),
         cv.ToolPolicy(server="s", tool="u", constraints=[]),
     ]
 
@@ -372,8 +374,9 @@ def test_suggested_types(path, expected):
 
 
 def test_unconstrained_argument_list():
-    policy_list = [cv.ToolPolicy(server="mail", tool="send", constraints=[cv.EmailInDomain(path=["to"], domains=["foo.com"]),
-                                                  cv.MaxItems(path=["cc"], max=3)])]
+    policy_list = [cv.ToolPolicy(server="mail", tool="send",
+                                 constraints=[cv.EmailInDomain(path=["to"], domains=["foo.com"]),
+                                              cv.MaxItems(path=["cc"], max=3)])]
     result_list = json_form.get_unconstrained_argument_list(
         policy_list, {("mail", "send"): MAIL_SCHEMA})
     assert [tuple(result["path"]) for result in result_list] == [

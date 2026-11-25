@@ -129,7 +129,8 @@ def build_skeleton_token():
     """Return the skeleton token: the grant block, then one caveat block."""
     schema_by_tool_dict = {(SERVER_NAME, TOOL_NAME): SKELETON_SCHEMA}
     policy_list = [cv.ToolPolicy(server=SERVER_NAME, tool=TOOL_NAME,
-                                 constraints=get_constraint_list(True) + get_constraint_list(False))]
+                                 constraints=(get_constraint_list(True)
+                                              + get_constraint_list(False)))]
     builder = cv.compile_grant_block(policy_list, schema_by_tool_dict, expires_at=EXPIRES_AT,
                                      user=USER)
     builder.add_check(cv.get_resource_check(RESOURCE_URI))

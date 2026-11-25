@@ -385,7 +385,8 @@ def _get_denial_reason(token, tool_name, arguments_dict, schema_dict=QUERY_SCHEM
 
 def test_reason_names_the_block_and_explains(make_token, issuer_by_key_id_dict):
     caveat_policy = cv.ToolPolicy(server="orders", tool="query_orders",
-                                  constraints=[cv.EmailInDomain(path=["customer"], domains=["foo.com"])])
+                                  constraints=[cv.EmailInDomain(path=["customer"],
+                                                                domains=["foo.com"])])
     token, _ = rs.verify_token(make_token([QUERY_POLICY], caveat_policy_list=[caveat_policy]),
                                issuer_by_key_id_dict, "orders")
 
@@ -455,8 +456,9 @@ def test_reason_is_deduplicated_and_capped(make_token, issuer_by_key_id_dict):
     schema_dict = {"type": "object", "properties": {
         f"to_{index}": {"type": "array", "items": {"type": "string"}} for index in range(4)}}
     schema_by_tool_dict = {**SCHEMA_BY_TOOL_DICT, ("orders", "send"): schema_dict}
-    policy = cv.ToolPolicy(server="orders", tool="send", constraints=[cv.EmailInDomain(path=[f"to_{index}"], domains=["foo.com"])
-                                              for index in range(4)])
+    policy = cv.ToolPolicy(server="orders", tool="send",
+                           constraints=[cv.EmailInDomain(path=[f"to_{index}"], domains=["foo.com"])
+                                        for index in range(4)])
     builder = cv.compile_grant_block([policy], schema_by_tool_dict)
     builder.set_root_key_id(1)
     token = builder.build(KeyPair().private_key)
@@ -473,7 +475,8 @@ def test_reason_is_deduplicated_and_capped(make_token, issuer_by_key_id_dict):
 
 def test_long_single_reason_is_cut(make_token, issuer_by_key_id_dict):
     caveat_policy = cv.ToolPolicy(server="orders", tool="query_orders", constraints=[
-        cv.EmailInDomain(path=["customer"], domains=[f"domain{index}.example.com" for index in range(20)])])
+        cv.EmailInDomain(path=["customer"],
+                         domains=[f"domain{index}.example.com" for index in range(20)])])
     token, _ = rs.verify_token(make_token([QUERY_POLICY], caveat_policy_list=[caveat_policy]),
                                issuer_by_key_id_dict, "orders")
     reason = _get_denial_reason(token, "query_orders", {"customer": "x@evil.com"})

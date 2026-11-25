@@ -67,7 +67,8 @@ def _changed(change):
 
 def _make_token(grant_schema_dict=SCHEMA, caveat=False, caveat_tool_name=TOOL_NAME):
     schema_by_tool_dict = {**SCHEMA_BY_TOOL_DICT, (SERVER_NAME, TOOL_NAME): grant_schema_dict}
-    policy_list = [cv.ToolPolicy(server=SERVER_NAME, tool=TOOL_NAME, constraints=[cv.AtMost(path=["amount"], max=10)]),
+    policy_list = [cv.ToolPolicy(server=SERVER_NAME, tool=TOOL_NAME,
+                                 constraints=[cv.AtMost(path=["amount"], max=10)]),
                    cv.ToolPolicy(server=SERVER_NAME, tool=OTHER_TOOL_NAME)]
     token = cv.compile_grant_block(policy_list, schema_by_tool_dict).build(KEY_PAIR.private_key)
     if caveat:

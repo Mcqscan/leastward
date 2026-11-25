@@ -29,13 +29,14 @@ from agentdiet.tool_schema import tool_schema as ts
 
 SCHEMA_BY_TOOL_DICT = {("notes", "read"): {"type": "object",
                                            "properties": {"count": {"type": "integer"}}}}
-READ_POLICY = cv.ToolPolicy(server="notes", tool="read", constraints=[cv.AtMost(path=["count"], max=10)])
+READ_POLICY = cv.ToolPolicy(server="notes", tool="read",
+                            constraints=[cv.AtMost(path=["count"], max=10)])
 
 
 @pytest.fixture
 def token():
-    builder = cv.compile_grant_block([cv.ToolPolicy(server="notes", tool="read")], SCHEMA_BY_TOOL_DICT,
-                                     user="alice")
+    builder = cv.compile_grant_block([cv.ToolPolicy(server="notes", tool="read")],
+                                     SCHEMA_BY_TOOL_DICT, user="alice")
     return builder.build(KeyPair().private_key)
 
 

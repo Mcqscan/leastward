@@ -238,8 +238,8 @@ def test_url_host_in(token, value, expected):
     ([5000], ("git",), "git://foo.com/", False),
 ])
 def test_url_host_in_ports(token, port_list, scheme_list, value, expected):
-    restricted = restrict(token, [cv.UrlHostIn(path=["value"], hosts=["foo.com"], schemes=scheme_list,
-                                               ports=port_list)])
+    restricted = restrict(token, [cv.UrlHostIn(path=["value"], hosts=["foo.com"],
+                                               schemes=scheme_list, ports=port_list)])
     assert is_allowed(restricted, {"value": value}) is expected
 
 
@@ -385,7 +385,8 @@ def test_absent(token, path_list, arguments_dict, expected):
 
 def test_absent_on_an_untyped_argument(root_key_pair):
     schema = {"type": "object", "properties": {"any": {}}}
-    policy = cv.ToolPolicy(server=SERVER_NAME, tool=TOOL_NAME, constraints=[cv.Absent(path=["any"])])
+    policy = cv.ToolPolicy(server=SERVER_NAME, tool=TOOL_NAME,
+                           constraints=[cv.Absent(path=["any"])])
     granted = cv.compile_grant_block([policy], {(SERVER_NAME, TOOL_NAME): schema}).build(
         root_key_pair.private_key)
 
@@ -454,7 +455,7 @@ def test_url_host_in_default_scheme_comes_first():
     assert url == cv.UrlHostIn(path=["value"], hosts=["foo.com"], schemes=("http", "https"),
                                default_scheme="http")
     assert cv.describe(url) == ("`value`: a URL (http or https, or without a scheme for http) "
-                              "on foo.com, without user info (required)")
+                               "on foo.com, without user info (required)")
 
 
 @pytest.mark.parametrize(("default_scheme", "code"), [
@@ -482,16 +483,19 @@ def test_url_host_in_default_scheme_reads_back():
 # fail-closed behaviour, on one representative of each grammar
 
 STRING_CONSTRAINT_FACTORY_LIST = [
-    pytest.param(lambda path, required: cv.EmailInDomain(path=path, domains=["foo.com"], required=required),
+    pytest.param(lambda path, required: cv.EmailInDomain(path=path, domains=["foo.com"],
+                                                         required=required),
                  "a@foo.com", id="email"),
     pytest.param(lambda path, required: cv.EmailListInDomain(path=path, domains=["foo.com"],
                                                              required=required),
                  "a@foo.com", id="email_list"),
-    pytest.param(lambda path, required: cv.UrlHostIn(path=path, hosts=["foo.com"], required=required),
+    pytest.param(lambda path, required: cv.UrlHostIn(path=path, hosts=["foo.com"],
+                                                     required=required),
                  "https://foo.com/", id="url"),
     pytest.param(lambda path, required: cv.PathBeneath(path=path, root="/data", required=required),
                  "/data/x", id="path"),
-    pytest.param(lambda path, required: cv.NamePrefix(path=path, prefix="agent/", required=required),
+    pytest.param(lambda path, required: cv.NamePrefix(path=path, prefix="agent/",
+                                                      required=required),
                  "agent/x", id="prefix"),
     pytest.param(lambda path, required: cv.MaxLength(path=path, max=10, required=required),
                  "short", id="length"),
@@ -522,13 +526,16 @@ def test_optional_string_constraint_fails_closed(token, factory, good):
 
 
 ARRAY_CONSTRAINT_FACTORY_LIST = [
-    pytest.param(lambda required: cv.EmailInDomain(path=["values"], domains=["foo.com"], required=required),
+    pytest.param(lambda required: cv.EmailInDomain(path=["values"], domains=["foo.com"],
+                                                   required=required),
                  "a@foo.com", "a@evil.com", id="email"),
-    pytest.param(lambda required: cv.UrlHostIn(path=["values"], hosts=["foo.com"], required=required),
+    pytest.param(lambda required: cv.UrlHostIn(path=["values"], hosts=["foo.com"],
+                                               required=required),
                  "https://foo.com/", "https://evil.com/", id="url"),
     pytest.param(lambda required: cv.PathBeneath(path=["values"], root="/data", required=required),
                  "/data/x", "/etc/x", id="path"),
-    pytest.param(lambda required: cv.NamePrefix(path=["values"], prefix="agent/", required=required),
+    pytest.param(lambda required: cv.NamePrefix(path=["values"], prefix="agent/",
+                                                required=required),
                  "agent/x", "main", id="prefix"),
 ]
 
@@ -751,13 +758,15 @@ def test_pattern_cost_counts_array_items():
                        for index in range(count)]
     compile_source(constraint_list)
     with pytest.raises(ValueError, match="ms per call"):
-        compile_source([*constraint_list, cv.EmailInDomain(path=[f"array_{count}"], domains=["foo.com"])])
+        compile_source([*constraint_list,
+                        cv.EmailInDomain(path=[f"array_{count}"], domains=["foo.com"])])
 
 
 def test_pattern_cost_uses_explicit_max_items():
     count = int(cv.MAX_PATTERN_COST // get_cost(
         gr.build_url_pattern(["foo.com"], False, ["https"], None)))
-    compile_source([cv.UrlHostIn(path=["values"], hosts=["foo.com"]), cv.MaxItems(path=["values"], max=count)])
+    compile_source([cv.UrlHostIn(path=["values"], hosts=["foo.com"]),
+                    cv.MaxItems(path=["values"], max=count)])
     with pytest.raises(ValueError, match="ms per call"):
         compile_source([cv.UrlHostIn(path=["values"], hosts=["foo.com"]),
                         cv.MaxItems(path=["values"], max=count + 1)])

@@ -47,8 +47,9 @@ GENERATOR_PATH = Path(__file__).resolve().parents[1] / "scripts" / "generate_dic
 SCHEMA = {"type": "object", "properties": {"customer": {"type": "string"},
                                            "amount": {"type": "number"}}}
 SCHEMA_BY_TOOL_DICT = {("orders", "query_orders"): SCHEMA}
-POLICY = cv.ToolPolicy(server="orders", tool="query_orders", constraints=[cv.Equals(path=["customer"], value="acme"),
-                                                  cv.AtMost(path=["amount"], max=100)])
+POLICY = cv.ToolPolicy(server="orders", tool="query_orders",
+                       constraints=[cv.Equals(path=["customer"], value="acme"),
+                                    cv.AtMost(path=["amount"], max=100)])
 
 
 @pytest.fixture(scope="module")

@@ -246,7 +246,8 @@ def recompile(constraint, pair, schema):
     Returns (statement list, None), or ([], the code of the refusal).
     """
     try:
-        block = cv.compile_caveat_block([cv.ToolPolicy(server=pair[0], tool=pair[1], constraints=[constraint])], {pair: schema})
+        block = cv.compile_caveat_block(
+            [cv.ToolPolicy(server=pair[0], tool=pair[1], constraints=[constraint])], {pair: schema})
     except errors.PolicyError as error:
         return [], error.code
     return [sorted_sets(item) for item in ts.get_block_statement_list(

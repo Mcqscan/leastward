@@ -361,7 +361,8 @@ def test_caveat_block_decision_equals_the_reference(policy, arguments):
     block = compile_or_none([policy], "caveat")
     if block is None:
         return
-    base = cv.compile_grant_block([cv.ToolPolicy(server=SERVER_NAME, tool=TOOL_NAME, constraints=[])], SCHEMA_BY_TOOL)
+    base = cv.compile_grant_block(
+        [cv.ToolPolicy(server=SERVER_NAME, tool=TOOL_NAME, constraints=[])], SCHEMA_BY_TOOL)
     token = base.build(_key_pair.private_key).append(block)
     assert is_allowed(token, arguments) is expected_decision([policy], arguments), \
         token.block_source(1)

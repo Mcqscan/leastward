@@ -193,7 +193,7 @@ WRAPPER_LIST = [
 
 def test_schema_past_the_converter_limit_is_refused_too_deep():
     schema = {"type": "object", "properties": {"x": nest(600, WRAPPER_LIST[0],
-                                                          {"type": "string"})}}
+                                                        {"type": "string"})}}
     with pytest.raises(ts.InvalidRequestError) as raised:
         ts.get_argument_summary(schema)
     assert raised.value.code == ts.TOO_DEEP

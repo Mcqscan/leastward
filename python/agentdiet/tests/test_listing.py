@@ -145,7 +145,8 @@ def test_required_bound_is_listed():
 
 def test_blocks_and_server_keywords_are_intersected():
     token = _make_token(
-        [cv.AtMost(path=["amount"], max=Decimal(100)), cv.OneOf(path=["status"], values=["open", "shipped"]),
+        [cv.AtMost(path=["amount"], max=Decimal(100)),
+         cv.OneOf(path=["status"], values=["open", "shipped"]),
          cv.AllItemsIn(path=["tags"], values=["a", "b"]), cv.MaxItems(path=["tags"], max=5)],
         [[cv.AtMost(path=["amount"], max=Decimal("30.5"), required=False),
           cv.OneOf(path=["status"], values=["shipped", "closed"], required=False),
@@ -215,7 +216,8 @@ def test_absent_gets_the_description_only():
 @pytest.mark.parametrize(("required", "note"), [(True, "required"), (False, "when present")])
 def test_string_type_on_an_array_describes_every_item(required, note):
     # the item check reads back optional: required comes from the array check
-    tool = _annotate(_make_token([cv.EmailInDomain(path=["tags"], domains=["foo.com"], required=required)]))[0]
+    tool = _annotate(_make_token([cv.EmailInDomain(path=["tags"], domains=["foo.com"],
+                                                   required=required)]))[0]
 
     assert tool["description"].endswith(_suffix(
         f"`tags`: one bare email address in foo.com (every item) ({note})",
@@ -262,7 +264,8 @@ def test_audience_expiry_and_compiler_checks_are_not_other_checks():
 
 def test_unrecognized_check_adds_the_warning_to_every_tool():
     raw_block = BlockBuilder('check if mcp:arg(["limit"], $v), $v < 2')
-    tool, other = _annotate(_make_token([cv.AtMost(path=["limit"], max=5)], raw_block_list=[raw_block]))
+    tool, other = _annotate(_make_token([cv.AtMost(path=["limit"], max=5)],
+                                        raw_block_list=[raw_block]))
 
     assert tool["description"].endswith(_suffix("`limit`: at most 5 (required)",
                                                 listing.OTHER_CHECKS_LINE))
@@ -271,7 +274,8 @@ def test_unrecognized_check_adds_the_warning_to_every_tool():
 
 
 def test_block_with_facts_is_not_read():
-    block = cv.compile_caveat_block([_policy(cv.AtMost(path=["limit"], max=1))], SCHEMA_BY_TOOL_DICT)
+    block = cv.compile_caveat_block([_policy(cv.AtMost(path=["limit"], max=1))],
+                                    SCHEMA_BY_TOOL_DICT)
     block.add_fact(Fact("mcp:listing(true)"))
     tool = _annotate(_make_token([], raw_block_list=[block]))[0]
 
@@ -303,7 +307,8 @@ def test_date_naming_no_instant_counts_as_another_check():
         '{"a\\", 2026-13-01T00:00:00Z, \\"b"}.contains($v) or mcp:listing(true)')
     assert '{"a", 2026-13-01T00:00:00Z, "b"}' in str(raw_block)
 
-    tool, other = _annotate(_make_token([cv.AtMost(path=["limit"], max=5)], raw_block_list=[raw_block]))
+    tool, other = _annotate(_make_token([cv.AtMost(path=["limit"], max=5)],
+                                        raw_block_list=[raw_block]))
 
     assert tool["description"].endswith(_suffix("`limit`: at most 5 (required)",
                                                 listing.OTHER_CHECKS_LINE))
@@ -361,7 +366,8 @@ def test_keywords_only_keeps_the_description():
 
 
 def test_description_is_capped():
-    token = _make_token([cv.AtMost(path=["limit"], max=5), cv.OneOf(path=["status"], values=["open"]),
+    token = _make_token([cv.AtMost(path=["limit"], max=5),
+                         cv.OneOf(path=["status"], values=["open"]),
                          cv.EmailInDomain(path=["to"], domains=["foo.com"])])
     suffix = _annotate(token, description_max_length=130)[0]["description"].split("\n\n", 1)[1]
 
@@ -380,7 +386,8 @@ def test_tool_without_description_gets_the_suffix_alone():
 def test_input_tools_are_not_modified():
     tool_list = [copy.deepcopy(TOOL), copy.deepcopy(OTHER_TOOL)]
     snapshot = copy.deepcopy(tool_list)
-    token = _make_token([cv.AtMost(path=["limit"], max=5), cv.Equals(path=["filter", "region"], value="eu")],
+    token = _make_token([cv.AtMost(path=["limit"], max=5),
+                         cv.Equals(path=["filter", "region"], value="eu")],
                         raw_block_list=[BlockBuilder("check if false")])
     listing.annotate_tool_list(token, SERVER_NAME, tool_list)
 
@@ -388,12 +395,15 @@ def test_input_tools_are_not_modified():
 
 
 def test_compiling_against_the_annotated_schema_gives_the_same_block():
-    token = _make_token([cv.AtMost(path=["limit"], max=5), cv.OneOf(path=["status"], values=["open", "shipped"]),
+    token = _make_token([cv.AtMost(path=["limit"], max=5),
+                         cv.OneOf(path=["status"], values=["open", "shipped"]),
                          cv.AllItemsIn(path=["tags"], values=["a", "b"]),
                          cv.Equals(path=["filter", "region"], value="eu")])
     annotated_schema = _annotate(token)[0]["inputSchema"]
-    policy_list = [_policy(cv.AtMost(path=["limit"], max=3), cv.OneOf(path=["status"], values=["open"]),
-                           cv.AllItemsIn(path=["tags"], values=["a"]), cv.MaxItems(path=["tags"], max=2),
+    policy_list = [_policy(cv.AtMost(path=["limit"], max=3),
+                           cv.OneOf(path=["status"], values=["open"]),
+                           cv.AllItemsIn(path=["tags"], values=["a"]),
+                           cv.MaxItems(path=["tags"], max=2),
                            cv.Equals(path=["filter", "region"], value="eu"),
                            cv.AtMost(path=["amount"], max=Decimal("10.5")))]
 
@@ -419,7 +429,8 @@ def _constraint_list(draw):
         cv.AtMost(path=["limit"], max=draw(small), required=required),
         cv.AtLeast(path=["limit"], min=draw(small), required=required),
         cv.Equals(path=["limit"], value=draw(small), required=required),
-        cv.OneOf(path=["limit"], values=draw(st.sets(small, min_size=1, max_size=4)), required=required),
+        cv.OneOf(path=["limit"], values=draw(st.sets(small, min_size=1, max_size=4)),
+                 required=required),
         cv.AtMost(path=["amount"], max=draw(_AMOUNT), required=required),
         cv.AtLeast(path=["amount"], min=draw(_AMOUNT), required=required),
         cv.Equals(path=["status"], value=draw(st.sampled_from(_STATUS_LIST)), required=required),

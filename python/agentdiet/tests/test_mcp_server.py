@@ -49,7 +49,8 @@ AUTHORIZATION_SERVER = "https://issuer.example"
 METADATA_URL = "https://orders.example/.well-known/oauth-protected-resource/mcp"
 QUERY_POLICY = cv.ToolPolicy(server="orders", tool="query_orders",
                              constraints=[cv.AtMost(path=["amount"], max=100, required=False)])
-DELETE_POLICY = cv.ToolPolicy(server="orders", tool="delete_orders", constraints=[cv.Equals(path=["customer"], value="alice")])
+DELETE_POLICY = cv.ToolPolicy(server="orders", tool="delete_orders",
+                              constraints=[cv.Equals(path=["customer"], value="alice")])
 WHOAMI_POLICY = cv.ToolPolicy(server="orders", tool="whoami", constraints=[])
 _NO_REBINDING_PROTECTION = TransportSecuritySettings(enable_dns_rebinding_protection=False)
 
@@ -326,7 +327,8 @@ def test_denied_call_is_a_tool_error(client, make_token):
 
 
 def test_caveat_block_narrows_calls(client, make_token):
-    caveat_policy = cv.ToolPolicy(server="orders", tool="delete_orders", constraints=[cv.Equals(path=["customer"], value="bob")])
+    caveat_policy = cv.ToolPolicy(server="orders", tool="delete_orders",
+                                  constraints=[cv.Equals(path=["customer"], value="bob")])
     token = make_token([cv.ToolPolicy(server="orders", tool="delete_orders", constraints=[])],
                        caveat_policy_list=[caveat_policy])
 

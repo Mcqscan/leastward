@@ -397,7 +397,8 @@ def build_current_block(spec_list, required, _):
         if "at_most" in kind_list:
             constraint_list.append(cv.AtMost(path=["amount"], max=BOUND, required=required))
         if "matches" in kind_list:
-            constraint_list.append(cv.EmailInDomain(path=["to"], domains=DOMAIN_LIST, required=required))
+            constraint_list.append(cv.EmailInDomain(path=["to"], domains=DOMAIN_LIST,
+                                                    required=required))
         policy_list.append(cv.ToolPolicy(server=server, tool=tool, constraints=constraint_list))
     schema_by_tool_dict = {(server, tool): SCHEMA_DICT for server, tool, _ in spec_list}
     return cv.compile_caveat_block(policy_list, schema_by_tool_dict)
