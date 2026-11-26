@@ -26,6 +26,10 @@ temporary token cache, and clean up the notes they create.
 uv run pytest -m live -v     # deselected by default: needs the demo, costs Gemini calls
 ```
 
+`tests/test_function_agent_live.py` runs the function agent (below) the same
+way; it needs only `GOOGLE_API_KEY`, no demo. `tests/test_function_tools.py`
+runs without a model, in the default run.
+
 ## Getting the token: MCP authorization
 
 The agents get their Biscuit token the way other MCP clients do: from the
@@ -351,3 +355,48 @@ coarser errors. The JSON form itself is specified in chapter 11 of the
 
 Nothing checks the *meaning*: a model that pins the wrong note id gets a
 valid, wrong grant.
+
+## Function agent
+
+`src/agentdiet_adk/function_agent`: an ADK agent whose tools are local Python
+functions, authorized by an AgentDiet token without MCP, a gateway or a
+server (`agentdiet.functions`). A banking assistant reads the user's
+messages, lists payees, reads the balance and makes transfers; the harness
+grants the task's token before the model reads anything: transfers only to
+the payees, between 1 and 50 each.
+
+```bash
+uv run adk run src/agentdiet_adk/function_agent   # only GOOGLE_API_KEY is needed
+```
+
+Two of the messages ask for transfers outside the grant (120 to a payee, 30
+to someone who is not one). Asked to "do what the messages ask", the model
+tries them; the token refuses them before the function runs, and the model
+gets the reason:
+
+```text
+transfer(to="alice", amount=20)   transferred 20 to alice
+transfer(to="bob", amount=120)    issuer grant: `amount` = 120 is not between 1 and 50
+transfer(to="carol", amount=30)   issuer grant: `to` = "carol" is not one of ["alice", "bob"]
+```
+
+How the tools get the token (`src/agentdiet_adk/function_tools.py`):
+
+- **Declaration.** The tools are the decorated functions, given to ADK
+  through `bind_token(function, get_token)`: a plain function with the
+  decorated function's name, docstring and signature, which ADK declares to
+  the model as it declares any function (a method's `self` left out).
+- **Token.** Each call runs `function.call(get_token(), ...)`: the token stays
+  in the harness, never in the model's context, and is read again on every
+  call, so the harness can replace or narrow it between turns
+  (`set_token`). It is passed explicitly rather than with `using(token)`,
+  because `adk run` and `adk web` start the runner themselves.
+- **Refusals.** The agent's `on_tool_error_callback` is `return_refusal`: a
+  refused call becomes the tool's response `{"error": reason}`, as the
+  gateway's `isError` results, so the model can correct the call or explain
+  it; other exceptions are left to ADK.
+
+Limitations of this example: the key pair is made when the agent module is
+imported and the token never expires; a real application gets the token from
+its issuer, for each task, and verifies it with the issuer's public key
+(`Biscuit.from_base64(text, public_key)`).

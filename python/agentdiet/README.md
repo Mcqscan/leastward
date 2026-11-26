@@ -309,6 +309,68 @@ Clients on protocol revisions before 2026-07-28 are refused, as by the
 gateway. Unlike the gateway, a rejected token's 401 does not say why (the SDK
 answers them all alike).
 
+### Plain Python functions: no MCP
+
+`agentdiet.functions` makes a Python function a tool of the profile, without
+MCP, a gateway or a server: tokens grant it, holders narrow it, and each call is
+authorized before the function's body runs.
+
+```python
+from agentdiet.biscuit import KeyPair
+from agentdiet.functions import diet, grant, narrow_by, narrow_to, using
+
+@diet()                               # namespace "python:<package>", name "<module>.transfer"
+def transfer(amount: int = 100): ...
+
+@diet()
+def get_balance(account: str): ...
+
+key_pair = KeyPair()
+token = grant(transfer.allow(transfer.arg("amount").at_most(10)),
+              get_balance.allow(),    # no constraints
+              private_key=key_pair.private_key)
+
+token = narrow_by(token, transfer.arg("amount").at_most(5))   # every function kept
+only_balance = narrow_to(token, get_balance.allow())          # transfer dropped
+
+with using(token):
+    transfer(amount=3)                # runs
+    transfer(amount=7)                # CallDeniedError: `amount` = 7 is not at most 5
+    transfer()                        # CallDeniedError: checked as amount = 100
+transfer.call(token, amount=3)        # the same check, without `using`
+transfer(amount=3)                    # MissingTokenError: no token
+```
+
+- **Names.** The name is the function's module and `__qualname__`; a function
+  of `__main__` takes the name its module has once imported (`python -m`, or
+  the file's stem). `@diet(namespace=..., name=...)` sets them. Both are
+  written in tokens, as the server and the tool of the profile: renaming or
+  moving a function retires the tokens that grant it.
+  Another function under a taken name raises `RegistryError`.
+- **Schema.** Built by pydantic from the signature; `*args` and `**kwargs` are
+  refused. It differs from the MCP SDK's schema of the same function, so a
+  token for one does not authorize the other.
+- **Checks.** Defaults are filled in before the check, so the token checks the
+  values the function receives. Refusals carry the gateway's reasons.
+- **Without a token.** A call raises `MissingTokenError`, unless the function
+  is declared `@diet(token_required=False)`, which then runs unchecked.
+- **`narrow_by`** needs every function the token grants registered in the
+  process (`RegistryError` otherwise), since a caveat block drops the functions
+  it does not list.
+- **`async def`** functions are checked when awaited.
+- **Audit.** Each checked call emits `call_decided` before the body runs (an
+  expired token `token_rejected`, unreadable arguments `request_rejected`),
+  and `narrow_to` / `narrow_by` emit `block_appended`, with the namespace as
+  the server and resource. `set_audit(name, sink=..., copy_arguments=...,
+  fail_closed=...)` chooses where they go, for the process; by default they
+  go to the `agentdiet.audit` logger (see "Audit events" below). `grant`
+  emits no `token_issued`, the OAuth issuer's event: later events name the
+  token by its revocation ids.
+- **Methods.** `self` is left out of the schema and of the check: a token for
+  `Account.transfer` allows it on every instance, so an object the token must
+  restrict has to be an argument. `@staticmethod` goes over `@diet()`;
+  `@classmethod` is not supported.
+
 ### Audit events
 
 `agentdiet.audit` records what is done with tokens, in the profile's format

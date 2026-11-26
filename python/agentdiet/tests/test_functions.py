@@ -1,0 +1,562 @@
+"""
+Intention:
+    Unit tests for `agentdiet.functions.functions`, tokens for plain Python
+    functions: names and namespaces (module and `__qualname__`, `__main__`
+    resolved as `python -m` and as a run file, `name=` required without a
+    module), the schema derived from the signature, the registry (another
+    source under a taken name refused, the same source accepted), argument
+    constraints checked when built, granting several functions, calls
+    allowed and refused (defaults checked, reasons as the gateway gives
+    them), `narrow_to` dropping unlisted functions, `narrow_by` keeping
+    them, calls without a token, `using` scopes, `async def` functions,
+    methods, and audit events (calls decided, blocks appended, an expired
+    token, unreadable arguments, a fail-closed sink).
+
+Implementation details:
+    - functions are defined inside each test, so their `__qualname__`
+      (`test_x.<locals>.f`) keeps them apart in the process-wide registry.
+    - the `__main__` cases run a small file in a subprocess, with the
+      interpreter running the tests.
+    - a throwaway `KeyPair()` signs the tokens.
+    - audit tests send the events to a list (`event_list` fixture) and set
+      the default sink back afterwards: `set_audit` is process-wide.
+
+Usage tips:
+    uv run pytest tests/test_functions.py
+"""
+
+import asyncio
+import inspect
+import subprocess
+import sys
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from agentdiet.audit import audit
+from agentdiet.biscuit import KeyPair
+from agentdiet.caveats import caveats as cv
+from agentdiet.caveats import errors
+from agentdiet.functions import (
+    DEFAULT_NAMESPACE,
+    DUPLICATE,
+    NO_MODULE,
+    UNREGISTERED,
+    AsyncDietFunction,
+    RegistryError,
+    diet,
+    grant,
+    narrow_by,
+    narrow_to,
+    set_audit,
+    using,
+)
+from agentdiet.resource_server import resource_server as rs
+from agentdiet.tool_schema import tool_schema as ts
+
+KEY_PAIR = KeyPair()
+
+MAIN_SOURCE = """
+from agentdiet.functions import diet
+
+@diet()
+def transfer(amount: int): ...
+
+print(transfer.namespace, transfer.name)
+"""
+
+
+def make_functions():
+    @diet()
+    def transfer(amount: int = 100):
+        return amount
+
+    @diet()
+    def get_balance(account: str):
+        return account
+
+    return transfer, get_balance
+
+
+def test_names_come_from_module_and_qualname():
+    transfer, _ = make_functions()
+
+    assert transfer.name == f"{__name__}.make_functions.<locals>.transfer"
+    assert transfer.namespace == "python:" + __name__.split(".")[0]
+
+
+def test_explicit_namespace_and_name():
+    @diet(namespace="payments", name="transfer")
+    def transfer(amount: int): ...
+
+    assert transfer.key == ("payments", "transfer")
+
+
+@pytest.mark.parametrize("launch", ["file", "module"])
+def test_main_takes_the_imported_module_name(tmp_path, launch):
+    package = tmp_path / "somepkg"
+    package.mkdir()
+    (package / "__init__.py").write_text("")
+    (package / "somemod.py").write_text(MAIN_SOURCE)
+    argument_list = (["-m", "somepkg.somemod"] if launch == "module"
+                     else [str(package / "somemod.py")])
+
+    result = subprocess.run([sys.executable, *argument_list], cwd=tmp_path, capture_output=True,
+                            text=True, check=True)
+
+    expected = "python:somepkg somepkg.somemod.transfer" if launch == "module" else \
+        "python:somemod somemod.transfer"
+    assert result.stdout.strip() == expected
+
+
+def test_main_without_module_name_needs_a_name():
+    source = MAIN_SOURCE.replace("print(transfer.namespace, transfer.name)", "")
+    result = subprocess.run([sys.executable, "-c", source], capture_output=True, text=True,
+                            check=False)
+
+    assert result.returncode != 0
+    assert "RegistryError" in result.stderr and "name=" in result.stderr
+
+    named = source.replace("@diet()", "@diet(name='transfer')") + "\nprint(transfer.namespace)"
+    result = subprocess.run([sys.executable, "-c", named], capture_output=True, text=True,
+                            check=True)
+
+    assert result.stdout.strip() == DEFAULT_NAMESPACE
+    assert NO_MODULE == "no_module"
+
+
+def test_schema_comes_from_the_signature():
+    @diet()
+    def search(query: str, limit: int = 10, note=None): ...
+
+    assert search.schema["type"] == "object"
+    assert search.schema["required"] == ["query"]
+    assert search.schema["properties"]["limit"] == {"default": 10, "title": "Limit",
+                                                    "type": "integer"}
+    assert "type" not in search.schema["properties"]["note"]
+
+
+def test_variadic_parameters_are_refused():
+    with pytest.raises(TypeError, match="named parameters"):
+        @diet()
+        def spread(*values: int): ...
+
+    with pytest.raises(TypeError, match="named parameters"):
+        @diet()
+        def options(**option_dict: int): ...
+
+
+def test_another_source_under_a_taken_name_is_refused():
+    @diet(name="duplicate_transfer")
+    def first(amount: int): ...
+
+    with pytest.raises(RegistryError) as error:
+        @diet(name="duplicate_transfer")
+        def second(amount: int): ...
+
+    assert error.value.code == DUPLICATE
+
+
+def test_the_same_source_registered_again_is_accepted():
+    def transfer(amount: int): ...
+
+    first = diet()(transfer)
+    second = diet()(transfer)
+
+    assert first.key == second.key
+
+
+def test_arg_refuses_an_unknown_argument():
+    transfer, _ = make_functions()
+
+    with pytest.raises(errors.PolicyError) as error:
+        transfer.arg("amout")
+
+    assert error.value.code == errors.UNKNOWN_PATH
+
+
+def test_constraint_of_another_type_is_refused_when_built():
+    _, get_balance = make_functions()
+
+    with pytest.raises(errors.PolicyError) as error:
+        get_balance.arg("account").at_most(10)
+
+    assert error.value.code == errors.WRONG_TYPE
+
+
+def test_allow_refuses_a_constraint_of_another_function():
+    transfer, get_balance = make_functions()
+
+    with pytest.raises(ValueError, match="cannot restrict"):
+        get_balance.allow(transfer.arg("amount").at_most(10))
+
+
+def test_allow_builds_the_tool_policy():
+    transfer, _ = make_functions()
+
+    policy = transfer.allow(transfer.arg("amount").at_most(10))
+
+    assert policy == cv.ToolPolicy(server=transfer.namespace, tool=transfer.name,
+                                   constraints=[cv.AtMost(path=["amount"], max=10)])
+
+
+def test_granted_calls_are_checked():
+    transfer, get_balance = make_functions()
+    token = grant(transfer.allow(transfer.arg("amount").at_most(10)), get_balance.allow(),
+                  private_key=KEY_PAIR.private_key)
+
+    assert transfer.call(token, amount=3) == 3
+    assert get_balance.call(token, "a") == "a"
+    with pytest.raises(rs.CallDeniedError) as error:
+        transfer.call(token, amount=11)
+
+    assert error.value.cause == rs.CHECKS
+    assert str(error.value) == "issuer grant: `amount` = 11 is not at most 10"
+
+
+def test_defaults_are_checked():
+    transfer, _ = make_functions()
+    token = grant(transfer.allow(transfer.arg("amount").at_most(10)),
+                  private_key=KEY_PAIR.private_key)
+
+    with pytest.raises(rs.CallDeniedError, match="= 100 is not at most 10"):
+        transfer.call(token)
+
+
+def test_ungranted_function_is_refused():
+    transfer, get_balance = make_functions()
+    token = grant(get_balance.allow(), private_key=KEY_PAIR.private_key)
+
+    with pytest.raises(rs.CallDeniedError) as error:
+        transfer.call(token, amount=1)
+
+    assert error.value.cause == rs.UNKNOWN_TOOL
+    assert str(error.value) == f"the token does not allow {transfer.name}"
+
+
+def test_value_of_another_type_is_refused():
+    transfer, _ = make_functions()
+    token = grant(transfer.allow(), private_key=KEY_PAIR.private_key)
+
+    with pytest.raises(rs.CallDeniedError) as error:
+        transfer.call(token, amount="3")
+
+    assert error.value.cause == rs.UNPROJECTABLE
+
+
+def test_narrow_to_drops_unlisted_functions():
+    transfer, get_balance = make_functions()
+    token = grant(transfer.allow(), get_balance.allow(), private_key=KEY_PAIR.private_key)
+
+    token = narrow_to(token, get_balance.allow())
+
+    assert get_balance.call(token, "a") == "a"
+    with pytest.raises(rs.CallDeniedError) as error:
+        transfer.call(token, amount=1)
+
+    assert error.value.cause == rs.UNKNOWN_TOOL
+
+
+def test_narrow_by_keeps_every_granted_function():
+    transfer, get_balance = make_functions()
+    token = grant(transfer.allow(transfer.arg("amount").at_most(10)), get_balance.allow(),
+                  private_key=KEY_PAIR.private_key)
+
+    token = narrow_by(token, transfer.arg("amount").at_most(5))
+
+    assert get_balance.call(token, "a") == "a"
+    assert transfer.call(token, amount=5) == 5
+    with pytest.raises(rs.CallDeniedError, match="attenuation block 1: `amount` = 7 is not at "
+                                                 "most 5"):
+        transfer.call(token, amount=7)
+
+
+def test_narrow_by_cannot_widen():
+    transfer, _ = make_functions()
+    token = grant(transfer.allow(transfer.arg("amount").at_most(10)),
+                  private_key=KEY_PAIR.private_key)
+
+    token = narrow_by(token, transfer.arg("amount").at_most(15))
+
+    with pytest.raises(rs.CallDeniedError, match="issuer grant"):
+        transfer.call(token, amount=12)
+
+
+def test_narrow_by_refuses_unregistered_granted_functions():
+    transfer, _ = make_functions()
+    schema_by_tool_dict = {transfer.key: transfer.schema, ("elsewhere", "other"): {
+        "type": "object", "properties": {}}}
+    policy_list = [transfer.allow(), cv.ToolPolicy(server="elsewhere", tool="other")]
+    token = cv.compile_grant_block(policy_list, schema_by_tool_dict).build(
+        KEY_PAIR.private_key)
+
+    with pytest.raises(RegistryError) as error:
+        narrow_by(token, transfer.arg("amount").at_most(5))
+
+    assert error.value.code == UNREGISTERED
+
+
+def test_grant_refuses_unregistered_functions():
+    with pytest.raises(RegistryError) as error:
+        grant(cv.ToolPolicy(server="elsewhere", tool="other"), private_key=KEY_PAIR.private_key)
+
+    assert error.value.code == UNREGISTERED
+
+
+def test_call_without_token_is_refused():
+    transfer, _ = make_functions()
+
+    with pytest.raises(rs.MissingTokenError, match="needs a token"):
+        transfer(amount=1)
+
+
+def test_call_without_token_runs_when_not_required():
+    @diet(token_required=False)
+    def transfer(amount: int):
+        return amount
+
+    token = grant(transfer.allow(transfer.arg("amount").at_most(10)),
+                  private_key=KEY_PAIR.private_key)
+
+    assert transfer(amount=50) == 50
+    with using(token), pytest.raises(rs.CallDeniedError):
+        transfer(amount=50)
+
+
+def test_using_scopes_the_token():
+    transfer, _ = make_functions()
+    wide = grant(transfer.allow(transfer.arg("amount").at_most(10)),
+                 private_key=KEY_PAIR.private_key)
+    narrow = narrow_by(wide, transfer.arg("amount").at_most(5))
+
+    with using(wide):
+        assert transfer(amount=8) == 8
+        with using(narrow), pytest.raises(rs.CallDeniedError):
+            transfer(amount=8)
+
+        assert transfer(amount=8) == 8
+
+    with pytest.raises(rs.MissingTokenError):
+        transfer(amount=8)
+
+
+def test_async_functions_are_checked_when_awaited():
+    @diet()
+    async def transfer(amount: int):
+        return amount
+
+    token = grant(transfer.allow(transfer.arg("amount").at_most(10)),
+                  private_key=KEY_PAIR.private_key)
+
+    async def run():
+        with using(token):
+            allowed = await transfer(amount=3)
+            with pytest.raises(rs.CallDeniedError):
+                await transfer(amount=11)
+
+        return allowed, await transfer.call(token, amount=4)
+
+    assert isinstance(transfer, AsyncDietFunction)
+    assert asyncio.run(run()) == (3, 4)
+
+
+def test_methods_leave_self_out_of_the_check():
+    class Account:
+        def __init__(self, name):
+            self.name = name
+
+        @diet()
+        def transfer(self, amount: int):
+            return f"{self.name}: {amount}"
+
+    account = Account("a")
+    transfer = Account.transfer
+    token = grant(transfer.allow(transfer.arg("amount").at_most(10)),
+                  private_key=KEY_PAIR.private_key)
+
+    assert transfer.name.endswith("Account.transfer")
+    assert list(transfer.schema["properties"]) == ["amount"]
+    assert account.transfer.call(token, amount=3) == "a: 3"
+    with using(token):
+        assert account.transfer(amount=4) == "a: 4"
+        assert Account.transfer(account, 5) == "a: 5"
+        with pytest.raises(rs.CallDeniedError, match="= 11 is not at most 10"):
+            account.transfer(amount=11)
+
+
+def test_static_methods_are_functions():
+    class Bank:
+        @staticmethod
+        @diet()
+        def transfer(amount: int):
+            return amount
+
+    token = grant(Bank.transfer.allow(), private_key=KEY_PAIR.private_key)
+
+    assert list(Bank.transfer.schema["properties"]) == ["amount"]
+    assert Bank().transfer.call(token, amount=3) == 3
+
+
+@pytest.mark.skipif(sys.version_info >= (3, 13), reason="classmethod no longer chains __get__")
+def test_class_methods_are_refused():
+    class Bank:
+        @classmethod
+        @diet()
+        def transfer(cls, amount: int):
+            return amount
+
+    with pytest.raises(TypeError, match="class methods"):
+        Bank.transfer(amount=3)
+
+
+def test_tokens_stay_in_their_task():
+    transfer, _ = make_functions()
+    wide = grant(transfer.allow(transfer.arg("amount").at_most(10)),
+                 private_key=KEY_PAIR.private_key)
+    narrow = narrow_by(wide, transfer.arg("amount").at_most(5))
+
+    async def call_with(token, started, other_started):
+        with using(token):
+            started.set()
+            await other_started.wait()
+            try:
+                return transfer(amount=8)
+            except rs.CallDeniedError:
+                return None
+
+    async def run():
+        wide_started, narrow_started = asyncio.Event(), asyncio.Event()
+        return await asyncio.gather(call_with(wide, wide_started, narrow_started),
+                                    call_with(narrow, narrow_started, wide_started))
+
+    assert asyncio.run(run()) == [8, None]
+
+
+def test_bound_methods_show_the_method_without_self():
+    class Account:
+        @diet()
+        def withdraw(self, amount: int):
+            """Withdraw money."""
+
+    withdraw = Account().withdraw
+
+    assert withdraw.__name__ == "withdraw"
+    assert withdraw.__doc__ == "Withdraw money."
+    assert list(inspect.signature(withdraw).parameters) == ["amount"]
+
+
+def test_main_read_from_standard_input_needs_a_name():
+    result = subprocess.run([sys.executable, "-"], input=MAIN_SOURCE, capture_output=True,
+                            text=True, check=False)
+
+    assert result.returncode != 0
+    assert "RegistryError" in result.stderr and "name=" in result.stderr
+
+
+@pytest.fixture
+def event_list():
+    """The audit events of the test, in order; the default sink is set back after."""
+    collected_list = []
+    set_audit("test", sink=collected_list.append)
+    yield collected_list
+    set_audit()
+
+
+def test_calls_emit_call_decided(event_list):
+    transfer, _ = make_functions()
+    token = grant(transfer.allow(transfer.arg("amount").at_most(10)),
+                  private_key=KEY_PAIR.private_key)
+
+    transfer.call(token, amount=3)
+    with pytest.raises(rs.CallDeniedError):
+        transfer.call(token, amount=11)
+
+    allowed, denied = event_list
+    assert allowed["event"] == audit.CALL_DECIDED
+    assert allowed["emitter"]["kind"] == audit.SERVER
+    assert allowed["emitter"]["name"] == "test"
+    assert allowed["call"]["server"] == transfer.namespace
+    assert allowed["call"]["tool"] == transfer.name
+    assert allowed["call"]["resource"] == transfer.namespace
+    assert allowed["decision"] == "allow"
+    assert "arguments" not in allowed["call"]
+    assert allowed["token"]["issuer_key_id"] is None
+    assert denied["decision"] == "deny"
+    assert denied["cause"] == rs.CHECKS
+    assert denied["reason"] == "issuer grant: `amount` = 11 is not at most 10"
+
+
+def test_arguments_are_copied_when_asked(event_list):
+    transfer, _ = make_functions()
+    token = grant(transfer.allow(), private_key=KEY_PAIR.private_key)
+    set_audit("test", sink=event_list.append, copy_arguments=True)
+
+    transfer.call(token)
+
+    assert event_list[0]["call"]["arguments"] == {"amount": 100}
+
+
+def test_narrowing_emits_block_appended(event_list):
+    transfer, get_balance = make_functions()
+    token = grant(transfer.allow(), get_balance.allow(), private_key=KEY_PAIR.private_key)
+
+    child = narrow_by(token, transfer.arg("amount").at_most(5), agent="reader")
+    narrow_to(child, get_balance.allow())
+
+    first, second = event_list
+    assert first["event"] == audit.BLOCK_APPENDED
+    assert first["emitter"]["kind"] == audit.HARNESS
+    assert first["agent"] == "reader"
+    assert first["block"] == 1
+    assert second["block"] == 2
+    assert second["agent"] is None
+    assert second["token"]["revocation_ids"][:2] == first["token"]["revocation_ids"]
+
+
+def test_expired_token_emits_token_rejected(event_list):
+    transfer, _ = make_functions()
+    token = grant(transfer.allow(), private_key=KEY_PAIR.private_key,
+                  expires_at=datetime.now(UTC) - timedelta(minutes=1))
+
+    with pytest.raises(rs.TokenError):
+        transfer.call(token, amount=1)
+
+    assert [event["event"] for event in event_list] == [audit.TOKEN_REJECTED]
+    assert event_list[0]["class"] == rs.EXPIRED
+
+
+def test_unreadable_arguments_emit_request_rejected(event_list):
+    _, get_balance = make_functions()
+    token = grant(get_balance.allow(), private_key=KEY_PAIR.private_key)
+
+    with pytest.raises(ts.InvalidRequestError):
+        get_balance.call(token, "\ud800")
+
+    assert [event["event"] for event in event_list] == [audit.REQUEST_REJECTED]
+    assert event_list[0]["class"] == "surrogate"
+
+
+def test_failing_sink_refuses_when_fail_closed():
+    calls_list = []
+
+    @diet()
+    def transfer(amount: int):
+        calls_list.append(amount)
+
+    def failing_sink(event_dict):
+        raise OSError("collector down")
+
+    token = grant(transfer.allow(), private_key=KEY_PAIR.private_key)
+    try:
+        set_audit("test", sink=failing_sink)
+        transfer.call(token, amount=1)
+
+        set_audit("test", sink=failing_sink, fail_closed=True)
+        with pytest.raises(audit.AuditError):
+            transfer.call(token, amount=2)
+
+        with pytest.raises(audit.AuditError):
+            narrow_to(token, transfer.allow())
+    finally:
+        set_audit()
+
+    assert calls_list == [1]
