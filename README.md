@@ -1,12 +1,37 @@
 # AgentDiet
 
-Fine-grained authorization for AI agent tool calls over MCP (Model Context
-Protocol), with bearer tokens that can only be narrowed.
-Based on Biscuit token, part of HyperOpen X project.
+Fine-grained authorization for AI agent tool calls over MCP, with capability tokens that can only be narrowed.
+
+AgentDiet is an open specification, with software packages and recipes, for tokens that define what a holder (e.g. an agent) may do with its tools: "call `query_orders` on `orders.b.com`, only for `status` in {open, shipped} and `amount` at most 100". The token is a [Biscuit](https://www.biscuitsec.org/) token, an open format with Datalog policies: it is signed, so its holder can read the constraints and add stricter ones before handing it to a sub-agent, but cannot remove any.
+
+AgentDiet lets:
+1. you express complex rights and constraints for tool calling;
+2. you sign and issue them to an agent;
+3. the agent to inspect them and add more constraints (but never remove existing ones) without calling the issuer;
+4. the MCP server, or its gateway, authorize a tool call: check that it is within the granted rights and satisfies the constraints.
+
+At its core, AgentDiet is a specification of:
+1. constraints on the arguments of MCP tools, typed by their input schemas;
+2. compilation of those constraints into Biscuit Datalog;
+3. authorization of a tool call as a function of the call's arguments and the constraints in the token;
+4. reading the constraints back, to give the caller clear refusal reasons;
+5. listings: `tools/list` shows only the tools the token allows, with their constraints;
+6. audit events of issuance, attenuation, listings and decisions;
+
+AgentDiet's core library is implemented in Rust, with Python bindings. TypeScript is planned; suggestions for other languages are welcome.
+
+AgentDiet also provides reference implementations:
+
+- the issuer of Biscuit tokens: an OAuth 2.1 authorization server (AgentDiet Issuer), with its consent page (AgentDiet Studio);
+- a drop-in proxy gateway in front of existing MCP servers that verifies Biscuit tokens and authorizes the calls (AgentDiet Gateway);
+- embedded mode: MCP servers authorize calls themselves, without the gateway;
+- integrations with agentic frameworks, including a delegation recipe, with an example for Google Agent Development Kit.
+
+It also includes benchmarks: the overhead of the core library (time and token size), the expressiveness of the constraints on real tool schemas, and offline replay of published prompt-injection attacks.
 
 ## Structure
-Consists of several logically split subprojects, each having their own documentation.
-Here is the summary of each:
+
+The repository holds several subprojects:
 
 | Directory | Contents |
 | --------- | -------- |
@@ -19,54 +44,25 @@ Here is the summary of each:
 | [demo](demo) | Docker Compose demo of the whole flow |
 | [benchmarks](benchmarks/README.md) | overhead of the core library ([overhead](benchmarks/overhead/README.md)); per-task grants checked against published prompt-injection traces ([agentdojo](benchmarks/agentdojo/README.md), [agentdyn](benchmarks/agentdyn/README.md)), with results |
 
-## Install
+## Getting started
 
-The Python subprojects (`python/agentdiet`, `deployments/gateway`, `deployments/issuer`,
-`demo/notes_server`, `demo/notes_embedded`) form one `uv` workspace:
-one `uv.lock`, one `.venv` at the root. Each stays a separate package.
-`python/agentdiet` builds its native module from the Rust core (`rust/agentdiet`, in the
-Cargo workspace of the root `Cargo.toml`), so `uv sync` needs a Rust toolchain
-([rustup](https://rustup.rs/)); it rebuilds the module when the Rust sources change.
-`cargo test` at the root runs the core's tests and its vectors runner.
-
-| Command | Installs |
-| ------- | -------- |
-| `uv sync --all-packages` | every workspace subproject, with dev tools |
-| `uv sync --package agentdiet-gateway` | the gateway and what it needs |
-| `cd deployments/gateway && uv run pytest` | same, for one subproject, then runs its tests |
-| `cd integrations/google_adk && uv sync` | the framework and the ADK integration, in its own `.venv` |
-
-The `integrations` and `benchmarks` stay outside the workspace, each with its own
-`uv.lock`, so their dependencies never constrain core packages; the benchmarks take the
-core library as an editable path dependency. `demo/notes_server_2025`, the demo's server
-on `mcp` 1.x, and `demo/browser_tests` (Playwright) stay outside too.
-The consent page is a pnpm project (`deployments/issuer/studio/frontend`).
-
-## Git hooks
-
-[pre-commit](https://pre-commit.com) runs the checks of `.pre-commit-config.yaml`.
-Install once per clone (needs `pre-commit`, e.g. `uv tool install pre-commit`):
-
-```bash
-pre-commit install
-git config blame.ignoreRevsFile .git-blame-ignore-revs   # optional: blame skips bulk commits
-```
-
-| Stage | Checks |
-| ----- | ------ |
-| commit (staged files) | whitespace and final newline, YAML/TOML/JSON syntax, merge markers, large files, private keys, secrets (`gitleaks`), `ruff check` (settings in the root `pyproject.toml`), `uv.lock` in sync, `cargo fmt` |
-| push (touched subprojects) | `cargo clippy` and `cargo test` for the Rust crates; `pytest` in `python/agentdiet`, `deployments/gateway`, `deployments/issuer` (also when the Rust core changes); `tsc` and `eslint` in `deployments/issuer/studio/frontend` |
-
-`pre-commit run --all-files` runs the commit checks on everything;
-`git commit --no-verify` / `git push --no-verify` skip them.
-
-## Demo
+The quickest way to see the whole flow is the demo (Docker Compose: IdP, issuer, gateway, sample MCP servers):
 
 ```bash
 docker compose -f demo/compose.yaml up --build -d
-uv run demo/scripts/smoke_test.py                       # server on 2026-07-28
-uv run demo/scripts/smoke_test.py --server notes_2025   # server on 2025-11-25
-uv run demo/scripts/smoke_test.py --server notes_embedded   # embedded mode, no gateway
 ```
 
 See [demo/README.md](demo/README.md).
+
+The packages are not published yet; to build them from source, see [CONTRIBUTING.md](CONTRIBUTING.md). Once they are on PyPI, they will install with pip:
+
+```bash
+pip install agentdiet              # core library
+pip install "agentdiet[server]"    # with the embedded mode for MCP SDK servers
+pip install agentdiet-gateway      # gateway
+pip install agentdiet-issuer       # issuer
+```
+
+## Acknowledgements
+
+AgentDiet is a laureate of the [HyperOpen X 2025](https://hyperopenx.fr/) call for projects, supported by [Cap Digital](https://www.capdigital.com/).
