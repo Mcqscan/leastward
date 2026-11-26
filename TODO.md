@@ -40,6 +40,15 @@ code, by subproject.
   replacing it: the authorizer runs only in the reference gateway and in
   embedded servers, not behind another gateway's external authorization
   hook.
+- **No budgets.** A token can't limit a tool across calls ("500 in total
+  for `transfer`", "at most 3 calls"): every check reads one call only. The
+  proposed design keeps the limit in the token, as a constraint holders can
+  narrow, and the running count in a ledger shared by every checker of the
+  same tools, keyed by the revocation id of the block that sets the budget,
+  so that copies of a token share one count and a narrowed token also draws
+  from its parent's budget. A checker without a ledger refuses budgeted
+  tokens. Needs a new profile version and a ledger interface any store can
+  implement (in memory, SQLite, Redis, PostgreSQL).
 - **No load testing.** How the gateway and embedded servers behave under
   sustained concurrent load is unknown: only the core library's overhead is
   measured, per call.
@@ -91,3 +100,13 @@ code, by subproject.
   so the agent retries smaller calls that would have passed. Options: reword
   it, tell a refusal well past the block's cost estimate apart, or CPU-time
   limits (a change in biscuit-auth).
+
+## Roadmap
+
+Housekeeping that doesn't have to be done before the open source release.
+
+- **Review file docstrings.** Many source files open with long docstrings
+  that are probably bloated: trim them to what a reader of the file needs.
+- **Validate the usage examples.** Run every usage example in the READMEs
+  and docstrings, and check that its output matches what the text says to
+  expect.
