@@ -8,7 +8,9 @@ Intention:
     constraints checked when built, granting several functions, calls
     allowed and refused (defaults checked, reasons as the gateway gives
     them), `narrow_to` dropping unlisted functions, `narrow_by` keeping
-    them, calls without a token, `using` scopes, and `async def` functions.
+    them, calls without a token, `using` scopes, `async def` functions,
+    methods, and audit events (calls decided, blocks appended, an expired
+    token, unreadable arguments, a fail-closed sink).
 
 Implementation details:
     - functions are defined inside each test, so their `__qualname__`
@@ -16,6 +18,8 @@ Implementation details:
     - the `__main__` cases run a small file in a subprocess, with the
       interpreter running the tests.
     - a throwaway `KeyPair()` signs the tokens.
+    - audit tests send the events to a list (`event_list` fixture) and set
+      the default sink back afterwards: `set_audit` is process-wide.
 
 Usage tips:
     uv run pytest tests/test_functions.py
@@ -25,8 +29,10 @@ import asyncio
 import inspect
 import subprocess
 import sys
+from datetime import UTC, datetime, timedelta
 
 import pytest
+from agentdiet.audit import audit
 from agentdiet.biscuit import KeyPair
 from agentdiet.caveats import caveats as cv
 from agentdiet.caveats import errors
@@ -41,9 +47,11 @@ from agentdiet.functions import (
     grant,
     narrow_by,
     narrow_to,
+    set_audit,
     using,
 )
 from agentdiet.resource_server import resource_server as rs
+from agentdiet.tool_schema import tool_schema as ts
 
 KEY_PAIR = KeyPair()
 
@@ -434,3 +442,121 @@ def test_bound_methods_show_the_method_without_self():
     assert withdraw.__name__ == "withdraw"
     assert withdraw.__doc__ == "Withdraw money."
     assert list(inspect.signature(withdraw).parameters) == ["amount"]
+
+
+def test_main_read_from_standard_input_needs_a_name():
+    result = subprocess.run([sys.executable, "-"], input=MAIN_SOURCE, capture_output=True,
+                            text=True, check=False)
+
+    assert result.returncode != 0
+    assert "RegistryError" in result.stderr and "name=" in result.stderr
+
+
+@pytest.fixture
+def event_list():
+    """The audit events of the test, in order; the default sink is set back after."""
+    collected_list = []
+    set_audit("test", sink=collected_list.append)
+    yield collected_list
+    set_audit()
+
+
+def test_calls_emit_call_decided(event_list):
+    transfer, _ = make_functions()
+    token = grant(transfer.allow(transfer.arg("amount").at_most(10)),
+                  private_key=KEY_PAIR.private_key)
+
+    transfer.call(token, amount=3)
+    with pytest.raises(rs.CallDeniedError):
+        transfer.call(token, amount=11)
+
+    allowed, denied = event_list
+    assert allowed["event"] == audit.CALL_DECIDED
+    assert allowed["emitter"]["kind"] == audit.SERVER
+    assert allowed["emitter"]["name"] == "test"
+    assert allowed["call"]["server"] == transfer.namespace
+    assert allowed["call"]["tool"] == transfer.name
+    assert allowed["call"]["resource"] == transfer.namespace
+    assert allowed["decision"] == "allow"
+    assert "arguments" not in allowed["call"]
+    assert allowed["token"]["issuer_key_id"] is None
+    assert denied["decision"] == "deny"
+    assert denied["cause"] == rs.CHECKS
+    assert denied["reason"] == "issuer grant: `amount` = 11 is not at most 10"
+
+
+def test_arguments_are_copied_when_asked(event_list):
+    transfer, _ = make_functions()
+    token = grant(transfer.allow(), private_key=KEY_PAIR.private_key)
+    set_audit("test", sink=event_list.append, copy_arguments=True)
+
+    transfer.call(token)
+
+    assert event_list[0]["call"]["arguments"] == {"amount": 100}
+
+
+def test_narrowing_emits_block_appended(event_list):
+    transfer, get_balance = make_functions()
+    token = grant(transfer.allow(), get_balance.allow(), private_key=KEY_PAIR.private_key)
+
+    child = narrow_by(token, transfer.arg("amount").at_most(5), agent="reader")
+    narrow_to(child, get_balance.allow())
+
+    first, second = event_list
+    assert first["event"] == audit.BLOCK_APPENDED
+    assert first["emitter"]["kind"] == audit.HARNESS
+    assert first["agent"] == "reader"
+    assert first["block"] == 1
+    assert second["block"] == 2
+    assert second["agent"] is None
+    assert second["token"]["revocation_ids"][:2] == first["token"]["revocation_ids"]
+
+
+def test_expired_token_emits_token_rejected(event_list):
+    transfer, _ = make_functions()
+    token = grant(transfer.allow(), private_key=KEY_PAIR.private_key,
+                  expires_at=datetime.now(UTC) - timedelta(minutes=1))
+
+    with pytest.raises(rs.TokenError):
+        transfer.call(token, amount=1)
+
+    assert [event["event"] for event in event_list] == [audit.TOKEN_REJECTED]
+    assert event_list[0]["class"] == rs.EXPIRED
+
+
+def test_unreadable_arguments_emit_request_rejected(event_list):
+    _, get_balance = make_functions()
+    token = grant(get_balance.allow(), private_key=KEY_PAIR.private_key)
+
+    with pytest.raises(ts.InvalidRequestError):
+        get_balance.call(token, "\ud800")
+
+    assert [event["event"] for event in event_list] == [audit.REQUEST_REJECTED]
+    assert event_list[0]["class"] == "surrogate"
+
+
+def test_failing_sink_refuses_when_fail_closed():
+    calls_list = []
+
+    @diet()
+    def transfer(amount: int):
+        calls_list.append(amount)
+
+    def failing_sink(event_dict):
+        raise OSError("collector down")
+
+    token = grant(transfer.allow(), private_key=KEY_PAIR.private_key)
+    try:
+        set_audit("test", sink=failing_sink)
+        transfer.call(token, amount=1)
+
+        set_audit("test", sink=failing_sink, fail_closed=True)
+        with pytest.raises(audit.AuditError):
+            transfer.call(token, amount=2)
+
+        with pytest.raises(audit.AuditError):
+            narrow_to(token, transfer.allow())
+    finally:
+        set_audit()
+
+    assert calls_list == [1]

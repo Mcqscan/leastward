@@ -358,6 +358,14 @@ transfer(amount=3)                    # MissingTokenError: no token
   process (`RegistryError` otherwise), since a caveat block drops the functions
   it does not list.
 - **`async def`** functions are checked when awaited.
+- **Audit.** Each checked call emits `call_decided` before the body runs (an
+  expired token `token_rejected`, unreadable arguments `request_rejected`),
+  and `narrow_to` / `narrow_by` emit `block_appended`, with the namespace as
+  the server and resource. `set_audit(name, sink=..., copy_arguments=...,
+  fail_closed=...)` chooses where they go, for the process; by default they
+  go to the `agentdiet.audit` logger (see "Audit events" below). `grant`
+  emits no `token_issued`, the OAuth issuer's event: later events name the
+  token by its revocation ids.
 - **Methods.** `self` is left out of the schema and of the check: a token for
   `Account.transfer` allows it on every instance, so an object the token must
   restrict has to be an argument. `@staticmethod` goes over `@diet()`;

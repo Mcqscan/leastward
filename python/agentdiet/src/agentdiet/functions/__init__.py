@@ -2,6 +2,7 @@
 
 from agentdiet.functions.functions import (
     CODE_LIST,
+    DEFAULT_EMITTER_NAME,
     DEFAULT_NAMESPACE,
     DUPLICATE,
     NAMESPACE_PREFIX,
@@ -17,11 +18,13 @@ from agentdiet.functions.functions import (
     grant,
     narrow_by,
     narrow_to,
+    set_audit,
     using,
 )
 
 __all__ = [
     "CODE_LIST",
+    "DEFAULT_EMITTER_NAME",
     "DEFAULT_NAMESPACE",
     "DUPLICATE",
     "NAMESPACE_PREFIX",
@@ -37,5 +40,6 @@ __all__ = [
     "grant",
     "narrow_by",
     "narrow_to",
+    "set_audit",
     "using",
 ]

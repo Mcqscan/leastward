@@ -19,6 +19,8 @@ Intention:
       raises `CallDeniedError` with the reason for the caller, as the gateway
       refuses; a call without a token raises `MissingTokenError` unless the
       function is declared `token_required=False`.
+    - audit events of the checked calls and of the narrowings, in the shape
+      the gateway emits them, to a sink `set_audit` chooses.
 
 Implementation details:
     - the profile's vocabulary is MCP's: a token grants `right(server,
@@ -28,7 +30,8 @@ Implementation details:
     - the name is the function's module and `__qualname__`. A function
       of `__main__` takes the module name its file would have once
       imported: `__spec__.name` under `python -m`, the file's stem when the
-      file is run; without either (REPL, `python -c`, notebooks) `name=` is
+      file is run; without either (REPL, `python -c`, a script read from
+      standard input, notebooks) `name=` is
       required (`RegistryError`, `NO_MODULE`). The default namespace is
       `python:<top-level package>`, or `DEFAULT_NAMESPACE` without a module.
       Namespace and name are written in the token: renaming or moving a
@@ -64,9 +67,28 @@ Implementation details:
       `right` facts, in every namespace; one not registered in this process
       raises `RegistryError` (`UNREGISTERED`), since a caveat block that
       does not list it would drop it.
-    - `async def` functions get an `AsyncDietFunction`, whose `__call__` and
-      `call` are coroutines: the check runs when the call is awaited, on
-      the event loop. `inspect.iscoroutinefunction` is False for it.
+    - `async def` functions get an `AsyncDietFunction`, whose calls return a
+      coroutine: the check runs when it is awaited, on the event loop.
+      `inspect.iscoroutinefunction` is False for it.
+    - audit events (`agentdiet.audit`), to the sink of `set_audit` (default:
+      one JSON line per event on the `agentdiet.audit` logger, at INFO):
+      - `call_decided` for each checked call, before the body runs (kind
+        `server`: the decision is the resource server's), arguments hashed,
+        copied with `copy_arguments`; `token_rejected` for a token that
+        expired; `request_rejected` for arguments the authorizer refuses to
+        read (`ts.InvalidRequestError`: a surrogate, nesting too deep), with
+        no method. The call's `server` and `resource` are the namespace.
+      - `block_appended` for `narrow_to` and `narrow_by` (kind `harness`),
+        with the `agent` that asked, if given.
+      - no `token_issued` for `grant`: that event is the OAuth issuer's
+        (one server, a client, an expiry), and a grant here may span
+        namespaces. The token's revocation ids identify it in every later
+        event: a child's list starts with its parent's.
+      - `issuer_key_id` is None: `grant` signs without a root key id, and a
+        verified token does not expose one.
+      - with `fail_closed`, a sink failure raises `AuditError` from the
+        check or from `narrow_*`, so the body does not run and no token is
+        returned. A call without a token emits nothing.
     - methods: `__set_name__`, called when the class is created, drops the
       first parameter (`self`) from the signature and the schema and
       registers the function again (same key and source); `__get__` binds
@@ -100,6 +122,8 @@ Usage tips:
         transfer(amount=3)          # runs
         transfer(amount=7)          # raises CallDeniedError
     transfer.call(token, amount=3)  # the same check, without `using`
+
+    set_audit("billing-worker", sink=queue.put_nowait, fail_closed=True)
 """
 
 import contextlib
@@ -116,15 +140,20 @@ from typing import Any
 from pydantic import create_model
 from pydantic_core import to_jsonable_python
 
+from agentdiet.audit import audit
 from agentdiet.biscuit import AuthorizerBuilder, Rule
 from agentdiet.caveats import caveats as cv
 from agentdiet.caveats import errors
 from agentdiet.resource_server import resource_server as rs
+from agentdiet.tool_schema import tool_schema as ts
 
 # prefix of the default namespace: `python:<top-level package>`
 NAMESPACE_PREFIX = "python:"
 # default namespace of the functions whose module has no name
 DEFAULT_NAMESPACE = "python"
+
+# name of the emitter of the audit events, unless `set_audit` names it
+DEFAULT_EMITTER_NAME = "agentdiet.functions"
 
 # codes of RegistryError
 DUPLICATE = "duplicate"
@@ -136,6 +165,24 @@ _token_variable = contextvars.ContextVar("agentdiet_functions_token", default=No
 _registry_lock = threading.Lock()
 # (namespace, name) -> the DietFunction registered under it
 _function_by_key_dict = {}
+
+
+@dataclass(frozen=True)
+class _AuditSettings:
+    """The emitters of the audit events, replaced as a whole by `set_audit`."""
+
+    server_emitter: Any
+    harness_emitter: Any
+    copy_arguments: bool
+
+
+def _make_audit_settings(name, sink, copy_arguments, fail_closed):
+    return _AuditSettings(audit.Emitter(audit.SERVER, name, sink, fail_closed),
+                          audit.Emitter(audit.HARNESS, name, sink, fail_closed),
+                          copy_arguments)
+
+
+_audit_settings = _make_audit_settings(DEFAULT_EMITTER_NAME, None, False, False)
 
 
 class RegistryError(LookupError):
@@ -357,8 +404,20 @@ class DietFunction:
         bound = self.signature.bind(*args, **kwargs)
         bound.apply_defaults()
         arguments_dict = to_jsonable_python(dict(bound.arguments))
-        decision = rs.decide_call(token, self.namespace, self.name, arguments_dict,
-                                  self.schema, self.namespace)
+        emitter = _audit_settings.server_emitter
+        try:
+            decision = rs.decide_call(token, self.namespace, self.name, arguments_dict,
+                                      self.schema, self.namespace)
+        except rs.TokenError as error:
+            emitter.token_rejected(error.rejection_class, self.namespace, self.namespace, token)
+            raise
+        except ts.InvalidRequestError as error:
+            emitter.request_rejected(token, None, error.code, self.namespace, self.namespace)
+            raise
+
+        emitter.call_decided(token, None, self.namespace, self.name, self.namespace,
+                             arguments_dict, decision,
+                             copy_arguments=_audit_settings.copy_arguments)
         if decision.is_allowed:
             return
 
@@ -466,30 +525,35 @@ def grant(*policies, private_key, expires_at=None, user=None):
     return block.build(private_key)
 
 
-def narrow_to(token, *policies, expires_at=None):
+def narrow_to(token, *policies, expires_at=None, agent=None):
     """Return the token attenuated to the policies' functions only.
 
     Functions the token grants but the policies do not name are denied
-    from then on; the constraints are added to the token's.
+    from then on; the constraints are added to the token's. Emits
+    `block_appended`, naming `agent` (who asked for the block), if given.
 
     Raises:
         RegistryError: A policy names a function not registered
             (`UNREGISTERED`).
         PolicyError: A policy does not compile.
+        AuditError: The audit sink failed and is fail-closed.
     """
-    block = cv.compile_caveat_block(list(policies), _get_schema_by_tool_dict(policies),
-                                    expires_at=expires_at)
-    return token.append(block)
+    return audit.append_caveat_block(token, list(policies), _get_schema_by_tool_dict(policies),
+                                     _audit_settings.harness_emitter, agent=agent,
+                                     expires_at=expires_at)
 
 
-def narrow_by(token, *argument_constraints, expires_at=None):
+def narrow_by(token, *argument_constraints, expires_at=None, agent=None):
     """Return the token attenuated by the constraints, every granted function kept.
+
+    Emits `block_appended`, as `narrow_to`.
 
     Raises:
         RegistryError: The token grants a function not registered in this
             process (`UNREGISTERED`): a caveat block not naming it would
             drop it.
         PolicyError: A constraint does not compile.
+        AuditError: The audit sink failed and is fail-closed.
     """
     constraint_list_by_key_dict = {}
     for argument_constraint in argument_constraints:
@@ -503,7 +567,23 @@ def narrow_by(token, *argument_constraints, expires_at=None):
         function = _get_registered(key)
         policy_list.append(function.allow(*constraint_list_by_key_dict.get(key, [])))
 
-    return narrow_to(token, *policy_list, expires_at=expires_at)
+    return narrow_to(token, *policy_list, expires_at=expires_at, agent=agent)
+
+
+def set_audit(name=DEFAULT_EMITTER_NAME, sink=None, copy_arguments=False, fail_closed=False):
+    """Set where the audit events of this mode go, for the whole process.
+
+    Args:
+        name (str): The emitter's name in the events (e.g. the process's).
+        sink (Callable[[dict], None] | None): Receives each event; None
+            means `audit.log_sink`.
+        copy_arguments (bool): Copy the arguments of calls into their
+            events; they are hashed either way.
+        fail_closed (bool): Refuse a call, or a narrowing, whose event the
+            sink failed to take (`AuditError`).
+    """
+    global _audit_settings
+    _audit_settings = _make_audit_settings(name, sink, copy_arguments, fail_closed)
 
 
 @contextlib.contextmanager
@@ -530,9 +610,9 @@ def _register(diet_function):
         registered = _function_by_key_dict.get(diet_function.key)
         if registered is not None and registered.source != diet_function.source:
             file_name, line = registered.source
-            raise RegistryError(DUPLICATE, f"{diet_function.name!r} in {diet_function.namespace!r} "
-                                           f"is already the function of {file_name}, line "
-                                           f"{line}")
+            raise RegistryError(DUPLICATE, f"{diet_function.name!r} in "
+                                           f"{diet_function.namespace!r} is already the "
+                                           f"function of {file_name}, line {line}")
         _function_by_key_dict[diet_function.key] = diet_function
 
 
@@ -564,7 +644,7 @@ def _get_module_name(function):
         return spec.name
 
     file_name = getattr(main_module, "__file__", None)
-    if file_name:
+    if file_name and os.path.isfile(file_name):
         return Path(file_name).stem
     return None
 
