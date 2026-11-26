@@ -1,0 +1,41 @@
+"""Tokens for plain Python functions, without MCP; see `functions.functions`."""
+
+from agentdiet.functions.functions import (
+    CODE_LIST,
+    DEFAULT_NAMESPACE,
+    DUPLICATE,
+    NAMESPACE_PREFIX,
+    NO_MODULE,
+    UNREGISTERED,
+    Argument,
+    ArgumentConstraint,
+    AsyncDietFunction,
+    BoundDietFunction,
+    DietFunction,
+    RegistryError,
+    diet,
+    grant,
+    narrow_by,
+    narrow_to,
+    using,
+)
+
+__all__ = [
+    "CODE_LIST",
+    "DEFAULT_NAMESPACE",
+    "DUPLICATE",
+    "NAMESPACE_PREFIX",
+    "NO_MODULE",
+    "UNREGISTERED",
+    "Argument",
+    "ArgumentConstraint",
+    "AsyncDietFunction",
+    "BoundDietFunction",
+    "DietFunction",
+    "RegistryError",
+    "diet",
+    "grant",
+    "narrow_by",
+    "narrow_to",
+    "using",
+]
