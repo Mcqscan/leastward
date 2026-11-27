@@ -40,15 +40,12 @@ code, by subproject.
   replacing it: the authorizer runs only in the reference gateway and in
   embedded servers, not behind another gateway's external authorization
   hook.
-- **No budgets.** A token can't limit a tool across calls ("500 in total
-  for `transfer`", "at most 3 calls"): every check reads one call only. The
-  proposed design keeps the limit in the token, as a constraint holders can
-  narrow, and the running count in a ledger shared by every checker of the
-  same tools, keyed by the revocation id of the block that sets the budget,
-  so that copies of a token share one count and a narrowed token also draws
-  from its parent's budget. A checker without a ledger refuses budgeted
-  tokens. Needs a new profile version and a ledger interface any store can
-  implement (in memory, SQLite, Redis, PostgreSQL).
+- **Budgets without a ledger.** Profile 0.7 and the core count budgets
+  (`total_at_most`, `max_calls`: the entries a call spends), but no ledger
+  ships, and the gateway, embedded servers and functions mode keep none:
+  a budgeted tool is refused everywhere. Needs a ledger interface any store
+  can implement (in memory, SQLite, Redis, PostgreSQL) and its use in each
+  mode; the consent page cannot set budgets yet.
 - **No load testing.** How the gateway and embedded servers behave under
   sustained concurrent load is unknown: only the core library's overhead is
   measured, per call.
@@ -76,10 +73,8 @@ code, by subproject.
   a file of revoked revocation ids (`token.revocation_ids`), re-read on
   change. Only if a user of that mode asks; the JWT-bound mode would get
   revocation from the JWT.
-- **No budgets.** A token can't cap cumulative use, such as total spending
-  across calls: each call is authorized on its own. Budgets need server-side
-  counters fed to the authorizer through `extra_fact_list`, and there is no
-  fact format for them yet. A later profile version.
+- **Budgets without a ledger.** Tokens can cap cumulative use (profile
+  0.7), but no server keeps a ledger yet, so budgeted tools are refused.
 
 ### Authorizer cost
 

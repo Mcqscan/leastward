@@ -1,6 +1,6 @@
 # The AgentDiet profile
 
-Version 0.6.2, 2026-11-27. Copyright 2026 MCQ SAS. Editor: Konstantin Akhmadeev.
+Version 0.7, 2026-11-27. Copyright 2026 MCQ SAS. Editor: Konstantin Akhmadeev.
 
 The conformance vectors of this version are in [`vectors/`](vectors/) (`vectors/VERSION`); changes between versions are in [`CHANGELOG.md`](CHANGELOG.md). The reasons behind the rules are in [`rationale.md`](rationale.md), which is not normative.
 
@@ -22,13 +22,14 @@ The profile says how an MCP (Model Context Protocol) `tools/call` is authorized 
 
 ## 1. Scope and conformance
 
-The profile covers the two MCP methods that tool rights are about, `tools/call` and `tools/list`: the facts of a call (chapters 2 to 4), the constraints and the blocks they compile to (chapters 5 and 6), the authorization of calls and listings (chapter 7), the texts that describe a token to its holder (chapter 8), where a token's authority comes from (chapter 9), the audit events (chapter 10), and the JSON form of policies (chapter 11).
+The profile covers the two MCP methods that tool rights are about, `tools/call` and `tools/list`: the facts of a call (chapters 2 to 4), the constraints and the blocks they compile to (chapters 5 and 6), the authorization of calls and listings, and the budgets a call spends (chapter 7), the texts that describe a token to its holder (chapter 8), where a token's authority comes from (chapter 9), the audit events (chapter 10), and the JSON form of policies (chapter 11).
 
 It does not cover:
 
 - other MCP methods (resources, prompts), except that an authorizer forwarding them asks for one listed tool (section 7.4);
 - how a client obtains a token (MCP authorization, OAuth flows, consent), and how a resource server decides which root keys it trusts and for which servers (section 7.1);
-- revocation, budgets and rate limits;
+- revocation and rate limits;
+- how a budget ledger stores its totals, beyond the rules of section 7.6;
 - validation of arguments against the tool's schema beyond the type check of the projection (section 4.2), and anything about a tool's results;
 - time limits of an authorization (section 7.5) and the delivery of audit events (section 10.10), which are deployment settings.
 
@@ -51,8 +52,8 @@ An implementation conforms in one or more **roles**. It conforms in a role when 
 | Role | What it does | Chapters | Vector families |
 | --- | --- | --- | --- |
 | compiler | reads tool schemas and turns policies into grant and caveat blocks | 2, 3, 5, 6, 11 | `normalization`, `compilation` (`block_source`), `rejection` |
-| authorizer | verifies tokens, projects calls, decides calls and listings | 2, 3, 4, 6.7, 7, 9 | `normalization`, `projection`, `verification`, `authorization` (`decision`, `failed_checks`) |
-| reader | describes a token to its holder: refusal reasons and listings | 8, 11 | `decompilation`, `compilation` (`recognized`), `authorization` (`reason`, `token_error`), `refusal`, `listing` |
+| authorizer | verifies tokens, projects calls, decides calls and listings, lists the budgets a call spends | 2, 3, 4, 6.7, 7, 9 | `normalization`, `projection`, `verification`, `authorization` (`decision`, `failed_checks`), `budget` (`entries`) |
+| reader | describes a token to its holder: refusal reasons and listings | 8, 11 | `decompilation`, `compilation` (`recognized`), `authorization` (`reason`, `token_error`), `refusal`, `listing`, `budget` (`outcome`, `cause`, `reason`) |
 | emitter | builds audit events | 10, 11 | `audit` |
 
 An authorizer that answers a refused call with a reason, as section 8.4 says it does, is also a reader; one that records its decisions is also an emitter. An issuer is a compiler, and an emitter when it records issuances. A harness (a program that appends caveat blocks for agents) is a compiler, and an emitter when it records them.
@@ -63,12 +64,12 @@ The vectors show the rules; they do not replace them. A rule no vector pins (a S
 
 | Version | Value | Where it is written | Changes when |
 | --- | --- | --- | --- |
-| Profile | `0.6.2` | this document, `vectors/VERSION`, `emitter.profile` of audit events (section 10.2) | a vector or a normative rule changes |
+| Profile | `0.7` | this document, `vectors/VERSION`, `emitter.profile` of audit events (section 10.2) | a vector or a normative rule changes |
 | Compiler | `3` | `ad:compiler(3)` in grant blocks (section 6.1) | the compiled text changes so that an authorizer or a reader of the previous version would decide or read a block differently |
 | Projection | `2` | `mcp:projection(2)`, emitted by authorizers (section 2.2), and the projection check of every block (section 6.4) | the projection emits facts the previous version does not |
 | Compressed form | `2` | the prefix of a compressed token, `agentdiet-deflate-2.` (section 6.7) | its dictionary changes |
 
-Version 0.6.2 of the profile requires compiler 3 (`MIN_COMPILER_VERSION`, section 7.1) and projection 2, and reads compressed form 2 only. Blocks and authorizers use Biscuit's Datalog 3.3 (section 2.1), and blocks are compared in the rendering of biscuit-rust 6.0.0 (section 6.6). The vectors are generated by the reference implementation, the Rust core of the repository on biscuit-rust 6.0.0, through its Python binding (`python/agentdiet/scripts/generate_vectors.py`).
+Version 0.7 of the profile requires compiler 3 (`MIN_COMPILER_VERSION`, section 7.1) and projection 2, and reads compressed form 2 only. Blocks and authorizers use Biscuit's Datalog 3.3 (section 2.1), and blocks are compared in the rendering of biscuit-rust 6.0.0 (section 6.6). The vectors are generated by the reference implementation, the Rust core of the repository on biscuit-rust 6.0.0, through its Python binding (`python/agentdiet/scripts/generate_vectors.py`).
 
 After 0.1, every change to a vector or to a normative rule gives a new profile version, recorded in [`CHANGELOG.md`](CHANGELOG.md). Corrections that change no rule (wording, notes, examples, the rationale) do not. While the major version is 0, a new minor version may refuse what the previous one accepted; an implementation states the profile version it conforms to. A patch version (0.5.1) pins with vectors cases the previous version's rules decided but no vector covered, and corrects a rule where its text and the vectors disagreed; it changes no other version of the table.
 
@@ -84,6 +85,8 @@ Members common to several families:
 - `time`: the time of the request, RFC 3339; `resource`: the canonical URI of the called endpoint (section 4.1).
 - `schema`: a tool's `inputSchema`; `schemas`: a list of `server`, `tool`, `schema`.
 - `server`, `tool`, `arguments`: the called server, tool and arguments.
+- `ledger`: `true` when the authorizer keeps a budget ledger (section 7.6), and states `ad:ledger(true)`; absent or `false` otherwise.
+- `spent`: the totals a ledger holds before the call, one per entry of the call in chain order (section 7.6), `0` for the entries past its end.
 
 What each family checks:
 
@@ -94,11 +97,12 @@ What each family checks:
 | `compilation` | compile `policies` (chapter 11) into a grant or a caveat block (`block`), the caveat block appended to a token whose authority block is empty | `block_source`, byte for byte; `recognized`, what each statement reads back as (section 8.3), `null` for a fact or an unrecognised check |
 | `rejection` | compile policies that are refused | `stage` (`policy`, `resource`, `compile`) and `class`, the code (section 5.7) |
 | `verification` | `operation`: verify the token (section 7.1), `compressed_token` when the case has one, else `token`; or read its user or catalog access (section 7.2); the runner trusts the test key for every server, with catalog access | `outcome`, and for a token error its `class` (section 10.8) and, when the profile states the text, `reason`; `allowed`; or `user` |
-| `authorization` | authorize a call, or a listing when `listing` is true (chapter 7) | `decision`; `failed_checks`, each `origin` (a block index or `authorizer`) and `check` (its text), in any order; for a denied call, `reason` (section 8.4) or `token_error` |
+| `authorization` | authorize a call, or a listing when `listing` is true (chapter 7), with `ad:ledger(true)` when `ledger` is true | `decision`; `failed_checks`, each `origin` (a block index or `authorizer`) and `check` (its text), in any order; for a denied call, `reason` (section 8.4) or `token_error` |
 | `decompilation` | read a `check` back with `schemas` (section 8.3), or split the blocks of a `token` (section 8.1) | `recognized`, or `statements` |
 | `listing` | list `tools` for a token (sections 7.4 and 8.5) | `tools`, as listed |
 | `refusal` | `operation`: decide a call as a resource server, or ask whether the token lists the tool (section 7.4) | `outcome` (`allowed`, `denied`, `token_error`, `listed`, `unknown_tool`) and `reason` |
-| `audit` | `operation` (`issue`, `append`, `listing`, `call`, `verify`, `request`) by an `emitter` at `time` (chapter 10) | `event`, compared as a JSON value, or `null` when none is emitted |
+| `budget` | decide a call as a resource server (section 7.4), with `ledger`, then spend its entries in a ledger at `spent` (section 7.6) | `outcome` (`allowed`, `denied`), `cause` and `reason` of a denial; for a call the authorization allowed, `entries`, each `block`, `key`, `amount`, `limit` and `expires_at` (RFC 3339, or `null`) |
+| `audit` | `operation` (`issue`, `append`, `listing`, `call`, `verify`, `request`) by an `emitter` at `time` (chapter 10); a `call` with `ledger` and `spent` as in `budget` | `event`, compared as a JSON value, or `null` when none is emitted |
 
 The reference runner, `python/agentdiet/tests/test_vectors.py` in the source repository, reads nothing but the vector files and the implementation's public interface; it is the model for runners in other languages.
 
@@ -125,18 +129,20 @@ The authorizer adds these facts for a call or a listing (chapter 4, chapter 7):
 | `mcp:arg(PATH, V)` | One per leaf of the call's arguments: its path (section 2.3) and its value (section 4.3). |
 | `mcp:arg_container(PATH, K)` | One per object or array below the root of the arguments; `K` is `"object"` or `"array"`. |
 | `mcp:listing(true)` | Present when filtering `tools/list`, where the authorizer asks whether the tool is allowed for some arguments, leaving the argument checks aside (section 7.4). Never on a `tools/call`. |
+| `ad:ledger(true)` | Present when the authorizer keeps a budget ledger (section 7.6), on calls and listings alike. |
 
-The compiler writes these facts in a grant block (section 6.1):
+The compiler writes these facts, the first three in a grant block only (section 6.1), the last in any block (section 6.2):
 
 | Fact | Meaning |
 | --- | --- |
 | `right(S, T)` | The token grants the tool `T` of the server `S`. |
 | `user(U)` | The subject the token was issued to, a string. |
-| `ad:compiler(N)` | The version of the compiler that wrote the block: `2` in this version. |
+| `ad:compiler(N)` | The version of the compiler that wrote the block: `3` in this version. |
+| `ad:budget(S, T, PATH, MAX)` | A budget of the block on the tool `T` of the server `S` (section 5.4): `PATH` the argument's path, or the string `"calls"`; `MAX` its limit, an integer. |
 
 The issuer mode (chapter 9) adds `catalog(S)` and `catalog_index(true)` to the authority block of catalog tokens; section 7.2 says how they are read.
 
-The profile reserves the predicates whose names start with `mcp:` or `ad:`, and `time`, `right`, `user`, `catalog` and `catalog_index`: the authorizer's queries (section 7.2) and its allow policy read them, so another fact of one of them could grant or change authority. An authorizer MUST NOT add facts of reserved predicates other than its own facts of the first table (and, in the JWT-bound mode, the `right` and `user` facts of section 9.2), nor rules whose head is a reserved predicate, and MUST NOT add `mcp:listing(true)` when it authorizes a call.
+The profile reserves the predicates whose names start with `mcp:` or `ad:`, and `time`, `right`, `user`, `catalog` and `catalog_index`: the authorizer's queries (section 7.2) and its allow policy read them, so another fact of one of them could grant or change authority. An authorizer MUST NOT add facts of reserved predicates other than its own facts of the first table (and, in the JWT-bound mode, the `right` and `user` facts of section 9.2), nor rules whose head is a reserved predicate, MUST NOT add `mcp:listing(true)` when it authorizes a call, and MUST NOT add `ad:ledger(true)` unless it keeps a budget ledger. A block SHOULD NOT state `ad:ledger`, as a fact or a rule's head: in the authority block it would pass the presence check of every budget, and verification rejects it (section 7.1); in an appended block it weakens only that block's own checks.
 
 ### 2.3 Paths
 
@@ -504,7 +510,7 @@ A **tool policy** names one tool of one server and lists constraints on its argu
 
 ### 5.1 Common parameters
 
-- `path`: the argument's path (section 2.3), a non-empty array.
+- `path`: the argument's path (section 2.3), a non-empty array. `max_calls` alone has none: it limits calls, not an argument.
 - `required`: a boolean, `true` when absent. A required constraint denies a call without the argument; an optional one ("if present, then") applies only when the argument is present. Constraints without `required` say how they treat an absent argument.
 
 ### 5.2 Parameter rules
@@ -521,7 +527,7 @@ Parameters are checked when a constraint is created, before any schema is read. 
   - `rejection/json_missing_value`
   - `rejection/json_null_value`
   - `rejection/json_empty_values`
-- Bounds (`min`, `max` of `at_least`, `at_most`, `between`) are exact decimals: a JSON number, or a decimal string matching `["-"] 1*DIGIT ["." 1*DIGIT]`, ASCII digits only, with no sign but `-`, no exponent, no spaces. A decimal string is read by its exact value, as a JSON number is by its binary64 value (section 2.4): trailing zeros are not decimals, so `"5.0000000"` is integral (`compilation/decimal_string_by_value`).
+- Bounds (`min`, `max` of `at_least`, `at_most`, `between`, `max` of `total_at_most`) are exact decimals: a JSON number, or a decimal string matching `["-"] 1*DIGIT ["." 1*DIGIT]`, ASCII digits only, with no sign but `-`, no exponent, no spaces. A decimal string is read by its exact value, as a JSON number is by its binary64 value (section 2.4): trailing zeros are not decimals, so `"5.0000000"` is integral (`compilation/decimal_string_by_value`).
   - `rejection/json_bad_decimal`
   - `rejection/json_decimal_exponent`
   - `rejection/json_decimal_nan`
@@ -529,7 +535,8 @@ Parameters are checked when a constraint is created, before any schema is read. 
   - `rejection/json_decimal_plus_sign`
   - `rejection/json_decimal_spaces`
   - `rejection/json_decimal_underscore`
-- Counts (`max` of `max_length` and `max_items`) are integers in [0, 2^53 − 1], the range of path indexes: `max_items` writes the index of its count (section 5.4).
+- Counts (`max` of `max_length`, `max_items` and `max_calls`) are integers in [0, 2^53 − 1], the range of path indexes: `max_items` writes the index of its count (section 5.4).
+- The `path` of `total_at_most` has string steps only (`budget_path`): an integer step reaches the items of an array, which would give several amounts per call (`rejection/budget_path_index`).
   - `rejection/json_negative_count`
   - `rejection/json_count_out_of_range`
   - `rejection/json_count_not_integral`
@@ -798,6 +805,32 @@ Vectors:
   - `rejection/wrong_type_email_list_on_array`
   - `rejection/wrong_type_max_length_on_array`
 
+**Budgets** limit a tool over calls instead of per call. Each compiles to a **declaration**, the fact `ad:budget(S, T, PATH, MAX)` of its block (section 2.2), and to conditions; no condition reads a total: the ledger decides (section 7.6).
+
+| Type | Parameters | Argument | Declaration | Conditions |
+| --- | --- | --- | --- | --- |
+| `total_at_most` | `max` (a bound), `required` | a scalar-typed argument whose type set holds `integer` or `number` only, `null` aside (`wrong_type`, `not_scalar`) | `PATH` the path, `MAX` the bound converted as section 5.3 says: millionths on a `number` argument | required: `exists` `mcp:arg(PATH, $v)`; optional: none |
+| `max_calls` | `max` (a count) | none | `PATH` the string `"calls"`, `MAX` the count | none |
+
+- **Presence check.** The first budget of a policy also writes, at its place among the policy's conditions, the `exists` condition `ad:ledger(true)`, with no expression (section 6.5): an authorizer that keeps no budget ledger fails it at every call of the tool, so a budget is never ignored. A listing passes it (section 7.4). Later budgets of the policy write their declarations only.
+  - `compilation/total_at_most_required`
+  - `compilation/total_at_most_optional_integer`
+  - `compilation/max_calls`
+  - `compilation/budgets_with_a_bound`
+  - `compilation/budgets_two_policies`
+  - `authorization/budget_without_ledger`
+  - `authorization/budget_with_ledger`
+  - `authorization/budget_listing_without_ledger`
+  - `authorization/budget_other_tool_without_ledger`
+- **Required.** A required `total_at_most` denies a call without its argument by its condition; an optional one counts such a call 0 (section 7.6).
+- **One entry per key.** Two budgets of one block on the same tool and path, in one policy or two, are refused (`duplicate_budget`): they would share one ledger entry (section 7.6).
+  - `rejection/duplicate_budget`
+  - `rejection/duplicate_budget_two_policies`
+- The limit is converted as a bound is; a limit the projection would refuse is `unprojectable_value`.
+  - `rejection/total_at_most_on_string`
+  - `rejection/total_at_most_on_array`
+  - `rejection/total_at_most_unprojectable`
+
 ### 5.5 Grammars of the typed strings
 
 Each typed string constraint accepts a strict grammar that common parsers read one way, and compiles it to a pattern for Biscuit's `.matches()`.
@@ -947,6 +980,8 @@ A policy the compiler refuses has one code. The rejection vectors give, for each
 | `empty_range` | compile | A lower bound above the upper bound. |
 | `sub_second_date_time` | compile | A date-time value or bound with a fraction of a second. |
 | `unprojectable_value` | compile | A value or bound the projection would refuse. |
+| `budget_path` | policy | A `total_at_most` path with an integer step (section 5.2). |
+| `duplicate_budget` | compile | Two budgets of one block on the same tool and path (section 5.4). |
 | `cost_limit` | compile | The patterns of the block exceed the cost budget (section 5.6). |
 | `empty_block` | compile | A grant or caveat block without policies. |
 | `bad_expiry` | compile | An expiry without a UTC offset. |
@@ -976,25 +1011,28 @@ A **grant block** is the authority block of a token: it grants the tools of its 
 1. `ad:compiler(3);`
 2. `user(U);`, when the token has a user (a non-empty string, under the parameter rule);
 3. `right(S, T);` per policy, in policy order;
-4. the projection check (section 6.4);
-5. the binding check (section 6.4) of its policies;
-6. per policy, in order: the conditions of its constraints in order, then its added item bounds (section 5.6);
-7. the expiry check (section 6.4), when the token expires;
-8. the audience check (section 6.4), when the issuer binds the token to an endpoint (chapter 9).
+4. per policy, in order, the declarations of its budgets in order (section 5.4);
+5. the projection check (section 6.4);
+6. the binding check (section 6.4) of its policies;
+7. per policy, in order: the conditions of its constraints in order, then its added item bounds (section 5.6);
+8. the expiry check (section 6.4), when the token expires;
+9. the audience check (section 6.4), when the issuer binds the token to an endpoint (chapter 9).
 
 Vectors:
 
 - `compilation/grant_minimal`
 - `compilation/grant_full`
+- `compilation/budget_grant`
 
 ### 6.2 Caveat block
 
 A **caveat block** restricts a token; any holder can append one, without a private key. Its statements, in this order:
 
-1. the projection check;
-2. the binding check of its policies;
-3. per policy, as in a grant block;
-4. the expiry check, when the block expires.
+1. per policy, in order, the declarations of its budgets in order;
+2. the projection check;
+3. the binding check of its policies;
+4. per policy, as in a grant block;
+5. the expiry check, when the block expires.
 
 Vectors:
 
@@ -1010,7 +1048,7 @@ Vectors:
 - A policy without constraints allows its tool with any arguments; it still gets its alternative in the binding check.
   - `compilation/policy_without_constraints`
   - `authorization/no_constraints_any_arguments`
-- Each policy compiles on its own: a policy given twice writes its rights, binding alternatives and checks twice, nothing merged (`compilation/duplicate_policy`).
+- Each policy compiles on its own: a policy given twice writes its rights, binding alternatives and checks twice, nothing merged (`compilation/duplicate_policy`). Its budgets are the exception: two budgets of a block on one tool and path are refused (section 5.4).
 - A block without policies is refused (`empty_block`): a caveat block would allow no tool, a grant block would grant none.
 
 ### 6.4 Fixed shapes
@@ -1043,7 +1081,7 @@ The checks the compiler writes once per block:
 
 A condition of a constraint (section 5.4) with predicates `P` and expressions `E` is written:
 
-- `exists`: `check if mcp:server($s), mcp:tool($t), ($s != S || $t != T) or P, E or mcp:listing(true)`
+- `exists`: `check if mcp:server($s), mcp:tool($t), ($s != S || $t != T) or P, E or mcp:listing(true)`, or `check if mcp:server($s), mcp:tool($t), ($s != S || $t != T) or P or mcp:listing(true)` when `E` is empty (the conditions of budgets, section 5.4).
 
   It passes for other tools, when the constraint holds, and for a listing (section 7.4).
 - `reject`: `reject if mcp:server(S), mcp:tool(T), P, E`, or `reject if mcp:server(S), mcp:tool(T), P` when `E` is empty.
@@ -1079,7 +1117,7 @@ Both forms carry the same bytes: blocks, signatures and revocation ids do not ch
 
 **The dictionary.** The version names the preset dictionary of the stream. Version 2's is the file `compression/dictionary_2.bin` of the profile (next to this document), 13 445 bytes, SHA-256 `21e98f98f4d3d73010c2a240b593abf0cd8bc691a4c5a5e21146ca37bc9b1d10`; its bytes are normative. A dictionary is never changed once published: another dictionary is another version of the compressed form, with its own file (`dictionary_3.bin`) and prefix (`agentdiet-deflate-3.`). Version 1, whose dictionary held the blocks of compiler 2, is no longer defined: its tokens are of a compiler this version refuses.
 
-Note: the dictionary holds the serialized blocks (without signatures and keys) of a grant block and a caveat block of this version's compiler, for one tool with an argument of every type and a constraint of every type of section 5.4, required and optional, an expiry, an audience check and a user; the caveat block first, the grant block last, since DEFLATE codes nearer matches shorter. It was built by `python/agentdiet/scripts/generate_dictionary.py` in the source repository. A later compiler may write other blocks: version 2 then compresses less, but stays correct.
+Note: the dictionary holds the serialized blocks (without signatures and keys) of a grant block and a caveat block of this version's compiler, for one tool with an argument of every type and a constraint of every type of section 5.4 in version 0.5 (budgets came later), required and optional, an expiry, an audience check and a user; the caveat block first, the grant block last, since DEFLATE codes nearer matches shorter. It was built by `python/agentdiet/scripts/generate_dictionary.py` in the source repository. A later compiler may write other blocks: version 2 then compresses less, but stays correct.
 
 **Reading.** A reader MUST read both forms. It decodes a compressed form in this order; any failure is a token error of class `malformed_or_untrusted` (the token does not decode, section 10.8):
 
@@ -1129,6 +1167,10 @@ Before any method, the resource server verifies the token:
    - `verification/compiled_grant`
    - `verification/appended_compiler_does_not_renew`
    - `verification/appended_outdated_compiler`
+4. **Reserved predicates.** When the authority block states `ad:ledger`, as a fact or as the head of a rule, it is a token error with the text `token grant states ad:ledger, which only a server may; get a new token`: it would pass the presence check of every budget at an authorizer without a ledger (section 5.4). The facts and rules of the authority block are read as written in the token, not from its rendered text. Appended blocks do not count. The checks before come first.
+   - `verification/ledger_fact_in_grant`
+   - `verification/ledger_rule_in_grant`
+   - `verification/ledger_fact_appended`
 
 A token error answers the request as unauthenticated (HTTP 401 at an HTTP endpoint), so the client gets a new token.
 
@@ -1161,7 +1203,7 @@ Catalog access lists every tool of a server and grants no call.
 
 An authorizer authorizes a `tools/call` with:
 
-- the facts of the projection (chapter 4), `mcp:resource` included;
+- the facts of the projection (chapter 4), `mcp:resource` included, and `ad:ledger(true)` when it keeps a budget ledger (section 7.6);
 - the authorizer check `check if ad:compiler($v), $v >= 3`, the minimum compiler version;
   - `authorization/outdated_compiler`
   - `authorization/without_compiler`
@@ -1191,6 +1233,8 @@ Vectors:
 - `authorization/appended_listing_fact_does_not_pass`
 - `authorization/appended_listing_fact_after_caveat`
 - `authorization/appended_right_does_not_grant`
+- `authorization/appended_ledger_fact`
+- `authorization/appended_ledger_fact_own_check`
 
 When a failed check has the expiry shape, the call is answered as a token error (`token expired`), not as a refusal; otherwise, when a failed check has the audience shape, likewise (`token is for another server`). This repeats the checks of verification (section 7.1) at every call and listing: a token may expire after it was verified. Section 8.4 gives the reason of a refusal.
 
@@ -1218,6 +1262,59 @@ To list tools, the authorizer asks, per tool, whether it is allowed for some arg
 ### 7.5 Limits
 
 The time an authorization may take is a deployment setting, not a conformance matter: the reference uses 20 ms (`AUTHORIZER_MAX_TIME`), because Biscuit's default of 1 ms is exceeded by a few pattern checks on a loaded host. The other limits of the Biscuit library (facts, iterations) keep their defaults. An authorization stopped at a limit is a denial (section 8.4). What the compiler bounds is the cost of the patterns of each block (section 5.6), so that a conforming token stays within a reasonable limit.
+
+### 7.6 Budgets
+
+An authorizer that keeps a **budget ledger** counts what the calls of a token spend, across calls. Its ledger holds one **total** per key, an integer; it is the authorizer's store (memory, a database, a service), not the token's: a token carries the limits, never what is left. An authorizer without a ledger refuses budgeted calls by their presence check (section 5.4) and skips this section.
+
+**Declarations.** The declarations of a token are the `ad:budget(S, T, PATH, MAX)` facts of each of its blocks, read as written in the token, never derived by rules, nor from the block's rendered text, where a string of a holder's block could forge one. For a call of the tool `T` of the server `S`, after the authorization allowed it (section 7.3), the authorizer reads the declarations whose `S` and `T` are those strings, block by block from the authority block, each block in its order:
+
+- `PATH` MUST be the string `"calls"` or an array of strings and non-negative integers, and `MAX` an integer; otherwise the call is denied, cause `budget`, with the reason `B: a budget of the tool Q this server cannot read`, `B` where the block comes from (section 8.4) and `Q` the quoted tool name: a budget is never ignored (`budget/unreadable_path`, `budget/unreadable_limit`);
+- two declarations of one block on one `PATH` are one entry, with the smallest `MAX` (`budget/hand_written_duplicate`);
+- a declaration of another tool is no entry of the call (`budget/other_server_declaration`, `budget/holder_budget_other_tool`).
+
+A declaration counts whatever wrote it, with or without a presence check (`budget/declaration_without_presence_check`); without a ledger, no entry is read (`budget/declaration_without_presence_check_no_ledger`).
+
+**Entries.** Each declaration gives one **entry** of the call, in that order (the chain order):
+
+- **key**: the canonical JSON (section 2.6) of the array `[R, S, T, PATH]`, `R` the revocation id of the declaring block in lower-case hexadecimal (Biscuit's, the signature of the block). Copies of a token share every key; two blocks never share one, so a block cannot name a key of an earlier block, and the key is never written in a block;
+- **amount**: `1` for `"calls"`; else the projected value at `PATH` (chapter 4): an integer, in millionths on a `number` argument; `0` when the call has no argument at `PATH` (`budget/optional_absent`). A negative amount is denied before the ledger, cause `budget`, with the reason ``argument rejected: `P` is negative, and a budget of this token adds it up; send 0 or more``, `P` the path (section 8.6): it would lower the total (`budget/negative_amount`). A `null` amount is denied as an evaluation error, cause `evaluation_error`, with the reason of section 8.4 (`budget/null_amount`); a value of another type, as an unreadable declaration;
+- **limit**: `MAX`;
+- **expiry**: the earliest date of the expiry checks (section 6.4, the shape exactly) of the blocks from the authority block up to and including the declaring block, or none. Every token that can spend against the entry holds exactly these blocks, and later blocks only shorten a token's life, so no token spends against the entry after it: the ledger MAY delete the entry then.
+
+Vectors:
+
+- `budget/total_number`
+- `budget/total_integer`
+- `budget/max_calls`
+- `budget/no_expiry`
+- `budget/chain`
+- `budget/holder_without_expiry`
+- `budget/later_expiry_not_counted`
+- `budget/required_absent`
+- `budget/without_ledger`
+
+**Spending.** The authorizer then spends the entries, all or none: when every entry's total plus its amount is at most its limit, it adds every amount to its total; otherwise it changes nothing and denies the call, cause `budget`, with the reason of the first entry in chain order whose limit would be passed (section 8.4). The call is allowed when the spend succeeds. A total reaching its limit exactly is allowed (`budget/at_limit`).
+
+- `budget/exhausted`
+- `budget/calls_exhausted`
+- `budget/holder_exhausted`
+- `budget/holder_limit_above_grant`
+- `budget/first_exhausted_in_chain_order`
+
+An authorizer whose ledger cannot be reached denies the call, cause `ledger_unavailable`, with the reason `this server cannot count the token's budgets right now; try the call again later`: it never allows a budgeted call without spending it.
+
+The amounts are spent when the call is allowed, before it runs, and never given back, even when the call fails: a call retried after a timeout spends twice.
+
+**What follows.** A call spends against every budget of its chain, so:
+
+- the budgets of the authority block are shared by every token narrowed from it: what they all spend never passes the grant's limits;
+- a holder can read its budgets and tighten them, in a block it appends, offline: what is spent is known only from the refusals;
+- a holder's budget never extends an inherited one: both hold (`budget/holder_limit_above_grant`);
+- a budget counts from its block on: a holder's limit of 300 means 300 more, which the inherited totals may cut shorter;
+- whether sub-agents share a budget depends on where its block is: tokens narrowed from one block holding a budget share its count; tokens with a budget block each have a count each.
+
+A budget holds across the authorizers that share a ledger: authorizers with separate ledgers allow up to the limit each. Authorizers that accept the same token (replicas behind one endpoint, the workers of one server) MUST share one ledger. A token bound to an endpoint (its audience check, chapter 9) is accepted at that endpoint only; two authorizers in series (a gateway in front of a server that authorizes its own calls) each enforce the whole limit, and nothing is overspent.
 
 ## 8. Reading a block back
 
@@ -1279,7 +1376,7 @@ A **check** is a statement starting with `check if `, `check all ` or `reject if
 | `projection` | `check if mcp:projection($v), $v >= INTEGER` | the projection check |
 | `resource` | `check if mcp:resource(STRING)` | the audience check |
 | `schema_binding` | `check if ` and one or more `mcp:schema(STRING, STRING, BYTES)` joined by ` or ` | the binding check: its (server, tool, hash) alternatives, in order; `BYTES` a byte array of 16 bytes (32 lower-case hexadecimal digits) |
-| `constraint`, `required_array` | a guarded condition (section 6.5) of the table below | below |
+| `constraint`, `required_array`, `required_argument`, `ledger` | a guarded condition (section 6.5) of the table below | below |
 
 Vectors:
 
@@ -1316,6 +1413,8 @@ The guarded conditions, each in its `exists` form (written `exists`) or its `rej
 | `reject` `mcp:arg(PATH, $absent)`, `$absent != null`; `reject` `mcp:arg_container(PATH, $absent_kind)` | `absent` |
 | `reject` `mcp:arg(PATH_N, $item)`; `reject` `mcp:arg_container(PATH_N, $item_kind)` | `max_items` on `PATH_N` without its last step, with `max` that step, which MUST be an integer, `PATH_N` having at least two steps |
 | `exists` `mcp:arg_container(PATH, $k)`, `$k == "array"` | `required_array`: the array at `PATH` is required |
+| `exists` `mcp:arg(PATH, $v)`, without expression | `required_argument`: the argument at `PATH` is required (a required `total_at_most`) |
+| `exists` `ad:ledger(true)`, without expression | `ledger`: the presence check of a budget of the guarded tool (section 5.4) |
 
 Vectors:
 
@@ -1324,7 +1423,7 @@ Vectors:
 - `reject` `mcp:arg(PATH, $absent)`, `$absent != null`:
   - `decompilation/absent_without_null_exclusion`
 
-The guard's `S` and `T` MUST be strings and `PATH` a non-empty array whose steps follow the path rules of a constraint (section 5.2): string steps under the parameter rule, integer steps from 0 to 2^53 − 1. This holds for the `PATH` of `required_array` too; a path with any other step cannot name an argument, and the check is unrecognised (`decompilation/required_array_boolean_step`, `decompilation/required_array_negative_index`). Then:
+The guard's `S` and `T` MUST be strings and `PATH` a non-empty array whose steps follow the path rules of a constraint (section 5.2): string steps under the parameter rule, integer steps from 0 to 2^53 − 1. This holds for the `PATH` of `required_array` and `required_argument` too; a path with any other step cannot name an argument, and the check is unrecognised (`decompilation/required_array_boolean_step`, `decompilation/required_array_negative_index`). Then:
 
 - **Required.** The `exists` form reads as required, the `reject` forms as optional; the items form of a typed string constraint reads as optional, since whether its array is required is the separate `required_array` check.
 - **Patterns.** `E` is `$v.matches(PATTERN)`, the `name_prefix` expression with its pattern, or `$v.length() <= N` (`max_length`). A `PATTERN` reads as the typed string constraint whose normalised parameters build exactly that text (section 5.5): `email_in_domain`, `email_list_in_domain` (not in the items form), `url_host_in` or `path_beneath` for `.matches`, `name_prefix` for its own expression. There is at most one; when there is none, the check is unrecognised. So only patterns a compiler writes are recognised. A `url_host_in` pattern whose scheme part is optional reads with `default_scheme` its first scheme.
@@ -1344,6 +1443,15 @@ The guard's `S` and `T` MUST be strings and `PATH` a non-empty array whose steps
   - `refusal/one_of_date_and_string`
   - `refusal/all_items_in_object_item`
 
+**Declarations.** A statement `ad:budget(S, T, PATH, MAX)` (section 5.4), `S` and `T` strings and `MAX` an integer, is of kind `budget`: `max_calls` with `max` `MAX` when `PATH` is the string `"calls"`, else `total_at_most` on `PATH` with `max` `MAX` (in real units as a bound, above) and `required` false: whether its argument is required is the separate `required_argument` check. The constraint read back follows the rules above, its parameters and the round trip included (the compiler writes the same declaration); otherwise the statement is unrecognised. Other facts are not read.
+
+- `decompilation/budget_without_schema`
+- `decompilation/budget_index_path`
+- `decompilation/budget_other_string_path`
+- `decompilation/budget_negative_calls`
+- `decompilation/budget_on_string_argument`
+- `decompilation/budget_on_string_argument_without_schema`
+
 A check that matches no shape, or whose values fail these rules, is **unrecognised**: it is never read as a constraint.
 
 Vectors:
@@ -1360,7 +1468,7 @@ A recognised check says what the check does, not who wrote it: any holder can ap
 
 An authorizer that refuses a `tools/call` tells the agent why, in the text of the tool error, in plain words: what is wrong, the value sent, how to fix the call, and which block refused it, so that the model knows what it may change. Parameters and values are quoted (section 8.6), so a block written by another holder cannot turn the reason into instructions. The texts of this section are normative as the vectors pin them, byte for byte. An allowed call has no reason (`refusal/allowed`).
 
-**Failed checks.** A denied call gets one message per failed check, in the order Biscuit reports them: the authorizer's checks, then the checks of block 0, block 1, and so on, each block in its order (`refusal/several_reasons_capped`). Biscuit renders string literals unescaped, so a literal in a check can read as more failed checks in a text that lists them; those are not failed checks, and the check that holds the literal is one (`refusal/forged_failed_check`). A check of a block whose binding check names the called tool and failed is left out when it reads as `constraint` or `required_array`: it was compiled against another schema, and its values would be read in the wrong units (`refusal/schema_drift`). Repeated messages are written once.
+**Failed checks.** A denied call gets one message per failed check, in the order Biscuit reports them: the authorizer's checks, then the checks of block 0, block 1, and so on, each block in its order (`refusal/several_reasons_capped`). Biscuit renders string literals unescaped, so a literal in a check can read as more failed checks in a text that lists them; those are not failed checks, and the check that holds the literal is one (`refusal/forged_failed_check`). A check of a block whose binding check names the called tool and failed is left out when it reads as `constraint`, `required_array` or `required_argument`: it was compiled against another schema, and its values would be read in the wrong units (`refusal/schema_drift`). Repeated messages are written once.
 
 Each message starts with where the check comes from: `server` for the authorizer, `issuer grant` for block 0, `attenuation block N` for block `N` (`refusal/from_attenuation_block`), then `: ` and:
 
@@ -1373,7 +1481,8 @@ Each message starts with where the check comes from: `server` for the authorizer
 | `schema_binding` naming the called tool (server and tool) | `the schema of the tool Q changed since the token was issued; get a new token`, `Q` the quoted tool name |
 | `schema_binding` not naming it, the tool granted | `only the tools Q are allowed`, `Q` the quoted list of the tool names of all its alternatives, in order, those of other servers included |
 | `schema_binding` not naming it, the tool not granted | none |
-| `required_array` | `` `P` is missing; this token requires it `` |
+| `required_array`, `required_argument` | `` `P` is missing; this token requires it `` |
+| `ledger` | `the token budgets the tool Q, and this server keeps no budget ledger to count it`, `Q` the quoted tool name of its guard (`budget/without_ledger`) |
 
 A failed `expiry` or `resource` check gets no message: the call is a token error (section 7.3). The tool is **granted** when the allow policy matched: Biscuit reports whether it did with the failed checks. A tool without a right fails the binding check of the grant block, and of any block that does not name it, but its reason is that the token does not grant it (below). The `compiler` and `projection` checks, and a binding check that does not name the called tool, pass for every tool the token lists, and the allow policy matches for it, so these messages and `the token does not grant the tool` are given at a call only by an authorizer that does not ask the listing question first (section 7.4).
 
@@ -1434,6 +1543,13 @@ Vectors:
 - `invalid_date_time`:
   - `refusal/invalid_date_time`
 
+**Budgets** (section 7.6). A call the ledger refuses gets one message, of the first entry whose limit would be passed, after where its block comes from (`B`, as for a failed check):
+
+- `max_calls`: `B: budget exhausted: at most LIMIT calls of this tool, SPENT made`;
+- `total_at_most`: ``B: budget exhausted: `P` at most LIMIT in total over calls, SPENT spent, this call AMOUNT``;
+
+`LIMIT`, `SPENT` (the entry's total before the call) and `AMOUNT` written as bounds are (section 8.6): divided by 10^6 on a `number` argument, in real units. The reasons of a negative amount, an unreadable declaration and an unavailable ledger are those of section 7.6.
+
 A token error (an expired token, or one for another endpoint, section 7.3) is not a refusal: its text is that of section 7.1.
 
 ### 8.5 Listings
@@ -1448,13 +1564,14 @@ Vectors:
 
 **Reading the token.** For each block, its checks (section 8.3) are read with the schemas of the listed tools:
 
-- a recognised check counts when it is guarded to a listed tool of this server: `constraint` checks give the tool's constraints, in order, and `required_array` checks its required arrays; other kinds, and checks of other tools, are ignored (`listing/other_tool_constraints`);
+- a recognised check counts when it is guarded to a listed tool of this server: `constraint` checks give the tool's constraints, in order, and `required_array` and `required_argument` checks its required arguments; other kinds, and checks of other tools, are ignored (`listing/other_tool_constraints`);
+- a declaration (section 8.3) of a listed tool of this server gives a budget among the tool's constraints, in order after the checks of its block;
 - an unrecognised check cannot be tied to a tool: the token then **has other checks**;
   - `listing/unrecognized_check`
   - `listing/unrecognized_check_hides_tools`
-- block 0, and appended blocks made of checks only, are read; the checks of an appended block holding a fact or a rule are not, and count as unrecognised. A block's own facts and rules can make its checks pass on every call, so their checks would be listed without being enforced (`listing/block_with_facts_not_read`).
+- block 0, and appended blocks made of checks and declarations only, are read; the checks of an appended block holding another fact, or a rule, are not, and count as unrecognised. A block's own facts and rules can make its checks pass on every call, so their checks would be listed without being enforced (`listing/block_with_facts_not_read`); no check reads a declaration (`listing/budget_in_caveat`).
 
-A typed string constraint on the items of an array (`email_in_domain`, `url_host_in`, `path_beneath`, `name_prefix`), read as optional, is required when its array is (`listing/array_constraints`). A tool with no constraint, no required array, and a token without other checks, is listed as the server lists it (`listing/unconstrained`).
+A typed string constraint on the items of an array (`email_in_domain`, `url_host_in`, `path_beneath`, `name_prefix`), read as optional, is required when its array is (`listing/array_constraints`); a `total_at_most`, when its argument is. `max_calls` limits the tool, not an argument: it is listed as a path of its own, the empty path, in order of first appearance with the arguments' paths. A budget shows its limit, not what is left: an exhausted tool is listed as any other (`listing/budgets`). A tool with no constraint, no required array, and a token without other checks, is listed as the server lists it (`listing/unconstrained`).
 
 **Limits.** Per argument path, in order of first appearance, the constraints' keywords are intersected:
 
@@ -1465,6 +1582,7 @@ A typed string constraint on the items of an array (`email_in_domain`, `url_host
 | `at_most`, `at_least`, `between` | `maximum`, `minimum`, or both |
 | `all_items_in` | `items.enum`, the values in the order of section 8.6; none when one is a date-time |
 | `max_items` | `maxItems` |
+| `total_at_most` | `minimum` 0 and `maximum`: no call passes them, whatever was spent |
 | others | none: a `pattern` may be read differently by a validator's engine, `maxLength` counts characters where the check counts bytes, a string comparison of date-times would be stricter than the instants, and `absent` passes `null`, which a keyword forbidding the member would refuse |
 
 Numbers are written as JSON numbers: integral values as integers, others as the nearest binary64. Intersections: the smallest `maximum` and `maxItems`, the largest `minimum`, the values of `const` and `enum` in common, kept in the order of the first list (equality of JSON values: `1` equals `1.0`, not `true`). The argument is required when one of its constraints is.
@@ -1525,7 +1643,7 @@ Vectors:
     - `refusal/one_of`
     - `refusal/one_of_numeric_order`
     - `refusal/one_of_string_order`
-- A **count** is `1 byte`, `N bytes`, `1 item`, `N items`.
+- A **count** is `1 byte`, `N bytes`, `1 item`, `N items`, `1 call`, `N calls`.
 
 An object or an array of the call is never quoted: the texts of section 8.7 ask for a single value instead.
 
@@ -1548,10 +1666,12 @@ Each constraint has a **requirement** `R`, a **description** for listings, and a
 | `path_beneath` | `` Q(root) or an absolute path beneath it, without `.` or `..` segments, `//`, `\` or a trailing slash `` | `e.g. Q(example)`, the example `/name` for the root `/`, else the root followed by `/name` |
 | `name_prefix` | `` a name starting with Q(prefix), made of letters, digits, `.`, `_`, `/` and `-`, without `..`, `//` or a `.lock` suffix `` | `e.g. Q(prefix + "name")` |
 | `max_length` | `at most COUNT long (UTF-8)`, `COUNT` in bytes | `shorten it` |
+| `total_at_most` | `at most Q(max) in total over calls` | |
+| `max_calls` | `at most COUNT`, `COUNT` in calls | |
 
 `DOMAINS` is the domains (or hosts) joined by ` or `, followed by ` (or a subdomain)` with `include_subdomains`; `D` the first domain; `SCHEMES` the schemes joined by ` or `; `DEFAULT` the default scheme, the part in brackets only with `default_scheme`; `PORTS` the ports joined by ` or `, the part in brackets only when the constraint lists ports; `URL` is the first scheme, `://`, the first host, `:` and the first port only when the pattern refuses the URL without one, then `/`.
 
-**Description.** `` `P`: R ``, then ` (every item)` where section 8.5 says, then ` (required)` or ` (when present)`; for `path_beneath`, followed by `; holds only if the server does not follow symlinks out of Q(root)`. Four types have their own: `all_items_in`: `` `P`: every item one of Q(values) ``; `forbid`: `` `P`: anything but Q(value) ``; `max_items`: `` `P`: at most COUNT ``, `COUNT` in items; `absent`: `` `P`: must be left out ``.
+**Description.** `` `P`: R ``, then ` (every item)` where section 8.5 says, then ` (required)` or ` (when present)`; for `path_beneath`, followed by `; holds only if the server does not follow symlinks out of Q(root)`. Five types have their own: `all_items_in`: `` `P`: every item one of Q(values) ``; `forbid`: `` `P`: anything but Q(value) ``; `max_items`: `` `P`: at most COUNT ``, `COUNT` in items; `absent`: `` `P`: must be left out ``; `max_calls`: `R of this tool`.
 
 **Explanation** of a violation, `V` the argument's value: `` `P` = Q(V) is not R; HINT ``, `; HINT` only where the table gives a hint. These cases take precedence, in this order:
 
@@ -1580,7 +1700,7 @@ Vectors of the common case:
 
 A typed string constraint **accepts** a string its grammar accepts (section 5.5; `max_length`: at most `N` UTF-8 bytes). For the items of an array, `all_items_in` accepts an item equal to one of its values as a JSON value (numbers by value, booleans only as booleans), a date-time string when it names the same instant, in whole seconds, as a value.
 
-Three types explain differently: `forbid`: an object or array, `` `P` must be a single value ``; otherwise `` `P` = Q(V) is forbidden `` (`refusal/forbid`). `max_items`: an array of `K` items, `` `P` has COUNT_K, more than N; send at most N, in several calls if needed ``; otherwise `` `P` must have at most COUNT_N `` (`refusal/max_items`). `absent`, whatever the value: `` `P` must be left out; this token does not allow it `` (`refusal/absent`, `refusal/absent_object`).
+Budgets are never a failed check: their refusals are those of sections 7.6 and 8.4. Three types explain differently: `forbid`: an object or array, `` `P` must be a single value ``; otherwise `` `P` = Q(V) is forbidden `` (`refusal/forbid`). `max_items`: an array of `K` items, `` `P` has COUNT_K, more than N; send at most N, in several calls if needed ``; otherwise `` `P` must have at most COUNT_N `` (`refusal/max_items`). `absent`, whatever the value: `` `P` must be left out; this token does not allow it `` (`refusal/absent`, `refusal/absent_object`).
 
 ## 9. Authority modes
 
@@ -1721,7 +1841,7 @@ Vectors:
 
 ### 10.6 `call_decided`
 
-An authorizer emits it for each `tools/call` it decides, before the call is forwarded or run. A request refused as invalid (section 4.6) is not decided: it emits `request_rejected` (section 10.9); a token error emits `token_rejected`.
+An authorizer emits it for each `tools/call` it decides, before the call is forwarded or run, and after it spent the call's budgets (section 7.6): the decision is the final one. A request refused as invalid (section 4.6) is not decided: it emits `request_rejected` (section 10.9); a token error emits `token_rejected`.
 
 - `call`: an object with `server`, `tool`, `resource` (the canonical URI of the endpoint) and `arguments_hash` (section 10.7);
 - `decision`: `allow` or `deny`.
@@ -1740,12 +1860,14 @@ A denied call adds:
   | `evaluation_error` | stops the authorization on an evaluation error (section 7.3) |
   | `limit` | stops the authorization at a limit (section 7.5) |
   | `no_right` | is denied without a message, the token not granting the tool (section 8.4) |
+  | `budget` | is refused by the budget ledger, has a negative budgeted amount, or a declaration the authorizer cannot read (section 7.6) |
+  | `ledger_unavailable` | has budgets, and the authorizer's ledger cannot be reached (section 7.6) |
 
 - `reason`: the text the agent is told (section 8.4), without what a deployment puts before it; absent for `unknown_tool`, which is answered as a call of an unknown tool. For `validation`, the deployment's own text;
 - `failed_checks`: the failed checks, in the order Biscuit reports them (section 8.4), empty when there are none. For `unknown_tool`, those of the listing question of the called tool: the agent is not told, the operator is. Each is an object with:
   - `origin`: the index of its block, or `"authorizer"`;
-  - `type`: what it reads as (section 8.3): the constraint type of a `constraint` (`at_most`, `email_in_domain`, ...), the kind of another recognised check (`required_array`, `schema_binding`, `compiler`, `projection`), or `other` for an unrecognised one;
-  - `path`: the argument's path, for a constraint and a required array only;
+  - `type`: what it reads as (section 8.3): the constraint type of a `constraint` (`at_most`, `email_in_domain`, ...), the kind of another recognised check (`required_array`, `required_argument`, `ledger`, `schema_binding`, `compiler`, `projection`), or `other` for an unrecognised one;
+  - `path`: the argument's path, for a constraint, a required array and a required argument only;
   - `reason`: its message (section 8.4) without where it comes from, never cut. A constraint or required array of a block whose binding check names the called tool and failed has none (section 8.4: its values would be read in the wrong units), nor has a binding check that does not name a tool the token does not grant;
 - for `unprojectable`, `code` and `path`: the code and the path of the value reported (section 4.5).
 
@@ -1764,6 +1886,10 @@ Vectors:
 - `audit/call_unknown_tool_not_on_server`
 - `audit/call_unprojectable`
 - `audit/call_evaluation_error`
+- `audit/call_budget_without_ledger`
+- `audit/call_budget_allowed`
+- `audit/call_budget_exhausted`
+- `audit/call_budget_negative`
 
 ### 10.7 Arguments
 
@@ -1797,6 +1923,7 @@ An authorizer emits it for each request whose token it rejects (section 7.1), wi
   | `expired` | is expired (section 7.1) |
   | `other_audience` | is bound to another endpoint (section 7.1) |
   | `outdated_compiler` | was compiled by an outdated compiler (section 7.1) |
+  | `reserved_predicate` | has an authority block stating `ad:ledger` (section 7.1) |
 
 - `server` and `resource`: the called server and the canonical URI of its endpoint, or `null` for a request not aimed at one.
 
@@ -1865,7 +1992,7 @@ Any other member is refused, as in every object of the form (`rejection/json_unk
 
 ### 11.2 Constraints
 
-A constraint is an object with a `type`, a `path` and the members of its type, and no other member (`rejection/json_unknown_constraint_key`). An unknown `type` is refused (`rejection/json_unknown_type`).
+A constraint is an object with a `type`, a `path` (but `max_calls`) and the members of its type, and no other member (`rejection/json_unknown_constraint_key`). An unknown `type` is refused (`rejection/json_unknown_type`).
 
 | `type` | Members besides `type` and `path` |
 | --- | --- |
@@ -1885,12 +2012,14 @@ A constraint is an object with a `type`, a `path` and the members of its type, a
 | `max_length` | `max` (a count, in UTF-8 bytes), `required` |
 | `max_items` | `max` (a count) |
 | `absent` | none |
+| `total_at_most` | `max` (a bound), `required` |
+| `max_calls` | `max` (a count); no `path` |
 
 The members, with the JSON values they take (section 5.2 gives their rules):
 
 | Member | Value | When absent |
 | --- | --- | --- |
-| `path` | a non-empty array of strings and integral numbers in [0, 2^53 − 1] | refused |
+| `path` | a non-empty array of strings and integral numbers in [0, 2^53 − 1]; strings only for `total_at_most` | refused; for `max_calls`, a `path` is refused |
 | `required` | a boolean | `true` |
 | `value` | a string, a number or a boolean | refused |
 | `values` | a non-empty array of strings, numbers or booleans, of one kind | refused |
@@ -1916,6 +2045,9 @@ Vectors:
 - `rejection/json_count_boolean`
 - `rejection/json_empty_ports`
 - `rejection/json_empty_schemes`
+- `rejection/json_max_calls_path`
+- `rejection/json_max_calls_negative`
+- `rejection/json_total_at_most_missing_max`
 
 A malformed form is refused with the code `json_form`; a well-formed parameter that its constraint refuses has that constraint's code (`parameter_rule`, `parameter_grammar`; section 5.7). Each rejection vector has one fault; when a policy has several, which one is reported is not specified. The schema is not read here: whether a value fits its argument is checked when the policy is compiled (section 5.3).
 
@@ -1929,7 +2061,7 @@ An implementation that writes policies in the JSON form (an emitter in `policies
   - `compilation/set_numeric_order`
   - `compilation/set_string_order`
   - `decompilation/date_and_string_set`
-- bounds (`min`, `max` of `at_most`, `at_least`, `between`) are written as integers when integral, otherwise as decimal strings in their shortest exact form: no exponent, no `+`, no leading zero but the one before the point of a value below 1, no trailing zero in the fraction (`"7.5"` for `"007.50"`, `"0.25"`);
+- bounds (`min`, `max` of `at_most`, `at_least`, `between`, `total_at_most`) are written as integers when integral, otherwise as decimal strings in their shortest exact form: no exponent, no `+`, no leading zero but the one before the point of a value below 1, no trailing zero in the fraction (`"7.5"` for `"007.50"`, `"0.25"`);
   - `compilation/at_most_number_canonical_readback`
   - `compilation/decimal_string_by_value`
 - `value` and `values` are JSON numbers, not decimal strings, which would read back as strings (section 5.3); a number read back from a block in real units (section 8.3) is written as the binary64 nearest to it;

@@ -6,7 +6,7 @@ Intention:
     and `notes`, plus `spec/vectors/keys.json`, the fixed test key pair the
     tokens are signed with. Families: `normalization`, `projection`,
     `compilation`, `authorization`, `decompilation`, `listing`, `refusal`,
-    `verification`, `rejection`, `audit`. The case list below is the source;
+    `budget`, `verification`, `rejection`, `audit`. The case list below is the source;
     `expected` is what the reference computes for each input. The runner,
     `tests/test_vectors.py`, checks the files with no other knowledge.
 
@@ -62,7 +62,8 @@ Implementation details:
       - authorization: `allow` or `deny`, with the failed checks (block
         index or `authorizer`, source), sorted; a denied call also has
         what `rs.authorize_call` tells its caller: `reason` (the text of
-        `CallDeniedError`) or `token_error` (an expired token);
+        `CallDeniedError`) or `token_error` (an expired token); with
+        `ledger`, the authorizer states `ad:ledger(true)`;
       - decompilation: what `decompiler.recognize_check` reads in one check
         (the constraint in its JSON form), or `null`, for checks no
         compilation case holds; for a `statements` case,
@@ -71,6 +72,12 @@ Implementation details:
         `listing.annotate_tool_list` shows them;
       - refusal: the outcome of `rs.authorize_call` (or `rs.is_tool_listed`)
         and its reason text;
+      - budget: `rs.decide_call` with `has_ledger` as `ledger`, then a
+        ledger whose totals before the call are `spent` (one per entry, in
+        chain order, 0 past its end), adding every amount or refusing at
+        the first entry it would pass (`get_exhausted`,
+        `rs.get_budget_denial`): `outcome`, `cause` and `reason` of the
+        final decision, and the `entries` of a call the core allowed;
       - verification: by `operation`, `rs.verify_token` at `time` for the
         endpoint `resource` (`verified`, or `token_error` with its
         `class` and, except for `malformed_or_untrusted`, whose text is not
@@ -88,7 +95,8 @@ Implementation details:
         message than the case expects, fails the generation;
       - audit: `event`, the audit event (`agentdiet.audit.build_*`) of an
         `operation` at `time`, by an `emitter`, with `issuer_key_id`:
-        `call` (`rs.decide_call`, then `call_decided`; arguments as JSON,
+        `call` (`rs.decide_call` and, with `ledger`, the ledger of the
+        budget family, then `call_decided`; arguments as JSON,
         or as raw text, `arguments_text`, for numbers a parsed value
         cannot hold), `listing` (`listing_served` of the tools a token
         lists, in input order, every tool for a catalog token), `verify`
@@ -101,7 +109,7 @@ Implementation details:
         token). `audit_expect` (not written) is the part of the event the
         case is meant to show, and `hash_of` (not written) the canonical
         text whose SHA-256 the arguments hash must be.
-    - `spec/vectors/VERSION` (`0.6.2`), the version of the frozen case list,
+    - `spec/vectors/VERSION` (`0.7`), the version of the frozen case list,
       is written by hand, not by this script: once it is set, a change in
       any vector file is a profile change and bumps it.
     - files of a family that are not in the case list are deleted; the
@@ -171,7 +179,7 @@ from agentdiet.tool_schema import tool_schema as ts
 
 VECTOR_DIR = Path(__file__).resolve().parents[3] / "spec" / "vectors"
 FAMILY_LIST = ["normalization", "projection", "compilation", "authorization", "decompilation",
-               "listing", "refusal", "verification", "rejection", "audit"]
+               "listing", "refusal", "budget", "verification", "rejection", "audit"]
 KEY_SEED_TEXT = "agentdiet profile vectors: test key, public, never trusted"
 REPOSITORY_DIR = VECTOR_DIR.parents[1]
 # per family, the paths of `expected` that follow the compiled text and the
@@ -1103,6 +1111,36 @@ def get_compilation_case_list():
                           "schemas": get_schema_list(), "expires_at": EXPIRES_AT,
                           "user": "alice@example.com", "resource": RESOURCE}})
 
+    # budgets
+    add("total_at_most_required", [c("total_at_most", ["amount"], max="500")],
+        "A budget is a declaration, ad:budget(server, tool, path, max), max in millionths on "
+        "a number argument; then the ledger presence check of its policy and, required, the "
+        "presence of its argument. The declaration reads back as the budget, not required: "
+        "the presence check of its argument says it is.")
+    add("total_at_most_optional_integer", [c("total_at_most", ["count"], max=100,
+                                             required=False)],
+        "An optional budget on an integer argument: its declaration and the ledger presence "
+        "check.")
+    add("max_calls", [{"type": "max_calls", "max": 3}],
+        "A budget of calls: its path is the string calls.")
+    add("budgets_with_a_bound", [c("at_most", ["amount"], max=50),
+                                 c("total_at_most", ["amount"], max=500, required=False),
+                                 {"type": "max_calls", "max": 10}],
+        "The first budget of a policy writes the ledger presence check, at its place among "
+        "the conditions; a later one writes its declaration only. Facts come first in the "
+        "text.")
+    add("budget_grant", [c("total_at_most", ["amount"], max="500")],
+        "In a grant block, the declarations follow the rights.", block="grant",
+        expires_at=EXPIRES_AT, user="alice", resource=RESOURCE)
+    case_list.append({"name": "budgets_two_policies", "notes": "Each policy with a budget "
+                      "has its own presence check, guarded by its tool.", "input": {
+                          "block": "caveat",
+                          "policies": [get_policy([c("total_at_most", ["amount"], max=5,
+                                                     required=False)]),
+                                       get_policy([{"type": "max_calls", "max": 2}],
+                                                  tool=OTHER_TOOL)],
+                          "schemas": get_schema_list()}})
+
     # the most items one string type on an array may check within the budget
     cost_case = {"name": "cost_within_budget", "notes": "", "input": {
         "block": "caveat",
@@ -1531,6 +1569,35 @@ def get_rejection_case_list():
                               f"(2800 + 36 x {long_length}) = {get_cost(20, long_length)}, "
                               f"over the budget.")
 
+    # budgets
+    add_one("budget_path_index", c("total_at_most", ["numbers", 0], max=5), "policy",
+            "budget_path", "A budget's path names object keys only: an index reaches array "
+            "items, which would give several amounts per call.", "not array items")
+    add_one("total_at_most_on_string", c("total_at_most", ["text"], max=5), "compile",
+            "wrong_type", "A total adds up numbers: an argument typed integer or number "
+            "only.", "integer or number only")
+    add_one("total_at_most_on_array", c("total_at_most", ["numbers"], max=5), "compile",
+            "not_scalar", "A total adds up one number per call.", "scalar-typed")
+    add_one("total_at_most_unprojectable", c("total_at_most", ["amount"], max="0.0000001"),
+            "compile", "unprojectable_value", "The limit converts as a bound does: more than "
+            "6 decimals on a number argument is refused.", "not representable")
+    add_one("json_max_calls_path", {"type": "max_calls", "path": ["count"], "max": 3},
+            "policy", "json_form", "max_calls counts calls: it has no path.", "unknown keys")
+    add_one("json_max_calls_negative", {"type": "max_calls", "max": -1}, "policy",
+            "json_form", "A count of calls is an integer from 0 to 2^53 - 1.",
+            "integer from 0")
+    add_one("json_total_at_most_missing_max", c("total_at_most", ["amount"]), "policy",
+            "json_form", "A total needs its max.", "missing 'max'")
+    add("duplicate_budget", [get_policy([c("total_at_most", ["amount"], max=5),
+                                         c("total_at_most", ["amount"], max=3,
+                                           required=False)])],
+        "compile", "duplicate_budget", "Two budgets of one block on the same tool and path "
+        "would share one ledger entry.", "two budgets of one block")
+    add("duplicate_budget_two_policies", [get_policy([{"type": "max_calls", "max": 2}]),
+                                          get_policy([{"type": "max_calls", "max": 3}])],
+        "compile", "duplicate_budget", "Across the policies of a block too.",
+        "two budgets of one block")
+
     # blocks
     add("empty_caveat_block", [], "compile", "empty_block",
         "A caveat block needs at least one policy.", "at least one")
@@ -1697,6 +1764,21 @@ def get_decompilation_case_list():
         "The same check without the tool's schema: read as written, in projected units.",
         schemas=[])
 
+    # budget declarations
+    budget = f'ad:budget("{SERVER}", "{TOOL}", '
+    add("budget_without_schema", budget + '["amount"], 500000000)', "Without the tool's "
+        "schema, a declaration's limit stays projected: millionths.", schemas=[])
+    add("budget_index_path", budget + '["numbers", 0], 5)', "A declaration whose path "
+        "reaches array items is no budget the compiler writes: unrecognised.")
+    add("budget_other_string_path", budget + '"amount", 5)', "A string path other than "
+        "calls: unrecognised.")
+    add("budget_negative_calls", budget + '"calls", -1)', "A count of calls below 0: "
+        "unrecognised.")
+    add("budget_on_string_argument", budget + '["text"], 5)', "With the schema, a "
+        "declaration the compiler would not write (a total on a string): unrecognised.")
+    add("budget_on_string_argument_without_schema", budget + '["text"], 5)', "Without the "
+        "schema, read as written.", schemas=[])
+
     # statements of whole blocks
     grant = get_grant([get_policy([c("at_most", ["count"], max=10)])])
     case_list.append({"name": "statements_compiled_blocks", "notes": "Every statement of "
@@ -1739,9 +1821,11 @@ def get_authorization_case_list():
     c = get_constraint
 
     def add(name, token, arguments, notes, decision, schema=SCHEMA, tool=TOOL, time=NOW,
-            resource=RESOURCE, server=SERVER):
+            resource=RESOURCE, server=SERVER, ledger=False):
         call_input = {"server": server, "tool": tool, "schema": schema, "time": time,
                       "resource": resource}
+        if ledger:
+            call_input["ledger"] = True
         if arguments is None:
             call_input["listing"] = True
         else:
@@ -2074,6 +2158,29 @@ def get_authorization_case_list():
         "block does not pass the checks of an earlier caveat block.", "deny")
     add("listing_ignores_optional", narrowed, None, "A listing passes required checks and "
         "matches no reject if.", "allow")
+
+    # budgets: the ledger presence check
+    budget = get_grant([get_policy([c("total_at_most", ["amount"], max=500)])])
+    add("budget_without_ledger", budget, {"amount": 5}, "An authorizer that keeps no budget "
+        "ledger states no ad:ledger(true): the presence check of a budgeted tool fails.",
+        "deny")
+    add("budget_with_ledger", budget, {"amount": 5}, "With ad:ledger(true), the presence "
+        "check passes: the ledger decides the budget.", "allow", ledger=True)
+    add("budget_listing_without_ledger", budget, None, "A listing passes the presence check "
+        "(mcp:listing): a budgeted tool is listed, exhausted or not.", "allow")
+    add("budget_other_tool_without_ledger", get_grant([
+        get_policy([c("total_at_most", ["amount"], max=500)]), get_policy(tool=OTHER_TOOL)]),
+        {"text": "x"}, "The presence check is guarded by its tool: another tool needs no "
+        "ledger.", "allow", schema=OTHER_SCHEMA, tool=OTHER_TOOL)
+    add("appended_ledger_fact", with_blocks(budget, {"source": "ad:ledger(true);"}),
+        {"amount": 5}, "ad:ledger(true) in an appended block does not pass the grant's "
+        "presence check.", "deny")
+    own_presence = (f'check if mcp:server($s), mcp:tool($t), ($s != "{SERVER}" || '
+                    f'$t != "{TOOL}") or ad:ledger(true) or mcp:listing(true);')
+    add("appended_ledger_fact_own_check", with_blocks(get_grant([get_policy()]), {
+        "source": f"ad:ledger(true);\n{own_presence}"}), {"amount": 5}, "A holder's "
+        "ad:ledger(true) passes its own block's presence check only: it weakens no budget "
+        "but its own.", "allow")
     return case_list
 
 
@@ -2101,6 +2208,18 @@ def get_listing_case_list():
         f'{{"a\\", 2026-13-01T00:00:00Z, \\"b"}}.contains($v) or mcp:listing(true);')}),
         "A holder's check whose string literal renders as a set holding a date that names "
         "no instant: not recognized, counted among the other checks.")
+    add("budgets", get_grant([get_policy([c("total_at_most", ["amount"], max="500"),
+                                          {"type": "max_calls", "max": 3}]),
+                              get_policy(tool=OTHER_TOOL)]),
+        "A total becomes minimum 0 and maximum, no call passing it; a required one adds "
+        "its argument to required. A count of calls is a line of the tool. What is left is "
+        "the server's: an exhausted tool is still listed.")
+    add("budget_in_caveat", with_blocks(get_grant([get_policy(), get_policy(tool=OTHER_TOOL)]),
+                                        get_caveat([get_policy([c("total_at_most", ["count"],
+                                                                  max=10, required=False)]),
+                                                    get_policy(tool=OTHER_TOOL)])),
+        "A caveat block whose only facts are budget declarations is read: no check reads "
+        "them.")
     add("numeric_bounds", get_grant([get_policy([c("at_most", ["count"], max=10),
                                                  c("at_least", ["amount"], min="0.5",
                                                    required=False)]),
@@ -2439,6 +2558,120 @@ def get_refusal_case_list():
     return case_list
 
 
+# ---------------------------------------------------------------- budget
+
+
+def get_budget_case_list():
+    """Return the cases of the budget step: the entries a call spends, and its outcome."""
+    case_list = []
+    c = get_constraint
+
+    def total(path, max_value, **field_dict):
+        return c("total_at_most", path, max=max_value, **field_dict)
+
+    def calls(max_value):
+        return {"type": "max_calls", "max": max_value}
+
+    def add(name, token, arguments, notes, outcome, ledger=True, spent=None, schema=SCHEMA,
+            tool=TOOL):
+        call_input = {"server": SERVER, "tool": tool, "schema": schema, "arguments": arguments,
+                      "time": NOW, "resource": RESOURCE, "ledger": ledger}
+        if spent is not None:
+            call_input["spent"] = spent
+        case_list.append({"name": name, "notes": notes, "token": token, "input": call_input,
+                          "expect": {"outcome": outcome}})
+
+    def hand_written(*line_list):
+        return {"grant_source": "\n".join(["ad:compiler(3);",
+                                            f'right("{SERVER}", "{TOOL}");', *line_list]),
+                "blocks": []}
+
+    amount = {"amount": 12.5}
+    budget_500 = get_grant([get_policy([total(["amount"], "500")])])
+    chain = with_blocks(budget_500, get_caveat([get_policy([total(["amount"], 300)])],
+                                               expires_at="2026-07-01T00:00:00Z"))
+
+    # entries
+    add("without_ledger", budget_500, amount, "Without a ledger, a budgeted call is refused "
+        "by the presence check.", "denied", ledger=False)
+    add("total_number", budget_500, amount, "One entry: the key of the grant's block, the "
+        "amount and the limit in millionths (a number argument), the grant's expiry.",
+        "allowed")
+    add("total_integer", get_grant([get_policy([total(["count"], 100)])]), {"count": 7},
+        "On an integer argument, amounts are the integer itself.", "allowed")
+    add("max_calls", get_grant([get_policy([calls(3)])]), {}, "A budget of calls: amount 1, "
+        "the key's path the string calls.", "allowed")
+    add("optional_absent", get_grant([get_policy([total(["amount"], 500, required=False)])]),
+        {}, "An optional total counts an absent argument 0.", "allowed")
+    add("required_absent", budget_500, {}, "A required total refuses a call without its "
+        "argument, as a check.", "denied")
+    add("negative_amount", budget_500, {"amount": -1}, "A negative amount would refill the "
+        "budget: refused before the ledger, cause budget.", "denied")
+    add("null_amount", get_grant([get_policy([total(["page"], 10)])]), {"page": None},
+        "A null amount is refused as a check meeting null: cause evaluation_error.",
+        "denied")
+    add("no_expiry", get_grant([get_policy([total(["amount"], 500)])], expires_at=None),
+        amount, "Without expiry in the chain, the entry never expires.", "allowed")
+
+    # chains
+    add("chain", chain, amount, "A call spends against every budget of its chain, the "
+        "grant's first: a holder's budget is keyed on its own block, and expires with the "
+        "earliest block from the grant to its own; the grant's entry keeps the grant's "
+        "expiry.", "allowed")
+    add("holder_without_expiry", with_blocks(budget_500, get_caveat([get_policy([calls(5)])])),
+        amount, "A holder's block without expiry: its entry expires with the grant.",
+        "allowed")
+    add("later_expiry_not_counted", with_blocks(
+        get_grant([get_policy()]), get_caveat([get_policy([total(["amount"], 300)])]),
+        get_caveat([get_policy()], expires_at="2026-07-01T00:00:00Z")), amount,
+        "A later block's expiry does not shorten an earlier block's entry: a sibling without "
+        "it can still spend against the entry.", "allowed")
+    add("holder_budget_other_tool", with_blocks(
+        get_grant([get_policy([total(["amount"], 500)]), get_policy(tool=OTHER_TOOL)]),
+        get_caveat([get_policy(), get_policy([calls(1)], tool=OTHER_TOOL)])), amount,
+        "A holder's budget on another tool is no entry of this call.", "allowed")
+
+    # the ledger's answer
+    add("exhausted", budget_500, amount, "The ledger refuses when a total would pass its "
+        "limit: the reason names the budget's block, limit, total and amount, in real "
+        "units.", "denied", spent=[490000000])
+    add("at_limit", budget_500, amount, "A total reaching its limit exactly is allowed.",
+        "allowed", spent=[487500000])
+    add("holder_exhausted", chain, amount, "The holder's budget is exhausted, the grant's "
+        "is not: refused, naming block 1.", "denied", spent=[0, 295000000])
+    add("holder_limit_above_grant", with_blocks(budget_500, get_caveat([get_policy([
+        total(["amount"], 1000)])])), amount, "A holder's higher limit does not extend the "
+        "grant's: both hold.", "denied", spent=[495000000, 0])
+    add("first_exhausted_in_chain_order", chain, amount, "Of several exhausted budgets, the "
+        "reason names the first in chain order.", "denied", spent=[495000000, 295000000])
+    add("calls_exhausted", get_grant([get_policy([calls(3)])]), {}, "A budget of calls "
+        "exhausted.", "denied", spent=[3])
+
+    # declarations as written
+    add("hand_written_duplicate", hand_written(
+        f'ad:budget("{SERVER}", "{TOOL}", ["amount"], 500000000);',
+        f'ad:budget("{SERVER}", "{TOOL}", ["amount"], 300000000);'), amount,
+        "Two declarations of one block on one path are one entry, of the smallest limit.",
+        "allowed")
+    add("unreadable_path", hand_written(f'ad:budget("{SERVER}", "{TOOL}", "amount", 5);'),
+        amount, "A declaration of the called tool whose path is neither calls nor an array "
+        "denies: a budget is never ignored.", "denied")
+    add("unreadable_limit", hand_written(
+        f'ad:budget("{SERVER}", "{TOOL}", ["amount"], "500");'), amount, "Likewise a limit "
+        "that is no integer.", "denied")
+    add("other_server_declaration", hand_written(
+        f'ad:budget("other.example.com", "{TOOL}", "calls", 0);'), amount,
+        "A declaration of another server's tool is no entry of this call.", "allowed")
+    holder_declaration = with_blocks(get_grant([get_policy()]), {
+        "source": f'ad:budget("{SERVER}", "{TOOL}", "calls", 1);'})
+    add("declaration_without_presence_check", holder_declaration, amount, "A declaration "
+        "is an entry where a ledger is kept, with or without a presence check.", "allowed")
+    add("declaration_without_presence_check_no_ledger", holder_declaration, amount,
+        "Without a ledger, no entry: only the presence check refuses budgeted calls.",
+        "allowed", ledger=False)
+    return case_list
+
+
 # ---------------------------------------------------------------- verification
 
 
@@ -2475,6 +2708,17 @@ def get_verification_case_list():
                "calls and listings are denied by the authorizer's compiler check.", verified)
     add_verify("recent_among_versions", source(f"ad:compiler(2);\nad:compiler(3);\n{right}"),
                "One version at or above the minimum is enough.", verified)
+    add_verify("ledger_fact_in_grant", source(f"ad:compiler(3);\n{right}\nad:ledger(true);"),
+               "An authority block stating ad:ledger would pass the presence check of every "
+               "budget at an authorizer that keeps no ledger: a token error.",
+               rs.RESERVED_PREDICATE_TEXT)
+    add_verify("ledger_rule_in_grant", source(f"ad:compiler(3);\n{right}\n"
+                                              "ad:ledger(true) <- right($s, $t);"),
+               "A rule deriving ad:ledger in the authority block likewise.",
+               rs.RESERVED_PREDICATE_TEXT)
+    add_verify("ledger_fact_appended", with_blocks(grant, {"source": "ad:ledger(true);"}),
+               "In an appended block, ad:ledger only weakens that block's own checks: the "
+               "token verifies.", verified)
     add_verify("appended_outdated_compiler", with_blocks(grant, {"source": "ad:compiler(2);"}),
                "ad:compiler is read from the authority block only: an appended one changes "
                "nothing.", verified)
@@ -2638,9 +2882,13 @@ def get_audit_case_list():
 
     def add_call(name, notes, token, arguments=None, expect=None, tool=TOOL, schema=SCHEMA,
                  emitter=GATEWAY_EMITTER, audit_arguments=False, arguments_text=None,
-                 hash_of=None):
+                 hash_of=None, ledger=False, spent=None):
         input_dict = {"server": SERVER, "tool": tool, "schema": schema, "resource": RESOURCE,
                       "audit_arguments": audit_arguments}
+        if ledger:
+            input_dict["ledger"] = True
+        if spent is not None:
+            input_dict["spent"] = spent
         if arguments_text is not None:
             input_dict["arguments_text"] = arguments_text
         else:
@@ -2659,6 +2907,18 @@ def get_audit_case_list():
              "Biscuit reports them; the reason joins their messages.",
              with_blocks(get_grant([get_policy([get_constraint("at_most", ["count"], max=20)])]),
                          get_caveat([at_most_10])), {"count": 50}, {"cause": "checks"})
+    budget = get_grant([get_policy([get_constraint("total_at_most", ["amount"], max=500)])])
+    add_call("call_budget_without_ledger", "A budgeted tool at an emitter without ledger: "
+             "cause checks, the failed presence check of type ledger.", budget, {"amount": 5},
+             {"cause": "checks"})
+    add_call("call_budget_allowed", "With a ledger that spends the call's budgets: allowed, "
+             "as any call.", budget, {"amount": 5}, {"decision": "allow"}, ledger=True,
+             hash_of='{"amount":5}')
+    add_call("call_budget_exhausted", "The ledger refuses: cause budget, the reason naming "
+             "the budget, no failed check.", budget, {"amount": 5}, {"cause": "budget"},
+             ledger=True, spent=[496000000])
+    add_call("call_budget_negative", "A negative budgeted argument, refused before the "
+             "ledger: cause budget.", budget, {"amount": -5}, {"cause": "budget"}, ledger=True)
     add_call("call_unrecognized_check", "A failed check no compiled shape matches: type "
              "other, no path; its message quotes it.",
              with_blocks(grant, {"source": 'check if mcp:arg(["count"], $v), $v < 3 '
@@ -3044,10 +3304,17 @@ def compute_rejection(case_input, case):
     raise AssertionError(f"{case['name']}: not refused")
 
 
+def get_ledger_fact():
+    """Return the fact of an authorizer that keeps a budget ledger."""
+    return Fact("ad:ledger(true)")
+
+
 def compute_authorization(case_input, _):
     token = load_token(case_input["token"])
-    argument_dict = {"extra_fact_list": [get_resource_fact(case_input["resource"])],
-                     "now": parse_time(case_input["time"])}
+    fact_list = [get_resource_fact(case_input["resource"])]
+    if case_input.get("ledger"):
+        fact_list.append(get_ledger_fact())
+    argument_dict = {"extra_fact_list": fact_list, "now": parse_time(case_input["time"])}
     try:
         if case_input.get("listing"):
             ts.authorize_listing(token, case_input["server"], case_input["tool"],
@@ -3077,7 +3344,8 @@ def get_call_refusal(case_input):
     try:
         rs.authorize_call(load_token(case_input["token"]), case_input["server"],
                           case_input["tool"], case_input["arguments"], case_input["schema"],
-                          case_input["resource"], now=parse_time(case_input["time"]))
+                          case_input["resource"], now=parse_time(case_input["time"]),
+                          has_ledger=case_input.get("ledger", False))
     except rs.CallDeniedError as error:
         return {"reason": str(error)}
     except rs.TokenError as error:
@@ -3142,6 +3410,52 @@ def compute_refusal(case_input, _):
     return {"outcome": "allowed"}
 
 
+def get_exhausted(entry_list, spent_list):
+    """Return `(entry, spent)` of the first entry a ledger at `spent_list` refuses, or None.
+
+    The ledger of the vectors: totals before the call, one per entry in chain order (0 when
+    the list is shorter); it adds every amount, or none when a total would pass its limit.
+    """
+    spent_list = list(spent_list or [])
+    for index, entry in enumerate(entry_list):
+        spent = spent_list[index] if index < len(spent_list) else 0
+        if spent + entry.amount > entry.limit:
+            return entry, spent
+    return None
+
+
+def get_entry_json(entry):
+    """Return a budget entry as the vectors write it."""
+    expires_at = None if entry.expires_at is None else \
+        entry.expires_at.strftime("%Y-%m-%dT%H:%M:%SZ")
+    return {"block": entry.block, "key": entry.key, "amount": entry.amount,
+            "limit": entry.limit, "expires_at": expires_at}
+
+
+def decide_with_ledger(token, case_input, now):
+    """Return the decision on a call by a resource server with the vectors' ledger."""
+    decision = rs.decide_call(token, case_input["server"], case_input["tool"],
+                              case_input["arguments"], case_input["schema"],
+                              case_input["resource"], now=now,
+                              has_ledger=case_input.get("ledger", False))
+    exhausted = get_exhausted(decision.budget_entry_list, case_input.get("spent"))
+    if decision.is_allowed and exhausted is not None:
+        return decision, rs.CallDecision.from_denial(rs.get_budget_denial(*exhausted))
+    return decision, decision
+
+
+def compute_budget(case_input, _):
+    token = load_token(case_input["token"])
+    decision, final = decide_with_ledger(token, case_input, parse_time(case_input["time"]))
+    expected = {"outcome": "allowed" if final.is_allowed else "denied"}
+    if not final.is_allowed:
+        expected["cause"] = final.cause
+        expected["reason"] = final.reason
+    if decision.is_allowed:
+        expected["entries"] = [get_entry_json(entry) for entry in decision.budget_entry_list]
+    return expected
+
+
 def get_vector_issuer():
     """Return the issuer the vectors trust: the test key, for any server, with catalog facts.
 
@@ -3198,8 +3512,7 @@ def compute_audit(case_input, case):
         token = load_token(case_input["token"])
         arguments = (ts.parse_request_body(case_input["arguments_text"])
                      if "arguments_text" in case_input else case_input["arguments"])
-        decision = rs.decide_call(token, case_input["server"], case_input["tool"], arguments,
-                                  case_input["schema"], case_input["resource"], now=now)
+        _, decision = decide_with_ledger(token, {**case_input, "arguments": arguments}, now)
         event = audit.build_call_decided(emitter_dict, now, token, key_id, case_input["server"],
                                          case_input["tool"], case_input["resource"], arguments,
                                          decision, case_input["audit_arguments"])
@@ -3273,6 +3586,7 @@ CASE_LIST_BY_FAMILY = {
     "decompilation": get_decompilation_case_list,
     "listing": get_listing_case_list,
     "refusal": get_refusal_case_list,
+    "budget": get_budget_case_list,
     "verification": get_verification_case_list,
     "rejection": get_rejection_case_list,
     "audit": get_audit_case_list,
@@ -3285,6 +3599,7 @@ COMPUTE_BY_FAMILY = {
     "decompilation": compute_decompilation,
     "listing": compute_listing,
     "refusal": compute_refusal,
+    "budget": compute_budget,
     "verification": compute_verification,
     "rejection": compute_rejection,
     "audit": compute_audit,

@@ -1,0 +1,180 @@
+{
+  "name": "budget_grant",
+  "input": {
+    "block": "grant",
+    "policies": [
+      {
+        "server": "example",
+        "tool": "tool",
+        "constraints": [
+          {
+            "type": "total_at_most",
+            "path": [
+              "amount"
+            ],
+            "max": "500"
+          }
+        ]
+      }
+    ],
+    "schemas": [
+      {
+        "server": "example",
+        "tool": "tool",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string",
+              "description": "free text"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "open",
+                "closed",
+                "shipped"
+              ]
+            },
+            "count": {
+              "type": "integer"
+            },
+            "amount": {
+              "type": "number"
+            },
+            "flag": {
+              "type": "boolean"
+            },
+            "when": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "to": {
+              "type": "string",
+              "format": "email"
+            },
+            "url": {
+              "type": "string",
+              "format": "uri"
+            },
+            "file": {
+              "type": "string"
+            },
+            "branch": {
+              "type": "string"
+            },
+            "strings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "numbers": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            },
+            "filter": {
+              "type": "object",
+              "properties": {
+                "limit": {
+                  "type": "integer"
+                },
+                "region": {
+                  "type": "string"
+                }
+              }
+            },
+            "page": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "text"
+          ]
+        }
+      },
+      {
+        "server": "example",
+        "tool": "other",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    ],
+    "expires_at": "2026-12-01T00:00:00Z",
+    "user": "alice",
+    "resource": "https://mcp.example.com/mcp"
+  },
+  "expected": {
+    "block_source": "ad:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\nad:budget(\"example\", \"tool\", [\"amount\"], 500000000);\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or ad:ledger(true) or mcp:listing(true);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"amount\"], $v) or mcp:listing(true);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
+    "recognized": [
+      null,
+      null,
+      null,
+      {
+        "kind": "budget",
+        "server": "example",
+        "tool": "tool",
+        "path": [
+          "amount"
+        ],
+        "constraint": {
+          "type": "total_at_most",
+          "path": [
+            "amount"
+          ],
+          "max": 500,
+          "required": false
+        }
+      },
+      {
+        "kind": "projection"
+      },
+      {
+        "kind": "schema_binding",
+        "bindings": [
+          [
+            "example",
+            "tool",
+            "ca5b86f19cad4fb71a5fb8708cf079e7"
+          ]
+        ]
+      },
+      {
+        "kind": "ledger",
+        "server": "example",
+        "tool": "tool"
+      },
+      {
+        "kind": "required_argument",
+        "server": "example",
+        "tool": "tool",
+        "path": [
+          "amount"
+        ]
+      },
+      {
+        "kind": "expiry"
+      },
+      {
+        "kind": "resource"
+      }
+    ]
+  },
+  "notes": "In a grant block, the declarations follow the rights."
+}

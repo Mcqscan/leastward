@@ -246,7 +246,12 @@ The texts are the profile's, byte for byte (section 8.4).
 `rs.decide_call` takes the whole decision as a gateway does: whether the
 token lists the tool (else `unknown_tool`, or `schema_changed`), an optional
 validation of yours, then `authorize_call`. Its `CallDecision` is what an
-audit event records (below).
+audit event records (below). A server that keeps a budget ledger passes
+`has_ledger=True`: an allowed call then carries the budgets it spends
+(`budget_entry_list`, each with its ledger `key`, `amount` and `limit`),
+which the server spends all or none before the tool runs; for the first
+entry whose limit would be passed, `rs.get_budget_denial(entry, spent)` is
+the refusal (cause `budget`).
 
 `agentdiet.resource_server.listing` shows the token's constraints in a
 listing, so the model's first call fits them:
@@ -438,12 +443,20 @@ names of the JSON form (below).
 | `MaxLength(path, max)`             | at most `max` UTF-8 bytes                | `string`                   |
 | `MaxItems(path, max)`              | at most `max` items                      | array                      |
 | `Absent(path)`                     | argument is not sent, or is `null`       | any                        |
+| `TotalAtMost(path, max)`           | over calls, arguments add up to <= `max` | `integer`, `number`        |
+| `MaxCalls(max)`                    | at most `max` calls of the tool          | none                       |
 
 - **Missing arguments.** By default (`required=True`) a missing argument
   denies. With `required=False`, the constraint only applies when the argument
   is present. `AllItemsIn`, `Forbid`, `MaxItems` and `Absent` always pass on a
   missing argument. `Absent` keeps an optional argument the task never needs
   (a recipient, a destination) unset.
+- **Budgets.** `TotalAtMost` and `MaxCalls` count over calls: the token
+  holds the limit, the server keeps the totals in a budget ledger. Every
+  token narrowed from a block shares that block's budgets, and a holder's
+  budget never extends an inherited one. A server without a ledger refuses
+  budgeted tools. With `required=False`, a call without the argument counts
+  0. A `TotalAtMost` path names object keys only.
 - **Typed strings.** `EmailInDomain`, `EmailListInDomain`, `UrlHostIn`,
   `PathBeneath` and `NamePrefix` accept only a strict grammar that common
   parsers read one way (bare addresses, URLs without user info, absolute
@@ -569,8 +582,9 @@ profile, sections 2.4, 2.5 and 4.3.
   compiles; a holder's hand-written block is bounded only by `max_time`.
 - **No OR across arguments.** Constraints in one policy are always combined
   with AND.
-- **Cumulative budgets** need server-side state (`extra_fact_list`); there is
-  no standard fact format for it yet.
+- **No ledger yet.** Budgets are listed per call (`has_ledger=True`), but
+  no ledger ships, and the gateway, embedded servers and functions mode
+  keep none: they refuse budgeted tools.
 - **Whole seconds.** Date-time arguments are compared in whole seconds;
   values and bounds with a fraction of a second are refused.
 - **Schema changes retire tokens.** A token is bound to the argument

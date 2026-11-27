@@ -10,7 +10,8 @@
 //!
 //! Every family runs. `verification` also checks that a compressed token
 //! decompresses to the bytes of its plain token; `audit` compares events
-//! as JSON values, member order free.
+//! as JSON values, member order free; `budget` and `audit` stand for the
+//! ledger with the totals of `spent` (`decide_with_ledger`).
 //!
 //! Usage: `cargo test -p agentdiet --test vectors`; `VECTOR_FILTER=<text>`
 //! runs only the cases whose name contains the text.
@@ -20,6 +21,7 @@ use std::path::{Path, PathBuf};
 
 use agentdiet::audit::{self, EmitterInfo, Issuance, TokenInfo};
 use agentdiet::authorization::{self, AuthorizeError, AuthorizeOptions, Origin};
+use agentdiet::budget::BudgetEntry;
 use agentdiet::compiler::{self, ToolSchema};
 use agentdiet::compression;
 use agentdiet::date;
@@ -30,7 +32,7 @@ use agentdiet::json_form;
 use agentdiet::listing::{self, ListingOptions};
 use agentdiet::model;
 use agentdiet::projection::{self, FactError, RequestError};
-use agentdiet::resource_server::{self, ResourceError, TrustedIssuer};
+use agentdiet::resource_server::{self, CallDecision, ResourceError, TrustedIssuer};
 use agentdiet::schema::{self, PathStep};
 
 fn vector_dir() -> PathBuf {
@@ -511,6 +513,116 @@ fn vector_issuer(server_list: Vec<String>, catalog: bool) -> TrustedIssuer {
     }
 }
 
+/// Whether an input says the authorizer keeps a budget ledger.
+fn has_ledger(input: &Value) -> bool {
+    input.get("ledger") == Some(&Value::Bool(true))
+}
+
+/// The first entry the vectors' ledger refuses, with its total before the
+/// call: `spent` holds the totals in chain order, 0 past its end.
+fn get_exhausted<'a>(
+    entry_list: &'a [BudgetEntry],
+    input: &Value,
+) -> Option<(&'a BudgetEntry, i64)> {
+    let spent_list: Vec<i64> = input
+        .get("spent")
+        .and_then(Value::as_array)
+        .map(|item_list| {
+            item_list
+                .iter()
+                .map(|item| match item {
+                    Value::Number(number) => number.text().parse().unwrap(),
+                    _ => panic!("spent"),
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    entry_list.iter().enumerate().find_map(|(index, entry)| {
+        let spent = spent_list.get(index).copied().unwrap_or(0);
+        (spent + entry.amount > entry.limit).then_some((entry, spent))
+    })
+}
+
+/// The core's decision on a call and the final one, after the vectors'
+/// ledger.
+fn decide_with_ledger(
+    token: &biscuit_auth::Biscuit,
+    input: &Value,
+    arguments: &Value,
+    now: u64,
+) -> Result<(CallDecision, CallDecision), String> {
+    let decision = resource_server::decide_call(
+        token,
+        text(input, "server"),
+        text(input, "tool"),
+        arguments,
+        input.get("schema"),
+        text(input, "resource"),
+        has_ledger(input),
+        None,
+        now,
+    )
+    .map_err(|error| format!("{error:?}"))?;
+    let final_decision = match get_exhausted(&decision.budget_entry_list, input) {
+        Some((entry, spent)) if decision.is_allowed() => {
+            CallDecision::from_denial(resource_server::get_budget_denial(entry, spent))
+        }
+        _ => decision.clone(),
+    };
+    Ok((decision, final_decision))
+}
+
+fn integer(value: i64) -> Value {
+    Value::Number(json::Number::from_json_text(value.to_string()))
+}
+
+#[test]
+fn budget() {
+    run_family("budget", |input, expected| {
+        let token = load_token(input)?;
+        let now = parse_time(text(input, "time"));
+        let (decision, final_decision) =
+            decide_with_ledger(&token, input, input.get("arguments").unwrap(), now)?;
+        let mut members = vec![(
+            "outcome",
+            Value::string(if final_decision.is_allowed() {
+                "allowed"
+            } else {
+                "denied"
+            }),
+        )];
+        if let Some(cause) = final_decision.cause {
+            members.push(("cause", Value::string(cause.as_str())));
+            members.push((
+                "reason",
+                final_decision.reason.map_or(Value::Null, Value::string),
+            ));
+        }
+        if decision.is_allowed() {
+            let entry_list = decision
+                .budget_entry_list
+                .iter()
+                .map(|entry| {
+                    object(vec![
+                        ("block", integer(i64::from(entry.block))),
+                        ("key", Value::string(entry.key.clone())),
+                        ("amount", integer(entry.amount)),
+                        ("limit", integer(entry.limit)),
+                        (
+                            "expires_at",
+                            entry.expires_at.map_or(Value::Null, |seconds| {
+                                Value::string(date::format_utc(seconds))
+                            }),
+                        ),
+                    ])
+                })
+                .collect();
+            members.push(("entries", Value::Array(entry_list)));
+        }
+        expect_equal(&object(members), expected, "budget")
+    });
+}
+
 /// What `resource_server::authorize_call` says of a denied call.
 fn call_refusal(token: &biscuit_auth::Biscuit, input: &Value) -> Result<Value, String> {
     let outcome = resource_server::authorize_call(
@@ -520,7 +632,7 @@ fn call_refusal(token: &biscuit_auth::Biscuit, input: &Value) -> Result<Value, S
         input.get("arguments").unwrap(),
         input.get("schema").unwrap(),
         text(input, "resource"),
-        false,
+        has_ledger(input),
         None,
         parse_time(text(input, "time")),
     );
@@ -539,13 +651,20 @@ fn call_refusal(token: &biscuit_auth::Biscuit, input: &Value) -> Result<Value, S
 fn authorization() {
     run_family("authorization", |input, expected| {
         let token = load_token(input)?;
-        let options = AuthorizeOptions {
-            extra_fact_list: vec![projection::make_fact(
-                "mcp:resource",
-                vec![biscuit_auth::builder::Term::Str(
-                    text(input, "resource").to_owned(),
-                )],
+        let mut extra_fact_list = vec![projection::make_fact(
+            "mcp:resource",
+            vec![biscuit_auth::builder::Term::Str(
+                text(input, "resource").to_owned(),
             )],
+        )];
+        if has_ledger(input) {
+            extra_fact_list.push(projection::make_fact(
+                compiler::LEDGER_FACT_PREDICATE,
+                vec![biscuit_auth::builder::Term::Bool(true)],
+            ));
+        }
+        let options = AuthorizeOptions {
+            extra_fact_list,
             ..AuthorizeOptions::at(parse_time(text(input, "time")))
         };
         let is_listing = input.get("listing") == Some(&Value::Bool(true));
@@ -869,18 +988,7 @@ fn audit() {
                     text(input, "tool"),
                     text(input, "resource"),
                 );
-                let decision = resource_server::decide_call(
-                    &token,
-                    server,
-                    tool,
-                    &arguments,
-                    input.get("schema"),
-                    resource,
-                    false,
-                    None,
-                    now,
-                )
-                .map_err(|error| format!("{error:?}"))?;
+                let (_, decision) = decide_with_ledger(&token, input, &arguments, now)?;
                 audit::build_call_decided(
                     &emitter,
                     now_millisecond,

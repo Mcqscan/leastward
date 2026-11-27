@@ -2,8 +2,8 @@
 
 The reference implementation of the [AgentDiet profile](../../spec/profile.md),
 on the `biscuit-auth` crate (6.0.0): schema reading, projection of calls, the
-caveat compiler, authorization, reading blocks back, refusal and listing texts,
-compressed tokens and audit events. The module map is in
+caveat compiler, authorization, the budgets a call spends, reading blocks back,
+refusal and listing texts, compressed tokens and audit events. The module map is in
 [`src/lib.rs`](src/lib.rs).
 
 The crate is not published (`publish = false`): its one user is the Python
