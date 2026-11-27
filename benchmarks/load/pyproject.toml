@@ -1,0 +1,26 @@
+[project]
+name = "agentdiet-load"
+version = "0.1.0"
+description = "Load tests of the AgentDiet authorizer: refusals under load and the cost one token holder imposes, on the core library and on the gateway"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "agentdiet",
+    "agentdiet-gateway",
+    "httpx>=0.28.1",
+    "mcp>=2.3.0",
+    "uvicorn[standard]>=0.54.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.8.13,<0.9.0"]
+build-backend = "uv_build"
+
+[tool.uv.sources]
+agentdiet = { path = "../../python/agentdiet", editable = true }
+agentdiet-gateway = { path = "../../deployments/gateway", editable = true }
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+]
