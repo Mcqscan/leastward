@@ -520,6 +520,7 @@ fn call_refusal(token: &biscuit_auth::Biscuit, input: &Value) -> Result<Value, S
         input.get("arguments").unwrap(),
         input.get("schema").unwrap(),
         text(input, "resource"),
+        false,
         None,
         parse_time(text(input, "time")),
     );
@@ -642,10 +643,11 @@ fn refusal() {
                 input.get("arguments").unwrap(),
                 schema,
                 resource,
+                false,
                 None,
                 now,
             )
-            .map(|()| object(vec![("outcome", Value::string("allowed"))]))
+            .map(|_| object(vec![("outcome", Value::string("allowed"))]))
         };
         let actual = match outcome {
             Ok(actual) => actual,
@@ -874,6 +876,7 @@ fn audit() {
                     &arguments,
                     input.get("schema"),
                     resource,
+                    false,
                     None,
                     now,
                 )
