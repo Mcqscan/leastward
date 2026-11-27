@@ -162,7 +162,8 @@ def test_json_schema_has_discriminated_constraints():
     assert set(discriminator["mapping"]) == {
         "equals", "one_of", "at_most", "at_least", "between", "date_range",
         "all_items_in", "forbid", "email_in_domain", "email_list_in_domain", "url_host_in",
-        "path_beneath", "name_prefix", "max_length", "max_items", "absent",
+        "path_beneath", "name_prefix", "max_length", "max_items", "absent", "total_at_most",
+        "max_calls",
     }
 
 

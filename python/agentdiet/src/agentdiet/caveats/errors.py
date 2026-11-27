@@ -51,6 +51,10 @@ EMPTY_RANGE = "empty_range"
 SUB_SECOND_DATE_TIME = "sub_second_date_time"
 # a value or bound that cannot be projected like an argument
 UNPROJECTABLE_VALUE = "unprojectable_value"
+# the path of a budget reaches array items: several amounts per call
+BUDGET_PATH = "budget_path"
+# two budgets of one block on the same tool and path: one ledger key
+DUPLICATE_BUDGET = "duplicate_budget"
 # the regex checks of a block would exceed its cost budget
 COST_LIMIT = "cost_limit"
 # a grant or caveat block without policies: it would allow no tool
@@ -60,8 +64,8 @@ BAD_EXPIRY = "bad_expiry"
 
 CODE_LIST = [JSON_FORM, INVALID_PARAMETER, PARAMETER_RULE, PARAMETER_GRAMMAR, NO_SCHEMA,
              UNKNOWN_PATH, UNTYPED_ARGUMENT, NOT_SCALAR, WRONG_TYPE, NO_BOUNDS,
-             EMPTY_RANGE, SUB_SECOND_DATE_TIME, UNPROJECTABLE_VALUE, COST_LIMIT, EMPTY_BLOCK,
-             BAD_EXPIRY]
+             EMPTY_RANGE, SUB_SECOND_DATE_TIME, UNPROJECTABLE_VALUE, BUDGET_PATH,
+             DUPLICATE_BUDGET, COST_LIMIT, EMPTY_BLOCK, BAD_EXPIRY]
 
 
 class PolicyError(ValueError):

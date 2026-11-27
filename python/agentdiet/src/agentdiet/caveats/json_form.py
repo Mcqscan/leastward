@@ -161,7 +161,8 @@ _CLASS_BY_TYPE = {
     for model in (models.Equals, models.OneOf, models.AtMost, models.AtLeast, models.Between,
                   models.DateRange, models.AllItemsIn, models.Forbid, models.EmailInDomain,
                   models.EmailListInDomain, models.UrlHostIn, models.PathBeneath,
-                  models.NamePrefix, models.MaxLength, models.MaxItems, models.Absent)
+                  models.NamePrefix, models.MaxLength, models.MaxItems, models.Absent,
+                  models.TotalAtMost, models.MaxCalls)
 }
 
 # keys of a tool policy, and of each constraint type; any other key is
