@@ -58,8 +58,12 @@ def _format_refusals(outcome_dict, total):
 
 def _format_settings(metadata_dict):
     settings_dict = metadata_dict["settings"]
-    return ", ".join(f"{key} {value}" for key, value in settings_dict.items()
-                     if key not in {"cases", "threads", "clients"})
+    part_list = [f"{key} {value}" for key, value in settings_dict.items()
+                 if key not in {"cases", "threads", "clients"} and value is not None]
+    cpu_max = metadata_dict.get("cgroup_cpu_max")
+    if cpu_max and not cpu_max.startswith("max"):
+        part_list.append(f"cgroup cpu.max {cpu_max}")
+    return ", ".join(part_list)
 
 
 def format_core(result_dict):
