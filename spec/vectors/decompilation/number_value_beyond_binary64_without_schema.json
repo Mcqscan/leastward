@@ -1,0 +1,26 @@
+{
+  "name": "number_value_beyond_binary64_without_schema",
+  "input": {
+    "check": "check if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"amount\"], $v), $v == 9223372036854775807 or mcp:listing(true)",
+    "schemas": []
+  },
+  "expected": {
+    "recognized": {
+      "kind": "constraint",
+      "server": "example",
+      "tool": "tool",
+      "path": [
+        "amount"
+      ],
+      "constraint": {
+        "type": "equals",
+        "path": [
+          "amount"
+        ],
+        "value": 9223372036854775807,
+        "required": true
+      }
+    }
+  },
+  "notes": "The same check without the tool's schema: read as written, in projected units."
+}

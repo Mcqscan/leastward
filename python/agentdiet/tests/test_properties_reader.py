@@ -330,6 +330,9 @@ def check_reads_as_itself(statement):
 @example(statement='reject if mcp:server("s"), mcp:tool("t"), mcp:arg($p, $v), '
                    '$p.starts_with(["trs"]), !{"a"}.contains($v)')
 @example(statement='reject if mcp:server("s"), mcp:tool("t"), mcp:arg(["trs", 0], $item)')
+# a value binary64 cannot hold, at a number path
+@example(statement='reject if mcp:server("s"), mcp:tool("t"), mcp:arg(["n"], $v), '
+                   '!($v == 9223372036854775807)')
 def test_statements_read_as_themselves(statement):
     check_reads_as_itself(statement)
 

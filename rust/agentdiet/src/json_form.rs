@@ -150,14 +150,18 @@ fn scalar_to_json(value: &Scalar) -> Value {
             (NumberKind::Decimal, Some(decimal)) if decimal.is_integral() => {
                 Value::Number(Number::from_json_text(decimal.to_positional()))
             }
-            (NumberKind::Decimal, Some(decimal)) => {
-                let float: f64 = decimal.to_positional().parse().expect("decimal text");
-                let mut buffer = ryu::Buffer::new();
-                Value::Number(Number::from_json_text(buffer.format_finite(float)))
-            }
+            (NumberKind::Decimal, Some(decimal)) => Value::Number(nearest_binary64(&decimal)),
             _ => Value::Number(number.clone()),
         },
     }
+}
+
+/// The binary64 nearest to a decimal, as JSON number text: how the JSON form
+/// holds a value with a fraction.
+pub fn nearest_binary64(decimal: &Decimal) -> Number {
+    let float: f64 = decimal.to_positional().parse().expect("decimal text");
+    let mut buffer = ryu::Buffer::new();
+    Number::from_json_text(buffer.format_finite(float))
 }
 
 /// The order of values in messages and listings: booleans (false first),

@@ -2,6 +2,15 @@
 
 Changes to the profile ([`profile.md`](profile.md)) and its conformance vectors ([`vectors/`](vectors/)), one section per version, newest first. Every change to a vector or a normative rule makes a new version (section 1.3 of the profile); corrections that change no rule are listed under the version they were made in, as "Editorial". Changes to the reference implementation are in the repository's own changelog.
 
+## 0.6.2 (2026-11-27)
+
+Two cases the rules decided but no vector pinned, where the reference implementation decided them otherwise; both found by the property tests. No compiled text, compiler, projection or compressed form changes.
+
+- **Names holding lone surrogates** (section 4.6): two member names are the same when their UTF-16 code units are, lone surrogates included. `"\ud800"` and `"\udbff"` are two names, so a body holding both is refused for its surrogates (`surrogate`), not as a duplicate (`duplicate_name`); a reader replacing lone surrogates with U+FFFD before comparing names read them alike. Both were refused, for another reason.
+- **Values beyond binary64, read back** (section 8.3): a value read back at a number path that is not integral is the binary64 nearest to it, as its JSON form holds it (section 11.3), and the round trip compiles that value. A check `$v == 9223372036854775807` at a number path (9223372036854.775807 in real units, which binary64 cannot hold) compiles back to `9223372036854775000`: it is unrecognised, where it was read as `equals` 9223372036854.775807, a constraint no JSON form or model holds.
+- `emitter.profile` of audit events is `"0.6.2"`.
+- **Vectors**: 680 cases (`decompilation` 43, `audit` 46, the others unchanged); `vectors/VERSION` 0.6.2. Added: `audit/request_surrogate_distinct_names`, `decompilation/number_value_beyond_binary64`, `decompilation/number_value_beyond_binary64_without_schema`. The 43 `audit` cases that expect an event change with `emitter.profile`.
+
 ## 0.6.1 (2026-11-25)
 
 A bound on the size of a normalised schema. No compiled text, compiler, projection or compressed form changes; the hash of every schema within the new budget, every schema of the vectors included, is unchanged.

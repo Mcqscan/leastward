@@ -28,27 +28,31 @@ pub const HARD_MAX_DEPTH: usize = 1000;
 /// Most digits of an integer text (CPython's `int` digit limit).
 pub const MAX_INTEGER_DIGITS: usize = 4300;
 
-/// A JSON string, or a member name; `has_surrogate` when it held a lone
-/// UTF-16 surrogate, which `text` holds as U+FFFD.
+/// A JSON string, or a member name. A string that held a lone UTF-16
+/// surrogate keeps its code units in WTF-8 (`surrogate_form`), and `text`
+/// holds U+FFFD in place of each surrogate: two strings are equal only when
+/// their code units are, so `"\ud800"` and `"\udbff"` are two names.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct JsonString {
     text: String,
-    has_surrogate: bool,
+    surrogate_form: Option<Box<[u8]>>,
 }
 
 impl JsonString {
     pub fn new(text: impl Into<String>) -> Self {
         JsonString {
             text: text.into(),
-            has_surrogate: false,
+            surrogate_form: None,
         }
     }
 
-    /// A string that held a lone surrogate, each written as U+FFFD in `text`.
-    pub fn with_surrogate(text: impl Into<String>) -> Self {
+    /// A string that held a lone surrogate: `text` with U+FFFD in place of
+    /// the surrogates, `wtf8` its code units in WTF-8 (UTF-8 where a lone
+    /// surrogate is encoded as three bytes of its own).
+    pub fn with_surrogate(text: impl Into<String>, wtf8: Vec<u8>) -> Self {
         JsonString {
             text: text.into(),
-            has_surrogate: true,
+            surrogate_form: Some(wtf8.into_boxed_slice()),
         }
     }
 
@@ -57,7 +61,7 @@ impl JsonString {
     }
 
     pub fn has_surrogate(&self) -> bool {
-        self.has_surrogate
+        self.surrogate_form.is_some()
     }
 }
 
@@ -557,7 +561,8 @@ impl Reader<'_> {
         let start = self.position;
         self.position += 1;
         let mut text = String::new();
-        let mut has_surrogate = false;
+        // the code units in WTF-8, kept from the first lone surrogate on
+        let mut wtf8: Option<Vec<u8>> = None;
         loop {
             let byte = self
                 .peek()
@@ -600,14 +605,19 @@ impl Reader<'_> {
                             match char::from_u32(code) {
                                 Some(character) => character,
                                 None => {
-                                    has_surrogate = true;
-                                    '\u{fffd}'
+                                    let form = wtf8.get_or_insert_with(|| text.clone().into());
+                                    push_wtf8(form, code);
+                                    text.push('\u{fffd}');
+                                    continue;
                                 }
                             }
                         }
                         _ => return Err(syntax("invalid \\escape", self.position - 2)),
                     };
                     text.push(character);
+                    if let Some(form) = &mut wtf8 {
+                        push_wtf8(form, character as u32);
+                    }
                 }
                 0x00..=0x1f => return Err(syntax("invalid control character", self.position)),
                 _ => {
@@ -615,21 +625,27 @@ impl Reader<'_> {
                     let bytes = &self.data[self.position..self.position + length];
                     // a surrogate encoded in the input (decoded with surrogatepass)
                     if length == 3 && bytes[0] == 0xed && bytes[1] >= 0xa0 {
-                        has_surrogate = true;
+                        let form = wtf8.get_or_insert_with(|| text.clone().into());
+                        form.extend_from_slice(bytes);
                         text.push('\u{fffd}');
                     } else {
                         text.push_str(std::str::from_utf8(bytes).expect("input is WTF-8"));
+                        if let Some(form) = &mut wtf8 {
+                            form.extend_from_slice(bytes);
+                        }
                     }
                     self.position += length;
                 }
             }
         }
 
-        if has_surrogate {
-            self.surrogate = true;
-            return Ok(JsonString::with_surrogate(text));
+        match wtf8 {
+            Some(form) => {
+                self.surrogate = true;
+                Ok(JsonString::with_surrogate(text, form))
+            }
+            None => Ok(JsonString::new(text)),
         }
-        Ok(JsonString::new(text))
     }
 }
 
@@ -920,6 +936,37 @@ mod tests {
         // a duplicate closing before a syntax error wins
         assert!(matches!(
             request(r#"[{"a": 1, "a": 2}, x]"#),
+            Err(ReadError::DuplicateName(_))
+        ));
+    }
+
+    #[test]
+    fn names_with_lone_surrogates_compare_by_code_units() {
+        // other surrogates, or a surrogate and U+FFFD: two names
+        for text in [
+            r#"{"\ud800": 1, "\udbff": 2}"#,
+            r#"{"a\ud800": 1, "a\udc00": 2}"#,
+            r#"{"\ud800\ufffd": 1, "\ufffd\ud800": 2}"#,
+            r#"{"\ud800": 1, "\ufffd": 2}"#,
+        ] {
+            assert_eq!(request(text), Err(ReadError::Surrogate), "{text}");
+            let value = read_str(text, &ReadOptions::lenient()).unwrap();
+            assert!(
+                matches!(value, Value::Object(members) if members.len() == 2),
+                "{text}"
+            );
+        }
+
+        // the same surrogate, escaped or encoded: one name
+        assert!(matches!(
+            request(r#"{"\ud800": 1, "\ud800": 2}"#),
+            Err(ReadError::DuplicateName(_))
+        ));
+        assert!(matches!(
+            read_bytes(
+                b"{\"\\ud800x\": 1, \"\xed\xa0\x80x\": 2}",
+                &ReadOptions::request()
+            ),
             Err(ReadError::DuplicateName(_))
         ));
     }

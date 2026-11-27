@@ -34,6 +34,7 @@ use crate::date;
 use crate::decimal::Decimal;
 use crate::grammars;
 use crate::json::{JsonString, Members, Number, Value};
+use crate::json_form;
 use crate::model::{self, Constraint, Scalar, ToolPolicy};
 use crate::projection::MAX_SAFE_INTEGER;
 use crate::schema::{self, PathStep, SCHEMA_HASH_LENGTH};
@@ -693,14 +694,21 @@ impl Reader<'_, '_> {
         Decimal::parse(&format!("{text}{scale}")).expect("integer literal")
     }
 
-    /// A value read back: a string, an integer, a boolean or a date.
+    /// A value read back: a string, a number, a boolean or a date. A number
+    /// with a fraction is the binary64 nearest to it, as the constraint's JSON
+    /// form holds it: one that binary64 cannot hold does not round-trip.
     fn value(&self, literal: &Literal, path: &[PathStep]) -> Option<Value> {
         Some(match literal {
             Literal::Str(text) | Literal::Date(text) => Value::string(text.clone()),
             Literal::Bool(flag) => Value::Bool(*flag),
-            Literal::Integer(text) => Value::Number(Number::from_decimal_text(
-                self.real_number(text, path).to_positional(),
-            )),
+            Literal::Integer(text) => {
+                let decimal = self.real_number(text, path);
+                Value::Number(if decimal.is_integral() {
+                    Number::from_decimal_text(decimal.to_positional())
+                } else {
+                    json_form::nearest_binary64(&decimal)
+                })
+            }
             _ => return None,
         })
     }
@@ -976,16 +984,27 @@ mod tests {
     }
 
     #[test]
-    fn values_read_back_exactly_in_real_units() {
-        let source = guarded(r#"mcp:arg(["amount"], $v), $v == 1234567890123456789"#);
-        let recognized = recognize_check(&source, &schema_list()).unwrap();
-        let Some(Constraint::Equals(equals)) = recognized.constraint else {
-            panic!("not equals: {recognized:?}");
-        };
-        let Scalar::Number(number) = equals.value else {
-            panic!("not a number");
-        };
-        assert_eq!(number.text(), "1234567890123.456789");
+    fn values_read_back_in_real_units_as_binary64() {
+        let source = |value: &str| guarded(&format!(r#"mcp:arg(["amount"], $v), $v == {value}"#));
+        for (value, expected) in [
+            ("12500000", "12.5"),
+            ("1500001", "1.500001"),
+            ("7000000", "7"),
+        ] {
+            let recognized = recognize_check(&source(value), &schema_list()).unwrap();
+            let Some(Constraint::Equals(equals)) = recognized.constraint else {
+                panic!("not equals: {recognized:?}");
+            };
+            let Scalar::Number(number) = equals.value else {
+                panic!("not a number");
+            };
+            assert_eq!(number.text(), expected);
+        }
+
+        // a value binary64 cannot hold: its constraint compiles to another
+        // value, so the check is unrecognised
+        let source = source("1234567890123456789");
+        assert_eq!(recognize_check(&source, &schema_list()), None);
 
         // without the schema, the projected value
         let recognized = recognize_check(&source, &[]).unwrap();

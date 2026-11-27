@@ -29,12 +29,14 @@ Usage tips:
 """
 
 import json
+import random
 
 import pytest
 from agentdiet.tool_schema import tool_schema as ts
-from hypothesis import event, given
+from hypothesis import event, example, given
 from hypothesis import strategies as st
 from strategies import (
+    _make_escaper,
     escapers,
     has_duplicate_name,
     has_lone_surrogate,
@@ -61,6 +63,9 @@ def read_body(text):
 # trees hold one, and only small ones reach the accepted branch
 @given(tree=st.one_of(json_trees(), json_trees(duplicates=False, surrogates=False)),
        escape=escapers())
+# two names holding different lone surrogates are two names
+@example(tree=("object", [("\ud800", ("array", [])), ("\udbff", ("array", []))]),
+         escape=_make_escaper(random.Random(0)))
 def test_body_reading_refuses_duplicates_then_surrogates(tree, escape):
     # drawn trees stay far within MAX_DEPTH
     text = render_json(tree, escape)

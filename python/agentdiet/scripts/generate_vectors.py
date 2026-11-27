@@ -101,7 +101,7 @@ Implementation details:
         token). `audit_expect` (not written) is the part of the event the
         case is meant to show, and `hash_of` (not written) the canonical
         text whose SHA-256 the arguments hash must be.
-    - `spec/vectors/VERSION` (`0.6.1`), the version of the frozen case list,
+    - `spec/vectors/VERSION` (`0.6.2`), the version of the frozen case list,
       is written by hand, not by this script: once it is set, a change in
       any vector file is a profile change and bumps it.
     - files of a family that are not in the case list are deleted; the
@@ -1686,6 +1686,16 @@ def get_decompilation_case_list():
         "constraint.", expect=unrecognized)
     add("shape_on_another_type_without_schema", email_shape,
         "The same check without the tool's schema: read as written.", schemas=[])
+    beyond_binary64 = get_caveat_statement_list([get_policy([c(
+        "equals", ["amount"], value=1.5)])])[2].replace("1500000", "9223372036854775807")
+    add("number_value_beyond_binary64", beyond_binary64,
+        "A value at a number path, 9223372036854.775807 in real units: the constraint read "
+        "back holds the binary64 nearest to it, 9223372036854.775, which compiles to "
+        "9223372036854775000, so the check is not read as that constraint.",
+        expect=unrecognized)
+    add("number_value_beyond_binary64_without_schema", beyond_binary64,
+        "The same check without the tool's schema: read as written, in projected units.",
+        schemas=[])
 
     # statements of whole blocks
     grant = get_grant([get_policy([c("at_most", ["count"], max=10)])])
@@ -2794,6 +2804,11 @@ def get_audit_case_list():
     add_request("request_surrogate_tool_name", "A lone surrogate in the tool name: "
                 "surrogate.", '{"name": "to\\udc00ol", "arguments": {}}',
                 {"class": "surrogate"})
+    add_request("request_surrogate_distinct_names", "Two names holding different lone "
+                "surrogates are two names, although a reader replacing lone surrogates with "
+                "U+FFFD reads them alike: surrogate, not duplicate_name.",
+                '{"name": "tool", "arguments": {"\\ud800": 1, "\\udbff": 2}}',
+                {"class": "surrogate", "method": None})
     add_request("request_too_deep", "A body nested deeper than MAX_DEPTH: too_deep; the body "
                 "could not be read, so no method.",
                 '{"name": "tool", "arguments": {"deep": ' + "[" * 62 + "]" * 62 + '}}',
