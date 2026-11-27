@@ -49,9 +49,6 @@ code, by subproject.
   from its parent's budget. A checker without a ledger refuses budgeted
   tokens. Needs a new profile version and a ledger interface any store can
   implement (in memory, SQLite, Redis, PostgreSQL).
-- **No load testing.** How the gateway and embedded servers behave under
-  sustained concurrent load is unknown: only the core library's overhead is
-  measured, per call.
 
 ## Gateway and embedded servers
 
@@ -83,6 +80,22 @@ code, by subproject.
 
 ### Authorizer cost
 
+Measured by `benchmarks/load` (results and findings in its README).
+
+- **The time limit does not bound one check.** biscuit-auth reads the clock
+  between evaluation steps, not inside an expression, so a hand-written
+  check of many `.matches()` runs to its end before the call is refused:
+  3000 matches cost 110–160 ms per call, 20 000 (7 KB compressed, one
+  header line) 650 ms. Any holder can append such a block. One such call
+  per second triples the other clients' p99 latency through the gateway,
+  three per second saturate it. Options: estimate the cost of every block
+  of the token at the authorizer, before evaluating, and refuse past a
+  budget; cap the size of unrecognised checks.
+- **Two compiled blocks add up.** The compiler bounds each block's
+  estimated cost, not the token's: a grant at the budget plus an
+  attenuation at the budget takes about the whole time limit alone.
+- **A listing stopped at the limit reads as an unknown tool.** `decide_call`
+  reports it as `unknown_tool`, and the gateway answers `Unknown tool`.
 - **Authorizations block the event loop.** While one request is authorized,
   the gateway or embedded server handles no other request, for up to the
   time limit (20 ms by default). They call the core on their event loop;
@@ -94,9 +107,11 @@ code, by subproject.
   text sends the agent the wrong way. The limit is wall time (biscuit-auth's
   `Instant`), not CPU time. A block near the compiler's cost budget (about
   10.5 ms alone on a development laptop) is refused once the host is
-  loaded: none up to 8 threads on 12 logical cores, 20% at 12 threads,
-  about 70% at 24 and 48; on GitHub's Intel macOS runner it takes 19.2 ms
-  unloaded. The refusal fails closed, but its text blames the call's size,
+  loaded: none up to 8 threads on 12 logical cores, a few percent at 12
+  threads, about 70% at 24; 37–70% from a single thread next to one busy
+  process per CPU, and 37% from a single thread inside a CPU quota of half
+  a CPU (containers with a CPU limit); on GitHub's Intel macOS runner it
+  takes 19.2 ms unloaded. The refusal fails closed, but its text blames the call's size,
   so the agent retries smaller calls that would have passed. Options: reword
   it, tell a refusal well past the block's cost estimate apart, or CPU-time
   limits (a change in biscuit-auth).
