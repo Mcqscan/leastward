@@ -8,6 +8,25 @@ changes are grouped by subproject, then by type (Added, Changed, Removed,
 Fixed, Security). Each entry says what now behaves differently and why it
 matters; the commits hold the implementation details.
 
+## 2026-11-27
+
+### rust/agentdiet
+
+#### Fixed
+
+- Profile 0.6.2. Member names holding lone surrogates are compared by
+  their UTF-16 code units: a body with the names `"\ud800"` and
+  `"\udbff"` was refused as `duplicate_name` (both read as U+FFFD), and
+  is now refused as `surrogate`; in lenient reading, the two members are
+  no longer merged. Strings from Python with lone surrogates keep their
+  code units too.
+- Profile 0.6.2. A check whose value at a number path binary64 cannot
+  hold (`$v == 9223372036854775807`, 9223372036854.775807 in real units)
+  was read back as a constraint that compiles to another check; it is now
+  unrecognised, as the round trip requires. Values with a fraction are
+  read back as the nearest binary64, as their JSON form holds them.
+  Audit events carry `emitter.profile` `"0.6.2"`; 680 vectors.
+
 ## 2026-11-25
 
 ### rust/agentdiet

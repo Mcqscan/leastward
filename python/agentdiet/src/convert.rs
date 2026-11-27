@@ -64,11 +64,20 @@ fn decimal_type(py: Python<'_>) -> PyResult<&Bound<'_, PyType>> {
     DECIMAL.import(py, "decimal", "Decimal")
 }
 
-/// A str as the core's string, flagged when it held a lone surrogate.
+/// A str as the core's string, with its code units when it held a lone
+/// surrogate.
 pub fn string_from_py(text: &Bound<'_, PyString>) -> JsonString {
     match text.to_str() {
         Ok(text) => JsonString::new(text),
-        Err(_) => JsonString::with_surrogate(text.to_string_lossy().into_owned()),
+        Err(_) => {
+            let lossy = text.to_string_lossy().into_owned();
+            // surrogatepass encodes every str
+            let wtf8 = text
+                .call_method1("encode", ("utf-8", "surrogatepass"))
+                .and_then(|encoded| encoded.extract::<Vec<u8>>())
+                .unwrap_or_else(|_| lossy.clone().into_bytes());
+            JsonString::with_surrogate(lossy, wtf8)
+        }
     }
 }
 
