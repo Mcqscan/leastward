@@ -17,6 +17,11 @@
 //! parameter rule, indexes from 0 to 2^53 - 1 (`[true]`, `[-1]` or a key
 //! holding `\` leave it unrecognised).
 //!
+//! A budget declaration, the fact `ad:budget(S, T, PATH, MAX)`, reads back
+//! as its constraint (`CheckKind::Budget`): `max_calls` for the path
+//! `"calls"`, else `total_at_most`, not required (the fact does not say;
+//! a `required_argument` check on its path does).
+//!
 //! Round trip (section 8.3): with the tool's schema, a check is read as a
 //! constraint only when compiling that constraint for that tool and schema
 //! writes the same statement (sets compared as sets); otherwise it is
@@ -44,6 +49,9 @@ use crate::schema::{self, PathStep, SCHEMA_HASH_LENGTH};
 pub enum CheckKind {
     Constraint,
     RequiredArray,
+    RequiredArgument,
+    Ledger,
+    Budget,
     SchemaBinding,
     Expiry,
     Compiler,
@@ -56,6 +64,9 @@ impl CheckKind {
         match self {
             CheckKind::Constraint => "constraint",
             CheckKind::RequiredArray => "required_array",
+            CheckKind::RequiredArgument => "required_argument",
+            CheckKind::Ledger => "ledger",
+            CheckKind::Budget => "budget",
             CheckKind::SchemaBinding => "schema_binding",
             CheckKind::Expiry => "expiry",
             CheckKind::Compiler => "compiler",
@@ -248,6 +259,8 @@ enum Builder {
     MaxItems,
     Absent,
     RequiredArray,
+    RequiredArgument,
+    Ledger,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -396,6 +409,18 @@ static SHAPE_LIST: LazyLock<Vec<Shape>> = LazyLock::new(|| {
             compiler::ARRAY_PRESENT_EXPRESSION,
             Builder::RequiredArray,
         ),
+        (
+            Quantifier::Exists,
+            compiler::REQUIRED_ARGUMENT_PREDICATE,
+            "",
+            Builder::RequiredArgument,
+        ),
+        (
+            Quantifier::Exists,
+            compiler::LEDGER_PREDICATE,
+            "",
+            Builder::Ledger,
+        ),
     ];
     for (quantifier, predicate, expression, builder) in fixed_list {
         shape_list.push(make_shape(quantifier, predicate, expression, builder));
@@ -403,11 +428,48 @@ static SHAPE_LIST: LazyLock<Vec<Shape>> = LazyLock::new(|| {
     shape_list
 });
 
-/// What a check the compiler writes means, None for a check of another
-/// shape (section 8.3). `schema_list` gives the tools' schemas, to convert
+/// The template of a budget declaration, a group per placeholder.
+fn budget_fact_shape() -> Shape {
+    let code = format!(
+        "{}({{guard_server}}, {{guard_tool}}, {{path}}, {{max}})",
+        compiler::BUDGET_PREDICATE
+    );
+    let literal = literal();
+    let mut pattern = String::from("^");
+    let mut group_list = Vec::new();
+    let mut position = 0;
+    for found in PLACEHOLDER.captures_iter(&code) {
+        let whole = found.get(0).expect("match");
+        pattern.push_str(&regex::escape(&code[position..whole.start()]));
+        let group = format!("g{}", group_list.len());
+        pattern.push_str(&format!("(?P<{group}>{literal})"));
+        group_list.push((group, found[1].to_owned()));
+        position = whole.end();
+    }
+    pattern.push_str(&regex::escape(&code[position..]));
+    pattern.push('$');
+    Shape {
+        pattern: Regex::new(&pattern).expect("budget pattern"),
+        group_list,
+        builder: Builder::Ledger,
+    }
+}
+
+static BUDGET_FACT: LazyLock<Shape> = LazyLock::new(budget_fact_shape);
+
+/// What a statement the compiler writes means, None for a statement of
+/// another shape (section 8.3): a check, or a budget declaration.
+/// `schema_list` gives the tools' schemas, to convert projected values back
+/// to real units. `schema_list` gives the tools' schemas, to convert
 /// projected values back to real units.
 pub fn recognize_check(source: &str, schema_list: &[ToolSchema]) -> Option<RecognizedCheck> {
     read_check(source, schema_list, true)
+}
+
+/// Whether a statement is a budget declaration (`ad:budget(...)`), read
+/// back or not.
+pub fn is_budget_fact(source: &str) -> bool {
+    source.starts_with(&format!("{}(", compiler::BUDGET_PREDICATE))
 }
 
 /// `recognize_check` without the round trip, for the checks of a block
@@ -441,6 +503,13 @@ fn read_check(
             binding_list: Some(binding_list),
             ..RecognizedCheck::of_kind(CheckKind::SchemaBinding)
         });
+    }
+    if is_budget_fact(source) {
+        let recognized = read_budget_fact(source, schema_list)?;
+        if is_round_trip && !is_compiled_as(source, &recognized, schema_list) {
+            return None;
+        }
+        return Some(recognized);
     }
 
     for shape in SHAPE_LIST.iter() {
@@ -504,6 +573,11 @@ pub fn is_compiled_as(
     ) else {
         return false;
     };
+    if recognized.kind == CheckKind::Budget {
+        return compiler::get_budget_fact_list(&block)
+            .iter()
+            .any(|fact| fact.to_string() == source);
+    }
     let source = canonical_text(source);
     block.policy_list.iter().any(|policy| {
         policy.condition_list.iter().any(|condition| {
@@ -519,6 +593,64 @@ fn canonical_text(source: &str) -> String {
     biscuit_auth::builder::Check::from_str(source)
         .map(|check| check.to_string())
         .unwrap_or_else(|_| source.to_owned())
+}
+
+/// A budget declaration read back as its constraint, None unless it has
+/// the compiled shape and its constraint the parameter rules.
+fn read_budget_fact(source: &str, schema_list: &[ToolSchema]) -> Option<RecognizedCheck> {
+    let captures = BUDGET_FACT.pattern.captures(source)?;
+    let mut parameters: Vec<(&str, Literal)> = Vec::new();
+    for (group, name) in &BUDGET_FACT.group_list {
+        parameters.push((name.as_str(), parse_literal(&captures[group.as_str()])?));
+    }
+    let get = |name: &str| {
+        parameters
+            .iter()
+            .find(|(parameter, _)| *parameter == name)
+            .map(|(_, literal)| literal)
+    };
+    let (Some(Literal::Str(server)), Some(Literal::Str(tool)), Some(Literal::Integer(max))) =
+        (get("guard_server"), get("guard_tool"), get("max"))
+    else {
+        return None;
+    };
+    let schema = schema_list
+        .iter()
+        .find(|entry| entry.server == *server && entry.tool == *tool)
+        .map(|entry| schema::get_normalized(&entry.schema));
+    let reader = Reader {
+        get: &get,
+        schema: schema.as_ref().map(|normalized| &normalized.value),
+    };
+
+    let mut members = Vec::new();
+    let path = match get("path")? {
+        Literal::Str(text) if text == compiler::CALLS_PATH => {
+            members.push(member("type", Value::string("max_calls")));
+            members.push(member(
+                "max",
+                Value::Number(Number::from_json_text(max.clone())),
+            ));
+            None
+        }
+        Literal::Array(_) => {
+            let path = reader.path("path")?;
+            members.push(member("type", Value::string("total_at_most")));
+            members.push(member("path", path_to_json(&path)));
+            members.push(member("max", reader.bound(get("max")?, &path)?));
+            members.push(member("required", Value::Bool(false)));
+            Some(path)
+        }
+        _ => return None,
+    };
+    let constraint = model::constraint_from_json(&Value::Object(members)).ok()?;
+    Some(RecognizedCheck {
+        server: Some(server.clone()),
+        tool: Some(tool.clone()),
+        path,
+        constraint: Some(constraint),
+        ..RecognizedCheck::of_kind(CheckKind::Budget)
+    })
 }
 
 fn recognize_shape(
@@ -547,10 +679,22 @@ fn recognize_shape(
     };
 
     let (kind, path, constraint) = match builder {
-        Builder::RequiredArray => {
-            if get("array_kind") != Some(&Literal::Str(compiler::ARRAY_KIND.to_owned())) {
-                return None;
-            }
+        Builder::Ledger => {
+            return Some(RecognizedCheck {
+                server: Some(server.clone()),
+                tool: Some(tool.clone()),
+                ..RecognizedCheck::of_kind(CheckKind::Ledger)
+            })
+        }
+        Builder::RequiredArray | Builder::RequiredArgument => {
+            let kind = if matches!(builder, Builder::RequiredArray) {
+                if get("array_kind") != Some(&Literal::Str(compiler::ARRAY_KIND.to_owned())) {
+                    return None;
+                }
+                CheckKind::RequiredArray
+            } else {
+                CheckKind::RequiredArgument
+            };
             let path = reader.path("path")?;
             // the path rules of a constraint's path: keys under the parameter rule
             let is_safe = path.iter().all(|step| match step {
@@ -560,7 +704,7 @@ fn recognize_shape(
             if !is_safe {
                 return None;
             }
-            (CheckKind::RequiredArray, path, None)
+            (kind, path, None)
         }
         _ => {
             let (path, json) = reader.constraint_json(builder)?;
@@ -806,7 +950,7 @@ impl Reader<'_, '_> {
                 members.push(member("type", Value::string("absent")));
                 self.path("path")?
             }
-            Builder::RequiredArray => return None,
+            Builder::RequiredArray | Builder::RequiredArgument | Builder::Ledger => return None,
         };
         members.insert(1, member("path", path_to_json(&path)));
         Some((path, members))

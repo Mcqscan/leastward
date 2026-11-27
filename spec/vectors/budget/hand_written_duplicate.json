@@ -1,0 +1,111 @@
+{
+  "name": "hand_written_duplicate",
+  "input": {
+    "token": "EvsBCpABCgthZDpjb21waWxlcgoHZXhhbXBsZQoEdG9vbAoJYWQ6YnVkZ2V0CgZhbW91bnQYAyIJCgcIgAgSAhADIg4KDAgEEgMYgQgSAxiCCCIgCh4IgwgSAxiBCBIDGIIIEgdKBQoDGIQIEgYQgMq17gEiIAoeCIMIEgMYgQgSAxiCCBIHSgUKAxiECBIGEIDGho8BEiQIABIgZPMaCi9iy7qiyyAuUKzZM12Cwub3P-VAY-nKfa-KiG0aQDOsX1aMsTm8dqqrqPS0fEs8bK7Xz0mEp5Q88lIlmr31e972oGegMwttSTvUpIRHRn52ZXoy72dZ7ykCNX0WTQwiIgogYoSdzEmuP95VHv8WNiJCPiCdM-CgMOliTZzJILI5MHY=",
+    "blocks": [
+      "ad:compiler(3);\nright(\"example\", \"tool\");\nad:budget(\"example\", \"tool\", [\"amount\"], 500000000);\nad:budget(\"example\", \"tool\", [\"amount\"], 300000000);\n"
+    ],
+    "server": "example",
+    "tool": "tool",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "free text"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "open",
+            "closed",
+            "shipped"
+          ]
+        },
+        "count": {
+          "type": "integer"
+        },
+        "amount": {
+          "type": "number"
+        },
+        "flag": {
+          "type": "boolean"
+        },
+        "when": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "to": {
+          "type": "string",
+          "format": "email"
+        },
+        "url": {
+          "type": "string",
+          "format": "uri"
+        },
+        "file": {
+          "type": "string"
+        },
+        "branch": {
+          "type": "string"
+        },
+        "strings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "numbers": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "filter": {
+          "type": "object",
+          "properties": {
+            "limit": {
+              "type": "integer"
+            },
+            "region": {
+              "type": "string"
+            }
+          }
+        },
+        "page": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "text"
+      ]
+    },
+    "arguments": {
+      "amount": 12.5
+    },
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp",
+    "ledger": true
+  },
+  "expected": {
+    "outcome": "allowed",
+    "entries": [
+      {
+        "block": 0,
+        "key": "[\"33ac5f568cb139bc76aaaba8f4b47c4b3c6caed7cf4984a7943cf252259abdf57bdef6a067a0330b6d493bd4a48447467e76657a32ef6759ef2902357d164d0c\",\"example\",\"tool\",[\"amount\"]]",
+        "amount": 12500000,
+        "limit": 300000000,
+        "expires_at": null
+      }
+    ]
+  },
+  "notes": "Two declarations of one block on one path are one entry, of the smallest limit."
+}

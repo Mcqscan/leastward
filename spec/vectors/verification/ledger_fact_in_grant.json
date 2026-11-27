@@ -1,0 +1,18 @@
+{
+  "name": "ledger_fact_in_grant",
+  "input": {
+    "token": "ErkBCk8KC2FkOmNvbXBpbGVyCgdleGFtcGxlCgR0b29sCglhZDpsZWRnZXIYAyIJCgcIgAgSAhADIg4KDAgEEgMYgQgSAxiCCCIJCgcIgwgSAjABEiQIABIg0GeLJSthGbroyDKjvKpOVw7B40X8iHfh_WitiHRrZLgaQBnjgyF4k6PAqs7x4UUiQP4KcXvRiQC-6Y83csoI4hCXoS-6oXoJv6DZHeCsHqXANI1m2wVw2mSKxvg46DPs9AYiIgogZBVUJwu0HeiiZgl_B2UanHnSuonh_sqpomLxOSSIDzA=",
+    "blocks": [
+      "ad:compiler(3);\nright(\"example\", \"tool\");\nad:ledger(true);\n"
+    ],
+    "operation": "verify_token",
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp"
+  },
+  "expected": {
+    "outcome": "token_error",
+    "class": "reserved_predicate",
+    "reason": "token grant states ad:ledger, which only a server may; get a new token"
+  },
+  "notes": "An authority block stating ad:ledger would pass the presence check of every budget at an authorizer that keeps no ledger: a token error."
+}

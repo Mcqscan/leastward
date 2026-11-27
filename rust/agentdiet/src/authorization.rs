@@ -61,7 +61,7 @@ pub struct FailedCheckSource {
 /// The caller's part of an authorization.
 #[derive(Clone, Debug)]
 pub struct AuthorizeOptions {
-    /// Server-side facts, e.g. `mcp:resource(uri)` or a `spent(...)` budget.
+    /// Server-side facts, e.g. `mcp:resource(uri)` or `ad:ledger(true)`.
     pub extra_fact_list: Vec<Fact>,
     /// Authorizer checks, after the compiler check.
     pub extra_check_list: Vec<Check>,

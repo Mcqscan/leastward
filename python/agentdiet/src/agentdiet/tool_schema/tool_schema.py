@@ -195,9 +195,9 @@ Implementation details:
       (root key id) and revocation checks belong to the request layer. It
       raises on deny, like `Authorizer.authorize()`, and returns the
       `Authorizer`; its policies are `get_policy_list()`.
-    - `extra_fact_list` carries server-side facts (e.g. `spent(...)` from a
-      ledger, for cumulative budgets: tokens are stateless). Authorizer
-      facts are visible to the checks of every token block.
+    - `extra_fact_list` carries server-side facts (e.g. `ad:ledger(true)`
+      from a server that keeps a budget ledger). Authorizer facts are
+      visible to the checks of every token block.
     - authorizers get explicit limits (`build_authorizer_builder`): biscuit's
       default `max_time` is 1 ms, which a few regex checks exceed (each costs
       about 0.1 ms, the pattern being compiled at every evaluation), so
@@ -258,10 +258,10 @@ Usage tips:
     ts.get_argument_summary(input_schema_dict)
     ts.get_schema_hash(input_schema_dict)
 
-    # with server-side state for a cumulative budget caveat
+    # as a server that keeps a budget ledger
     ts.authorize_call(token, "orders.b.com", "query_orders",
                       arguments_dict, input_schema_dict,
-                      extra_fact_list=[Fact("spent({s})", {"s": spent})])
+                      extra_fact_list=[Fact("ad:ledger(true)")])
 
     # inspect the projected Datalog without authorizing
     fact_list = ts.get_fact_list("orders.b.com", "query_orders",

@@ -12,6 +12,21 @@ matters; the commits hold the implementation details.
 
 ### rust/agentdiet
 
+#### Added
+
+- Profile 0.7, budgets: `total_at_most` (the sum of a numeric argument
+  over calls) and `max_calls` limit a tool across calls. The limit is
+  compiled into the block as a declaration, `ad:budget(...)`, with a
+  presence check that only an authorizer keeping a budget ledger passes;
+  the running total is the authorizer's. `decide_call` and
+  `authorize_call` take `has_ledger`, and an allowed call carries the
+  budget entries it spends (`budget::get_entry_list`: key, amount, limit,
+  expiry, in chain order); `get_budget_denial` writes the refusal of an
+  exhausted one. Without a ledger, a budgeted tool is refused, never let
+  through. A token whose grant states `ad:ledger` is rejected
+  (`reserved_predicate`). Audit events carry `emitter.profile` `"0.7"`;
+  741 vectors, with a new `budget` family.
+
 #### Fixed
 
 - Profile 0.6.2. Member names holding lone surrogates are compared by
@@ -26,6 +41,16 @@ matters; the commits hold the implementation details.
   unrecognised, as the round trip requires. Values with a fraction are
   read back as the nearest binary64, as their JSON form holds them.
   Audit events carry `emitter.profile` `"0.6.2"`; 680 vectors.
+
+### python/agentdiet
+
+#### Added
+
+- `TotalAtMost` and `MaxCalls`; `rs.decide_call(..., has_ledger=True)`
+  returns the `BudgetEntry`s a call spends, `rs.get_budget_denial` and
+  `rs.get_ledger_unavailable_denial` the refusals, with the causes
+  `budget` and `ledger_unavailable`. No ledger ships yet: a caller
+  spends the entries itself.
 
 ## 2026-11-25
 

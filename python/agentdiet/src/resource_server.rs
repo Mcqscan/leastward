@@ -7,6 +7,7 @@
 use std::time::Duration;
 
 use agentdiet::authorization::Origin;
+use agentdiet::budget::BudgetEntry;
 use agentdiet::errors::{ProjectionCode, ProjectionError};
 use agentdiet::json::Value;
 use agentdiet::listing::{self, ListingOptions};
@@ -17,7 +18,7 @@ use agentdiet_python_macros::catch_panics;
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList, PySet, PyString};
 
-use crate::biscuit::{authorization_error, get_token_error, PyBiscuit, PyPublicKey};
+use crate::biscuit::{authorization_error, get_token_error, term_to_py, PyBiscuit, PyPublicKey};
 use crate::convert::{invalid_request_error, path_to_py, value_from_py, value_to_py, ConvertError};
 use crate::tool_schema::{json_from_py, now_from_py, path_from_py};
 
@@ -398,19 +399,20 @@ fn rs_is_tool_listed(
 #[catch_panics]
 #[pyfunction]
 #[pyo3(signature = (token, server_name, tool_name, arguments_dict, schema_dict, resource_uri,
-                    max_time=None, now=None))]
+                    max_time=None, now=None, has_ledger=false))]
 #[allow(clippy::too_many_arguments)]
-fn rs_authorize_call(
-    py: Python<'_>,
+fn rs_authorize_call<'py>(
+    py: Python<'py>,
     token: &PyBiscuit,
     server_name: &str,
     tool_name: &str,
-    arguments_dict: &Bound<'_, PyAny>,
-    schema_dict: &Bound<'_, PyAny>,
+    arguments_dict: &Bound<'py, PyAny>,
+    schema_dict: &Bound<'py, PyAny>,
     resource_uri: &str,
     max_time: Option<Duration>,
-    now: Option<&Bound<'_, PyAny>>,
-) -> PyResult<()> {
+    now: Option<&Bound<'py, PyAny>>,
+    has_ledger: bool,
+) -> PyResult<Vec<Bound<'py, PyAny>>> {
     let arguments = match value_from_py(arguments_dict) {
         Ok(arguments) => arguments,
         Err(ConvertError::NotJson(_)) => {
@@ -433,11 +435,85 @@ fn rs_authorize_call(
             &arguments,
             &schema,
             resource_uri,
+            has_ledger,
             max_time,
             now,
         )
     })
-    .map_err(|error| resource_error(py, error, &[]))
+    .map_err(|error| resource_error(py, error, &[]))?
+    .iter()
+    .map(|entry| budget_entry_to_py(py, entry))
+    .collect()
+}
+
+/// A budget entry as `BudgetEntry(key, amount, limit, expires_at, block,
+/// server, tool, path, is_scaled)`, its expiry an aware UTC datetime.
+fn budget_entry_to_py<'py>(py: Python<'py>, entry: &BudgetEntry) -> PyResult<Bound<'py, PyAny>> {
+    let expires_at = match entry.expires_at {
+        Some(seconds) => term_to_py(py, &biscuit_auth::builder::Term::Date(seconds))?,
+        None => py.None().into_bound(py),
+    };
+    let path = match &entry.path {
+        Some(path) => path_to_py(py, path)?.into_any(),
+        None => py.None().into_bound(py),
+    };
+    py.import(RESOURCE_SERVER)?.getattr("BudgetEntry")?.call1((
+        entry.key.as_str(),
+        entry.amount,
+        entry.limit,
+        expires_at,
+        entry.block,
+        entry.server.as_str(),
+        entry.tool.as_str(),
+        path,
+        entry.is_scaled,
+    ))
+}
+
+/// A `BudgetEntry` as the core's.
+fn budget_entry_from_py(entry: &Bound<'_, PyAny>) -> PyResult<BudgetEntry> {
+    let expires_at = entry.getattr("expires_at")?;
+    let path = entry.getattr("path")?;
+    Ok(BudgetEntry {
+        key: entry.getattr("key")?.extract()?,
+        block: entry.getattr("block")?.extract()?,
+        server: entry.getattr("server")?.extract()?,
+        tool: entry.getattr("tool")?.extract()?,
+        path: if path.is_none() {
+            None
+        } else {
+            Some(path_from_py(&path)?)
+        },
+        is_scaled: entry.getattr("is_scaled")?.extract()?,
+        amount: entry.getattr("amount")?.extract()?,
+        limit: entry.getattr("limit")?.extract()?,
+        expires_at: if expires_at.is_none() {
+            None
+        } else {
+            Some(now_from_py(Some(&expires_at))?)
+        },
+    })
+}
+
+/// The `CallDeniedError` of a call the ledger refused: `entry` would pass
+/// its limit, `spent` its total before the call.
+#[catch_panics]
+#[pyfunction]
+fn rs_get_budget_denial(
+    py: Python<'_>,
+    entry: &Bound<'_, PyAny>,
+    spent: i64,
+) -> PyResult<Py<PyAny>> {
+    let denied = rs::get_budget_denial(&budget_entry_from_py(entry)?, spent);
+    Ok(call_denied_error(py, &denied).into_value(py).into_any())
+}
+
+/// The `CallDeniedError` of a call whose budgets could not be spent.
+#[catch_panics]
+#[pyfunction]
+fn rs_get_ledger_unavailable_denial(py: Python<'_>) -> PyResult<Py<PyAny>> {
+    let denied = rs::get_ledger_unavailable_denial();
+    Ok(call_denied_error(py, &denied).into_value(py).into_any())
 }
 
 #[catch_panics]
@@ -575,6 +651,8 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(rs_get_listing_denial, module)?)?;
     module.add_function(wrap_pyfunction!(rs_is_tool_listed, module)?)?;
     module.add_function(wrap_pyfunction!(rs_authorize_call, module)?)?;
+    module.add_function(wrap_pyfunction!(rs_get_budget_denial, module)?)?;
+    module.add_function(wrap_pyfunction!(rs_get_ledger_unavailable_denial, module)?)?;
     module.add_function(wrap_pyfunction!(rs_get_denial_reason, module)?)?;
     module.add_function(wrap_pyfunction!(rs_get_failed_check_list, module)?)?;
     module.add_function(wrap_pyfunction!(rs_get_projection_reason, module)?)?;
@@ -586,6 +664,11 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("LIMIT_REASON", rs::LIMIT_REASON)?;
     module.add("TYPE_ERROR_REASON", rs::TYPE_ERROR_REASON)?;
     module.add("NOT_JSON_REASON", rs::NOT_JSON_REASON)?;
+    module.add("RESERVED_PREDICATE_TEXT", rs::RESERVED_PREDICATE_TEXT)?;
+    module.add(
+        "LEDGER_UNAVAILABLE_REASON",
+        agentdiet::budget::LEDGER_UNAVAILABLE_REASON,
+    )?;
     module.add("DESCRIPTION_HEADER", listing::DESCRIPTION_HEADER)?;
     module.add("OTHER_CHECKS_LINE", listing::OTHER_CHECKS_LINE)?;
     module.add("DESCRIPTION_MAX_LENGTH", listing::DESCRIPTION_MAX_LENGTH)?;

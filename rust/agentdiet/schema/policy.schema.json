@@ -554,6 +554,56 @@
           ],
           "title": "Absent",
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Over the calls of the tool, the numeric argument adds up to at most\n`max`: a budget, counted by the server from this token's block on and\nshared by every token narrowed from it. A call without the argument\ncounts 0 when it is not required. Its path has object keys only.",
+          "properties": {
+            "max": {
+              "$ref": "#/$defs/Bound"
+            },
+            "path": {
+              "$ref": "#/$defs/ArgumentPath"
+            },
+            "required": {
+              "default": true,
+              "description": "true: calls without this argument are denied; false: such calls\ncount 0",
+              "type": "boolean"
+            },
+            "type": {
+              "const": "total_at_most",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "path",
+            "max"
+          ],
+          "title": "TotalAtMost",
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "At most `max` calls of the tool: a budget, counted by the server from\nthis token's block on and shared by every token narrowed from it.",
+          "properties": {
+            "max": {
+              "format": "uint64",
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "max_calls",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "max"
+          ],
+          "title": "MaxCalls",
+          "type": "object"
         }
       ]
     },

@@ -206,10 +206,10 @@ fn values_to_json(value_list: &[Scalar]) -> Value {
 
 /// The JSON form of one constraint.
 pub fn constraint_to_json(constraint: &Constraint) -> Value {
-    let mut members: Members = vec![
-        member("type", Value::string(constraint.type_name())),
-        member("path", path_to_json(constraint.path())),
-    ];
+    let mut members: Members = vec![member("type", Value::string(constraint.type_name()))];
+    if let Some(path) = constraint.path() {
+        members.push(member("path", path_to_json(path)));
+    }
     let required = |required: bool| member("required", Value::Bool(required));
     match constraint {
         Constraint::Equals(equals) => {
@@ -301,6 +301,13 @@ pub fn constraint_to_json(constraint: &Constraint) -> Value {
             members.push(member("max", integer(max_items.max)));
         }
         Constraint::Absent(_) => {}
+        Constraint::TotalAtMost(total) => {
+            members.push(member("max", bound_to_json(&total.max)));
+            members.push(required(total.required));
+        }
+        Constraint::MaxCalls(max_calls) => {
+            members.push(member("max", integer(max_calls.max)));
+        }
     }
     Value::Object(members)
 }
@@ -552,7 +559,7 @@ pub fn get_argument_list(schema: &Value) -> Vec<Value> {
 
 /// The arguments that look sensitive (a `format` or name suggestion) and
 /// have no constraint on exactly their path but a size bound (`max_items`,
-/// `max_length`): `{"server", "tool", "path", "suggested_types"}` each,
+/// `max_length`) or a budget: `{"server", "tool", "path", "suggested_types"}` each,
 /// with those suggestions only. Tools without a schema are skipped.
 pub fn get_unconstrained_argument_list(
     policy_list: &[ToolPolicy],
@@ -566,7 +573,8 @@ pub fn get_unconstrained_argument_list(
         else {
             continue;
         };
-        // a size bound does not limit what the argument holds
+        // a size bound does not limit what the argument holds, nor a budget
+        // which value it takes
         let constrained_path_list: Vec<Value> = policy
             .constraints
             .iter()
@@ -574,9 +582,9 @@ pub fn get_unconstrained_argument_list(
                 !matches!(
                     constraint,
                     Constraint::MaxItems(_) | Constraint::MaxLength(_)
-                )
+                ) && !constraint.is_budget()
             })
-            .map(|constraint| path_to_json(constraint.path()))
+            .filter_map(|constraint| constraint.path().map(path_to_json))
             .collect();
         for argument in get_argument_list(&tool_schema.schema) {
             let suggestion_list: Vec<Value> = argument

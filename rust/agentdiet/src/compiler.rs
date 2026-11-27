@@ -18,12 +18,22 @@
 //! user, then per policy its schema and its constraints in order, then the
 //! cost of the block, then the expiry.
 //!
+//! Budgets (`total_at_most`, `max_calls`) compile to a declaration, the
+//! fact `ad:budget(S, T, PATH, MAX)` (`PATH` the string `calls` for
+//! `max_calls`, `MAX` converted as a bound is), and conditions: the first
+//! budget of a policy writes the ledger presence check (`ad:ledger(true)`,
+//! which only an authorizer keeping a budget ledger states), and a required
+//! `total_at_most` the presence of its argument. No check reads a total:
+//! the ledger decides (`budget`). Two budgets of one block on the same
+//! tool and path are refused (`duplicate_budget`).
+//!
 //! Blocks are assembled as biscuit-auth builders (section 6): a grant block
 //! holds `ad:compiler(3)`, the `user` fact if any and one `right(S, T)` per
-//! policy; every block then checks the projection version, binds its tools
-//! to their schemas (one `mcp:schema(S, T, H)` alternative per policy, in
-//! policy order), holds the guarded conditions of each policy in order and
-//! ends with the expiry check. Each statement is parsed from a fixed
+//! policy; every block then holds the budget declarations of its policies
+//! in order, checks the projection version, binds its tools to their
+//! schemas (one `mcp:schema(S, T, H)` alternative per policy, in policy
+//! order), holds the guarded conditions of each policy in order and ends
+//! with the expiry check. Each statement is parsed from a fixed
 //! template of placeholders, the values set as parameters: no value is ever
 //! written into Datalog text.
 
@@ -75,6 +85,13 @@ pub const NAME_EXPRESSION: &str = "$v.matches({pattern}) && !$v.contains(\"..\")
                                    !$v.contains(\"//\") && !$v.ends_with(\".lock\")";
 pub const LENGTH_EXPRESSION: &str = "$v.length() <= {max_length}";
 pub const ARRAY_KIND: &str = "array";
+/// The presence of a required budgeted argument, and of the ledger.
+pub const REQUIRED_ARGUMENT_PREDICATE: &str = "mcp:arg({path}, $v)";
+pub const LEDGER_PREDICATE: &str = "ad:ledger(true)";
+/// The declaration of a budget, and the path of `max_calls` in it.
+pub const BUDGET_PREDICATE: &str = "ad:budget";
+pub const LEDGER_FACT_PREDICATE: &str = "ad:ledger";
+pub const CALLS_PATH: &str = "calls";
 
 const GUARD_PREDICATES: &str = "mcp:server($s), mcp:tool($t)";
 const GUARD_EXPRESSION: &str = "($s != {guard_server} || $t != {guard_tool})";
@@ -163,13 +180,15 @@ pub enum BlockKind<'a> {
     Caveat,
 }
 
-/// The checks of one policy: its tool's schema hash and its conditions.
+/// The checks of one policy: its tool's schema hash, its conditions and its
+/// budget declarations (path term, limit).
 #[derive(Clone, Debug)]
 pub struct PolicyConditions {
     pub server: String,
     pub tool: String,
     pub schema_hash: [u8; SCHEMA_HASH_LENGTH],
     pub condition_list: Vec<Condition>,
+    pub budget_list: Vec<(Term, i64)>,
 }
 
 /// Everything a block holds besides its fixed statements.
@@ -214,7 +233,7 @@ pub fn check_block(
         model::check_text(user, false, "user")?;
     }
 
-    let mut checked_list = Vec::new();
+    let mut checked_list: Vec<PolicyConditions> = Vec::new();
     let mut cost = 0;
     for policy in policy_list {
         let tool_schema = schema_list
@@ -238,7 +257,36 @@ pub fn check_block(
         // typed as the projection types call arguments
         let normalized = &normalized.value;
         let mut condition_list = Vec::new();
+        let mut budget_list: Vec<(Term, i64)> = Vec::new();
         for constraint in &policy.constraints {
+            if let Some((path, max)) = compile_budget(constraint, normalized)? {
+                let is_duplicate = budget_list.iter().any(|(known, _)| *known == path)
+                    || checked_list.iter().any(|checked| {
+                        checked.server == policy.server
+                            && checked.tool == policy.tool
+                            && checked.budget_list.iter().any(|(known, _)| *known == path)
+                    });
+                if is_duplicate {
+                    return Err(PolicyError::new(
+                        PolicyCode::DuplicateBudget,
+                        format!(
+                            "two budgets of one block on the same tool and argument: ({}, {}, {})",
+                            python_str_repr(&policy.server),
+                            python_str_repr(&policy.tool),
+                            budget_path_repr(constraint)
+                        ),
+                    ));
+                }
+                if budget_list.is_empty() {
+                    condition_list.push(Condition::new(
+                        Quantifier::Exists,
+                        LEDGER_PREDICATE,
+                        "",
+                        Vec::new(),
+                    ));
+                }
+                budget_list.push((path, max));
+            }
             condition_list.extend(compile_constraint(constraint, normalized)?);
         }
         let policy_cost = bound_pattern_cost(&policy.constraints, &mut condition_list, normalized)?;
@@ -248,6 +296,7 @@ pub fn check_block(
             tool: policy.tool.clone(),
             schema_hash,
             condition_list,
+            budget_list,
         });
     }
 
@@ -687,6 +736,58 @@ fn make_bound_condition(
     ))
 }
 
+/// A budget's path as a refusal names it: the path, or `'calls'`.
+fn budget_path_repr(constraint: &Constraint) -> String {
+    match constraint.path() {
+        Some(path) => python_path_repr(&path.0),
+        None => python_str_repr(CALLS_PATH),
+    }
+}
+
+/// The sub-schema of a numeric bound: scalar-typed, `integer` or `number`
+/// only.
+fn get_numeric_schema<'a>(
+    schema: &'a Value,
+    path: &ArgumentPath,
+) -> Result<&'a Value, PolicyError> {
+    let sub_schema = get_scalar_schema(schema, path)?;
+    if !non_null_types(sub_schema)
+        .iter()
+        .all(|name| *name == "integer" || *name == "number")
+    {
+        return Err(PolicyError::new(
+            PolicyCode::WrongType,
+            format!(
+                "numeric bound needs an argument typed integer or number only: {}",
+                python_path_repr(&path.0)
+            ),
+        ));
+    }
+    Ok(sub_schema)
+}
+
+/// The declaration of a budget, its path term and limit, typed against the
+/// schema; None for another constraint.
+pub fn compile_budget(
+    constraint: &Constraint,
+    schema: &Value,
+) -> Result<Option<(Term, i64)>, PolicyError> {
+    match constraint {
+        Constraint::TotalAtMost(total) => {
+            let sub_schema = get_numeric_schema(schema, &total.path)?;
+            let Term::Integer(max) = convert_leaf(&Leaf::Decimal(&total.max.0), sub_schema)? else {
+                unreachable!("a numeric bound converts to an integer");
+            };
+            Ok(Some((projection::path_term(&total.path.0), max)))
+        }
+        Constraint::MaxCalls(max_calls) => Ok(Some((
+            Term::Str(CALLS_PATH.to_owned()),
+            max_calls.max as i64,
+        ))),
+        _ => Ok(None),
+    }
+}
+
 fn compile_max_items(
     path: &ArgumentPath,
     max_count: u64,
@@ -889,6 +990,14 @@ pub fn compile_constraint(
         Constraint::MaxItems(max_items) => {
             compile_max_items(&max_items.path, max_items.max, schema)
         }
+        // the declaration and the ledger presence check come from check_block
+        Constraint::TotalAtMost(total) if total.required => Ok(vec![Condition::new(
+            Quantifier::Exists,
+            REQUIRED_ARGUMENT_PREDICATE,
+            "",
+            vec![path_parameter(&total.path)],
+        )]),
+        Constraint::TotalAtMost(_) | Constraint::MaxCalls(_) => Ok(Vec::new()),
     }
 }
 
@@ -918,6 +1027,9 @@ pub fn get_guarded_code(quantifier: Quantifier, predicate: &str, expression: &st
             format!("reject if {REJECT_GUARD}, {predicate}")
         }
         Quantifier::Reject => format!("reject if {REJECT_GUARD}, {predicate}, {expression}"),
+        Quantifier::Exists if expression.is_empty() => format!(
+            "check if {GUARD_PREDICATES}, {GUARD_EXPRESSION} or {predicate} or {LISTING_ALTERNATIVE}"
+        ),
         Quantifier::Exists => format!(
             "check if {GUARD_PREDICATES}, {GUARD_EXPRESSION} or {predicate}, {expression} \
              or {LISTING_ALTERNATIVE}"
@@ -1072,8 +1184,29 @@ fn get_check_list(block: &CheckedBlock) -> Vec<Check> {
     check_list
 }
 
+/// The budget declarations of a checked block, in policy order:
+/// `ad:budget(S, T, PATH, MAX)`.
+pub fn get_budget_fact_list(block: &CheckedBlock) -> Vec<biscuit_auth::builder::Fact> {
+    let mut fact_list = Vec::new();
+    for policy in &block.policy_list {
+        for (path, max) in &policy.budget_list {
+            fact_list.push(projection::make_fact(
+                BUDGET_PREDICATE,
+                vec![
+                    Term::Str(policy.server.clone()),
+                    Term::Str(policy.tool.clone()),
+                    path.clone(),
+                    Term::Integer(*max),
+                ],
+            ));
+        }
+    }
+    fact_list
+}
+
 /// Compiles policies into an attenuation block, which any holder can
-/// append; tools without a policy are denied by it.
+/// append; tools without a policy are denied by it. Its budgets limit the
+/// calls made through it and through the tokens narrowed from it.
 pub fn compile_caveat_block(
     policy_list: &[ToolPolicy],
     schema_list: &[ToolSchema],
@@ -1081,6 +1214,9 @@ pub fn compile_caveat_block(
 ) -> Result<BlockBuilder, PolicyError> {
     let block = check_block(policy_list, schema_list, expires_at, &BlockKind::Caveat)?;
     let mut builder = BlockBuilder::new();
+    for fact in get_budget_fact_list(&block) {
+        builder = builder.fact(fact).expect("compiled fact");
+    }
     for check in get_check_list(&block) {
         builder = builder.check(check).expect("compiled check");
     }
@@ -1089,7 +1225,8 @@ pub fn compile_caveat_block(
 
 /// Compiles policies into an authority block that grants their tools, to
 /// sign with the root key: `ad:compiler`, the user, one `right(S, T)` per
-/// policy, then the checks of `compile_caveat_block`.
+/// policy, then the budget declarations and checks of
+/// `compile_caveat_block`.
 pub fn compile_grant_block(
     policy_list: &[ToolPolicy],
     schema_list: &[ToolSchema],
@@ -1121,6 +1258,7 @@ pub fn compile_grant_block(
             ],
         ));
     }
+    fact_list.extend(get_budget_fact_list(&block));
 
     let mut builder = BiscuitBuilder::new();
     for fact in fact_list {

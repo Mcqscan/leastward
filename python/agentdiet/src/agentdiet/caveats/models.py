@@ -335,6 +335,44 @@ class Absent(PolicyModel):
     type: Literal["absent"] = "absent"
 
 
+class TotalAtMost(PolicyModel):
+    """
+    Over the calls of the tool, the numeric argument adds up to at most
+    `max`: a budget, counted by the server from this token's block on and
+    shared by every token narrowed from it. A call without the argument
+    counts 0 when it is not required. Its path has object keys only.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        frozen=True,
+        use_attribute_docstrings=True,
+    )
+    max: Bound
+    path: ArgumentPath
+    required: bool = True
+    """
+    true: calls without this argument are denied; false: such calls
+    count 0
+    """
+    type: Literal["total_at_most"] = "total_at_most"
+
+
+class MaxCalls(PolicyModel):
+    """
+    At most `max` calls of the tool: a budget, counted by the server from
+    this token's block on and shared by every token narrowed from it.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        frozen=True,
+        use_attribute_docstrings=True,
+    )
+    max: Annotated[int, Field(ge=0, le=9007199254740991)]
+    type: Literal["max_calls"] = "max_calls"
+
+
 class Equals(PolicyModel):
     """
     The argument equals `value` exactly.
@@ -425,7 +463,9 @@ Constraint = TypeAliasType(
         | NamePrefix
         | MaxLength
         | MaxItems
-        | Absent,
+        | Absent
+        | TotalAtMost
+        | MaxCalls,
         Field(discriminator="type"),
     ],
 )
