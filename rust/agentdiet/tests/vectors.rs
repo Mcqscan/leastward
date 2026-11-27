@@ -8,8 +8,9 @@
 //! `json.loads` reads them for the Python runner. Each family is one test
 //! that runs every case and reports all failures together.
 //!
-//! Authorizations get a time limit of one second (`RUNNER_MAX_TIME`): no
-//! vector depends on it, and the default limit is a deployment setting.
+//! Authorizations get a time limit of 200 ms (`RUNNER_MAX_TIME`), above the
+//! default of 20 ms that the slowest case passes in a debug build on a CI
+//! runner: no vector depends on it, and the limit is a deployment setting.
 //!
 //! Every family runs. `verification` also checks that a compressed token
 //! decompresses to the bytes of its plain token; `audit` compares events
@@ -40,9 +41,13 @@ use agentdiet::resource_server::{self, CallDecision, ResourceError, TrustedIssue
 use agentdiet::schema::{self, PathStep};
 
 /// The authorizer's time limit in the runner: time limits are a deployment
-/// setting, not conformance (profile section 7.5), and the default of 20 ms
-/// is passed by the slowest cases in a debug build on a loaded CI runner.
-const RUNNER_MAX_TIME: Option<Duration> = Some(Duration::from_secs(1));
+/// setting, not conformance (profile section 7.5), and `cargo test` builds
+/// the regex engine unoptimized. The slowest case
+/// (`authorization/email_in_domain_items_too_many`) takes about 12 ms there
+/// on a development laptop, 1.5 ms in release, and about 2.7 times longer on
+/// a CI runner than on the laptop: past the default of 20 ms. 200 ms keeps
+/// a margin and still catches a case grown ten times slower.
+const RUNNER_MAX_TIME: Option<Duration> = Some(Duration::from_millis(200));
 
 fn vector_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../spec/vectors")
