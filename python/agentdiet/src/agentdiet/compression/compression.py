@@ -32,7 +32,7 @@ Implementation details:
       version, base64 with characters outside the URL-safe alphabet (or
       padding, in the compressed form), a corrupt or truncated stream, data
       after the end of the stream, and a stream that decompresses past
-      `MAX_TOKEN_BYTES` (1 MiB): the decoder stops there, so a small header
+      `MAX_TOKEN_BYTES` (128 KiB): the decoder stops there, so a small header
       cannot expand to megabytes. A string without the prefix is never
       refused here unless its base64 does not decode: Biscuit decides.
     - a `.` cannot appear in base64url, so no plain token starts with the

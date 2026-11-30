@@ -388,6 +388,9 @@ class _AuthorizationMiddleware:
             raise MCPError(INVALID_PARAMS, f"Unknown tool: {tool_name}")
         if decision.cause == rs.VALIDATION:
             return _tool_error_result(decision.reason)
+        # the time limit is a server condition, not a decision on the token
+        if decision.cause == rs.LIMIT:
+            raise MCPError(INTERNAL_ERROR, decision.reason)
         if not decision.is_allowed:
             return _tool_error_result(f"call denied by token: {decision.reason}")
         return await self._call(ctx, call_next, verified)

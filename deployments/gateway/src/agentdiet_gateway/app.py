@@ -137,6 +137,7 @@ from agentdiet.audit import audit
 from agentdiet.audit.audit import GATEWAY, AuditError, Emitter
 from agentdiet.resource_server.listing import annotate_tool_list
 from agentdiet.resource_server.resource_server import (
+    LIMIT,
     UNKNOWN_TOOL,
     VALIDATION,
     MissingTokenError,
@@ -427,6 +428,10 @@ async def _handle_tools_call(request, request_id, body_dict, upstream, token, is
             INVALID_PARAMS, f"Unknown tool: {tool_name}"))
     if decision.cause == VALIDATION:
         return _tool_error_response(request_id, decision.reason)
+    # the time limit is a server condition, not a decision on the token
+    if decision.cause == LIMIT:
+        return _error_response(request_id, InboundLadderRejection(
+            INTERNAL_ERROR, decision.reason), status_code=503)
     if not decision.is_allowed:
         return _tool_error_response(request_id, f"call denied by token: {decision.reason}")
     return await _forward(request, body_dict, upstream, token)

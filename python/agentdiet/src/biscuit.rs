@@ -9,7 +9,10 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::str::FromStr;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
+
+use agentdiet::resource_server::{TokenError, VerifiedToken};
 
 use agentdiet_python_macros::catch_panics;
 use biscuit_auth::builder::{self, MapKey, Term};
@@ -361,9 +364,36 @@ fn with_root<T>(
     Ok(read(&provider))
 }
 
+/// A token, and once read its part of the cost estimate (`VerifiedToken`):
+/// set by verification, else read on the first authorization that needs it,
+/// and kept for the next ones.
 #[pyclass(name = "Biscuit", module = "agentdiet.biscuit", frozen)]
 #[derive(Clone)]
-pub struct PyBiscuit(pub Biscuit);
+pub struct PyBiscuit(
+    pub Biscuit,
+    pub Arc<OnceLock<Result<VerifiedToken, TokenError>>>,
+);
+
+impl PyBiscuit {
+    pub fn new(token: Biscuit) -> Self {
+        PyBiscuit(token, Arc::new(OnceLock::new()))
+    }
+
+    pub fn from_verified(token: VerifiedToken) -> Self {
+        let biscuit = token.token.clone();
+        let cell = OnceLock::new();
+        let _ = cell.set(Ok(token));
+        PyBiscuit(biscuit, Arc::new(cell))
+    }
+
+    /// The token with its part of the cost estimate, or the `TooCostly`
+    /// token error of a token the estimate refuses.
+    pub fn verified(&self) -> Result<&VerifiedToken, &TokenError> {
+        self.1
+            .get_or_init(|| VerifiedToken::new(self.0.clone()))
+            .as_ref()
+    }
+}
 
 #[catch_panics]
 #[pymethods]
@@ -371,14 +401,14 @@ impl PyBiscuit {
     #[staticmethod]
     fn from_bytes(data: &[u8], root: &Bound<'_, PyAny>) -> PyResult<Self> {
         with_root(root, |provider| Biscuit::from(data, provider))?
-            .map(PyBiscuit)
+            .map(PyBiscuit::new)
             .map_err(validation_error)
     }
 
     #[staticmethod]
     fn from_base64(text: &str, root: &Bound<'_, PyAny>) -> PyResult<Self> {
         with_root(root, |provider| Biscuit::from_base64(text, provider))?
-            .map(PyBiscuit)
+            .map(PyBiscuit::new)
             .map_err(validation_error)
     }
 
@@ -394,7 +424,7 @@ impl PyBiscuit {
     fn append(&self, block: &PyBlockBuilder) -> PyResult<Self> {
         self.0
             .append(block.0.clone())
-            .map(PyBiscuit)
+            .map(PyBiscuit::new)
             .map_err(|error| BiscuitBlockError::new_err(error.to_string()))
     }
 
@@ -481,7 +511,7 @@ impl PyUnverifiedBiscuit {
     /// The token, its root signature checked with `root` (as `Biscuit.from_bytes`).
     fn verify(&self, root: &Bound<'_, PyAny>) -> PyResult<PyBiscuit> {
         with_root(root, |provider| self.0.clone().verify(provider))?
-            .map(PyBiscuit)
+            .map(PyBiscuit::new)
             .map_err(validation_error)
     }
 }
@@ -538,7 +568,7 @@ impl PyBiscuitBuilder {
         self.0
             .clone()
             .build(&KeyPair::from(&private_key.0))
-            .map(PyBiscuit)
+            .map(PyBiscuit::new)
             .map_err(|error| BiscuitBuildError::new_err(error.to_string()))
     }
 

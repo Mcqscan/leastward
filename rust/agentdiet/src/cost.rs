@@ -56,10 +56,11 @@ use std::hash::{Hash, Hasher};
 
 use biscuit_auth::builder::{self, Fact};
 use biscuit_auth::datalog::SymbolTable;
+use biscuit_auth::format::convert::proto_check_to_token_check;
 use biscuit_auth::format::schema;
-use biscuit_auth::{AuthorizerBuilder, Biscuit};
+use biscuit_auth::{AuthorizerBuilder, Biscuit, PublicKey};
 
-use crate::compiler::{MAX_PATTERN_COST, PATTERN_BASE_COST, PATTERN_CHARACTER_COST};
+use crate::compiler::{self, MAX_PATTERN_COST, PATTERN_BASE_COST, PATTERN_CHARACTER_COST};
 use crate::grammars;
 
 /// Cost of one fact scanned at one level of a body.
@@ -70,10 +71,10 @@ pub const OP_COST: u64 = 5;
 pub const INPUT_CHARACTER_COST: u64 = 1;
 /// Cost of one collection element an operation reads.
 pub const ELEMENT_COST: u64 = 2;
-/// The most the checks of one compiled block may cost.
-pub const MAX_BLOCK_COST: u64 = MAX_PATTERN_COST;
-/// The most one authorization may cost, over every block of the token.
-pub const MAX_AUTHORIZATION_COST: u64 = 2 * MAX_BLOCK_COST;
+/// The most one authorization may cost, over every block of the token:
+/// room for two blocks at the compiler's budget (`MAX_PATTERN_COST`), short
+/// of calls that fill both to their item bounds.
+pub const MAX_AUTHORIZATION_COST: u64 = 2 * MAX_PATTERN_COST;
 
 /// Why a token's cost cannot be estimated: it is refused as too costly.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -784,6 +785,7 @@ pub struct TokenCost {
     query_list: Vec<Query>,
     index: TokenIndex,
     bounds: Bounds,
+    fixed_check_list: Vec<String>,
 }
 
 impl TokenCost {
@@ -799,8 +801,17 @@ impl TokenCost {
             .snapshot()
             .map_err(|error| CostError::Format(error.to_string()))?;
         let world = snapshot.world;
-        let symbols = SymbolTable::from(world.symbols)
-            .map_err(|error| CostError::Format(error.to_string()))?;
+        let format_error =
+            |error: biscuit_auth::error::Format| CostError::Format(error.to_string());
+        let key_list = world
+            .public_keys
+            .iter()
+            .map(PublicKey::from_proto)
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(format_error)?;
+        let symbols = SymbolTable::from_symbols_and_public_keys(world.symbols, key_list)
+            .map_err(format_error)?;
+        let mut fixed_check_list = Vec::new();
 
         let mut query_list = Vec::new();
         let mut index = TokenIndex::default();
@@ -829,6 +840,13 @@ impl TokenCost {
 
             let block_scope = read_scope(&snapshot_block.scope).unwrap_or(Scope::Authority);
             for check in &snapshot_block.checks {
+                let rendered =
+                    proto_check_to_token_check(check, snapshot_block.version.unwrap_or(0))
+                        .map(|check| symbols.print_check(&check))
+                        .map_err(format_error)?;
+                if compiler::is_expiry_check(&rendered) || compiler::is_resource_check(&rendered) {
+                    fixed_check_list.push(rendered);
+                }
                 for rule in &check.queries {
                     let mut body = Vec::with_capacity(rule.body.len());
                     for predicate in &rule.body {
@@ -874,7 +892,14 @@ impl TokenCost {
             query_list,
             index,
             bounds,
+            fixed_check_list,
         })
+    }
+
+    /// The token's checks of the expiry and audience shapes (section 6.4),
+    /// as Biscuit renders them, in block order: what verification evaluates.
+    pub fn fixed_check_list(&self) -> &[String] {
+        &self.fixed_check_list
     }
 
     /// The estimate of one authorization with the authorizer's facts (the

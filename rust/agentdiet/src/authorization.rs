@@ -10,7 +10,13 @@
 //! reports them, each with the index of its block or the authorizer and
 //! its source as Biscuit renders it; nothing is parsed from the error's
 //! text, which a string constant of a check could forge.
+//!
+//! Before Biscuit evaluates anything, the cost of the authorization is
+//! estimated (`cost`, section 7.6) and an authorization past
+//! `MAX_AUTHORIZATION_COST` is refused: Biscuit's time limit is a safety net
+//! behind it, not the bound.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use biscuit_auth::builder::{AuthorizerBuilder, Check, Fact, Policy, Term};
@@ -18,14 +24,17 @@ use biscuit_auth::error::{Expression, FailedCheck, Logic, MatchedPolicy, Token};
 use biscuit_auth::{Authorizer, Biscuit};
 
 use crate::compiler;
+use crate::cost::{CostError, TokenCost, MAX_AUTHORIZATION_COST};
 use crate::json::Value;
 use crate::projection::{self, FactError};
 use crate::schema;
 
 /// The oldest `ad:compiler` version accepted at listings and calls.
 pub const MIN_COMPILER_VERSION: i64 = 3;
-/// The default time limit of an authorization.
-pub const AUTHORIZER_MAX_TIME: Duration = Duration::from_millis(20);
+/// The default time limit of an authorization: a safety net, ten times
+/// the cost budget, so that a token within the budget is not refused on a
+/// busy host.
+pub const AUTHORIZER_MAX_TIME: Duration = Duration::from_millis(200);
 
 /// Where a failed check comes from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -72,6 +81,9 @@ pub struct AuthorizeOptions {
     pub min_compiler_version: Option<i64>,
     /// The time of the call, as a Datalog date (`time`).
     pub now: u64,
+    /// The token's part of the cost estimate, read at verification; None
+    /// reads the token again.
+    pub token_cost: Option<Arc<TokenCost>>,
 }
 
 impl AuthorizeOptions {
@@ -83,6 +95,7 @@ impl AuthorizeOptions {
             max_time: None,
             min_compiler_version: None,
             now,
+            token_cost: None,
         }
     }
 }
@@ -96,6 +109,30 @@ pub enum AuthorizeError {
     /// Biscuit denied: failed checks, a deny policy or no allow policy, a
     /// run limit, an evaluation error.
     Denied(Token),
+    /// The estimate is past the budget, before anything was evaluated.
+    TooCostly(CostDenial),
+}
+
+/// What is too costly in an authorization past the budget.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CostDenial {
+    /// The call's arguments: the token without them is within the budget.
+    Call,
+    /// The token: past the budget without any call fact, or refused by the
+    /// estimate (a rule, a pattern outside the compiler's grammars).
+    Token(Option<CostError>),
+}
+
+/// Whether an authorization with these facts is within the budget, for a
+/// token whose part of the estimate is `token_cost`.
+pub fn check_cost(token_cost: &TokenCost, fact_list: &[Fact]) -> Result<(), CostDenial> {
+    if token_cost.estimate(fact_list) <= MAX_AUTHORIZATION_COST {
+        return Ok(());
+    }
+    if token_cost.estimate(&[]) > MAX_AUTHORIZATION_COST {
+        return Err(CostDenial::Token(None));
+    }
+    Err(CostDenial::Call)
 }
 
 /// The authorizer policies, most specific first.
@@ -165,6 +202,15 @@ fn run(
 ) -> Result<Authorizer, AuthorizeError> {
     let mut fact_list = fact_list;
     fact_list.extend(options.extra_fact_list.iter().cloned());
+    let token_cost = match &options.token_cost {
+        Some(token_cost) => Arc::clone(token_cost),
+        None => Arc::new(
+            TokenCost::new(token)
+                .map_err(|error| AuthorizeError::TooCostly(CostDenial::Token(Some(error))))?,
+        ),
+    };
+    check_cost(&token_cost, &fact_list).map_err(AuthorizeError::TooCostly)?;
+
     let check_list =
         get_authorizer_check_list(options.min_compiler_version, &options.extra_check_list);
     let builder =

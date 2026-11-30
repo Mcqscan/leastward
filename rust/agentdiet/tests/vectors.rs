@@ -19,7 +19,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use agentdiet::audit::{self, EmitterInfo, Issuance, TokenInfo};
-use agentdiet::authorization::{self, AuthorizeError, AuthorizeOptions, Origin};
+use agentdiet::authorization::{self, AuthorizeError, AuthorizeOptions, CostDenial, Origin};
 use agentdiet::compiler::{self, ToolSchema};
 use agentdiet::compression;
 use agentdiet::date;
@@ -30,7 +30,7 @@ use agentdiet::json_form;
 use agentdiet::listing::{self, ListingOptions};
 use agentdiet::model;
 use agentdiet::projection::{self, FactError, RequestError};
-use agentdiet::resource_server::{self, ResourceError, TrustedIssuer};
+use agentdiet::resource_server::{self, ResourceError, TrustedIssuer, VerifiedToken};
 use agentdiet::schema::{self, PathStep};
 
 fn vector_dir() -> PathBuf {
@@ -368,6 +368,11 @@ fn compilation() {
 }
 
 /// The verified token of an input, after checking its blocks' rendering.
+/// A token with its part of the cost estimate, as verification gives it.
+fn verified(token: &biscuit_auth::Biscuit) -> Result<VerifiedToken, String> {
+    VerifiedToken::new(token.clone()).map_err(|error| error.message)
+}
+
 fn load_token(input: &Value) -> Result<biscuit_auth::Biscuit, String> {
     let text = input.get("token").and_then(Value::as_str).unwrap();
     let token = biscuit_auth::Biscuit::from_base64(text, public_key())
@@ -514,7 +519,7 @@ fn vector_issuer(server_list: Vec<String>, catalog: bool) -> TrustedIssuer {
 /// What `resource_server::authorize_call` says of a denied call.
 fn call_refusal(token: &biscuit_auth::Biscuit, input: &Value) -> Result<Value, String> {
     let outcome = resource_server::authorize_call(
-        token,
+        &verified(token)?,
         text(input, "server"),
         text(input, "tool"),
         input.get("arguments").unwrap(),
@@ -609,6 +614,17 @@ fn authorization() {
                 }
                 object(members)
             }
+            Err(AuthorizeError::TooCostly(denial)) => object(vec![
+                ("decision", Value::string("deny")),
+                ("failed_checks", Value::Array(vec![])),
+                (
+                    "cost",
+                    Value::string(match denial {
+                        CostDenial::Call => "call",
+                        CostDenial::Token(_) => "token",
+                    }),
+                ),
+            ]),
             Err(AuthorizeError::Facts(error)) => return Err(format!("not projected: {error:?}")),
         };
         expect_equal(&actual, expected, "authorization")
@@ -626,17 +642,24 @@ fn refusal() {
         );
         let (resource, now) = (text(input, "resource"), parse_time(text(input, "time")));
         let outcome = if text(input, "operation") == "is_tool_listed" {
-            resource_server::is_tool_listed(&token, server, tool, schema, resource, None, now).map(
-                |listed| {
-                    object(vec![(
-                        "outcome",
-                        Value::string(if listed { "listed" } else { "unknown_tool" }),
-                    )])
-                },
+            resource_server::is_tool_listed(
+                &verified(&token)?,
+                server,
+                tool,
+                schema,
+                resource,
+                None,
+                now,
             )
+            .map(|listed| {
+                object(vec![(
+                    "outcome",
+                    Value::string(if listed { "listed" } else { "unknown_tool" }),
+                )])
+            })
         } else {
             resource_server::authorize_call(
-                &token,
+                &verified(&token)?,
                 server,
                 tool,
                 input.get("arguments").unwrap(),
@@ -741,7 +764,7 @@ fn listing() {
             })
             .collect();
         let listed = resource_server::get_listed_tool_set(
-            &token,
+            &verified(&token)?,
             server,
             &schema_list,
             text(input, "resource"),
@@ -868,7 +891,7 @@ fn audit() {
                     text(input, "resource"),
                 );
                 let decision = resource_server::decide_call(
-                    &token,
+                    &verified(&token)?,
                     server,
                     tool,
                     &arguments,
@@ -953,7 +976,7 @@ fn audit() {
                     tool_list.iter().map(|(name, _)| name.clone()).collect()
                 } else {
                     resource_server::get_listed_tool_set(
-                        &token,
+                        &verified(&token)?,
                         server,
                         &tool_list,
                         text(input, "resource"),

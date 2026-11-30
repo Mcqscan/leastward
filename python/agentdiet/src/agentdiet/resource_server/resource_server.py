@@ -193,8 +193,13 @@ REASON_LENGTH = _core.REASON_LENGTH
 OUTDATED_COMPILER_TEXT = _core.OUTDATED_COMPILER_TEXT
 EXPIRED_TEXT = _core.EXPIRED_TEXT
 OTHER_AUDIENCE_TEXT = _core.OTHER_AUDIENCE_TEXT
-# reason of a call denied at the authorizer's time limit
+# reason of a call stopped at the authorizer's time limit: the server is
+# busy, the token and the call are within the cost budget
 LIMIT_REASON = _core.LIMIT_REASON
+# reason of a call whose arguments put the authorization past the cost budget
+CALL_COST_REASON = _core.CALL_COST_REASON
+# why a token whose checks are past the cost budget is rejected
+TOO_COSTLY_TEXT = _core.TOO_COSTLY_TEXT
 # reason of a call whose argument a check cannot compare (Biscuit aborts)
 TYPE_ERROR_REASON = _core.TYPE_ERROR_REASON
 # reason of a call holding a value of no JSON type
@@ -206,8 +211,9 @@ UNTRUSTED_ISSUER = "untrusted_issuer"
 EXPIRED = "expired"
 OTHER_AUDIENCE = "other_audience"
 OUTDATED_COMPILER = "outdated_compiler"
+TOO_COSTLY = "too_costly"
 REJECTION_CLASS_LIST = [MALFORMED_OR_UNTRUSTED, UNTRUSTED_ISSUER, EXPIRED, OTHER_AUDIENCE,
-                        OUTDATED_COMPILER]
+                        OUTDATED_COMPILER, TOO_COSTLY]
 
 # causes of a denied call (audit events)
 UNKNOWN_TOOL = "unknown_tool"
@@ -218,8 +224,9 @@ LIMIT = "limit"
 EVALUATION_ERROR = "evaluation_error"
 UNPROJECTABLE = "unprojectable"
 VALIDATION = "validation"
+COST = "cost"
 DENIAL_CAUSE_LIST = [UNKNOWN_TOOL, SCHEMA_CHANGED, CHECKS, NO_RIGHT, LIMIT, EVALUATION_ERROR,
-                     UNPROJECTABLE, VALIDATION]
+                     UNPROJECTABLE, VALIDATION, COST]
 
 # the type of a failed check no compiled shape recognizes
 OTHER_CHECK = "other"

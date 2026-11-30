@@ -491,8 +491,7 @@ def test_reason_at_the_time_limit(make_token, issuer_by_key_id_dict):
     token, _ = rs.verify_token(make_token([QUERY_POLICY]), issuer_by_key_id_dict, "orders")
     reason = _get_denial_reason(token, "query_orders", {"customer": "alice"},
                                 max_time=timedelta(microseconds=1))
-    assert reason == ("the call is too large for the token's checks (time limit reached); "
-                      "send fewer items per call")
+    assert reason == "the server is too busy to authorize this call; try again later"
 
 
 @pytest.mark.parametrize("text", [ts.LIMIT_ERROR_TEXT, ts.TYPE_ERROR_TEXT,

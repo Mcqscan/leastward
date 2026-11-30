@@ -3,9 +3,10 @@
 //! `projection`, `schema`, `canonical` and `authorization` modules.
 //! Authorizations release the GIL.
 
+use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use agentdiet::authorization::{self, AuthorizeError, AuthorizeOptions, Origin};
+use agentdiet::authorization::{self, AuthorizeError, AuthorizeOptions, CostDenial, Origin};
 use agentdiet::canonical::{self, CanonicalJsonError};
 use agentdiet::compiler;
 use agentdiet::date::DateTime;
@@ -13,6 +14,7 @@ use agentdiet::decimal::Decimal;
 use agentdiet::decompiler;
 use agentdiet::json::Value;
 use agentdiet::projection::{self, FactError, Leaf, RequestError};
+use agentdiet::resource_server::{CALL_COST_REASON, TOO_COSTLY_TEXT};
 use agentdiet::schema::{self, PathStep};
 use agentdiet_python_macros::catch_panics;
 use biscuit_auth::builder::Term;
@@ -21,8 +23,8 @@ use pyo3::prelude::*;
 use pyo3::types::{IntoPyDict, PyBytes, PyDateTime, PyDelta, PySet, PyString};
 
 use crate::biscuit::{
-    authorization_error, get_token_error, term_to_py, PyAuthorizer, PyAuthorizerBuilder, PyBiscuit,
-    PyCheck, PyFact, PyPolicy,
+    authorization_error, get_token_error, term_to_py, AuthorizationError, PyAuthorizer,
+    PyAuthorizerBuilder, PyBiscuit, PyCheck, PyFact, PyPolicy,
 };
 use crate::convert::{
     invalid_request_error, module_error, projection_error, value_from_py, value_to_py, ConvertError,
@@ -116,6 +118,15 @@ fn authorize_error(py: Python<'_>, error: AuthorizeError) -> PyErr {
     match error {
         AuthorizeError::Facts(error) => fact_error(py, &error),
         AuthorizeError::Denied(error) => authorization_error(py, error),
+        AuthorizeError::TooCostly(denial) => {
+            let (reason, cost) = match denial {
+                CostDenial::Call => (CALL_COST_REASON, "call"),
+                CostDenial::Token(_) => (TOO_COSTLY_TEXT, "token"),
+            };
+            let error = AuthorizationError::new_err(reason);
+            let _ = error.value(py).setattr("cost", cost);
+            error
+        }
     }
 }
 
@@ -186,7 +197,20 @@ pub fn read_options(
         max_time,
         min_compiler_version,
         now: now_from_py(now)?,
+        token_cost: None,
     })
+}
+
+/// The options with the token's part of the cost estimate, when the token
+/// has one (a token the estimate refuses gets its refusal at authorization).
+fn with_token_cost(options: AuthorizeOptions, token: &PyBiscuit) -> AuthorizeOptions {
+    AuthorizeOptions {
+        token_cost: token
+            .verified()
+            .ok()
+            .map(|verified| Arc::clone(&verified.cost)),
+        ..options
+    }
 }
 
 /// A tool name of a Python caller, refused when it holds a surrogate.
@@ -231,6 +255,7 @@ fn authorize_call(
         min_compiler_version,
         now,
     )?;
+    let options = with_token_cost(options, token);
     let token = &token.0;
     let result = py.detach(|| {
         authorization::authorize_call(token, server_name, &tool, &arguments, &schema, &options)
@@ -266,6 +291,7 @@ fn authorize_listing(
         min_compiler_version,
         now,
     )?;
+    let options = with_token_cost(options, token);
     let token = &token.0;
     let result = py.detach(|| {
         authorization::authorize_listing(token, server_name, tool_name, &schema, &options)
