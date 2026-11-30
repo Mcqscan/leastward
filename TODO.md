@@ -93,6 +93,12 @@ Measured by `benchmarks/load` (results and findings in its README).
   latency through the gateway twelvefold; one per second of the join
   saturates the gateway. Fix: estimate the cost of the whole token before
   evaluating and refuse past a budget; report both gaps to biscuit-auth.
+- **Verification evaluates the whole token.** `verify_token` finds expired
+  and other-audience tokens by running every check of the token and
+  reading which failed, so a costly token costs at verification already
+  (983 ms for the 20 000 matches), and a call evaluates the token three
+  times: verification, listing, call. A `tools/list` evaluates it once per
+  tool after verification.
 - **Two compiled blocks add up.** The compiler bounds each block's
   estimated cost, not the token's: a grant at the budget plus an
   attenuation at the budget takes about the whole time limit alone.
