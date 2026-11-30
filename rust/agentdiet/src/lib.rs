@@ -25,6 +25,7 @@ pub mod authorization;
 pub mod canonical;
 pub mod compiler;
 pub mod compression;
+pub mod cost;
 pub mod date;
 pub mod decimal;
 pub mod decompiler;
