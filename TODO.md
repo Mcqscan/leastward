@@ -40,10 +40,10 @@ code, by subproject.
   replacing it: the authorizer runs only in the reference gateway and in
   embedded servers, not behind another gateway's external authorization
   hook.
-- **Budgets cannot be set at consent.** The gateway, embedded servers and
-  the functions mode count budgets (`agentdiet.budgets`), but the consent
-  page cannot set them yet: only a holder's narrowed block or a hand-built
-  grant carries one.
+- **No budget control on the consent page.** The gateway, embedded servers
+  and the functions mode count budgets (`agentdiet.budgets`), and the
+  consent API accepts them, but the consent page has no control to set
+  them yet.
 
 ## Gateway and embedded servers
 
