@@ -245,3 +245,8 @@ def test_a_listing_shows_budgets_and_their_keywords(key_pair):
     assert "- at most 3 calls of this tool" in annotated["description"]
     assert annotated["inputSchema"]["properties"]["amount"] == {
         "type": "number", "maximum": 500, "minimum": 0}
+
+
+def test_a_total_on_a_string_is_refused_when_compiled_alone():
+    with pytest.raises(errors.PolicyError, match="typed integer or number"):
+        cv.compile_constraint(cv.TotalAtMost(path=["to"], max=Decimal(10)), SCHEMA)

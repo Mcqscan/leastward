@@ -990,14 +990,21 @@ pub fn compile_constraint(
         Constraint::MaxItems(max_items) => {
             compile_max_items(&max_items.path, max_items.max, schema)
         }
-        // the declaration and the ledger presence check come from check_block
-        Constraint::TotalAtMost(total) if total.required => Ok(vec![Condition::new(
-            Quantifier::Exists,
-            REQUIRED_ARGUMENT_PREDICATE,
-            "",
-            vec![path_parameter(&total.path)],
-        )]),
-        Constraint::TotalAtMost(_) | Constraint::MaxCalls(_) => Ok(Vec::new()),
+        // the declaration and the ledger presence check come from check_block;
+        // the budget is typed here too, for a constraint compiled on its own
+        Constraint::TotalAtMost(total) => {
+            compile_budget(constraint, schema)?;
+            if !total.required {
+                return Ok(Vec::new());
+            }
+            Ok(vec![Condition::new(
+                Quantifier::Exists,
+                REQUIRED_ARGUMENT_PREDICATE,
+                "",
+                vec![path_parameter(&total.path)],
+            )])
+        }
+        Constraint::MaxCalls(_) => Ok(Vec::new()),
     }
 }
 

@@ -40,12 +40,10 @@ code, by subproject.
   replacing it: the authorizer runs only in the reference gateway and in
   embedded servers, not behind another gateway's external authorization
   hook.
-- **Budgets without a ledger.** Profile 0.7 and the core count budgets
-  (`total_at_most`, `max_calls`: the entries a call spends), but no ledger
-  ships, and the gateway, embedded servers and functions mode keep none:
-  a budgeted tool is refused everywhere. Needs a ledger interface any store
-  can implement (in memory, SQLite, Redis, PostgreSQL) and its use in each
-  mode; the consent page cannot set budgets yet.
+- **Budgets in the functions mode only.** The ledgers (`agentdiet.budgets`:
+  in memory, SQLite, a conformance suite for other stores) count budgets
+  in the functions mode, but the gateway and embedded servers keep none
+  and refuse budgeted tools; the consent page cannot set budgets yet.
 
 ## Gateway and embedded servers
 
