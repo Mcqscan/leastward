@@ -8,6 +8,42 @@ changes are grouped by subproject, then by type (Added, Changed, Removed,
 Fixed, Security). Each entry says what now behaves differently and why it
 matters; the commits hold the implementation details.
 
+## 2026-11-30
+
+### python/agentdiet
+
+#### Added
+
+- Budget ledgers, `agentdiet.budgets`: the `Ledger` interface (one
+  all-or-nothing `try_spend` per call), `InMemoryLedger` (one process),
+  `SqliteLedger` (several processes on one host, totals kept across
+  restarts), and `decide_and_spend`, which decides a call, spends its
+  budgets before the tool runs and emits one `call_decided` with the final
+  decision. A store that cannot answer raises `LedgerUnavailableError`,
+  refused with cause `ledger_unavailable` rather than `budget`. Expired
+  entries are deleted by `delete_expired(now)`. Other stores can be
+  checked with `agentdiet.budgets.conformance`, plain functions any test
+  runner can call.
+- Budgets in the functions mode: `function.arg(...).total_at_most(max)`,
+  `function.max_calls(max)`, and `set_ledger(ledger)` for the process.
+  Without a ledger, budgeted functions are still refused.
+
+### rust/agentdiet
+
+#### Fixed
+
+- `compile_constraint` refused a `total_at_most` on a non-numeric argument
+  only when compiling a whole block; compiled on its own (as the functions
+  mode checks a constraint when it is built), it was accepted.
+
+### integrations/google_adk
+
+#### Changed
+
+- The function agent's `transfer` has a total budget of 100 besides its
+  per-call limit, and one message asks to split a transfer into smaller
+  payments: the budget refuses the payments past the total.
+
 ## 2026-11-27
 
 ### rust/agentdiet

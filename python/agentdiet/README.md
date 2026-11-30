@@ -251,7 +251,8 @@ audit event records (below). A server that keeps a budget ledger passes
 (`budget_entry_list`, each with its ledger `key`, `amount` and `limit`),
 which the server spends all or none before the tool runs; for the first
 entry whose limit would be passed, `rs.get_budget_denial(entry, spent)` is
-the refusal (cause `budget`).
+the refusal (cause `budget`). `agentdiet.budgets` does these steps (see
+"Budget ledgers" below).
 
 `agentdiet.resource_server.listing` shows the token's constraints in a
 listing, so the model's first call fits them:
@@ -375,6 +376,70 @@ transfer(amount=3)                    # MissingTokenError: no token
   `Account.transfer` allows it on every instance, so an object the token must
   restrict has to be an argument. `@staticmethod` goes over `@diet()`;
   `@classmethod` is not supported.
+- **Budgets.** `transfer.arg("amount").total_at_most(500)` and
+  `transfer.max_calls(3)` limit a function across calls. The totals are kept
+  by the ledger of `set_ledger(ledger)`, for the process (see "Budget
+  ledgers" below); without one, budgeted functions are refused. A call
+  spends its budgets before the body runs, and a refusal has cause
+  `budget`.
+
+  ```python
+  from agentdiet.budgets import InMemoryLedger
+  from agentdiet.functions import set_ledger
+
+  set_ledger(InMemoryLedger())
+  token = grant(transfer.allow(transfer.arg("amount").total_at_most(500)),
+                private_key=key_pair.private_key)
+  ```
+
+### Budget ledgers
+
+A budget's limit is in the token (`TotalAtMost`, `MaxCalls`, see
+"Constraints"); its running total is kept by whoever checks the calls, in a
+ledger. `agentdiet.budgets` has the interface, two stores, and the helper
+that decides a call, spends its budgets and emits its audit event:
+
+```python
+from agentdiet.budgets import InMemoryLedger, SqliteLedger, decide_and_spend
+
+ledger = InMemoryLedger()                 # one process checks every call
+ledger = SqliteLedger("budgets.sqlite3")  # several processes on one host
+decision = decide_and_spend(token, "bank", "transfer", arguments_dict, schema_dict,
+                            resource_uri, ledger, emitter)
+decision.cause                            # None, "budget", "ledger_unavailable", ...
+ledger.delete_expired(datetime.now(tz=UTC))   # from time to time
+```
+
+- **Interface.** A ledger has one method, `try_spend(entry_list)`: it adds
+  every entry's amount to its total if each total stays within its limit,
+  else it changes nothing and returns the first exhausted entry and its
+  total (`Exhausted`). Amounts and limits are integers (millionths for a
+  `number` argument, 1 per call for `MaxCalls`). Any store with an atomic
+  conditional increment fits (PostgreSQL, Redis, a service).
+- **Shared counts.** A budget holds across the checkers that share a
+  ledger. Checkers that accept the same token (replicas of a gateway, the
+  workers of a server or of an application) must share one ledger:
+  `InMemoryLedger` counts in one process only, and a restart resets it.
+- **Spent before the tool runs, never refunded.** A call that fails, or a
+  client that retries a timed-out call, still spends its amount.
+- **Unavailable store.** A store that cannot answer raises
+  `LedgerUnavailableError`: the call is refused with cause
+  `ledger_unavailable`, not `budget`. `SqliteLedger` raises it when its
+  database stays locked past `timeout` (5 seconds by default) or cannot be
+  opened; other database errors propagate.
+- **Expired entries.** An entry can be deleted once every token that spends
+  against it has expired. The shipped stores delete them only when
+  `delete_expired(now)` is called.
+- **Other stores.** `agentdiet.budgets.conformance` holds the cases a store
+  must pass, as plain functions taking a factory of the store: `CASE_LIST`
+  for every store, `PROCESS_CASE_LIST` for stores shared by processes,
+  `EXPIRY_CASE_LIST` for stores with `delete_expired`.
+
+  ```python
+  @pytest.mark.parametrize("case", conformance.CASE_LIST + conformance.PROCESS_CASE_LIST)
+  def test_my_ledger(case):
+      case(make_my_ledger)
+  ```
 
 ### Audit events
 
@@ -582,9 +647,8 @@ profile, sections 2.4, 2.5 and 4.3.
   compiles; a holder's hand-written block is bounded only by `max_time`.
 - **No OR across arguments.** Constraints in one policy are always combined
   with AND.
-- **No ledger yet.** Budgets are listed per call (`has_ledger=True`), but
-  no ledger ships, and the gateway, embedded servers and functions mode
-  keep none: they refuse budgeted tools.
+- **Budgets in the functions mode only.** The gateway and embedded
+  servers keep no ledger yet: they refuse budgeted tools.
 - **Whole seconds.** Date-time arguments are compared in whole seconds;
   values and bounds with a fraction of a second are refused.
 - **Schema changes retire tokens.** A token is bound to the argument
