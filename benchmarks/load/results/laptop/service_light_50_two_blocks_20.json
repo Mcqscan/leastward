@@ -1,0 +1,92 @@
+{
+  "metadata": {
+    "machine": "laptop",
+    "cpu_model": "Intel(R) Core(TM) i7-10750H CPU @ 2.60GHz",
+    "logical_cpus": 12,
+    "allowed_cpus": 10,
+    "cgroup_cpu_max": null,
+    "governor": "powersave",
+    "os": "Linux-6.8.0-151-generic-x86_64-with-glibc2.39",
+    "python": "3.11.13",
+    "agentdiet": "0.1.0",
+    "git": {
+      "commit": "cd877db68df3b9bc2a3b8ce0261dd3d9d6c401f6",
+      "dirty": true
+    },
+    "date": "2026-11-27T21:17:40+00:00",
+    "settings": {
+      "clients": [
+        "light:50",
+        "two_blocks:20"
+      ],
+      "duration": 20.0,
+      "max_time_ms": 20,
+      "bomb_size": 3000,
+      "cpu_quota": null,
+      "gateway_cpus": "0",
+      "gateway_cpu_max": null
+    }
+  },
+  "clients": [
+    {
+      "name": "light",
+      "case": "light",
+      "rate": 50.0,
+      "sent": 1000,
+      "outcomes": {
+        "allowed": 1000
+      },
+      "latency": {
+        "p50": 13.478493005095515,
+        "p95": 33.829364998382516,
+        "p99": 48.36910599988187,
+        "max": 92.2252029995434
+      },
+      "late": {
+        "p50": 1.0605729985400103,
+        "p95": 2.17285800317768,
+        "p99": 2.758583999820985,
+        "max": 26.2693879994913
+      },
+      "throughput": 50.03135032954263
+    },
+    {
+      "name": "two_blocks",
+      "case": "two_blocks",
+      "rate": 20.0,
+      "sent": 400,
+      "outcomes": {
+        "allowed": 370,
+        "limit": 30
+      },
+      "latency": {
+        "p50": 30.587829001888167,
+        "p95": 38.867600000230595,
+        "p99": 44.34941100043943,
+        "max": 64.4123669990222
+      },
+      "late": {
+        "p50": 1.1400059956940822,
+        "p95": 2.301630003785249,
+        "p99": 3.2918069991865195,
+        "max": 4.193802997178864
+      },
+      "throughput": 20.02108715598877
+    }
+  ],
+  "probe": {
+    "count": 2000,
+    "latency": {
+      "p50": 7.762292996631004,
+      "p95": 28.039206001267303,
+      "p99": 39.03413100488251,
+      "max": 55.71892500302056
+    },
+    "late": {
+      "p50": 0.9850829956121743,
+      "p95": 2.272698999149725,
+      "p99": 3.435343001910951,
+      "max": 25.80514099827269
+    }
+  }
+}
