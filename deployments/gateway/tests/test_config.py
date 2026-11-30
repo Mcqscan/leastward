@@ -10,7 +10,9 @@ Intention:
     `public_base_url` or `authorization_server`, an invalid
     `authorizer_max_time_ms` (its default and a set value are loaded), and
     the `listing_constraint_*` settings (defaults, set values, invalid
-    types).
+    types), and `budget_ledger` (absent, in memory, SQLite with its
+    defaults and set values, opened as the matching store; invalid types,
+    paths, timeouts, intervals, keys of SQLite on a memory ledger).
 
 Implementation details:
     - starts from the `config_dict` fixture of `tests/conftest.py` (which
@@ -24,8 +26,9 @@ Usage tips:
 from datetime import timedelta
 
 import pytest
+from agentdiet.budgets import InMemoryLedger, SqliteLedger
 from agentdiet.tool_schema.tool_schema import AUTHORIZER_MAX_TIME
-from agentdiet_gateway.config_loader import ConfigError, load_config
+from agentdiet_gateway.config_loader import BudgetLedgerConfig, ConfigError, load_config
 
 
 def test_valid_config(config_dict, write_config):
@@ -174,3 +177,54 @@ def test_invalid_listing_settings(config_dict, write_config, key, value, message
     config_dict[key] = value
     with pytest.raises(ConfigError, match=f"'{key}' {message}"):
         load_config(write_config(config_dict))
+
+
+def test_no_budget_ledger_by_default(config_dict, write_config):
+    assert load_config(write_config(config_dict)).budget_ledger is None
+
+
+def test_memory_budget_ledger(config_dict, write_config):
+    config_dict["budget_ledger"] = {"type": "memory"}
+
+    ledger_config = load_config(write_config(config_dict)).budget_ledger
+
+    assert ledger_config == BudgetLedgerConfig("memory", None, 5.0, 3600)
+    assert isinstance(ledger_config.open(), InMemoryLedger)
+
+
+def test_sqlite_budget_ledger(config_dict, write_config, tmp_path):
+    path = str(tmp_path / "budgets.sqlite3")
+    config_dict["budget_ledger"] = {"type": "sqlite", "path": path, "timeout_seconds": 0.5,
+                                    "cleanup_seconds": 60}
+
+    ledger_config = load_config(write_config(config_dict)).budget_ledger
+    ledger = ledger_config.open()
+
+    assert ledger_config == BudgetLedgerConfig("sqlite", path, 0.5, 60)
+    assert isinstance(ledger, SqliteLedger)
+    assert (ledger.path, ledger.timeout) == (path, 0.5)
+
+
+@pytest.mark.parametrize(("entry_dict", "message"), [
+    ("memory", "must be an object"),
+    ({}, "missing keys ['type']"),
+    ({"type": "redis"}, "'type' must be one of"),
+    ({"type": "memory", "size": 3}, "unknown keys ['size']"),
+    ({"type": "memory", "path": "x.sqlite3"}, "only apply to type 'sqlite'"),
+    ({"type": "memory", "timeout_seconds": 1}, "only apply to type 'sqlite'"),
+    ({"type": "sqlite"}, "needs 'path'"),
+    ({"type": "sqlite", "path": ""}, "needs 'path'"),
+    ({"type": "sqlite", "path": "x", "timeout_seconds": 0}, "'timeout_seconds' must be"),
+    ({"type": "sqlite", "path": "x", "timeout_seconds": True}, "'timeout_seconds' must be"),
+    ({"type": "sqlite", "path": "x", "timeout_seconds": "5"}, "'timeout_seconds' must be"),
+    ({"type": "memory", "cleanup_seconds": 0}, "'cleanup_seconds' must be"),
+    ({"type": "memory", "cleanup_seconds": 1.5}, "'cleanup_seconds' must be"),
+    ({"type": "memory", "cleanup_seconds": True}, "'cleanup_seconds' must be"),
+])
+def test_invalid_budget_ledger(config_dict, write_config, entry_dict, message):
+    config_dict["budget_ledger"] = entry_dict
+
+    with pytest.raises(ConfigError, match="budget_ledger") as error_info:
+        load_config(write_config(config_dict))
+
+    assert message in str(error_info.value)

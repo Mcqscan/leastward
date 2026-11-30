@@ -9,7 +9,9 @@ Intention:
     exhausted with cause `budget`, an unavailable ledger with cause
     `ledger_unavailable`, a store's other errors propagated, calls without
     budget or denied skipping the ledger) with one `call_decided` event
-    carrying it.
+    carrying it; `decide_and_spend_async` gives the same, spending an
+    `InMemoryLedger` on the event loop's thread and any other store in a
+    worker thread.
 
 Implementation details:
     - the SQLite ledgers of a test share one file in `tmp_path`; the process
@@ -21,6 +23,7 @@ Usage tips:
     uv run pytest tests/test_ledgers.py
 """
 
+import asyncio
 import functools
 import sqlite3
 import threading
@@ -37,6 +40,7 @@ from agentdiet.budgets import (
     SqliteLedger,
     conformance,
     decide_and_spend,
+    decide_and_spend_async,
     spend,
 )
 from agentdiet.caveats import caveats as cv
@@ -217,6 +221,69 @@ def test_decide_and_spend_emits_the_final_decision():
     assert allowed["decision"] == "allow"
     assert denied["decision"] == "deny"
     assert denied["cause"] == rs.BUDGET
+
+
+class ThreadRecordingLedger:
+    """Wraps a ledger; records the thread of each spend."""
+
+    def __init__(self, ledger):
+        self.ledger = ledger
+        self.thread_list = []
+
+    def try_spend(self, entry_list):
+        self.thread_list.append(threading.current_thread())
+        return self.ledger.try_spend(entry_list)
+
+
+class ThreadRecordingInMemoryLedger(InMemoryLedger):
+    """An `InMemoryLedger` that records the thread of each spend."""
+
+    def __init__(self):
+        super().__init__()
+        self.thread_list = []
+
+    def try_spend(self, entry_list):
+        self.thread_list.append(threading.current_thread())
+        return super().try_spend(entry_list)
+
+
+@pytest.mark.parametrize("ledger_kind", ["memory", "other"])
+def test_decide_and_spend_async_emits_the_final_decision(ledger_kind):
+    event_list = []
+    emitter = audit.Emitter(audit.SERVER, "test", event_list.append)
+    if ledger_kind == "memory":
+        ledger = ThreadRecordingInMemoryLedger()
+    else:
+        ledger = ThreadRecordingLedger(InMemoryLedger())
+    token = grant(cv.MaxCalls(max=1))
+
+    async def call_twice():
+        decision_list = []
+        for _ in range(2):
+            decision_list.append(await decide_and_spend_async(
+                token, SERVER, TOOL, {"amount": 1}, SCHEMA, RESOURCE_URI, ledger, emitter,
+                now=NOW))
+        return decision_list, threading.current_thread()
+
+    (allowed, denied), loop_thread = asyncio.run(call_twice())
+
+    assert allowed.is_allowed
+    assert denied.cause == rs.BUDGET
+    assert [event["decision"] for event in event_list] == ["allow", "deny"]
+    assert event_list[1]["cause"] == rs.BUDGET
+    on_loop_list = [thread is loop_thread for thread in ledger.thread_list]
+    assert on_loop_list == ([True, True] if ledger_kind == "memory" else [False, False])
+
+
+def test_decide_and_spend_async_skips_the_ledger_without_budget():
+    ledger = ThreadRecordingLedger(InMemoryLedger())
+    emitter = audit.Emitter(audit.SERVER, "test", [].append)
+
+    decision = asyncio.run(decide_and_spend_async(
+        grant(), SERVER, TOOL, {"amount": 1}, SCHEMA, RESOURCE_URI, ledger, emitter, now=NOW))
+
+    assert decision.is_allowed
+    assert ledger.thread_list == []
 
 
 def test_decide_and_spend_without_a_ledger_refuses_budgeted_tools():

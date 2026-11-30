@@ -15,8 +15,9 @@ Intention:
       totals survive restarts;
     - `LedgerUnavailableError`: a store that cannot answer, which refuses
       the call with its own cause, `ledger_unavailable`;
-    - `spend(decision, ledger)` and `decide_and_spend(...)`: the final
-      decision on a call once its budgets are spent.
+    - `spend(decision, ledger)`, `decide_and_spend(...)` and
+      `decide_and_spend_async(...)`: the final decision on a call once its
+      budgets are spent.
 
 Implementation details:
     - entries come from the core (`rs.decide_call` with `has_ledger`): each
@@ -62,6 +63,12 @@ Implementation details:
       final decision, so a call the ledger refuses is never logged as
       allowed. `TokenError` and `InvalidRequestError` of `decide_call`
       propagate: each mode reports them its own way.
+    - `decide_and_spend_async` is the same for the modes on an event loop
+      (the gateway, the embedded server): the decision on the loop, as
+      before budgets, then `try_spend` called directly for an
+      `InMemoryLedger` and in a worker thread (`asyncio.to_thread`) for
+      any other store, so a SQLite or network store never blocks the loop.
+      A request cancelled while its spend runs in the thread still spends.
 
 Usage tips:
     from agentdiet.budgets import InMemoryLedger, SqliteLedger, decide_and_spend
@@ -72,8 +79,13 @@ Usage tips:
     if not decision.is_allowed:
         ...   # decision.cause: "budget", "ledger_unavailable", "checks", ...
     ledger.delete_expired(datetime.now(tz=UTC))   # from time to time
+
+    # on an event loop
+    decision = await decide_and_spend_async(token, "bank", "transfer", arguments_dict,
+                                            schema_dict, resource_uri, ledger, emitter)
 """
 
+import asyncio
 import logging
 import math
 import sqlite3
@@ -359,6 +371,27 @@ def decide_and_spend(token, server_name, tool_name, arguments_dict, schema_dict,
                               resource_uri, max_time=max_time, now=now, validate=validate,
                               has_ledger=ledger is not None)
     decision = spend(decision, ledger)
+
+    emitter.call_decided(token, issuer_key_id, server_name, tool_name, resource_uri,
+                         arguments_dict, decision, copy_arguments=copy_arguments)
+    return decision
+
+
+async def decide_and_spend_async(token, server_name, tool_name, arguments_dict, schema_dict,
+                                 resource_uri, ledger, emitter, issuer_key_id=None,
+                                 copy_arguments=False, max_time=None, now=None, validate=None):
+    """`decide_and_spend` on an event loop: a store other than `InMemoryLedger` runs in a thread.
+
+    Arguments, return value and exceptions are those of `decide_and_spend`.
+    """
+    decision = rs.decide_call(token, server_name, tool_name, arguments_dict, schema_dict,
+                              resource_uri, max_time=max_time, now=now, validate=validate,
+                              has_ledger=ledger is not None)
+    if (decision.is_allowed and decision.budget_entry_list
+            and not isinstance(ledger, InMemoryLedger)):
+        decision = await asyncio.to_thread(spend, decision, ledger)
+    else:
+        decision = spend(decision, ledger)
 
     emitter.call_decided(token, issuer_key_id, server_name, tool_name, resource_uri,
                          arguments_dict, decision, copy_arguments=copy_arguments)

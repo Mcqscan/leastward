@@ -300,6 +300,8 @@ authorization = ServerAuthorization(
     # listing_constraint_description, listing_constraint_keywords (True),
     # listing_constraint_description_max_length (600): constraint-aware listing
     # audit_sink, audit_arguments, audit_fail_closed: audit events, see below
+    # ledger=SqliteLedger(...): budgets, see "Budget ledgers"; None refuses
+    # budgeted tools. ledger_cleanup_interval=timedelta(hours=1)
 mcp = MCPServer("notes", token_verifier=authorization.token_verifier,
                 auth=authorization.auth_settings)
 authorization.protect(mcp)         # tokens are rejected until then
@@ -310,6 +312,11 @@ def list_notes() -> list[str]:
 
 app = mcp.streamable_http_app()    # endpoint path must match the URI's: /mcp
 ```
+
+With a `ledger`, a call spends its budgets before the tool runs (an SQLite
+or other store in a worker thread, off the event loop); an exhausted budget is
+an `isError` result with the totals. The first call an interval after the
+last deletion starts the ledger's `delete_expired` in a worker thread.
 
 Clients on protocol revisions before 2026-07-28 are refused, as by the
 gateway. Unlike the gateway, a rejected token's 401 does not say why (the SDK
@@ -409,6 +416,11 @@ decision = decide_and_spend(token, "bank", "transfer", arguments_dict, schema_di
 decision.cause                            # None, "budget", "ledger_unavailable", ...
 ledger.delete_expired(datetime.now(tz=UTC))   # from time to time
 ```
+
+On an event loop, `await decide_and_spend_async(...)` takes the same
+arguments and calls any store but `InMemoryLedger` in a worker thread. The
+gateway (`budget_ledger` in its configuration) and the embedded mode
+(`ledger=`) use it, and delete expired entries themselves.
 
 - **Interface.** A ledger has one method, `try_spend(entry_list)`: it adds
   every entry's amount to its total if each total stays within its limit,
@@ -647,8 +659,6 @@ profile, sections 2.4, 2.5 and 4.3.
   compiles; a holder's hand-written block is bounded only by `max_time`.
 - **No OR across arguments.** Constraints in one policy are always combined
   with AND.
-- **Budgets in the functions mode only.** The gateway and embedded
-  servers keep no ledger yet: they refuse budgeted tools.
 - **Whole seconds.** Date-time arguments are compared in whole seconds;
   values and bounds with a fraction of a second are refused.
 - **Schema changes retire tokens.** A token is bound to the argument

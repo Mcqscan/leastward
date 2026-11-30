@@ -8,6 +8,7 @@ from agentdiet.budgets.budgets import (
     LedgerUnavailableError,
     SqliteLedger,
     decide_and_spend,
+    decide_and_spend_async,
     spend,
 )
 from agentdiet.resource_server.resource_server import BudgetEntry
@@ -21,5 +22,6 @@ __all__ = [
     "LedgerUnavailableError",
     "SqliteLedger",
     "decide_and_spend",
+    "decide_and_spend_async",
     "spend",
 ]

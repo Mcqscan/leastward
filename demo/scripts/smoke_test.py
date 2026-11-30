@@ -27,7 +27,8 @@ Implementation details:
          redirects followed to the Keycloak login form, signed in as the
          given user (default `alice`);
       4. consent API: the request lists the user's tools; approves
-         `notes_list` with `limit` at most 5, and `notes_get`, for 10 min;
+         `notes_list` with `limit` at most 5, and `notes_get` with at most
+         2 calls (`max_calls`, a budget), for 10 min;
       5. /token: a token for the code;
       6. server: `tools/list` shows exactly the approved tools, and the
          token's constraint on `notes_list` (default listing settings):
@@ -35,6 +36,9 @@ Implementation details:
          `required` in its `inputSchema`;
          `notes_list(limit=3)` is allowed, `notes_list(limit=9)` is a tool
          error, `notes_delete` gets JSON-RPC -32602 (unknown tool);
+         `notes_get(note_id=1)` (every demo server has a note 1) is allowed
+         twice, then a tool error saying its budget is exhausted: the
+         server's budget ledger counts the calls of the token;
       7. a token compiled before the current compiler version (`ad:compiler(2)`,
          signed with the demo issuer's made-up key of `demo/compose.yaml`) is
          refused with 401; through the gateway, its `error_description` says
@@ -121,7 +125,8 @@ def get_approved_policy_list(server_name):
     return [
         {"server": server_name, "tool": "notes_list",
          "constraints": [{"type": "at_most", "path": ["limit"], "max": "5"}]},
-        {"server": server_name, "tool": "notes_get", "constraints": []},
+        {"server": server_name, "tool": "notes_get",
+         "constraints": [{"type": "max_calls", "max": 2}]},
     ]
 
 
@@ -272,6 +277,17 @@ def run(gateway_url, embedded_url, issuer_url, server_name, user, password):
                             {"name": "notes_delete", "arguments": {"note_id": 1}})
     check(message.get("error", {}).get("code") == -32602,
           "notes_delete (not approved) is an unknown tool")
+    for index in range(2):
+        _status, message = call(client, resource_uri, token, "tools/call",
+                                {"name": "notes_get", "arguments": {"note_id": 1}})
+        check(not message["result"].get("isError"),
+              f"notes_get call {index + 1} of 2 is within its budget")
+
+    _status, message = call(client, resource_uri, token, "tools/call",
+                            {"name": "notes_get", "arguments": {"note_id": 1}})
+    text = message["result"]["content"][0]["text"] if message.get("result") else ""
+    check(message.get("result", {}).get("isError") is True and "budget exhausted" in text,
+          f"notes_get call 3 is refused: {text}")
 
     outdated_token = make_outdated_token(server_name, resource_uri)
     response = client.post(resource_uri, json={}, headers={

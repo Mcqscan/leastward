@@ -27,6 +27,13 @@ matters; the commits hold the implementation details.
 - Budgets in the functions mode: `function.arg(...).total_at_most(max)`,
   `function.max_calls(max)`, and `set_ledger(ledger)` for the process.
   Without a ledger, budgeted functions are still refused.
+- Budgets in the embedded mode: `ServerAuthorization(ledger=...)` spends a
+  call's budgets before the tool runs and deletes expired entries every
+  `ledger_cleanup_interval` (default one hour). Without a ledger, budgeted
+  tools stay refused.
+- `decide_and_spend_async`, for servers on an event loop: any store but
+  `InMemoryLedger` is called in a worker thread, so an SQLite ledger never
+  blocks other requests.
 
 ### rust/agentdiet
 
@@ -36,6 +43,18 @@ matters; the commits hold the implementation details.
   only when compiling a whole block; compiled on its own (as the functions
   mode checks a constraint when it is built), it was accepted.
 
+### deployments/gateway
+
+#### Added
+
+- Budgets: an optional `budget_ledger` (`{"type": "memory"}`, or
+  `{"type": "sqlite", "path": ...}` for gateway processes of one host,
+  totals kept across restarts) counts the tokens' budgets. An allowed call
+  spends them before it is forwarded; an exhausted budget is a tool error
+  with the totals (audit cause `budget`), a locked or unreachable ledger
+  one asking to retry (`ledger_unavailable`). Expired entries are deleted
+  every `cleanup_seconds`. Without the key, budgeted tools stay refused.
+
 ### integrations/google_adk
 
 #### Changed
@@ -43,6 +62,14 @@ matters; the commits hold the implementation details.
 - The function agent's `transfer` has a total budget of 100 besides its
   per-call limit, and one message asks to split a transfer into smaller
   payments: the budget refuses the payments past the total.
+
+### demo
+
+#### Changed
+
+- The gateway and `notes_embedded` count budgets in memory; the smoke test
+  approves `notes_get` at most twice and checks that the third call is
+  refused.
 
 ## 2026-11-27
 

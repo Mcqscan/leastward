@@ -13,7 +13,12 @@ Intention:
     audit events (call decisions, listings, token rejections, invalid
     requests, argument
     copies on opt-in, a failing sink logged or, fail-closed, refusing the
-    call), token verification (either text form of the token: compressed
+    call), budgets (`max_calls`, `total_at_most`: spent in the configured
+    ledger before forwarding, exhausted budgets refused with cause
+    `budget`, an SQLite ledger shared by two gateways and unavailable when
+    locked, budgeted tools refused without a ledger, expired entries
+    deleted periodically, past a failure),
+    token verification (either text form of the token: compressed
     or plain), expiry (401 on every method) and
     issuer trust, attenuation, protocol validation (including `Mcp-Param-*`
     headers), passthrough of non-tool methods (only for tokens listing a
@@ -47,6 +52,7 @@ Usage tips:
 
 import logging
 import socket
+import sqlite3
 import time
 from datetime import UTC, datetime, timedelta
 
@@ -55,6 +61,7 @@ import pytest
 from agentdiet import compression
 from agentdiet.audit import audit
 from agentdiet.biscuit import Biscuit, BiscuitBuilder, BlockBuilder
+from agentdiet.budgets import LedgerUnavailableError
 from agentdiet.caveats import caveats as cv
 from agentdiet_gateway import app as app_module
 from agentdiet_gateway import upstream as upstream_module
@@ -398,14 +405,13 @@ def test_call_failing_caveat_is_tool_error(gateway, make_token, upstream):
 def test_configured_time_limit_is_used(config_dict, write_config, make_token, upstream,
                                        monkeypatch):
     seen_list = []
-    original = app_module.decide_call
+    original = app_module.decide_and_spend_async
 
-    # the app passes max_time as the seventh positional argument
-    def record(*args, **kwargs):
-        seen_list.append(args[6])
-        return original(*args, **kwargs)
+    async def record(*args, **kwargs):
+        seen_list.append(kwargs["max_time"])
+        return await original(*args, **kwargs)
 
-    monkeypatch.setattr(app_module, "decide_call", record)
+    monkeypatch.setattr(app_module, "decide_and_spend_async", record)
     config_dict["authorizer_max_time_ms"] = 50
     with TestClient(create_app(load_config(write_config(config_dict)))) as client:
         _, message = call_tool(client, make_token([QUERY_POLICY]), "query_orders",
@@ -613,6 +619,129 @@ def test_failing_sink_refuses_the_call_when_fail_closed(audited, make_token, ups
     assert message["error"]["code"] == -32603
     assert not [header_dict for header_dict in upstream["header_log_list"]
                 if header_dict.get("mcp-method") == "tools/call"]
+
+
+# budgets
+
+def budgeted(config_dict, write_config, ledger_dict=None):
+    """Return a gateway client with a budget ledger, and its audit events."""
+    event_list = []
+    config_dict["budget_ledger"] = ledger_dict or {"type": "memory"}
+    app = create_app(load_config(write_config(config_dict)), audit_sink=event_list.append)
+    return TestClient(app), event_list
+
+
+def count_forwarded_calls(upstream):
+    return len([header_dict for header_dict in upstream["header_log_list"]
+                if header_dict.get("mcp-method") == "tools/call"])
+
+
+def test_max_calls_refuses_the_call_past_its_limit(config_dict, write_config, make_token,
+                                                     upstream):
+    token = make_token([cv.ToolPolicy(server="orders", tool="query_orders",
+                                      constraints=[cv.MaxCalls(max=2)])])
+    client, event_list = budgeted(config_dict, write_config)
+    with client:
+        upstream["header_log_list"].clear()
+        message_list = [call_tool(client, token, "query_orders", {"customer": "alice"})
+                        for _ in range(3)]
+
+    assert [message["result"]["isError"] for _, message in message_list] == [False, False, True]
+    assert_tool_error(*message_list[2], "budget exhausted: at most 2 calls of this tool, 2 made")
+    assert count_forwarded_calls(upstream) == 2
+    assert [(event["decision"], event.get("cause")) for event in event_list] == [
+        ("allow", None), ("allow", None), ("deny", "budget")]
+
+
+def test_total_at_most_counts_the_amounts_over_calls(config_dict, write_config, make_token):
+    token = make_token([cv.ToolPolicy(server="orders", tool="query_orders",
+                                      constraints=[cv.TotalAtMost(path=["amount"], max=100)])])
+    client, _ = budgeted(config_dict, write_config)
+    with client:
+        _, first = call_tool(client, token, "query_orders", {"customer": "a", "amount": 60})
+        response, second = call_tool(client, token, "query_orders",
+                                     {"customer": "a", "amount": 60})
+        _, third = call_tool(client, token, "query_orders", {"customer": "a", "amount": 40})
+
+    assert first["result"]["isError"] is False
+    assert_tool_error(response, second, "60 spent, this call 60")
+    assert third["result"]["isError"] is False
+
+
+def test_without_a_ledger_a_budgeted_tool_is_listed_but_refused(gateway, make_token):
+    token = make_token([cv.ToolPolicy(server="orders", tool="query_orders",
+                                      constraints=[cv.MaxCalls(max=2)])])
+
+    listed = read_message(mcp_post(gateway, "tools/list", {}, token))["result"]["tools"]
+    response, message = call_tool(gateway, token, "query_orders", {"customer": "alice"})
+
+    assert [tool_dict["name"] for tool_dict in listed] == ["query_orders"]
+    assert_tool_error(response, message, "this server keeps no budget ledger")
+
+
+def test_an_sqlite_ledger_is_shared_by_two_gateways(config_dict, write_config, make_token,
+                                                      tmp_path):
+    ledger_dict = {"type": "sqlite", "path": str(tmp_path / "budgets.sqlite3")}
+    token = make_token([cv.ToolPolicy(server="orders", tool="query_orders",
+                                      constraints=[cv.MaxCalls(max=1)])])
+    first_client, _ = budgeted(config_dict, write_config, ledger_dict)
+    second_client, _ = budgeted(config_dict, write_config, ledger_dict)
+    with first_client, second_client:
+        _, first = call_tool(first_client, token, "query_orders", {"customer": "alice"})
+        response, second = call_tool(second_client, token, "query_orders",
+                                     {"customer": "alice"})
+
+    assert first["result"]["isError"] is False
+    assert_tool_error(response, second, "budget exhausted")
+
+
+def test_a_locked_sqlite_ledger_is_unavailable(config_dict, write_config, make_token,
+                                               tmp_path, upstream):
+    path = tmp_path / "budgets.sqlite3"
+    ledger_dict = {"type": "sqlite", "path": str(path), "timeout_seconds": 0.05}
+    token = make_token([cv.ToolPolicy(server="orders", tool="query_orders",
+                                      constraints=[cv.MaxCalls(max=5)])])
+    client, event_list = budgeted(config_dict, write_config, ledger_dict)
+    with client:
+        locker = sqlite3.connect(path, isolation_level=None)
+        locker.execute("BEGIN IMMEDIATE")
+        try:
+            upstream["header_log_list"].clear()
+            response, message = call_tool(client, token, "query_orders", {"customer": "a"})
+        finally:
+            locker.execute("ROLLBACK")
+            locker.close()
+
+    assert_tool_error(response, message, "try the call again later")
+    assert not message["result"]["content"][0]["text"].startswith("call denied by token")
+    assert count_forwarded_calls(upstream) == 0
+    assert event_list[-1]["cause"] == "ledger_unavailable"
+
+
+def test_expired_entries_are_deleted_periodically_past_a_failure():
+    class Ledger:
+        def __init__(self):
+            self.call_count = 0
+
+        def delete_expired(self, now):
+            self.call_count += 1
+            if self.call_count == 1:
+                raise LedgerUnavailableError("locked")
+            return 0
+
+    ledger = Ledger()
+
+    async def run():
+        async with anyio.create_task_group() as task_group:
+            task_group.start_soon(app_module._delete_expired_periodically, ledger, 0.01)
+            with anyio.fail_after(5):
+                while ledger.call_count < 3:
+                    await anyio.sleep(0.01)
+            task_group.cancel_scope.cancel()
+
+    anyio.run(run)
+
+    assert ledger.call_count >= 3
 
 
 # token text: compressed or plain

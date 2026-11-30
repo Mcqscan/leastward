@@ -9,7 +9,10 @@ Intention:
     authorizations, the verified token in tool handlers, refused non-tool
     methods and older protocol revisions, the fail-closed verifier
     before `protect()`, audit events (calls, listings, rejections, invalid params, argument
-    copies, a fail-closed sink), and the validation of the listing settings (the
+    copies, a fail-closed sink), budgets (spent in the ledger, exhausted
+    with cause `budget`, refused without a ledger, an unavailable SQLite
+    ledger, expired entries deleted in a worker thread once the interval has
+    passed), and the validation of the listing settings (the
     annotated listing itself: tests/test_listing.py, and the gateway's
     conformance tests).
 
@@ -30,6 +33,8 @@ Usage tips:
 """
 
 import json
+import sqlite3
+import threading
 from datetime import UTC, datetime, timedelta
 
 import anyio
@@ -37,6 +42,7 @@ import pytest
 from agentdiet import compression
 from agentdiet.audit import audit
 from agentdiet.biscuit import Biscuit, BiscuitBuilder, Check, KeyPair
+from agentdiet.budgets import InMemoryLedger, SqliteLedger
 from agentdiet.caveats import caveats as cv
 from agentdiet.mcp_server.mcp_server import ServerAuthorization, get_verified_token
 from agentdiet.resource_server.resource_server import TrustedIssuer
@@ -493,3 +499,131 @@ def test_failing_sink_refuses_the_call_when_fail_closed(issuer_key_pair, other_k
                             {"customer": "bob"})
 
     assert message["error"]["code"] == -32603
+
+
+# budgets
+
+MAX_TWO_CALLS_POLICY = cv.ToolPolicy(server="orders", tool="query_orders",
+                                     constraints=[cv.MaxCalls(max=2)])
+
+
+def start_budgeted(issuer_key_pair, other_key_pair, audit_event_list, **kwargs):
+    """Return a test client of a server built with ServerAuthorization's kwargs."""
+    authorization = ServerAuthorization(
+        "orders", RESOURCE_URI, AUTHORIZATION_SERVER,
+        get_issuer_by_key_id_dict(issuer_key_pair, other_key_pair),
+        audit_sink=audit_event_list.append, **kwargs)
+    app = make_server(authorization).streamable_http_app(
+        transport_security=_NO_REBINDING_PROTECTION)
+    return TestClient(app)
+
+
+def get_text(message):
+    return message["result"]["content"][0]["text"]
+
+
+def test_max_calls_refuses_the_call_past_its_limit(issuer_key_pair, other_key_pair,
+                                                     make_token, audit_event_list):
+    token = make_token([MAX_TWO_CALLS_POLICY])
+    with start_budgeted(issuer_key_pair, other_key_pair, audit_event_list,
+                        ledger=InMemoryLedger()) as test_client:
+        message_list = [call_tool(test_client, token, "query_orders", {"customer": "alice"})
+                        for _ in range(3)]
+
+    assert [message["result"]["isError"] for message in message_list] == [False, False, True]
+    assert "budget exhausted: at most 2 calls of this tool, 2 made" in get_text(message_list[2])
+    assert [(event["decision"], event.get("cause")) for event in audit_event_list
+            if event["event"] == "call_decided"] == [
+        ("allow", None), ("allow", None), ("deny", "budget")]
+
+
+def test_without_a_ledger_a_budgeted_tool_is_listed_but_refused(client, make_token):
+    token = make_token([MAX_TWO_CALLS_POLICY])
+
+    message = call_tool(client, token, "query_orders", {"customer": "alice"})
+
+    assert list_tool_names(client, token) == {"query_orders"}
+    assert message["result"]["isError"] is True
+    assert "this server keeps no budget ledger" in get_text(message)
+
+
+def test_a_locked_sqlite_ledger_is_unavailable(issuer_key_pair, other_key_pair, make_token,
+                                               audit_event_list, tmp_path):
+    path = tmp_path / "budgets.sqlite3"
+    ledger = SqliteLedger(path, timeout=0.05)
+    with start_budgeted(issuer_key_pair, other_key_pair, audit_event_list,
+                        ledger=ledger) as test_client:
+        locker = sqlite3.connect(path, isolation_level=None)
+        locker.execute("BEGIN IMMEDIATE")
+        try:
+            message = call_tool(test_client, make_token([MAX_TWO_CALLS_POLICY]),
+                                "query_orders", {"customer": "alice"})
+        finally:
+            locker.execute("ROLLBACK")
+            locker.close()
+
+    assert message["result"]["isError"] is True
+    assert get_text(message).startswith("this server cannot count the token's budgets")
+    assert audit_event_list[-1]["cause"] == "ledger_unavailable"
+
+
+class CleanupRecordingLedger(InMemoryLedger):
+    """An `InMemoryLedger` that records the thread of each `delete_expired`."""
+
+    def __init__(self):
+        super().__init__()
+        self.thread_list = []
+        self.called = threading.Event()
+
+    def delete_expired(self, now):
+        self.thread_list.append(threading.current_thread())
+        self.called.set()
+        return super().delete_expired(now)
+
+
+def test_expired_entries_are_deleted_in_a_thread_once_the_interval_passed(
+        issuer_key_pair, other_key_pair, make_token, audit_event_list):
+    ledger = CleanupRecordingLedger()
+    with start_budgeted(issuer_key_pair, other_key_pair, audit_event_list, ledger=ledger,
+                        ledger_cleanup_interval=timedelta(microseconds=1)) as test_client:
+        call_tool(test_client, make_token([QUERY_POLICY]), "query_orders",
+                  {"customer": "alice"})
+        assert ledger.called.wait(5)
+
+    assert ledger.thread_list[0] is not threading.main_thread()
+
+
+def test_expired_entries_wait_for_the_interval(issuer_key_pair, other_key_pair, make_token,
+                                               audit_event_list):
+    ledger = CleanupRecordingLedger()
+    with start_budgeted(issuer_key_pair, other_key_pair, audit_event_list,
+                        ledger=ledger) as test_client:
+        call_tool(test_client, make_token([QUERY_POLICY]), "query_orders",
+                  {"customer": "alice"})
+
+    assert ledger.thread_list == []
+
+
+def test_a_ledger_without_delete_expired_is_left_alone(issuer_key_pair, other_key_pair,
+                                                       make_token, audit_event_list):
+    class Ledger:
+        def __init__(self):
+            self.ledger = InMemoryLedger()
+
+        def try_spend(self, entry_list):
+            return self.ledger.try_spend(entry_list)
+
+    with start_budgeted(issuer_key_pair, other_key_pair, audit_event_list, ledger=Ledger(),
+                        ledger_cleanup_interval=timedelta(microseconds=1)) as test_client:
+        message = call_tool(test_client, make_token([MAX_TWO_CALLS_POLICY]), "query_orders",
+                            {"customer": "alice"})
+
+    assert message["result"]["isError"] is False
+
+
+@pytest.mark.parametrize("interval", [timedelta(0), timedelta(seconds=-1), 60])
+def test_invalid_ledger_cleanup_interval(issuer_key_pair, other_key_pair, interval):
+    with pytest.raises(ValueError, match="ledger_cleanup_interval"):
+        ServerAuthorization("orders", RESOURCE_URI, AUTHORIZATION_SERVER,
+                            get_issuer_by_key_id_dict(issuer_key_pair, other_key_pair),
+                            ledger_cleanup_interval=interval)
