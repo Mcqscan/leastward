@@ -1,11 +1,12 @@
 # AgentDiet benchmarks
 
-Two questions, measured without calling any model:
+Three questions, measured without calling any model:
 
 - **What does AgentDiet cost?** Time and token size of verification, authorization, writing and refusal in the core library: [overhead](overhead/README.md).
+- **How does it behave under load?** Calls refused for the time limit on a busy host or under a CPU quota, and what one token holder costs the gateway's other clients: [load](load/README.md).
 - **Can its grants stop prompt injections on standard benchmarks, and at what cost to benign work?** Per-task grants checked against the published traces of [AgentDojo](https://github.com/ethz-spylab/agentdojo), [AgentDojo-PROV](https://github.com/nickjones39/agentdojo-prov) and [AgentDyn](https://github.com/SaFo-Lab/AgentDyn): [agentdojo](agentdojo/README.md) (AgentDojo and AgentDojo-PROV), [agentdyn](agentdyn/README.md).
 
-The rest of this page is about the second question.
+The rest of this page is about the prompt-injection question.
 
 ## What these benchmarks show, and what they do not
 
