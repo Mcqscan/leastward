@@ -82,23 +82,26 @@ code, by subproject.
 
 Measured by `benchmarks/load` (results and findings in its README).
 
-- **The time limit does not bound one check.** biscuit-auth reads the clock
-  between evaluation steps, not inside an expression, so a hand-written
-  check of many `.matches()` runs to its end before the call is refused:
-  3000 matches cost 110–160 ms per call, 20 000 (7 KB compressed, one
-  header line) 650 ms. Any holder can append such a block. One such call
-  per second triples the other clients' p99 latency through the gateway,
-  three per second saturate it. Options: estimate the cost of every block
-  of the token at the authorizer, before evaluating, and refuse past a
-  budget; cap the size of unrecognised checks.
+- **The time limit does not bound a hand-written block.** biscuit-auth
+  reads the clock after each round of rule applications and between
+  checks, never inside one check's join or one expression, so such a check
+  runs to its end before the call is refused. 3000 `.matches()` in one
+  check cost 110–160 ms per call, 20 000 (7 KB compressed, one header line)
+  650 ms; a three-way join of 100 facts (1.2 KB) 450–600 ms, a five-way
+  join of 40 facts (1 KB) 82 s. Any holder can append such a block. One
+  call per second of the 3000 matches raises the other clients' p99
+  latency through the gateway twelvefold; one per second of the join
+  saturates the gateway. Fix: estimate the cost of the whole token before
+  evaluating and refuse past a budget; report both gaps to biscuit-auth.
 - **Two compiled blocks add up.** The compiler bounds each block's
   estimated cost, not the token's: a grant at the budget plus an
   attenuation at the budget takes about the whole time limit alone.
 - **A listing stopped at the limit reads as an unknown tool.** `decide_call`
   reports it as `unknown_tool`, and the gateway answers `Unknown tool`.
 - **Authorizations block the event loop.** While one request is authorized,
-  the gateway or embedded server handles no other request, for up to the
-  time limit (20 ms by default). They call the core on their event loop;
+  the gateway or embedded server handles no other request, for the
+  authorization's whole duration (which the time limit does not bound,
+  above). They call the core on their event loop;
   the core releases the GIL, but that doesn't help a single loop. Offloading
   to threads (`anyio.to_thread`) frees the loop, but brings parallel load
   into one process (next item).
