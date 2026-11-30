@@ -40,10 +40,10 @@ code, by subproject.
   replacing it: the authorizer runs only in the reference gateway and in
   embedded servers, not behind another gateway's external authorization
   hook.
-- **Budgets in the functions mode only.** The ledgers (`agentdiet.budgets`:
-  in memory, SQLite, a conformance suite for other stores) count budgets
-  in the functions mode, but the gateway and embedded servers keep none
-  and refuse budgeted tools; the consent page cannot set budgets yet.
+- **Budgets cannot be set at consent.** The gateway, embedded servers and
+  the functions mode count budgets (`agentdiet.budgets`), but the consent
+  page cannot set them yet: only a holder's narrowed block or a hand-built
+  grant carries one.
 
 ## Gateway and embedded servers
 
@@ -68,8 +68,6 @@ code, by subproject.
   a file of revoked revocation ids (`token.revocation_ids`), re-read on
   change. Only if a user of that mode asks; the JWT-bound mode would get
   revocation from the JWT.
-- **Budgets without a ledger.** Tokens can cap cumulative use (profile
-  0.7), but no server keeps a ledger yet, so budgeted tools are refused.
 
 ### Authorizer cost
 
