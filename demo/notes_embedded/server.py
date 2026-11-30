@@ -20,6 +20,8 @@ Implementation details:
       the endpoint at (`http://localhost:8300/mcp` in the demo), and
       `NOTES_AUTHORIZATION_SERVER` the issuer's URL; all three are
       required.
+    - budgets of the tokens (`max_calls`, `total_at_most`) are counted in
+      an `InMemoryLedger`: one process, totals lost on restart.
     - notes per user: a dict of note dicts per token `user` (the Keycloak
       user id in the demo), lost on restart; each user's first request
       creates one sample note. Ids are per user. A token without `user`
@@ -41,6 +43,7 @@ import os
 
 import uvicorn
 from agentdiet.biscuit import PublicKey
+from agentdiet.budgets import InMemoryLedger
 from agentdiet.mcp_server.mcp_server import ServerAuthorization, get_verified_token
 from agentdiet.resource_server.resource_server import TrustedIssuer
 from mcp.server.mcpserver import MCPServer
@@ -134,7 +137,8 @@ def main():
     except KeyError as error:
         raise SystemExit(f"{error.args[0]} is not set") from None
     authorization = ServerAuthorization(SERVER_NAME, resource_uri, authorization_server, {
-        1: TrustedIssuer("issuer", 1, public_key, frozenset({SERVER_NAME}), catalog=True)})
+        1: TrustedIssuer("issuer", 1, public_key, frozenset({SERVER_NAME}), catalog=True)},
+        ledger=InMemoryLedger())
     host = os.environ.get("NOTES_HOST", "0.0.0.0")
     # the SDK checks the Host header only for loopback binds
     app = make_server(authorization).streamable_http_app(host=host)
