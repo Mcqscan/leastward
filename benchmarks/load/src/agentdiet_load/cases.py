@@ -21,6 +21,11 @@ Implementation details:
       so the check runs to its end whatever the time limit. The pattern is
       a parameter, so the block's text needs no escaping; the repeated
       terms compress well, so the token fits one header line.
+    - `join_bomb`: `light` plus a hand-written block of `join_size` facts
+      `a(0)`, `a(1)`, ... and one check joining `a` with itself three times,
+      `check if a($x), a($y), a($z), $x < 0`: the check enumerates
+      `join_size` cubed bindings in one evaluation step, which the time
+      limit does not interrupt either.
     - tokens are signed with the caller's key pair and `ROOT_KEY_ID`, and
       sent in the compressed form (`compress_token`), which readers accept
       like the plain one.
@@ -54,8 +59,9 @@ SCHEMA = {
 DOMAIN_LIST = ["foo.com", "bar.org"]
 BOMB_PATTERN = r"^[a-z0-9]+@(foo|bar|baz|qux)\.(com|org|net)$"
 DEFAULT_BOMB_SIZE = 3000
+DEFAULT_JOIN_SIZE = 100
 ROOT_KEY_ID = 1
-CASE_NAME_LIST = ["light", "half", "budget", "two_blocks", "bomb"]
+CASE_NAME_LIST = ["light", "half", "budget", "two_blocks", "bomb", "join_bomb"]
 
 
 @dataclass(frozen=True)
@@ -108,7 +114,14 @@ def build_bomb_block(bomb_size):
     return BlockBuilder(f"check if {expression};", {"pattern": BOMB_PATTERN})
 
 
-def build_case(name, key_pair, schema=SCHEMA, bomb_size=DEFAULT_BOMB_SIZE):
+def build_join_block(join_size):
+    """Return a hand-written block of `join_size` facts and a three-way join."""
+    fact_text = "".join(f"a({index});" for index in range(join_size))
+    return BlockBuilder(f"{fact_text}check if a($x), a($y), a($z), $x < 0;")
+
+
+def build_case(name, key_pair, schema=SCHEMA, bomb_size=DEFAULT_BOMB_SIZE,
+               join_size=DEFAULT_JOIN_SIZE):
     """Build one token case.
 
     Args:
@@ -116,10 +129,11 @@ def build_case(name, key_pair, schema=SCHEMA, bomb_size=DEFAULT_BOMB_SIZE):
         key_pair (KeyPair): Root key pair of the issuer the reader trusts.
         schema (dict): `inputSchema` of `send`, as the reader knows it.
         bomb_size (int): Pattern matches in the check of `bomb`.
+        join_size (int): Facts joined by the check of `join_bomb`.
 
     Returns:
-        Case: The token and a call it allows (`bomb`: a call its compiled
-        block allows; the hand-written check decides).
+        Case: The token and a call it allows (`bomb`, `join_bomb`: a call
+        their compiled block allows; the hand-written check decides).
 
     Raises:
         ValueError: Unknown case name.
@@ -142,6 +156,9 @@ def build_case(name, key_pair, schema=SCHEMA, bomb_size=DEFAULT_BOMB_SIZE):
     elif name == "bomb":
         item_count = 1
         token = _build_grant(item_count, key_pair, schema).append(build_bomb_block(bomb_size))
+    elif name == "join_bomb":
+        item_count = 1
+        token = _build_grant(item_count, key_pair, schema).append(build_join_block(join_size))
     else:
         raise ValueError(f"unknown case {name!r}, expected one of {CASE_NAME_LIST}")
 

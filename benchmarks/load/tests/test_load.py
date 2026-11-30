@@ -2,14 +2,15 @@
 Intention:
     Tests of the load test bench: every token case compiles and its call is
     decided as expected without load (`light`, `budget` allowed; `bomb`
-    refused after costing more than the time limit), the core level runs
+    and `join_bomb` refused after costing more than the time limit), the core level runs
     and summarises its samples, the percentiles are nearest-rank, and the
     service level starts the stub upstream and the gateway and gets
     `light` calls allowed through them.
 
 Implementation details:
     - timing assertions only where the margin is large (`bomb` at 3000
-      matches takes several times the 20 ms limit); `two_blocks` sits at
+      matches, `join_bomb` at 100 facts take several times the 20 ms
+      limit); `two_blocks` sits at
       the limit and is not asserted.
     - the service test runs two seconds of load at a low rate.
 
@@ -66,8 +67,9 @@ def test_budget_case_fills_the_arrays_to_the_bound(key_pair):
                for value_list in case.arguments_dict.values())
 
 
-def test_bomb_costs_more_than_the_time_limit(key_pair):
-    case = build_case("bomb", key_pair, bomb_size=3000)
+@pytest.mark.parametrize("case_name", ["bomb", "join_bomb"])
+def test_bombs_cost_more_than_the_time_limit(case_name, key_pair):
+    case = build_case(case_name, key_pair, bomb_size=3000, join_size=100)
     start = time.perf_counter()
     decision = _decide(case, key_pair)
     assert not decision.is_allowed

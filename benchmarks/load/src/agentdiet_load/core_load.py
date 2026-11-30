@@ -47,6 +47,7 @@ from agentdiet_load import machine, report
 from agentdiet_load.cases import (
     CASE_NAME_LIST,
     DEFAULT_BOMB_SIZE,
+    DEFAULT_JOIN_SIZE,
     SCHEMA,
     SERVER_NAME,
     TOOL_NAME,
@@ -99,14 +100,15 @@ def summarise(case_name, thread_count, sample_list):
     }
 
 
-def run(case_name_list, thread_count_list, call_count, burner_count, max_time_ms, bomb_size):
+def run(case_name_list, thread_count_list, call_count, burner_count, max_time_ms, bomb_size,
+        join_size=DEFAULT_JOIN_SIZE):
     """Run every case at every thread count; return the rows."""
     key_pair = KeyPair()
     max_time = timedelta(milliseconds=max_time_ms)
     row_list = []
     with machine.burners(burner_count):
         for case_name in case_name_list:
-            case = build_case(case_name, key_pair, bomb_size=bomb_size)
+            case = build_case(case_name, key_pair, bomb_size=bomb_size, join_size=join_size)
             token = Biscuit.from_base64(case.token.to_base64(), key_pair.public_key)
             for thread_count in thread_count_list:
                 sample_list = run_threads(token, case.arguments_dict, thread_count, call_count,
@@ -131,6 +133,8 @@ def main():
     parser.add_argument("--max-time-ms", type=int, default=20, help="authorizer time limit")
     parser.add_argument("--bomb-size", type=int, default=DEFAULT_BOMB_SIZE,
                         help="pattern matches in the check of the bomb case")
+    parser.add_argument("--join-size", type=int, default=DEFAULT_JOIN_SIZE,
+                        help="facts joined by the check of the join_bomb case")
     parser.add_argument("--machine", default="unnamed", help="name of the machine")
     parser.add_argument("--output", type=Path, help="JSON file to write")
     argument_namespace = parser.parse_args()
@@ -139,11 +143,12 @@ def main():
     settings_dict = {"cases": case_name_list, "threads": argument_namespace.threads,
                      "calls": argument_namespace.calls, "burners": argument_namespace.burners,
                      "max_time_ms": argument_namespace.max_time_ms,
-                     "bomb_size": argument_namespace.bomb_size}
+                     "bomb_size": argument_namespace.bomb_size,
+                     "join_size": argument_namespace.join_size}
     metadata_dict = machine.get_metadata(argument_namespace.machine, settings_dict)
     row_list = run(case_name_list, argument_namespace.threads, argument_namespace.calls,
                    argument_namespace.burners, argument_namespace.max_time_ms,
-                   argument_namespace.bomb_size)
+                   argument_namespace.bomb_size, argument_namespace.join_size)
     result_dict = {"metadata": metadata_dict, "rows": row_list}
 
     if argument_namespace.output is not None:
