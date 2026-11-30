@@ -80,50 +80,27 @@ code, by subproject.
 
 ### Authorizer cost
 
-Measured by `benchmarks/load` (results and findings in its README).
+Measured by `benchmarks/load` (results and findings in its README). Every
+authorization is now estimated before Biscuit evaluates it and refused past
+a fixed budget (`agentdiet::cost`); tokens with rules or patterns outside
+the compiler's grammars are refused; compressed tokens decompress to 128 KiB
+at most; the time limit (200 ms) is a safety net answered as a server error.
 
-- **The time limit does not bound a hand-written block.** biscuit-auth
-  reads the clock after each round of rule applications and between
-  checks, never inside one check's join or one expression, so such a check
-  runs to its end before the call is refused. 3000 `.matches()` in one
-  check cost 110–160 ms per call, 20 000 (7 KB compressed, one header line)
-  650 ms; a three-way join of 100 facts (1.2 KB) 450–600 ms, a five-way
-  join of 40 facts (1 KB) 82 s. Any holder can append such a block. One
-  call per second of the 3000 matches raises the other clients' p99
-  latency through the gateway twelvefold; one per second of the join
-  saturates the gateway. Fix: estimate the cost of the whole token before
-  evaluating and refuse past a budget; report both gaps to biscuit-auth.
-- **Verification evaluates the whole token.** `verify_token` finds expired
-  and other-audience tokens by running every check of the token and
-  reading which failed, so a costly token costs at verification already
-  (983 ms for the 20 000 matches), and a call evaluates the token three
-  times: verification, listing, call. A `tools/list` evaluates it once per
-  tool after verification.
-- **Two compiled blocks add up.** The compiler bounds each block's
-  estimated cost, not the token's: a grant at the budget plus an
-  attenuation at the budget takes about the whole time limit alone.
-- **A listing stopped at the limit reads as an unknown tool.** `decide_call`
-  reports it as `unknown_tool`, and the gateway answers `Unknown tool`.
+- **biscuit-auth's time limit.** It reads the clock between evaluation
+  steps only, so it cannot stop one costly check midway; the estimate is
+  the bound. To report upstream, with the recompilation of patterns at
+  every evaluation.
 - **Authorizations block the event loop.** While one request is authorized,
-  the gateway or embedded server handles no other request, for the
-  authorization's whole duration (which the time limit does not bound,
-  above). They call the core on their event loop;
-  the core releases the GIL, but that doesn't help a single loop. Offloading
-  to threads (`anyio.to_thread`) frees the loop, but brings parallel load
-  into one process (next item).
-- **Valid calls are refused on a busy host.** Under load, calls that the
-  token allows can be refused for exceeding the time limit, and the refusal
-  text sends the agent the wrong way. The limit is wall time (biscuit-auth's
-  `Instant`), not CPU time. A block near the compiler's cost budget (about
-  10.5 ms alone on a development laptop) is refused once the host is
-  loaded: none up to 8 threads on 12 logical cores, a few percent at 12
-  threads, about 70% at 24; 37–70% from a single thread next to one busy
-  process per CPU, and 37% from a single thread inside a CPU quota of half
-  a CPU (containers with a CPU limit); on GitHub's Intel macOS runner it
-  takes 19.2 ms unloaded. The refusal fails closed, but its text blames the call's size,
-  so the agent retries smaller calls that would have passed. Options: reword
-  it, tell a refusal well past the block's cost estimate apart, or CPU-time
-  limits (a change in biscuit-auth).
+  the gateway or embedded server handles no other request, up to the cost
+  budget (about 20 ms of work on the reference runner). They call the core
+  on their event loop; the core releases the GIL, but that doesn't help a
+  single loop. Offloading to threads (`anyio.to_thread`) frees the loop, but
+  brings parallel load into one process.
+- **The token is loaded several times per call.** Each authorization and
+  each fact query (granted tools, catalog, user, compiler version) loads
+  the whole token into a Biscuit authorizer (about 43 ns per byte). The
+  token's part of the estimate already reads every block once; the queries
+  could read from it.
 
 ## Roadmap
 

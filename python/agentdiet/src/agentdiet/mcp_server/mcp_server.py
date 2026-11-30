@@ -183,7 +183,7 @@ class ServerAuthorization:
             `server_set`.
         authorizer_max_time (timedelta | None): Time limit of one
             authorization (a call, or one tool of a listing); None means
-            `agentdiet.tool_schema.AUTHORIZER_MAX_TIME` (20 ms).
+            `agentdiet.tool_schema.AUTHORIZER_MAX_TIME` (200 ms).
             Authorization runs on the event loop, pausing other requests.
         listing_constraint_description (bool): Append the token's
             constraints to the description of each listed tool.

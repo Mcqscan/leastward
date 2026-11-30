@@ -554,7 +554,7 @@ def test_parallel_decisions_on_one_token_match_serial_ones(make_token, issuer_by
     assert len({result[:2] for result in serial_list}) == len(call_list)
 
     # the core runs without the GIL: the threads authorize on one token at
-    # once; the 20 ms time limit is far above these checks' cost
+    # once; the 200 ms time limit is far above these checks' cost
     with ThreadPoolExecutor(max_workers=8) as executor:
         parallel_list = list(executor.map(decide, range(40 * len(call_list))))
     assert parallel_list == serial_list * 40

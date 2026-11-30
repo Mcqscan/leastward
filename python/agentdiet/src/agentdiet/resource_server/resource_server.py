@@ -128,9 +128,13 @@ Implementation details:
       model knows what it may change. Checks the decompiler does not
       recognize are quoted. Messages are deduplicated and joined by
       newlines, at most `REASON_LENGTH` characters (`(and N more)` for the
-      rest). A refusal at the authorizer's limits (the time limit of
-      `max_time`) says the call is too large for the token's checks
-      (`LIMIT_REASON`); one where a check met a value it cannot compare
+      rest). A call whose arguments put the authorization past the cost
+      budget says it is too large for the token's checks
+      (`CALL_COST_REASON`, cause `cost`); a token past the budget whatever
+      the call is a token error (`TOO_COSTLY_TEXT`, class `too_costly`); a
+      stop at the time limit of `max_time` says the server is too busy
+      (`LIMIT_REASON`, cause `limit`), a server condition the gateway and
+      the embedded server answer with an error, not a refusal; one where a check met a value it cannot compare
       (a `null` against a bound or a pattern, or a value of another type
       than the check's) says so (`TYPE_ERROR_REASON`: Biscuit aborts, so no
       failed check is reported); both are told by the error's whole message

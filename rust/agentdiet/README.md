@@ -68,7 +68,13 @@ of the day touch the core; it uploads the failing input. `fuzz/corpus` and
   recursion on input is bounded before it recurses: JSON text at
   `HARD_MAX_DEPTH` (1,000; request bodies refused past `MAX_DEPTH`, 64),
   schema reading at 64, the projection at 62 (`MAX_ARGUMENTS_DEPTH`).
-- **Bounded allocations.** Decompression stops at 1 MiB, `$ref` expansion at
+- **Bounded authorizations.** Before Biscuit evaluates a token, the cost of
+  the authorization is estimated (`cost`) and an authorization past
+  `MAX_AUTHORIZATION_COST` is refused: Biscuit reads its clock only between
+  evaluation steps, so its time limit (`AUTHORIZER_MAX_TIME`, 200 ms) is a
+  safety net, not the bound. Tokens holding a rule or a pattern other than
+  the compiler's grammars are refused.
+- **Bounded allocations.** Decompression stops at 128 KiB, `$ref` expansion at
   1,000 expansions and 100,000 inlined values per schema, decimals written
   out at 4,300 digits.
 

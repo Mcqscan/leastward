@@ -3,7 +3,7 @@ Intention:
     Property tests of the compressed text form of tokens
     (`agentdiet.compression`, section 6.7 of the profile): any token reads
     back from either form, `decompress_token` refuses every other string
-    with `TokenCompressionError` only, and the 1 MiB cap holds on every
+    with `TokenCompressionError` only, and the 128 KiB cap holds on every
     side of it.
 
 Implementation details:

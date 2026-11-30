@@ -59,7 +59,7 @@ Use [example config](gateway_config_example.json):
 {
   "public_base_url": "https://gateway.example.com",
   "authorization_server": "https://issuer.example.com",
-  "authorizer_max_time_ms": 20,
+  "authorizer_max_time_ms": 200,
   "listing_constraint_description": true,
   "listing_constraint_keywords": true,
   "listing_constraint_description_max_length": 600,
@@ -104,13 +104,16 @@ Use [example config](gateway_config_example.json):
   clients get tokens from. Clients compare it byte for byte with that
   server's metadata, so it must be canonical too. Its signing keys still
   need an entry in `issuers`.
-- **Authorizer time limit.** `authorizer_max_time_ms` (optional, positive
-  integer, default 20) stops each token evaluation (listing, call,
-  passthrough) after this time and refuses. Biscuit holds the GIL while it
-  evaluates, so a slow evaluation pauses every request of the process:
-  blocks compiled by the framework stay within about 10 ms, but a holder's
-  hand-written block can use the whole limit on each call. Raise it only if
-  legitimate calls are refused with "time limit reached".
+- **Authorizer time limit.** Every authorization is first estimated and
+  refused past a fixed cost budget (about 20 ms of work), the same way on
+  every host: a token whose checks are too costly is rejected (401), a call
+  whose arguments put it past the budget is denied with a reason. The time
+  limit is a safety net behind it: `authorizer_max_time_ms` (optional,
+  positive integer, default 200) stops a token evaluation (listing, call,
+  passthrough) that takes longer, for instance on a host far slower than
+  expected, and the call gets a transient error (HTTP 503, JSON-RPC
+  `-32603`) rather than a refusal. Authorizations run on the event loop, so
+  each one pauses the gateway's other requests while it runs.
 - **Constraint-aware listing.** `tools/list` shows the token's constraints,
   so the model's first call fits them instead of learning them from a
   refusal. `listing_constraint_description` (optional, default `true`)
@@ -346,10 +349,11 @@ Responses:
 | Situation                                                    | Response                               |
 | ------------------------------------------------------------ | -------------------------------------- |
 | no token                                                     | HTTP 401, `WWW-Authenticate: Bearer resource_metadata="<url>"` |
-| malformed, unknown `root_key_id`, bad signature, issuer not trusted for the server, expired (any method) | HTTP 401, `WWW-Authenticate: Bearer resource_metadata="<url>", error="invalid_token"` |
+| malformed, unknown `root_key_id`, bad signature, issuer not trusted for the server, expired, checks too costly to evaluate (any method) | HTTP 401, `WWW-Authenticate: Bearer resource_metadata="<url>", error="invalid_token"` |
 | tool not granted by the token's first block, removed by attenuation, or unknown | JSON-RPC error `-32602` (unknown tool) |
 | arguments do not match the tool's `inputSchema`              | tool result, `isError: true`           |
-| arguments or date fail the token's checks                    | tool result, `isError: true`           |
+| arguments or date fail the token's checks, or the arguments put the authorization past the cost budget | tool result, `isError: true` |
+| authorization stopped at `authorizer_max_time_ms`            | HTTP 503, JSON-RPC error `-32603`      |
 | non-tool method without `passthrough`, or with a token listing no tool of the server | HTTP 404, JSON-RPC error `-32601` |
 | server unreachable or rejecting the gateway's credentials    | HTTP 502                               |
 
@@ -359,8 +363,9 @@ line per failed check, naming its block and what the argument must be, e.g.
 one bare email address in example.com; send one bare address per item or
 argument, e.g. name@example.com``. Checks the framework does not compile are
 quoted as Datalog; any holder can read the token's checks anyway. A call
-that reaches `authorizer_max_time_ms` is told to send fewer items. Embedded
-servers give the same reasons. A tool the token does not grant gets
+whose arguments put the authorization past the cost budget is told to send
+fewer items. Embedded servers give the same reasons; a call they stop at
+the time limit gets JSON-RPC error `-32603`. A tool the token does not grant gets
 `-32602`, as it is also missing from `tools/list`.
 
 Tokens must carry the compiler version the issuer writes (`ad:compiler`),

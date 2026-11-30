@@ -6,7 +6,8 @@ Intention:
     grants no call; only for issuers with `catalog: true`), the server list
     (`GET /servers`, `catalog_index(true)`, per issuer), tool list refresh,
     authorized and refused tool calls (with the reason for the agent), the
-    configured authorizer time limit, the listing settings (description
+    configured authorizer time limit (a stop there answered 503, not refused),
+    the listing settings (description
     and keywords switched separately), the audience fact (`mcp:resource`),
     protected resource metadata (RFC 9728, readable from any origin) and its
     URL in 401 challenges,
@@ -56,6 +57,7 @@ from agentdiet import compression
 from agentdiet.audit import audit
 from agentdiet.biscuit import Biscuit, BiscuitBuilder, BlockBuilder
 from agentdiet.caveats import caveats as cv
+from agentdiet.resource_server import resource_server as rs
 from agentdiet_gateway import app as app_module
 from agentdiet_gateway import upstream as upstream_module
 from agentdiet_gateway.app import create_app
@@ -412,6 +414,19 @@ def test_configured_time_limit_is_used(config_dict, write_config, make_token, up
                                {"customer": "alice"})
     assert message["result"]["isError"] is False
     assert seen_list == [timedelta(milliseconds=50)]
+
+
+def test_call_stopped_at_the_time_limit_is_a_server_error(gateway, make_token, upstream,
+                                                         monkeypatch):
+    # a stop at the safety net says nothing of the token: a transient error
+    monkeypatch.setattr(app_module, "decide_call",
+                        lambda *args, **kwargs: rs.CallDecision(rs.LIMIT, rs.LIMIT_REASON))
+    response, message = call_tool(gateway, make_token([QUERY_POLICY]), "query_orders",
+                                  {"customer": "alice"})
+    assert response.status_code == 503
+    assert message["error"] == {"code": -32603, "message": rs.LIMIT_REASON}
+    assert not any(header_dict.get("mcp-method") == "tools/call"
+                   for header_dict in upstream["header_log_list"])
 
 
 def test_call_with_wrong_argument_type_is_tool_error(gateway, make_token):
