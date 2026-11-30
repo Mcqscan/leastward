@@ -1,0 +1,19 @@
+{
+  "name": "too_costly_rule",
+  "input": {
+    "token": "EosBCiEKB2V4YW1wbGUKBHRvb2wYAyIOCgwIBBIDGIAIEgMYgQgSJAgAEiDjkYkP0-uQtmRdjF2hyrsv_dhraRfqYqcllBao7xnZqRpAWx2VOsE_xh3FjSZxp57-gOY_fDv4WP-0boEMD32M6o7-kyLFQC4DLi90OrRzVLB8nLkBAZbafmjyTvT8RX4NABqLAQohCgFiCgF4CgFhGAMqFAoICIIIEgMIgwgSCAiECBIDCIMIEiQIABIgHDAwpKIuNnub4lmw9r8mPxx0ayq2hyU4SZ54BAVbB_8aQM81Co2xTmM_-C-J4Z-q94fCEmqJ6_r3SNKOyY3ExWGUG-PcjeWCV7urZm_cwq1WWp23KLUsAZcNy3FgXoaegg4iIgog7WpAVPx7_9biJfV8eEmL6Qv79By-CI6RdRFuCfghTb0=",
+    "blocks": [
+      "right(\"example\", \"tool\");\n",
+      "b($x) <- a($x);\n"
+    ],
+    "operation": "verify_token",
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp"
+  },
+  "expected": {
+    "outcome": "token_error",
+    "class": "too_costly",
+    "reason": "the token's checks are too costly to evaluate; the token cannot be used"
+  },
+  "notes": "A rule in an appended block: rejected."
+}

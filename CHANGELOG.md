@@ -8,6 +8,57 @@ changes are grouped by subproject, then by type (Added, Changed, Removed,
 Fixed, Security). Each entry says what now behaves differently and why it
 matters; the commits hold the implementation details.
 
+## 2026-11-30
+
+### rust/agentdiet
+
+#### Security
+
+- Profile 0.6.3. An authorization is estimated before Biscuit evaluates
+  anything (`cost`) and refused past `MAX_AUTHORIZATION_COST`: a holder
+  could append one hand-written check that took from 0.6 s to 82 s per
+  call (a join of a few dozen facts, thousands of patterns), since
+  Biscuit's time limit is only read between evaluation steps. Tokens
+  holding a rule, or a pattern other than the compiler's grammars, are
+  rejected as `too_costly`; a call past the budget is denied with cause
+  `cost` and a text telling the agent to send fewer items.
+- Compressed tokens decompress to 128 KiB at most (was 1 MiB): every
+  authorization loads the whole token.
+
+#### Changed
+
+- The authorizer time limit (`AUTHORIZER_MAX_TIME`) is 200 ms (was 20 ms),
+  a safety net behind the estimate, so that tokens within the budget are
+  no longer refused on a busy host or under a CPU quota. A stop at it
+  reads `the server is too busy to authorize this call; try again later`.
+- Verification evaluates only the token's expiry and audience checks, not
+  every check of the token; outcomes are unchanged.
+- `decide_call` reports a listing stopped at the time limit as `limit`, not
+  as an unknown tool.
+
+### python/agentdiet
+
+#### Added
+
+- `ts.estimate_call`, `ts.estimate_listing` and the cost constants;
+  `rs.CALL_COST_REASON`, `rs.TOO_COSTLY_TEXT`, the rejection class
+  `rs.TOO_COSTLY` and the denial cause `rs.COST`. An `AuthorizationError`
+  raised for cost has a `cost` attribute, `call` or `token`.
+
+### deployments/gateway
+
+#### Changed
+
+- A call stopped at the authorizer time limit is answered with HTTP 503
+  and JSON-RPC `-32603` instead of a tool error, as it says nothing about
+  the token; `authorizer_max_time_ms` defaults to 200.
+
+### benchmarks/load
+
+#### Added
+
+- The `join_bomb` case: one check joining 100 facts three times.
+
 ## 2026-11-27
 
 ### rust/agentdiet

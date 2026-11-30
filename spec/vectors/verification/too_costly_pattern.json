@@ -1,0 +1,19 @@
+{
+  "name": "too_costly_pattern",
+  "input": {
+    "token": "EosBCiEKB2V4YW1wbGUKBHRvb2wYAyIOCgwIBBIDGIAIEgMYgQgSJAgAEiAyPyDQ4Y8cnn6vGEgf_UcEIvXys7iatLbnbzwbyfie2hpALVyn6aBmE6dHcv9Q4jFGOrLSia1W9XKlMzEPdOdlAty_NqhmtjZ_xHB9zx8HzuG7zxZR-pawdbEI7bgeJAYGDxqSAQooCgFhCgNeYSQYAzIcChoKAggbGhQKBQoDGIIICgUKAxiDCAoEGgIICBIkCAASIIW5gglzjpWBv4Wt7FeIy-81UFdy6VY6ouYjkZbPHMRVGkCbpLg5biwOz5n9b9yplodlSS-Oj6EFLkvN8zdxfO4C_BAxiRerWvZ5dR3bpWZOf5KbVlYVYMeddBCCRCJgAx4OIiIKIAm58AWxUDPi1YLzf6SjNYp7p3AnomHt89oll7wUZ-uC",
+    "blocks": [
+      "right(\"example\", \"tool\");\n",
+      "check if \"a\".matches(\"^a$\");\n"
+    ],
+    "operation": "verify_token",
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp"
+  },
+  "expected": {
+    "outcome": "token_error",
+    "class": "too_costly",
+    "reason": "the token's checks are too costly to evaluate; the token cannot be used"
+  },
+  "notes": "A pattern no grammar of the compiler writes: rejected."
+}

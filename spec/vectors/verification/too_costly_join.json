@@ -1,0 +1,19 @@
+{
+  "name": "too_costly_join",
+  "input": {
+    "token": "EtsJCvAICgdleGFtcGxlCgR0b29sCgFhGAMiDgoMCAQSAxiACBIDGIEIIgkKBwiCCBICEAAiCQoHCIIIEgIQASIJCgcIgggSAhACIgkKBwiCCBICEAMiCQoHCIIIEgIQBCIJCgcIgggSAhAFIgkKBwiCCBICEAYiCQoHCIIIEgIQByIJCgcIgggSAhAIIgkKBwiCCBICEAkiCQoHCIIIEgIQCiIJCgcIgggSAhALIgkKBwiCCBICEAwiCQoHCIIIEgIQDSIJCgcIgggSAhAOIgkKBwiCCBICEA8iCQoHCIIIEgIQECIJCgcIgggSAhARIgkKBwiCCBICEBIiCQoHCIIIEgIQEyIJCgcIgggSAhAUIgkKBwiCCBICEBUiCQoHCIIIEgIQFiIJCgcIgggSAhAXIgkKBwiCCBICEBgiCQoHCIIIEgIQGSIJCgcIgggSAhAaIgkKBwiCCBICEBsiCQoHCIIIEgIQHCIJCgcIgggSAhAdIgkKBwiCCBICEB4iCQoHCIIIEgIQHyIJCgcIgggSAhAgIgkKBwiCCBICECEiCQoHCIIIEgIQIiIJCgcIgggSAhAjIgkKBwiCCBICECQiCQoHCIIIEgIQJSIJCgcIgggSAhAmIgkKBwiCCBICECciCQoHCIIIEgIQKCIJCgcIgggSAhApIgkKBwiCCBICECoiCQoHCIIIEgIQKyIJCgcIgggSAhAsIgkKBwiCCBICEC0iCQoHCIIIEgIQLiIJCgcIgggSAhAvIgkKBwiCCBICEDAiCQoHCIIIEgIQMSIJCgcIgggSAhAyIgkKBwiCCBICEDMiCQoHCIIIEgIQNCIJCgcIgggSAhA1IgkKBwiCCBICEDYiCQoHCIIIEgIQNyIJCgcIgggSAhA4IgkKBwiCCBICEDkiCQoHCIIIEgIQOiIJCgcIgggSAhA7IgkKBwiCCBICEDwiCQoHCIIIEgIQPSIJCgcIgggSAhA-IgkKBwiCCBICED8iCQoHCIIIEgIQQCIJCgcIgggSAhBBIgkKBwiCCBICEEIiCQoHCIIIEgIQQyIJCgcIgggSAhBEIgkKBwiCCBICEEUiCQoHCIIIEgIQRiIJCgcIgggSAhBHIgkKBwiCCBICEEgiCQoHCIIIEgIQSSIJCgcIgggSAhBKIgkKBwiCCBICEEsiCQoHCIIIEgIQTCIJCgcIgggSAhBNIgkKBwiCCBICEE4iCQoHCIIIEgIQTyIJCgcIgggSAhBQIgkKBwiCCBICEFEiCQoHCIIIEgIQUiIJCgcIgggSAhBTIgkKBwiCCBICEFQiCQoHCIIIEgIQVSIJCgcIgggSAhBWIgkKBwiCCBICEFciCQoHCIIIEgIQWCIJCgcIgggSAhBZIgkKBwiCCBICEFoiCQoHCIIIEgIQWyIJCgcIgggSAhBcIgkKBwiCCBICEF0iCQoHCIIIEgIQXiIJCgcIgggSAhBfIgkKBwiCCBICEGAiCQoHCIIIEgIQYSIJCgcIgggSAhBiIgkKBwiCCBICEGMSJAgAEiDx0guNWUPc3-WeVPe5Lfh39NGfsG85kp6-XP6xljAX9RpAEykahFtsJWYebTnFoje-1dIKRPjw5DFUpdkxui5Tf7oQXurlDF82ak6MZ9-bj_98YnDzv9e9RWmsEwPryAXDABqwAQpGCgF4CgF5CgF6GAMyOQo3CgIIGxIICIIIEgMIgwgSCAiCCBIDCIQIEggIgggSAwiFCBoTCgUKAwiDCAoECgIQAAoEGgIIABIkCAASIKsvv44Ie31tOhsUMHKgdE_LzncbAB7Cm3tpaUayW8YBGkAX_5juL_Q9qS8xgNie-_IU1paROYzb5F8MRdl7MKZ9CuKZghzWs-4fn0z0HbOn83Any27-shC5EHmb9YhJbwMPIiIKIJsy4esaXxg9Dz8W-HcAygqS-sOoQH20hh7QRjwFtgfh",
+    "blocks": [
+      "right(\"example\", \"tool\");\na(0);\na(1);\na(2);\na(3);\na(4);\na(5);\na(6);\na(7);\na(8);\na(9);\na(10);\na(11);\na(12);\na(13);\na(14);\na(15);\na(16);\na(17);\na(18);\na(19);\na(20);\na(21);\na(22);\na(23);\na(24);\na(25);\na(26);\na(27);\na(28);\na(29);\na(30);\na(31);\na(32);\na(33);\na(34);\na(35);\na(36);\na(37);\na(38);\na(39);\na(40);\na(41);\na(42);\na(43);\na(44);\na(45);\na(46);\na(47);\na(48);\na(49);\na(50);\na(51);\na(52);\na(53);\na(54);\na(55);\na(56);\na(57);\na(58);\na(59);\na(60);\na(61);\na(62);\na(63);\na(64);\na(65);\na(66);\na(67);\na(68);\na(69);\na(70);\na(71);\na(72);\na(73);\na(74);\na(75);\na(76);\na(77);\na(78);\na(79);\na(80);\na(81);\na(82);\na(83);\na(84);\na(85);\na(86);\na(87);\na(88);\na(89);\na(90);\na(91);\na(92);\na(93);\na(94);\na(95);\na(96);\na(97);\na(98);\na(99);\n",
+      "check if a($x), a($y), a($z), $x < 0;\n"
+    ],
+    "operation": "verify_token",
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp"
+  },
+  "expected": {
+    "outcome": "token_error",
+    "class": "too_costly",
+    "reason": "the token's checks are too costly to evaluate; the token cannot be used"
+  },
+  "notes": "A block whose check joins 100 facts three times: past the cost budget without any call fact, rejected before any check is evaluated."
+}

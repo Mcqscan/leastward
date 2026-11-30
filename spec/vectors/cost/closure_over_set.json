@@ -1,0 +1,100 @@
+{
+  "name": "closure_over_set",
+  "input": {
+    "token": "EosBCiEKB2V4YW1wbGUKBHRvb2wYAyIOCgwIBBIDGIAIEgMYgQgSJAgAEiCzXzxlMML0kCgNn5hv0ced43QiQcyJ7bN8anSHba3ZkxpADZnjhUjsX2684JkmInhqFyslCjcnpzlb_DXTBetVNxCnlG4-d1HggFNMtfwydz9oyVBXUUHwGGHTBg35FBrqBBqxAQpFCgF4GAYyPgo8CgIIGxo2ChQKEkoQCgIQAQoCEAIKAhADCgIQBAoYIhYIgggSBQoDCIIIEgQKAhAAEgQaAggBCgQaAggZEiQIABIguH-G_NCoJaAl4NIwuZL6TWbrCh7kisKUA0Y1lr0vyG8aQAHu1qe7BcHo1n6HSlWrAvjjAhAoxZOPCXCB7LP9IMIiNNcXj4d5urDAYv5VyhZB9MGABXbbu5CnIQJIWnop7Q0oASIiCiA9Ye9oJ35NINyTA4JsIkfS0Qn8_JAKcJ3PZ1PXHaCDww==",
+    "blocks": [
+      "right(\"example\", \"tool\");\n",
+      "check if [1, 2, 3, 4].all($x -> $x > 0);\n"
+    ],
+    "server": "example",
+    "tool": "tool",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "free text"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "open",
+            "closed",
+            "shipped"
+          ]
+        },
+        "count": {
+          "type": "integer"
+        },
+        "amount": {
+          "type": "number"
+        },
+        "flag": {
+          "type": "boolean"
+        },
+        "when": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "to": {
+          "type": "string",
+          "format": "email"
+        },
+        "url": {
+          "type": "string",
+          "format": "uri"
+        },
+        "file": {
+          "type": "string"
+        },
+        "branch": {
+          "type": "string"
+        },
+        "strings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "numbers": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "filter": {
+          "type": "object",
+          "properties": {
+            "limit": {
+              "type": "integer"
+            },
+            "region": {
+              "type": "string"
+            }
+          }
+        },
+        "page": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "text"
+      ]
+    },
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp",
+    "listing": true
+  },
+  "expected": {
+    "estimate": 75
+  },
+  "notes": "A closure runs once per element of its set."
+}

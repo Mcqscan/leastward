@@ -6,7 +6,7 @@ Intention:
     and `notes`, plus `spec/vectors/keys.json`, the fixed test key pair the
     tokens are signed with. Families: `normalization`, `projection`,
     `compilation`, `authorization`, `decompilation`, `listing`, `refusal`,
-    `verification`, `rejection`, `audit`. The case list below is the source;
+    `verification`, `rejection`, `audit`, `cost`. The case list below is the source;
     `expected` is what the reference computes for each input. The runner,
     `tests/test_vectors.py`, checks the files with no other knowledge.
 
@@ -86,6 +86,13 @@ Implementation details:
         refusal, the `code` of its `errors.PolicyError`
         (`errors.CODE_LIST`); a refusal of another class, or another
         message than the case expects, fails the generation;
+      - cost: `estimate`, the integer of `ts.estimate_call` (or
+        `ts.estimate_listing` for a listing) with the resource fact, and,
+        past `ts.MAX_AUTHORIZATION_COST`, `cost` (`call` or `token`, the
+        `cost` attribute of the `AuthorizationError` the authorization
+        raises before evaluating anything); `estimate` null and `cost`
+        `token` for a token the estimate refuses (a rule, a pattern outside
+        the compiler's grammars);
       - audit: `event`, the audit event (`agentdiet.audit.build_*`) of an
         `operation` at `time`, by an `emitter`, with `issuer_key_id`:
         `call` (`rs.decide_call`, then `call_decided`; arguments as JSON,
@@ -101,7 +108,7 @@ Implementation details:
         token). `audit_expect` (not written) is the part of the event the
         case is meant to show, and `hash_of` (not written) the canonical
         text whose SHA-256 the arguments hash must be.
-    - `spec/vectors/VERSION` (`0.6.2`), the version of the frozen case list,
+    - `spec/vectors/VERSION` (`0.6.3`), the version of the frozen case list,
       is written by hand, not by this script: once it is set, a change in
       any vector file is a profile change and bumps it.
     - files of a family that are not in the case list are deleted; the
@@ -171,7 +178,7 @@ from agentdiet.tool_schema import tool_schema as ts
 
 VECTOR_DIR = Path(__file__).resolve().parents[3] / "spec" / "vectors"
 FAMILY_LIST = ["normalization", "projection", "compilation", "authorization", "decompilation",
-               "listing", "refusal", "verification", "rejection", "audit"]
+               "listing", "refusal", "verification", "rejection", "audit", "cost"]
 KEY_SEED_TEXT = "agentdiet profile vectors: test key, public, never trusted"
 REPOSITORY_DIR = VECTOR_DIR.parents[1]
 # per family, the paths of `expected` that follow the compiled text and the
@@ -1143,6 +1150,136 @@ COST_MAX_ITEMS = cv.MAX_PATTERN_COST // (cv.PATTERN_BASE_COST
 def get_cost(item_count, pattern_length=EMAIL_PATTERN_LENGTH):
     """Return the estimated cost of one string type on item_count items, as the compiler does."""
     return (cv.PATTERN_BASE_COST + cv.PATTERN_CHARACTER_COST * pattern_length) * item_count
+
+
+# ---------------------------------------------------------------- cost
+
+
+def get_escaped_pattern(constraint):
+    """Return the pattern of a constraint, escaped for a Datalog string literal."""
+    return cv.get_pattern(constraint).replace("\\", "\\\\")
+
+
+def get_cost_case_list():
+    """Return the cases of the cost estimate of an authorization (section 7.6)."""
+    case_list = []
+    c = get_constraint
+    email = c("email_in_domain", ["strings"], domains=["example.com"])
+    pattern = get_escaped_pattern(cv.EmailInDomain(path=["x"], domains=["example.com"]))
+    right = f'right("{SERVER}", "{TOOL}");'
+
+    def add(name, token, arguments, notes, cost=None):
+        call_input = {"server": SERVER, "tool": TOOL, "schema": SCHEMA, "time": NOW,
+                      "resource": RESOURCE}
+        if arguments is None:
+            call_input["listing"] = True
+        else:
+            call_input["arguments"] = arguments
+        expect = {} if cost is None else {"cost": cost}
+        case_list.append({"name": name, "notes": notes, "token": token, "input": call_input,
+                          "expect": expect})
+
+    def source(text, *block_text_list):
+        return {"grant_source": text, "blocks": [{"source": block_text}
+                                                 for block_text in block_text_list]}
+
+    def addresses(count):
+        return [f"user{index}@example.com" for index in range(count)]
+
+    # compiled tokens: the estimate of their checks with the call's facts
+    plain = get_grant([get_policy([c("equals", ["text"], value="hello")])])
+    add("compiled_equals_call", plain, {"text": "hello"},
+        "A compiled grant of one constraint and a call: the scans of every check over the "
+        "facts in scope, and one comparison.")
+    add("compiled_equals_listing", plain, None,
+        "The same token at a listing: no argument fact, fewer facts to scan.")
+    items = get_grant([get_policy([email, c("max_items", ["strings"], max=COST_MAX_ITEMS)])])
+    add("compiled_items_few", items, {"text": "a", "strings": addresses(2)},
+        "Two items: the pattern is priced once per item.")
+    add("compiled_items_guarded", items,
+        {"text": "a", "strings": addresses(2), "numbers": list(range(50))},
+        "Fifty items of another array: the guard `$p.starts_with([\"strings\"])` lets none of "
+        "them reach the pattern; they only add facts to scan.")
+    add("compiled_items_at_bound", items, {"text": "a", "strings": addresses(COST_MAX_ITEMS)},
+        "A block at the compiler's budget, the array filled to its bound: within the "
+        "authorization budget.")
+    two_blocks = with_blocks(items, get_caveat([get_policy(
+        [email, c("max_items", ["strings"], max=COST_MAX_ITEMS)])]))
+    add("two_blocks_at_bound", two_blocks, {"text": "a", "strings": addresses(COST_MAX_ITEMS)},
+        "A grant and an attenuation at the compiler's budget, the array filled to their bound: "
+        "the scans and operations the compiler's model leaves out put it past the budget; the "
+        "call is too costly, not the token.", cost="call")
+    add("two_blocks_fewer_items", two_blocks,
+        {"text": "a", "strings": addresses(COST_MAX_ITEMS * 3 // 4)},
+        "The same token with three quarters of the items: within the budget.")
+
+    # hand-written checks
+    fact_text = "".join(f"a({index});" for index in range(100))
+    add("join_three_way", source(f"{right}\n{fact_text}",
+                                 "check if a($x), a($y), a($z), $x < 0;"), None,
+        "A check joining 100 facts three times: a million bindings, past the budget "
+        "whatever the call.", cost="token")
+    add("join_two_way", source(f"{right}\n{fact_text}", "check if a($x), a($y), $x < 0;"), None,
+        "Joining them twice: ten thousand bindings, within the budget.")
+    many_fact_text = "".join(f"a({index});" for index in range(400))
+    add("matches_per_binding", source(f"{right}\n{many_fact_text}",
+                                      f'check if a($x), "u@example.com".matches("{pattern}");'),
+        None, "A pattern evaluated once per fact of 400: past the budget whatever the call.",
+        cost="token")
+    add("constant_term", source(f"{right}\n{fact_text}", "check if a(5);"), None,
+        "A constant term narrows the facts a predicate binds to: one binding.")
+    add("variable_term", source(f"{right}\n{fact_text}", "check if a($x), $x == 5;"), None,
+        "A variable and a comparison: one binding per fact, each running the expression.")
+    add("scope_default", source(right, fact_text, "check if a($x), $x == 5;"), None,
+        "A block sees the authority block, itself and the authorizer: the facts of block 1 "
+        "are not in the scope of block 2.")
+    add("scope_previous", source(right, fact_text, "check if a($x), $x == 5 trusting previous;"),
+        None, "With `trusting previous`, block 2 sees the facts of block 1 too.")
+    add("closure_over_set", source(right, "check if [1, 2, 3, 4].all($x -> $x > 0);"), None,
+        "A closure runs once per element of its set.")
+    add("string_concatenation", source(f'{right}\ns("abcdefgh");',
+                                       "check if s($x), ($x + $x).length() > 0;"), None,
+        "A concatenation is bounded by the sum of its operands' lengths.")
+
+    # tokens the estimate refuses
+    add("rule", source(right, "b($x) <- a($x);"), None,
+        "A rule in any block: the token is refused.", cost="token")
+    add("pattern_outside_grammars", source(right, 'check if "aaa".matches("^(a{100}){100}$");'),
+        None, "A pattern no grammar of the compiler writes: the token is refused.", cost="token")
+    add("pattern_not_literal", source(f'{right}\np("^a$");', 'check if p($p), "a".matches($p);'),
+        None, "A pattern read from a fact, not written just before `.matches()`: the token is "
+              "refused.", cost="token")
+    return case_list
+
+
+def compute_cost(case_input, _):
+    token = load_token(case_input["token"])
+    argument_dict = {"extra_fact_list": [get_resource_fact(case_input["resource"])],
+                     "now": parse_time(case_input["time"])}
+    server, tool, schema = case_input["server"], case_input["tool"], case_input["schema"]
+
+    def authorize():
+        if case_input.get("listing"):
+            ts.authorize_listing(token, server, tool, schema, **argument_dict)
+        else:
+            ts.authorize_call(token, server, tool, case_input["arguments"], schema,
+                              **argument_dict)
+
+    try:
+        if case_input.get("listing"):
+            estimate = ts.estimate_listing(token, server, tool, schema, **argument_dict)
+        else:
+            estimate = ts.estimate_call(token, server, tool, case_input["arguments"], schema,
+                                        **argument_dict)
+    except AuthorizationError as error:
+        return {"estimate": None, "cost": error.cost}
+    if estimate <= ts.MAX_AUTHORIZATION_COST:
+        return {"estimate": estimate}
+    try:
+        authorize()
+    except AuthorizationError as error:
+        return {"estimate": estimate, "cost": error.cost}
+    raise AssertionError(f"allowed past the budget: {case_input!r}")
 
 
 # ---------------------------------------------------------------- rejection
@@ -2436,6 +2573,14 @@ def get_refusal_case_list():
          "to": "a@evil.com"},
         "One line per failed check, in the authorizer's order, joined within 300 "
         "characters; the rest counted.", "denied")
+    email = c("email_in_domain", ["strings"], domains=["example.com"])
+    bounded = get_policy([email, c("max_items", ["strings"], max=COST_MAX_ITEMS)])
+    add("call_past_cost_budget", with_blocks(get_grant([bounded]), get_caveat([bounded])),
+        {"text": "a", "strings": [f"user{index}@example.com"
+                                  for index in range(COST_MAX_ITEMS)]},
+        "A grant and an attenuation at the compiler's budget, the array filled to their "
+        "bound: past the authorization's cost budget before anything is evaluated; fewer "
+        "items pass.", "denied")
     return case_list
 
 
@@ -2467,6 +2612,16 @@ def get_verification_case_list():
     # verification: the compiler version and the expiry, as token errors
     add_verify("compiled_grant", grant, "A grant of the current compiler, before its expiry.",
                verified)
+    too_costly = rs.TOO_COSTLY_TEXT
+    hundred_facts = "".join(f"a({index});" for index in range(100))
+    add_verify("too_costly_join", source(f"{right}\n{hundred_facts}",
+                                         "check if a($x), a($y), a($z), $x < 0;"),
+               "A block whose check joins 100 facts three times: past the cost budget without "
+               "any call fact, rejected before any check is evaluated.", too_costly)
+    add_verify("too_costly_rule", source(right, "b($x) <- a($x);"),
+               "A rule in an appended block: rejected.", too_costly)
+    add_verify("too_costly_pattern", source(right, 'check if "a".matches("^a$");'),
+               "A pattern no grammar of the compiler writes: rejected.", too_costly)
     add_verify("outdated_compiler", source(f"ad:compiler(2);\n{right}"),
                "An authority block naming only older compilers is a token error: the holder "
                "must get a new token.", outdated)
@@ -3276,6 +3431,7 @@ CASE_LIST_BY_FAMILY = {
     "verification": get_verification_case_list,
     "rejection": get_rejection_case_list,
     "audit": get_audit_case_list,
+    "cost": get_cost_case_list,
 }
 COMPUTE_BY_FAMILY = {
     "normalization": compute_normalization,
@@ -3288,6 +3444,7 @@ COMPUTE_BY_FAMILY = {
     "verification": compute_verification,
     "rejection": compute_rejection,
     "audit": compute_audit,
+    "cost": compute_cost,
 }
 
 

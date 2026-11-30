@@ -2,6 +2,19 @@
 
 Changes to the profile ([`profile.md`](profile.md)) and its conformance vectors ([`vectors/`](vectors/)), one section per version, newest first. Every change to a vector or a normative rule makes a new version (section 1.3 of the profile); corrections that change no rule are listed under the version they were made in, as "Editorial". Changes to the reference implementation are in the repository's own changelog.
 
+## 0.6.3 (2026-11-30)
+
+A bound on what one authorization costs, the same on every host. Biscuit implementations read their clock between evaluation steps only, so the time limit of section 7.5 did not stop one costly check midway: a holder could append a block of one check joining 40 facts five times (1 KB) or evaluating 20 000 patterns (7 KB compressed) and make each call cost from 0.6 s to 82 s, and blocks at the compiler's budget were refused for the time limit on a busy host or under a CPU quota. No compiled text, compiler, projection or compressed form version changes.
+
+- **Cost estimate** (new section 7.6): before Biscuit evaluates anything, an authorizer estimates the authorization's cost from the token's statements and the authorization's facts (scans, bindings, expression operations, patterns), in hundredths of a microsecond of the reference runner, and refuses one past `MAX_AUTHORIZATION_COST` (2 000 000, twice `MAX_PATTERN_COST`). Two readers compute the same integer. Section 5.6 refers to it for blocks that add up.
+- **Too costly tokens** (sections 7.1, 7.6, 10.8): a token holding a rule, a `.matches()` whose pattern is not a literal of the compiler's grammars, or whose estimate without any authorizer fact is past the budget, is a token error at verification, class `too_costly`, text `the token's checks are too costly to evaluate; the token cannot be used`.
+- **Calls past the budget** (sections 7.6, 8.4, 10.6): denied before evaluation, cause `cost`, text `the call is too large for the token's checks; send fewer items per call`. A grant and an attenuation at the compiler's block budget fit unless the call fills both to their item bounds.
+- **Verification** (section 7.1): the expiry and audience step evaluates only the token's checks of those shapes; outcomes are unchanged, since failures of other checks never counted.
+- **Limits** (section 7.5): the time limit is a safety net behind the estimate; the reference's is 200 ms (was 20 ms). A stop there says nothing about the token: the text is now `the server is too busy to authorize this call; try again later` (was `the call is too large for the token's checks (time limit reached); send fewer items per call`), and an HTTP authorizer SHOULD answer it as a transient error (503, `-32603`).
+- **Decompressed size** (section 6.7): `MAX_TOKEN_BYTES` is 131 072 (was 1 048 576). Every authorization loads the whole token (about 43 ns per byte), so its size is a cost of its own. A grant of 256 tools of one constraint (100 KB) fits; the overhead benchmarks' largest grant, 64 tools of 16 constraints (149 KB), no longer does.
+- `emitter.profile` of audit events is `"0.6.3"`.
+- **Vectors**: 703 cases (`cost` 19, a new family; `verification` 42, `refusal` 67, the others unchanged); `vectors/VERSION` 0.6.3. Added: the `cost` family, `verification/too_costly_join`, `verification/too_costly_rule`, `verification/too_costly_pattern`, `refusal/call_past_cost_budget`. `verification/compressed_past_cap` is regenerated at the new cap. The 44 `audit` cases that expect an event change with `emitter.profile`.
+
 ## 0.6.2 (2026-11-27)
 
 Two cases the rules decided but no vector pinned, where the reference implementation decided them otherwise; both found by the property tests. No compiled text, compiler, projection or compressed form changes.

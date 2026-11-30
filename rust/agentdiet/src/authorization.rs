@@ -200,15 +200,8 @@ fn run(
     fact_list: Vec<Fact>,
     options: &AuthorizeOptions,
 ) -> Result<Authorizer, AuthorizeError> {
-    let mut fact_list = fact_list;
-    fact_list.extend(options.extra_fact_list.iter().cloned());
-    let token_cost = match &options.token_cost {
-        Some(token_cost) => Arc::clone(token_cost),
-        None => Arc::new(
-            TokenCost::new(token)
-                .map_err(|error| AuthorizeError::TooCostly(CostDenial::Token(Some(error))))?,
-        ),
-    };
+    let token_cost = get_token_cost(token, options)
+        .map_err(|error| AuthorizeError::TooCostly(CostDenial::Token(Some(error))))?;
     check_cost(&token_cost, &fact_list).map_err(AuthorizeError::TooCostly)?;
 
     let check_list =
@@ -230,9 +223,11 @@ pub fn authorize_call(
     schema: &Value,
     options: &AuthorizeOptions,
 ) -> Result<Authorizer, AuthorizeError> {
-    let fact_list = projection::get_fact_list(server, tool, arguments, schema, options.now)
-        .map_err(AuthorizeError::Facts)?;
-    run(token, fact_list, options)
+    run(
+        token,
+        get_call_fact_list(server, tool, arguments, schema, options)?,
+        options,
+    )
 }
 
 /// Authorizes a tool whatever its arguments, e.g. to list it:
@@ -244,11 +239,82 @@ pub fn authorize_listing(
     schema: &Value,
     options: &AuthorizeOptions,
 ) -> Result<Authorizer, AuthorizeError> {
+    run(
+        token,
+        get_listing_fact_list(server, tool, schema, options)?,
+        options,
+    )
+}
+
+/// The facts `authorize_call` gives the authorizer, the caller's included.
+fn get_call_fact_list(
+    server: &str,
+    tool: &str,
+    arguments: &Value,
+    schema: &Value,
+    options: &AuthorizeOptions,
+) -> Result<Vec<Fact>, AuthorizeError> {
+    let mut fact_list = projection::get_fact_list(server, tool, arguments, schema, options.now)
+        .map_err(AuthorizeError::Facts)?;
+    fact_list.extend(options.extra_fact_list.iter().cloned());
+    Ok(fact_list)
+}
+
+/// The facts `authorize_listing` gives the authorizer, the caller's
+/// included.
+fn get_listing_fact_list(
+    server: &str,
+    tool: &str,
+    schema: &Value,
+    options: &AuthorizeOptions,
+) -> Result<Vec<Fact>, AuthorizeError> {
     let schema_hash = schema::get_schema_hash(schema)
         .map_err(|error| AuthorizeError::Facts(FactError::Schema(error)))?;
     let mut fact_list = projection::get_context_fact_list(server, tool, &schema_hash, options.now);
     fact_list.push(projection::make_fact("mcp:listing", vec![Term::Bool(true)]));
-    run(token, fact_list, options)
+    fact_list.extend(options.extra_fact_list.iter().cloned());
+    Ok(fact_list)
+}
+
+fn get_token_cost(
+    token: &Biscuit,
+    options: &AuthorizeOptions,
+) -> Result<Arc<TokenCost>, CostError> {
+    match &options.token_cost {
+        Some(token_cost) => Ok(Arc::clone(token_cost)),
+        None => TokenCost::new(token).map(Arc::new),
+    }
+}
+
+/// The cost estimate (section 7.6) of `authorize_call` with these
+/// arguments, before anything is evaluated; `AuthorizeError::TooCostly`
+/// for a token the estimate refuses.
+pub fn estimate_call(
+    token: &Biscuit,
+    server: &str,
+    tool: &str,
+    arguments: &Value,
+    schema: &Value,
+    options: &AuthorizeOptions,
+) -> Result<u64, AuthorizeError> {
+    let fact_list = get_call_fact_list(server, tool, arguments, schema, options)?;
+    let token_cost = get_token_cost(token, options)
+        .map_err(|error| AuthorizeError::TooCostly(CostDenial::Token(Some(error))))?;
+    Ok(token_cost.estimate(&fact_list))
+}
+
+/// The cost estimate (section 7.6) of `authorize_listing`.
+pub fn estimate_listing(
+    token: &Biscuit,
+    server: &str,
+    tool: &str,
+    schema: &Value,
+    options: &AuthorizeOptions,
+) -> Result<u64, AuthorizeError> {
+    let fact_list = get_listing_fact_list(server, tool, schema, options)?;
+    let token_cost = get_token_cost(token, options)
+        .map_err(|error| AuthorizeError::TooCostly(CostDenial::Token(Some(error))))?;
+    Ok(token_cost.estimate(&fact_list))
 }
 
 /// The failed checks of a denial, in the order Biscuit reports them; empty

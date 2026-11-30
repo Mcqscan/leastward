@@ -302,6 +302,57 @@ fn authorize_listing(
         .map_err(|error| authorize_error(py, error))
 }
 
+/// The cost estimate (section 7.6) of `authorize_call` with these
+/// arguments, as an integer in hundredths of a microsecond.
+#[catch_panics]
+#[pyfunction]
+#[pyo3(signature = (token, server_name, tool_name, arguments_dict, schema_dict,
+                    extra_fact_list=None, now=None))]
+#[allow(clippy::too_many_arguments)]
+fn estimate_call(
+    py: Python<'_>,
+    token: &PyBiscuit,
+    server_name: &str,
+    tool_name: &Bound<'_, PyString>,
+    arguments_dict: &Bound<'_, PyAny>,
+    schema_dict: &Bound<'_, PyAny>,
+    extra_fact_list: Option<Vec<PyRef<'_, PyFact>>>,
+    now: Option<&Bound<'_, PyAny>>,
+) -> PyResult<u64> {
+    let tool = tool_name_from_py(py, tool_name)?;
+    let arguments = json_from_py(arguments_dict)?;
+    let schema = json_from_py(schema_dict)?;
+    let options = read_options(extra_fact_list, None, None, None, now)?;
+    let options = with_token_cost(options, token);
+    let token = &token.0;
+    py.detach(|| {
+        authorization::estimate_call(token, server_name, &tool, &arguments, &schema, &options)
+    })
+    .map_err(|error| authorize_error(py, error))
+}
+
+/// The cost estimate (section 7.6) of `authorize_listing`.
+#[catch_panics]
+#[pyfunction]
+#[pyo3(signature = (token, server_name, tool_name, schema_dict, extra_fact_list=None,
+                    now=None))]
+fn estimate_listing(
+    py: Python<'_>,
+    token: &PyBiscuit,
+    server_name: &str,
+    tool_name: &str,
+    schema_dict: &Bound<'_, PyAny>,
+    extra_fact_list: Option<Vec<PyRef<'_, PyFact>>>,
+    now: Option<&Bound<'_, PyAny>>,
+) -> PyResult<u64> {
+    let schema = json_from_py(schema_dict)?;
+    let options = read_options(extra_fact_list, None, None, None, now)?;
+    let options = with_token_cost(options, token);
+    let token = &token.0;
+    py.detach(|| authorization::estimate_listing(token, server_name, tool_name, &schema, &options))
+        .map_err(|error| authorize_error(py, error))
+}
+
 /// An authorizer carried out of a section without the GIL.
 struct AuthorizerBox(biscuit_auth::Authorizer);
 
@@ -585,6 +636,19 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(holds_surrogate, module)?)?;
     module.add_function(wrap_pyfunction!(authorize_call, module)?)?;
     module.add_function(wrap_pyfunction!(authorize_listing, module)?)?;
+    module.add_function(wrap_pyfunction!(estimate_call, module)?)?;
+    module.add_function(wrap_pyfunction!(estimate_listing, module)?)?;
+    module.add(
+        "MAX_AUTHORIZATION_COST",
+        agentdiet::cost::MAX_AUTHORIZATION_COST,
+    )?;
+    module.add("SCAN_COST", agentdiet::cost::SCAN_COST)?;
+    module.add("OP_COST", agentdiet::cost::OP_COST)?;
+    module.add(
+        "INPUT_CHARACTER_COST",
+        agentdiet::cost::INPUT_CHARACTER_COST,
+    )?;
+    module.add("ELEMENT_COST", agentdiet::cost::ELEMENT_COST)?;
     module.add_function(wrap_pyfunction!(get_compiler_check, module)?)?;
     module.add_function(wrap_pyfunction!(is_compiler_check, module)?)?;
     module.add_function(wrap_pyfunction!(get_authorizer_check_list, module)?)?;

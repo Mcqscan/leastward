@@ -22,6 +22,7 @@ use agentdiet::audit::{self, EmitterInfo, Issuance, TokenInfo};
 use agentdiet::authorization::{self, AuthorizeError, AuthorizeOptions, CostDenial, Origin};
 use agentdiet::compiler::{self, ToolSchema};
 use agentdiet::compression;
+use agentdiet::cost::MAX_AUTHORIZATION_COST;
 use agentdiet::date;
 use agentdiet::decompiler::{self, RecognizedCheck};
 use agentdiet::errors::PolicyError;
@@ -1041,5 +1042,76 @@ fn audit() {
             }
         };
         expect_equal(&event, expected.get("event").unwrap(), "event")
+    });
+}
+
+#[test]
+fn cost() {
+    run_family("cost", |input, expected| {
+        let token = load_token(input)?;
+        let options = AuthorizeOptions {
+            extra_fact_list: vec![projection::make_fact(
+                "mcp:resource",
+                vec![biscuit_auth::builder::Term::Str(
+                    text(input, "resource").to_owned(),
+                )],
+            )],
+            ..AuthorizeOptions::at(parse_time(text(input, "time")))
+        };
+        let is_listing = input.get("listing") == Some(&Value::Bool(true));
+        let (server, tool, schema) = (
+            text(input, "server"),
+            text(input, "tool"),
+            input.get("schema").unwrap(),
+        );
+        let cost_text = |denial: &CostDenial| match denial {
+            CostDenial::Call => Value::string("call"),
+            CostDenial::Token(_) => Value::string("token"),
+        };
+        let estimate = if is_listing {
+            authorization::estimate_listing(&token, server, tool, schema, &options)
+        } else {
+            let arguments = input.get("arguments").unwrap();
+            authorization::estimate_call(&token, server, tool, arguments, schema, &options)
+        };
+        let estimate = match estimate {
+            Ok(estimate) => estimate,
+            Err(AuthorizeError::TooCostly(denial)) => {
+                let actual = object(vec![
+                    ("estimate", Value::Null),
+                    ("cost", cost_text(&denial)),
+                ]);
+                return expect_equal(&actual, expected, "cost");
+            }
+            Err(error) => return Err(format!("not estimated: {error:?}")),
+        };
+        let estimate_value = Value::Number(agentdiet::json::Number::from_json_text(
+            estimate.to_string(),
+        ));
+        if estimate <= MAX_AUTHORIZATION_COST {
+            return expect_equal(
+                &object(vec![("estimate", estimate_value)]),
+                expected,
+                "cost",
+            );
+        }
+
+        let outcome = if is_listing {
+            authorization::authorize_listing(&token, server, tool, schema, &options)
+        } else {
+            let arguments = input.get("arguments").unwrap();
+            authorization::authorize_call(&token, server, tool, arguments, schema, &options)
+        };
+        match outcome {
+            Err(AuthorizeError::TooCostly(denial)) => expect_equal(
+                &object(vec![
+                    ("estimate", estimate_value),
+                    ("cost", cost_text(&denial)),
+                ]),
+                expected,
+                "cost",
+            ),
+            other => Err(format!("past the budget, not refused for cost: {other:?}")),
+        }
     });
 }
