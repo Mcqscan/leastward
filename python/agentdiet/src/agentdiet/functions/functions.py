@@ -21,6 +21,9 @@ Intention:
       function is declared `token_required=False`.
     - audit events of the checked calls and of the narrowings, in the shape
       the gateway emits them, to a sink `set_audit` chooses.
+    - budgets: `function.arg("amount").total_at_most(500)` and
+      `function.max_calls(3)` limit a function across calls; `set_ledger`
+      sets the ledger that keeps the totals, for the whole process.
 
 Implementation details:
     - the profile's vocabulary is MCP's: a token grants `right(server,
@@ -67,13 +70,21 @@ Implementation details:
       `right` facts, in every namespace; one not registered in this process
       raises `RegistryError` (`UNREGISTERED`), since a caveat block that
       does not list it would drop it.
+    - budgets (`agentdiet.budgets`): the ledger of `set_ledger` (None by
+      default: budgeted functions are refused, never counted in a ledger
+      chosen silently) spends a call's budgets after the decision and
+      before the body, never refunded, through `budgets.decide_and_spend`;
+      an exhausted budget raises `CallDeniedError` with cause `budget`, an
+      unavailable ledger with cause `ledger_unavailable`. Expired entries
+      stay until the application calls the ledger's `delete_expired`.
     - `async def` functions get an `AsyncDietFunction`, whose calls return a
       coroutine: the check runs when it is awaited, on the event loop.
       `inspect.iscoroutinefunction` is False for it.
     - audit events (`agentdiet.audit`), to the sink of `set_audit` (default:
       one JSON line per event on the `agentdiet.audit` logger, at INFO):
       - `call_decided` for each checked call, before the body runs (kind
-        `server`: the decision is the resource server's), arguments hashed,
+        `server`: the decision is the resource server's), with the decision
+        once its budgets are spent, arguments hashed,
         copied with `copy_arguments`; `token_rejected` for a token that
         expired; `request_rejected` for arguments the authorizer refuses to
         read (`ts.InvalidRequestError`: a surrogate, nesting too deep), with
@@ -124,6 +135,10 @@ Usage tips:
     transfer.call(token, amount=3)  # the same check, without `using`
 
     set_audit("billing-worker", sink=queue.put_nowait, fail_closed=True)
+
+    set_ledger(InMemoryLedger())   # from agentdiet.budgets
+    token = grant(transfer.allow(transfer.arg("amount").total_at_most(500),
+                                 transfer.max_calls(20)), private_key=...)
 """
 
 import contextlib
@@ -142,6 +157,7 @@ from pydantic_core import to_jsonable_python
 
 from agentdiet.audit import audit
 from agentdiet.biscuit import AuthorizerBuilder, Rule
+from agentdiet.budgets import budgets as bd
 from agentdiet.caveats import caveats as cv
 from agentdiet.caveats import errors
 from agentdiet.resource_server import resource_server as rs
@@ -183,6 +199,8 @@ def _make_audit_settings(name, sink, copy_arguments, fail_closed):
 
 
 _audit_settings = _make_audit_settings(DEFAULT_EMITTER_NAME, None, False, False)
+# the budget ledger of `set_ledger`; None refuses budgeted functions
+_ledger = None
 
 
 class RegistryError(LookupError):
@@ -195,10 +213,10 @@ class RegistryError(LookupError):
 
 @dataclass(frozen=True)
 class ArgumentConstraint:
-    """A constraint on one argument of a decorated function.
+    """A constraint of a decorated function: on one argument, or on its calls.
 
     Attributes:
-        function (DietFunction): The function whose argument it constrains.
+        function (DietFunction): The function it constrains.
         constraint (Constraint): The constraint, e.g. `cv.AtMost`.
     """
 
@@ -292,6 +310,13 @@ class Argument:
         """Every item of the array argument is one of `values`."""
         return self._build(cv.AllItemsIn, values=list(values))
 
+    def total_at_most(self, maximum, required=True):
+        """Over the calls, the numeric argument adds up to at most `maximum` (a budget).
+
+        With `required=False`, a call without the argument counts 0.
+        """
+        return self._build(cv.TotalAtMost, max=maximum, required=required)
+
 
 class DietFunction:
     """A decorated function: a tool of the profile, authorized on each call.
@@ -367,6 +392,12 @@ class DietFunction:
 
         return Argument(self, path_list)
 
+    def max_calls(self, maximum):
+        """Return the budget of at most `maximum` calls of the function."""
+        constraint = cv.MaxCalls(max=maximum)
+        cv.compile_constraint(constraint, self.schema)
+        return ArgumentConstraint(self, constraint)
+
     def allow(self, *argument_constraints):
         """Return the function's `ToolPolicy`, under the given constraints.
 
@@ -404,10 +435,12 @@ class DietFunction:
         bound = self.signature.bind(*args, **kwargs)
         bound.apply_defaults()
         arguments_dict = to_jsonable_python(dict(bound.arguments))
-        emitter = _audit_settings.server_emitter
+        audit_settings = _audit_settings
+        emitter = audit_settings.server_emitter
         try:
-            decision = rs.decide_call(token, self.namespace, self.name, arguments_dict,
-                                      self.schema, self.namespace)
+            decision = bd.decide_and_spend(token, self.namespace, self.name, arguments_dict,
+                                           self.schema, self.namespace, _ledger, emitter,
+                                           copy_arguments=audit_settings.copy_arguments)
         except rs.TokenError as error:
             emitter.token_rejected(error.rejection_class, self.namespace, self.namespace, token)
             raise
@@ -415,9 +448,6 @@ class DietFunction:
             emitter.request_rejected(token, None, error.code, self.namespace, self.namespace)
             raise
 
-        emitter.call_decided(token, None, self.namespace, self.name, self.namespace,
-                             arguments_dict, decision,
-                             copy_arguments=_audit_settings.copy_arguments)
         if decision.is_allowed:
             return
 
@@ -584,6 +614,18 @@ def set_audit(name=DEFAULT_EMITTER_NAME, sink=None, copy_arguments=False, fail_c
     """
     global _audit_settings
     _audit_settings = _make_audit_settings(name, sink, copy_arguments, fail_closed)
+
+
+def set_ledger(ledger):
+    """Set the budget ledger of the decorated functions, for the whole process.
+
+    Args:
+        ledger (budgets.Ledger | None): Keeps the totals of the tokens'
+            budgets (e.g. `budgets.InMemoryLedger()`); None, the default,
+            refuses calls of budgeted functions.
+    """
+    global _ledger
+    _ledger = ledger
 
 
 @contextlib.contextmanager
