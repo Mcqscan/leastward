@@ -8,7 +8,9 @@ Intention:
 Implementation details:
     - properties:
       - keywords never stricter than the token: every call the token
-        allows validates against the annotated `inputSchema`;
+        allows validates against the annotated `inputSchema`; with budgets,
+        every first call a ledger allows (its totals still 0) does too
+        (`minimum` 0 and `maximum` the limit);
       - the description suffix stays within `description_max_length`,
         unless not even its first line fits (section 8.5);
       - a tool a caveat block leaves out is not listed, and its calls are
@@ -20,6 +22,7 @@ Usage tips:
 
 import re
 
+from agentdiet.budgets import InMemoryLedger, spend
 from agentdiet.caveats import caveats as cv
 from agentdiet.resource_server import listing
 from agentdiet.resource_server import resource_server as rs
@@ -63,6 +66,20 @@ def test_allowed_calls_validate_against_the_annotated_schema(grant, caveat, argu
         return
     token = token.append(block)
     if not is_allowed(token, arguments):
+        return
+    annotated_schema = annotate(token)["inputSchema"]
+    validator = validator_for(annotated_schema)(annotated_schema)
+    assert validator.is_valid(arguments), list(validator.iter_errors(arguments))
+
+
+@given(grant=policies(budgets=True), arguments=calls())
+def test_first_calls_a_ledger_allows_validate_against_the_annotated_schema(grant, arguments):
+    token = grant_token([grant])
+    if token is None:
+        return
+    decision = rs.decide_call(token, SERVER_NAME, TOOL_NAME, arguments, SCHEMA, RESOURCE_URI,
+                              now=NOW, has_ledger=True)
+    if not spend(decision, InMemoryLedger()).is_allowed:
         return
     annotated_schema = annotate(token)["inputSchema"]
     validator = validator_for(annotated_schema)(annotated_schema)
