@@ -811,6 +811,23 @@ pub struct TokenCost {
     fixed_check_list: Vec<String>,
 }
 
+/// Whether a check is no larger than the expiry and audience checks the
+/// compiler writes: one query of one predicate and at most one expression
+/// of three operations.
+fn is_small_check(check: &schema::Check) -> bool {
+    match check.queries.as_slice() {
+        [query] => {
+            query.body.len() == 1
+                && query.expressions.len() <= 1
+                && query
+                    .expressions
+                    .iter()
+                    .all(|expression| expression.ops.len() <= 3)
+        }
+        _ => false,
+    }
+}
+
 impl TokenCost {
     /// Reads a verified token's blocks.
     ///
@@ -863,13 +880,20 @@ impl TokenCost {
 
             let block_scope = read_scope(&snapshot_block.scope).unwrap_or(Scope::Authority);
             for check in &snapshot_block.checks {
-                let rendered =
-                    proto_check_to_token_check(check, snapshot_block.version.unwrap_or(0))
-                        .map(|check| symbols.print_check(&check))
-                        .map_err(format_error)?;
-                if compiler::is_expiry_check(&rendered) || compiler::is_resource_check(&rendered) {
-                    fixed_check_list.push(rendered);
+                // Biscuit prints long expressions in quadratic time: only
+                // checks the size of the expiry or audience check are printed
+                if is_small_check(check) {
+                    let rendered =
+                        proto_check_to_token_check(check, snapshot_block.version.unwrap_or(0))
+                            .map(|check| symbols.print_check(&check))
+                            .map_err(format_error)?;
+                    if compiler::is_expiry_check(&rendered)
+                        || compiler::is_resource_check(&rendered)
+                    {
+                        fixed_check_list.push(rendered);
+                    }
                 }
+
                 for rule in &check.queries {
                     let mut body = Vec::with_capacity(rule.body.len());
                     for predicate in &rule.body {

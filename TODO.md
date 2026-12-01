@@ -100,7 +100,14 @@ at most; the time limit (200 ms) is a safety net answered as a server error.
   each fact query (granted tools, catalog, user, compiler version) loads
   the whole token into a Biscuit authorizer (about 43 ns per byte). The
   token's part of the estimate already reads every block once; the queries
-  could read from it.
+  could read from it. Reading a token for the estimate costs about 0.3 ms
+  for a small token and 6 ms for one near the 128 KiB cap, paid on every
+  request, even one whose token is then rejected.
+- **`narrow_by` queries with Biscuit's default time limit.** The functions
+  mode reads the granted functions through `AuthorizerBuilder().build()`,
+  whose limit is 1 ms: on a busy host the query can stop and `narrow_by`
+  raises. The Python `AuthorizerBuilder` has no way to set its limits; the
+  core's fact queries use `AUTHORIZER_MAX_TIME`.
 
 ## Roadmap
 

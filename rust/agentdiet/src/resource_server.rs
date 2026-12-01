@@ -43,7 +43,7 @@ use std::ops::Deref;
 use std::sync::Arc;
 use std::time::Duration;
 
-use biscuit_auth::builder::{AuthorizerBuilder, Check, Fact, Policy, Rule, Term};
+use biscuit_auth::builder::{Check, Fact, Policy, Rule, Term};
 use biscuit_auth::error::{Format, Token};
 use biscuit_auth::{Biscuit, PublicKey};
 
@@ -532,13 +532,17 @@ fn raise_if_token_error(error: &Token, check_audience: bool) -> Result<(), Token
 }
 
 /// The first terms of the facts a rule finds in the authority block and
-/// the authorizer, under Biscuit's default limits.
+/// the authorizer, under the time limit of an authorization.
 fn query_terms(token: &Biscuit, rule: &str, server: Option<&str>) -> Result<Vec<Term>, Token> {
     let mut rule = Rule::try_from(rule)?;
     if let Some(server) = server {
         rule.set("server", server)?;
     }
-    let mut authorizer = AuthorizerBuilder::new().build(token)?;
+    // Biscuit's default time limit (1 ms) is reached by a thread paused on a
+    // busy host: the queries take the authorization's
+    let mut authorizer =
+        authorization::build_authorizer_builder(Vec::new(), Vec::new(), Vec::new(), None)
+            .build(token)?;
     let fact_list: Vec<Fact> = authorizer.query(rule)?;
     Ok(fact_list
         .into_iter()

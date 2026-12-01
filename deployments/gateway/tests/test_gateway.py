@@ -568,6 +568,20 @@ def test_rejected_tokens_emit_token_rejected(audited, make_token):
     assert "token" not in malformed
 
 
+def test_too_costly_token_is_401_and_emits_token_rejected(audited, make_token,
+                                                          issuer_key_pair):
+    # a rule: refused before any evaluation
+    token = _append_raw_block(make_token([QUERY_POLICY]), issuer_key_pair.public_key,
+                              "derived($x) <- right($s, $x);")
+    client, event_list = audited()
+    with client:
+        response = mcp_post(client, "tools/list", {}, token)
+    assert response.status_code == 401
+    assert rs.TOO_COSTLY_TEXT in response.headers["www-authenticate"]
+    (event,) = event_list
+    assert (event["class"], event["server"]) == ("too_costly", "orders")
+
+
 @pytest.mark.parametrize(("arguments_text", "header_dict", "request_class", "method"), [
     ('{"amount": 1, "amount": 500}', None, "duplicate_name", None),
     ('{"customer": "\\ud800"}', None, "surrogate", None),

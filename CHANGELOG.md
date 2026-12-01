@@ -40,6 +40,13 @@ matters; the commits hold the implementation details.
   `PATTERN_CHARACTER_COST` 51 (was 36). Blocks near the budget may compile
   one way where they compiled the other.
 
+#### Fixed
+
+- The fact queries of a resource server (granted tools, catalog access,
+  user, compiler version) ran with Biscuit's default time limit of 1 ms:
+  on a busy host, `decide_call` raised an `AuthorizationError` instead of
+  deciding. They now take `AUTHORIZER_MAX_TIME`.
+
 ### python/agentdiet
 
 #### Added
