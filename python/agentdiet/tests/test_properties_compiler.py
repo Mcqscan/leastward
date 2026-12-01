@@ -9,6 +9,11 @@ Implementation details:
       integers, numbers, booleans, date-times, nullable ones, arrays,
       objects); constraints drawn in their JSON form with parameters from
       small pools, so that calls often hit a value or a bound exactly.
+    - budgets (`total_at_most`, `max_calls`) are drawn only where asked
+      (`constraints(budgets=True)`): the JSON form, compiling and reading
+      back. The decision tests leave them out: they authorize without a
+      ledger, where a budgeted tool is always refused; budget decisions
+      are `test_properties_budgets.py`'s.
     - properties:
       - reading the JSON form is total: policies, or `PolicyError` with a
         code of `errors.CODE_LIST`, on any JSON;
@@ -19,7 +24,9 @@ Implementation details:
       - compiling is total: a block, or `PolicyError` with a listed code;
       - every statement of a compiled block is one line, every string
         literal in it satisfies the parameter rule, and every statement
-        reads back as what was compiled (section 8.3);
+        reads back as what was compiled (section 8.3): a budget from its
+        declaration, not required (the fact does not say), and a required
+        `total_at_most` also as a `required_argument` check;
       - **Biscuit's decision equals the reference evaluator's**
         (`reference_evaluator.py`, written from chapter 5): the call is
         allowed exactly when it is projectable and passes every
@@ -105,11 +112,21 @@ ABSENT_PATHS = [["s"], ["ns"], ["ni"], ["b"], ["d"], ["strs"], ["nstrs"], ["objs
 
 
 @st.composite
-def constraints(draw):
-    """Draw one constraint in its JSON form."""
+def constraints(draw, budgets=False):
+    """Draw one constraint in its JSON form; budgets only when `budgets`."""
     required = draw(st.booleans())
     kind = draw(st.sampled_from(["string", "integer", "number", "boolean", "date", "array",
-                                 "typed_string", "absent"]))
+                                 "typed_string", "absent"] + (["budget"] if budgets else [])))
+    if kind == "budget":
+        # index paths, strings and arrays are refused: budget_path, the type
+        path = draw(st.sampled_from(INTEGER_PATHS + NUMBER_PATHS + [["s"], ["ints"]]))
+        bound = st.one_of(st.sampled_from(INTEGER_POOL), st.sampled_from(NUMBER_POOL),
+                          st.sampled_from(DECIMAL_POOL))
+        return draw(st.one_of(
+            st.fixed_dictionaries({"type": st.just("total_at_most"), "path": st.just(path),
+                                   "max": bound, "required": st.just(required)}),
+            st.fixed_dictionaries({"type": st.just("max_calls"),
+                                   "max": st.integers(-1, 3)})))
     if kind == "absent":
         return {"type": "absent", "path": draw(st.sampled_from(ABSENT_PATHS))}
     if kind == "string":
@@ -195,8 +212,8 @@ def constraints(draw):
     return draw(st.sampled_from(option_list))
 
 
-def policies(max_size=3, min_size=0):
-    return st.lists(constraints(), min_size=min_size, max_size=max_size).map(
+def policies(max_size=3, min_size=0, budgets=False):
+    return st.lists(constraints(budgets), min_size=min_size, max_size=max_size).map(
         lambda constraint_list: {"server": SERVER_NAME, "tool": TOOL_NAME,
                                  "constraints": constraint_list})
 
@@ -267,7 +284,7 @@ def expected_decision(policy_list, arguments):
 
 @given(value=st.one_of(json_values(), st.lists(st.fixed_dictionaries(
     {"server": st.text(max_size=3), "tool": st.text(max_size=3),
-     "constraints": st.lists(st.one_of(constraints(), st.dictionaries(
+     "constraints": st.lists(st.one_of(constraints(budgets=True), st.dictionaries(
          st.sampled_from(["type", "path", "value", "values", "min", "max", "required",
                           "domains", "root", "prefix", "after", "before", "ports"]),
          json_values(max_leaves=4))), max_size=2)}), max_size=2)))
@@ -309,7 +326,7 @@ def test_messages_quote_values_as_python_repr_does(value):
         raise AssertionError("an unknown constraint type was read")
 
 
-@given(policy=policies())
+@given(policy=policies(budgets=True))
 def test_json_form_round_trip(policy):
     try:
         parsed = json_form.tool_policy_from_json(policy)
@@ -341,7 +358,7 @@ def as_instants(value):
 DATE_TIME_PATTERN = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})")
 
 
-@given(policy_list=st.lists(policies(), min_size=1, max_size=2))
+@given(policy_list=st.lists(policies(budgets=True), min_size=1, max_size=2))
 def test_compiled_statements_are_lines_that_read_back(policy_list):
     token = grant_token(policy_list)
     if token is None:
@@ -355,11 +372,15 @@ def test_compiled_statements_are_lines_that_read_back(policy_list):
 
     recognized_list = [dc.recognize_check(statement, SCHEMA_BY_TOOL)
                        for statement in statement_list
-                       if statement.startswith(("check if", "reject if"))]
+                       if statement.startswith(("check if", "reject if", "ad:budget("))]
     assert all(recognized is not None for recognized in recognized_list), statement_list
 
     compiled_list = [as_instants(json_form.constraint_to_json(recognized.constraint))
-                     for recognized in recognized_list if recognized.kind == dc.CONSTRAINT]
+                     for recognized in recognized_list
+                     if recognized.kind in (dc.CONSTRAINT, "budget")]
+    required_argument_count = sum(recognized.kind == "required_argument"
+                                  for recognized in recognized_list)
+    required_total_count = 0
     for policy in policy_list:
         for constraint in policy["constraints"]:
             written = as_instants(json_form.constraint_to_json(
@@ -368,7 +389,13 @@ def test_compiled_statements_are_lines_that_read_back(policy_list):
                                    "name_prefix") and written["path"] in STRING_ARRAY_PATHS:
                 # items read back optional; the required array is a check of its own
                 written = {**written, "required": False}
+            if written["type"] == "total_at_most":
+                # the declaration does not say; the required argument is a check of its own
+                required_total_count += written["required"]
+                written = {**written, "required": False}
             assert written in compiled_list, (written, compiled_list)
+
+    assert required_argument_count == required_total_count, statement_list
 
 
 # decisions

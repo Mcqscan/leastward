@@ -131,6 +131,9 @@ jobs:
       - name: "Properties: compressed tokens"
         if: ${{ !cancelled() }}
         run: uv run pytest -v -m "$ALL" tests/test_properties_compression.py
+      - name: "Properties: budgets"
+        if: ${{ !cancelled() }}
+        run: uv run pytest -v -m "$ALL" tests/test_properties_budgets.py
       - name: The rest of the suite
         if: ${{ !cancelled() }}
         run: uv run pytest -v -m "$ALL" --ignore-glob "tests/test_properties_*.py"
