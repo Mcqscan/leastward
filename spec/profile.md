@@ -2084,12 +2084,12 @@ An argument is offered when its path is made of property names only, every node 
 | --- | --- | --- |
 | `string` | `{string}`, without `format: date-time` | `equals`, `one_of`, `email_in_domain`, `email_list_in_domain`, `url_host_in`, `path_beneath`, `name_prefix`, `max_length` |
 | `date-time` | `{string}`, with `format: date-time` | `date_range` |
-| `integer` | `{integer}` | `equals`, `one_of`, `at_most`, `at_least`, `between`, `forbid` |
+| `integer` | `{integer}` | `equals`, `one_of`, `at_most`, `at_least`, `between`, `forbid`, `total_at_most` |
 | `number` | `{number}` or `{integer, number}` | as `integer` |
 | `boolean` | `{boolean}` | `equals` |
 | `array` | `{array}`, whose items are of kind `string`, `integer`, `number` or `boolean` (the item kind) | `all_items_in`, `max_items`; for items of kind `string`, also `email_in_domain`, `url_host_in`, `path_beneath`, `name_prefix` |
 
-Objects are not offered (their properties are), nor untyped arguments, paths through `additionalProperties`, or arrays of objects or arrays. `forbid` is not offered on strings, where a variant of the value (letter case, spaces) passes it; `absent` is not offered on any kind. A policy may still use both.
+Objects are not offered (their properties are), nor untyped arguments, paths through `additionalProperties`, or arrays of objects or arrays. `forbid` is not offered on strings, where a variant of the value (letter case, spaces) passes it; `absent` is not offered on any kind. A policy may still use both. `max_calls` limits the tool, not an argument: it is offered on none, and a consent page offers it with the tool.
 
 Each argument has its `path`, `kind`, `item_kind` for arrays, `format` (or `item_format`) when the schema gives one, its `description`, the offered `constraint_types`, and `suggested_types`: constraint types to propose first, each with the reason for it, in this order and each type once:
 

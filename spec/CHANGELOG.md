@@ -13,7 +13,7 @@ Budgets: a token can limit a tool across calls, not only per call. The limit is 
 - **Audit** (section 10.6): the causes `budget` and `ledger_unavailable`; `call_decided` carries the decision after the budgets are spent.
 - `emitter.profile` of audit events is `"0.7"`.
 - **Vectors**: 741 cases (`compilation` 72, `rejection` 134, `decompilation` 49, `authorization` 144, `listing` 29, `verification` 42, `audit` 50, `budget` 25, a new family; the others unchanged); `vectors/VERSION` 0.7. The 44 `audit` cases of 0.6.2 that expect an event change with `emitter.profile`.
-- **Editorial**: section 1 no longer lists budgets outside the profile; the note on the compression dictionary says it holds the constraint types of 0.5.
+- **Editorial**: section 1 no longer lists budgets outside the profile; the note on the compression dictionary says it holds the constraint types of 0.5. The argument list of section 11.4 (informative) offers `total_at_most` on numbers, and says that `max_calls` is offered with the tool, not on an argument.
 
 ## 0.6.2 (2026-11-27)
 
