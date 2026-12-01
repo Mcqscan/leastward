@@ -16,8 +16,9 @@
 //!   `TokenError` without a class (RFC 6750, section 3.1).
 //! - Expiry: a token is expired when an authorization fails on a check
 //!   `compiler::is_expiry_check` recognizes, in any block. Verification
-//!   runs an authorizer with `time(now)` (and `mcp:resource(uri)` when
-//!   given) and `allow if true`; listings and calls check again. A failed
+//!   evaluates only the token's checks of the expiry and audience shapes,
+//!   with `time(now)` (and `mcp:resource(uri)` when given) and `allow if
+//!   true`, not the whole token; listings and calls check again. A failed
 //!   audience check (`compiler::is_resource_check`) at a listing or a call
 //!   is a token error too, expiry first.
 //! - Granted tools are the `right(server, tool)` facts of the authority
@@ -41,8 +42,11 @@
 
 use std::time::Duration;
 
-use biscuit_auth::builder::{AuthorizerBuilder, Fact, Policy, Rule, Term};
+use biscuit_auth::builder::{AuthorizerBuilder, Check, Fact, Policy, Rule, Term};
+use biscuit_auth::datalog::SymbolTable;
 use biscuit_auth::error::{Format, Token};
+use biscuit_auth::format::convert::proto_check_to_token_check;
+use biscuit_auth::format::schema;
 use biscuit_auth::{Biscuit, PublicKey};
 
 use crate::authorization::{self, AuthorizeError, AuthorizeOptions, Origin};
@@ -403,22 +407,71 @@ pub fn is_expired(token: &Biscuit, now: u64) -> bool {
 
 /// A `TokenError` if an expiry or audience check of the token fails at
 /// `now`; the audience only with `resource` (without `mcp:resource`, every
-/// audience check fails).
+/// audience check fails). Only the checks of these shapes are evaluated, in
+/// an authorizer that does not load the token: a failed check of another
+/// shape would not count anyway, and the token's other checks can be
+/// costly.
 fn check_expiry(token: &Biscuit, now: u64, resource: Option<&str>) -> Result<(), TokenError> {
     let mut fact_list = vec![projection::make_fact("time", vec![Term::Date(now)])];
     if let Some(resource) = resource {
         fact_list.push(get_resource_fact(resource));
     }
-    let policy = Policy::try_from("allow if true").expect("fixed policy");
-    let builder = authorization::build_authorizer_builder(fact_list, vec![policy], vec![], None);
-    let result = builder
-        .build(token)
-        .and_then(|mut authorizer| authorizer.authorize());
+    let result = get_fixed_check_list(token).and_then(|check_list| {
+        let policy = Policy::try_from("allow if true").expect("fixed policy");
+        authorization::build_authorizer_builder(fact_list, vec![policy], check_list, None)
+            .build_unauthenticated()
+            .and_then(|mut authorizer| authorizer.authorize())
+    });
     match result {
-        // other checks fail without call facts: only expiry and audience count
         Err(error) => raise_if_token_error(&error, resource.is_some()),
         Ok(_) => Ok(()),
     }
+}
+
+/// Whether a check is no larger than the expiry and audience checks the
+/// compiler writes: one query of one predicate and at most one expression
+/// of three operations.
+fn is_small_check(check: &schema::Check) -> bool {
+    match check.queries.as_slice() {
+        [query] => {
+            query.body.len() == 1
+                && query.expressions.len() <= 1
+                && query
+                    .expressions
+                    .iter()
+                    .all(|expression| expression.ops.len() <= 3)
+        }
+        _ => false,
+    }
+}
+
+/// The token's checks of the expiry and audience shapes (section 6.4), in
+/// block order, read from its blocks without evaluating them.
+fn get_fixed_check_list(token: &Biscuit) -> Result<Vec<Check>, Token> {
+    let snapshot = AuthorizerBuilder::new().build(token)?.snapshot()?;
+    let world = snapshot.world;
+    let key_list = world
+        .public_keys
+        .iter()
+        .map(PublicKey::from_proto)
+        .collect::<Result<Vec<_>, _>>()?;
+    let symbols = SymbolTable::from_symbols_and_public_keys(world.symbols, key_list)?;
+
+    let mut check_list = Vec::new();
+    for block in &world.blocks {
+        // Biscuit prints long expressions in quadratic time: only checks
+        // the size of the expiry or audience check are printed
+        for check in block.checks.iter().filter(|check| is_small_check(check)) {
+            let source = symbols.print_check(&proto_check_to_token_check(
+                check,
+                block.version.unwrap_or(0),
+            )?);
+            if compiler::is_expiry_check(&source) || compiler::is_resource_check(&source) {
+                check_list.push(Check::try_from(source.as_str())?);
+            }
+        }
+    }
+    Ok(check_list)
 }
 
 /// A `TokenError` if the authority block names only compilers older than
@@ -462,13 +515,17 @@ fn raise_if_token_error(error: &Token, check_audience: bool) -> Result<(), Token
 }
 
 /// The first terms of the facts a rule finds in the authority block and
-/// the authorizer, under Biscuit's default limits.
+/// the authorizer, under the time limit of an authorization.
 fn query_terms(token: &Biscuit, rule: &str, server: Option<&str>) -> Result<Vec<Term>, Token> {
     let mut rule = Rule::try_from(rule)?;
     if let Some(server) = server {
         rule.set("server", server)?;
     }
-    let mut authorizer = AuthorizerBuilder::new().build(token)?;
+    // Biscuit's default time limit (1 ms) is reached by a thread paused on a
+    // busy host: the queries take the authorization's
+    let mut authorizer =
+        authorization::build_authorizer_builder(Vec::new(), Vec::new(), Vec::new(), None)
+            .build(token)?;
     let fact_list: Vec<Fact> = authorizer.query(rule)?;
     Ok(fact_list
         .into_iter()
@@ -632,8 +689,9 @@ fn names_tool(recognized: &decompiler::RecognizedCheck, server: &str, tool: &str
 
 /// None if the token lists the tool, else the denial of a call of it: an
 /// unknown tool (no reason; with the failed checks of the listing
-/// question), or a changed schema when the only failed checks are binding
-/// checks naming the tool (the holder learns it, to get a new token).
+/// question), a changed schema when the only failed checks are binding
+/// checks naming the tool (the holder learns it, to get a new token), or
+/// the time limit.
 pub fn get_listing_denial(
     token: &Biscuit,
     server: &str,
@@ -655,6 +713,13 @@ pub fn get_listing_denial(
     else {
         return Ok(None);
     };
+    if authorization::is_limit_error(&error) {
+        return Ok(Some(CallDenied::new(
+            LIMIT_REASON,
+            DenialCause::Limit,
+            Vec::new(),
+        )));
+    }
 
     let source_list = authorization::get_failed_check_list(&error);
     let is_drift = !source_list.is_empty()
