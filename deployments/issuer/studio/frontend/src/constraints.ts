@@ -6,9 +6,13 @@
  *   form text into typed JSON values for a given argument kind.
  *
  * Implementation details:
- *   - numeric bounds (`min`, `max`) are kept as decimal strings (validated
- *     here), so the issuer parses them exactly; numeric `value(s)` and the
- *     `max` of `max_length` / `max_items` are sent as JSON numbers.
+ *   - numeric bounds (`min`, `max`, the `max` of `total_at_most`) are kept
+ *     as decimal strings (validated here), so the issuer parses them
+ *     exactly; numeric `value(s)` and the `max` of `max_length` /
+ *     `max_items` / `max_calls` are sent as JSON numbers.
+ *   - budgets: `total_at_most` is offered on numeric arguments like any
+ *     constraint; `max_calls` has no path and is offered by the tool card
+ *     (`MAX_CALLS_HELP`).
  *   - list inputs are comma-separated; empty items are dropped.
  *   - domains, hosts, roots and prefixes are only checked for their shape
  *     here (ASCII domains, absolute roots); the issuer validates them
@@ -45,6 +49,8 @@ export const CONSTRAINT_LABELS: Record<ConstraintType, string> = {
   name_prefix: 'name starting with',
   max_length: 'at most N bytes long',
   max_items: 'at most N items',
+  total_at_most: 'total over calls at most',
+  max_calls: 'at most N calls',
 }
 
 export const CONSTRAINT_HELP: Partial<Record<ConstraintType, string>> = {
@@ -62,7 +68,13 @@ export const CONSTRAINT_HELP: Partial<Record<ConstraintType, string>> = {
     + 'for agent/). Refuses "..", "//" and a ".lock" suffix.',
   max_length: 'Counted in UTF-8 bytes: an accented letter counts 2, most emoji 4.',
   max_items: 'A longer list is refused; an absent list passes.',
+  total_at_most: 'The sum of this argument over all calls with this token; a call that '
+    + 'would pass it is refused. An absent argument counts 0. Counted by the server: '
+    + 'one that keeps no budget ledger refuses the tool.',
 }
+
+export const MAX_CALLS_HELP = 'Counted over all calls with this token; later calls are '
+  + 'refused. Counted by the server: one that keeps no budget ledger refuses the tool.'
 
 const SUGGESTION_REASON_LABELS: Record<SuggestedType['reason'], string> = {
   format: 'from its format',
@@ -111,7 +123,7 @@ export function describeSensitiveKind(suggestedList: SuggestedType[]): string {
 }
 
 export function describeConstraint(constraint: Constraint): string {
-  const name = formatPath(constraint.path)
+  const name = formatPath(constraint.path ?? [])
   const optional = constraint.required === false ? ' (if present)' : ''
   const values = (constraint.values ?? []).map(String).join(', ')
   const subdomains = constraint.include_subdomains ? ' and subdomains' : ''
@@ -149,6 +161,10 @@ export function describeConstraint(constraint: Constraint): string {
       return `${name}: at most ${constraint.max} bytes${optional}`
     case 'max_items':
       return `${name}: at most ${constraint.max} items`
+    case 'total_at_most':
+      return `${name}: total over calls ≤ ${constraint.max}${optional}`
+    case 'max_calls':
+      return `at most ${constraint.max} call${constraint.max === 1 ? '' : 's'}`
   }
 }
 

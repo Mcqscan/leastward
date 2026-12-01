@@ -342,7 +342,8 @@ def test_offered_types_by_kind():
         "all_items_in", "max_items", "email_in_domain", "url_host_in", "path_beneath",
         "name_prefix"]
     assert argument_by_path[("ids",)]["constraint_types"] == ["all_items_in", "max_items"]
-    assert "forbid" in argument_by_path[("base_price",)]["constraint_types"]
+    assert argument_by_path[("base_price",)]["constraint_types"] == [
+        "equals", "one_of", "at_most", "at_least", "between", "forbid", "total_at_most"]
 
 
 def test_format_is_reported():

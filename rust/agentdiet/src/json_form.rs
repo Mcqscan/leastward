@@ -15,7 +15,9 @@
 //! objects, arrays of scalars as one `array` argument; each with its
 //! `kind`, `format` (`item_kind` and `item_format` for arrays), the
 //! constraint types offered for it, the suggested ones (by `format`, by
-//! name, then by kind) and its `description`. `get_unconstrained_argument_list`
+//! name, then by kind) and its `description`; `total_at_most` is offered on
+//! numbers, `max_calls`, which limits the tool, on no argument.
+//! `get_unconstrained_argument_list`
 //! reports the arguments with a `format` or name suggestion and no
 //! constraint on their path but a size bound.
 
@@ -43,7 +45,13 @@ pub fn constraint_types(kind: &str) -> &'static [&'static str] {
             "max_length",
         ],
         "integer" | "number" => &[
-            "equals", "one_of", "at_most", "at_least", "between", "forbid",
+            "equals",
+            "one_of",
+            "at_most",
+            "at_least",
+            "between",
+            "forbid",
+            "total_at_most",
         ],
         "boolean" => &["equals"],
         "date-time" => &["date_range"],

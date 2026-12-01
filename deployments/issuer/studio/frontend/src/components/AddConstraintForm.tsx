@@ -16,7 +16,9 @@
  *     holds the type's main parameter: values, domains, hosts, the
  *     directory or the prefix; the max input holds numeric and size
  *     bounds. URL schemes default to `https`.
- *   - each typed string constraint shows one line of help (what it accepts
+ *   - `total_at_most` (a budget) takes its max like `at_most`; `max_calls`
+ *     is never offered here (no argument), but by the tool card.
+ *   - each typed string constraint and budget shows one line of help (what it accepts
  *     and refuses); `path_beneath` shows its precondition on the server.
  *   - `required` defaults to true (a missing argument denies); it is not
  *     offered for `all_items_in`, `forbid` and `max_items`, which pass when
@@ -61,6 +63,7 @@ const MAX_PLACEHOLDERS: Partial<Record<ConstraintType, string>> = {
   date_range: 'before, e.g. 2026-12-31T23:59:59Z',
   max_length: 'max bytes',
   max_items: 'max items',
+  total_at_most: 'max total',
 }
 
 interface Props {
@@ -156,6 +159,10 @@ export function AddConstraintForm({ tool, onAdd, onPendingChange }: Props) {
         return { ...withRequired, max: parseCount(maxText, 'max bytes') }
       case 'max_items':
         return { ...base, max: parseCount(maxText, 'max items') }
+      case 'total_at_most':
+        return { ...withRequired, max: parseDecimal(maxText, 'max total') }
+      case 'max_calls':
+        throw new Error('the call limit is set for the tool, not an argument')
     }
   }
 
