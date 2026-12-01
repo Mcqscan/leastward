@@ -1116,27 +1116,29 @@ def get_compilation_case_list():
         "policies": [get_policy([c("email_in_domain", ["strings"], domains=["example.com"]),
                                  c("max_items", ["strings"], max=COST_MAX_ITEMS)])],
         "schemas": get_schema_list()}}
-    cost_case["notes"] = (f"Cost of the block: {COST_MAX_ITEMS} items x (2800 + 36 x "
-                          f"{EMAIL_PATTERN_LENGTH} pattern characters) = "
+    cost_case["notes"] = (f"Cost of the block: {COST_MAX_ITEMS} items x {get_cost_text()} = "
                           f"{get_cost(COST_MAX_ITEMS)}, under the budget of 1000000 "
                           f"(hundredths of a microsecond).")
     case_list.append(cost_case)
 
     # two patterns whose costs sum to the budget exactly; in floating point
-    # (0.28 and 0.0036 per microsecond) the sum rounds above it
-    short_prefix, long_prefix = "ab/", "abcde/"
+    # (17.26 and 0.51 microseconds) the sum rounds above it
+    short_prefix, long_prefix = "abcdefghijk/", "abcdefghijklmno/"
+    short_count, long_count = 305, 2
     short_length = len(cv.get_pattern(cv.NamePrefix(path=["x"], prefix=short_prefix)))
     long_length = len(cv.get_pattern(cv.NamePrefix(path=["x"], prefix=long_prefix)))
     case_list.append({"name": "cost_at_budget", "notes": (
-        f"Costs are integers: 240 items x (2800 + 36 x {short_length}) + 40 items x (2800 + "
-        f"36 x {long_length}) = {get_cost(240, short_length) + get_cost(40, long_length)}, "
+        f"Costs are integers: {short_count} items x {get_cost_text(short_length)} + "
+        f"{long_count} items x {get_cost_text(long_length)} = "
+        f"{get_cost(short_count, short_length) + get_cost(long_count, long_length)}, "
         f"exactly the budget of a block, compiles. Summed in floating point, in "
         f"microseconds, it would round above 10000."), "input": {
             "block": "caveat",
             "policies": [get_policy([c("name_prefix", ["strings"], prefix=short_prefix),
-                                     c("max_items", ["strings"], max=240)]),
+                                     c("max_items", ["strings"], max=short_count)]),
                          get_policy([c("name_prefix", ["strings"], prefix=long_prefix),
-                                     c("max_items", ["strings"], max=40)], tool=OTHER_TOOL)],
+                                     c("max_items", ["strings"], max=long_count)],
+                                    tool=OTHER_TOOL)],
             "schemas": get_schema_list(SCHEMA, SCHEMA)}})
     return case_list
 
@@ -1150,6 +1152,12 @@ COST_MAX_ITEMS = cv.MAX_PATTERN_COST // (cv.PATTERN_BASE_COST
 def get_cost(item_count, pattern_length=EMAIL_PATTERN_LENGTH):
     """Return the estimated cost of one string type on item_count items, as the compiler does."""
     return (cv.PATTERN_BASE_COST + cv.PATTERN_CHARACTER_COST * pattern_length) * item_count
+
+
+def get_cost_text(pattern_length=EMAIL_PATTERN_LENGTH):
+    """Return the cost of one evaluation of a pattern as a sum, for notes."""
+    return (f"({cv.PATTERN_BASE_COST} + {cv.PATTERN_CHARACTER_COST} x {pattern_length} "
+            f"pattern characters)")
 
 
 # ---------------------------------------------------------------- cost
@@ -1644,7 +1652,7 @@ def get_rejection_case_list():
     case_list[-1]["input"]["policies"] = [get_policy([
         c("email_in_domain", ["strings"], domains=["example.com"]),
         c("max_items", ["strings"], max=over_count)])]
-    case_list[-1]["notes"] = (f"{over_count} items x (2800 + 36 x {EMAIL_PATTERN_LENGTH}) = "
+    case_list[-1]["notes"] = (f"{over_count} items x {get_cost_text()} = "
                               f"{get_cost(over_count)}, over the budget of a block, 1000000 "
                               f"(hundredths of a microsecond).")
     add("cost_summed_over_policies", [
@@ -1665,7 +1673,7 @@ def get_rejection_case_list():
     long_length = len(cv.get_pattern(cv.EmailInDomain(
         path=["x"], domains=[f"d{index}.example.com" for index in range(40)])))
     case_list[-1]["notes"] = (f"No MaxItems: the default bound of 20 items applies, 20 x "
-                              f"(2800 + 36 x {long_length}) = {get_cost(20, long_length)}, "
+                              f"{get_cost_text(long_length)} = {get_cost(20, long_length)}, "
                               f"over the budget.")
 
     # blocks

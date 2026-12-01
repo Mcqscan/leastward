@@ -35,6 +35,10 @@ matters; the commits hold the implementation details.
   every check of the token; outcomes are unchanged.
 - `decide_call` reports a listing stopped at the time limit as `limit`, not
   as an unknown tool.
+- The compiler's pattern costs are refitted on the machine the estimate's
+  costs were fitted on: `PATTERN_BASE_COST` 1726 (was 2800),
+  `PATTERN_CHARACTER_COST` 51 (was 36). Blocks near the budget may compile
+  one way where they compiled the other.
 
 ### python/agentdiet
 
@@ -58,6 +62,14 @@ matters; the commits hold the implementation details.
 #### Added
 
 - The `join_bomb` case: one check joining 100 facts three times.
+
+### benchmarks/overhead
+
+#### Added
+
+- `agentdiet_overhead.calibration`: fits the costs of the authorization
+  estimate and the compiler's pattern costs on the machine it runs on, and
+  the `calibration` workflow, run by hand, to fit them on GitHub's runner.
 
 ## 2026-11-27
 

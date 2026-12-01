@@ -92,7 +92,7 @@ at most; the time limit (200 ms) is a safety net answered as a server error.
   every evaluation.
 - **Authorizations block the event loop.** While one request is authorized,
   the gateway or embedded server handles no other request, up to the cost
-  budget (about 20 ms of work on the reference runner). They call the core
+  budget (about 20 ms of work on the reference machine). They call the core
   on their event loop; the core releases the GIL, but that doesn't help a
   single loop. Offloading to threads (`anyio.to_thread`) frees the loop, but
   brings parallel load into one process.

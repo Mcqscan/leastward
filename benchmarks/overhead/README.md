@@ -17,7 +17,7 @@ What AgentDiet costs in time and token size, measured on the core library ([pyth
 - **Compression**: on the tokens of the blocks and tools grids (about 1 KB to 120 KB), and on grants of real tool schemas: the first 1 to 74 tools of AgentDojo's four suites, up to two constraints per tool chosen from each argument's type and name, with values that differ by argument (schemas in [data/agentdojo_tools.json](data/agentdojo_tools.json), exported by `scripts/export_agentdojo_schemas.py`; AgentDojo is MIT-licensed, notice in [data/agentdojo_LICENSE](data/agentdojo_LICENSE)). The grids repeat one shape (same schema, constraints and values on every tool or block), which DEFLATE compresses far better than a real grant: their sizes are a best case. Measured: `compress_token`, `decompress_token` with `Biscuit.from_bytes`, the plain `Biscuit.from_base64`, and `rs.verify_token` on both forms; and the size a dictionary generated now from the current compiler would give on the same tokens, against the frozen dictionary of the current version (2) (a gap of more than 10%, on the mean of the tokens or on any small token of one or two tools or blocks, is the signal to cut a new version of the compressed form: the mean alone, dominated by the grids, once hid an 18% loss on one-tool tokens).
 - **Refusal**: building the refusal reason (`rs.get_denial_reason`: failed checks read back from the token) for 1 to 16 failed constraints.
 - **Listing**: `listing.annotate_tool_list` against tools and constraints per tool.
-- **Cost model**: the measured cost of pattern constraints against the profile's estimate (section 5.6: `PATTERN_BASE_COST` 2800 plus `PATTERN_CHARACTER_COST` 36 per character, in hundredths of a µs, summed per block up to `MAX_PATTERN_COST`, 10 ms; an array counts its item bound, 20 by default). Biscuit compiles a pattern at each evaluation, which the model assumes.
+- **Cost model**: the measured cost of pattern constraints against the profile's estimate (section 5.6: `PATTERN_BASE_COST` 1726 plus `PATTERN_CHARACTER_COST` 51 per character, in hundredths of a µs, summed per block up to `MAX_PATTERN_COST`, 10 ms; an array counts its item bound, 20 by default). Biscuit compiles a pattern at each evaluation, which the model assumes.
 
 ## How to run
 
@@ -35,27 +35,27 @@ Close other programs and keep the laptop on mains power: frequency scaling makes
 
 ## Calibration of the cost estimate
 
-`agentdiet_overhead.calibration` fits the costs of the authorization estimate (profile section 7.6) on the machine it runs on: one grid of hand-written checks per cost, authorized by Biscuit alone, each cost the median time per unit (a least-squares line for queries and operations, and for patterns) times a margin of 1.3, in hundredths of a microsecond. The reference machine is GitHub's Ubuntu runner (`.github/workflows/calibration.yaml`); the profile takes the costs fitted there.
+`agentdiet_overhead.calibration` fits the costs of the authorization estimate (profile section 7.6) on the machine it runs on: one grid of hand-written checks per cost, authorized by Biscuit alone, each cost the median time per unit (a least-squares line for queries and operations, and for patterns) times a margin of 1.3, in hundredths of a microsecond. The profile takes the costs fitted on the development laptop, its reference machine; `.github/workflows/calibration.yaml` fits them on GitHub's Ubuntu runner, by hand, for comparison.
 
 ```bash
 uv run python -m agentdiet_overhead.calibration --machine laptop --output results/laptop/calibration.json
-gh workflow run calibration.yaml --ref <branch>        # on the reference runner
+gh workflow run calibration.yaml --ref <branch>        # on GitHub's runner, once on main
 ```
 
-Fitted on the development laptop (`results/laptop-i7-10750h/calibration.json`), next to the values the core uses until the runner's are in:
+Fitted on the development laptop (`results/laptop-i7-10750h/calibration.json`), the values of the profile:
 
-| Cost | Laptop | Core |
-| --- | --- | --- |
-| `QUERY_COST` | 242 | 242 |
-| `SCAN_COST` | 2 | 2 |
-| `BINDING_COST` | 1 | 1 |
-| `OP_COST` | 21 | 21 |
-| `INPUT_CHARACTER_COST` | 1 | 1 |
-| `ELEMENT_COST` | 48 | 48 |
-| `PATTERN_BASE_COST` | 1726 | 2800 |
-| `PATTERN_CHARACTER_COST` | 51 | 36 |
+| Cost | Laptop |
+| --- | --- |
+| `QUERY_COST` | 242 |
+| `SCAN_COST` | 2 |
+| `BINDING_COST` | 1 |
+| `OP_COST` | 21 |
+| `INPUT_CHARACTER_COST` | 1 |
+| `ELEMENT_COST` | 48 |
+| `PATTERN_BASE_COST` | 1726 |
+| `PATTERN_CHARACTER_COST` | 51 |
 
-A query costs about 1.9 µs before any operation, an operation about 0.16 µs, a collection literal about 0.37 µs per element at each evaluation; scanning a fact that does not match costs about 0.01 µs. The two pattern costs belong to the compiler's model (section 5.6) and stay until the runner's are in.
+A query costs about 1.9 µs before any operation, an operation about 0.16 µs, a collection literal about 0.37 µs per element at each evaluation; scanning a fact that does not match costs about 0.01 µs. The two pattern costs are the compiler's model (section 5.6): before this calibration they were 2800 and 36, from the cost model measure below.
 
 ## Findings
 

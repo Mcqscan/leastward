@@ -4,23 +4,14 @@
 # fitted costs next to the core's, and uploads the results (grid points,
 # fitted costs, machine metadata) as an artifact. The costs of the profile
 # are those it fits; changing them is a profile change.
-# It runs:
-# - by hand: gh workflow run calibration.yaml --ref <branch>;
-# - on a push to the authorizer_cost branch that touches the calibration or
-#   the estimate, while the costs of its profile version are fitted (the
-#   by-hand trigger needs the workflow on main first).
+# It runs by hand only (once the workflow is on main):
+# gh workflow run calibration.yaml --ref <branch>.
 # A few minutes on the runner. It reports and blocks nothing.
 
 name: calibration
 
 on:
   workflow_dispatch:
-  push:
-    branches: [authorizer_cost]
-    paths:
-      - benchmarks/overhead/src/agentdiet_overhead/calibration.py
-      - rust/agentdiet/src/cost.rs
-      - .github/workflows/calibration.yaml
 
 permissions:
   contents: read

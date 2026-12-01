@@ -12,14 +12,14 @@
             "path": [
               "strings"
             ],
-            "prefix": "ab/"
+            "prefix": "abcdefghijk/"
           },
           {
             "type": "max_items",
             "path": [
               "strings"
             ],
-            "max": 240
+            "max": 305
           }
         ]
       },
@@ -32,14 +32,14 @@
             "path": [
               "strings"
             ],
-            "prefix": "abcde/"
+            "prefix": "abcdefghijklmno/"
           },
           {
             "type": "max_items",
             "path": [
               "strings"
             ],
-            "max": 40
+            "max": 2
           }
         ]
       }
@@ -218,7 +218,7 @@
     ]
   },
   "expected": {
-    "block_source": "check if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7) or mcp:schema(\"example\", \"other\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg($p, $v), $p.starts_with([\"strings\"]), !($v.matches(\"^ab/[A-Za-z0-9._/-]*$\") && !$v.contains(\"..\") && !$v.contains(\"//\") && !$v.ends_with(\".lock\"));\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg_container([\"strings\"], $k), $k == \"array\" or mcp:listing(true);\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg([\"strings\", 240], $item);\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg_container([\"strings\", 240], $item_kind);\nreject if mcp:server(\"example\"), mcp:tool(\"other\"), mcp:arg($p, $v), $p.starts_with([\"strings\"]), !($v.matches(\"^abcde/[A-Za-z0-9._/-]*$\") && !$v.contains(\"..\") && !$v.contains(\"//\") && !$v.ends_with(\".lock\"));\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"other\") or mcp:arg_container([\"strings\"], $k), $k == \"array\" or mcp:listing(true);\nreject if mcp:server(\"example\"), mcp:tool(\"other\"), mcp:arg([\"strings\", 40], $item);\nreject if mcp:server(\"example\"), mcp:tool(\"other\"), mcp:arg_container([\"strings\", 40], $item_kind);\n",
+    "block_source": "check if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7) or mcp:schema(\"example\", \"other\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg($p, $v), $p.starts_with([\"strings\"]), !($v.matches(\"^abcdefghijk/[A-Za-z0-9._/-]*$\") && !$v.contains(\"..\") && !$v.contains(\"//\") && !$v.ends_with(\".lock\"));\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg_container([\"strings\"], $k), $k == \"array\" or mcp:listing(true);\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg([\"strings\", 305], $item);\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg_container([\"strings\", 305], $item_kind);\nreject if mcp:server(\"example\"), mcp:tool(\"other\"), mcp:arg($p, $v), $p.starts_with([\"strings\"]), !($v.matches(\"^abcdefghijklmno/[A-Za-z0-9._/-]*$\") && !$v.contains(\"..\") && !$v.contains(\"//\") && !$v.ends_with(\".lock\"));\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"other\") or mcp:arg_container([\"strings\"], $k), $k == \"array\" or mcp:listing(true);\nreject if mcp:server(\"example\"), mcp:tool(\"other\"), mcp:arg([\"strings\", 2], $item);\nreject if mcp:server(\"example\"), mcp:tool(\"other\"), mcp:arg_container([\"strings\", 2], $item_kind);\n",
     "recognized": [
       {
         "kind": "projection"
@@ -250,7 +250,7 @@
           "path": [
             "strings"
           ],
-          "prefix": "ab/",
+          "prefix": "abcdefghijk/",
           "required": false
         }
       },
@@ -274,7 +274,7 @@
           "path": [
             "strings"
           ],
-          "max": 240
+          "max": 305
         }
       },
       {
@@ -289,7 +289,7 @@
           "path": [
             "strings"
           ],
-          "max": 240
+          "max": 305
         }
       },
       {
@@ -304,7 +304,7 @@
           "path": [
             "strings"
           ],
-          "prefix": "abcde/",
+          "prefix": "abcdefghijklmno/",
           "required": false
         }
       },
@@ -328,7 +328,7 @@
           "path": [
             "strings"
           ],
-          "max": 40
+          "max": 2
         }
       },
       {
@@ -343,10 +343,10 @@
           "path": [
             "strings"
           ],
-          "max": 40
+          "max": 2
         }
       }
     ]
   },
-  "notes": "Costs are integers: 240 items x (2800 + 36 x 21) + 40 items x (2800 + 36 x 24) = 1000000, exactly the budget of a block, compiles. Summed in floating point, in microseconds, it would round above 10000."
+  "notes": "Costs are integers: 305 items x (1726 + 51 x 30 pattern characters) + 2 items x (1726 + 51 x 34 pattern characters) = 1000000, exactly the budget of a block, compiles. Summed in floating point, in microseconds, it would round above 10000."
 }

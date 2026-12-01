@@ -907,12 +907,12 @@ Biscuit's `.matches()` evaluates a pattern with Rust's `regex` crate and searche
 
 ### 5.6 Cost model
 
-Biscuit compiles a pattern each time `.matches()` evaluates it, so the compiler bounds the worst case of the patterns of one block. Costs are integers, in hundredths of a microsecond:
+Biscuit compiles a pattern each time `.matches()` evaluates it, so the compiler bounds the worst case of the patterns of one block. Costs are integers, in hundredths of a microsecond of the reference machine (section 7.6):
 
 | Parameter | Value | Meaning |
 | --- | --- | --- |
-| `PATTERN_BASE_COST` | 2800 | Cost of one evaluation of a pattern, besides its length. |
-| `PATTERN_CHARACTER_COST` | 36 | Cost per character of the pattern. |
+| `PATTERN_BASE_COST` | 1726 | Cost of one evaluation of a pattern, besides its length. |
+| `PATTERN_CHARACTER_COST` | 51 | Cost per character of the pattern. |
 | `MAX_PATTERN_COST` | 1 000 000 | Most the patterns of one block may cost per call. |
 | `DEFAULT_MAX_ITEMS` | 20 | Item bound added to an array of strings without `max_items`. |
 
@@ -1223,13 +1223,13 @@ To list tools, the authorizer asks, per tool, whether it is allowed for some arg
 
 What bounds an authorization is its cost estimate (section 7.6): the same token and call are refused or not the same way everywhere, whatever the host's load.
 
-The time an authorization may take is a deployment setting, not a conformance matter, and a safety net behind the estimate: Biscuit implementations read their clock between evaluation steps, so a time limit does not stop one costly check midway. The reference uses 200 ms (`AUTHORIZER_MAX_TIME`), ten times what `MAX_AUTHORIZATION_COST` stands for on the reference runner, so that a token within the budget is not refused on a busy host or in a process under a CPU quota. The other limits of the Biscuit library (facts, iterations) keep their defaults.
+The time an authorization may take is a deployment setting, not a conformance matter, and a safety net behind the estimate: Biscuit implementations read their clock between evaluation steps, so a time limit does not stop one costly check midway. The reference uses 200 ms (`AUTHORIZER_MAX_TIME`), ten times what `MAX_AUTHORIZATION_COST` stands for on the reference machine, so that a token within the budget is not refused on a busy host or in a process under a CPU quota. The other limits of the Biscuit library (facts, iterations) keep their defaults.
 
 An authorization stopped at a limit is a denial (cause `limit`, section 8.4) that says nothing about the token or the call: an authorizer answering HTTP SHOULD answer it as a transient server error (HTTP 503, JSON-RPC error `-32603` with the text of section 8.4), not as a tool result the model reads as a decision on its call.
 
 ### 7.6 Cost estimate
 
-Before Biscuit evaluates anything, an authorizer estimates what the authorization costs and refuses one past the budget. The estimate is an upper bound of the work of Biscuit's evaluation, in hundredths of a microsecond of the reference runner (GitHub's Ubuntu runner): two readers MUST compute the same integer for the same token, facts and call.
+Before Biscuit evaluates anything, an authorizer estimates what the authorization costs and refuses one past the budget. The estimate is an upper bound of the work of Biscuit's evaluation, in hundredths of a microsecond of the reference machine (the development laptop the costs were fitted on, an Intel Core i7-10750H): two readers MUST compute the same integer for the same token, facts and call.
 
 | Parameter | Value | Meaning |
 | --- | --- | --- |

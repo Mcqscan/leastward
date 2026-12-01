@@ -21,7 +21,7 @@
             "path": [
               "strings"
             ],
-            "max": 169
+            "max": 163
           }
         ]
       }
@@ -127,7 +127,7 @@
     ]
   },
   "expected": {
-    "block_source": "check if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg($p, $v), $p.starts_with([\"strings\"]), !($v.matches(\"^[A-Za-z0-9_+-]+(?:\\.[A-Za-z0-9_+-]+)*@(?:[Ee][Xx][Aa][Mm][Pp][Ll][Ee]\\.[Cc][Oo][Mm])$\"));\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg_container([\"strings\"], $k), $k == \"array\" or mcp:listing(true);\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg([\"strings\", 169], $item);\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg_container([\"strings\", 169], $item_kind);\n",
+    "block_source": "check if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg($p, $v), $p.starts_with([\"strings\"]), !($v.matches(\"^[A-Za-z0-9_+-]+(?:\\.[A-Za-z0-9_+-]+)*@(?:[Ee][Xx][Aa][Mm][Pp][Ll][Ee]\\.[Cc][Oo][Mm])$\"));\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg_container([\"strings\"], $k), $k == \"array\" or mcp:listing(true);\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg([\"strings\", 163], $item);\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg_container([\"strings\", 163], $item_kind);\n",
     "recognized": [
       {
         "kind": "projection"
@@ -181,7 +181,7 @@
           "path": [
             "strings"
           ],
-          "max": 169
+          "max": 163
         }
       },
       {
@@ -196,10 +196,10 @@
           "path": [
             "strings"
           ],
-          "max": 169
+          "max": 163
         }
       }
     ]
   },
-  "notes": "Cost of the block: 169 items x (2800 + 36 x 86 pattern characters) = 996424, under the budget of 1000000 (hundredths of a microsecond)."
+  "notes": "Cost of the block: 163 items x (1726 + 51 x 86 pattern characters) = 996256, under the budget of 1000000 (hundredths of a microsecond)."
 }
