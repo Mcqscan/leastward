@@ -168,8 +168,8 @@ Optional arguments:
   `ts.MIN_COMPILER_VERSION`.
 - `max_time`: time limit of the authorization (`timedelta`), default
   `ts.AUTHORIZER_MAX_TIME` (200 ms): a safety net, since an authorization
-  past the cost budget (`agentdiet.resource_server.CALL_COST_REASON`,
-  `TOO_COSTLY_TEXT`) is refused before anything is evaluated. The
+  past the processing-time budget
+  (`agentdiet.resource_server.CALL_COST_REASON`, `TOO_COSTLY_TEXT`) is refused before anything is evaluated. The
   authorization runs without the GIL, so other threads go on meanwhile.
 
 To inspect the generated Datalog without authorizing:
@@ -240,8 +240,8 @@ example.com; send one bare address per item or argument, e.g. name@example.com
 Checks the framework compiles are recognized (`agentdiet.caveats.decompiler`);
 others are quoted as Datalog. Values are quoted (80 characters at most), the
 reason is capped at 300 characters, and the raw Biscuit error is logged at
-DEBUG. A call whose arguments put the authorization past the cost budget
-is told to send fewer items; a token past it whatever the call is rejected
+DEBUG. A call whose arguments put the authorization past the
+processing-time budget is told to send fewer items; a token past it whatever the call is rejected
 as too costly; a call stopped at the time limit (a host far slower than
 expected) gets a server error, not a refusal. The
 error also says why in fields: `cause` (`checks`, `unprojectable`, ...) and

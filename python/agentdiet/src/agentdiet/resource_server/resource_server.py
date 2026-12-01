@@ -128,9 +128,9 @@ Implementation details:
       model knows what it may change. Checks the decompiler does not
       recognize are quoted. Messages are deduplicated and joined by
       newlines, at most `REASON_LENGTH` characters (`(and N more)` for the
-      rest). A call whose arguments put the authorization past the cost
-      budget says it is too large for the token's checks
-      (`CALL_COST_REASON`, cause `cost`); a token past the budget whatever
+      rest). A call whose arguments put the authorization past the
+      processing-time budget says it is too large for the token's checks
+      (`CALL_COST_REASON`, cause `cost`); a token past that budget whatever
       the call is a token error (`TOO_COSTLY_TEXT`, class `too_costly`); a
       stop at the time limit of `max_time` says the server is too busy
       (`LIMIT_REASON`, cause `limit`), a server condition the gateway and
@@ -198,11 +198,11 @@ OUTDATED_COMPILER_TEXT = _core.OUTDATED_COMPILER_TEXT
 EXPIRED_TEXT = _core.EXPIRED_TEXT
 OTHER_AUDIENCE_TEXT = _core.OTHER_AUDIENCE_TEXT
 # reason of a call stopped at the authorizer's time limit: the server is
-# busy, the token and the call are within the cost budget
+# busy, the token and the call are within the processing-time budget
 LIMIT_REASON = _core.LIMIT_REASON
-# reason of a call whose arguments put the authorization past the cost budget
+# reason of a call whose arguments put the authorization past the processing-time budget
 CALL_COST_REASON = _core.CALL_COST_REASON
-# why a token whose checks are past the cost budget is rejected
+# why a token whose checks are past the processing-time budget is rejected
 TOO_COSTLY_TEXT = _core.TOO_COSTLY_TEXT
 # reason of a call whose argument a check cannot compare (Biscuit aborts)
 TYPE_ERROR_REASON = _core.TYPE_ERROR_REASON

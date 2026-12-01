@@ -4,7 +4,7 @@ How the authorizer behaves when many calls arrive at once: whether calls a token
 
 ## What is measured
 
-Before Biscuit evaluates anything, the authorizer estimates what the authorization costs from the token's statements and the call's facts, and refuses one past a fixed budget (profile, section 7.6): a token holding a rule or a pattern outside the compiler's grammars, or past the budget whatever the call, is rejected (`too_costly`, HTTP 401 at the gateway); a call past the budget is denied (`cost`, "the call is too large for the token's checks; send fewer items per call"). Behind it, a time limit (`AUTHORIZER_MAX_TIME`, 200 ms; the gateway's `authorizer_max_time_ms`), measured in wall time, is a safety net: a stop there is answered as a server error ("the server is too busy to authorize this call; try again later", HTTP 503 at the gateway). The compiler bounds the estimated pattern cost of each block at about 10 ms (section 5.6). Two levels:
+Before Biscuit evaluates anything, the authorizer estimates what the authorization costs from the token's statements and the call's facts, and refuses one past a fixed processing-time budget (profile, section 7.6): a token holding a rule or a pattern outside the compiler's grammars, or past that budget whatever the call, is rejected (`too_costly`, HTTP 401 at the gateway); a call past it is denied (`cost`, "the call is too large for the token's checks; send fewer items per call"). Behind it, a time limit (`AUTHORIZER_MAX_TIME`, 200 ms; the gateway's `authorizer_max_time_ms`), measured in wall time, is a safety net: a stop there is answered as a server error ("the server is too busy to authorize this call; try again later", HTTP 503 at the gateway). The compiler bounds the estimated pattern cost of each block at about 10 ms (section 5.6). Two levels:
 
 - **Core level** (`agentdiet_load.core_load`): `decide_call` (the listing authorization, then the call's) in 1 to 24 threads at once, no network, on one parsed token (its estimate is read once). Next to busy background processes (`--burners`), or inside a CPU quota (`systemd-run --user --scope -p CPUQuota=<n>%`, the CFS quota behind `docker --cpus` and Kubernetes `limits.cpu`). Per call: wall time, the thread's CPU time, and the decision.
 - **Service level** (`agentdiet_load.service_load`): the reference gateway (`ad-gateway`) in front of a stub MCP server that answers at once, both local processes, the gateway pinned to one CPU and optionally under a quota. Client classes send `tools/call` at fixed rates on a fixed schedule (open loop: a request never waits for earlier answers, and latency runs from its scheduled time, so time queued behind a busy event loop counts). A probe requests the gateway's protected resource metadata every 10 ms: it needs no token, so its latency is the time a request waits for the event loop. The gateway reads each request's token anew.
@@ -14,15 +14,15 @@ Token cases (`agentdiet_load.cases`), one tool `send(to, cc, bcc)` with email ch
 | Case | Token | Call |
 |---|---|---|
 | `light` | one email check per array | one address per array |
-| `half` | arrays bounded at half the compiler's cost budget | arrays full |
-| `budget` | arrays bounded at the cost budget | arrays full |
+| `half` | arrays bounded at half the compiler's processing-time budget of a block | arrays full |
+| `budget` | arrays bounded at that budget | arrays full |
 | `two_blocks` | `budget`, plus the same policy appended as an attenuation | arrays full |
 | `bomb` | `light`, plus a hand-written block: one check of 3000 `"user@foo.com".matches(pattern)` | one address per array |
 | `join_bomb` | `light`, plus a hand-written block: 100 facts `a(0)` to `a(99)` and `check if a($x), a($y), a($z), $x < 0` | one address per array |
 
 Every case is sent in the compressed form and fits one 8 KB header line (`bomb`: 1.8 KB compressed, 122 KB decompressed). Appending a block needs no key: any holder of a token can turn it into `two_blocks`, `bomb` or `join_bomb`.
 
-Outcomes: `allowed`; `cost`, the call denied past the budget; `too_costly`, the token rejected; `limit`, stopped at the time limit; at the service level the same names, `refused` (another tool error), `unknown_tool`, `http_<status>` (`http_401` for a rejected token), `jsonrpc_<code>`, `connection_error`, `timeout`.
+Outcomes: `allowed`; `cost`, the call denied past the processing-time budget; `too_costly`, the token rejected; `limit`, stopped at the time limit; at the service level the same names, `refused` (another tool error), `unknown_tool`, `http_<status>` (`http_401` for a rejected token), `jsonrpc_<code>`, `connection_error`, `timeout`.
 
 ## How to run
 
@@ -51,7 +51,7 @@ From the suite on the development laptop, 2026-12-01, with the cost estimate and
 
 1. **Hand-written blocks are rejected before any check runs.** `bomb` and `join_bomb` are `too_costly` on every call, at the core level and at the gateway (401). A parsed token is read once; the gateway reads each request's token anew: 0.6 ms for `join_bomb`, about 7 ms for `bomb` (122 KB decompressed, near the 128 KiB cap), parsing included. One `bomb` call per second, or three, or one `join_bomb` call per second, leave the `light` clients' p99 latency at 30–47 ms, as without them.
 2. **Compiled tokens are no longer refused for load.** No `light`, `half` or `budget` call is refused in any run: next to one busy process per logical CPU, or inside a quota of 50 % of a CPU. The margin is the safety net's: the slowest `budget` calls take 150–175 ms next to busy processes at 24 threads, and up to 190–196 ms in a quota with more threads than the quota's CPU share; past 200 ms, they would be answered as a server error, not as a decision on the token.
-3. **Two blocks filled to their bounds are denied for cost.** Each block of `two_blocks` passes the compiler, and a call filling both to their item bounds is past the budget of an authorization (twice a block's): denied with `cost` on every call, in about 1 ms, at once and the same way on every host, with a text that says to send fewer items, which then pass (vector `cost/two_blocks_fewer_items`).
+3. **Two blocks filled to their bounds are denied for cost.** Each block of `two_blocks` passes the compiler, and a call filling both to their item bounds is past the processing-time budget of an authorization (twice a block's): denied with `cost` on every call, in about 1 ms, at once and the same way on every host, with a text that says to send fewer items, which then pass (vector `cost/two_blocks_fewer_items`).
 4. **Refusing early used to shed load; now the gateway queues.** With `light` at 50/s and `budget` at 20/s under a quota of 50 % of a CPU, the gateway needs about as much CPU as the quota gives: before, 5–7 % of `budget` calls stopped at 20 ms and the p99 latency reached 0.35–1.6 s; now every call is decided in full, and the gateway falls behind (p99 28–29 s, half of the calls served in the run). Rate limiting is the deployment's.
 5. **The gateway's capacity**, pinned to one CPU with `light` tokens, is about 60 to 150 calls per second: at 200 per second, runs served 62, 87 and 146 per second (the estimate adds about 0.4 ms per request to the gateway's work: 0.35 ms to read a small token, 0.05 ms to estimate the call); at 400 per second it saturates (and so does the driver).
 

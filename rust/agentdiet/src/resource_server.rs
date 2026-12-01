@@ -78,7 +78,7 @@ pub const LIMIT_REASON: &str = "the server is too busy to authorize this call; t
 /// cost budget.
 pub const CALL_COST_REASON: &str = "the call is too large for the token's checks; send fewer \
                                     items per call";
-/// Why a token whose checks are past the cost budget is rejected.
+/// Why a token whose checks are past the processing-time budget is rejected.
 pub const TOO_COSTLY_TEXT: &str = "the token's checks are too costly to evaluate; the token \
                                    cannot be used";
 /// The reason of a call whose argument a check cannot compare.
@@ -187,7 +187,7 @@ impl VerifiedToken {
     /// Reads the token's part of the estimate; a `TooCostly` token error
     /// when the estimate refuses the token (a rule, a pattern outside the
     /// compiler's grammars) or when, without any call fact, it is already
-    /// past the budget.
+    /// past the processing-time budget.
     pub fn new(token: Biscuit) -> Result<VerifiedToken, TokenError> {
         let cost = read_cost(&token)?;
         Ok(VerifiedToken {
@@ -631,7 +631,7 @@ fn options(
     }
 }
 
-/// The denial of a call or listing past the cost budget.
+/// The denial of a call or listing past the processing-time budget.
 fn get_cost_denial(denial: &CostDenial) -> CallDenied {
     let reason = match denial {
         CostDenial::Call => CALL_COST_REASON,
@@ -644,7 +644,7 @@ fn get_cost_denial(denial: &CostDenial) -> CallDenied {
 enum ListingRefusal {
     /// Biscuit's denial.
     Denied(Token),
-    /// The estimate past the budget.
+    /// The estimate past the processing-time budget.
     TooCostly(CostDenial),
 }
 
@@ -684,7 +684,8 @@ pub fn may_use_passthrough(
 }
 
 /// None if the token lists the tool, else why not: a token error raised, a
-/// query error, Biscuit's denial or the estimate past the budget.
+/// query error, Biscuit's denial or the estimate past the processing-time
+/// budget.
 fn authorize_listing(
     token: &VerifiedToken,
     server: &str,
@@ -732,7 +733,7 @@ fn names_tool(recognized: &decompiler::RecognizedCheck, server: &str, tool: &str
 /// unknown tool (no reason; with the failed checks of the listing
 /// question), a changed schema when the only failed checks are binding
 /// checks naming the tool (the holder learns it, to get a new token), the
-/// time limit, or the estimate past the budget.
+/// time limit, or the estimate past the processing-time budget.
 pub fn get_listing_denial(
     token: &VerifiedToken,
     server: &str,

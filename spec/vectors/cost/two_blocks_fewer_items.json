@@ -222,5 +222,5 @@
   "expected": {
     "estimate": 1589845
   },
-  "notes": "The same token with three quarters of the items: within the budget."
+  "notes": "The same token with three quarters of the items: within the processing-time budget."
 }

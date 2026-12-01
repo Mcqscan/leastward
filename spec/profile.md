@@ -926,7 +926,7 @@ Biscuit compiles a pattern each time `.matches()` evaluates it, so the compiler 
    - `rejection/cost_summed_over_policies`
    - `compilation/cost_at_budget`
 
-The estimate is deterministic: a policy always compiles or always fails, whatever the load of the host. Several blocks add up at the authorizer, which bounds the whole token with an estimate of its own, with the call's actual items (section 7.6).
+The estimate is deterministic: a policy always compiles or always fails, whatever the load of the host. Several blocks add up at the authorizer, which bounds the whole token with an estimate of its own, with the call's actual items and facts (section 7.6); a block within this processing-time budget can still be past the authorization's, when the call fills two blocks to their item bounds or when one block holds hundreds of checks.
 
 ### 5.7 Refusals
 
@@ -1223,13 +1223,13 @@ To list tools, the authorizer asks, per tool, whether it is allowed for some arg
 
 What bounds an authorization is its cost estimate (section 7.6): the same token and call are refused or not the same way everywhere, whatever the host's load.
 
-The time an authorization may take is a deployment setting, not a conformance matter, and a safety net behind the estimate: Biscuit implementations read their clock between evaluation steps, so a time limit does not stop one costly check midway. The reference uses 200 ms (`AUTHORIZER_MAX_TIME`), ten times what `MAX_AUTHORIZATION_COST` stands for on the reference machine, so that a token within the budget is not refused on a busy host or in a process under a CPU quota. The other limits of the Biscuit library (facts, iterations) keep their defaults.
+The time an authorization may take is a deployment setting, not a conformance matter, and a safety net behind the estimate: Biscuit implementations read their clock between evaluation steps, so a time limit does not stop one costly check midway. The reference uses 200 ms (`AUTHORIZER_MAX_TIME`), ten times what `MAX_AUTHORIZATION_COST` stands for on the reference machine, so that a token within the processing-time budget is not refused on a busy host or in a process under a CPU quota. The other limits of the Biscuit library (facts, iterations) keep their defaults.
 
 An authorization stopped at a limit is a denial (cause `limit`, section 8.4) that says nothing about the token or the call: an authorizer answering HTTP SHOULD answer it as a transient server error (HTTP 503, JSON-RPC error `-32603` with the text of section 8.4), not as a tool result the model reads as a decision on its call.
 
 ### 7.6 Cost estimate
 
-Before Biscuit evaluates anything, an authorizer estimates what the authorization costs and refuses one past the budget. The estimate is an upper bound of the work of Biscuit's evaluation, in hundredths of a microsecond of the reference machine (the development laptop the costs were fitted on, an Intel Core i7-10750H): two readers MUST compute the same integer for the same token, facts and call.
+Before Biscuit evaluates anything, an authorizer estimates what the authorization costs and refuses one past the processing-time budget, `MAX_AUTHORIZATION_COST`. The estimate is an upper bound of the work of Biscuit's evaluation, in hundredths of a microsecond of the reference machine (the development laptop the costs were fitted on, an Intel Core i7-10750H): two readers MUST compute the same integer for the same token, facts and call.
 
 | Parameter | Value | Meaning |
 | --- | --- | --- |
@@ -1279,11 +1279,11 @@ for a body of `k` predicates `P_1 ... P_k`, as Biscuit evaluates it: a fixed cos
 
 `L`, `L₁`, `L₂` are the longest strings of the operand, the left and the right one, `S₁`, `S₂` their largest collections, `P` the length of the pattern, and read is `INPUT_CHARACTER_COST × (L₁ + L₂) + ELEMENT_COST × (S₁ + S₂)`.
 
-**Refusals.** A `.matches()` MUST take as its pattern the literal string written just before it, one of the compiler's grammars writes (section 5.5): a reader that reads its parameters back and builds the same text (the round trip of section 8.3). A token whose blocks hold a rule, or a `.matches()` with any other pattern, or whose estimate without any authorizer fact is past `MAX_AUTHORIZATION_COST`, is too costly: it is rejected at verification (section 7.1). An authorization whose estimate is past `MAX_AUTHORIZATION_COST` is refused before anything is evaluated: a call whose token is within the budget without the call's facts is denied with cause `cost` and the text `the call is too large for the token's checks; send fewer items per call` (section 8.4); fewer items pass. An estimate equal to `MAX_AUTHORIZATION_COST` passes.
+**Refusals.** A `.matches()` MUST take as its pattern the literal string written just before it, one of the compiler's grammars writes (section 5.5): a reader that reads its parameters back and builds the same text (the round trip of section 8.3). A token whose blocks hold a rule, or a `.matches()` with any other pattern, or whose estimate without any authorizer fact is past `MAX_AUTHORIZATION_COST`, is too costly: it is rejected at verification (section 7.1). An authorization whose estimate is past `MAX_AUTHORIZATION_COST` is refused before anything is evaluated: a call whose token is within that budget without the call's facts is denied with cause `cost` and the text `the call is too large for the token's checks; send fewer items per call` (section 8.4); fewer items pass. An estimate equal to `MAX_AUTHORIZATION_COST` passes.
 
-A grant and an attenuation at the compiler's block budget (section 5.6) fit, unless the call fills both to their item bounds: the estimate counts the scans and operations the compiler's model leaves out.
+A grant and an attenuation at the compiler's processing-time budget of a block (section 5.6) fit, unless the call fills both to their item bounds: the estimate counts the scans and operations the compiler's model leaves out.
 
-Vectors (each gives `estimate`, and `cost`, `call` or `token`, past the budget):
+Vectors (each gives `estimate`, and `cost`, `call` or `token`, past the processing-time budget):
 
 - `cost/compiled_equals_call`
 - `cost/compiled_equals_listing`
@@ -1485,7 +1485,7 @@ The messages are joined by line feeds into at most `REASON_LENGTH` = 300 charact
 
 **Other denials.** Four denials get a fixed text instead of messages, tried in this order:
 
-1. past the cost budget before anything is evaluated (section 7.6): `the call is too large for the token's checks; send fewer items per call` (`refusal/call_past_cost_budget`);
+1. past the processing-time budget before anything is evaluated (section 7.6): `the call is too large for the token's checks; send fewer items per call` (`refusal/call_past_cost_budget`);
 2. stopped at a limit (section 7.5): `the server is too busy to authorize this call; try again later`;
 3. stopped on an evaluation error (a value a check cannot compare): `an argument has a value the token's checks cannot compare (a null, or another type than the check's); send a value of the type the check expects` (`refusal/null_numeric_bound`);
 4. denied without a message, the allow policy not matching (the token has no right for the tool): `the token does not grant the tool Q`, `Q` the quoted tool name (`refusal/no_right`).
@@ -1826,7 +1826,7 @@ A denied call adds:
   | `unprojectable` | has an unprojectable argument (section 4.5) |
   | `checks` | fails checks of the token or the authorizer |
   | `evaluation_error` | stops the authorization on an evaluation error (section 7.3) |
-  | `cost` | puts the authorization past the cost budget (section 7.6) |
+  | `cost` | puts the authorization past the processing-time budget (section 7.6) |
   | `limit` | stops the authorization at a limit (section 7.5) |
   | `no_right` | is denied without a message, the token not granting the tool (section 8.4) |
 
@@ -1886,7 +1886,7 @@ An authorizer emits it for each request whose token it rejects (section 7.1), wi
   | `expired` | is expired (section 7.1) |
   | `other_audience` | is bound to another endpoint (section 7.1) |
   | `outdated_compiler` | was compiled by an outdated compiler (section 7.1) |
-  | `too_costly` | holds a rule, a pattern outside the compiler's grammars, or checks past the cost budget whatever the call (sections 7.1 and 7.6) |
+  | `too_costly` | holds a rule, a pattern outside the compiler's grammars, or checks past the processing-time budget whatever the call (sections 7.1 and 7.6) |
 
 - `server` and `resource`: the called server and the canonical URI of its endpoint, or `null` for a request not aimed at one.
 

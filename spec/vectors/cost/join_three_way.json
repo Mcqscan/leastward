@@ -97,5 +97,5 @@
     "estimate": 66192158,
     "cost": "token"
   },
-  "notes": "A check joining 100 facts three times: a million bindings, past the budget whatever the call."
+  "notes": "A check joining 100 facts three times: a million bindings, past the processing-time budget whatever the call."
 }

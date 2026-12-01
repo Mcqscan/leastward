@@ -265,5 +265,5 @@
     "outcome": "denied",
     "reason": "the call is too large for the token's checks; send fewer items per call"
   },
-  "notes": "A grant and an attenuation at the compiler's budget, the array filled to their bound: past the authorization's cost budget before anything is evaluated; fewer items pass."
+  "notes": "A grant and an attenuation at the compiler's processing-time budget of a block, the array filled to their bound: past the authorization's processing-time budget before anything is evaluated; fewer items pass."
 }

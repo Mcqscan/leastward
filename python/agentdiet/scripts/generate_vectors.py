@@ -1209,31 +1209,32 @@ def get_cost_case_list():
         "Fifty items of another array: the guard `$p.starts_with([\"strings\"])` lets none of "
         "them reach the pattern; they only add facts to scan.")
     add("compiled_items_at_bound", items, {"text": "a", "strings": addresses(COST_MAX_ITEMS)},
-        "A block at the compiler's budget, the array filled to its bound: within the "
-        "authorization budget.")
+        "A block at the compiler's processing-time budget of a block, the array filled to its "
+        "bound: within the authorization's processing-time budget.")
     two_blocks = with_blocks(items, get_caveat([get_policy(
         [email, c("max_items", ["strings"], max=COST_MAX_ITEMS)])]))
     add("two_blocks_at_bound", two_blocks, {"text": "a", "strings": addresses(COST_MAX_ITEMS)},
-        "A grant and an attenuation at the compiler's budget, the array filled to their bound: "
-        "the scans and operations the compiler's model leaves out put it past the budget; the "
-        "call is too costly, not the token.", cost="call")
+        "A grant and an attenuation at the compiler's processing-time budget of a block, the "
+        "array filled to their bound: the scans and operations the compiler's model leaves out "
+        "put it past the authorization's processing-time budget; the call is too costly, not "
+        "the token.", cost="call")
     add("two_blocks_fewer_items", two_blocks,
         {"text": "a", "strings": addresses(COST_MAX_ITEMS * 3 // 4)},
-        "The same token with three quarters of the items: within the budget.")
+        "The same token with three quarters of the items: within the processing-time budget.")
 
     # hand-written checks
     fact_text = "".join(f"a({index});" for index in range(100))
     add("join_three_way", source(f"{right}\n{fact_text}",
                                  "check if a($x), a($y), a($z), $x < 0;"), None,
-        "A check joining 100 facts three times: a million bindings, past the budget "
-        "whatever the call.", cost="token")
+        "A check joining 100 facts three times: a million bindings, past the processing-time "
+        "budget whatever the call.", cost="token")
     add("join_two_way", source(f"{right}\n{fact_text}", "check if a($x), a($y), $x < 0;"), None,
-        "Joining them twice: ten thousand bindings, within the budget.")
+        "Joining them twice: ten thousand bindings, within the processing-time budget.")
     many_fact_text = "".join(f"a({index});" for index in range(400))
     add("matches_per_binding", source(f"{right}\n{many_fact_text}",
                                       f'check if a($x), "u@example.com".matches("{pattern}");'),
-        None, "A pattern evaluated once per fact of 400: past the budget whatever the call.",
-        cost="token")
+        None, "A pattern evaluated once per fact of 400: past the processing-time budget "
+              "whatever the call.", cost="token")
     add("constant_term", source(f"{right}\n{fact_text}", "check if a(5);"), None,
         "A constant term narrows the facts a predicate binds to: one binding.")
     add("variable_term", source(f"{right}\n{fact_text}", "check if a($x), $x == 5;"), None,
@@ -1287,7 +1288,7 @@ def compute_cost(case_input, _):
         authorize()
     except AuthorizationError as error:
         return {"estimate": estimate, "cost": error.cost}
-    raise AssertionError(f"allowed past the budget: {case_input!r}")
+    raise AssertionError(f"allowed past the processing-time budget: {case_input!r}")
 
 
 # ---------------------------------------------------------------- rejection
@@ -2586,8 +2587,9 @@ def get_refusal_case_list():
     add("call_past_cost_budget", with_blocks(get_grant([bounded]), get_caveat([bounded])),
         {"text": "a", "strings": [f"user{index}@example.com"
                                   for index in range(COST_MAX_ITEMS)]},
-        "A grant and an attenuation at the compiler's budget, the array filled to their "
-        "bound: past the authorization's cost budget before anything is evaluated; fewer "
+        "A grant and an attenuation at the compiler's processing-time budget of a block, the "
+        "array filled to their bound: past the authorization's processing-time budget before "
+        "anything is evaluated; fewer "
         "items pass.", "denied")
     return case_list
 
@@ -2624,7 +2626,8 @@ def get_verification_case_list():
     hundred_facts = "".join(f"a({index});" for index in range(100))
     add_verify("too_costly_join", source(f"{right}\n{hundred_facts}",
                                          "check if a($x), a($y), a($z), $x < 0;"),
-               "A block whose check joins 100 facts three times: past the cost budget without "
+               "A block whose check joins 100 facts three times: past the processing-time "
+               "budget without "
                "any call fact, rejected before any check is evaluated.", too_costly)
     add_verify("too_costly_rule", source(right, "b($x) <- a($x);"),
                "A rule in an appended block: rejected.", too_costly)

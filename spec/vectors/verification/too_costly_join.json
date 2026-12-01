@@ -15,5 +15,5 @@
     "class": "too_costly",
     "reason": "the token's checks are too costly to evaluate; the token cannot be used"
   },
-  "notes": "A block whose check joins 100 facts three times: past the cost budget without any call fact, rejected before any check is evaluated."
+  "notes": "A block whose check joins 100 facts three times: past the processing-time budget without any call fact, rejected before any check is evaluated."
 }

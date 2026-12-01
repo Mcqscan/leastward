@@ -175,7 +175,7 @@ def render_constraint_grid(result):
             limit_text += f"; {refused[0]['constraints']}: `{refused[0]['error']}`"
         table_row_list.append([f"`{type_name}`", *cell_list, limit_text])
     return make_table(["type", *[str(count) for count in count_list],
-                       "largest compiled; first refused"], table_row_list)
+                       "largest authorized; first refused"], table_row_list)
 
 
 def render_constraint_detail(result):

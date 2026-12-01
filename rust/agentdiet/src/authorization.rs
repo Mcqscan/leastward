@@ -32,8 +32,8 @@ use crate::schema;
 /// The oldest `ad:compiler` version accepted at listings and calls.
 pub const MIN_COMPILER_VERSION: i64 = 3;
 /// The default time limit of an authorization: a safety net, ten times
-/// the cost budget, so that a token within the budget is not refused on a
-/// busy host.
+/// the processing-time budget, so that a token within that budget is not
+/// refused on a busy host.
 pub const AUTHORIZER_MAX_TIME: Duration = Duration::from_millis(200);
 
 /// Where a failed check comes from.
@@ -109,22 +109,25 @@ pub enum AuthorizeError {
     /// Biscuit denied: failed checks, a deny policy or no allow policy, a
     /// run limit, an evaluation error.
     Denied(Token),
-    /// The estimate is past the budget, before anything was evaluated.
+    /// The estimate is past the processing-time budget, before anything
+    /// was evaluated.
     TooCostly(CostDenial),
 }
 
-/// What is too costly in an authorization past the budget.
+/// What is too costly in an authorization past the processing-time budget.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CostDenial {
-    /// The call's arguments: the token without them is within the budget.
+    /// The call's arguments: the token without them is within the
+    /// processing-time budget.
     Call,
-    /// The token: past the budget without any call fact, or refused by the
-    /// estimate (a rule, a pattern outside the compiler's grammars).
+    /// The token: past the processing-time budget without any call fact,
+    /// or refused by the estimate (a rule, a pattern outside the
+    /// compiler's grammars).
     Token(Option<CostError>),
 }
 
-/// Whether an authorization with these facts is within the budget, for a
-/// token whose part of the estimate is `token_cost`.
+/// Whether an authorization with these facts is within the processing-time
+/// budget, for a token whose part of the estimate is `token_cost`.
 pub fn check_cost(token_cost: &TokenCost, fact_list: &[Fact]) -> Result<(), CostDenial> {
     if token_cost.estimate(fact_list) <= MAX_AUTHORIZATION_COST {
         return Ok(());

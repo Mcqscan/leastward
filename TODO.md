@@ -82,8 +82,8 @@ code, by subproject.
 
 Measured by `benchmarks/load` (results and findings in its README). Every
 authorization is now estimated before Biscuit evaluates it and refused past
-a fixed budget (`agentdiet::cost`); tokens with rules or patterns outside
-the compiler's grammars are refused; compressed tokens decompress to 128 KiB
+a fixed processing-time budget (`agentdiet::cost`); tokens with rules or
+patterns outside the compiler's grammars are refused; compressed tokens decompress to 128 KiB
 at most; the time limit (200 ms) is a safety net answered as a server error.
 
 - **biscuit-auth's time limit.** It reads the clock between evaluation
@@ -91,10 +91,10 @@ at most; the time limit (200 ms) is a safety net answered as a server error.
   the bound. To report upstream, with the recompilation of patterns at
   every evaluation.
 - **Authorizations block the event loop.** While one request is authorized,
-  the gateway or embedded server handles no other request, up to the cost
-  budget (about 20 ms of work on the reference machine). They call the core
-  on their event loop; the core releases the GIL, but that doesn't help a
-  single loop. Offloading to threads (`anyio.to_thread`) frees the loop, but
+  the gateway or embedded server handles no other request, up to the
+  processing-time budget (about 20 ms of work on the reference machine).
+  They call the core on their event loop; the core releases the GIL, but
+  that doesn't help a single loop. Offloading to threads (`anyio.to_thread`) frees the loop, but
   brings parallel load into one process.
 - **The token is loaded several times per call.** Each authorization and
   each fact query (granted tools, catalog, user, compiler version) loads

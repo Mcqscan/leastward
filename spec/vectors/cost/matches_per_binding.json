@@ -97,5 +97,5 @@
     "estimate": 2476658,
     "cost": "token"
   },
-  "notes": "A pattern evaluated once per fact of 400: past the budget whatever the call."
+  "notes": "A pattern evaluated once per fact of 400: past the processing-time budget whatever the call."
 }

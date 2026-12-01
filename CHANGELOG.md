@@ -20,16 +20,18 @@ matters; the commits hold the implementation details.
   call (a join of a few dozen facts, thousands of patterns), since
   Biscuit's time limit is only read between evaluation steps. Tokens
   holding a rule, or a pattern other than the compiler's grammars, are
-  rejected as `too_costly`; a call past the budget is denied with cause
-  `cost` and a text telling the agent to send fewer items.
+  rejected as `too_costly`; a call past the processing-time budget is
+  denied with cause `cost` and a text telling the agent to send fewer
+  items.
 - Compressed tokens decompress to 128 KiB at most (was 1 MiB): every
   authorization loads the whole token.
 
 #### Changed
 
 - The authorizer time limit (`AUTHORIZER_MAX_TIME`) is 200 ms (was 20 ms),
-  a safety net behind the estimate, so that tokens within the budget are
-  no longer refused on a busy host or under a CPU quota. A stop at it
+  a safety net behind the estimate, so that tokens within the
+  processing-time budget are no longer refused on a busy host or under a
+  CPU quota. A stop at it
   reads `the server is too busy to authorize this call; try again later`.
 - Verification evaluates only the token's expiry and audience checks, not
   every check of the token; outcomes are unchanged.
@@ -37,8 +39,8 @@ matters; the commits hold the implementation details.
   as an unknown tool.
 - The compiler's pattern costs are refitted on the machine the estimate's
   costs were fitted on: `PATTERN_BASE_COST` 1726 (was 2800),
-  `PATTERN_CHARACTER_COST` 51 (was 36). Blocks near the budget may compile
-  one way where they compiled the other.
+  `PATTERN_CHARACTER_COST` 51 (was 36). Blocks near the processing-time
+  budget may compile one way where they compiled the other.
 
 #### Fixed
 

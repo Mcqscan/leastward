@@ -96,5 +96,5 @@
   "expected": {
     "estimate": 662158
   },
-  "notes": "Joining them twice: ten thousand bindings, within the budget."
+  "notes": "Joining them twice: ten thousand bindings, within the processing-time budget."
 }

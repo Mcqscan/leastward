@@ -17,8 +17,8 @@ Implementation details:
       `--calls` calls and records wall time (`perf_counter`), its own CPU
       time (`thread_time`, which includes the core's Rust code: it runs on
       the calling thread, without the GIL) and the denial cause (`None`
-      allowed, `limit` the time limit, `cost` past the cost budget), or
-      `too_costly` for a token the cost estimate rejects.
+      allowed, `limit` the time limit, `cost` past the processing-time
+      budget), or `too_costly` for a token the cost estimate rejects.
     - `--burners` busy processes run for the whole test (`machine.burners`);
       CPU quotas and pinning come from outside: `systemd-run --user
       --scope -p CPUQuota=...`, `taskset -c ...`, recorded in the metadata.

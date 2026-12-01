@@ -203,9 +203,9 @@ Implementation details:
       hundredths of a microsecond, with `QUERY_COST`, `SCAN_COST`,
       `BINDING_COST`, `OP_COST`, `INPUT_CHARACTER_COST` and
       `ELEMENT_COST`) and one past `MAX_AUTHORIZATION_COST` raises `AuthorizationError` with a `cost`
-      attribute: `"call"` (the arguments put it past the budget) or
-      `"token"` (a token too costly whatever the call: past the budget
-      alone, a rule, a pattern outside the compiler's grammars). The same
+      attribute: `"call"` (the arguments put it past the processing-time
+      budget) or `"token"` (a token too costly whatever the call: past that
+      budget alone, a rule, a pattern outside the compiler's grammars). The same
       token always gets the same answer, whatever the load of the host.
     - authorizers get explicit limits (`build_authorizer_builder`):
       `AUTHORIZER_MAX_TIME` (200 ms) is a safety net behind the estimate

@@ -105,9 +105,10 @@ Use [example config](gateway_config_example.json):
   server's metadata, so it must be canonical too. Its signing keys still
   need an entry in `issuers`.
 - **Authorizer time limit.** Every authorization is first estimated and
-  refused past a fixed cost budget (about 20 ms of work), the same way on
-  every host: a token whose checks are too costly is rejected (401), a call
-  whose arguments put it past the budget is denied with a reason. The time
+  refused past a fixed processing-time budget (about 20 ms of work), the
+  same way on every host: a token whose checks are too costly is rejected
+  (401), a call whose arguments put it past that budget is denied with a
+  reason. The time
   limit is a safety net behind it: `authorizer_max_time_ms` (optional,
   positive integer, default 200) stops a token evaluation (listing, call,
   passthrough) that takes longer, for instance on a host far slower than
@@ -352,7 +353,7 @@ Responses:
 | malformed, unknown `root_key_id`, bad signature, issuer not trusted for the server, expired, checks too costly to evaluate (any method) | HTTP 401, `WWW-Authenticate: Bearer resource_metadata="<url>", error="invalid_token"` |
 | tool not granted by the token's first block, removed by attenuation, or unknown | JSON-RPC error `-32602` (unknown tool) |
 | arguments do not match the tool's `inputSchema`              | tool result, `isError: true`           |
-| arguments or date fail the token's checks, or the arguments put the authorization past the cost budget | tool result, `isError: true` |
+| arguments or date fail the token's checks, or the arguments put the authorization past the processing-time budget | tool result, `isError: true` |
 | authorization stopped at `authorizer_max_time_ms`            | HTTP 503, JSON-RPC error `-32603`      |
 | non-tool method without `passthrough`, or with a token listing no tool of the server | HTTP 404, JSON-RPC error `-32601` |
 | server unreachable or rejecting the gateway's credentials    | HTTP 502                               |
@@ -363,8 +364,8 @@ line per failed check, naming its block and what the argument must be, e.g.
 one bare email address in example.com; send one bare address per item or
 argument, e.g. name@example.com``. Checks the framework does not compile are
 quoted as Datalog; any holder can read the token's checks anyway. A call
-whose arguments put the authorization past the cost budget is told to send
-fewer items. Embedded servers give the same reasons; a call they stop at
+whose arguments put the authorization past the processing-time budget is
+told to send fewer items. Embedded servers give the same reasons; a call they stop at
 the time limit gets JSON-RPC error `-32603`. A tool the token does not grant gets
 `-32602`, as it is also missing from `tools/list`.
 

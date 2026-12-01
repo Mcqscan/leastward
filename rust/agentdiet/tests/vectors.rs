@@ -1111,7 +1111,9 @@ fn cost() {
                 expected,
                 "cost",
             ),
-            other => Err(format!("past the budget, not refused for cost: {other:?}")),
+            other => Err(format!(
+                "past the processing-time budget, not refused for cost: {other:?}"
+            )),
         }
     });
 }

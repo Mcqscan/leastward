@@ -78,8 +78,9 @@ pub const INPUT_CHARACTER_COST: u64 = 1;
 /// Cost of one collection element an operation reads.
 pub const ELEMENT_COST: u64 = 48;
 /// The most one authorization may cost, over every block of the token:
-/// room for two blocks at the compiler's budget (`MAX_PATTERN_COST`), short
-/// of calls that fill both to their item bounds.
+/// room for two blocks at the compiler's processing-time budget of a block
+/// (`MAX_PATTERN_COST`), short of calls that fill both to their item
+/// bounds.
 pub const MAX_AUTHORIZATION_COST: u64 = 2 * MAX_PATTERN_COST;
 
 /// Why a token's cost cannot be estimated: it is refused as too costly.
