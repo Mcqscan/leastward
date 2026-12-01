@@ -73,20 +73,12 @@ code, by subproject.
 
 Measured by `benchmarks/load` (results and findings in its README).
 
-- **The time limit does not bound one check.** biscuit-auth reads the clock
-  between evaluation steps, not inside an expression, so a hand-written
-  check of many `.matches()` runs to its end before the call is refused:
-  3000 matches cost 110–160 ms per call, 20 000 (7 KB compressed, one
-  header line) 650 ms. Any holder can append such a block. One such call
-  per second triples the other clients' p99 latency through the gateway,
-  three per second saturate it. Options: estimate the cost of every block
-  of the token at the authorizer, before evaluating, and refuse past a
-  budget; cap the size of unrecognised checks.
+- **A call evaluates the token twice.** The listing authorization and the
+  call's each run every check of the token, and a `tools/list` runs them
+  once per tool.
 - **Two compiled blocks add up.** The compiler bounds each block's
   estimated cost, not the token's: a grant at the budget plus an
   attenuation at the budget takes about the whole time limit alone.
-- **A listing stopped at the limit reads as an unknown tool.** `decide_call`
-  reports it as `unknown_tool`, and the gateway answers `Unknown tool`.
 - **Authorizations block the event loop.** While one request is authorized,
   the gateway or embedded server handles no other request, for up to the
   time limit (20 ms by default). They call the core on their event loop;

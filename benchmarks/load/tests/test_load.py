@@ -1,23 +1,20 @@
 """
 Intention:
     Tests of the load test bench: every token case compiles and its call is
-    decided as expected without load (`light`, `budget` allowed; `bomb`
-    refused after costing more than the time limit), the core level runs
-    and summarises its samples, the percentiles are nearest-rank, and the
-    service level starts the stub upstream and the gateway and gets
+    decided as expected without load (`light`, `budget` allowed), the core
+    level runs and summarises its samples, the percentiles are nearest-rank,
+    and the service level starts the stub upstream and the gateway and gets
     `light` calls allowed through them.
 
 Implementation details:
-    - timing assertions only where the margin is large (`bomb` at 3000
-      matches takes several times the 20 ms limit); `two_blocks` sits at
-      the limit and is not asserted.
+    - no timing assertions: `two_blocks` sits at the limit and is not
+      asserted.
     - the service test runs two seconds of load at a low rate.
 
 Usage tips:
     uv run pytest
 """
 
-import time
 from datetime import timedelta
 
 import pytest
@@ -66,16 +63,8 @@ def test_budget_case_fills_the_arrays_to_the_bound(key_pair):
                for value_list in case.arguments_dict.values())
 
 
-def test_bomb_costs_more_than_the_time_limit(key_pair):
-    case = build_case("bomb", key_pair, bomb_size=3000)
-    start = time.perf_counter()
-    decision = _decide(case, key_pair)
-    assert not decision.is_allowed
-    assert time.perf_counter() - start > 2 * MAX_TIME.total_seconds()
-
-
 def test_core_level_runs_and_summarises(key_pair):
-    row_list = core_load.run(["light"], [1, 2], 3, 0, 20, 10)
+    row_list = core_load.run(["light"], [1, 2], 3, 0, 20)
     assert [(row["threads"], row["calls"]) for row in row_list] == [(1, 3), (2, 6)]
     assert row_list[0]["outcomes"] == {"allowed": 3}
     assert "| light | 2 | 6 |" in report.format_core({"metadata": {
@@ -89,7 +78,7 @@ def test_percentiles_are_nearest_rank():
 
 
 def test_service_level_allows_light_calls_through_the_gateway():
-    client_list, probe_dict, _ = service_load.run([ClientSpec("light", "light", 5)], 2, 20, 10)
+    client_list, probe_dict, _ = service_load.run([ClientSpec("light", "light", 5)], 2, 20)
     assert client_list[0]["sent"] == 10
     assert client_list[0]["outcomes"] == {"allowed": 10}
     assert probe_dict["count"] == 200

@@ -9,9 +9,9 @@ Intention:
     (each failed check in plain words, named by block: issuer grant,
     attenuation block, server; unrecognized checks quoted, a date naming no
     instant among them; deduplicated and capped; time limit; tool not
-    granted; raw error logged) and its time limit; decisions and listings
-    made from several threads at once on one token, the core running
-    without the GIL, equal to the serial ones. The gateway's own tests
+    granted; raw error logged) and its time limit, at the listing step too;
+    decisions and listings made from several threads at once on one token,
+    the core running without the GIL, equal to the serial ones. The gateway's own tests
     check the same behaviour end to end, through HTTP.
 
 Implementation details:
@@ -493,6 +493,15 @@ def test_reason_at_the_time_limit(make_token, issuer_by_key_id_dict):
                                 max_time=timedelta(microseconds=1))
     assert reason == ("the call is too large for the token's checks (time limit reached); "
                       "send fewer items per call")
+
+
+def test_listing_stopped_at_the_time_limit_is_no_unknown_tool(make_token,
+                                                              issuer_by_key_id_dict):
+    token, _ = rs.verify_token(make_token([QUERY_POLICY]), issuer_by_key_id_dict, "orders")
+    decision = rs.decide_call(token, "orders", "query_orders", {"customer": "alice"},
+                              QUERY_SCHEMA, RESOURCE_URI, max_time=timedelta(microseconds=1))
+    assert decision.cause == rs.LIMIT
+    assert decision.reason == rs.LIMIT_REASON
 
 
 @pytest.mark.parametrize("text", [ts.LIMIT_ERROR_TEXT, ts.TYPE_ERROR_TEXT,

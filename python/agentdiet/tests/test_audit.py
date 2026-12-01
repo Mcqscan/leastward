@@ -5,8 +5,9 @@ Intention:
     them, member names in UTF-16 order, what cannot be written, the
     argument hash, the time format, the emitter's sink (default JSON line,
     a failing sink logged, or raising when fail-closed) and the harness
-    helper that appends a caveat block. The event shapes themselves are
-    pinned by the `audit` vectors (tests/test_vectors.py).
+    helper that appends a caveat block, and that every rejection class and
+    denial cause the package exports builds an event. The event shapes
+    themselves are pinned by the `audit` vectors (tests/test_vectors.py).
 
 Implementation details:
     - tokens are signed with a fresh key pair, with one tool whose schema
@@ -25,6 +26,7 @@ import pytest
 from agentdiet.audit import audit
 from agentdiet.biscuit import KeyPair
 from agentdiet.caveats import caveats as cv
+from agentdiet.resource_server import resource_server as rs
 from agentdiet.tool_schema import tool_schema as ts
 
 SCHEMA_BY_TOOL_DICT = {("notes", "read"): {"type": "object",
@@ -141,3 +143,20 @@ def test_malformed_token_rejection_carries_no_token(token):
                                        datetime(2026, 1, 1, tzinfo=UTC),
                                        "malformed_or_untrusted", "notes", None, token, 1)
     assert "token" not in event
+
+
+@pytest.mark.parametrize("rejection_class", rs.REJECTION_CLASS_LIST)
+def test_every_rejection_class_builds_an_event(rejection_class, token):
+    event = audit.build_token_rejected(audit.get_emitter_dict(audit.GATEWAY, "g"),
+                                       datetime(2026, 1, 1, tzinfo=UTC), rejection_class,
+                                       "notes", None, token, 1)
+    assert event["class"] == rejection_class
+
+
+@pytest.mark.parametrize("cause", rs.DENIAL_CAUSE_LIST)
+def test_every_denial_cause_builds_an_event(cause, token):
+    event = audit.build_call_decided(audit.get_emitter_dict(audit.GATEWAY, "g"),
+                                     datetime(2026, 1, 1, tzinfo=UTC), token, 1, "notes", "read",
+                                     "https://example.com/notes/mcp", {},
+                                     rs.CallDecision(cause, "denied"))
+    assert event["cause"] == cause

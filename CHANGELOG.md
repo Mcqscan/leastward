@@ -8,6 +8,22 @@ changes are grouped by subproject, then by type (Added, Changed, Removed,
 Fixed, Security). Each entry says what now behaves differently and why it
 matters; the commits hold the implementation details.
 
+## 2026-12-01
+
+### rust/agentdiet
+
+#### Fixed
+
+- Verification evaluates only the token's expiry and audience checks, not
+  every check of the token: the others' failures do not count there, and
+  they were evaluated again at the listing and the call.
+- A listing authorization stopped at the time limit is a `limit` denial
+  with its reason, not an unknown tool: the gateway answered such a call
+  `Unknown tool`.
+- The fact queries (granted tools, catalog access, user, compiler
+  version) ran under Biscuit's default time limit of 1 ms and raised on a
+  busy host; they now take the authorization's time limit.
+
 ## 2026-11-30
 
 ### python/agentdiet
