@@ -4,7 +4,8 @@ Intention:
     user's rights with their constraint targets, formats and suggested
     types, CSRF token), compile (with notices for sensitive arguments left
     unconstrained), dry run against the real rights plus the caveat block
-    (typed constraints, the agent's reason), approve (code
+    (typed constraints, the agent's reason, budgets counted as for a first
+    call), approve (code
     redeemable at `/token`) and deny, and the protections: login session
     required, request bound to its user, same origin only, CSRF token and
     JSON body required on POSTs, invalid input answered with 422 / 400.
@@ -79,6 +80,7 @@ def test_request_details(issuer):
     assert email_argument["suggested_types"][0] == {"type": "email_in_domain",
                                                     "reason": "format"}
     assert "email_in_domain" in email_argument["constraint_types"]
+    assert "total_at_most" in argument_by_path[("amount",)]["constraint_types"]
     assert "properties" in tool_by_name_dict["query_orders"]["input_schema"]
 
 
@@ -152,6 +154,25 @@ def test_dry_run(issuer, call_dict, allowed):
     assert result_dict["allowed"] is allowed
     assert (result_dict["reason"] is None) is allowed
     assert "check if" in result_dict["policy_datalog"]
+
+
+@pytest.mark.parametrize(("constraint_dict", "amount", "allowed"), [
+    ({"type": "total_at_most", "path": ["amount"], "max": "100"}, 40, True),
+    ({"type": "total_at_most", "path": ["amount"], "max": "100"}, 150, False),
+    ({"type": "max_calls", "max": 1}, 40, True),
+])
+def test_dry_run_counts_budgets_as_a_first_call(issuer, constraint_dict, amount, allowed):
+    request_id, _, detail_dict = open_consent(issuer)
+    policy_dict = {"server": "orders", "tool": "query_orders",
+                   "constraints": [constraint_dict]}
+    response = post(issuer, request_id, "dry-run", {
+        "policies": [policy_dict],
+        "call": {"tool": "query_orders", "arguments": {"customer": "alice", "amount": amount}},
+    }, detail_dict["csrf_token"])
+    result_dict = response.json()
+    assert result_dict["allowed"] is allowed
+    if not allowed:
+        assert "budget" in result_dict["reason"]
 
 
 def test_dry_run_of_unknown_tool_is_422(issuer):

@@ -32,7 +32,10 @@ Implementation details:
         check, time limit) against the real root block (the user's rights,
         maximum lifetime) plus the caveat block, signed by a throwaway key.
         `reason` is the one the agent would get. A projection error is a
-        deny, as in production.
+        deny, as in production. Budgets are counted as for the token's
+        first call: the call is authorized as by a gateway keeping a budget
+        ledger, and spent in a new, empty one (an amount past a total is
+        refused, cause `budget`).
       - `POST .../approve` `{"policies", "lifetime_seconds"}` ->
         `{"redirect_uri"}`: the client redirect with `code`, `state`, `iss`
         (see `oauth.AuthorizationStore.approve`); the page navigates to it.
@@ -69,6 +72,7 @@ from datetime import UTC, datetime, timedelta
 from urllib.parse import urlsplit
 
 from agentdiet.biscuit import Fact, KeyPair
+from agentdiet.budgets import InMemoryLedger
 from agentdiet.caveats import json_form
 from agentdiet.resource_server import resource_server as rs
 from agentdiet.tool_schema import tool_schema as ts
@@ -213,11 +217,18 @@ def get_route_list(config, store):
         result_dict["authorizer_datalog"] = ts.get_authorizer_source(
             fact_list + [resource_fact], ts.get_policy_list())
         try:
-            rs.authorize_call(token, pending.server_name, tool_name, arguments_dict,
-                              schema_dict, pending.resource_uri)
+            budget_entry_list = rs.authorize_call(token, pending.server_name, tool_name,
+                                                  arguments_dict, schema_dict,
+                                                  pending.resource_uri, has_ledger=True)
         except (rs.CallDeniedError, rs.TokenError) as error:
             result_dict["reason"] = str(error)
             return result_dict
+
+        exhausted = InMemoryLedger().try_spend(budget_entry_list)
+        if exhausted is not None:
+            result_dict["reason"] = str(rs.get_budget_denial(exhausted.entry, exhausted.spent))
+            return result_dict
+
         result_dict["allowed"] = True
         return result_dict
 

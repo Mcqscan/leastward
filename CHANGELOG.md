@@ -24,6 +24,33 @@ matters; the commits hold the implementation details.
   version) ran under Biscuit's default time limit of 1 ms and raised on a
   busy host; they now take the authorization's time limit.
 
+#### Changed
+
+- The argument list offers `total_at_most` on `integer` and `number`
+  arguments, so consent pages and planners can propose a budget there.
+
+### deployments/issuer
+
+#### Added
+
+- The consent page sets budgets: "total over calls at most" on a numeric
+  argument, among its constraints, and "Limit calls" on each allowed tool
+  (`max_calls`).
+
+#### Changed
+
+- The consent page's dry run counts budgets as for the token's first call:
+  a budgeted tool is no longer refused for want of a ledger, and a single
+  amount past its total is refused.
+
+### demo
+
+#### Changed
+
+- The browser tests set a total and a call limit on the consent page, dry
+  run them, and check that the third call of a tool limited to two is
+  refused on each server.
+
 ## 2026-11-30
 
 ### python/agentdiet
