@@ -99,7 +99,7 @@
     }
   },
   "expected": {
-    "estimate": 16081
+    "estimate": 15987
   },
   "notes": "Two items: the pattern is priced once per item."
 }

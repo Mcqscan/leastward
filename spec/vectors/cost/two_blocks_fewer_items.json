@@ -224,7 +224,7 @@
     }
   },
   "expected": {
-    "estimate": 1584911
+    "estimate": 1587333
   },
   "notes": "The same token with three quarters of the items: within the budget."
 }

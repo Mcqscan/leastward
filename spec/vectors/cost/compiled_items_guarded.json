@@ -151,7 +151,7 @@
     }
   },
   "expected": {
-    "estimate": 33437
+    "estimate": 28821
   },
   "notes": "Fifty items of another array: the guard `$p.starts_with([\"strings\"])` lets none of them reach the pattern; they only add facts to scan."
 }

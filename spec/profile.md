@@ -1233,10 +1233,12 @@ Before Biscuit evaluates anything, an authorizer estimates what the authorizatio
 
 | Parameter | Value | Meaning |
 | --- | --- | --- |
-| `SCAN_COST` | 18 | One fact scanned at one level of a body. |
-| `OP_COST` | 5 | One operation of an expression. |
+| `QUERY_COST` | 242 | One query, before its body and expressions. |
+| `SCAN_COST` | 2 | One fact scanned at one level of a body. |
+| `BINDING_COST` | 1 | One binding a level of a body keeps. |
+| `OP_COST` | 21 | One operation of an expression. |
 | `INPUT_CHARACTER_COST` | 1 | One character an operation reads. |
-| `ELEMENT_COST` | 2 | One collection element an operation reads. |
+| `ELEMENT_COST` | 48 | One collection element an operation reads. |
 | `MAX_AUTHORIZATION_COST` | 2 000 000 | Most one authorization may cost: twice `MAX_PATTERN_COST`. |
 
 `PATTERN_BASE_COST` and `PATTERN_CHARACTER_COST` are those of section 5.6. Arithmetic is on unsigned 64-bit integers and saturates at the largest. Lengths count characters (section 1.1).
@@ -1244,12 +1246,14 @@ Before Biscuit evaluates anything, an authorizer estimates what the authorizatio
 **What is estimated.** The checks of every block of the token, for one authorization (a listing's or a call's), with the facts that authorization gives the authorizer: the projection of the call (section 4) or the facts of a listing (section 7.4), and the caller's own (`mcp:resource`, and any other). The authorizer's own checks and policies are not counted. The estimate is the sum, over every query of every check (a check `A or B` has two queries), of:
 
 ```text
-cost(query) = SCAN_COST × facts_in_scope × (bindings_0 + ... + bindings_{k-1})
+cost(query) = QUERY_COST
+            + SCAN_COST × facts_in_scope × (bindings_0 + ... + bindings_{k-1})
+            + BINDING_COST × (bindings_1 + ... + bindings_k)
             + Σ over its expressions e_j, in order: runs_j × cost(e_j)
 bindings_0 = 1, bindings_i = bindings_{i-1} × matching(P_i)
 ```
 
-for a body of `k` predicates `P_1 ... P_k`, as Biscuit evaluates it: nested loops, each scanning every fact in scope once per binding kept so far, the expressions run once per complete binding, in order, the first false one stopping the others.
+for a body of `k` predicates `P_1 ... P_k`, as Biscuit evaluates it: a fixed cost, then nested loops, each scanning every fact in scope once per binding kept so far and building the bindings it keeps, the expressions run once per complete binding, in order, the first false one stopping the others.
 
 - **Scope.** A query sees the authorizer's facts and the facts of the blocks it trusts: its own scope annotation, else its block's, else the default. The default and `trusting authority` trust the authority block and the query's own block; `trusting previous` every block up to the query's own; a query trusting a public key is counted over every block. `facts_in_scope` is the number of facts in scope, those of each block and of the authorizer counted once per statement.
 - **Matching.** `matching(P)` is the number of facts in scope with `P`'s name and arity and, at each position where `P` has a term that is not a variable, that term: the smallest of these counts over `P`'s constant terms, or, without any, the number of facts with `P`'s name and arity. Shared variables are not taken into account: they only remove bindings.

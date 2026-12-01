@@ -2,15 +2,15 @@
 Intention:
     Tests of the load test bench: every token case compiles and its call is
     decided as expected without load (`light`, `budget` allowed; `bomb`
-    and `join_bomb` refused after costing more than the time limit), the core level runs
+    and `join_bomb` rejected as too costly before any check runs), the core level runs
     and summarises its samples, the percentiles are nearest-rank, and the
     service level starts the stub upstream and the gateway and gets
     `light` calls allowed through them.
 
 Implementation details:
-    - timing assertions only where the margin is large (`bomb` at 3000
-      matches, `join_bomb` at 100 facts take several times the 20 ms
-      limit); `two_blocks` sits at
+    - timing assertions only where the margin is large (the bombs are
+      rejected in the time reading them takes, a few times less than
+      evaluating them did); `two_blocks` sits at
       the limit and is not asserted.
     - the service test runs two seconds of load at a low rate.
 
@@ -68,12 +68,15 @@ def test_budget_case_fills_the_arrays_to_the_bound(key_pair):
 
 
 @pytest.mark.parametrize("case_name", ["bomb", "join_bomb"])
-def test_bombs_cost_more_than_the_time_limit(case_name, key_pair):
+def test_bombs_are_rejected_before_any_check_runs(case_name, key_pair):
     case = build_case(case_name, key_pair, bomb_size=3000, join_size=100)
     start = time.perf_counter()
-    decision = _decide(case, key_pair)
-    assert not decision.is_allowed
-    assert time.perf_counter() - start > 2 * MAX_TIME.total_seconds()
+    with pytest.raises(rs.TokenError) as raised:
+        _decide(case, key_pair)
+    assert raised.value.rejection_class == rs.TOO_COSTLY
+    # reading the token, not evaluating it: well under the 110 ms and more
+    # an evaluation of these checks takes
+    assert time.perf_counter() - start < 0.1
 
 
 def test_core_level_runs_and_summarises(key_pair):

@@ -17,7 +17,8 @@ Implementation details:
       `--calls` calls and records wall time (`perf_counter`), its own CPU
       time (`thread_time`, which includes the core's Rust code: it runs on
       the calling thread, without the GIL) and the denial cause (`None`
-      allowed, `limit` the time limit).
+      allowed, `limit` the time limit, `cost` past the cost budget), or
+      `too_costly` for a token the cost estimate rejects.
     - `--burners` busy processes run for the whole test (`machine.burners`);
       CPU quotas and pinning come from outside: `systemd-run --user
       --scope -p CPUQuota=...`, `taskset -c ...`, recorded in the metadata.
@@ -72,10 +73,14 @@ def run_threads(token, arguments_dict, thread_count, call_count, max_time):
         for _ in range(call_count):
             wall_start = time.perf_counter()
             cpu_start = time.thread_time()
-            decision = rs.decide_call(token, SERVER_NAME, TOOL_NAME, arguments_dict, SCHEMA,
-                                      RESOURCE_URI, max_time)
+            try:
+                cause = rs.decide_call(token, SERVER_NAME, TOOL_NAME, arguments_dict, SCHEMA,
+                                       RESOURCE_URI, max_time).cause
+            # a token the cost estimate refuses, before any check runs
+            except rs.TokenError as error:
+                cause = error.rejection_class
             sample_list.append((time.perf_counter() - wall_start,
-                                time.thread_time() - cpu_start, decision.cause))
+                                time.thread_time() - cpu_start, cause))
         return sample_list
 
     with ThreadPoolExecutor(thread_count) as executor:

@@ -95,7 +95,7 @@
     "listing": true
   },
   "expected": {
-    "estimate": 3444
+    "estimate": 6858
   },
   "notes": "With `trusting previous`, block 2 sees the facts of block 1 too."
 }

@@ -94,7 +94,7 @@
     "listing": true
   },
   "expected": {
-    "estimate": 75
+    "estimate": 557
   },
   "notes": "A closure runs once per element of its set."
 }

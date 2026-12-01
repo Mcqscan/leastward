@@ -94,7 +94,7 @@
     "listing": true
   },
   "expected": {
-    "estimate": 1944
+    "estimate": 459
   },
   "notes": "A constant term narrows the facts a predicate binds to: one binding."
 }

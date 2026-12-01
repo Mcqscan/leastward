@@ -14,14 +14,16 @@
 //! query of every check:
 //!
 //! ```text
-//! cost(query) = SCAN_COST × facts_in_scope × (bindings_0 + ... + bindings_{k-1})
+//! cost(query) = QUERY_COST
+//!             + SCAN_COST × facts_in_scope × (bindings_0 + ... + bindings_{k-1})
+//!             + BINDING_COST × (bindings_1 + ... + bindings_k)
 //!             + bindings_k × expression_cost(query)
 //! bindings_0 = 1, bindings_i = bindings_{i-1} × matching(P_i)
 //! ```
 //!
-//! as Biscuit evaluates a body: nested loops, each scanning every fact in
-//! scope once per binding kept so far, the expressions run once per
-//! complete binding. `matching(P)` is the number of facts in scope with
+//! as Biscuit evaluates a query: a fixed cost, then nested loops, each
+//! scanning every fact in scope once per binding kept so far and building
+//! the bindings it keeps, the expressions run once per complete binding. `matching(P)` is the number of facts in scope with
 //! `P`'s name and arity and, for each constant term of `P`, that term at its
 //! position: the smallest of these counts over `P`'s constants. Shared
 //! variables are ignored; they only remove bindings.
@@ -44,10 +46,10 @@
 //! block up to their own; a query trusting a public key is counted over
 //! every block (an upper bound). Arithmetic saturates at `u64::MAX`.
 //!
-//! The values of `SCAN_COST`, `OP_COST`, `INPUT_CHARACTER_COST` and
-//! `ELEMENT_COST` are provisional, from measurements on the development
-//! laptop; they are fitted on the reference runner before the profile fixes
-//! them.
+//! The values of `QUERY_COST`, `SCAN_COST`, `BINDING_COST`, `OP_COST`,
+//! `INPUT_CHARACTER_COST` and `ELEMENT_COST` are provisional, fitted on the
+//! development laptop (`benchmarks/overhead`, `calibration`); the profile
+//! takes those fitted on the reference runner.
 
 use std::collections::hash_map::DefaultHasher;
 use std::collections::HashMap;
@@ -63,14 +65,18 @@ use biscuit_auth::{AuthorizerBuilder, Biscuit, PublicKey};
 use crate::compiler::{self, MAX_PATTERN_COST, PATTERN_BASE_COST, PATTERN_CHARACTER_COST};
 use crate::grammars;
 
+/// Cost of evaluating one query, before its body and expressions.
+pub const QUERY_COST: u64 = 242;
 /// Cost of one fact scanned at one level of a body.
-pub const SCAN_COST: u64 = 18;
+pub const SCAN_COST: u64 = 2;
+/// Cost of one binding a level of a body keeps.
+pub const BINDING_COST: u64 = 1;
 /// Cost of one operation of an expression.
-pub const OP_COST: u64 = 5;
+pub const OP_COST: u64 = 21;
 /// Cost of one character an operation reads.
 pub const INPUT_CHARACTER_COST: u64 = 1;
 /// Cost of one collection element an operation reads.
-pub const ELEMENT_COST: u64 = 2;
+pub const ELEMENT_COST: u64 = 48;
 /// The most one authorization may cost, over every block of the token:
 /// room for two blocks at the compiler's budget (`MAX_PATTERN_COST`), short
 /// of calls that fill both to their item bounds.
@@ -216,22 +222,39 @@ fn read_term(term: &schema::Term, symbols: &SymbolTable) -> Result<Value, CostEr
     })
 }
 
-fn read_builder_term(term: &builder::Term) -> Value {
+/// A term of the authorizer's facts; a parameter is read as the value the
+/// fact gives it (Biscuit applies them when the fact is added).
+type ParameterDict = Option<HashMap<String, Option<builder::Term>>>;
+
+fn read_builder_term(term: &builder::Term, parameter_dict: &ParameterDict) -> Value {
     match term {
-        builder::Term::Variable(_) | builder::Term::Parameter(_) | builder::Term::Null => {
-            Value::Null
-        }
+        builder::Term::Parameter(name) => match parameter_dict
+            .as_ref()
+            .and_then(|dict| dict.get(name).and_then(Option::as_ref))
+        {
+            Some(value) => read_builder_term(value, &None),
+            None => Value::Null,
+        },
+        builder::Term::Variable(_) | builder::Term::Null => Value::Null,
         builder::Term::Integer(value) => Value::Integer(*value),
         builder::Term::Str(text) => Value::Str(text.clone()),
         builder::Term::Date(value) => Value::Date(*value),
         builder::Term::Bytes(value) => Value::Bytes(value.clone()),
         builder::Term::Bool(value) => Value::Bool(*value),
         builder::Term::Set(set) => {
-            let mut item_list: Vec<Value> = set.iter().map(read_builder_term).collect();
+            let mut item_list: Vec<Value> = set
+                .iter()
+                .map(|item| read_builder_term(item, parameter_dict))
+                .collect();
             item_list.sort();
             Value::Set(item_list)
         }
-        builder::Term::Array(array) => Value::Array(array.iter().map(read_builder_term).collect()),
+        builder::Term::Array(array) => Value::Array(
+            array
+                .iter()
+                .map(|item| read_builder_term(item, parameter_dict))
+                .collect(),
+        ),
         builder::Term::Map(map) => {
             let mut entry_list: Vec<(Value, Value)> = map
                 .iter()
@@ -241,7 +264,7 @@ fn read_builder_term(term: &builder::Term) -> Value {
                         builder::MapKey::Str(text) => Value::Str(text.clone()),
                         builder::MapKey::Parameter(_) => Value::Null,
                     };
-                    (key, read_builder_term(value))
+                    (key, read_builder_term(value, parameter_dict))
                 })
                 .collect();
             entry_list.sort();
@@ -908,8 +931,12 @@ impl TokenCost {
         let mut authorizer_stats = HashMap::new();
         let mut bounds = self.bounds;
         for fact in fact_list {
-            let term_list: Vec<Value> =
-                fact.predicate.terms.iter().map(read_builder_term).collect();
+            let term_list: Vec<Value> = fact
+                .predicate
+                .terms
+                .iter()
+                .map(|term| read_builder_term(term, &fact.parameters))
+                .collect();
             for term in &term_list {
                 bounds.include(term);
             }
@@ -991,11 +1018,19 @@ impl TokenCost {
             .collect();
         let mut bindings = 1u64;
         let mut scanned = 0u64;
+        let mut bound = 0u64;
         for (_, whole) in &matching_list {
             scanned = add(scanned, bindings);
             bindings = mul(bindings, whole.count);
+            bound = add(bound, bindings);
         }
-        let mut cost = mul(mul(SCAN_COST, facts_in_scope), scanned);
+        let mut cost = add(
+            QUERY_COST,
+            add(
+                mul(mul(SCAN_COST, facts_in_scope), scanned),
+                mul(BINDING_COST, bound),
+            ),
+        );
 
         // expressions run in order and stop at the first false one: those
         // after a guard run only for the bindings it lets through
@@ -1318,6 +1353,25 @@ mod tests {
             TokenCost::new(&computed).unwrap_err(),
             CostError::Pattern { block: 1 }
         );
+    }
+
+    #[test]
+    fn a_fact_parameter_counts_as_its_value() {
+        let audience = token(
+            "right(\"mail\", \"send\");\ncheck if mcp:resource(\"u\");",
+            &[],
+        );
+        let cost = TokenCost::new(&audience).expect("readable");
+        let written = Fact::new("mcp:resource".to_owned(), vec![Term::Str("u".to_owned())]);
+        let mut parameterized = Fact::new(
+            "mcp:resource".to_owned(),
+            vec![Term::Parameter("uri".to_owned())],
+        );
+        parameterized.parameters = Some(HashMap::from([(
+            "uri".to_owned(),
+            Some(Term::Str("u".to_owned())),
+        )]));
+        assert_eq!(cost.estimate(&[written]), cost.estimate(&[parameterized]));
     }
 
     #[test]

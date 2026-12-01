@@ -33,6 +33,30 @@ uv run pytest                                                    # smoke run and
 
 Close other programs and keep the laptop on mains power: frequency scaling makes the spread larger.
 
+## Calibration of the cost estimate
+
+`agentdiet_overhead.calibration` fits the costs of the authorization estimate (profile section 7.6) on the machine it runs on: one grid of hand-written checks per cost, authorized by Biscuit alone, each cost the median time per unit (a least-squares line for queries and operations, and for patterns) times a margin of 1.3, in hundredths of a microsecond. The reference machine is GitHub's Ubuntu runner (`.github/workflows/calibration.yaml`); the profile takes the costs fitted there.
+
+```bash
+uv run python -m agentdiet_overhead.calibration --machine laptop --output results/laptop/calibration.json
+gh workflow run calibration.yaml --ref <branch>        # on the reference runner
+```
+
+Fitted on the development laptop (`results/laptop-i7-10750h/calibration.json`), next to the values the core uses until the runner's are in:
+
+| Cost | Laptop | Core |
+| --- | --- | --- |
+| `QUERY_COST` | 242 | 242 |
+| `SCAN_COST` | 2 | 2 |
+| `BINDING_COST` | 1 | 1 |
+| `OP_COST` | 21 | 21 |
+| `INPUT_CHARACTER_COST` | 1 | 1 |
+| `ELEMENT_COST` | 48 | 48 |
+| `PATTERN_BASE_COST` | 1726 | 2800 |
+| `PATTERN_CHARACTER_COST` | 51 | 36 |
+
+A query costs about 1.9 µs before any operation, an operation about 0.16 µs, a collection literal about 0.37 µs per element at each evaluation; scanning a fact that does not match costs about 0.01 µs. The two pattern costs belong to the compiler's model (section 5.6) and stay until the runner's are in.
+
 ## Findings
 
 On one laptop core (Intel Core i7-10750H, Python 3.11), the library on the Rust core (biscuit-rust 6.0.0 through the Python binding), from the tables below:

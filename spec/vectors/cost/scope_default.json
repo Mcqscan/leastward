@@ -95,7 +95,7 @@
     "listing": true
   },
   "expected": {
-    "estimate": 144
+    "estimate": 258
   },
   "notes": "A block sees the authority block, itself and the authorizer: the facts of block 1 are not in the scope of block 2."
 }

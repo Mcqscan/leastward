@@ -94,7 +94,7 @@
     "listing": true
   },
   "expected": {
-    "estimate": 2376944,
+    "estimate": 2390258,
     "cost": "token"
   },
   "notes": "A pattern evaluated once per fact of 400: past the budget whatever the call."

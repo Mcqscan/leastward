@@ -267,7 +267,7 @@
     }
   },
   "expected": {
-    "estimate": 2123529,
+    "estimate": 2126897,
     "cost": "call"
   },
   "notes": "A grant and an attenuation at the compiler's budget, the array filled to their bound: the scans and operations the compiler's model leaves out put it past the budget; the call is too costly, not the token."

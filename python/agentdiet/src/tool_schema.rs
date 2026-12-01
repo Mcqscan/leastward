@@ -642,7 +642,9 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
         "MAX_AUTHORIZATION_COST",
         agentdiet::cost::MAX_AUTHORIZATION_COST,
     )?;
+    module.add("QUERY_COST", agentdiet::cost::QUERY_COST)?;
     module.add("SCAN_COST", agentdiet::cost::SCAN_COST)?;
+    module.add("BINDING_COST", agentdiet::cost::BINDING_COST)?;
     module.add("OP_COST", agentdiet::cost::OP_COST)?;
     module.add(
         "INPUT_CHARACTER_COST",

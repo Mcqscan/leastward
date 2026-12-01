@@ -200,9 +200,9 @@ Implementation details:
       facts are visible to the checks of every token block.
     - before anything is evaluated, the authorization's cost is estimated
       (profile section 7.6; `estimate_call`, `estimate_listing`, in
-      hundredths of a microsecond, with `SCAN_COST`, `OP_COST`,
-      `INPUT_CHARACTER_COST` and `ELEMENT_COST`) and one past
-      `MAX_AUTHORIZATION_COST` raises `AuthorizationError` with a `cost`
+      hundredths of a microsecond, with `QUERY_COST`, `SCAN_COST`,
+      `BINDING_COST`, `OP_COST`, `INPUT_CHARACTER_COST` and
+      `ELEMENT_COST`) and one past `MAX_AUTHORIZATION_COST` raises `AuthorizationError` with a `cost`
       attribute: `"call"` (the arguments put it past the budget) or
       `"token"` (a token too costly whatever the call: past the budget
       alone, a rule, a pattern outside the compiler's grammars). The same
@@ -284,10 +284,12 @@ from datetime import timedelta
 
 from agentdiet import _core
 from agentdiet._core import (
+    BINDING_COST,
     ELEMENT_COST,
     INPUT_CHARACTER_COST,
     MAX_AUTHORIZATION_COST,
     OP_COST,
+    QUERY_COST,
     SCAN_COST,
     authorize_call,
     authorize_listing,
@@ -395,6 +397,7 @@ class InvalidRequestError(ValueError):
 __all__ = [
     "AUTHORIZER",
     "AUTHORIZER_MAX_TIME",
+    "BINDING_COST",
     "DUPLICATE_NAME",
     "ELEMENT_COST",
     "INPUT_CHARACTER_COST",
@@ -413,6 +416,7 @@ __all__ = [
     "OUT_OF_RANGE",
     "PROJECTION_ERROR_CODE_LIST",
     "PROJECTION_VERSION",
+    "QUERY_COST",
     "SCAN_COST",
     "SCHEMA_HASH_LENGTH",
     "SURROGATE",

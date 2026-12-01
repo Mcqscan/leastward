@@ -95,7 +95,7 @@
     }
   },
   "expected": {
-    "estimate": 1562
+    "estimate": 2271
   },
   "notes": "A compiled grant of one constraint and a call: the scans of every check over the facts in scope, and one comparison."
 }

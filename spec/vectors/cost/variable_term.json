@@ -94,7 +94,7 @@
     "listing": true
   },
   "expected": {
-    "estimate": 3444
+    "estimate": 6858
   },
   "notes": "A variable and a comparison: one binding per fact, each running the expression."
 }

@@ -93,7 +93,7 @@
     "listing": true
   },
   "expected": {
-    "estimate": 1537
+    "estimate": 2198
   },
   "notes": "The same token at a listing: no argument fact, fewer facts to scan."
 }

@@ -94,7 +94,7 @@
     "listing": true
   },
   "expected": {
-    "estimate": 229
+    "estimate": 440
   },
   "notes": "A concatenation is bounded by the sum of its operands' lengths."
 }

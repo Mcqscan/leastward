@@ -266,7 +266,7 @@
     }
   },
   "expected": {
-    "estimate": 1065012
+    "estimate": 1064083
   },
   "notes": "A block at the compiler's budget, the array filled to its bound: within the authorization budget."
 }
