@@ -246,7 +246,13 @@ The texts are the profile's, byte for byte (section 8.4).
 `rs.decide_call` takes the whole decision as a gateway does: whether the
 token lists the tool (else `unknown_tool`, or `schema_changed`), an optional
 validation of yours, then `authorize_call`. Its `CallDecision` is what an
-audit event records (below).
+audit event records (below). A server that keeps a budget ledger passes
+`has_ledger=True`: an allowed call then carries the budgets it spends
+(`budget_entry_list`, each with its ledger `key`, `amount` and `limit`),
+which the server spends all or none before the tool runs; for the first
+entry whose limit would be passed, `rs.get_budget_denial(entry, spent)` is
+the refusal (cause `budget`). `agentdiet.budgets` does these steps (see
+"Budget ledgers" below).
 
 `agentdiet.resource_server.listing` shows the token's constraints in a
 listing, so the model's first call fits them:
@@ -294,6 +300,8 @@ authorization = ServerAuthorization(
     # listing_constraint_description, listing_constraint_keywords (True),
     # listing_constraint_description_max_length (600): constraint-aware listing
     # audit_sink, audit_arguments, audit_fail_closed: audit events, see below
+    # ledger=SqliteLedger(...): budgets, see "Budget ledgers"; None refuses
+    # budgeted tools. ledger_cleanup_interval=timedelta(hours=1)
 mcp = MCPServer("notes", token_verifier=authorization.token_verifier,
                 auth=authorization.auth_settings)
 authorization.protect(mcp)         # tokens are rejected until then
@@ -304,6 +312,11 @@ def list_notes() -> list[str]:
 
 app = mcp.streamable_http_app()    # endpoint path must match the URI's: /mcp
 ```
+
+With a `ledger`, a call spends its budgets before the tool runs (an SQLite
+or other store in a worker thread, off the event loop); an exhausted budget is
+an `isError` result with the totals. The first call an interval after the
+last deletion starts the ledger's `delete_expired` in a worker thread.
 
 Clients on protocol revisions before 2026-07-28 are refused, as by the
 gateway. Unlike the gateway, a rejected token's 401 does not say why (the SDK
@@ -370,6 +383,75 @@ transfer(amount=3)                    # MissingTokenError: no token
   `Account.transfer` allows it on every instance, so an object the token must
   restrict has to be an argument. `@staticmethod` goes over `@diet()`;
   `@classmethod` is not supported.
+- **Budgets.** `transfer.arg("amount").total_at_most(500)` and
+  `transfer.max_calls(3)` limit a function across calls. The totals are kept
+  by the ledger of `set_ledger(ledger)`, for the process (see "Budget
+  ledgers" below); without one, budgeted functions are refused. A call
+  spends its budgets before the body runs, and a refusal has cause
+  `budget`.
+
+  ```python
+  from agentdiet.budgets import InMemoryLedger
+  from agentdiet.functions import set_ledger
+
+  set_ledger(InMemoryLedger())
+  token = grant(transfer.allow(transfer.arg("amount").total_at_most(500)),
+                private_key=key_pair.private_key)
+  ```
+
+### Budget ledgers
+
+A budget's limit is in the token (`TotalAtMost`, `MaxCalls`, see
+"Constraints"); its running total is kept by whoever checks the calls, in a
+ledger. `agentdiet.budgets` has the interface, two stores, and the helper
+that decides a call, spends its budgets and emits its audit event:
+
+```python
+from agentdiet.budgets import InMemoryLedger, SqliteLedger, decide_and_spend
+
+ledger = InMemoryLedger()                 # one process checks every call
+ledger = SqliteLedger("budgets.sqlite3")  # several processes on one host
+decision = decide_and_spend(token, "bank", "transfer", arguments_dict, schema_dict,
+                            resource_uri, ledger, emitter)
+decision.cause                            # None, "budget", "ledger_unavailable", ...
+ledger.delete_expired(datetime.now(tz=UTC))   # from time to time
+```
+
+On an event loop, `await decide_and_spend_async(...)` takes the same
+arguments and calls any store but `InMemoryLedger` in a worker thread. The
+gateway (`budget_ledger` in its configuration) and the embedded mode
+(`ledger=`) use it, and delete expired entries themselves.
+
+- **Interface.** A ledger has one method, `try_spend(entry_list)`: it adds
+  every entry's amount to its total if each total stays within its limit,
+  else it changes nothing and returns the first exhausted entry and its
+  total (`Exhausted`). Amounts and limits are integers (millionths for a
+  `number` argument, 1 per call for `MaxCalls`). Any store with an atomic
+  conditional increment fits (PostgreSQL, Redis, a service).
+- **Shared counts.** A budget holds across the checkers that share a
+  ledger. Checkers that accept the same token (replicas of a gateway, the
+  workers of a server or of an application) must share one ledger:
+  `InMemoryLedger` counts in one process only, and a restart resets it.
+- **Spent before the tool runs, never refunded.** A call that fails, or a
+  client that retries a timed-out call, still spends its amount.
+- **Unavailable store.** A store that cannot answer raises
+  `LedgerUnavailableError`: the call is refused with cause
+  `ledger_unavailable`, not `budget`. `SqliteLedger` raises it when its
+  database stays locked past `timeout` (5 seconds by default) or cannot be
+  opened; other database errors propagate.
+- **Expired entries.** An entry can be deleted once every token that spends
+  against it has expired. The shipped stores delete them only when
+  `delete_expired(now)` is called.
+- **Other stores.** `agentdiet.budgets.conformance` holds the cases a store
+  must pass, as plain functions taking a factory of the store: `CASE_LIST`
+  for every store, `PROCESS_CASE_LIST` for stores shared by processes,
+  `EXPIRY_CASE_LIST` for stores with `delete_expired`.
+
+  ```python
+  @pytest.mark.parametrize("case", conformance.CASE_LIST + conformance.PROCESS_CASE_LIST)
+  def test_my_ledger(case):
+      case(make_my_ledger)
+  ```
 
 ### Audit events
 
@@ -438,12 +520,20 @@ names of the JSON form (below).
 | `MaxLength(path, max)`             | at most `max` UTF-8 bytes                | `string`                   |
 | `MaxItems(path, max)`              | at most `max` items                      | array                      |
 | `Absent(path)`                     | argument is not sent, or is `null`       | any                        |
+| `TotalAtMost(path, max)`           | over calls, arguments add up to <= `max` | `integer`, `number`        |
+| `MaxCalls(max)`                    | at most `max` calls of the tool          | none                       |
 
 - **Missing arguments.** By default (`required=True`) a missing argument
   denies. With `required=False`, the constraint only applies when the argument
   is present. `AllItemsIn`, `Forbid`, `MaxItems` and `Absent` always pass on a
   missing argument. `Absent` keeps an optional argument the task never needs
   (a recipient, a destination) unset.
+- **Budgets.** `TotalAtMost` and `MaxCalls` count over calls: the token
+  holds the limit, the server keeps the totals in a budget ledger. Every
+  token narrowed from a block shares that block's budgets, and a holder's
+  budget never extends an inherited one. A server without a ledger refuses
+  budgeted tools. With `required=False`, a call without the argument counts
+  0. A `TotalAtMost` path names object keys only.
 - **Typed strings.** `EmailInDomain`, `EmailListInDomain`, `UrlHostIn`,
   `PathBeneath` and `NamePrefix` accept only a strict grammar that common
   parsers read one way (bare addresses, URLs without user info, absolute
@@ -569,8 +659,6 @@ profile, sections 2.4, 2.5 and 4.3.
   compiles; a holder's hand-written block is bounded only by `max_time`.
 - **No OR across arguments.** Constraints in one policy are always combined
   with AND.
-- **Cumulative budgets** need server-side state (`extra_fact_list`); there is
-  no standard fact format for it yet.
 - **Whole seconds.** Date-time arguments are compared in whole seconds;
   values and bounds with a fraction of a second are refused.
 - **Schema changes retire tokens.** A token is bound to the argument

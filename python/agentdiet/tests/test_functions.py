@@ -9,8 +9,11 @@ Intention:
     allowed and refused (defaults checked, reasons as the gateway gives
     them), `narrow_to` dropping unlisted functions, `narrow_by` keeping
     them, calls without a token, `using` scopes, `async def` functions,
-    methods, and audit events (calls decided, blocks appended, an expired
-    token, unreadable arguments, a fail-closed sink).
+    methods, audit events (calls decided, blocks appended, an expired
+    token, unreadable arguments, a fail-closed sink), and budgets (refused
+    without a ledger, counted in the ledger of `set_ledger` before the body
+    runs, shared by narrowed tokens, exhausted with cause `budget` in the
+    audit event).
 
 Implementation details:
     - functions are defined inside each test, so their `__qualname__`
@@ -19,7 +22,8 @@ Implementation details:
       interpreter running the tests.
     - a throwaway `KeyPair()` signs the tokens.
     - audit tests send the events to a list (`event_list` fixture) and set
-      the default sink back afterwards: `set_audit` is process-wide.
+      the default sink back afterwards: `set_audit` is process-wide; budget
+      tests set the ledger back to None likewise (`ledger` fixture).
 
 Usage tips:
     uv run pytest tests/test_functions.py
@@ -34,6 +38,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from agentdiet.audit import audit
 from agentdiet.biscuit import KeyPair
+from agentdiet.budgets import InMemoryLedger
 from agentdiet.caveats import caveats as cv
 from agentdiet.caveats import errors
 from agentdiet.functions import (
@@ -48,6 +53,7 @@ from agentdiet.functions import (
     narrow_by,
     narrow_to,
     set_audit,
+    set_ledger,
     using,
 )
 from agentdiet.resource_server import resource_server as rs
@@ -560,3 +566,83 @@ def test_failing_sink_refuses_when_fail_closed():
         set_audit()
 
     assert calls_list == [1]
+
+
+@pytest.fixture
+def ledger():
+    """An in-memory ledger set for the process; no ledger is set back after."""
+    in_memory_ledger = InMemoryLedger()
+    set_ledger(in_memory_ledger)
+    yield in_memory_ledger
+    set_ledger(None)
+
+
+def make_budgeted_transfer(calls_list):
+    @diet()
+    def transfer(amount: int):
+        calls_list.append(amount)
+
+    return transfer
+
+
+def test_budget_builders_check_the_schema():
+    transfer, get_balance = make_functions()
+
+    assert transfer.arg("amount").total_at_most(10).constraint == cv.TotalAtMost(
+        path=["amount"], max=10)
+    assert transfer.max_calls(2).constraint == cv.MaxCalls(max=2)
+    with pytest.raises(errors.PolicyError):
+        get_balance.arg("account").total_at_most(10)
+
+
+def test_budgeted_calls_are_refused_without_a_ledger():
+    calls_list = []
+    transfer = make_budgeted_transfer(calls_list)
+    token = grant(transfer.allow(transfer.max_calls(2)), private_key=KEY_PAIR.private_key)
+
+    with pytest.raises(rs.CallDeniedError, match="budget ledger"):
+        transfer.call(token, amount=1)
+    assert calls_list == []
+
+
+def test_budgets_are_spent_before_the_body_runs(ledger):
+    calls_list = []
+    transfer = make_budgeted_transfer(calls_list)
+    token = grant(transfer.allow(transfer.arg("amount").total_at_most(10)),
+                  private_key=KEY_PAIR.private_key)
+
+    transfer.call(token, amount=6)
+    with pytest.raises(rs.CallDeniedError, match="budget exhausted") as error_info:
+        transfer.call(token, amount=5)
+    transfer.call(token, amount=4)
+
+    assert error_info.value.cause == rs.BUDGET
+    assert calls_list == [6, 4]
+
+
+def test_a_narrowed_token_spends_against_the_grants_budget(ledger):
+    calls_list = []
+    transfer = make_budgeted_transfer(calls_list)
+    token = grant(transfer.allow(transfer.max_calls(2)), private_key=KEY_PAIR.private_key)
+    child = narrow_by(token, transfer.max_calls(5))
+
+    with using(child):
+        transfer(amount=1)
+    transfer.call(token, amount=2)
+    with pytest.raises(rs.CallDeniedError, match="at most 2 calls"):
+        transfer.call(child, amount=3)
+
+    assert calls_list == [1, 2]
+
+
+def test_an_exhausted_budget_is_audited_as_such(ledger, event_list):
+    transfer = make_budgeted_transfer([])
+    token = grant(transfer.allow(transfer.max_calls(1)), private_key=KEY_PAIR.private_key)
+
+    transfer.call(token, amount=1)
+    with pytest.raises(rs.CallDeniedError):
+        transfer.call(token, amount=1)
+
+    allowed, denied = event_list
+    assert allowed["decision"] == "allow"
+    assert (denied["decision"], denied["cause"]) == ("deny", rs.BUDGET)

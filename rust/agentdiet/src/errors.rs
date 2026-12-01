@@ -128,6 +128,10 @@ pub enum PolicyCode {
     SubSecondDateTime,
     /// A value or bound that cannot be projected like an argument.
     UnprojectableValue,
+    /// The path of a budget reaches array items.
+    BudgetPath,
+    /// Two budgets of one block on the same tool and path.
+    DuplicateBudget,
     /// The regex checks of a block would exceed its cost budget.
     CostLimit,
     /// A grant or caveat block without policies.
@@ -137,7 +141,7 @@ pub enum PolicyCode {
 }
 
 impl PolicyCode {
-    pub const ALL: [PolicyCode; 16] = [
+    pub const ALL: [PolicyCode; 18] = [
         PolicyCode::JsonForm,
         PolicyCode::InvalidParameter,
         PolicyCode::ParameterRule,
@@ -151,6 +155,8 @@ impl PolicyCode {
         PolicyCode::EmptyRange,
         PolicyCode::SubSecondDateTime,
         PolicyCode::UnprojectableValue,
+        PolicyCode::BudgetPath,
+        PolicyCode::DuplicateBudget,
         PolicyCode::CostLimit,
         PolicyCode::EmptyBlock,
         PolicyCode::BadExpiry,
@@ -171,6 +177,8 @@ impl PolicyCode {
             PolicyCode::EmptyRange => "empty_range",
             PolicyCode::SubSecondDateTime => "sub_second_date_time",
             PolicyCode::UnprojectableValue => "unprojectable_value",
+            PolicyCode::BudgetPath => "budget_path",
+            PolicyCode::DuplicateBudget => "duplicate_budget",
             PolicyCode::CostLimit => "cost_limit",
             PolicyCode::EmptyBlock => "empty_block",
             PolicyCode::BadExpiry => "bad_expiry",

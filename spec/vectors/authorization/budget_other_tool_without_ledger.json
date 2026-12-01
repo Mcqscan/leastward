@@ -1,0 +1,29 @@
+{
+  "name": "budget_other_tool_without_ledger",
+  "input": {
+    "token": "ErQGCscFCgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKBW90aGVyCglhZDpidWRnZXQKBmFtb3VudAoObWNwOnByb2plY3Rpb24KAXYKCm1jcDpzY2hlbWEKCm1jcDpzZXJ2ZXIKAXMKCG1jcDp0b29sCgF0CglhZDpsZWRnZXIKC21jcDpsaXN0aW5nCgdtY3A6YXJnCgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgGIgkKBwiACBICEAMiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgiDgoMCAQSAxiCCBIDGIQIIiAKHgiFCBIDGIIIEgMYgwgSB0oFCgMYhggSBhCAyrXuATIlCiMKAggbEggIhwgSAwiICBoTCgUKAwiICAoECgIQAgoEGgIIAzJSCicKAggbEiEIiQgSAxiCCBIDGIMIEhIqEMpbhvGcrU-3Gl-4cIzweecKJwoCCBsSIQiJCBIDGIIIEgMYhAgSEioQVyA6I8SdwS3-5IszXWrA8zJyClIKAggbEggIiggSAwiLCBIICIwIEgMIjQgaOAoFCgMIiwgKBQoDGIIICgQaAggWChYiFBIFCgMIjQgSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBCg0KAggbEgcIjggSAjABCg0KAggbEgcIjwgSAjABMnwKUgoCCBsSCAiKCBIDCIsIEggIjAgSAwiNCBo4CgUKAwiLCAoFCgMYgggKBBoCCBYKFiIUEgUKAwiNCBIFCgMYgwgSBBoCCBYKBBoCCBgKBBICCAEKFwoCCBsSEQiQCBIHSgUKAxiGCBIDCIgICg0KAggbEgcIjwgSAjABMigKJgoCCBsSBwgFEgMIjQgaFwoFCgMIjQgKCAoGIICcuNgGCgQaAggCMhAKDgoCCBsSCAiRCBIDGJIIEiQIABIgN9gtaIvaMHkJDJQoIHvoNCS6GqprGSS6FPcnhwf8BnAaQHFV3BHu6eeAIkNibgosA6QNI-rGXpFuw_k-DGSJHjN9Y92EtJkhFp2t47yO0il176hSJMaGz15KYCxkti82ig0oASIiCiBGWsQMQzSOTXsCrHJ0BRm8OhiHO8QA0535KoD-uvqMyA==",
+    "blocks": [
+      "ad:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\nright(\"example\", \"other\");\nad:budget(\"example\", \"tool\", [\"amount\"], 500000000);\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7) or mcp:schema(\"example\", \"other\", hex:57203a23c49dc12dfee48b335d6ac0f3);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or ad:ledger(true) or mcp:listing(true);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"amount\"], $v) or mcp:listing(true);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n"
+    ],
+    "server": "example",
+    "tool": "other",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        }
+      }
+    },
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp",
+    "arguments": {
+      "text": "x"
+    }
+  },
+  "expected": {
+    "decision": "allow",
+    "failed_checks": []
+  },
+  "notes": "The presence check is guarded by its tool: another tool needs no ledger."
+}

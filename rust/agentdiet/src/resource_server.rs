@@ -39,6 +39,14 @@
 //!   wrong units).
 //! - Run-time limits and evaluation errors are read from biscuit-auth's
 //!   error kind, never from its text.
+//! - Budgets: an authorizer keeping a budget ledger says so (`has_ledger`:
+//!   `ad:ledger(true)` among its facts), and an allowed call then carries
+//!   the entries it spends (`budget::get_entry_list`); the binding spends
+//!   them and writes an exhausted budget's refusal with
+//!   `get_budget_denial`. Without a ledger, a budgeted tool's presence
+//!   check fails and the call is refused. An authority block stating
+//!   `ad:ledger` would pass every presence check: such a token is
+//!   rejected at verification (`ReservedPredicate`).
 
 use std::time::Duration;
 
@@ -50,6 +58,7 @@ use biscuit_auth::format::schema;
 use biscuit_auth::{Biscuit, PublicKey};
 
 use crate::authorization::{self, AuthorizeError, AuthorizeOptions, Origin};
+use crate::budget::{self, BudgetEntry, BudgetError};
 use crate::canonical::CanonicalJsonError;
 use crate::compiler::{self, ToolSchema};
 use crate::compression;
@@ -72,6 +81,9 @@ pub const OTHER_AUDIENCE_TEXT: &str = "token is for another server";
 pub const MALFORMED_TEXT: &str = "token is malformed or not signed by a trusted issuer";
 /// Why a token of an issuer not trusted for the server is rejected.
 pub const UNTRUSTED_ISSUER_TEXT: &str = "token issuer is not trusted for this server";
+/// Why a token whose authority block states `ad:ledger` is rejected.
+pub const RESERVED_PREDICATE_TEXT: &str = "token grant states ad:ledger, which only a server may; \
+                                           get a new token";
 /// The reason of a call denied at the authorizer's time limit.
 pub const LIMIT_REASON: &str = "the call is too large for the token's checks (time limit \
                                 reached); send fewer items per call";
@@ -88,17 +100,20 @@ const SCHEMA_CHANGED_MESSAGE: &str = "the schema of the tool {tool} changed sinc
 const OTHER_TOOLS_MESSAGE: &str = "only the tools {tools} are allowed";
 const COMPILER_MESSAGE: &str = "the token was compiled by an outdated issuer; get a new token";
 const PROJECTION_MESSAGE: &str = "the token needs a newer version of this server's authorizer";
+const LEDGER_MESSAGE: &str = "the token budgets the tool {tool}, and this server keeps no budget \
+                              ledger to count it";
 
 /// The type of a failed check that no compiled shape recognizes.
 pub const OTHER_CHECK: &str = "other";
 /// Failed check types that read no argument: kept under a drifted binding.
-const NON_ARGUMENT_TYPE_LIST: [&str; 6] = [
+const NON_ARGUMENT_TYPE_LIST: [&str; 7] = [
     OTHER_CHECK,
     "expiry",
     "compiler",
     "projection",
     "resource",
     "schema_binding",
+    "ledger",
 ];
 
 /// Why a token is rejected, as audit events name it.
@@ -109,6 +124,7 @@ pub enum RejectionClass {
     Expired,
     OtherAudience,
     OutdatedCompiler,
+    ReservedPredicate,
 }
 
 impl RejectionClass {
@@ -119,6 +135,7 @@ impl RejectionClass {
             RejectionClass::Expired => "expired",
             RejectionClass::OtherAudience => "other_audience",
             RejectionClass::OutdatedCompiler => "outdated_compiler",
+            RejectionClass::ReservedPredicate => "reserved_predicate",
         }
     }
 }
@@ -134,6 +151,8 @@ pub enum DenialCause {
     EvaluationError,
     Unprojectable,
     Validation,
+    Budget,
+    LedgerUnavailable,
 }
 
 impl DenialCause {
@@ -147,6 +166,8 @@ impl DenialCause {
             DenialCause::EvaluationError => "evaluation_error",
             DenialCause::Unprojectable => "unprojectable",
             DenialCause::Validation => "validation",
+            DenialCause::Budget => "budget",
+            DenialCause::LedgerUnavailable => "ledger_unavailable",
         }
     }
 }
@@ -255,6 +276,9 @@ pub struct CallDecision {
     pub failed_check_list: Vec<FailedCheck>,
     pub code: Option<ProjectionCode>,
     pub path: Option<Vec<PathStep>>,
+    /// The budgets an allowed call spends, in chain order (the authority
+    /// block first); empty for a tool without budget, or without a ledger.
+    pub budget_entry_list: Vec<BudgetEntry>,
 }
 
 impl CallDecision {
@@ -271,6 +295,7 @@ impl CallDecision {
             failed_check_list: denied.failed_check_list,
             code: denied.code,
             path: denied.path,
+            budget_entry_list: Vec::new(),
         }
     }
 }
@@ -393,11 +418,23 @@ pub fn verify_token(
         }
     }
     check_expiry(&token, now, resource).map_err(|error| attach(error, &token))?;
-    match check_compiler_version(&token) {
+    match check_compiler_version(&token).and_then(|()| check_reserved_predicates(&token)) {
         Err(ResourceError::Token(error)) => Err(attach(error, &token).into()),
         Err(error) => Err(error),
         Ok(()) => Ok((token, issuer)),
     }
+}
+
+/// A `TokenError` if the authority block states `ad:ledger`, as a fact or
+/// a rule's head: it would pass the presence check of every budget.
+fn check_reserved_predicates(token: &Biscuit) -> Result<(), ResourceError> {
+    let block_list = budget::read_block_list(token).map_err(ResourceError::Biscuit)?;
+    if block_list.first().is_some_and(budget::states_ledger) {
+        return Err(
+            TokenError::new(RESERVED_PREDICATE_TEXT, RejectionClass::ReservedPredicate).into(),
+        );
+    }
+    Ok(())
 }
 
 /// Whether an expiry check of a verified token fails at `now`.
@@ -608,6 +645,24 @@ fn options(resource: &str, max_time: Option<Duration>, now: u64) -> AuthorizeOpt
     }
 }
 
+/// The options of a call: those of a listing, and `ad:ledger(true)` for an
+/// authorizer that keeps a budget ledger.
+fn call_options(
+    resource: &str,
+    has_ledger: bool,
+    max_time: Option<Duration>,
+    now: u64,
+) -> AuthorizeOptions {
+    let mut options = options(resource, max_time, now);
+    if has_ledger {
+        options.extra_fact_list.push(projection::make_fact(
+            compiler::LEDGER_FACT_PREDICATE,
+            vec![Term::Bool(true)],
+        ));
+    }
+    options
+}
+
 /// The tools of `tool_list` (name and `inputSchema`, e.g. the server's
 /// tools) the token allows whatever their arguments, in their order.
 pub fn get_listed_tool_set(
@@ -763,7 +818,8 @@ pub fn is_tool_listed(
 /// The whole decision on one `tools/call`: whether the token lists the
 /// tool (`schema` None: the server has no such tool), then
 /// `authorize_call`. Bindings that run the deployment's own validation in
-/// between call the two steps themselves.
+/// between call the two steps themselves. An allowed decision carries the
+/// budget entries to spend before the call runs.
 #[allow(clippy::too_many_arguments)]
 pub fn decide_call(
     token: &Biscuit,
@@ -772,6 +828,7 @@ pub fn decide_call(
     arguments: &Value,
     schema: Option<&Value>,
     resource: &str,
+    has_ledger: bool,
     max_time: Option<Duration>,
     now: u64,
 ) -> Result<CallDecision, ResourceError> {
@@ -787,16 +844,22 @@ pub fn decide_call(
     }
 
     match authorize_call(
-        token, server, tool, arguments, schema, resource, max_time, now,
+        token, server, tool, arguments, schema, resource, has_ledger, max_time, now,
     ) {
-        Ok(()) => Ok(CallDecision::default()),
+        Ok(budget_entry_list) => Ok(CallDecision {
+            budget_entry_list,
+            ..CallDecision::default()
+        }),
         Err(ResourceError::Denied(denied)) => Ok(CallDecision::from_denial(denied)),
         Err(error) => Err(error),
     }
 }
 
 /// Authorizes one `tools/call` against a verified token; a
-/// `ResourceError::Denied` carries the reason for the agent.
+/// `ResourceError::Denied` carries the reason for the agent. With a ledger
+/// (`has_ledger`), returns the budget entries the allowed call spends; a
+/// negative or null budgeted argument, or a declaration that cannot be
+/// read, is a denial.
 #[allow(clippy::too_many_arguments)]
 pub fn authorize_call(
     token: &Biscuit,
@@ -805,12 +868,18 @@ pub fn authorize_call(
     arguments: &Value,
     schema: &Value,
     resource: &str,
+    has_ledger: bool,
     max_time: Option<Duration>,
     now: u64,
-) -> Result<(), ResourceError> {
-    let options = options(resource, max_time, now);
+) -> Result<Vec<BudgetEntry>, ResourceError> {
+    let options = call_options(resource, has_ledger, max_time, now);
     match authorization::authorize_call(token, server, tool, arguments, schema, &options) {
-        Ok(_) => Ok(()),
+        Ok(_) if !has_ledger => Ok(Vec::new()),
+        Ok(_) => match budget::get_entry_list(token, server, tool, arguments, schema, now) {
+            Ok(Ok(entry_list)) => Ok(entry_list),
+            Ok(Err(error)) => Err(get_budget_error_denial(&error, tool).into()),
+            Err(error) => Err(ResourceError::Biscuit(error)),
+        },
         Err(AuthorizeError::Denied(error)) => {
             raise_if_token_error(&error, true)?;
             Err(get_call_denial(&error, server, tool, arguments, schema).into())
@@ -823,6 +892,47 @@ pub fn authorize_call(
         }
         Err(AuthorizeError::Facts(FactError::Schema(error))) => Err(ResourceError::Schema(error)),
     }
+}
+
+/// The denial of a call the budget step refuses before the ledger: a
+/// negative amount, an unreadable declaration (`Budget`), or a `null`
+/// amount (`EvaluationError`, as a check meeting `null`).
+pub fn get_budget_error_denial(error: &BudgetError, tool: &str) -> CallDenied {
+    let cause = match error {
+        BudgetError::Null(_) => DenialCause::EvaluationError,
+        _ => DenialCause::Budget,
+    };
+    let path = match error {
+        BudgetError::Negative(path) | BudgetError::Null(path) => Some(path.clone()),
+        BudgetError::Unreadable(_) => None,
+    };
+    CallDenied {
+        path,
+        ..CallDenied::new(budget::get_error_reason(error, tool), cause, Vec::new())
+    }
+}
+
+/// The denial of a call the ledger refused: `entry` would pass its limit,
+/// `spent` its total before the call.
+pub fn get_budget_denial(entry: &BudgetEntry, spent: i64) -> CallDenied {
+    CallDenied {
+        path: entry.path.clone(),
+        ..CallDenied::new(
+            budget::get_exhausted_reason(entry, spent),
+            DenialCause::Budget,
+            Vec::new(),
+        )
+    }
+}
+
+/// The denial of a call whose budgets could not be spent: the ledger is
+/// unavailable.
+pub fn get_ledger_unavailable_denial() -> CallDenied {
+    CallDenied::new(
+        budget::LEDGER_UNAVAILABLE_REASON,
+        DenialCause::LedgerUnavailable,
+        Vec::new(),
+    )
 }
 
 /// The denial of a call with an unprojectable argument.
@@ -973,7 +1083,7 @@ fn read_call_denial(
 }
 
 /// Where a failed check comes from, as a reason names it.
-fn origin_text(origin: Origin) -> String {
+pub(crate) fn origin_text(origin: Origin) -> String {
     match origin {
         Origin::Authorizer => "server".to_owned(),
         Origin::Block(0) => "issuer grant".to_owned(),
@@ -1024,17 +1134,22 @@ fn describe_failed_check(
             let message = messages::explain_violation(constraint, value);
             (constraint.type_name().to_owned(), Some(path), Some(message))
         }
-        CheckKind::RequiredArray => {
-            let path = recognized.path.clone().expect("required array path");
+        CheckKind::RequiredArray | CheckKind::RequiredArgument => {
+            let path = recognized.path.clone().expect("required argument path");
             let message = format!(
                 "`{}` is missing; this token requires it",
                 format_path(&path)
             );
             (
-                CheckKind::RequiredArray.as_str().to_owned(),
+                recognized.kind.as_str().to_owned(),
                 Some(path),
                 Some(message),
             )
+        }
+        CheckKind::Ledger => {
+            let tool = recognized.tool.as_deref().unwrap_or(tool);
+            let message = LEDGER_MESSAGE.replace("{tool}", &quote_text(tool));
+            (CheckKind::Ledger.as_str().to_owned(), None, Some(message))
         }
         CheckKind::SchemaBinding => {
             let kind = CheckKind::SchemaBinding.as_str().to_owned();

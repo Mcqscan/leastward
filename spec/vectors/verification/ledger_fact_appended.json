@@ -1,0 +1,17 @@
+{
+  "name": "ledger_fact_appended",
+  "input": {
+    "token": "EpEDCqYCCgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2NoZW1hCgF0CgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgDIgkKBwiACBICEAMiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIYIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnMigKJgoCCBsSBwgFEgMIhwgaFwoFCgMIhwgKCAoGIICcuNgGCgQaAggCMhAKDgoCCBsSCAiICBIDGIkIEiQIABIgL-ekT4nvw54yojDj-okHlMlLBcUA8QQGMDCimP9yBpEaQONUKi8_eVQJrPjg-ESeApBfxtBZUFpYhK8LjvR8VNnG9OqWBCqNyb1TK6CRv0PIxstc-cgTOI4YdFugwnhxmQYaggEKGAoJYWQ6bGVkZ2VyGAMiCQoHCIoIEgIwARIkCAASIGqPBVqLMfw5fB_bmjH_Iq6JS68Hmz1Kp1mfRUfzbJ7BGkAeNMgAOnnXkkyt83PgkSbwFzXfylBmObSKE0dIp8Xq0EXSek-u3dDuynyGfUKIOLmd9PJA9ocNuelUUtEJjpcHIiIKIMpapIKwVnUy_z9JHnFmwOaf32F0vBy-YL2dsSqaYHkG",
+    "blocks": [
+      "ad:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
+      "ad:ledger(true);\n"
+    ],
+    "operation": "verify_token",
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp"
+  },
+  "expected": {
+    "outcome": "verified"
+  },
+  "notes": "In an appended block, ad:ledger only weakens that block's own checks: the token verifies."
+}

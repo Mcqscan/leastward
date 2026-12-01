@@ -133,8 +133,9 @@ uv run demo/scripts/smoke_test.py --wait 180            # right after up: wait u
 ```
 
 It plays the client and the user: discovery at the gateway, sign-in as
-`alice`, consent (`notes_list` with `limit` at most 5, `notes_get`), token,
-then an allowed call, a refused call and an unapproved tool. It prints one
+`alice`, consent (`notes_list` with `limit` at most 5, `notes_get` at most
+twice), token, then an allowed call, a refused call, an unapproved tool, and
+`notes_get` refused on its third call (budget exhausted). It prints one
 line per check and exits 1 on the first failure. The client side is the same
 for both servers (revision 2026-07-28).
 
@@ -230,6 +231,13 @@ Each user starts with one note, `Welcome`; what alice creates, bob does not
 see. Same clients, same consent and checks as through the gateway; the 401
 for a rejected token does not give the reason (the SDK answers them all
 alike), and clients on revisions before 2026-07-28 are refused.
+
+## Budgets
+
+The gateway (`"budget_ledger": {"type": "memory"}` in
+`gateway/gateway_config.json`) and `notes_embedded` count the tokens'
+budgets (`max_calls`, `total_at_most`) in memory: a restart of either resets
+every total.
 
 ## Standard MCP clients
 

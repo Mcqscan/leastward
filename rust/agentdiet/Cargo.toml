@@ -9,6 +9,8 @@ publish = false
 [dependencies]
 biscuit-auth = { version = "=6.0.0", features = ["pem"] }
 miniz_oxide = "=0.9.1"
+# the version biscuit-auth decodes its protobuf form with
+prost = "0.10"
 regex = "1.11.1"
 ryu = "1"
 schemars = "1"

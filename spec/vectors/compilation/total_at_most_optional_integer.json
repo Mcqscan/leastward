@@ -1,0 +1,161 @@
+{
+  "name": "total_at_most_optional_integer",
+  "input": {
+    "block": "caveat",
+    "policies": [
+      {
+        "server": "example",
+        "tool": "tool",
+        "constraints": [
+          {
+            "type": "total_at_most",
+            "path": [
+              "count"
+            ],
+            "max": 100,
+            "required": false
+          }
+        ]
+      }
+    ],
+    "schemas": [
+      {
+        "server": "example",
+        "tool": "tool",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string",
+              "description": "free text"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "open",
+                "closed",
+                "shipped"
+              ]
+            },
+            "count": {
+              "type": "integer"
+            },
+            "amount": {
+              "type": "number"
+            },
+            "flag": {
+              "type": "boolean"
+            },
+            "when": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "to": {
+              "type": "string",
+              "format": "email"
+            },
+            "url": {
+              "type": "string",
+              "format": "uri"
+            },
+            "file": {
+              "type": "string"
+            },
+            "branch": {
+              "type": "string"
+            },
+            "strings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "numbers": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            },
+            "filter": {
+              "type": "object",
+              "properties": {
+                "limit": {
+                  "type": "integer"
+                },
+                "region": {
+                  "type": "string"
+                }
+              }
+            },
+            "page": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "text"
+          ]
+        }
+      },
+      {
+        "server": "example",
+        "tool": "other",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "block_source": "ad:budget(\"example\", \"tool\", [\"count\"], 100);\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or ad:ledger(true) or mcp:listing(true);\n",
+    "recognized": [
+      {
+        "kind": "budget",
+        "server": "example",
+        "tool": "tool",
+        "path": [
+          "count"
+        ],
+        "constraint": {
+          "type": "total_at_most",
+          "path": [
+            "count"
+          ],
+          "max": 100,
+          "required": false
+        }
+      },
+      {
+        "kind": "projection"
+      },
+      {
+        "kind": "schema_binding",
+        "bindings": [
+          [
+            "example",
+            "tool",
+            "ca5b86f19cad4fb71a5fb8708cf079e7"
+          ]
+        ]
+      },
+      {
+        "kind": "ledger",
+        "server": "example",
+        "tool": "tool"
+      }
+    ]
+  },
+  "notes": "An optional budget on an integer argument: its declaration and the ledger presence check."
+}

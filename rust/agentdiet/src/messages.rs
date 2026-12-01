@@ -335,6 +335,13 @@ fn requirement(constraint: &Constraint) -> String {
         Constraint::MaxLength(max_length) => {
             format!("at most {} long (UTF-8)", count(max_length.max, "byte"))
         }
+        Constraint::TotalAtMost(total) => {
+            format!(
+                "at most {} in total over calls",
+                quote_decimal(&total.max.0)
+            )
+        }
+        Constraint::MaxCalls(max_calls) => format!("at most {}", count(max_calls.max, "call")),
         Constraint::Forbid(_) | Constraint::MaxItems(_) | Constraint::Absent(_) => String::new(),
     }
 }
@@ -367,16 +374,20 @@ pub fn is_required(constraint: &Constraint) -> bool {
         Constraint::PathBeneath(item) => item.required,
         Constraint::NamePrefix(item) => item.required,
         Constraint::MaxLength(item) => item.required,
+        Constraint::TotalAtMost(item) => item.required,
         Constraint::AllItemsIn(_)
         | Constraint::Forbid(_)
         | Constraint::MaxItems(_)
-        | Constraint::Absent(_) => false,
+        | Constraint::Absent(_)
+        | Constraint::MaxCalls(_) => false,
     }
 }
 
-/// Marks a constraint as required, for the types that have the choice.
+/// Marks a constraint as required, for the types whose requirement is a
+/// check of its own.
 pub fn set_required(constraint: &mut Constraint) {
     match constraint {
+        Constraint::TotalAtMost(item) => item.required = true,
         Constraint::EmailInDomain(item) => item.required = true,
         Constraint::UrlHostIn(item) => item.required = true,
         Constraint::PathBeneath(item) => item.required = true,
@@ -407,11 +418,12 @@ fn describe_requirement(
 /// What a constraint requires, as one line of a listing; `is_array` says
 /// that the argument of a string type is an array, whose items it checks.
 pub fn describe(constraint: &Constraint, is_array: bool) -> String {
-    let path = &constraint.path().0;
+    let path: &[PathStep] = constraint.path().map_or(&[], |path| &path.0);
     let path_text = format_path(path);
     let requirement = requirement(constraint);
     let required = is_required(constraint);
     match constraint {
+        Constraint::MaxCalls(_) => format!("{requirement} of this tool"),
         Constraint::AllItemsIn(_) => format!("`{path_text}`: every item {requirement}"),
         Constraint::Forbid(forbid) => {
             format!(
@@ -523,8 +535,9 @@ fn is_container(value: &Value) -> bool {
 /// Why an argument value (`None` when absent) breaks a constraint, and how
 /// to fix the call, without saying where the check comes from.
 pub fn explain_violation(constraint: &Constraint, value: Option<&Value>) -> String {
-    let path_text = format_path(&constraint.path().0);
+    let path_text = format_path(constraint.path().map_or(&[], |path| &path.0));
     match constraint {
+        Constraint::MaxCalls(_) => return format!("{} of this tool", requirement(constraint)),
         Constraint::Forbid(_) => {
             return match value {
                 Some(value) if is_container(value) => {
@@ -686,6 +699,12 @@ pub fn to_schema_fragment(constraint: &Constraint) -> Option<Value> {
             "maxItems",
             Value::Number(Number::from_json_text(max_items.max.to_string())),
         )]),
+        // what is left of the budget is the server's: only what no call
+        // may pass, whatever was spent
+        Constraint::TotalAtMost(total) => fragment(vec![
+            ("minimum", Value::Number(Number::from_json_text("0"))),
+            ("maximum", schema_number(&total.max.0)),
+        ]),
         _ => None,
     }
 }

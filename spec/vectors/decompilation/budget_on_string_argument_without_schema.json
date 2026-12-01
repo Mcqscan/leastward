@@ -1,0 +1,26 @@
+{
+  "name": "budget_on_string_argument_without_schema",
+  "input": {
+    "check": "ad:budget(\"example\", \"tool\", [\"text\"], 5)",
+    "schemas": []
+  },
+  "expected": {
+    "recognized": {
+      "kind": "budget",
+      "server": "example",
+      "tool": "tool",
+      "path": [
+        "text"
+      ],
+      "constraint": {
+        "type": "total_at_most",
+        "path": [
+          "text"
+        ],
+        "max": 5,
+        "required": false
+      }
+    }
+  },
+  "notes": "Without the schema, read as written."
+}

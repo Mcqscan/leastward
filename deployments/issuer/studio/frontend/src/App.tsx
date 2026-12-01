@@ -4,8 +4,9 @@
  *   during the OAuth authorization of an MCP (Model Context Protocol)
  *   client: show who asks for what (client, gateway server, signed-in
  *   user), let the user choose which of the tools their organisation grants
- *   them the client may call, with which argument constraints and for how
- *   long, preview and dry-run the result, then approve or deny.
+ *   them the client may call, with which argument constraints and budgets
+ *   (a total over calls, a number of calls) and for how long, preview and
+ *   dry-run the result, then approve or deny.
  *
  * Implementation details:
  *   - the request comes from the consent API (`fetchConsentRequest`); a
@@ -34,8 +35,8 @@
  *   - approve / deny: the issuer answers with the client's redirect URI
  *     (code or `access_denied`), which the page navigates to. Buttons stay
  *     disabled while a decision is in flight.
- *   - Approve is also refused while a tool's constraint form holds values
- *     not added with "Add constraint" (`pendingToolNameSet`): the user
+ *   - Approve is also refused while a tool's constraint or call limit form
+ *     holds values not added (`pendingToolNameSet`): the user
  *     likely meant to restrict that tool, and approving would issue the
  *     token without the restriction. The tools are named under the button.
  *   - layout: tool cards on the left; decision, preview and dry run on the
@@ -295,7 +296,8 @@ export default function App() {
                 {pendingToolNameList.map((name, index) => (
                   <span key={name}>{index > 0 && ', '}<code>{name}</code></span>
                 ))}
-                : click &ldquo;Add constraint&rdquo; or clear the form before approving.
+                : click &ldquo;Add constraint&rdquo; or &ldquo;Limit calls&rdquo;, or clear
+                the form, before approving.
               </p>
             )}
             {noticeList.length > 0 && (

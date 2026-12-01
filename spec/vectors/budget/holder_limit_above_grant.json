@@ -1,0 +1,125 @@
+{
+  "name": "holder_limit_above_grant",
+  "input": {
+    "token": "EvQFCocFCgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKCWFkOmJ1ZGdldAoGYW1vdW50Cg5tY3A6cHJvamVjdGlvbgoBdgoKbWNwOnNjaGVtYQoKbWNwOnNlcnZlcgoBcwoIbWNwOnRvb2wKAXQKCWFkOmxlZGdlcgoLbWNwOmxpc3RpbmcKB21jcDphcmcKDG1jcDpyZXNvdXJjZQobaHR0cHM6Ly9tY3AuZXhhbXBsZS5jb20vbWNwGAYiCQoHCIAIEgIQAyIJCgcIChIDGIEIIg4KDAgEEgMYgggSAxiDCCIgCh4IhAgSAxiCCBIDGIMIEgdKBQoDGIUIEgYQgMq17gEyJQojCgIIGxIICIYIEgMIhwgaEwoFCgMIhwgKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIgIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnMnIKUgoCCBsSCAiJCBIDCIoIEggIiwgSAwiMCBo4CgUKAwiKCAoFCgMYgggKBBoCCBYKFiIUEgUKAwiMCBIFCgMYgwgSBBoCCBYKBBoCCBgKBBICCAEKDQoCCBsSBwiNCBICMAEKDQoCCBsSBwiOCBICMAEyfApSCgIIGxIICIkIEgMIiggSCAiLCBIDCIwIGjgKBQoDCIoICgUKAxiCCAoEGgIIFgoWIhQSBQoDCIwIEgUKAxiDCBIEGgIIFgoEGgIIGAoEEgIIAQoXCgIIGxIRCI8IEgdKBQoDGIUIEgMIhwgKDQoCCBsSBwiOCBICMAEyKAomCgIIGxIHCAUSAwiMCBoXCgUKAwiMCAoICgYggJy42AYKBBoCCAIyEAoOCgIIGxIICJAIEgMYkQgSJAgAEiAOWuPgfQRZHzOMuo487XXS0_oQFqyHOu7Qu11mQWXT5RpAVJcj-DY47n7bYa6FuHaVUeqi0s-BumEcu_Zg7hvYjN5gE562z5jJ0JeRAbUR_SH8cFYlZDDCG4KWiDvplAw6BSgBGtUDCugCGAYiIAoeCIQIEgMYgggSAxiDCBIHSgUKAxiFCBIGEICU69wDMiUKIwoCCBsSCAiGCBIDCIcIGhMKBQoDCIcICgQKAhACCgQaAggDMikKJwoCCBsSIQiICBIDGIIIEgMYgwgSEioQyluG8ZytT7caX7hwjPB55zJyClIKAggbEggIiQgSAwiKCBIICIsIEgMIjAgaOAoFCgMIiggKBQoDGIIICgQaAggWChYiFBIFCgMIjAgSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBCg0KAggbEgcIjQgSAjABCg0KAggbEgcIjggSAjABMnwKUgoCCBsSCAiJCBIDCIoIEggIiwgSAwiMCBo4CgUKAwiKCAoFCgMYgggKBBoCCBYKFiIUEgUKAwiMCBIFCgMYgwgSBBoCCBYKBBoCCBgKBBICCAEKFwoCCBsSEQiPCBIHSgUKAxiFCBIDCIcICg0KAggbEgcIjggSAjABEiQIABIgG1Js2gaSFe8eUpyKsKgtx7jItMPfvCs2PBd7IrXaSqsaQKKRJSj8JSgMT4SAYlpJRM9UiiJXLwjWsHz0wza_dq2xstIE6z_Q7wEhKPrFI4RZyDOdDqcBFMLmFOUF41tktQ0oASIiCiC19rQMFcuxJxGuiEHl2LNcFXViV5i4S1fgjTzOrLlqMw==",
+    "blocks": [
+      "ad:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\nad:budget(\"example\", \"tool\", [\"amount\"], 500000000);\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or ad:ledger(true) or mcp:listing(true);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"amount\"], $v) or mcp:listing(true);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
+      "ad:budget(\"example\", \"tool\", [\"amount\"], 1000000000);\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or ad:ledger(true) or mcp:listing(true);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"amount\"], $v) or mcp:listing(true);\n"
+    ],
+    "server": "example",
+    "tool": "tool",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "free text"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "open",
+            "closed",
+            "shipped"
+          ]
+        },
+        "count": {
+          "type": "integer"
+        },
+        "amount": {
+          "type": "number"
+        },
+        "flag": {
+          "type": "boolean"
+        },
+        "when": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "to": {
+          "type": "string",
+          "format": "email"
+        },
+        "url": {
+          "type": "string",
+          "format": "uri"
+        },
+        "file": {
+          "type": "string"
+        },
+        "branch": {
+          "type": "string"
+        },
+        "strings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "numbers": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "filter": {
+          "type": "object",
+          "properties": {
+            "limit": {
+              "type": "integer"
+            },
+            "region": {
+              "type": "string"
+            }
+          }
+        },
+        "page": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "text"
+      ]
+    },
+    "arguments": {
+      "amount": 12.5
+    },
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp",
+    "ledger": true,
+    "spent": [
+      495000000,
+      0
+    ]
+  },
+  "expected": {
+    "outcome": "denied",
+    "cause": "budget",
+    "reason": "issuer grant: budget exhausted: `amount` at most 500 in total over calls, 495 spent, this call 12.5",
+    "entries": [
+      {
+        "block": 0,
+        "key": "[\"549723f83638ee7edb61ae85b8769551eaa2d2cf81ba611cbbf660ee1bd88cde60139eb6cf98c9d0979101b511fd21fc7056256430c21b8296883be9940c3a05\",\"example\",\"tool\",[\"amount\"]]",
+        "amount": 12500000,
+        "limit": 500000000,
+        "expires_at": "2026-12-01T00:00:00Z"
+      },
+      {
+        "block": 1,
+        "key": "[\"a2912528fc25280c4f8480625a4944cf548a22572f08d6b07cf4c336bf76adb1b2d204eb3fd0ef012128fac5238459c8339d0ea70114c2e614e505e35b64b50d\",\"example\",\"tool\",[\"amount\"]]",
+        "amount": 12500000,
+        "limit": 1000000000,
+        "expires_at": "2026-12-01T00:00:00Z"
+      }
+    ]
+  },
+  "notes": "A holder's higher limit does not extend the grant's: both hold."
+}

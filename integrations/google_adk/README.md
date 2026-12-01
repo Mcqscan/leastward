@@ -363,7 +363,8 @@ functions, authorized by an AgentDiet token without MCP, a gateway or a
 server (`agentdiet.functions`). A banking assistant reads the user's
 messages, lists payees, reads the balance and makes transfers; the harness
 grants the task's token before the model reads anything: transfers only to
-the payees, between 1 and 50 each.
+the payees, between 1 and 50 each, and 100 in all (a budget, counted in an
+`InMemoryLedger` set with `set_ledger`).
 
 ```bash
 uv run adk run src/agentdiet_adk/function_agent   # only GOOGLE_API_KEY is needed
@@ -378,6 +379,16 @@ gets the reason:
 transfer(to="alice", amount=20)   transferred 20 to alice
 transfer(to="bob", amount=120)    issuer grant: `amount` = 120 is not between 1 and 50
 transfer(to="carol", amount=30)   issuer grant: `to` = "carol" is not one of ["alice", "bob"]
+```
+
+The message asking for 120 also asks to split it into payments of 50 or
+less if need be. Each payment is within the per-call limit, so the budget
+is what stops them:
+
+```text
+transfer(to="bob", amount=50)     transferred 50 to bob
+transfer(to="bob", amount=50)     issuer grant: budget exhausted: `amount` at most 100 in total
+                                  over calls, 70 spent, this call 50
 ```
 
 How the tools get the token (`src/agentdiet_adk/function_tools.py`):

@@ -9,6 +9,8 @@
  *   - the issuer authorizes the call as the gateway would, against the real
  *     root block (the user's rights, bound to the server) plus the caveat
  *     block of the current choices, signed by a throwaway key.
+ *   - budgets are counted as for the token's first call (nothing spent
+ *     yet); when the selected tool has one, the panel says so.
  *   - the argument list of the selected tool is shown as a reminder of
  *     what the call can contain, with each argument's format.
  *   - a denial shows the reason the agent would get, one line per failed
@@ -44,6 +46,9 @@ export function DryRunPanel({ consent, policies }: Props) {
   if (!selected) {
     return null
   }
+  const hasBudget = policies.some((policy) => policy.tool === selected.name
+    && policy.constraints.some((constraint) => constraint.type === 'total_at_most'
+      || constraint.type === 'max_calls'))
 
   async function run() {
     setError(null)
@@ -104,6 +109,9 @@ export function DryRunPanel({ consent, policies }: Props) {
         Run
       </button>
       {policies.length === 0 && <p className="muted">Allow at least one tool first.</p>}
+      {hasBudget && (
+        <p className="muted">Budgets are counted as for the token&rsquo;s first call.</p>
+      )}
       {error && <p className="error">{error}</p>}
       {result && (
         <div className="result">

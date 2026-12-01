@@ -14,7 +14,9 @@ Intention:
       common parsers read one way: `EmailInDomain`, `EmailListInDomain`,
       `UrlHostIn`, `PathBeneath`, `NamePrefix`, `MaxLength`; and `MaxItems`
       for arrays;
-    - `Absent`: the argument is not sent (an explicit `null` passes).
+    - `Absent`: the argument is not sent (an explicit `null` passes);
+    - budgets, counted over calls by a server that keeps a budget ledger:
+      `TotalAtMost` (the sum of a numeric argument) and `MaxCalls`.
     Every constraint also describes itself in plain words (`describe`) and
     explains a refusal with a way to fix the call (`explain_violation`), for
     the models and users that read refusals.
@@ -38,6 +40,12 @@ Implementation details:
       tools the block does not name; then the guarded conditions of each
       policy, then the expiry check. Grant blocks also hold
       `ad:compiler(COMPILER_VERSION)`, the user and one `right` per policy.
+    - a budget compiles to a declaration, `ad:budget(server, tool, path,
+      max)` (`"calls"` for `MaxCalls`), and to the ledger presence check of
+      its policy, which only a server keeping a ledger passes; a required
+      `TotalAtMost` also requires its argument. Two budgets of one block on
+      the same tool and path are refused (`errors.DUPLICATE_BUDGET`), and a
+      `TotalAtMost` path with an index (`errors.BUDGET_PATH`).
     - every value is written as a Biscuit term, never through Datalog text;
       strings holding a character of `UNSAFE_CHARACTERS` are refused.
     - `describe(constraint)`, `explain_violation(constraint, value)` and
@@ -95,6 +103,7 @@ from agentdiet.caveats.models import (
     EmailListInDomain,
     Equals,
     Forbid,
+    MaxCalls,
     MaxItems,
     MaxLength,
     NamePrefix,
@@ -102,6 +111,7 @@ from agentdiet.caveats.models import (
     PathBeneath,
     ToolConstraints,
     ToolPolicy,
+    TotalAtMost,
     UrlHostIn,
 )
 
@@ -249,6 +259,7 @@ __all__ = [
     "EmailListInDomain",
     "Equals",
     "Forbid",
+    "MaxCalls",
     "MaxItems",
     "MaxLength",
     "NamePrefix",
@@ -256,6 +267,7 @@ __all__ = [
     "PathBeneath",
     "ToolConstraints",
     "ToolPolicy",
+    "TotalAtMost",
     "UrlHostIn",
     "accepts",
     "compile_caveat_block",
