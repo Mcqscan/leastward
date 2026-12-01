@@ -135,7 +135,7 @@ def main():
                         help="comma-separated thread counts")
     parser.add_argument("--calls", type=int, default=50, help="calls per thread")
     parser.add_argument("--burners", type=int, default=0, help="busy background processes")
-    parser.add_argument("--max-time-ms", type=int, default=20, help="authorizer time limit")
+    parser.add_argument("--max-time-ms", type=int, default=200, help="authorizer time limit")
     parser.add_argument("--bomb-size", type=int, default=DEFAULT_BOMB_SIZE,
                         help="pattern matches in the check of the bomb case")
     parser.add_argument("--join-size", type=int, default=DEFAULT_JOIN_SIZE,

@@ -28,10 +28,12 @@ Implementation details:
       the driver itself started each request is reported (`late`): when
       its p99 is not small next to the latencies, the driver was the
       bottleneck, and the run says nothing about the gateway.
-    - outcomes: `allowed`; `limit` (a tool error holding the core's
-      `LIMIT_REASON`); `refused` (another tool error); `unknown_tool` (the
-      gateway's JSON-RPC error for a tool the token does not list);
-      `jsonrpc_<code>`; `http_<status>`; `timeout`; `connection_error`.
+    - outcomes: `allowed`; `cost` (a tool error holding the core's
+      `CALL_COST_REASON`); `limit` (a JSON-RPC error holding
+      `LIMIT_REASON`, HTTP 503); `refused` (another tool error);
+      `unknown_tool` (the gateway's JSON-RPC error for a tool the token
+      does not list); `jsonrpc_<code>`; `http_<status>`; `timeout`;
+      `connection_error`.
     - the probe requests the gateway's protected resource metadata, which
       needs no token and costs next to nothing, every 10 ms on the same open
       schedule: its latency is how long a request waits for the loop.
@@ -63,7 +65,7 @@ from pathlib import Path
 
 import httpx
 from agentdiet.biscuit import KeyPair
-from agentdiet.resource_server.resource_server import LIMIT_REASON
+from agentdiet.resource_server.resource_server import CALL_COST_REASON, LIMIT_REASON
 
 from agentdiet_load import machine, report
 from agentdiet_load.cases import (
@@ -226,6 +228,8 @@ def classify(response):
         error_dict = message_dict["error"]
         if error_dict.get("message", "").startswith("Unknown tool"):
             return "unknown_tool"
+        if LIMIT_REASON in error_dict.get("message", ""):
+            return "limit"
         return f"jsonrpc_{error_dict.get('code')}"
 
     if response.status_code != 200 or "result" not in message_dict:
@@ -234,7 +238,7 @@ def classify(response):
     if not result_dict.get("isError"):
         return "allowed"
     text = " ".join(item.get("text", "") for item in result_dict.get("content", []))
-    return "limit" if LIMIT_REASON in text else "refused"
+    return "cost" if CALL_COST_REASON in text else "refused"
 
 
 async def _send(client, request_function, scheduled, sample_list):
@@ -352,7 +356,7 @@ def main():
     parser.add_argument("--client", type=_parse_client, action="append", required=True,
                         metavar="CASE:RATE", help="a client class; repeat for several")
     parser.add_argument("--duration", type=float, default=20, help="seconds of load")
-    parser.add_argument("--max-time-ms", type=int, default=20, help="authorizer time limit")
+    parser.add_argument("--max-time-ms", type=int, default=200, help="authorizer time limit")
     parser.add_argument("--bomb-size", type=int, default=DEFAULT_BOMB_SIZE,
                         help="pattern matches in the check of the bomb case")
     parser.add_argument("--join-size", type=int, default=DEFAULT_JOIN_SIZE,

@@ -46,7 +46,7 @@ Implementation details:
       otherwise the run stops, since its numbers would measure something
       else.
     - authorizations run with a time limit of 1 s (`MAX_TIME`) so the
-      curves continue past the default 20 ms (`ts.AUTHORIZER_MAX_TIME`);
+      curves continue past the default (`ts.AUTHORIZER_MAX_TIME`, 200 ms);
       a point whose allowed or denied `ts.authorize_call` median exceeds
       the default is flagged `over_default_limit` (the limit bounds each
       authorization; `rs.decide_call` runs two).
