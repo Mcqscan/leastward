@@ -52,9 +52,9 @@ cargo +nightly fuzz run schema fuzz/artifacts/schema/<file>   # replay a failing
 ```
 
 An allocation past 256 MB or an input taking over 10 s counts as a failure,
-like a crash. The nightly job of `.github/workflows/long_properties.yaml` runs
-each target for 15 minutes, with the same limits, on branches whose commits
-of the day touch the core; it uploads the failing input. `fuzz/corpus` and
+like a crash. The nightly run on `main` (`scripts/long_tests.sh`) and the
+release-tag run of `.github/workflows/long_properties.yaml` run each target
+for 15 minutes, with the same limits, and keep the failing input. `fuzz/corpus` and
 `fuzz/artifacts` are not committed.
 
 ## What callers rely on

@@ -686,10 +686,11 @@ up-to-date test.
 
 The property tests (`tests/test_properties_*.py`, Hypothesis) run with
 the suite, 100 examples each. Their long run, 10 000 examples each with the
-comparisons against other implementations (`-m differential`), is GitHub's
-(`.github/workflows/long_properties.yaml`): every night on each branch with
-a commit of the day that touches this project, the vectors or the lock
-file, and on release tags. By hand, on GitHub or locally (about an hour):
+comparisons against other implementations (`-m differential`), runs every
+night on `main` when it changed what the tests cover, on the maintainer's
+machine (`scripts/long_tests.sh`, with the Rust core's fuzz targets), and on
+GitHub on release tags (`.github/workflows/long_properties.yaml`). By hand,
+on GitHub or locally (about an hour):
 
 ```bash
 gh workflow run long_properties.yaml --ref <branch>
