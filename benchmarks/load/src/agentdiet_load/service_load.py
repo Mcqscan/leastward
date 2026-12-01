@@ -41,7 +41,7 @@ Implementation details:
 
 Usage tips:
     uv run python -m agentdiet_load.service_load --client light:100 --duration 20
-    uv run python -m agentdiet_load.service_load --client light:100 --client bomb:2
+    uv run python -m agentdiet_load.service_load --client light:100 --client budget:20
     uv run python -m agentdiet_load.service_load --client light:100 --client two_blocks:20 \\
         --cpu-quota 100 --gateway-cpus 0-1
     # keep the driver off the gateway's CPUs: taskset -c 2-11 uv run python -m ...
@@ -68,7 +68,6 @@ from agentdiet.resource_server.resource_server import LIMIT_REASON
 from agentdiet_load import machine, report
 from agentdiet_load.cases import (
     CASE_NAME_LIST,
-    DEFAULT_BOMB_SIZE,
     ROOT_KEY_ID,
     SERVER_NAME,
     TOOL_NAME,
@@ -320,7 +319,7 @@ async def drive(services, spec_list, case_by_name_dict, duration):
                          "late": probe_dict["late"]}
 
 
-def run(spec_list, duration, max_time_ms, bomb_size, cpu_quota=None, gateway_cpus=None):
+def run(spec_list, duration, max_time_ms, cpu_quota=None, gateway_cpus=None):
     """Start the services, drive them, stop them; return clients, probe, cpu.max."""
     key_pair = KeyPair()
     with (tempfile.TemporaryDirectory(prefix="agentdiet_load_") as work_directory,
@@ -328,8 +327,7 @@ def run(spec_list, duration, max_time_ms, bomb_size, cpu_quota=None, gateway_cpu
                          gateway_cpus) as services):
         gateway_cpu_max = machine.get_cgroup_cpu_max(services.gateway_pid)
         schema = fetch_schema(services.upstream_url)
-        case_by_name_dict = {spec.case_name: build_case(spec.case_name, key_pair, schema,
-                                                        bomb_size)
+        case_by_name_dict = {spec.case_name: build_case(spec.case_name, key_pair, schema)
                              for spec in spec_list}
         client_list, probe_dict = asyncio.run(
             drive(services, spec_list, case_by_name_dict, duration))
@@ -351,8 +349,6 @@ def main():
                         metavar="CASE:RATE", help="a client class; repeat for several")
     parser.add_argument("--duration", type=float, default=20, help="seconds of load")
     parser.add_argument("--max-time-ms", type=int, default=20, help="authorizer time limit")
-    parser.add_argument("--bomb-size", type=int, default=DEFAULT_BOMB_SIZE,
-                        help="pattern matches in the check of the bomb case")
     parser.add_argument("--cpu-quota", type=int, help="gateway CPU quota, in percent of a CPU")
     parser.add_argument("--gateway-cpus", help="CPU list the gateway is pinned to (taskset)")
     parser.add_argument("--machine", default="unnamed", help="name of the machine")
@@ -369,13 +365,11 @@ def main():
 
     client_list, probe_dict, gateway_cpu_max = run(
         spec_list, argument_namespace.duration, argument_namespace.max_time_ms,
-        argument_namespace.bomb_size, argument_namespace.cpu_quota,
-        argument_namespace.gateway_cpus)
+        argument_namespace.cpu_quota, argument_namespace.gateway_cpus)
 
     settings_dict = {"clients": [f"{spec.case_name}:{spec.rate:g}" for spec in spec_list],
                      "duration": argument_namespace.duration,
                      "max_time_ms": argument_namespace.max_time_ms,
-                     "bomb_size": argument_namespace.bomb_size,
                      "cpu_quota": argument_namespace.cpu_quota,
                      "gateway_cpus": argument_namespace.gateway_cpus,
                      "gateway_cpu_max": gateway_cpu_max}

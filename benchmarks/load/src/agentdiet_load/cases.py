@@ -2,7 +2,7 @@
 
 Intention:
     Fixed tokens of known authorization cost, from cheap to past the time
-    limit, for one tool `send(to, cc, bcc)` of a server `mail`, each with
+    limit, all written by the compiler, for one tool `send(to, cc, bcc)` of a server `mail`, each with
     the arguments of a call it allows, so both levels load the authorizer
     with the same work.
 
@@ -15,12 +15,6 @@ Implementation details:
     - `two_blocks`: `budget`'s grant, then the same policy appended as an
       attenuation: each block passes the compiler, their sum is twice the
       budget.
-    - `bomb`: `light` plus a hand-written block of one check holding
-      `bomb_size` times `"user@foo.com".matches(PATTERN)`. biscuit-auth
-      reads the clock between evaluation steps, not inside an expression,
-      so the check runs to its end whatever the time limit. The pattern is
-      a parameter, so the block's text needs no escaping; the repeated
-      terms compress well, so the token fits one header line.
     - tokens are signed with the caller's key pair and `ROOT_KEY_ID`, and
       sent in the compressed form (`compress_token`), which readers accept
       like the plain one.
@@ -37,7 +31,7 @@ Usage tips:
 
 from dataclasses import dataclass
 
-from agentdiet.biscuit import Biscuit, BlockBuilder
+from agentdiet.biscuit import Biscuit
 from agentdiet.caveats import caveats as cv
 from agentdiet.caveats import grammars as gr
 from agentdiet.compression.compression import compress_token
@@ -52,10 +46,8 @@ SCHEMA = {
     "required": ARRAY_NAME_LIST,
 }
 DOMAIN_LIST = ["foo.com", "bar.org"]
-BOMB_PATTERN = r"^[a-z0-9]+@(foo|bar|baz|qux)\.(com|org|net)$"
-DEFAULT_BOMB_SIZE = 3000
 ROOT_KEY_ID = 1
-CASE_NAME_LIST = ["light", "half", "budget", "two_blocks", "bomb"]
+CASE_NAME_LIST = ["light", "half", "budget", "two_blocks"]
 
 
 @dataclass(frozen=True)
@@ -102,24 +94,16 @@ def _build_arguments(item_count):
             for name in ARRAY_NAME_LIST}
 
 
-def build_bomb_block(bomb_size):
-    """Return a hand-written block of one check of `bomb_size` pattern matches."""
-    expression = " && ".join(['"user@foo.com".matches({pattern})'] * bomb_size)
-    return BlockBuilder(f"check if {expression};", {"pattern": BOMB_PATTERN})
-
-
-def build_case(name, key_pair, schema=SCHEMA, bomb_size=DEFAULT_BOMB_SIZE):
+def build_case(name, key_pair, schema=SCHEMA):
     """Build one token case.
 
     Args:
         name (str): One of `CASE_NAME_LIST`.
         key_pair (KeyPair): Root key pair of the issuer the reader trusts.
         schema (dict): `inputSchema` of `send`, as the reader knows it.
-        bomb_size (int): Pattern matches in the check of `bomb`.
 
     Returns:
-        Case: The token and a call it allows (`bomb`: a call its compiled
-        block allows; the hand-written check decides).
+        Case: The token and a call it allows.
 
     Raises:
         ValueError: Unknown case name.
@@ -139,9 +123,6 @@ def build_case(name, key_pair, schema=SCHEMA, bomb_size=DEFAULT_BOMB_SIZE):
         caveat_block = cv.compile_caveat_block([_build_policy(item_count)],
                                                {(SERVER_NAME, TOOL_NAME): schema})
         token = _build_grant(item_count, key_pair, schema).append(caveat_block)
-    elif name == "bomb":
-        item_count = 1
-        token = _build_grant(item_count, key_pair, schema).append(build_bomb_block(bomb_size))
     else:
         raise ValueError(f"unknown case {name!r}, expected one of {CASE_NAME_LIST}")
 
