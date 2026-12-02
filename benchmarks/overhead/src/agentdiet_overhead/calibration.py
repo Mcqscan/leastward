@@ -1,4 +1,4 @@
-"""Calibration of the cost estimate's parameters (profile section 7.6).
+"""Calibration of the cost estimate's parameters (profile section 7.7).
 
 Intention:
     Fit the costs of the authorization estimate on the machine it runs on

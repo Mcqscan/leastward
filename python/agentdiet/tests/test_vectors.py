@@ -42,11 +42,12 @@ Implementation details:
         `compile`: compiling) equals `expected.stage`, and its `code`
         equals `expected.class`;
       - authorization: `ts.authorize_call` (or `ts.authorize_listing` when
-        `listing` is true) with the default policies and the compiler check;
+        `listing` is true) with the default policies and the compiler check,
+        and `ad:ledger(true)` when `ledger` is true;
         the decision and the failed checks (origin and source, sorted). For
         a denied call, also `rs.authorize_call`: the text of its
         `CallDeniedError` as `reason`, or of its `TokenError` as
-        `token_error`;
+        `token_error` (`has_ledger` as `ledger`);
       - decompilation: `decompiler.recognize_check` with the tools'
         schemas, compared as JSON (the constraint in its JSON form,
         `json_form.constraint_to_json`), for checks no compilation case
@@ -65,6 +66,13 @@ Implementation details:
         `operation` says so): `allowed`, `denied` with the reason of
         `CallDeniedError`, `token_error` with the text of `TokenError`, or
         `listed` / `unknown_tool`;
+      - budget: `rs.decide_call` with `has_ledger` as `ledger`, then the
+        vectors' ledger: `spent` holds each entry's total before the call,
+        in chain order (0 for entries past its end); the first entry whose
+        total plus amount passes its limit refuses the call
+        (`rs.get_budget_denial`), else it is allowed. `outcome`, `cause` and
+        `reason` of the final decision; for a call the core allowed, its
+        `entries` (block, key, amount, limit, expiry in RFC 3339 or null);
       - verification: what a resource server reads from a token before any
         call, by `operation`: `rs.verify_token` at `time`, for the endpoint
         `resource`, of `compressed_token` when the case has one (section
@@ -84,7 +92,8 @@ Implementation details:
         `call` decides like a resource server (`rs.decide_call`: the
         listing question, then the authorization; arguments from
         `arguments`, or parsed from `arguments_text` by
-        `ts.parse_request_body`) and builds `call_decided`; `listing`
+        `ts.parse_request_body`), with the ledger of the budget family when
+        `ledger` is true, and builds `call_decided`; `listing`
         builds `listing_served` from the tools in input order that
         `rs.get_listed_tool_set` lists, or all of them for a catalog token
         (`rs.has_catalog_access`); `verify` runs `rs.verify_token` (the
@@ -128,7 +137,8 @@ from agentdiet.tool_schema import tool_schema as ts
 
 VECTOR_DIR = Path(__file__).resolve().parents[3] / "spec" / "vectors"
 FAMILY_LIST = ["normalization", "projection", "compilation", "authorization", "decompilation",
-               "listing", "refusal", "verification", "rejection", "audit", "cost"]
+               "listing", "refusal", "budget", "verification", "rejection", "audit",
+               "cost"]
 CASE_KEY_LIST = ["name", "input", "expected", "notes"]
 
 _KEY_DICT = json.loads((VECTOR_DIR / "keys.json").read_text(encoding="utf-8"))
@@ -161,6 +171,27 @@ def load_token(case_input):
 
 def get_resource_fact(resource):
     return Fact("mcp:resource({uri})", {"uri": resource})
+
+
+def get_exhausted(entry_list, spent_list):
+    """Return `(entry, spent)` of the first entry the vectors' ledger refuses, or None."""
+    spent_list = list(spent_list or [])
+    for index, entry in enumerate(entry_list):
+        spent = spent_list[index] if index < len(spent_list) else 0
+        if spent + entry.amount > entry.limit:
+            return entry, spent
+    return None
+
+
+def decide_with_ledger(token, case_input, arguments, now):
+    """Return the core's decision on a call and the final one, after the vectors' ledger."""
+    decision = rs.decide_call(token, case_input["server"], case_input["tool"], arguments,
+                              case_input["schema"], case_input["resource"], now=now,
+                              has_ledger=case_input.get("ledger", False))
+    exhausted = get_exhausted(decision.budget_entry_list, case_input.get("spent"))
+    if decision.is_allowed and exhausted is not None:
+        return decision, rs.CallDecision.from_denial(rs.get_budget_denial(*exhausted))
+    return decision, decision
 
 
 @pytest.mark.parametrize("family", FAMILY_LIST)
@@ -261,8 +292,10 @@ def test_rejection(case):
 def test_authorization(case):
     case_input, expected = case["input"], case["expected"]
     token = load_token(case_input)
-    option_dict = {"extra_fact_list": [get_resource_fact(case_input["resource"])],
-                   "now": parse_time(case_input["time"])}
+    fact_list = [get_resource_fact(case_input["resource"])]
+    if case_input.get("ledger"):
+        fact_list.append(Fact("ad:ledger(true)"))
+    option_dict = {"extra_fact_list": fact_list, "now": parse_time(case_input["time"])}
     try:
         if case_input.get("listing"):
             ts.authorize_listing(token, case_input["server"], case_input["tool"],
@@ -288,7 +321,8 @@ def get_call_refusal(token, case_input):
     try:
         rs.authorize_call(token, case_input["server"], case_input["tool"],
                           case_input["arguments"], case_input["schema"], case_input["resource"],
-                          now=parse_time(case_input["time"]))
+                          now=parse_time(case_input["time"]),
+                          has_ledger=case_input.get("ledger", False))
     except rs.CallDeniedError as error:
         return {"reason": str(error)}
     except rs.TokenError as error:
@@ -398,6 +432,25 @@ def test_refusal(case):
     assert expected == {"outcome": "allowed"}
 
 
+@pytest.mark.parametrize("case", load_case_list("budget"))
+def test_budget(case):
+    case_input, expected = case["input"], case["expected"]
+    decision, final = decide_with_ledger(load_token(case_input), case_input,
+                                         case_input["arguments"], parse_time(case_input["time"]))
+    actual = {"outcome": "allowed" if final.is_allowed else "denied"}
+    if not final.is_allowed:
+        actual["cause"] = final.cause
+        actual["reason"] = final.reason
+    if decision.is_allowed:
+        actual["entries"] = [
+            {"block": entry.block, "key": entry.key, "amount": entry.amount,
+             "limit": entry.limit,
+             "expires_at": None if entry.expires_at is None
+             else entry.expires_at.strftime("%Y-%m-%dT%H:%M:%SZ")}
+            for entry in decision.budget_entry_list]
+    assert actual == expected
+
+
 @pytest.mark.parametrize("case", load_case_list("audit"))
 def test_audit(case):
     case_input, expected = case["input"], case["expected"]
@@ -424,8 +477,7 @@ def test_audit(case):
         token = load_token(case_input)
         arguments = (ts.parse_request_body(case_input["arguments_text"])
                      if "arguments_text" in case_input else case_input["arguments"])
-        decision = rs.decide_call(token, case_input["server"], case_input["tool"], arguments,
-                                  case_input["schema"], case_input["resource"], now=now)
+        _, decision = decide_with_ledger(token, case_input, arguments, now)
         event = audit.build_call_decided(emitter_dict, now, token, key_id, case_input["server"],
                                          case_input["tool"], case_input["resource"], arguments,
                                          decision, case_input["audit_arguments"])

@@ -96,6 +96,8 @@ Implementation details:
       variant of the value (letter case, spaces); it is still parsed.
       `absent` is not offered (no kind lists it): a grant
       writer that knows an argument must stay unset writes it directly.
+      The budget `total_at_most` is offered on numbers; `max_calls` limits
+      the tool, not an argument, and is offered on none.
     - `suggested_types` lists, in order and without duplicates, the types
       suggested by the argument's `format` (`email`, `idn-email`; `uri`,
       `iri`, `url`), by its name (`to`, `cc`, `bcc`, `recipient*`, `email`;
@@ -161,7 +163,8 @@ _CLASS_BY_TYPE = {
     for model in (models.Equals, models.OneOf, models.AtMost, models.AtLeast, models.Between,
                   models.DateRange, models.AllItemsIn, models.Forbid, models.EmailInDomain,
                   models.EmailListInDomain, models.UrlHostIn, models.PathBeneath,
-                  models.NamePrefix, models.MaxLength, models.MaxItems, models.Absent)
+                  models.NamePrefix, models.MaxLength, models.MaxItems, models.Absent,
+                  models.TotalAtMost, models.MaxCalls)
 }
 
 # keys of a tool policy, and of each constraint type; any other key is

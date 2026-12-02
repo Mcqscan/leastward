@@ -12,7 +12,7 @@
 //! text, which a string constant of a check could forge.
 //!
 //! Before Biscuit evaluates anything, the cost of the authorization is
-//! estimated (`cost`, section 7.6) and an authorization past
+//! estimated (`cost`, section 7.7) and an authorization past
 //! `MAX_AUTHORIZATION_COST` is refused: Biscuit's time limit is a safety net
 //! behind it, not the bound.
 
@@ -70,7 +70,7 @@ pub struct FailedCheckSource {
 /// The caller's part of an authorization.
 #[derive(Clone, Debug)]
 pub struct AuthorizeOptions {
-    /// Server-side facts, e.g. `mcp:resource(uri)` or a `spent(...)` budget.
+    /// Server-side facts, e.g. `mcp:resource(uri)` or `ad:ledger(true)`.
     pub extra_fact_list: Vec<Fact>,
     /// Authorizer checks, after the compiler check.
     pub extra_check_list: Vec<Check>,
@@ -289,7 +289,7 @@ fn get_token_cost(
     }
 }
 
-/// The cost estimate (section 7.6) of `authorize_call` with these
+/// The cost estimate (section 7.7) of `authorize_call` with these
 /// arguments, before anything is evaluated; `AuthorizeError::TooCostly`
 /// for a token the estimate refuses.
 pub fn estimate_call(
@@ -306,7 +306,7 @@ pub fn estimate_call(
     Ok(token_cost.estimate(&fact_list))
 }
 
-/// The cost estimate (section 7.6) of `authorize_listing`.
+/// The cost estimate (section 7.7) of `authorize_listing`.
 pub fn estimate_listing(
     token: &Biscuit,
     server: &str,

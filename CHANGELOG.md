@@ -8,13 +8,13 @@ changes are grouped by subproject, then by type (Added, Changed, Removed,
 Fixed, Security). Each entry says what now behaves differently and why it
 matters; the commits hold the implementation details.
 
-## 2026-11-30
+## 2026-12-02
 
 ### rust/agentdiet
 
 #### Security
 
-- Profile 0.6.3. An authorization is estimated before Biscuit evaluates
+- Profile 0.7.2. An authorization is estimated before Biscuit evaluates
   anything (`cost`) and refused past `MAX_AUTHORIZATION_COST`: a holder
   could append one hand-written check that took from 0.6 s to 82 s per
   call (a join of a few dozen facts, thousands of patterns), since
@@ -33,21 +33,10 @@ matters; the commits hold the implementation details.
   processing-time budget are no longer refused on a busy host or under a
   CPU quota. A stop at it
   reads `the server is too busy to authorize this call; try again later`.
-- Verification evaluates only the token's expiry and audience checks, not
-  every check of the token; outcomes are unchanged.
-- `decide_call` reports a listing stopped at the time limit as `limit`, not
-  as an unknown tool.
 - The compiler's pattern costs are refitted on the machine the estimate's
   costs were fitted on: `PATTERN_BASE_COST` 1726 (was 2800),
   `PATTERN_CHARACTER_COST` 51 (was 36). Blocks near the processing-time
   budget may compile one way where they compiled the other.
-
-#### Fixed
-
-- The fact queries of a resource server (granted tools, catalog access,
-  user, compiler version) ran with Biscuit's default time limit of 1 ms:
-  on a busy host, `decide_call` raised an `AuthorizationError` instead of
-  deciding. They now take `AUTHORIZER_MAX_TIME`.
 
 ### python/agentdiet
 
@@ -80,9 +69,130 @@ matters; the commits hold the implementation details.
   estimate and the compiler's pattern costs on the machine it runs on, and
   the `calibration` workflow, run by hand, to fit them on GitHub's runner.
 
+## 2026-12-01
+
+### rust/agentdiet
+
+#### Fixed
+
+- Verification evaluates only the token's expiry and audience checks, not
+  every check of the token: the others' failures do not count there, and
+  they were evaluated again at the listing and the call.
+- A listing authorization stopped at the time limit is a `limit` denial
+  with its reason, not an unknown tool: the gateway answered such a call
+  `Unknown tool`.
+- The fact queries (granted tools, catalog access, user, compiler
+  version) ran under Biscuit's default time limit of 1 ms and raised on a
+  busy host; they now take the authorization's time limit.
+
+#### Changed
+
+- The argument list offers `total_at_most` on `integer` and `number`
+  arguments, so consent pages and planners can propose a budget there.
+
+### deployments/issuer
+
+#### Added
+
+- The consent page sets budgets: "total over calls at most" on a numeric
+  argument, among its constraints, and "Limit calls" on each allowed tool
+  (`max_calls`).
+
+#### Changed
+
+- The consent page's dry run counts budgets as for the token's first call:
+  a budgeted tool is no longer refused for want of a ledger, and a single
+  amount past its total is refused.
+
+### demo
+
+#### Changed
+
+- The browser tests set a total and a call limit on the consent page, dry
+  run them, and check that the third call of a tool limited to two is
+  refused on each server.
+
+## 2026-11-30
+
+### python/agentdiet
+
+#### Added
+
+- Budget ledgers, `agentdiet.budgets`: the `Ledger` interface (one
+  all-or-nothing `try_spend` per call), `InMemoryLedger` (one process),
+  `SqliteLedger` (several processes on one host, totals kept across
+  restarts), and `decide_and_spend`, which decides a call, spends its
+  budgets before the tool runs and emits one `call_decided` with the final
+  decision. A store that cannot answer raises `LedgerUnavailableError`,
+  refused with cause `ledger_unavailable` rather than `budget`. Expired
+  entries are deleted by `delete_expired(now)`. Other stores can be
+  checked with `agentdiet.budgets.conformance`, plain functions any test
+  runner can call.
+- Budgets in the functions mode: `function.arg(...).total_at_most(max)`,
+  `function.max_calls(max)`, and `set_ledger(ledger)` for the process.
+  Without a ledger, budgeted functions are still refused.
+- Budgets in the embedded mode: `ServerAuthorization(ledger=...)` spends a
+  call's budgets before the tool runs and deletes expired entries every
+  `ledger_cleanup_interval` (default one hour). Without a ledger, budgeted
+  tools stay refused.
+- `decide_and_spend_async`, for servers on an event loop: any store but
+  `InMemoryLedger` is called in a worker thread, so an SQLite ledger never
+  blocks other requests.
+
+### rust/agentdiet
+
+#### Fixed
+
+- `compile_constraint` refused a `total_at_most` on a non-numeric argument
+  only when compiling a whole block; compiled on its own (as the functions
+  mode checks a constraint when it is built), it was accepted.
+
+### deployments/gateway
+
+#### Added
+
+- Budgets: an optional `budget_ledger` (`{"type": "memory"}`, or
+  `{"type": "sqlite", "path": ...}` for gateway processes of one host,
+  totals kept across restarts) counts the tokens' budgets. An allowed call
+  spends them before it is forwarded; an exhausted budget is a tool error
+  with the totals (audit cause `budget`), a locked or unreachable ledger
+  one asking to retry (`ledger_unavailable`). Expired entries are deleted
+  every `cleanup_seconds`. Without the key, budgeted tools stay refused.
+
+### integrations/google_adk
+
+#### Changed
+
+- The function agent's `transfer` has a total budget of 100 besides its
+  per-call limit, and one message asks to split a transfer into smaller
+  payments: the budget refuses the payments past the total.
+
+### demo
+
+#### Changed
+
+- The gateway and `notes_embedded` count budgets in memory; the smoke test
+  approves `notes_get` at most twice and checks that the third call is
+  refused.
+
 ## 2026-11-27
 
 ### rust/agentdiet
+
+#### Added
+
+- Profile 0.7, budgets: `total_at_most` (the sum of a numeric argument
+  over calls) and `max_calls` limit a tool across calls. The limit is
+  compiled into the block as a declaration, `ad:budget(...)`, with a
+  presence check that only an authorizer keeping a budget ledger passes;
+  the running total is the authorizer's. `decide_call` and
+  `authorize_call` take `has_ledger`, and an allowed call carries the
+  budget entries it spends (`budget::get_entry_list`: key, amount, limit,
+  expiry, in chain order); `get_budget_denial` writes the refusal of an
+  exhausted one. Without a ledger, a budgeted tool is refused, never let
+  through. A token whose grant states `ad:ledger` is rejected
+  (`reserved_predicate`). Audit events carry `emitter.profile` `"0.7"`;
+  741 vectors, with a new `budget` family.
 
 #### Fixed
 
@@ -98,6 +208,16 @@ matters; the commits hold the implementation details.
   unrecognised, as the round trip requires. Values with a fraction are
   read back as the nearest binary64, as their JSON form holds them.
   Audit events carry `emitter.profile` `"0.6.2"`; 680 vectors.
+
+### python/agentdiet
+
+#### Added
+
+- `TotalAtMost` and `MaxCalls`; `rs.decide_call(..., has_ledger=True)`
+  returns the `BudgetEntry`s a call spends, `rs.get_budget_denial` and
+  `rs.get_ledger_unavailable_denial` the refusals, with the causes
+  `budget` and `ledger_unavailable`. No ledger ships yet: a caller
+  spends the entries itself.
 
 ## 2026-11-25
 

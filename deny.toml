@@ -14,6 +14,7 @@ all-features = true
 ignore = [
     { id = "RUSTSEC-2026-0387", reason = "crypto-bigint 0.5 (via elliptic-curve 0.13, biscuit-auth 6.0.0): timing of P-256 operations; the issuer and the harnesses sign with Ed25519, and the fix (0.7.6) is out of elliptic-curve 0.13's range; review with biscuit-auth 7, 2027-02-28" },
     { id = "RUSTSEC-2026-0173", reason = "proc-macro-error2 (via biscuit-quote, biscuit-auth 6.0.0): unmaintained, build time only (a procedural macro), no successor in biscuit-auth's range; the datalog-macro feature that brings it is unused here, but biscuit-auth 6.0.0 does not build without it; review with biscuit-auth 7, 2027-02-28" },
+    { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek 4.1.3 (via ed25519-dalek 2.1.1, biscuit-auth 6.0.0): wrong results of the AVX-512 backend, which 4.x selects only when compiled on nightly; the core, the wheel and the images build on stable (only the fuzz targets use nightly), and for signatures the worst case is a valid one refused; the fix (5.1.0) is out of ed25519-dalek 2's range; review with biscuit-auth 7, 2027-02-28" },
 ]
 
 [licenses]

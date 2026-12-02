@@ -18,7 +18,8 @@ Implementation details:
       button `#kc-login`.
     - `ConsentPage` finds the page's parts by role, label and placeholder,
       as a user would; the placeholders and labels are the ones of
-      `deployments/issuer/studio/frontend/src/components/AddConstraintForm.tsx`.
+      `deployments/issuer/studio/frontend/src/components/AddConstraintForm.tsx`
+      and `CallLimitForm.tsx` (the call limit, `max_calls`).
     - `call` speaks revision 2026-07-28 (sessionless, `_meta` envelope and
       `Mcp-*` headers), as `demo/scripts/smoke_test.py` does; a stream
       answer keeps its last `data:` line.
@@ -69,6 +70,7 @@ MAX_PLACEHOLDER_BY_TYPE = {
     "between": "max",
     "max_length": "max bytes",
     "max_items": "max items",
+    "total_at_most": "max total",
 }
 
 
@@ -226,6 +228,14 @@ class ConsentPage:
                                     max_text)
         card.get_by_role("button", name="Add constraint", exact=True).click()
         expect(card.locator("form.add-constraint .error")).to_have_count(0)
+        return card
+
+    def limit_calls(self, tool_name, max_text):
+        """Set the call limit of an allowed tool; return the tool's card."""
+        card = self.get_tool_card(tool_name)
+        card.get_by_label("max calls", exact=True).fill(max_text)
+        card.get_by_role("button", name="Limit calls", exact=True).click()
+        expect(card.get_by_label("max calls", exact=True)).to_have_count(0)
         return card
 
     def set_lifetime(self, label):

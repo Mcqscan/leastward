@@ -2,8 +2,8 @@
 
 The reference implementation of the [AgentDiet profile](../../spec/profile.md),
 on the `biscuit-auth` crate (6.0.0): schema reading, projection of calls, the
-caveat compiler, authorization, reading blocks back, refusal and listing texts,
-compressed tokens and audit events. The module map is in
+caveat compiler, authorization, the budgets a call spends, reading blocks back,
+refusal and listing texts, compressed tokens and audit events. The module map is in
 [`src/lib.rs`](src/lib.rs).
 
 The crate is not published (`publish = false`): its one user is the Python
@@ -52,9 +52,9 @@ cargo +nightly fuzz run schema fuzz/artifacts/schema/<file>   # replay a failing
 ```
 
 An allocation past 256 MB or an input taking over 10 s counts as a failure,
-like a crash. The nightly job of `.github/workflows/long_properties.yaml` runs
-each target for 15 minutes, with the same limits, on branches whose commits
-of the day touch the core; it uploads the failing input. `fuzz/corpus` and
+like a crash. The nightly run on `main` (`scripts/long_tests.sh`) and the
+release-tag run of `.github/workflows/long_properties.yaml` run each target
+for 15 minutes, with the same limits, and keep the failing input. `fuzz/corpus` and
 `fuzz/artifacts` are not committed.
 
 ## What callers rely on

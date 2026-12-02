@@ -10,17 +10,26 @@ Intention:
     - `function.arg("amount").at_most(10)` builds a constraint on one
       argument (string path, or a list for nested arguments);
     - `function.allow(*constraints)` is the function's `ToolPolicy`;
-    - `grant(*policies, private_key=...)` issues a token for several
-      functions; `narrow_to(token, *policies)` keeps only the listed
+    - `grant(*policies, private_key=..., root_key_id=None)` issues a token
+      for several functions; `root_key_id` lets a verifier that trusts
+      several keys (`resource_server.verify_token`) pick the one to check
+      it with; `narrow_to(token, *policies)` keeps only the listed
       functions; `narrow_by(token, *constraints)` keeps every granted
       function and adds the constraints;
     - `with using(token): transfer(amount=3)` authorizes the plain call;
-      `transfer.call(token, amount=3)` is the explicit form. A refused call
+      `transfer.call(token, amount=3)` is the explicit form. Without trusted
+      issuers, any token is checked as it is, one signed in the process
+      with a key of its own as well. `set_trusted_issuers(issuer_list)`
+      makes every call verify the token's signature first (a token or its
+      text), so only tokens of those issuers pass. A refused call
       raises `CallDeniedError` with the reason for the caller, as the gateway
       refuses; a call without a token raises `MissingTokenError` unless the
       function is declared `token_required=False`.
     - audit events of the checked calls and of the narrowings, in the shape
       the gateway emits them, to a sink `set_audit` chooses.
+    - budgets: `function.arg("amount").total_at_most(500)` and
+      `function.max_calls(3)` limit a function across calls; `set_ledger`
+      sets the ledger that keeps the totals, for the whole process.
 
 Implementation details:
     - the profile's vocabulary is MCP's: a token grants `right(server,
@@ -31,9 +40,9 @@ Implementation details:
       of `__main__` takes the module name its file would have once
       imported: `__spec__.name` under `python -m`, the file's stem when the
       file is run; without either (REPL, `python -c`, a script read from
-      standard input, notebooks) `name=` is
-      required (`RegistryError`, `NO_MODULE`). The default namespace is
-      `python:<top-level package>`, or `DEFAULT_NAMESPACE` without a module.
+      standard input, notebooks) the name is the `__qualname__` alone. The
+      default namespace is `python:<top-level package>`, or
+      `DEFAULT_NAMESPACE` without a module.
       Namespace and name are written in the token: renaming or moving a
       function retires the tokens that grant it.
     - the registry maps `(namespace, name)` to the registered function, under
@@ -67,13 +76,30 @@ Implementation details:
       `right` facts, in every namespace; one not registered in this process
       raises `RegistryError` (`UNREGISTERED`), since a caveat block that
       does not list it would drop it.
+    - budgets (`agentdiet.budgets`): the ledger of `set_ledger` (None by
+      default: budgeted functions are refused, never counted in a ledger
+      chosen silently) spends a call's budgets after the decision and
+      before the body, never refunded, through `budgets.decide_and_spend`;
+      an exhausted budget raises `CallDeniedError` with cause `budget`, an
+      unavailable ledger with cause `ledger_unavailable`. Expired entries
+      stay until the application calls the ledger's `delete_expired`.
+    - trusted issuers (`set_trusted_issuers`, process-wide, None by
+      default): each checked call verifies the token with
+      `resource_server.verify_token` before the decision, the namespace as
+      the server name (an issuer must list it in its `server_set`). A
+      token object is serialized for this (`to_base64`): a parsed token
+      does not expose the key that signed it. Each call pays a signature
+      verification. A failed verification emits `token_rejected` and
+      raises `TokenError`. A token's text without trusted issuers raises
+      `TypeError`: there is no key to read it with.
     - `async def` functions get an `AsyncDietFunction`, whose calls return a
       coroutine: the check runs when it is awaited, on the event loop.
       `inspect.iscoroutinefunction` is False for it.
     - audit events (`agentdiet.audit`), to the sink of `set_audit` (default:
       one JSON line per event on the `agentdiet.audit` logger, at INFO):
       - `call_decided` for each checked call, before the body runs (kind
-        `server`: the decision is the resource server's), arguments hashed,
+        `server`: the decision is the resource server's), with the decision
+        once its budgets are spent, arguments hashed,
         copied with `copy_arguments`; `token_rejected` for a token that
         expired; `request_rejected` for arguments the authorizer refuses to
         read (`ts.InvalidRequestError`: a surrogate, nesting too deep), with
@@ -84,8 +110,8 @@ Implementation details:
         (one server, a client, an expiry), and a grant here may span
         namespaces. The token's revocation ids identify it in every later
         event: a child's list starts with its parent's.
-      - `issuer_key_id` is None: `grant` signs without a root key id, and a
-        verified token does not expose one.
+      - `issuer_key_id` is the root key id of the trusted issuer that
+        verified the token; None without trusted issuers.
       - with `fail_closed`, a sink failure raises `AuditError` from the
         check or from `narrow_*`, so the body does not run and no token is
         returned. A call without a token emits nothing.
@@ -123,7 +149,16 @@ Usage tips:
         transfer(amount=7)          # raises CallDeniedError
     transfer.call(token, amount=3)  # the same check, without `using`
 
+    set_trusted_issuers([TrustedIssuer("billing", 1, public_key,
+                                       frozenset({transfer.namespace}))])
+    with using(token_text):         # or a token; only tokens of `billing` pass
+        transfer(amount=3)
+
     set_audit("billing-worker", sink=queue.put_nowait, fail_closed=True)
+
+    set_ledger(InMemoryLedger())   # from agentdiet.budgets
+    token = grant(transfer.allow(transfer.arg("amount").total_at_most(500),
+                                 transfer.max_calls(20)), private_key=...)
 """
 
 import contextlib
@@ -142,6 +177,7 @@ from pydantic_core import to_jsonable_python
 
 from agentdiet.audit import audit
 from agentdiet.biscuit import AuthorizerBuilder, Rule
+from agentdiet.budgets import budgets as bd
 from agentdiet.caveats import caveats as cv
 from agentdiet.caveats import errors
 from agentdiet.resource_server import resource_server as rs
@@ -158,8 +194,7 @@ DEFAULT_EMITTER_NAME = "agentdiet.functions"
 # codes of RegistryError
 DUPLICATE = "duplicate"
 UNREGISTERED = "unregistered"
-NO_MODULE = "no_module"
-CODE_LIST = [DUPLICATE, UNREGISTERED, NO_MODULE]
+CODE_LIST = [DUPLICATE, UNREGISTERED]
 
 _token_variable = contextvars.ContextVar("agentdiet_functions_token", default=None)
 _registry_lock = threading.Lock()
@@ -183,6 +218,10 @@ def _make_audit_settings(name, sink, copy_arguments, fail_closed):
 
 
 _audit_settings = _make_audit_settings(DEFAULT_EMITTER_NAME, None, False, False)
+# the budget ledger of `set_ledger`; None refuses budgeted functions
+_ledger = None
+# root key id -> TrustedIssuer; None: tokens are checked as they are
+_issuer_by_key_id_dict = None
 
 
 class RegistryError(LookupError):
@@ -195,10 +234,10 @@ class RegistryError(LookupError):
 
 @dataclass(frozen=True)
 class ArgumentConstraint:
-    """A constraint on one argument of a decorated function.
+    """A constraint of a decorated function: on one argument, or on its calls.
 
     Attributes:
-        function (DietFunction): The function whose argument it constrains.
+        function (DietFunction): The function it constrains.
         constraint (Constraint): The constraint, e.g. `cv.AtMost`.
     """
 
@@ -292,6 +331,13 @@ class Argument:
         """Every item of the array argument is one of `values`."""
         return self._build(cv.AllItemsIn, values=list(values))
 
+    def total_at_most(self, maximum, required=True):
+        """Over the calls, the numeric argument adds up to at most `maximum` (a budget).
+
+        With `required=False`, a call without the argument counts 0.
+        """
+        return self._build(cv.TotalAtMost, max=maximum, required=required)
+
 
 class DietFunction:
     """A decorated function: a tool of the profile, authorized on each call.
@@ -346,9 +392,15 @@ class DietFunction:
     def call(self, token, /, *args, **kwargs):
         """Authorize the call against `token`, then run the function.
 
+        Args:
+            token (Biscuit | str | None): The token, or its text (compressed
+                or plain) when trusted issuers are set.
+
         Raises:
             CallDeniedError: The token does not allow the call.
-            TokenError: The token expired.
+            TokenError: The token expired, or is not signed by a trusted
+                issuer of the function's namespace.
+            TypeError: The token is text and no trusted issuers are set.
         """
         instance_tuple, args = self._split_instance(args)
         return self._run(instance_tuple, token, args, kwargs)
@@ -366,6 +418,12 @@ class DietFunction:
                                      f"{self.name} has no argument {path_list!r}")
 
         return Argument(self, path_list)
+
+    def max_calls(self, maximum):
+        """Return the budget of at most `maximum` calls of the function."""
+        constraint = cv.MaxCalls(max=maximum)
+        cv.compile_constraint(constraint, self.schema)
+        return ArgumentConstraint(self, constraint)
 
     def allow(self, *argument_constraints):
         """Return the function's `ToolPolicy`, under the given constraints.
@@ -394,6 +452,24 @@ class DietFunction:
         self._check(token, args, kwargs)
         return self.function(*instance_tuple, *args, **kwargs)
 
+    def _verify(self, token, emitter):
+        issuer_by_key_id_dict = _issuer_by_key_id_dict
+        if issuer_by_key_id_dict is None:
+            if isinstance(token, str):
+                raise TypeError(f"{self.name}: a token's text needs trusted issuers to verify "
+                                f"it (set_trusted_issuers)")
+            return token, None
+
+        token_text = token if isinstance(token, str) else token.to_base64()
+        try:
+            token, issuer = rs.verify_token(token_text, issuer_by_key_id_dict, self.namespace)
+        except rs.TokenError as error:
+            emitter.token_rejected(error.rejection_class, self.namespace, self.namespace,
+                                   error.token)
+            raise
+
+        return token, issuer.root_key_id
+
     def _check(self, token, args, kwargs):
         if token is None:
             if self.token_required:
@@ -404,20 +480,24 @@ class DietFunction:
         bound = self.signature.bind(*args, **kwargs)
         bound.apply_defaults()
         arguments_dict = to_jsonable_python(dict(bound.arguments))
-        emitter = _audit_settings.server_emitter
+        audit_settings = _audit_settings
+        emitter = audit_settings.server_emitter
+        token, issuer_key_id = self._verify(token, emitter)
+
         try:
-            decision = rs.decide_call(token, self.namespace, self.name, arguments_dict,
-                                      self.schema, self.namespace)
+            decision = bd.decide_and_spend(token, self.namespace, self.name, arguments_dict,
+                                           self.schema, self.namespace, _ledger, emitter,
+                                           issuer_key_id=issuer_key_id,
+                                           copy_arguments=audit_settings.copy_arguments)
         except rs.TokenError as error:
-            emitter.token_rejected(error.rejection_class, self.namespace, self.namespace, token)
+            emitter.token_rejected(error.rejection_class, self.namespace, self.namespace, token,
+                                   issuer_key_id)
             raise
         except ts.InvalidRequestError as error:
-            emitter.request_rejected(token, None, error.code, self.namespace, self.namespace)
+            emitter.request_rejected(token, issuer_key_id, error.code, self.namespace,
+                                     self.namespace)
             raise
 
-        emitter.call_decided(token, None, self.namespace, self.name, self.namespace,
-                             arguments_dict, decision,
-                             copy_arguments=_audit_settings.copy_arguments)
         if decision.is_allowed:
             return
 
@@ -468,14 +548,14 @@ def diet(*, namespace=None, name=None, token_required=True):
         namespace (str | None): Namespace; None means
             `python:<top-level package>`.
         name (str | None): Name; None means the module and
-            `__qualname__`.
+            `__qualname__`, or the `__qualname__` alone when the module has
+            no name.
         token_required (bool): Whether a call without a token is refused;
             False runs it unchecked.
 
     Raises:
         RegistryError: Another function is registered under the same
-            namespace and name (`DUPLICATE`), or the function's module has no
-            name and `name` is None (`NO_MODULE`).
+            namespace and name (`DUPLICATE`).
         TypeError: The function takes `*args` or `**kwargs`, or is not a
             Python function.
     """
@@ -485,11 +565,13 @@ def diet(*, namespace=None, name=None, token_required=True):
             raise TypeError(f"diet decorates Python functions, not {function!r}")
 
         module_name = _get_module_name(function)
-        if name is None and module_name is None:
-            raise RegistryError(NO_MODULE, f"{function.__qualname__} has no module name "
-                                           f"(REPL, python -c): give it a name=")
+        if name is not None:
+            function_name = name
+        elif module_name is not None:
+            function_name = f"{module_name}.{function.__qualname__}"
+        else:
+            function_name = function.__qualname__
 
-        function_name = name if name is not None else f"{module_name}.{function.__qualname__}"
         if namespace is not None:
             namespace_name = namespace
         elif module_name is not None:
@@ -506,12 +588,14 @@ def diet(*, namespace=None, name=None, token_required=True):
     return decorate
 
 
-def grant(*policies, private_key, expires_at=None, user=None):
+def grant(*policies, private_key, root_key_id=None, expires_at=None, user=None):
     """Return a token granting the policies' functions, signed with `private_key`.
 
     Args:
         *policies (ToolPolicy): Policies of decorated functions (`allow`).
         private_key (PrivateKey): Root key of the token.
+        root_key_id (int | None): Id of the root key, written in the token;
+            None writes none.
         expires_at (datetime | None): Aware expiry of the token.
         user (str | None): The user the token acts for.
 
@@ -522,6 +606,8 @@ def grant(*policies, private_key, expires_at=None, user=None):
     """
     block = cv.compile_grant_block(list(policies), _get_schema_by_tool_dict(policies),
                                    expires_at=expires_at, user=user)
+    if root_key_id is not None:
+        block.set_root_key_id(root_key_id)
     return block.build(private_key)
 
 
@@ -586,9 +672,50 @@ def set_audit(name=DEFAULT_EMITTER_NAME, sink=None, copy_arguments=False, fail_c
     _audit_settings = _make_audit_settings(name, sink, copy_arguments, fail_closed)
 
 
+def set_ledger(ledger):
+    """Set the budget ledger of the decorated functions, for the whole process.
+
+    Args:
+        ledger (budgets.Ledger | None): Keeps the totals of the tokens'
+            budgets (e.g. `budgets.InMemoryLedger()`); None, the default,
+            refuses calls of budgeted functions.
+    """
+    global _ledger
+    _ledger = ledger
+
+
+def set_trusted_issuers(issuer_list):
+    """Set the issuers whose tokens the decorated functions accept, for the process.
+
+    Args:
+        issuer_list (list[TrustedIssuer] | None): The trusted issuers, one
+            per root key id; each call verifies the token's signature with
+            the key its root key id selects. None, the default, checks
+            tokens as they are, whoever signed them.
+
+    Raises:
+        ValueError: Two issuers have the same root key id.
+    """
+    global _issuer_by_key_id_dict
+    if issuer_list is None:
+        _issuer_by_key_id_dict = None
+        return
+
+    issuer_by_key_id_dict = {}
+    for issuer in issuer_list:
+        if issuer.root_key_id in issuer_by_key_id_dict:
+            raise ValueError(f"two trusted issuers have root key id {issuer.root_key_id}")
+        issuer_by_key_id_dict[issuer.root_key_id] = issuer
+
+    _issuer_by_key_id_dict = issuer_by_key_id_dict
+
+
 @contextlib.contextmanager
 def using(token):
-    """Authorize the decorated functions called in the block against `token`."""
+    """Authorize the decorated functions called in the block against `token`.
+
+    `token` is a `Biscuit`, or its text when trusted issuers are set.
+    """
     reset_token = _token_variable.set(token)
     try:
         yield token

@@ -64,6 +64,12 @@ Use [example config](gateway_config_example.json):
   "listing_constraint_keywords": true,
   "listing_constraint_description_max_length": 600,
   "audit_fail_closed": false,
+  "budget_ledger": {
+    "type": "sqlite",
+    "path": "/var/lib/gateway/budgets.sqlite3",
+    "timeout_seconds": 5,
+    "cleanup_seconds": 3600
+  },
   "issuers": {
     "issuer": {
       "root_key_id": 1,
@@ -140,6 +146,26 @@ Use [example config](gateway_config_example.json):
 - **Audit.** `audit_fail_closed` (optional, default `false`) refuses a
   request (JSON-RPC `-32603`) whose audit event the sink could not take,
   instead of logging the failure and serving it.
+- **Budgets.** `budget_ledger` (optional) keeps the totals of the tokens'
+  budgets (`total_at_most`: an argument's sum over calls; `max_calls`), for
+  every server of the gateway. The token holds each limit; an allowed call
+  spends its budgets before it is forwarded, and an exhausted budget is a
+  tool error with the totals ("budget exhausted: at most 3 calls of this
+  tool, 3 made"). Nothing is refunded, even when the server fails, and a
+  client that retries a timed-out call spends twice. Without
+  `budget_ledger`, calls of budgeted tools are refused (the tools are still
+  listed).
+  - `type`: `"memory"` keeps the totals in the gateway process, lost on
+    restart; `"sqlite"` keeps them in the file at `path` (relative to the
+    working directory), shared by the gateway processes of one host and
+    kept across restarts. Gateway replicas behind one URL must share one
+    ledger, or each allows the whole limit: one host with SQLite, or a
+    store of your own (see the library's README, "Budget ledgers").
+  - `timeout_seconds` (SQLite only, optional, default 5): how long a spend
+    waits for the database lock. Past it, the call is refused with "try
+    the call again later" (audit cause `ledger_unavailable`).
+  - `cleanup_seconds` (optional, default 3600): interval between two
+    deletions of entries no valid token can spend against any more.
 - **Issuers.** `root_key_id` must be unique across issuers. An issuer is
   trusted only for the servers it lists: a token from `issuer` is refused
   (401) on any other server, whatever it grants. `catalog` (optional,
@@ -388,7 +414,7 @@ harnesses expect 403.
 
 ## Limitations
 
-See [TODO.md](../../TODO.md#gateway). In short: no revocation; no budgets.
+See [TODO.md](../../TODO.md#gateway). In short: no revocation.
 
 ## Development
 

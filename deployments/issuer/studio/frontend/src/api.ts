@@ -18,6 +18,8 @@
  *     the framework suggests for them (by format, name, then kind); compile
  *     answers also list the arguments that look sensitive but are left
  *     unconstrained (`notices`).
+ *   - budgets are constraints too: `total_at_most` on a numeric argument,
+ *     `max_calls` without a path.
  *   - non-2xx responses throw `ApiError` with the issuer's `detail` and the
  *     HTTP status.
  *
@@ -36,7 +38,7 @@ export type ConstraintType =
   | 'equals' | 'one_of' | 'at_most' | 'at_least' | 'between'
   | 'date_range' | 'all_items_in' | 'forbid'
   | 'email_in_domain' | 'email_list_in_domain' | 'url_host_in' | 'path_beneath'
-  | 'name_prefix' | 'max_length' | 'max_items'
+  | 'name_prefix' | 'max_length' | 'max_items' | 'total_at_most' | 'max_calls'
 
 export interface SuggestedType {
   type: ConstraintType
@@ -81,11 +83,13 @@ export interface ConsentRequest {
 
 export interface Constraint {
   type: ConstraintType
-  path: PathStep[]
+  // absent for max_calls, which limits the tool
+  path?: PathStep[]
   value?: Scalar
   values?: Scalar[]
-  // numeric bounds as decimal strings, so they stay exact; the max of
-  // max_length (UTF-8 bytes) and max_items is an integer
+  // numeric bounds and the max of total_at_most as decimal strings, so they
+  // stay exact; the max of max_length (UTF-8 bytes), max_items and
+  // max_calls is an integer
   min?: string
   max?: string | number
   after?: string

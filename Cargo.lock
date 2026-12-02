@@ -14,6 +14,7 @@ version = "0.0.0"
 dependencies = [
  "biscuit-auth",
  "miniz_oxide",
+ "prost",
  "regex",
  "ryu",
  "schemars",

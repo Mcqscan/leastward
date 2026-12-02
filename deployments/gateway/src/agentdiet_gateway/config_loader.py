@@ -2,8 +2,9 @@
 Intention:
     Load and validate the gateway configuration: the gateway's public base URL,
     the OAuth authorization server MCP (Model Context Protocol) clients get
-    tokens from, the Biscuit token issuers the gateway trusts, and the MCP
-    servers it protects.
+    tokens from, the Biscuit token issuers the gateway trusts, the MCP
+    servers it protects, and the ledger that keeps the totals of the
+    tokens' budgets.
 
 Implementation details:
     - JSON file:
@@ -14,6 +15,10 @@ Implementation details:
          "listing_constraint_keywords": true,
          "listing_constraint_description_max_length": 600,
          "audit_fail_closed": false,
+         "budget_ledger": {"type": "sqlite",
+                           "path": "/var/lib/gateway/budgets.sqlite3",
+                           "timeout_seconds": 5,
+                           "cleanup_seconds": 3600},
          "issuers": {"<issuer>": {"root_key_id": 1,
                                   "public_key": "ed25519/<hex>",
                                   "servers": ["<server>", ...],
@@ -68,6 +73,22 @@ Implementation details:
       server, default false) copies the arguments of that server's calls
       into their `call_decided` events, next to their hash. Loaded as
       `GatewayConfig.audit_fail_closed` and `ServerConfig.audit_arguments`.
+    - `budget_ledger` (optional): the ledger of the tokens' budgets
+      (`total_at_most`, `max_calls`; `agentdiet.budgets`), one for every
+      server of the gateway (its keys name the server). Without it, calls
+      of budgeted tools are refused: no in-memory ledger is chosen
+      silently. `type` is `"memory"` (`InMemoryLedger`: one gateway
+      process, totals lost on restart) or `"sqlite"` (`SqliteLedger`:
+      gateway processes of one host share the file at `path`, relative to
+      the working directory, and totals survive restarts; `timeout_seconds`,
+      optional positive number, default 5, is how long a spend waits for
+      the write lock before the ledger is unavailable). Replicas of the
+      gateway behind one URL must share one ledger, or each allows the
+      whole limit. `cleanup_seconds` (optional positive integer, default
+      3600) is the interval between two deletions of expired entries.
+      Loaded as `GatewayConfig.budget_ledger` (`BudgetLedgerConfig`, None
+      without the key); `BudgetLedgerConfig.open()` opens the ledger, at
+      startup (`create_app`).
     - a token selects its issuer by its `root_key_id` (a u32 set by the issuer
       when building the token), so ids are unique across issuers. An issuer
       may only grant the servers it lists, which must all be configured.
@@ -123,6 +144,7 @@ Usage tips:
     config.get_resource_uri("orders")   # "https://gateway.example.com/orders/mcp"
     config.get_resource_metadata_url("orders")
     # "https://gateway.example.com/.well-known/oauth-protected-resource/orders/mcp"
+    ledger = config.budget_ledger.open()   # when the file has `budget_ledger`
 """
 
 import json
@@ -134,6 +156,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from agentdiet.biscuit import PublicKey
+from agentdiet.budgets import DEFAULT_SQLITE_TIMEOUT, InMemoryLedger, SqliteLedger
 from agentdiet.resource_server.listing import DESCRIPTION_MAX_LENGTH
 from agentdiet.resource_server.resource_server import TrustedIssuer
 from agentdiet.tool_schema.tool_schema import AUTHORIZER_MAX_TIME
@@ -155,6 +178,8 @@ SESSION_MODES = ("per_token", "shared")
 _SESSION_LIMIT_DEFAULT_DICT = {"max_sessions": 100, "max_sessions_per_user": 10,
                                "session_idle_seconds": 600}
 _HANDSHAKE_KEY_SET = {"protocol_versions", "session", *_SESSION_LIMIT_DEFAULT_DICT}
+BUDGET_LEDGER_TYPES = ("memory", "sqlite")
+DEFAULT_LEDGER_CLEANUP_SECONDS = 3600
 _LISTING_DEFAULT_DICT = {"listing_constraint_description": True,
                          "listing_constraint_keywords": True,
                          "listing_constraint_description_max_length": DESCRIPTION_MAX_LENGTH}
@@ -194,6 +219,26 @@ class ServerConfig:
 
 
 @dataclass(frozen=True)
+class BudgetLedgerConfig:
+    """The ledger of the tokens' budgets: in memory, or an SQLite file."""
+
+    type: str
+    path: str | None = None
+    timeout_seconds: float = DEFAULT_SQLITE_TIMEOUT
+    cleanup_seconds: int = DEFAULT_LEDGER_CLEANUP_SECONDS
+
+    def open(self):
+        """Return a new ledger of this configuration.
+
+        Raises:
+            LedgerUnavailableError: The SQLite file cannot be opened.
+        """
+        if self.type == "memory":
+            return InMemoryLedger()
+        return SqliteLedger(self.path, timeout=self.timeout_seconds)
+
+
+@dataclass(frozen=True)
 class GatewayConfig:
     """Public URLs, issuers keyed by root key id, servers keyed by name."""
 
@@ -206,6 +251,7 @@ class GatewayConfig:
     listing_constraint_keywords: bool = True
     listing_constraint_description_max_length: int = DESCRIPTION_MAX_LENGTH
     audit_fail_closed: bool = False
+    budget_ledger: BudgetLedgerConfig | None = None
 
     def get_resource_uri(self, server_name):
         """Return the canonical resource URI of a server's endpoint."""
@@ -235,7 +281,8 @@ def load_config(path):
     with path.open(encoding="utf-8") as config_file:
         data_dict = json.load(config_file)
     _check_object(data_dict, {"public_base_url", "authorization_server", "issuers", "servers"},
-                  {"authorizer_max_time_ms", "audit_fail_closed", *_LISTING_DEFAULT_DICT},
+                  {"authorizer_max_time_ms", "audit_fail_closed", "budget_ledger",
+                   *_LISTING_DEFAULT_DICT},
                   f"{path}")
     public_base_url = _load_canonical_url(data_dict["public_base_url"], "public_base_url",
                                           f"{path}")
@@ -250,6 +297,10 @@ def load_config(path):
     audit_fail_closed = data_dict.get("audit_fail_closed", False)
     if not isinstance(audit_fail_closed, bool):
         raise ConfigError(f"{path}: 'audit_fail_closed' must be a boolean")
+    budget_ledger = None
+    if "budget_ledger" in data_dict:
+        budget_ledger = _load_budget_ledger(data_dict["budget_ledger"],
+                                            f"{path}: 'budget_ledger'")
 
     server_by_name_dict = {}
     for name, entry_dict in _get_object(data_dict, "servers", f"{path}").items():
@@ -265,7 +316,34 @@ def load_config(path):
         issuer_by_key_id_dict[issuer.root_key_id] = issuer
     return GatewayConfig(public_base_url, authorization_server, issuer_by_key_id_dict,
                          server_by_name_dict, timedelta(milliseconds=max_time_ms),
-                         **listing_dict, audit_fail_closed=audit_fail_closed)
+                         **listing_dict, audit_fail_closed=audit_fail_closed,
+                         budget_ledger=budget_ledger)
+
+
+def _load_budget_ledger(entry_dict, where):
+    """Validate the budget ledger entry."""
+    _check_object(entry_dict, {"type"}, {"path", "timeout_seconds", "cleanup_seconds"}, where)
+    ledger_type = entry_dict["type"]
+    if ledger_type not in BUDGET_LEDGER_TYPES:
+        raise ConfigError(f"{where}: 'type' must be one of {list(BUDGET_LEDGER_TYPES)!r}")
+    if ledger_type == "memory":
+        sqlite_key_list = sorted(entry_dict.keys() & {"path", "timeout_seconds"})
+        if sqlite_key_list:
+            raise ConfigError(f"{where}: {sqlite_key_list!r} only apply to type 'sqlite'")
+
+    path = entry_dict.get("path")
+    if ledger_type == "sqlite" and (not isinstance(path, str) or not path):
+        raise ConfigError(f"{where}: type 'sqlite' needs 'path', a non-empty string")
+    timeout_seconds = entry_dict.get("timeout_seconds", DEFAULT_SQLITE_TIMEOUT)
+    # bool is an int subclass: reject it explicitly
+    if (isinstance(timeout_seconds, bool) or not isinstance(timeout_seconds, (int, float))
+            or not timeout_seconds > 0):
+        raise ConfigError(f"{where}: 'timeout_seconds' must be a positive number")
+    cleanup_seconds = entry_dict.get("cleanup_seconds", DEFAULT_LEDGER_CLEANUP_SECONDS)
+    if (isinstance(cleanup_seconds, bool) or not isinstance(cleanup_seconds, int)
+            or cleanup_seconds <= 0):
+        raise ConfigError(f"{where}: 'cleanup_seconds' must be a positive integer")
+    return BudgetLedgerConfig(ledger_type, path, float(timeout_seconds), cleanup_seconds)
 
 
 def _load_listing_settings(data_dict, where):

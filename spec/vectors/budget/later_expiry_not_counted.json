@@ -1,0 +1,113 @@
+{
+  "name": "later_expiry_not_counted",
+  "input": {
+    "token": "EpEDCqYCCgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2NoZW1hCgF0CgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgDIgkKBwiACBICEAMiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIYIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnMigKJgoCCBsSBwgFEgMIhwgaFwoFCgMIhwgKCAoGIICcuNgGCgQaAggCMhAKDgoCCBsSCAiICBIDGIkIEiQIABIgGcYR7QduGjvvWw0NL-ofVqO-I65BeqPSUMjLeiHKMFsaQBkP0GjVulqYV4vnceJ-wwQUhju_oHUZwFF8ZW6qGmkMxPknpNxGA_0KVKAzTSRX7pc8LhN3LhKD7lVp7ATmwwwaogQKtQMKCWFkOmJ1ZGdldAoGYW1vdW50CgptY3A6c2VydmVyCgFzCghtY3A6dG9vbAoJYWQ6bGVkZ2VyCgttY3A6bGlzdGluZwoHbWNwOmFyZxgGIiAKHgiKCBIDGIIIEgMYgwgSB0oFCgMYiwgSBhCAxoaPATIlCiMKAggbEggIhAgSAwiFCBoTCgUKAwiFCAoECgIQAgoEGgIIAzIpCicKAggbEiEIhggSAxiCCBIDGIMIEhIqEMpbhvGcrU-3Gl-4cIzweecycgpSCgIIGxIICIwIEgMIjQgSCAiOCBIDCIcIGjgKBQoDCI0ICgUKAxiCCAoEGgIIFgoWIhQSBQoDCIcIEgUKAxiDCBIEGgIIFgoEGgIIGAoEEgIIAQoNCgIIGxIHCI8IEgIwAQoNCgIIGxIHCJAIEgIwATJ8ClIKAggbEggIjAgSAwiNCBIICI4IEgMIhwgaOAoFCgMIjQgKBQoDGIIICgQaAggWChYiFBIFCgMIhwgSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBChcKAggbEhEIkQgSB0oFCgMYiwgSAwiFCAoNCgIIGxIHCJAIEgIwARIkCAASIAoY0sELUGf-sSUDT_kgI2j4JsJztmWyU7pKOZN2On_PGkCwNF22Q9guIXhNu9JLZmsMnNjQSQ8Attz5GJJwtQzW2CXoaGydnm7l-yYquYSS7TASHHCiwUZA7GpEi50CgpULKAEa6gEKfhgDMiUKIwoCCBsSCAiECBIDCIUIGhMKBQoDCIUICgQKAhACCgQaAggDMikKJwoCCBsSIQiGCBIDGIIIEgMYgwgSEioQyluG8ZytT7caX7hwjPB55zIoCiYKAggbEgcIBRIDCIcIGhcKBQoDCIcICggKBiCAsZHSBgoEGgIIAhIkCAASIDOLTTsVECYXhbCemuA4bE1yiKawGxQzZIxkhXfWKBHFGkDmMGEOrXTreO5-NzaJ_GUx7YdlIOheLosKP5Az_9pGyhfy87eeZixxBYAc5h_x0oCw2tcYR8z_qmjazWAl4hINKAEiIgogQ-MTlNAi_u3ZuQk3U8QRrcEbNZYxGDAUVdE8niwg8Ng=",
+    "blocks": [
+      "ad:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
+      "ad:budget(\"example\", \"tool\", [\"amount\"], 300000000);\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or ad:ledger(true) or mcp:listing(true);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"amount\"], $v) or mcp:listing(true);\n",
+      "check if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if time($t), $t <= 2026-07-01T00:00:00Z;\n"
+    ],
+    "server": "example",
+    "tool": "tool",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "free text"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "open",
+            "closed",
+            "shipped"
+          ]
+        },
+        "count": {
+          "type": "integer"
+        },
+        "amount": {
+          "type": "number"
+        },
+        "flag": {
+          "type": "boolean"
+        },
+        "when": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "to": {
+          "type": "string",
+          "format": "email"
+        },
+        "url": {
+          "type": "string",
+          "format": "uri"
+        },
+        "file": {
+          "type": "string"
+        },
+        "branch": {
+          "type": "string"
+        },
+        "strings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "numbers": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "filter": {
+          "type": "object",
+          "properties": {
+            "limit": {
+              "type": "integer"
+            },
+            "region": {
+              "type": "string"
+            }
+          }
+        },
+        "page": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "text"
+      ]
+    },
+    "arguments": {
+      "amount": 12.5
+    },
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp",
+    "ledger": true
+  },
+  "expected": {
+    "outcome": "allowed",
+    "entries": [
+      {
+        "block": 1,
+        "key": "[\"b0345db643d82e21784dbbd24b666b0c9cd8d0490f00b6dcf9189270b50cd6d825e8686c9d9e6ee5fb262ab98492ed30121c70a2c14640ec6a448b9d0282950b\",\"example\",\"tool\",[\"amount\"]]",
+        "amount": 12500000,
+        "limit": 300000000,
+        "expires_at": "2026-12-01T00:00:00Z"
+      }
+    ]
+  },
+  "notes": "A later block's expiry does not shorten an earlier block's entry: a sibling without it can still spend against the entry."
+}

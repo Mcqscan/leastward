@@ -6,8 +6,8 @@ Intention:
     argument hash, the time format, the emitter's sink (default JSON line,
     a failing sink logged, or raising when fail-closed) and the harness
     helper that appends a caveat block, and that every rejection class and
-    denial cause the package exports builds an event. The event shapes themselves are
-    pinned by the `audit` vectors (tests/test_vectors.py).
+    denial cause the package exports builds an event. The event shapes
+    themselves are pinned by the `audit` vectors (tests/test_vectors.py).
 
 Implementation details:
     - tokens are signed with a fresh key pair, with one tool whose schema

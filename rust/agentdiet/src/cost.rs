@@ -1,4 +1,4 @@
-//! The cost estimate of an authorization (section 7.6): an upper bound, in
+//! The cost estimate of an authorization (section 7.7): an upper bound, in
 //! hundredths of a microsecond, of the work Biscuit does to evaluate the
 //! checks of a token for one listing or call, computed before evaluating
 //! them.

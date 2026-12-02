@@ -1,4 +1,4 @@
-# Calibration of the cost estimate of an authorization (profile section 7.6)
+# Calibration of the cost estimate of an authorization (profile section 7.7)
 # on the reference machine, GitHub's Ubuntu runner: runs the calibration
 # grids of benchmarks/overhead (agentdiet_overhead.calibration), prints the
 # fitted costs next to the core's, and uploads the results (grid points,

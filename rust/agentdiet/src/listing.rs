@@ -7,9 +7,11 @@
 //! - Constraints come from the checks of the authority block and of the
 //!   appended blocks made of checks only (an appended block with facts or
 //!   rules can make its own checks pass, or hide a fake check in a string:
-//!   its checks count as unrecognized), read by `decompiler::recognize_check`
-//!   with the tool's schema. Only checks guarded to a listed tool count:
-//!   constraints, and required arrays for the `required` keyword.
+//!   its checks count as unrecognized; budget declarations are the facts it
+//!   may hold, since no check reads them), read by
+//!   `decompiler::recognize_check` with the tool's schema. Only statements
+//!   of a listed tool count: constraints, budgets, and required arrays and
+//!   arguments for the `required` keyword.
 //! - Unrecognized checks cannot be tied to a tool: when the token has one,
 //!   every listed tool's description ends with `OTHER_CHECKS_LINE`.
 //! - Description: `DESCRIPTION_HEADER`, then one line per constraint
@@ -198,15 +200,19 @@ fn read_token(
                     .any(|prefix| statement.starts_with(prefix))
             })
             .collect();
-        // an appended block with facts or rules may change its own checks,
-        // or hide a fake one in a string
-        if block_index > 0 && check_list.len() != statement_list.len() {
+        let budget_list: Vec<&String> = statement_list
+            .iter()
+            .filter(|statement| decompiler::is_budget_fact(statement))
+            .collect();
+        // an appended block with other facts or rules may change its own
+        // checks, or hide a fake one in a string; no check reads a budget
+        if block_index > 0 && check_list.len() + budget_list.len() != statement_list.len() {
             reading.has_other_check |= !check_list.is_empty();
             continue;
         }
 
         let drifted_tool_list = get_drifted_tool_list(&check_list, server, schema_list);
-        for source in check_list {
+        for source in check_list.into_iter().chain(budget_list) {
             // a block compiled against another schema of the tool cannot
             // round-trip on this one: read as written
             let recognized =
@@ -228,10 +234,10 @@ fn read_token(
                 continue;
             }
             match recognized.kind {
-                CheckKind::Constraint => reading
+                CheckKind::Constraint | CheckKind::Budget => reading
                     .constraint_list
                     .push((tool.clone(), recognized.constraint.expect("constraint"))),
-                CheckKind::RequiredArray => reading
+                CheckKind::RequiredArray | CheckKind::RequiredArgument => reading
                     .required_list
                     .push((tool.clone(), recognized.path.expect("path"))),
                 _ => {}
@@ -275,23 +281,34 @@ fn get_drifted_tool_list(
     drifted_tool_list
 }
 
-/// A string type on an array, marked required when its array is.
+/// A string type on an array, marked required when its array is; a budget
+/// on an argument, when the argument is.
 fn mark_required(constraint: &Constraint, required_path_list: &[&Vec<PathStep>]) -> Constraint {
     let mut constraint = constraint.clone();
-    if messages::is_item_string_type(&constraint)
+    let has_required_check = messages::is_item_string_type(&constraint)
+        || matches!(constraint, Constraint::TotalAtMost(_));
+    if has_required_check
         && !messages::is_required(&constraint)
-        && required_path_list.contains(&&constraint.path().0)
+        && required_path_list.contains(&&constraint_path(&constraint))
     {
         messages::set_required(&mut constraint);
     }
     constraint
 }
 
+/// The path a constraint is listed under: its argument's, or the empty path
+/// for `max_calls`, which limits the tool.
+fn constraint_path(constraint: &Constraint) -> Vec<PathStep> {
+    constraint
+        .path()
+        .map_or_else(Vec::new, |path| path.0.clone())
+}
+
 /// The intersected limits per argument path, in order of first appearance.
 fn get_limit_list(constraint_list: &[Constraint]) -> Vec<(Vec<PathStep>, Limits)> {
     let mut limit_list: Vec<(Vec<PathStep>, Limits)> = Vec::new();
     for constraint in constraint_list {
-        let path = &constraint.path().0;
+        let path = &constraint_path(constraint);
         let index = match limit_list.iter().position(|(known, _)| known == path) {
             Some(index) => index,
             None => {
@@ -584,7 +601,7 @@ fn get_line_list(
         .map(|(path, _)| (path.clone(), Vec::new()))
         .collect();
     for constraint in constraint_list {
-        let path = &constraint.path().0;
+        let path = &constraint_path(constraint);
         let is_array = messages::is_item_string_type(constraint)
             && normalized
                 .as_ref()

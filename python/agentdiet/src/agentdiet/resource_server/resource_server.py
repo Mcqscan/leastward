@@ -36,7 +36,9 @@ Implementation details:
       `malformed_or_untrusted` for a header, decoding (decompression
       included) or signature failure,
       `untrusted_issuer`, `expired`, `other_audience`,
-      `outdated_compiler`; None for `MissingTokenError`), and carries the
+      `outdated_compiler`, `reserved_predicate` for an authority block
+      stating `ad:ledger`, which only a resource server keeping a budget
+      ledger may state; None for `MissingTokenError`), and carries the
       token and its issuer once the signature is verified.
     - expiry: a token is expired when an authorization fails on a check that
       `agentdiet.caveats.is_expiry_check` recognizes, in any block (a holder
@@ -112,6 +114,21 @@ Implementation details:
       projection checks the JSON type of every typed argument, so no
       validation against the tool's `inputSchema` is needed first; a
       server may still run one (e.g. for `enum` or `pattern`).
+    - budgets (`total_at_most`, `max_calls`): a resource server keeping a
+      budget ledger passes `has_ledger=True` to `authorize_call` and
+      `decide_call`; an allowed call then returns the `BudgetEntry`s it
+      spends (`CallDecision.budget_entry_list`, the authority block's
+      first), each with its ledger `key`, this call's `amount`, the
+      `limit` (integers, in millionths for a `number` argument) and when
+      the ledger may delete it (`expires_at`). The caller spends them all
+      or none before the tool runs; for the first entry whose limit would
+      be passed, `get_budget_denial(entry, spent)` gives the
+      `CallDeniedError` (cause `budget`), and `get_ledger_unavailable_denial()`
+      the one of a ledger that cannot be reached (`ledger_unavailable`).
+      Without a ledger, a budgeted tool is refused: its presence check
+      fails. A negative budgeted argument is refused before the ledger
+      (`budget`), a `null` one as a check meeting `null`
+      (`evaluation_error`).
     - an argument that cannot be projected gets one fixed text per cause
       (`ts.ProjectionError.code`), naming its path: `argument rejected:
       `<path>` must be of type <types>, as the tool's schema says`, `...
@@ -182,6 +199,10 @@ Usage tips:
     decision = decide_call(token, "orders", "query_orders", arguments_dict, schema_dict,
                            resource_uri)
     decision.is_allowed, decision.cause, decision.reason    # False, "checks", "..."
+    decision = decide_call(token, "bank", "transfer", arguments_dict, schema_dict,
+                           resource_uri, has_ledger=True)
+    decision.budget_entry_list   # [BudgetEntry(key='["…","bank","transfer",["amount"]]', ...)]
+    get_budget_denial(decision.budget_entry_list[0], spent=480_000_000)   # CallDeniedError
 """
 
 import logging
@@ -208,6 +229,10 @@ TOO_COSTLY_TEXT = _core.TOO_COSTLY_TEXT
 TYPE_ERROR_REASON = _core.TYPE_ERROR_REASON
 # reason of a call holding a value of no JSON type
 NOT_JSON_REASON = _core.NOT_JSON_REASON
+# why a token whose authority block states ad:ledger is rejected
+RESERVED_PREDICATE_TEXT = _core.RESERVED_PREDICATE_TEXT
+# reason of a call whose budgets could not be spent
+LEDGER_UNAVAILABLE_REASON = _core.LEDGER_UNAVAILABLE_REASON
 
 # rejection classes of a token (audit events)
 MALFORMED_OR_UNTRUSTED = "malformed_or_untrusted"
@@ -216,8 +241,9 @@ EXPIRED = "expired"
 OTHER_AUDIENCE = "other_audience"
 OUTDATED_COMPILER = "outdated_compiler"
 TOO_COSTLY = "too_costly"
+RESERVED_PREDICATE = "reserved_predicate"
 REJECTION_CLASS_LIST = [MALFORMED_OR_UNTRUSTED, UNTRUSTED_ISSUER, EXPIRED, OTHER_AUDIENCE,
-                        OUTDATED_COMPILER, TOO_COSTLY]
+                        OUTDATED_COMPILER, TOO_COSTLY, RESERVED_PREDICATE]
 
 # causes of a denied call (audit events)
 UNKNOWN_TOOL = "unknown_tool"
@@ -229,8 +255,10 @@ EVALUATION_ERROR = "evaluation_error"
 UNPROJECTABLE = "unprojectable"
 VALIDATION = "validation"
 COST = "cost"
+BUDGET = "budget"
+LEDGER_UNAVAILABLE = "ledger_unavailable"
 DENIAL_CAUSE_LIST = [UNKNOWN_TOOL, SCHEMA_CHANGED, CHECKS, NO_RIGHT, LIMIT, EVALUATION_ERROR,
-                     UNPROJECTABLE, VALIDATION, COST]
+                     UNPROJECTABLE, VALIDATION, COST, BUDGET, LEDGER_UNAVAILABLE]
 
 # the type of a failed check no compiled shape recognizes
 OTHER_CHECK = "other"
@@ -242,7 +270,8 @@ class TrustedIssuer:
 
     Attributes:
         name (str): Name of the issuer, for logs and errors.
-        root_key_id (int): `root_key_id` of the tokens it signs.
+        root_key_id (int | None): `root_key_id` of the tokens it signs;
+            None for tokens signed without one.
         public_key (PublicKey): Key verifying their signature.
         server_set (frozenset[str]): Servers it may grant tools of.
         catalog (bool): Whether its catalog facts (`catalog(server)`,
@@ -250,7 +279,7 @@ class TrustedIssuer:
     """
 
     name: str
-    root_key_id: int
+    root_key_id: int | None
     public_key: PublicKey
     server_set: frozenset
     catalog: bool = False
@@ -328,6 +357,38 @@ class CallDeniedError(Exception):
 
 
 @dataclass(frozen=True)
+class BudgetEntry:
+    """One budget an allowed call spends against.
+
+    Attributes:
+        key (str): The ledger key: the canonical JSON of the declaring
+            block's revocation id (hex), server, tool and path (`"calls"`
+            for `max_calls`).
+        amount (int): This call's amount, at least 0: the argument in
+            millionths for a `number` argument, as it is for an `integer`
+            one, 1 for `max_calls`.
+        limit (int): The budget, in the same units.
+        expires_at (datetime | None): When the ledger may delete the
+            entry: no token can spend against it afterwards.
+        block (int): Index of the declaring block, 0 for the issuer's.
+        server (str): The called server.
+        tool (str): The called tool.
+        path (list | None): The argument's path; None for `max_calls`.
+        is_scaled (bool): Whether amounts are in millionths.
+    """
+
+    key: str
+    amount: int
+    limit: int
+    expires_at: object = None
+    block: int = 0
+    server: str = ""
+    tool: str = ""
+    path: list | None = None
+    is_scaled: bool = False
+
+
+@dataclass(frozen=True)
 class CallDecision:
     """The decision on one tools/call (`decide_call`).
 
@@ -339,7 +400,10 @@ class CallDecision:
         failed_check_list (list[FailedCheck]): The failed checks; for
             `UNKNOWN_TOOL`, those of the listing question.
         code (str | None): The projection error code, for `UNPROJECTABLE`.
-        path (list | None): The unprojectable argument's path.
+        path (list | None): The unprojectable argument's path, or the
+            budgeted argument's for `BUDGET` and `EVALUATION_ERROR`.
+        budget_entry_list (list[BudgetEntry]): For an allowed call with a
+            ledger, the budgets to spend before the tool runs.
     """
 
     cause: str | None = None
@@ -347,6 +411,7 @@ class CallDecision:
     failed_check_list: list = field(default_factory=list)
     code: str | None = None
     path: list | None = None
+    budget_entry_list: list = field(default_factory=list)
 
     @property
     def is_allowed(self):
@@ -459,7 +524,7 @@ def is_tool_listed(token, server_name, tool_name, schema_dict, resource_uri, max
 
 
 def decide_call(token, server_name, tool_name, arguments_dict, schema_dict, resource_uri,
-                max_time=None, now=None, validate=None):
+                max_time=None, now=None, validate=None, has_ledger=False):
     """Decide one tools/call: listed, valid, then authorized.
 
     Args:
@@ -478,9 +543,12 @@ def decide_call(token, server_name, tool_name, arguments_dict, schema_dict, reso
             argument validation, run once the tool is listed: a message
             refuses the call (`VALIDATION`); an exception it raises
             propagates.
+        has_ledger (bool): Whether the caller keeps a budget ledger: an
+            allowed call then carries its budget entries.
 
     Returns:
-        CallDecision: Allowed, or the cause and reason of the denial.
+        CallDecision: Allowed (with the budgets to spend), or the cause and
+        reason of the denial.
 
     Raises:
         TokenError: The token expired, or is bound to another endpoint.
@@ -498,11 +566,12 @@ def decide_call(token, server_name, tool_name, arguments_dict, schema_dict, reso
             return CallDecision(VALIDATION, message)
 
     try:
-        authorize_call(token, server_name, tool_name, arguments_dict, schema_dict,
-                       resource_uri, max_time, now)
+        budget_entry_list = authorize_call(token, server_name, tool_name, arguments_dict,
+                                           schema_dict, resource_uri, max_time, now,
+                                           has_ledger)
     except CallDeniedError as denied_call:
         return CallDecision.from_denial(denied_call)
-    return CallDecision()
+    return CallDecision(budget_entry_list=budget_entry_list)
 
 
 def may_use_passthrough(token, server_name, schema_by_tool_name_dict, resource_uri,
@@ -536,24 +605,44 @@ def get_user(token):
 
 
 def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict, resource_uri,
-                   max_time=None, now=None):
+                   max_time=None, now=None, has_ledger=False):
     """Authorize one tools/call; raise with the reason for the agent when denied.
+
+    Returns:
+        list[BudgetEntry]: With a ledger (`has_ledger`), the budgets the
+        call spends, the authority block's first; empty otherwise.
 
     Raises:
         TokenError: The token expired, or is bound to another endpoint.
         CallDeniedError: The call is denied (checks, no right, a limit, an
-            evaluation error, an unprojectable argument).
+            evaluation error, an unprojectable argument, a negative budgeted
+            argument).
         InvalidRequestError: The arguments are not an object, are nested too
             deep, or hold a surrogate.
     """
     try:
-        _core.rs_authorize_call(token, server_name, tool_name, arguments_dict, schema_dict,
-                                resource_uri, max_time, now)
+        return _core.rs_authorize_call(token, server_name, tool_name, arguments_dict,
+                                       schema_dict, resource_uri, max_time, now, has_ledger)
     except CallDeniedError as error:
         if error.detail is not None:
             logger.debug("call denied: server=%r tool=%r: %s", server_name, tool_name,
                          error.detail)
         raise
+
+
+def get_budget_denial(entry, spent):
+    """Return the CallDeniedError of a call the ledger refused (cause `budget`).
+
+    Args:
+        entry (BudgetEntry): The first entry whose limit the call would pass.
+        spent (int): Its total before the call, in its units.
+    """
+    return _core.rs_get_budget_denial(entry, spent)
+
+
+def get_ledger_unavailable_denial():
+    """Return the CallDeniedError of a call whose budgets could not be spent."""
+    return _core.rs_get_ledger_unavailable_denial()
 
 
 def get_denial_reason(error, token, server_name, tool_name, arguments_dict, schema_dict):

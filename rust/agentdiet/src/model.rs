@@ -3,7 +3,7 @@
 //! A tool policy is `{"server", "tool", "constraints": [...]}`; a constraint
 //! an object with a `type` and type-specific fields, `path` an `mcp:arg`
 //! path (keys, and indexes from 0 to 2^53 - 1), `required` true by default
-//! where it applies. The model owns the types, their validation and the
+//! where it applies; `max_calls` alone has no path. The model owns the types, their validation and the
 //! descriptions written for models choosing constraints; the JSON Schema of
 //! the JSON form is derived from it (`policy_json_schema`), and the classes
 //! of other languages are generated from that schema.
@@ -13,7 +13,8 @@
 //! the shape of the policy, the constraint's `type`, unknown keys, `path`,
 //! then each field in order, then the constraint's own validation
 //! (`parameter_rule`, `invalid_parameter`, `parameter_grammar`), then the
-//! policy's names. Numeric bounds are exact decimals, read from a JSON
+//! policy's names. The path of `total_at_most` has keys only
+//! (`budget_path`): an index step reaches array items. Numeric bounds are exact decimals, read from a JSON
 //! number or a decimal string (`-?[0-9]+(\.[0-9]+)?`); counts, indexes and
 //! ports are integral JSON numbers (`5.0` is 5). A value list holding more
 //! than one kind (strings, numbers, booleans) is refused.
@@ -24,7 +25,9 @@ use crate::decimal::{Decimal, MAX_DECIMAL_DIGITS};
 use crate::errors::{PolicyCode, PolicyError};
 use crate::grammars;
 use crate::json::{get_member, Members, Number, NumberKind, Value};
-use crate::projection::{python_list_repr, python_repr, python_str_repr, MAX_SAFE_INTEGER};
+use crate::projection::{
+    python_list_repr, python_path_repr, python_repr, python_str_repr, MAX_SAFE_INTEGER,
+};
 use crate::schema::PathStep;
 
 /// Characters no string written into a block may hold: `"`, `\` and line
@@ -81,6 +84,8 @@ pub enum Constraint {
     MaxLength(MaxLength),
     MaxItems(MaxItems),
     Absent(Absent),
+    TotalAtMost(TotalAtMost),
+    MaxCalls(MaxCalls),
 }
 
 /// An argument path: object keys and array indexes.
@@ -429,6 +434,30 @@ pub struct Absent {
     pub path: ArgumentPath,
 }
 
+/// Over the calls of the tool, the numeric argument adds up to at most
+/// `max`: a budget, counted by the server from this token's block on and
+/// shared by every token narrowed from it. A call without the argument
+/// counts 0 when it is not required. Its path has object keys only.
+#[derive(Clone, Debug, PartialEq, JsonSchema)]
+#[schemars(deny_unknown_fields, title = "TotalAtMost")]
+pub struct TotalAtMost {
+    pub path: ArgumentPath,
+    pub max: Bound,
+    /// true: calls without this argument are denied; false: such calls
+    /// count 0
+    #[schemars(default = "default_true")]
+    pub required: bool,
+}
+
+/// At most `max` calls of the tool: a budget, counted by the server from
+/// this token's block on and shared by every token narrowed from it.
+#[derive(Clone, Debug, PartialEq, JsonSchema)]
+#[schemars(deny_unknown_fields, title = "MaxCalls")]
+pub struct MaxCalls {
+    #[schemars(range(min = 0, max = MAX_SAFE_INTEGER))]
+    pub max: u64,
+}
+
 impl Constraint {
     /// The `type` of the constraint in the JSON form.
     pub fn type_name(&self) -> &'static str {
@@ -449,12 +478,19 @@ impl Constraint {
             Constraint::MaxLength(_) => "max_length",
             Constraint::MaxItems(_) => "max_items",
             Constraint::Absent(_) => "absent",
+            Constraint::TotalAtMost(_) => "total_at_most",
+            Constraint::MaxCalls(_) => "max_calls",
         }
     }
 
-    /// The argument path the constraint applies to.
-    pub fn path(&self) -> &ArgumentPath {
-        match self {
+    /// Whether the constraint is a budget, counted over calls.
+    pub fn is_budget(&self) -> bool {
+        matches!(self, Constraint::TotalAtMost(_) | Constraint::MaxCalls(_))
+    }
+
+    /// The argument path the constraint applies to; None for `max_calls`.
+    pub fn path(&self) -> Option<&ArgumentPath> {
+        Some(match self {
             Constraint::Equals(constraint) => &constraint.path,
             Constraint::OneOf(constraint) => &constraint.path,
             Constraint::AtMost(constraint) => &constraint.path,
@@ -471,7 +507,9 @@ impl Constraint {
             Constraint::MaxLength(constraint) => &constraint.path,
             Constraint::MaxItems(constraint) => &constraint.path,
             Constraint::Absent(constraint) => &constraint.path,
-        }
+            Constraint::TotalAtMost(constraint) => &constraint.path,
+            Constraint::MaxCalls(_) => return None,
+        })
     }
 }
 
@@ -502,6 +540,8 @@ pub fn constraint_keys(constraint_type: &str) -> Option<&'static [&'static str]>
         "max_length" => &["max", "required"],
         "max_items" => &["max"],
         "absent" => &[],
+        "total_at_most" => &["max", "required"],
+        "max_calls" => &["max"],
         _ => return None,
     })
 }
@@ -894,10 +934,19 @@ pub fn constraint_from_json(value: &Value) -> Result<Constraint, PolicyError> {
             )))
         }
     };
-    let mut key_list = vec!["type", "path"];
+    // max_calls counts calls: it has no path
+    let has_path = constraint_type != "max_calls";
+    let mut key_list = vec!["type"];
+    if has_path {
+        key_list.push("path");
+    }
     key_list.extend_from_slice(constraint_keys(&constraint_type).expect("known type"));
     require_known_keys(members, &key_list, &constraint_type)?;
-    let (path, surrogate_list) = get_path(members)?;
+    let (path, surrogate_list) = if has_path {
+        get_path(members)?
+    } else {
+        (ArgumentPath(Vec::new()), Vec::new())
+    };
 
     parse_constraint(&constraint_type, members, path, &surrogate_list).map_err(|error| {
         if error.code == PolicyCode::JsonForm {
@@ -1112,6 +1161,30 @@ fn parse_constraint(
         "absent" => {
             check_path(&path, surrogate_list)?;
             Constraint::Absent(Absent { path })
+        }
+        "total_at_most" => {
+            let max = get_decimal(members, "max")?;
+            let required = get_required(members)?;
+            check_path(&path, surrogate_list)?;
+            // an index step reaches array items: several amounts per call
+            if path.0.iter().any(|step| matches!(step, PathStep::Index(_))) {
+                return Err(PolicyError::new(
+                    PolicyCode::BudgetPath,
+                    format!(
+                        "a budget's path names object keys only, not array items: {}",
+                        python_path_repr(&path.0)
+                    ),
+                ));
+            }
+            Constraint::TotalAtMost(TotalAtMost {
+                path,
+                max,
+                required,
+            })
+        }
+        "max_calls" => {
+            let max = get_count(members, "max")?;
+            Constraint::MaxCalls(MaxCalls { max })
         }
         _ => unreachable!("type checked by constraint_from_json"),
     })

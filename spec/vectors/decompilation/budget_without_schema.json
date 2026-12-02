@@ -1,0 +1,26 @@
+{
+  "name": "budget_without_schema",
+  "input": {
+    "check": "ad:budget(\"example\", \"tool\", [\"amount\"], 500000000)",
+    "schemas": []
+  },
+  "expected": {
+    "recognized": {
+      "kind": "budget",
+      "server": "example",
+      "tool": "tool",
+      "path": [
+        "amount"
+      ],
+      "constraint": {
+        "type": "total_at_most",
+        "path": [
+          "amount"
+        ],
+        "max": 500000000,
+        "required": false
+      }
+    }
+  },
+  "notes": "Without the tool's schema, a declaration's limit stays projected: millionths."
+}

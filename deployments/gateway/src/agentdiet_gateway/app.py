@@ -89,6 +89,15 @@ Implementation details:
         framework projects facts by path: `{"amount": [20]}` would not
         match an optional `amount` limit. Allowed calls are forwarded,
         including multi round-trip retries (re-authorized each time).
+      - budgets (`total_at_most`, `max_calls`): an allowed call spends its
+        budgets in the configured ledger (`budget_ledger`) before it is
+        forwarded, never refunded, even when the server fails
+        (`agentdiet.budgets.decide_and_spend_async`: an SQLite ledger is
+        called in a worker thread, off the event loop). An exhausted budget
+        is a tool result with `isError: true` and the totals, cause
+        `budget`; a ledger that cannot answer is one asking to try again
+        later, cause `ledger_unavailable`. Without a ledger, calls of a
+        budgeted tool are refused; the tool is still listed.
       - listing and call authorizations get `mcp:resource(<uri>)`, the
         endpoint's canonical URI (`<public_base_url>/<server>/mcp`), and the
         configured time limit (`authorizer_max_time_ms`).
@@ -98,14 +107,16 @@ Implementation details:
         an MCP endpoint (none without `Authorization` header, none on
         `GET /servers`), `listing_served` per `tools/list`, `call_decided`
         per `tools/call` that reaches a decision (`resource_server.decide_call`:
-        unknown tool, schema changed, validation, the token's checks), its
-        arguments hashed, copied only with the server's `audit_arguments`.
+        unknown tool, schema changed, validation, the token's checks, its
+        budgets), its arguments hashed, copied only with the server's
+        `audit_arguments`.
         A request refused before any decision because it cannot be read
         safely emits `request_rejected` (`agentdiet.audit` classes:
         duplicate names, surrogates, params, a body that is not JSON or
         not a JSON-RPC request, headers that disagree with the body); one
         on a protocol revision the gateway does not speak emits nothing.
-        An event is emitted before the call is forwarded; with
+        An event is emitted before the call is forwarded, once its
+        budgets are spent, with the final decision; with
         `audit_fail_closed`, a sink failure answers -32603 instead.
       - any other method: forwarded when the server has `passthrough` and
         the token lists at least one of its tools
@@ -122,7 +133,12 @@ Implementation details:
     - lifespan: one `Upstream.run` task per server (see `upstream`), started
       in configuration order; a server unreachable at startup fails the
       startup. Later connection losses are handled by that task, which
-      reconnects.
+      reconnects. With a ledger, one more task deletes its expired entries
+      every `cleanup_seconds` (in a worker thread for SQLite; a failure is
+      logged and retried at the next interval).
+    - the ledger is opened by `create_app` (an SQLite file that cannot be
+      opened fails it) and kept in `app.state.budget_ledger` (None without
+      `budget_ledger`).
 
 Usage tips:
     config = load_config("gateway.json")
@@ -131,18 +147,20 @@ Usage tips:
 
 import logging
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 
 import anyio
 from agentdiet.audit import audit
 from agentdiet.audit.audit import GATEWAY, AuditError, Emitter
+from agentdiet.budgets import InMemoryLedger, LedgerUnavailableError, decide_and_spend_async
 from agentdiet.resource_server.listing import annotate_tool_list
 from agentdiet.resource_server.resource_server import (
+    LEDGER_UNAVAILABLE,
     LIMIT,
     UNKNOWN_TOOL,
     VALIDATION,
     MissingTokenError,
     TokenError,
-    decide_call,
     get_listed_tool_set,
     has_catalog_access,
     has_catalog_index_access,
@@ -210,12 +228,16 @@ def create_app(config, audit_sink=None):
         name: (HandshakeUpstream if server_config.uses_handshake else Upstream)(server_config)
         for name, server_config in config.server_by_name_dict.items()
     }
+    ledger = None if config.budget_ledger is None else config.budget_ledger.open()
 
     @asynccontextmanager
     async def lifespan(_app):
         async with anyio.create_task_group() as task_group:
             for upstream in upstream_by_name_dict.values():
                 await task_group.start(upstream.run)
+            if ledger is not None:
+                task_group.start_soon(_delete_expired_periodically, ledger,
+                                      config.budget_ledger.cleanup_seconds)
             yield
             task_group.cancel_scope.cancel()
 
@@ -266,8 +288,8 @@ def create_app(config, audit_sink=None):
                                           resource_uri, config, emitter)
             if method == "tools/call":
                 return await _handle_tools_call(request, request_id, body_dict, upstream,
-                                                token, issuer, resource_uri, max_time, emitter,
-                                                reject)
+                                                token, issuer, resource_uri, max_time, ledger,
+                                                emitter, reject)
             is_forwarded = upstream.config.passthrough and may_use_passthrough(
                 token, upstream.config.name, _get_schema_by_tool_name_dict(upstream),
                 resource_uri, max_time)
@@ -322,7 +344,7 @@ def create_app(config, audit_sink=None):
         return JSONResponse({"servers": [name for name in config.server_by_name_dict
                                          if name in issuer.server_set]})
 
-    return Starlette(
+    app = Starlette(
         routes=[
             Route("/.well-known/oauth-protected-resource/{server_name}/mcp",
                   handle_resource_metadata, methods=["GET", "OPTIONS"]),
@@ -331,6 +353,25 @@ def create_app(config, audit_sink=None):
         ],
         lifespan=lifespan,
     )
+    app.state.budget_ledger = ledger
+    return app
+
+
+async def _delete_expired_periodically(ledger, interval_seconds):
+    """Delete the ledger's expired entries every interval, until cancelled."""
+    while True:
+        await anyio.sleep(interval_seconds)
+        now = datetime.now(tz=UTC)
+        try:
+            if isinstance(ledger, InMemoryLedger):
+                count = ledger.delete_expired(now)
+            else:
+                count = await anyio.to_thread.run_sync(ledger.delete_expired, now)
+        except LedgerUnavailableError as error:
+            logger.warning("expired budget entries not deleted: %s", error)
+            continue
+
+        logger.debug("deleted %d expired budget entries", count)
 
 
 def _get_discover_result(upstream):
@@ -385,8 +426,8 @@ def _handle_tools_list(request_id, body_dict, upstream, token, issuer, resource_
 
 
 async def _handle_tools_call(request, request_id, body_dict, upstream, token, issuer,
-                             resource_uri, max_time, emitter, reject):
-    """Authorize a tools/call and forward it, or refuse it.
+                             resource_uri, max_time, ledger, emitter, reject):
+    """Authorize a tools/call, spend its budgets and forward it, or refuse it.
 
     `reject(request_id, rejection, request_class, method)` answers an
     invalid request and emits its `request_rejected` event.
@@ -414,19 +455,18 @@ async def _handle_tools_call(request, request_id, body_dict, upstream, token, is
         return None if error is None else f"invalid arguments: {error.message}"
 
     try:
-        decision = decide_call(token, upstream.config.name, tool_name, arguments_dict,
-                               schema_dict, resource_uri, max_time, validate=validate)
+        decision = await decide_and_spend_async(
+            token, upstream.config.name, tool_name, arguments_dict, schema_dict, resource_uri,
+            ledger, emitter, issuer.root_key_id, copy_arguments=upstream.config.audit_arguments,
+            max_time=max_time, validate=validate)
     except _RequestRejected as rejected:
         return reject(request_id, rejected.rejection, _get_rejection_class(rejected.rejection),
                       "tools/call")
-    emitter.call_decided(token, issuer.root_key_id, upstream.config.name, tool_name,
-                         resource_uri, arguments_dict, decision,
-                         copy_arguments=upstream.config.audit_arguments)
 
     if decision.cause == UNKNOWN_TOOL:
         return _error_response(request_id, InboundLadderRejection(
             INVALID_PARAMS, f"Unknown tool: {tool_name}"))
-    if decision.cause == VALIDATION:
+    if decision.cause in (VALIDATION, LEDGER_UNAVAILABLE):
         return _tool_error_response(request_id, decision.reason)
     # the time limit is a server condition, not a decision on the token
     if decision.cause == LIMIT:

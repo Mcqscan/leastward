@@ -34,6 +34,8 @@ fn denial_cause(text: &str) -> PyResult<DenialCause> {
         DenialCause::Unprojectable,
         DenialCause::Validation,
         DenialCause::Cost,
+        DenialCause::Budget,
+        DenialCause::LedgerUnavailable,
     ]
     .into_iter()
     .find(|cause| cause.as_str() == text)
@@ -60,6 +62,7 @@ fn rejection_class(text: &str) -> PyResult<RejectionClass> {
         RejectionClass::OtherAudience,
         RejectionClass::OutdatedCompiler,
         RejectionClass::TooCostly,
+        RejectionClass::ReservedPredicate,
     ]
     .into_iter()
     .find(|class| class.as_str() == text)
@@ -133,6 +136,8 @@ fn decision_from_py(decision: &Bound<'_, PyAny>) -> PyResult<CallDecision> {
             .collect::<PyResult<_>>()?,
         code: code.as_deref().map(projection_code).transpose()?,
         path: optional_path(&decision.getattr("path")?)?,
+        // an event names no budget entry
+        budget_entry_list: Vec::new(),
     })
 }
 

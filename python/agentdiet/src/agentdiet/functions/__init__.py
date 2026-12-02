@@ -6,7 +6,6 @@ from agentdiet.functions.functions import (
     DEFAULT_NAMESPACE,
     DUPLICATE,
     NAMESPACE_PREFIX,
-    NO_MODULE,
     UNREGISTERED,
     Argument,
     ArgumentConstraint,
@@ -19,6 +18,8 @@ from agentdiet.functions.functions import (
     narrow_by,
     narrow_to,
     set_audit,
+    set_ledger,
+    set_trusted_issuers,
     using,
 )
 
@@ -28,7 +29,6 @@ __all__ = [
     "DEFAULT_NAMESPACE",
     "DUPLICATE",
     "NAMESPACE_PREFIX",
-    "NO_MODULE",
     "UNREGISTERED",
     "Argument",
     "ArgumentConstraint",
@@ -41,5 +41,7 @@ __all__ = [
     "narrow_by",
     "narrow_to",
     "set_audit",
+    "set_ledger",
+    "set_trusted_issuers",
     "using",
 ]

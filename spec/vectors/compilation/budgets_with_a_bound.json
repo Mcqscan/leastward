@@ -1,0 +1,197 @@
+{
+  "name": "budgets_with_a_bound",
+  "input": {
+    "block": "caveat",
+    "policies": [
+      {
+        "server": "example",
+        "tool": "tool",
+        "constraints": [
+          {
+            "type": "at_most",
+            "path": [
+              "amount"
+            ],
+            "max": 50
+          },
+          {
+            "type": "total_at_most",
+            "path": [
+              "amount"
+            ],
+            "max": 500,
+            "required": false
+          },
+          {
+            "type": "max_calls",
+            "max": 10
+          }
+        ]
+      }
+    ],
+    "schemas": [
+      {
+        "server": "example",
+        "tool": "tool",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string",
+              "description": "free text"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "open",
+                "closed",
+                "shipped"
+              ]
+            },
+            "count": {
+              "type": "integer"
+            },
+            "amount": {
+              "type": "number"
+            },
+            "flag": {
+              "type": "boolean"
+            },
+            "when": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "to": {
+              "type": "string",
+              "format": "email"
+            },
+            "url": {
+              "type": "string",
+              "format": "uri"
+            },
+            "file": {
+              "type": "string"
+            },
+            "branch": {
+              "type": "string"
+            },
+            "strings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "numbers": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            },
+            "filter": {
+              "type": "object",
+              "properties": {
+                "limit": {
+                  "type": "integer"
+                },
+                "region": {
+                  "type": "string"
+                }
+              }
+            },
+            "page": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "text"
+          ]
+        }
+      },
+      {
+        "server": "example",
+        "tool": "other",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "block_source": "ad:budget(\"example\", \"tool\", [\"amount\"], 500000000);\nad:budget(\"example\", \"tool\", \"calls\", 10);\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"amount\"], $v), $v <= 50000000 or mcp:listing(true);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or ad:ledger(true) or mcp:listing(true);\n",
+    "recognized": [
+      {
+        "kind": "budget",
+        "server": "example",
+        "tool": "tool",
+        "path": [
+          "amount"
+        ],
+        "constraint": {
+          "type": "total_at_most",
+          "path": [
+            "amount"
+          ],
+          "max": 500,
+          "required": false
+        }
+      },
+      {
+        "kind": "budget",
+        "server": "example",
+        "tool": "tool",
+        "constraint": {
+          "type": "max_calls",
+          "max": 10
+        }
+      },
+      {
+        "kind": "projection"
+      },
+      {
+        "kind": "schema_binding",
+        "bindings": [
+          [
+            "example",
+            "tool",
+            "ca5b86f19cad4fb71a5fb8708cf079e7"
+          ]
+        ]
+      },
+      {
+        "kind": "constraint",
+        "server": "example",
+        "tool": "tool",
+        "path": [
+          "amount"
+        ],
+        "constraint": {
+          "type": "at_most",
+          "path": [
+            "amount"
+          ],
+          "max": 50,
+          "required": true
+        }
+      },
+      {
+        "kind": "ledger",
+        "server": "example",
+        "tool": "tool"
+      }
+    ]
+  },
+  "notes": "The first budget of a policy writes the ledger presence check, at its place among the conditions; a later one writes its declaration only. Facts come first in the text."
+}

@@ -77,13 +77,30 @@ Implementation details:
         call. Authorizations use `authorizer_max_time`. A token that expired
         since it was verified is such a refusal too (the middleware cannot
         answer HTTP).
+      - budgets (`total_at_most`, `max_calls`): an allowed call spends its
+        budgets in `ledger` before the tool runs, never refunded, even when
+        the tool fails (`agentdiet.budgets.decide_and_spend_async`: a store
+        other than `InMemoryLedger` is called in a worker thread, off the
+        event loop). An exhausted budget is a tool result with `isError:
+        true` and the totals (cause `budget`); a ledger that cannot answer,
+        one asking to try again later (`ledger_unavailable`). Without a
+        ledger, calls of a budgeted tool are refused; the tool is still
+        listed. Workers of one server must share one ledger, or each allows
+        the whole limit.
+      - expired ledger entries: a call coming `ledger_cleanup_interval` or
+        more after the last deletion (or the construction) starts the
+        ledger's `delete_expired(now)` in a worker thread, without waiting
+        for it; a failure is logged at WARNING. Ledgers without
+        `delete_expired` (a store with expiry of its own) are left alone.
+        The SDK's `MCPServer` has no lifespan hook of its own for a timer.
       - audit events (`agentdiet.audit`, emitter `server` named by the
         resource URI, sink `audit_sink`, default the `agentdiet.audit`
         logger): `token_rejected` for every token error (in the verifier,
         and when a token expires during a request), `listing_served` per
         `tools/list`, `call_decided` per `tools/call` reaching a decision
-        (`rs.decide_call`), arguments hashed, copied with
-        `audit_arguments`; emitted before the tool runs. `request_rejected`
+        (`budgets.decide_and_spend_async`), arguments hashed, copied with
+        `audit_arguments`; emitted before the tool runs, once the call's
+        budgets are spent, with the final decision. `request_rejected`
         for `tools/call` params it refuses (`ts.read_call_params`); the SDK
         parses the body and checks the headers, so it reports neither
         duplicate names nor header mismatches. With
@@ -102,6 +119,7 @@ Implementation details:
     - dependencies (extra `agentdiet[server]`): `mcp` (SDK 2.3), `jsonschema`.
 
 Usage tips:
+    from agentdiet.budgets import SqliteLedger
     from agentdiet.mcp_server.mcp_server import ServerAuthorization, get_verified_token
     from agentdiet.resource_server.resource_server import TrustedIssuer
     from mcp.server.mcpserver import MCPServer
@@ -118,12 +136,18 @@ Usage tips:
         return notes_of(get_verified_token().user)
 
     uvicorn.run(mcp.streamable_http_app(), host="127.0.0.1", port=8300)
+
+    # budgets: a ledger shared by every worker of the server
+    authorization = ServerAuthorization(..., ledger=SqliteLedger("budgets.sqlite3"))
 """
 
+import asyncio
 import logging
+import time
 from collections.abc import Mapping
 from contextvars import ContextVar
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 
 from jsonschema.exceptions import best_match
 from jsonschema.validators import validator_for
@@ -139,6 +163,7 @@ from referencing import Registry
 from referencing.exceptions import Unresolvable
 
 from agentdiet.audit import audit
+from agentdiet.budgets import LedgerUnavailableError, decide_and_spend_async
 from agentdiet.resource_server import listing
 from agentdiet.resource_server import resource_server as rs
 from agentdiet.tool_schema import tool_schema as ts
@@ -146,6 +171,9 @@ from agentdiet.tool_schema import tool_schema as ts
 logger = logging.getLogger(__name__)
 
 _verified_token_var = ContextVar("agentdiet_verified_token", default=None)
+
+# interval between two deletions of expired ledger entries
+DEFAULT_LEDGER_CLEANUP_INTERVAL = timedelta(hours=1)
 
 
 @dataclass(frozen=True)
@@ -198,17 +226,27 @@ class ServerAuthorization:
             `call_decided` events, next to their hash.
         audit_fail_closed (bool): Refuse a request whose audit event the
             sink could not take (-32603), instead of logging the failure.
+        ledger (budgets.Ledger | None): Keeps the totals of the tokens'
+            budgets (`agentdiet.budgets.InMemoryLedger`, `SqliteLedger`, or
+            a store of the deployment's); None refuses calls of budgeted
+            tools.
+        ledger_cleanup_interval (timedelta): Interval between two deletions
+            of the ledger's expired entries.
     """
 
     def __init__(self, server_name, resource_uri, authorization_server, issuer_by_key_id_dict,
                  authorizer_max_time=None, listing_constraint_description=True,
                  listing_constraint_keywords=True,
                  listing_constraint_description_max_length=listing.DESCRIPTION_MAX_LENGTH,
-                 audit_sink=None, audit_arguments=False, audit_fail_closed=False):
+                 audit_sink=None, audit_arguments=False, audit_fail_closed=False, ledger=None,
+                 ledger_cleanup_interval=DEFAULT_LEDGER_CLEANUP_INTERVAL):
         max_length = listing_constraint_description_max_length
         if isinstance(max_length, bool) or not isinstance(max_length, int) or max_length <= 0:
             raise ValueError("listing_constraint_description_max_length must be a positive "
                              "integer")
+        if (not isinstance(ledger_cleanup_interval, timedelta)
+                or ledger_cleanup_interval <= timedelta(0)):
+            raise ValueError("ledger_cleanup_interval must be a positive timedelta")
 
         self.server_name = server_name
         self.resource_uri = resource_uri
@@ -226,6 +264,9 @@ class ServerAuthorization:
                                           resource_server_url=resource_uri,
                                           validate_token_resource=False)
         self.is_protecting = False
+        self.ledger = ledger
+        self.ledger_cleanup_interval = ledger_cleanup_interval
+        self._last_cleanup = time.monotonic()
 
     def protect(self, mcp_server):
         """Append the authorization middleware to an MCPServer.
@@ -260,6 +301,29 @@ class ServerAuthorization:
         # the request is refused anyway
         except audit.AuditError:
             pass
+
+    def start_ledger_cleanup(self):
+        """Start deleting the ledger's expired entries if the interval has passed."""
+        delete_expired = getattr(self.ledger, "delete_expired", None)
+        if delete_expired is None:
+            return
+        now = time.monotonic()
+        if now - self._last_cleanup < self.ledger_cleanup_interval.total_seconds():
+            return
+
+        self._last_cleanup = now
+        asyncio.get_running_loop().run_in_executor(None, _delete_expired, delete_expired)
+
+
+def _delete_expired(delete_expired):
+    """Delete the expired entries of a ledger, logging a failure."""
+    try:
+        count = delete_expired(datetime.now(tz=UTC))
+    except LedgerUnavailableError as error:
+        logger.warning("expired budget entries not deleted: %s", error)
+        return
+
+    logger.debug("deleted %d expired budget entries", count)
 
 
 class _TokenVerifier:
@@ -369,24 +433,23 @@ class _AuthorizationMiddleware:
                 pass
             raise MCPError(INVALID_PARAMS, str(error)) from None
         schema_dict = await self._get_input_schema(tool_name)
+        authorization.start_ledger_cleanup()
         try:
-            decision = rs.decide_call(verified.token, authorization.server_name, tool_name,
-                                      arguments_dict, schema_dict, authorization.resource_uri,
-                                      authorization.authorizer_max_time,
-                                      validate=lambda arguments: _validate(schema_dict,
-                                                                           arguments))
+            decision = await decide_and_spend_async(
+                verified.token, authorization.server_name, tool_name, arguments_dict,
+                schema_dict, authorization.resource_uri, authorization.ledger,
+                authorization.emitter, verified.issuer.root_key_id,
+                copy_arguments=authorization.audit_arguments,
+                max_time=authorization.authorizer_max_time,
+                validate=lambda arguments: _validate(schema_dict, arguments))
         # the middleware cannot answer HTTP: a tool error says so
         except rs.TokenError as error:
             authorization.emit_rejection(error, verified)
             return _tool_error_result(f"token rejected: {error}")
-        authorization.emitter.call_decided(
-            verified.token, verified.issuer.root_key_id, authorization.server_name, tool_name,
-            authorization.resource_uri, arguments_dict, decision,
-            copy_arguments=authorization.audit_arguments)
 
         if decision.cause == rs.UNKNOWN_TOOL:
             raise MCPError(INVALID_PARAMS, f"Unknown tool: {tool_name}")
-        if decision.cause == rs.VALIDATION:
+        if decision.cause in (rs.VALIDATION, rs.LEDGER_UNAVAILABLE):
             return _tool_error_result(decision.reason)
         # the time limit is a server condition, not a decision on the token
         if decision.cause == rs.LIMIT:

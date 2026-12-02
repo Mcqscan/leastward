@@ -4,7 +4,8 @@ Intention:
     (Agent Development Kit) declares functions decorated with
     `agentdiet.functions.diet` as their own (name, docstring, parameters,
     `self` left out of methods), runs the calls the token allows, sync and
-    async, and turns the token's refusals into the tool's response.
+    async, and turns the token's refusals into the tool's response; a
+    budget on a tool refuses the calls past its total (cause `budget`).
 
 Implementation details:
     - tools are built as the agents build them (`FunctionTool` over
@@ -21,8 +22,9 @@ import asyncio
 
 import pytest
 from agentdiet.biscuit import KeyPair
-from agentdiet.functions import diet, grant
-from agentdiet.resource_server.resource_server import CallDeniedError, MissingTokenError
+from agentdiet.budgets import InMemoryLedger
+from agentdiet.functions import diet, grant, set_ledger
+from agentdiet.resource_server.resource_server import BUDGET, CallDeniedError, MissingTokenError
 from agentdiet_adk.function_tools import bind_token, return_refusal
 from google.adk.tools.function_tool import FunctionTool
 
@@ -106,3 +108,24 @@ def test_refusals_become_the_tool_response():
     assert return_refusal(None, {}, None, MissingTokenError("no token")) == {
         "error": "no token"}
     assert return_refusal(None, {}, None, ValueError("other")) is None
+
+
+def test_a_budget_refuses_the_payments_past_its_total():
+    @diet()
+    def pay(amount: int) -> str:
+        """Pay money."""
+        return f"paid {amount}"
+
+    token = grant(pay.allow(pay.arg("amount").total_at_most(100)),
+                  private_key=KEY_PAIR.private_key)
+    set_ledger(InMemoryLedger())
+    try:
+        assert run(pay, {"amount": 50}, token) == "paid 50"
+        assert run(pay, {"amount": 40}, token) == "paid 40"
+        with pytest.raises(CallDeniedError, match="budget exhausted") as error_info:
+            run(pay, {"amount": 20}, token)
+        assert run(pay, {"amount": 10}, token) == "paid 10"
+    finally:
+        set_ledger(None)
+
+    assert error_info.value.cause == BUDGET

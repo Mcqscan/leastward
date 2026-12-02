@@ -302,7 +302,7 @@ fn authorize_listing(
         .map_err(|error| authorize_error(py, error))
 }
 
-/// The cost estimate (section 7.6) of `authorize_call` with these
+/// The cost estimate (section 7.7) of `authorize_call` with these
 /// arguments, as an integer in hundredths of a microsecond.
 #[catch_panics]
 #[pyfunction]
@@ -331,7 +331,7 @@ fn estimate_call(
     .map_err(|error| authorize_error(py, error))
 }
 
-/// The cost estimate (section 7.6) of `authorize_listing`.
+/// The cost estimate (section 7.7) of `authorize_listing`.
 #[catch_panics]
 #[pyfunction]
 #[pyo3(signature = (token, server_name, tool_name, schema_dict, extra_fact_list=None,

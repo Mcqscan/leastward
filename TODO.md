@@ -40,15 +40,10 @@ code, by subproject.
   replacing it: the authorizer runs only in the reference gateway and in
   embedded servers, not behind another gateway's external authorization
   hook.
-- **No budgets.** A token can't limit a tool across calls ("500 in total
-  for `transfer`", "at most 3 calls"): every check reads one call only. The
-  proposed design keeps the limit in the token, as a constraint holders can
-  narrow, and the running count in a ledger shared by every checker of the
-  same tools, keyed by the revocation id of the block that sets the budget,
-  so that copies of a token share one count and a narrowed token also draws
-  from its parent's budget. A checker without a ledger refuses budgeted
-  tokens. Needs a new profile version and a ledger interface any store can
-  implement (in memory, SQLite, Redis, PostgreSQL).
+- **No budget control on the consent page.** The gateway, embedded servers
+  and the functions mode count budgets (`agentdiet.budgets`), and the
+  consent API accepts them, but the consent page has no control to set
+  them yet.
 
 ## Gateway and embedded servers
 
@@ -73,10 +68,6 @@ code, by subproject.
   a file of revoked revocation ids (`token.revocation_ids`), re-read on
   change. Only if a user of that mode asks; the JWT-bound mode would get
   revocation from the JWT.
-- **No budgets.** A token can't cap cumulative use, such as total spending
-  across calls: each call is authorized on its own. Budgets need server-side
-  counters fed to the authorizer through `extra_fact_list`, and there is no
-  fact format for them yet. A later profile version.
 
 ### Authorizer cost
 
@@ -90,6 +81,9 @@ at most; the time limit (200 ms) is a safety net answered as a server error.
   steps only, so it cannot stop one costly check midway; the estimate is
   the bound. To report upstream, with the recompilation of patterns at
   every evaluation.
+- **A call evaluates the token twice.** The listing authorization and the
+  call's each run every check of the token, and a `tools/list` runs them
+  once per tool.
 - **Authorizations block the event loop.** While one request is authorized,
   the gateway or embedded server handles no other request, up to the
   processing-time budget (about 20 ms of work on the reference machine).
