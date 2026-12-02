@@ -28,7 +28,8 @@ Implementation details:
         instant, a set of two kinds, a path of booleans);
       - no misreading: a statement recognised as a constraint or a binding
         check compiles back, from what was recognised, to the same text
-        (set items in any order, section 6.6). A crafted statement
+        (set items in any order, section 6.6, and without duplicates, as
+        Biscuit stores a set). A crafted statement
         reads as the check it is, or as nothing. A check the schema does not
         fit (a path it lacks, a value of another type than the argument)
         recompiles on a schema built for its path, a leaf of a fitting
@@ -212,8 +213,12 @@ def crafted_blocks(draw):
 
 
 def sorted_sets(statement):
-    """Return a statement with the items of each set sorted (section 6.6)."""
-    return SET_PATTERN.sub(lambda match: "{" + ", ".join(sorted(match.group(1).split(", ")))
+    """Return a statement with the items of each set sorted, duplicates removed.
+
+    Set items come in any order (section 6.6), and Biscuit stores a set
+    without duplicates: `{1, 1}` is the set `{1}`.
+    """
+    return SET_PATTERN.sub(lambda match: "{" + ", ".join(sorted(set(match.group(1).split(", "))))
                            + "}", statement)
 
 
@@ -330,6 +335,9 @@ def check_reads_as_itself(statement):
 @example(statement='reject if mcp:server("s"), mcp:tool("t"), mcp:arg($p, $v), '
                    '$p.starts_with(["trs"]), !{"a"}.contains($v)')
 @example(statement='reject if mcp:server("s"), mcp:tool("t"), mcp:arg(["trs", 0], $item)')
+# a set with a duplicate item, read as the set without it
+@example(statement='reject if mcp:server("s"), mcp:tool("t"), mcp:arg($p, $v), '
+                   '$p.starts_with(["ints"]), !{1, 1}.contains($v)')
 # a value binary64 cannot hold, at a number path
 @example(statement='reject if mcp:server("s"), mcp:tool("t"), mcp:arg(["n"], $v), '
                    '!($v == 9223372036854775807)')
