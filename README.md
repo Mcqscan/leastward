@@ -73,9 +73,16 @@ The conformance vectors and the tests check that an implementation follows the p
 
 ## Funding
 
-Leastward is a laureate of the [Hyper Open X](https://hyperopenx.fr/) call for projects of the France 2030 plan, funded by Bpifrance and supported by [Cap Digital](https://www.capdigital.com/).
+<p>
+  <img src="assets/funding/france2030.png" alt="France 2030" height="56">
+  <img src="assets/funding/nextgenerationeu.png" alt="Funded by the European Union – NextGenerationEU" height="56">
+  <img src="assets/funding/capdigital.png" alt="Cap Digital" height="56">
+  <img src="assets/funding/hyperopenx.png" alt="Hyper Open X" height="56">
+</p>
 
-Leastward est lauréat de l'appel à projets [Hyper Open X](https://hyperopenx.fr/) du plan France 2030, financé par Bpifrance et accompagné par [Cap Digital](https://www.capdigital.com/).
+Leastward is a laureate of the second open call of [Hyper Open X](https://hyperopenx.fr/). This project was funded by the French Government as part of the France 2030 plan operated by Cap Digital, and by the European Union – NextGenerationEU.
+
+Leastward est lauréat du deuxième appel à projets de [Hyper Open X](https://hyperopenx.fr/). Ce projet a été financé par le Gouvernement dans le cadre du plan France 2030 opéré par Cap Digital, et par l'Union européenne – NextGenerationEU.
 
 ## Trademark
 
