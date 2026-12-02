@@ -172,7 +172,7 @@ Implementation details:
     - `now` (verification, calls, listings, passthrough) fixes the time of
       the authorization (`ts.authorize_call`) or of the expiry check; None
       means the current time.
-    - no revocation check yet (see the root TODO.md).
+    - no revocation check yet (issue #78).
 
 Usage tips:
     issuer_by_key_id_dict = {1: TrustedIssuer("issuer", 1, public_key,
