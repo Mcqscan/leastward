@@ -5,7 +5,9 @@ Intention:
     resolved as `python -m` and as a run file, the `__qualname__` alone
     without a module), the schema derived from the signature, the registry (another
     source under a taken name refused, the same source accepted), argument
-    constraints checked when built, granting several functions, a root
+    constraints checked when built, granting several functions (policies,
+    constraints allowing their function, functions and bound methods,
+    constraints merged as for `narrow_to`), a root
     key id selecting the key that verifies a granted token, trusted
     issuers (a token or its text verified on each call, other signers and
     namespaces refused and audited, text refused without them), calls
@@ -227,6 +229,64 @@ def test_defaults_are_checked():
         transfer.call(token)
 
 
+def test_grant_constraints_allow_their_function(ledger):
+    transfer, get_balance = make_functions()
+    token = grant(transfer.arg("amount").at_most(5), transfer.max_calls(3),
+                  private_key=KEY_PAIR.private_key)
+
+    assert transfer.call(token, amount=5) == 5
+    with pytest.raises(rs.CallDeniedError, match="issuer grant: `amount` = 7 is not at most 5"):
+        transfer.call(token, amount=7)
+
+    with pytest.raises(rs.CallDeniedError) as error:
+        get_balance.call(token, "a")
+
+    assert error.value.cause == rs.UNKNOWN_TOOL
+
+
+def test_grant_takes_functions_and_bound_methods():
+    transfer, get_balance = make_functions()
+
+    class Bank:
+        @ward()
+        def deposit(self, amount: int):
+            return amount
+
+    token = grant(get_balance, Bank().deposit, private_key=KEY_PAIR.private_key)
+
+    assert get_balance.call(token, "a") == "a"
+    assert Bank().deposit.call(token, amount=4) == 4
+    with pytest.raises(rs.CallDeniedError) as error:
+        transfer.call(token, amount=1)
+
+    assert error.value.cause == rs.UNKNOWN_TOOL
+
+
+def test_grant_merges_constraints_into_one_policy_per_function():
+    transfer, get_balance = make_functions()
+    at_most_5 = transfer.arg("amount").at_most(5)
+    at_least_1 = transfer.arg("amount").at_least(1)
+
+    token = grant(at_most_5, get_balance, transfer.allow(at_least_1),
+                  private_key=KEY_PAIR.private_key)
+
+    assert token.block_source(0).count(f'right("{transfer.namespace}", "{transfer.name}")') == 1
+    for amount in [0, 1, 5, 6]:
+        try:
+            transfer.call(token, amount=amount)
+            allowed = True
+        except rs.CallDeniedError:
+            allowed = False
+
+        assert allowed == (1 <= amount <= 5)
+
+
+def test_grant_refuses_other_items():
+    with pytest.raises(TypeError, match="grant takes policies, constraints and decorated "
+                                        "functions, not str"):
+        grant("transfer", private_key=KEY_PAIR.private_key)
+
+
 def test_ungranted_function_is_refused():
     transfer, get_balance = make_functions()
     token = grant(get_balance.allow(), private_key=KEY_PAIR.private_key)
@@ -302,7 +362,7 @@ def test_narrow_to_merges_constraints_into_the_functions_policy():
     at_least_1 = transfer.arg("amount").at_least(1)
 
     policy_list = functions._merge_policies([at_most_5, get_balance,
-                                             transfer.allow(at_least_1)])
+                                             transfer.allow(at_least_1)], "narrow_to")
 
     assert policy_list == [get_balance.allow(), transfer.allow(at_least_1, at_most_5)]
 
@@ -312,7 +372,7 @@ def test_narrow_to_groups_constraints_at_their_first_place():
     at_most_5 = transfer.arg("amount").at_most(5)
     at_least_1 = transfer.arg("amount").at_least(1)
 
-    policy_list = functions._merge_policies([at_most_5, get_balance, at_least_1])
+    policy_list = functions._merge_policies([at_most_5, get_balance, at_least_1], "narrow_to")
 
     assert policy_list == [transfer.allow(at_most_5, at_least_1), get_balance.allow()]
 
