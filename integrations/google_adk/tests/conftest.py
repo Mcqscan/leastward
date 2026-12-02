@@ -12,7 +12,7 @@ Implementation details:
       optionally `LW_OAUTH_REDIRECT_URI`. Shell variables take precedence.
     - the `demo` fixture skips the live tests unless the key is set and the
       gateway answers. It points `XDG_CACHE_HOME` to a temporary folder, so
-      the agents' token cache (`gateway_login.py`) never touches the user's.
+      the agents' token cache (`leastward.holder.login`) never touches the user's.
     - `Demo.get_token_response` replaces the browser: it runs the
       authorization code flow with PKCE (Proof Key for Code Exchange) as the
       demo smoke test does (`demo/scripts/smoke_test.py`): Keycloak's
@@ -59,7 +59,7 @@ class Demo:
     """The running demo, seen from a test: tokens and direct gateway calls."""
 
     def __init__(self, gateway_url, client_id, redirect_uri):
-        from leastward_adk.gateway_login import GatewayLogin
+        from leastward.holder import GatewayLogin
 
         self.gateway_url = gateway_url
         self.client_id = client_id

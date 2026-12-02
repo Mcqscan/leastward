@@ -18,9 +18,10 @@ Implementation details:
       `policies` is optional and typed `list[ToolConstraints]`
       (`leastward.caveats.caveats`), validated again before compiling.
     - the root token comes from the MCP authorization flow
-      (`../gateway_login.py`), run on the first delegation; token handling
-      (verification with the issuer's JWKS keys, schemas fetched through
-      the gateway, offline attenuation, filtered toolsets) is in
+      (`leastward.holder.GatewayLogin`), run on the first delegation; token
+      handling (verification with the issuer's JWKS keys, schemas fetched
+      through the gateway, offline attenuation) is in
+      `leastward.holder.TokenAttenuator`, filtered toolsets in
       `../gateway_tokens.py`. Sub-agent tokens are computed on the first
       delegation and cached until the root token is renewed; nothing is
       fetched at import.
@@ -31,11 +32,11 @@ Implementation details:
     - `subagents.json` policies all name one server, which the root
       instruction names. On the first delegation it is checked against the
       server of the root token (its `right(server, tool)` facts, see
-      `../gateway_tokens.py`): a mismatch is a configuration error and
+      `leastward.holder.attenuator`): a mismatch is a configuration error and
       raises `SubAgentConfigError`, not an error for the model.
     - tokens travel only in the `Authorization` header, never in the
       models' context. Each appended block emits a `block_appended` audit
-      event naming its sub-agent (see `../gateway_tokens.py`); each task
+      event naming its sub-agent (see `leastward.holder.attenuator`); each task
       block (from `policies`) is also logged (`logging`, INFO) as Datalog,
       to see what the model chose; the token itself is not logged.
     - errors the model can fix (unknown agent, malformed or ill-fitting
@@ -58,9 +59,9 @@ from pathlib import Path
 from google.adk.agents import LlmAgent
 from google.adk.tools import FunctionTool, ToolContext
 from leastward.caveats import ToolConstraints, json_form
+from leastward.holder import TokenAttenuator, login_from_env
 
-from leastward_adk.gateway_login import login_from_env
-from leastward_adk.gateway_tokens import POLICIES_HELP, TokenAttenuator, run_sub_agent
+from leastward_adk.gateway_tokens import POLICIES_HELP, run_sub_agent
 
 MODEL = "gemini-3.5-flash"
 SUBAGENTS_PATH = Path(__file__).with_name("subagents.json")

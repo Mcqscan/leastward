@@ -10,6 +10,29 @@ matters; the commits hold the implementation details.
 
 ## 2026-12-02
 
+### python/leastward
+
+#### Added
+
+- `leastward.holder` (extra `leastward[client]`): the holder's work for an
+  agent harness without an agent framework. `GatewayLogin` gets a server's
+  token through the MCP authorization flow and keeps it in
+  `~/.cache/leastward/tokens/`; `TokenAttenuator` verifies it with the
+  issuer's keys, reads its server, fetches the tool schemas and appends
+  caveat blocks for sub-agents with their audit events. Integrations other
+  than Google ADK can now narrow tokens without importing ADK.
+
+### integrations/google_adk
+
+#### Changed
+
+- The login and the attenuator moved to `leastward.holder`; `leastward_adk`
+  keeps the ADK parts (toolsets, `make_header_provider`, sub-agent runs).
+  Tokens are cached in `~/.cache/leastward/tokens/` instead of
+  `~/.cache/leastward_adk/`, so a stored token is asked for again once, and
+  the default audit emitter of the attenuator is named `leastward` instead
+  of `leastward_adk`.
+
 ### Repository
 
 #### Changed

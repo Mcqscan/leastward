@@ -35,8 +35,9 @@ runs without a model, in the default run.
 The agents get their Biscuit token the way other MCP clients do: from the
 issuer the gateway names (`../../deployments/issuer`), through the MCP authorization
 flow, after the user signs in and approves the agent's access on the
-consent page. Nothing is pasted in `.env`. The code is in
-`src/leastward_adk/gateway_login.py`.
+consent page. Nothing is pasted in `.env`. The code is in the core
+library, `leastward.holder` (`GatewayLogin`, extra `leastward[client]`),
+which has no ADK dependency.
 
 1. On the first need for a token, the agent sends one MCP request to
    `LW_GATEWAY_URL` with the MCP SDK's `OAuthClientProvider`. The gateway
@@ -48,17 +49,18 @@ consent page. Nothing is pasted in `.env`. The code is in
    tools, constraints and lifetime, approve.
 3. The browser comes back to the loopback address with the code; the
    provider checks `state` and `iss`, and exchanges the code for the token.
-4. The token is stored in `~/.cache/leastward_adk/` (or
-   `$XDG_CACHE_HOME/leastward_adk/`), one file per gateway URL, mode 0600,
-   with its expiry time. Later runs reuse it until a minute before it
+4. The token is stored in `~/.cache/leastward/tokens/` (or
+   `$XDG_CACHE_HOME/leastward/tokens/`), one file per gateway URL, mode
+   0600, with its expiry time. Later runs reuse it until a minute before it
    expires; then the flow runs again (the issuer has no refresh tokens
-   yet). `rm ~/.cache/leastward_adk/*.json` forgets the tokens.
+   yet). `rm ~/.cache/leastward/tokens/*.json` forgets the tokens.
 
 ADK 2.13 does not run this flow itself: `McpToolset` neither discovers the
 authorization server nor sends `resource`, and it gives a new MCP session
 5 s to start, too short for a sign-in. So the flow runs before a toolset
 connects, in an async `header_provider` that returns the
-`Authorization` header.
+`Authorization` header (`make_header_provider` in
+`src/leastward_adk/gateway_tokens.py`).
 
 The client must be pre-registered at the issuer (`clients` in its config):
 the issuer has no dynamic client registration, and a client metadata
@@ -190,7 +192,10 @@ Limitations of this example:
 pre-configured sub-agents, each holding a token narrowed (attenuated) from
 the root token. Here the sub-agents are a reader and a writer for the
 `notes` server. For sub-agents and grants decided entirely by the model, see
-the attenuating agent below. Both share the token helpers in
+the attenuating agent below. Both narrow tokens with
+`leastward.holder.TokenAttenuator` (root token verified with the issuer's
+keys, tool schemas, server name, offline attenuation, audit events) and
+run sub-agents with the ADK helpers in
 `src/leastward_adk/gateway_tokens.py`.
 
 ```bash

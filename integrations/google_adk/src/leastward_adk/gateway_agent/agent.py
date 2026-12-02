@@ -10,8 +10,8 @@ Intention:
 
 Implementation details:
     - `McpToolset` over Streamable HTTP (`StreamableHTTPConnectionParams`)
-      whose `header_provider` is `GatewayLogin.header_provider`
-      (`../gateway_login.py`): it runs the authorization flow when there is
+      whose `header_provider` comes from `make_header_provider`
+      (`../gateway_tokens.py`) on a `leastward.holder.GatewayLogin`: it runs the authorization flow when there is
       no valid token (first use, or the token expired) and returns the
       `Authorization` header. The token stays in the harness, never in the
       model's context.
@@ -42,8 +42,9 @@ import os
 
 from google.adk.agents import LlmAgent
 from google.adk.tools.mcp_tool import McpToolset, StreamableHTTPConnectionParams
+from leastward.holder import login_from_env
 
-from leastward_adk.gateway_login import login_from_env
+from leastward_adk.gateway_tokens import make_header_provider
 
 MODEL = "gemini-3.5-flash"
 
@@ -53,7 +54,7 @@ os.environ.setdefault("ADK_ENABLE_MCP_MODERN_PROTOCOL", "1")
 login = login_from_env()
 gateway_toolset = McpToolset(
     connection_params=StreamableHTTPConnectionParams(url=login.gateway_url),
-    header_provider=login.header_provider,
+    header_provider=make_header_provider(login),
 )
 
 root_agent = LlmAgent(
