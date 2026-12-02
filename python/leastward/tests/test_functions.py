@@ -10,7 +10,10 @@ Intention:
     issuers (a token or its text verified on each call, other signers and
     namespaces refused and audited, text refused without them), calls
     allowed and refused (defaults checked, reasons as the gateway gives
-    them), `narrow_to` dropping unlisted functions, `narrow_by` keeping
+    them), `narrow_to` dropping unlisted functions (policies, constraints
+    allowing their function, functions and bound methods; constraints
+    merged into their function's policy, or grouped at their first place,
+    deciding as separate policies would), `narrow_by` keeping
     them, calls without a token, `using` scopes, `async def` functions,
     methods, audit events (calls decided, blocks appended, an expired
     token, unreadable arguments, a fail-closed sink), and budgets (refused
@@ -51,6 +54,7 @@ from leastward.functions import (
     UNREGISTERED,
     AsyncWardFunction,
     RegistryError,
+    functions,
     grant,
     narrow_by,
     narrow_to,
@@ -255,6 +259,94 @@ def test_narrow_to_drops_unlisted_functions():
         transfer.call(token, amount=1)
 
     assert error.value.cause == rs.UNKNOWN_TOOL
+
+
+def test_narrow_to_constraints_allow_their_function(ledger):
+    transfer, get_balance = make_functions()
+    token = grant(transfer.allow(), get_balance.allow(), private_key=KEY_PAIR.private_key)
+
+    token = narrow_to(token, transfer.arg("amount").at_most(5), transfer.max_calls(3))
+
+    assert transfer.call(token, amount=5) == 5
+    with pytest.raises(rs.CallDeniedError, match="`amount` = 7 is not at most 5"):
+        transfer.call(token, amount=7)
+
+    with pytest.raises(rs.CallDeniedError) as error:
+        get_balance.call(token, "a")
+
+    assert error.value.cause == rs.UNKNOWN_TOOL
+
+
+def test_narrow_to_takes_functions_and_bound_methods():
+    transfer, get_balance = make_functions()
+
+    class Bank:
+        @ward()
+        def deposit(self, amount: int):
+            return amount
+
+    token = grant(transfer.allow(), get_balance.allow(), Bank.deposit.allow(),
+                  private_key=KEY_PAIR.private_key)
+
+    token = narrow_to(token, get_balance, Bank().deposit)
+
+    assert get_balance.call(token, "a") == "a"
+    assert Bank().deposit.call(token, amount=4) == 4
+    with pytest.raises(rs.CallDeniedError):
+        transfer.call(token, amount=1)
+
+
+def test_narrow_to_merges_constraints_into_the_functions_policy():
+    transfer, get_balance = make_functions()
+    at_most_5 = transfer.arg("amount").at_most(5)
+    at_least_1 = transfer.arg("amount").at_least(1)
+
+    policy_list = functions._merge_policies([at_most_5, get_balance,
+                                             transfer.allow(at_least_1)])
+
+    assert policy_list == [get_balance.allow(), transfer.allow(at_least_1, at_most_5)]
+
+
+def test_narrow_to_groups_constraints_at_their_first_place():
+    transfer, get_balance = make_functions()
+    at_most_5 = transfer.arg("amount").at_most(5)
+    at_least_1 = transfer.arg("amount").at_least(1)
+
+    policy_list = functions._merge_policies([at_most_5, get_balance, at_least_1])
+
+    assert policy_list == [transfer.allow(at_most_5, at_least_1), get_balance.allow()]
+
+
+def test_narrow_to_merged_and_separate_policies_decide_alike():
+    transfer, _ = make_functions()
+    token = grant(transfer.allow(), private_key=KEY_PAIR.private_key)
+    at_most_5 = transfer.arg("amount").at_most(5)
+    at_least_1 = transfer.arg("amount").at_least(1)
+
+    merged = narrow_to(token, transfer.allow(at_least_1), at_most_5)
+    separate = audit.append_caveat_block(
+        token, [transfer.allow(at_least_1), transfer.allow(at_most_5)],
+        {transfer.key: transfer.schema},
+        functions._audit_settings.harness_emitter)
+
+    for amount in [0, 1, 5, 6]:
+        decision_list = []
+        for child in [merged, separate]:
+            try:
+                transfer.call(child, amount=amount)
+                decision_list.append(True)
+            except rs.CallDeniedError:
+                decision_list.append(False)
+
+        assert decision_list[0] == decision_list[1] == (1 <= amount <= 5)
+
+
+def test_narrow_to_refuses_other_items():
+    transfer, _ = make_functions()
+    token = grant(transfer.allow(), private_key=KEY_PAIR.private_key)
+
+    with pytest.raises(TypeError, match="not str"):
+        narrow_to(token, "transfer")
 
 
 def test_narrow_by_keeps_every_granted_function():

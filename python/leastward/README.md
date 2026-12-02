@@ -344,7 +344,8 @@ token = grant(transfer.allow(transfer.arg("amount").at_most(10)),
               private_key=key_pair.private_key)
 
 token = narrow_by(token, transfer.arg("amount").at_most(5))   # every function kept
-only_balance = narrow_to(token, get_balance.allow())          # transfer dropped
+only_balance = narrow_to(token, get_balance)                  # transfer dropped
+only_small = narrow_to(token, transfer.arg("amount").at_most(2))   # get_balance dropped
 
 with using(token):
     transfer(amount=3)                # runs
@@ -368,6 +369,11 @@ transfer(amount=3)                    # MissingTokenError: no token
   values the function receives. Refusals carry the gateway's reasons.
 - **Without a token.** A call raises `MissingTokenError`, unless the function
   is declared `@ward(token_required=False)`, which then runs unchecked.
+- **`narrow_to`** keeps only the functions it names, and takes policies
+  (`transfer.allow(...)`), constraints, which allow their function, and
+  decorated functions, allowed without constraints. The constraints of a
+  function join its policy, if one is given. Neither this merging nor the
+  order of the arguments changes what the token allows.
 - **`narrow_by`** needs every function the token grants registered in the
   process (`RegistryError` otherwise), since a caveat block drops the functions
   it does not list.

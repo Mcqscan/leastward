@@ -13,9 +13,12 @@ Intention:
     - `grant(*policies, private_key=..., root_key_id=None)` issues a token
       for several functions; `root_key_id` lets a verifier that trusts
       several keys (`resource_server.verify_token`) pick the one to check
-      it with; `narrow_to(token, *policies)` keeps only the listed
-      functions; `narrow_by(token, *constraints)` keeps every granted
-      function and adds the constraints;
+      it with; `narrow_to(token, *items)` keeps only the functions named
+      by its items: policies, constraints (which allow their function
+      implicitly: `narrow_to(token, f.arg("x").at_most(5))`) or decorated
+      functions (allowed without constraints); `narrow_by(token,
+      *constraints)` keeps every granted function and adds the
+      constraints;
     - `with using(token): transfer(amount=3)` authorizes the plain call;
       `transfer.call(token, amount=3)` is the explicit form. Without trusted
       issuers, any token is checked as it is, one signed in the process
@@ -72,6 +75,11 @@ Implementation details:
       (`cv.compile_constraint`): an unknown argument or a constraint of
       another type raises `PolicyError` on that line, not when the token is
       compiled. `arg` refuses an unknown top-level argument at once.
+    - `narrow_to` merges the constraints of a function into its first
+      policy among the items, or into one new policy at the place of its
+      first constraint. Every constraint is a check of its own, guarded by
+      its tool, so merging and the order of the items change the token's
+      bytes, never what it allows.
     - `narrow_by` reads the granted functions from the authority block's
       `right` facts, in every namespace; one not registered in this process
       raises `RegistryError` (`UNREGISTERED`), since a caveat block that
@@ -612,19 +620,39 @@ def grant(*policies, private_key, root_key_id=None, expires_at=None, user=None):
 
 
 def narrow_to(token, *policies, expires_at=None, agent=None):
-    """Return the token attenuated to the policies' functions only.
+    """Return the token attenuated to the named functions only.
 
-    Functions the token grants but the policies do not name are denied
-    from then on; the constraints are added to the token's. Emits
-    `block_appended`, naming `agent` (who asked for the block), if given.
+    Functions the token grants but `policies` do not name are denied from
+    then on; the constraints are added to the token's. Each item of
+    `policies` is a `ToolPolicy` (`function.allow(...)`), a constraint
+    (`function.arg("x").at_most(5)`, `function.max_calls(3)`), which
+    allows its function implicitly, or a decorated function, allowed
+    without constraints:
+
+        narrow_to(token, send_email.arg("to").email_in_domain(["acme.com"]),
+                  send_email.max_calls(3), read_file)
+
+    The constraints of a function join its first policy, or make one
+    together at the place of the first. Merging changes nothing a call
+    sees: each constraint is checked on its own, whatever the policy that
+    holds it, and every constraint on a function must hold. The order of
+    the items changes the token's bytes only (and, for a refused call,
+    which failed constraint its reason names), never what is allowed.
+
+    Unlike `narrow_by`, which keeps every function the token grants,
+    a function not named is dropped: `narrow_to(token, c)` keeps only the
+    function of `c`. Emits `block_appended`, naming `agent` (who asked for
+    the block), if given.
 
     Raises:
         RegistryError: A policy names a function not registered
             (`UNREGISTERED`).
         PolicyError: A policy does not compile.
+        TypeError: An item is none of the three kinds.
         AuditError: The audit sink failed and is fail-closed.
     """
-    return audit.append_caveat_block(token, list(policies), _get_schema_by_tool_dict(policies),
+    policy_list = _merge_policies(policies)
+    return audit.append_caveat_block(token, policy_list, _get_schema_by_tool_dict(policy_list),
                                      _audit_settings.harness_emitter, agent=agent,
                                      expires_at=expires_at)
 
@@ -741,6 +769,48 @@ def _register(ward_function):
                                            f"{ward_function.namespace!r} is already the "
                                            f"function of {file_name}, line {line}")
         _function_by_key_dict[ward_function.key] = ward_function
+
+
+def _merge_policies(policies):
+    item_list = []
+    for item in policies:
+        if isinstance(item, BoundWardFunction):
+            item = item.function
+        if isinstance(item, WardFunction):
+            item = item.allow()
+        if not isinstance(item, (cv.ToolPolicy, ArgumentConstraint)):
+            raise TypeError(f"narrow_to takes policies, constraints and decorated functions, "
+                            f"not {type(item).__name__}")
+        item_list.append(item)
+
+    policy_key_set = {(item.server, item.tool) for item in item_list
+                      if isinstance(item, cv.ToolPolicy)}
+    slot_list = []
+    slot_by_key_dict = {}
+    for item in item_list:
+        if isinstance(item, cv.ToolPolicy):
+            slot = (item, [])
+            slot_list.append(slot)
+            slot_by_key_dict.setdefault((item.server, item.tool), slot)
+            continue
+
+        key = item.function.key
+        if key in policy_key_set:
+            continue
+        if key not in slot_by_key_dict:
+            slot = (item.function.allow(), [])
+            slot_list.append(slot)
+            slot_by_key_dict[key] = slot
+        slot_by_key_dict[key][1].append(item.constraint)
+
+    for item in item_list:
+        if isinstance(item, ArgumentConstraint) and item.function.key in policy_key_set:
+            slot_by_key_dict[item.function.key][1].append(item.constraint)
+
+    return [cv.ToolPolicy(server=policy.server, tool=policy.tool,
+                          constraints=[*policy.constraints, *constraint_list])
+            if constraint_list else policy
+            for policy, constraint_list in slot_list]
 
 
 def _get_schema_by_tool_dict(policies):
