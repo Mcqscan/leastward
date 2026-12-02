@@ -7,7 +7,7 @@ Intention:
     `test_properties_grammars.py`) and the reference evaluator.
 
 Implementation details:
-    - independent of the implementation: nothing here imports `agentdiet`
+    - independent of the implementation: nothing here imports `leastward`
       (`test_reference_independence.py`), so a bug shared by the library
       and a reference cannot pass the tests.
     - letters are lowered in ASCII only: `str.lower()` would fold the

@@ -1,6 +1,6 @@
 """
 Intention:
-    Unit tests for `agentdiet.resource_server.resource_server`, the token side
+    Unit tests for `leastward.resource_server.resource_server`, the token side
     shared by the gateway and embedded MCP (Model Context Protocol) servers:
     reading the Bearer token from `Authorization` headers, verification
     (signature, root key id, issuer trusted for the server, expiry), granted
@@ -31,10 +31,10 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from agentdiet.biscuit import Biscuit, BiscuitBuilder, BlockBuilder, Check, KeyPair
-from agentdiet.caveats import caveats as cv
-from agentdiet.resource_server import resource_server as rs
-from agentdiet.tool_schema import tool_schema as ts
+from leastward.biscuit import Biscuit, BiscuitBuilder, BlockBuilder, Check, KeyPair
+from leastward.caveats import caveats as cv
+from leastward.resource_server import resource_server as rs
+from leastward.tool_schema import tool_schema as ts
 
 RESOURCE_URI = "https://mcp.example/orders/mcp"
 QUERY_SCHEMA = {
@@ -136,13 +136,13 @@ def test_compiler_versions():
 
 def test_token_of_an_outdated_compiler_is_rejected(issuer_key_pair, issuer_by_key_id_dict):
     token_b64 = _make_raw_token(issuer_key_pair, 'right("orders", "query_orders"); '
-                                                 "ad:compiler(1);")
+                                                 "lw:compiler(1);")
     with pytest.raises(rs.TokenError, match="^token compiled by an outdated issuer; "
                                             "get a new token$"):
         rs.verify_token(token_b64, issuer_by_key_id_dict, "orders")
 
     # a holder cannot renew it by appending a newer version
-    renewed_b64 = _append_raw_block(token_b64, issuer_key_pair.public_key, "ad:compiler(2);")
+    renewed_b64 = _append_raw_block(token_b64, issuer_key_pair.public_key, "lw:compiler(2);")
     with pytest.raises(rs.TokenError, match="outdated issuer"):
         rs.verify_token(renewed_b64, issuer_by_key_id_dict, "orders")
 

@@ -52,13 +52,13 @@ Implementation details:
       `<path>` split `public_base_url` (RFC 9728 inserts the well-known
       segment between host and path).
     - `authorizer_max_time_ms` (optional, default 20, from
-      `agentdiet.tool_schema.AUTHORIZER_MAX_TIME`): time limit of one
+      `leastward.tool_schema.AUTHORIZER_MAX_TIME`): time limit of one
       authorization (a call, or one tool of a listing), a positive integer
       of milliseconds. Authorization runs on the event loop, so it pauses
       every other request meanwhile; a call that reaches it is refused
       with a message asking for fewer items. Loaded as
       `GatewayConfig.authorizer_max_time` (a `timedelta`).
-    - constraint-aware listing (`agentdiet.resource_server.listing`), for
+    - constraint-aware listing (`leastward.resource_server.listing`), for
       every server: `listing_constraint_description` (optional boolean,
       default true) appends the token's constraints to the description of
       each listed tool, `listing_constraint_keywords` (optional boolean,
@@ -66,7 +66,7 @@ Implementation details:
       `inputSchema`, `listing_constraint_description_max_length` (optional
       positive integer, default 600) caps the description suffix. Both off
       lists the servers' tools unchanged.
-    - audit events (`agentdiet.audit`): `audit_fail_closed` (optional
+    - audit events (`leastward.audit`): `audit_fail_closed` (optional
       boolean, default false) refuses a request whose audit event the sink
       could not take (JSON-RPC internal error) instead of logging the
       failure and serving it; `audit_arguments` (optional boolean per
@@ -74,7 +74,7 @@ Implementation details:
       into their `call_decided` events, next to their hash. Loaded as
       `GatewayConfig.audit_fail_closed` and `ServerConfig.audit_arguments`.
     - `budget_ledger` (optional): the ledger of the tokens' budgets
-      (`total_at_most`, `max_calls`; `agentdiet.budgets`), one for every
+      (`total_at_most`, `max_calls`; `leastward.budgets`), one for every
       server of the gateway (its keys name the server). Without it, calls
       of budgeted tools are refused: no in-memory ledger is chosen
       silently. `type` is `"memory"` (`InMemoryLedger`: one gateway
@@ -92,7 +92,7 @@ Implementation details:
     - a token selects its issuer by its `root_key_id` (a u32 set by the issuer
       when building the token), so ids are unique across issuers. An issuer
       may only grant the servers it lists, which must all be configured.
-      Issuers load as `agentdiet.resource_server.TrustedIssuer`, the type
+      Issuers load as `leastward.resource_server.TrustedIssuer`, the type
       the framework's token verification reads.
     - `catalog` (optional, default false) lets the issuer's tokens use
       `catalog(server)` and `catalog_index(true)` facts (full tool lists,
@@ -155,11 +155,11 @@ from datetime import timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from agentdiet.biscuit import PublicKey
-from agentdiet.budgets import DEFAULT_SQLITE_TIMEOUT, InMemoryLedger, SqliteLedger
-from agentdiet.resource_server.listing import DESCRIPTION_MAX_LENGTH
-from agentdiet.resource_server.resource_server import TrustedIssuer
-from agentdiet.tool_schema.tool_schema import AUTHORIZER_MAX_TIME
+from leastward.biscuit import PublicKey
+from leastward.budgets import DEFAULT_SQLITE_TIMEOUT, InMemoryLedger, SqliteLedger
+from leastward.resource_server.listing import DESCRIPTION_MAX_LENGTH
+from leastward.resource_server.resource_server import TrustedIssuer
+from leastward.tool_schema.tool_schema import AUTHORIZER_MAX_TIME
 from mcp_types.version import (
     HANDSHAKE_PROTOCOL_VERSIONS,
     KNOWN_PROTOCOL_VERSIONS,

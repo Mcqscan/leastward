@@ -1,7 +1,7 @@
 """
 Intention:
     Build the preset dictionary of the compressed token form
-    (`agentdiet.compression`): the bytes a raw DEFLATE stream of a token
+    (`leastward.compression`): the bytes a raw DEFLATE stream of a token
     is compressed against, a file of the profile,
     `spec/compression/dictionary_<N>.bin`. Built once per version of the
     compressed form, then frozen: the script writes a new version only and
@@ -28,9 +28,9 @@ Implementation details:
 
 Usage tips:
     # from the repository root: writes the next version, prints its SHA-256
-    uv run python python/agentdiet/scripts/generate_dictionary.py --version 2
+    uv run python python/leastward/scripts/generate_dictionary.py --version 2
     # elsewhere (a check of what the current compiler would write)
-    uv run python python/agentdiet/scripts/generate_dictionary.py --version 1 \\
+    uv run python python/leastward/scripts/generate_dictionary.py --version 1 \\
         --output-dir /tmp/dictionary
 """
 
@@ -41,9 +41,9 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
 
-from agentdiet import compression as cp
-from agentdiet.biscuit import Algorithm, KeyPair, PrivateKey
-from agentdiet.caveats import caveats as cv
+from leastward import compression as cp
+from leastward.biscuit import Algorithm, KeyPair, PrivateKey
+from leastward.caveats import caveats as cv
 
 DICTIONARY_DIR = Path(__file__).resolve().parents[3] / "spec" / "compression"
 

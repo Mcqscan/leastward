@@ -1,9 +1,9 @@
 [package]
-name = "agentdiet"
+name = "leastward"
 version = "0.0.0"
 edition.workspace = true
 rust-version.workspace = true
-description = "Core library of the AgentDiet profile"
+description = "Core library of the Leastward profile"
 publish = false
 
 [dependencies]

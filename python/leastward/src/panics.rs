@@ -1,9 +1,9 @@
-//! Panics of the binding's entry points as `agentdiet.InternalError`.
+//! Panics of the binding's entry points as `leastward.InternalError`.
 //!
 //! pyo3 turns a panic into `pyo3_runtime.PanicException`, a
 //! `BaseException`: the callers' `except Exception` handlers, which deny on
 //! any error, would let it through. Entry points marked `#[catch_panics]`
-//! (`agentdiet-python-macros`) run their bodies here instead, and a panic
+//! (`leastward-python-macros`) run their bodies here instead, and a panic
 //! raises `InternalError`, an `Exception`.
 
 use std::any::Any;
@@ -14,7 +14,7 @@ use pyo3::exceptions::PyException;
 use pyo3::prelude::*;
 
 create_exception!(
-    agentdiet,
+    leastward,
     InternalError,
     PyException,
     "A defect of the core library: a Rust panic, raised as an `Exception` so \

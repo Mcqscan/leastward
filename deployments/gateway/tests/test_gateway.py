@@ -58,16 +58,16 @@ from datetime import UTC, datetime, timedelta
 
 import anyio
 import pytest
-from agentdiet import compression
-from agentdiet.audit import audit
-from agentdiet.biscuit import Biscuit, BiscuitBuilder, BlockBuilder
-from agentdiet.budgets import LedgerUnavailableError
-from agentdiet.caveats import caveats as cv
-from agentdiet_gateway import app as app_module
-from agentdiet_gateway import upstream as upstream_module
-from agentdiet_gateway.app import create_app
-from agentdiet_gateway.config_loader import load_config
-from agentdiet_gateway.upstream import UpstreamError
+from leastward import compression
+from leastward.audit import audit
+from leastward.biscuit import Biscuit, BiscuitBuilder, BlockBuilder
+from leastward.budgets import LedgerUnavailableError
+from leastward.caveats import caveats as cv
+from leastward_gateway import app as app_module
+from leastward_gateway import upstream as upstream_module
+from leastward_gateway.app import create_app
+from leastward_gateway.config_loader import load_config
+from leastward_gateway.upstream import UpstreamError
 from conftest import (
     AUTHORIZATION_SERVER,
     PROTOCOL_VERSION,
@@ -604,7 +604,7 @@ def test_failing_sink_is_logged_and_the_call_served(audited, make_token, caplog)
         _, message = call_tool(client, make_token([QUERY_POLICY]), "query_orders",
                                {"customer": "alice"})
     assert message["result"]["isError"] is False
-    assert any(record.name == "agentdiet.audit" for record in caplog.records)
+    assert any(record.name == "leastward.audit" for record in caplog.records)
 
 
 def test_failing_sink_refuses_the_call_when_fail_closed(audited, make_token, upstream):
@@ -771,7 +771,7 @@ def test_compressed_catalog_index_token_lists_servers(gateway, issuer_key_pair):
     assert sorted(response.json()["servers"]) == ["billing", "orders"]
 
 
-@pytest.mark.parametrize("prefix", ["agentdiet-deflate-3.", "agentdiet-deflate-2.____"])
+@pytest.mark.parametrize("prefix", ["leastward-deflate-3.", "leastward-deflate-2.____"])
 def test_compressed_token_that_does_not_decode_is_401(gateway, make_token, issuer_key_pair,
                                                       prefix):
     stream = _compress(make_token([QUERY_POLICY]), issuer_key_pair).partition(".")[2]
@@ -858,7 +858,7 @@ def test_unknown_root_key_id_is_401(gateway, make_token):
 
 def test_token_of_an_outdated_compiler_is_401_with_the_reason(gateway, issuer_key_pair):
     # compiled before the projection check and the schema bindings
-    builder = BiscuitBuilder('right("orders", "query_orders"); ad:compiler(1);')
+    builder = BiscuitBuilder('right("orders", "query_orders"); lw:compiler(1);')
     builder.set_root_key_id(1)
     token = builder.build(issuer_key_pair.private_key).to_base64()
     for response in [
@@ -1174,10 +1174,10 @@ def _assert_passthrough_refused(gateway, token, upstream):
 def _make_raw_token(key_pair, authority_source, root_key_id=1):
     """Return a base64 token whose authority block is raw Datalog.
 
-    The block also gets the current `ad:compiler` version, without which
+    The block also gets the current `lw:compiler` version, without which
     the gateway denies every call and listing.
     """
-    builder = BiscuitBuilder(f"ad:compiler({cv.COMPILER_VERSION}); {authority_source}")
+    builder = BiscuitBuilder(f"lw:compiler({cv.COMPILER_VERSION}); {authority_source}")
     builder.set_root_key_id(root_key_id)
     return builder.build(key_pair.private_key).to_base64()
 

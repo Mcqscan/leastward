@@ -1,4 +1,4 @@
-"""Tests for the JSON form of the caveat model (`agentdiet.caveats.json_form`).
+"""Tests for the JSON form of the caveat model (`leastward.caveats.json_form`).
 
 Intention:
     Check that every constraint type parses from JSON into the matching
@@ -21,8 +21,8 @@ from datetime import UTC, datetime
 from decimal import Decimal
 
 import pytest
-from agentdiet.caveats import caveats as cv
-from agentdiet.caveats import json_form
+from leastward.caveats import caveats as cv
+from leastward.caveats import json_form
 
 SCHEMA = {
     "type": "object",

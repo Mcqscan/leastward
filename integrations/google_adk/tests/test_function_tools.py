@@ -1,8 +1,8 @@
 """
 Intention:
-    Offline tests of `agentdiet_adk.function_tools`, without a model: ADK
+    Offline tests of `leastward_adk.function_tools`, without a model: ADK
     (Agent Development Kit) declares functions decorated with
-    `agentdiet.functions.diet` as their own (name, docstring, parameters,
+    `leastward.functions.ward` as their own (name, docstring, parameters,
     `self` left out of methods), runs the calls the token allows, sync and
     async, and turns the token's refusals into the tool's response; a
     budget on a tool refuses the calls past its total (cause `budget`).
@@ -21,23 +21,23 @@ Usage tips:
 import asyncio
 
 import pytest
-from agentdiet.biscuit import KeyPair
-from agentdiet.budgets import InMemoryLedger
-from agentdiet.functions import diet, grant, set_ledger
-from agentdiet.resource_server.resource_server import BUDGET, CallDeniedError, MissingTokenError
-from agentdiet_adk.function_tools import bind_token, return_refusal
+from leastward.biscuit import KeyPair
+from leastward.budgets import InMemoryLedger
+from leastward.functions import ward, grant, set_ledger
+from leastward.resource_server.resource_server import BUDGET, CallDeniedError, MissingTokenError
+from leastward_adk.function_tools import bind_token, return_refusal
 from google.adk.tools.function_tool import FunctionTool
 
 KEY_PAIR = KeyPair()
 
 
-@diet()
+@ward()
 def transfer(to: str, amount: int = 100) -> str:
     """Transfer money."""
     return f"{amount} to {to}"
 
 
-@diet()
+@ward()
 async def send_report(email: str) -> str:
     """Send a report."""
     return f"sent to {email}"
@@ -47,7 +47,7 @@ class Account:
     def __init__(self, owner):
         self.owner = owner
 
-    @diet()
+    @ward()
     def withdraw(self, amount: int) -> str:
         """Withdraw money."""
         return f"{self.owner}: {amount}"
@@ -111,7 +111,7 @@ def test_refusals_become_the_tool_response():
 
 
 def test_a_budget_refuses_the_payments_past_its_total():
-    @diet()
+    @ward()
     def pay(amount: int) -> str:
         """Pay money."""
         return f"paid {amount}"

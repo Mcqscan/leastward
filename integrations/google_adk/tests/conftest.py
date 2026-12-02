@@ -2,14 +2,14 @@
 Intention:
     Fixtures for the live tests of the ADK (Agent Development Kit) agents
     (`test_agents_live.py`): they run the real agents, with a real Gemini
-    model, against the running AgentDiet demo (`../../../demo`), and
+    model, against the running Leastward demo (`../../../demo`), and
     check that every sub-agent gets a token narrowed (attenuated) from the
     root token, as due.
 
 Implementation details:
     - `.env` of the recipe (`google_adk/.env`) is loaded here, as the `adk`
-      CLI would: `GOOGLE_API_KEY`, `AD_GATEWAY_URL`, `AD_OAUTH_CLIENT_ID`,
-      optionally `AD_OAUTH_REDIRECT_URI`. Shell variables take precedence.
+      CLI would: `GOOGLE_API_KEY`, `LW_GATEWAY_URL`, `LW_OAUTH_CLIENT_ID`,
+      optionally `LW_OAUTH_REDIRECT_URI`. Shell variables take precedence.
     - the `demo` fixture skips the live tests unless the key is set and the
       gateway answers. It points `XDG_CACHE_HOME` to a temporary folder, so
       the agents' token cache (`gateway_login.py`) never touches the user's.
@@ -43,8 +43,8 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 import httpx2
 import pytest
-from agentdiet import compression
-from agentdiet.biscuit import Biscuit
+from leastward import compression
+from leastward.biscuit import Biscuit
 from dotenv import load_dotenv
 
 load_dotenv(Path(__file__).parents[1] / ".env")
@@ -59,7 +59,7 @@ class Demo:
     """The running demo, seen from a test: tokens and direct gateway calls."""
 
     def __init__(self, gateway_url, client_id, redirect_uri):
-        from agentdiet_adk.gateway_login import GatewayLogin
+        from leastward_adk.gateway_login import GatewayLogin
 
         self.gateway_url = gateway_url
         self.client_id = client_id
@@ -181,10 +181,10 @@ class Demo:
 @pytest.fixture(scope="session")
 def demo(tmp_path_factory):
     """The running demo; skips the test when it or the Gemini key is missing."""
-    gateway_url = os.environ.get("AD_GATEWAY_URL")
-    client_id = os.environ.get("AD_OAUTH_CLIENT_ID")
+    gateway_url = os.environ.get("LW_GATEWAY_URL")
+    client_id = os.environ.get("LW_OAUTH_CLIENT_ID")
     if not (os.environ.get("GOOGLE_API_KEY") and gateway_url and client_id):
-        pytest.skip("GOOGLE_API_KEY, AD_GATEWAY_URL and AD_OAUTH_CLIENT_ID must be set (.env)")
+        pytest.skip("GOOGLE_API_KEY, LW_GATEWAY_URL and LW_OAUTH_CLIENT_ID must be set (.env)")
     try:
         httpx2.post(gateway_url, json={}, timeout=5)
     except httpx2.HTTPError as error:
@@ -192,4 +192,4 @@ def demo(tmp_path_factory):
     with pytest.MonkeyPatch.context() as monkeypatch:
         monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path_factory.mktemp("cache")))
         yield Demo(gateway_url, client_id,
-                   os.environ.get("AD_OAUTH_REDIRECT_URI", DEFAULT_REDIRECT_URI))
+                   os.environ.get("LW_OAUTH_REDIRECT_URI", DEFAULT_REDIRECT_URI))

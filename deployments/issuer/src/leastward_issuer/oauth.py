@@ -70,7 +70,7 @@ Implementation details:
       (`invalid_target`). Success: `{"access_token", "token_type":
       "Bearer", "expires_in"}`, the token issued now for the approved
       lifetime (`issuance.issue_token`), in compressed form
-      (`agentdiet.compression`). Responses carry `Cache-Control:
+      (`leastward.compression`). Responses carry `Cache-Control:
       no-store`.
     - metadata and `/token` allow any origin (CORS, no credentials, see
       `cors.py`), for browser-based clients; `/authorize` is a browser
@@ -98,19 +98,19 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qs, parse_qsl, urlencode, urlsplit, urlunsplit
 
-from agentdiet import InternalError, compression
-from agentdiet.audit.audit import AuditError
+from leastward import InternalError, compression
+from leastward.audit.audit import AuditError
 from starlette.responses import JSONResponse, PlainTextResponse, RedirectResponse
 from starlette.routing import Route
 
-from agentdiet_issuer.catalog import get_schema_by_tool_dict
-from agentdiet_issuer.client_metadata import (
+from leastward_issuer.catalog import get_schema_by_tool_dict
+from leastward_issuer.client_metadata import (
     ClientMetadataError,
     is_metadata_document_client_id,
 )
-from agentdiet_issuer.cors import allow_any_origin
-from agentdiet_issuer.issuance import build_caveat_block, build_root_block, issue_token
-from agentdiet_issuer.policy import get_rights
+from leastward_issuer.cors import allow_any_origin
+from leastward_issuer.issuance import build_caveat_block, build_root_block, issue_token
+from leastward_issuer.policy import get_rights
 
 logger = logging.getLogger(__name__)
 

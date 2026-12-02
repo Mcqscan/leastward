@@ -1,7 +1,7 @@
 """
 Intention:
     A minimal Google ADK (Agent Development Kit) agent whose only tools come
-    from one server behind an AgentDiet MCP (Model Context Protocol)
+    from one server behind an Leastward MCP (Model Context Protocol)
     gateway (`../../../../../deployments/gateway`). The gateway endpoint is given by
     the environment; the Biscuit token comes from the MCP authorization
     flow (sign-in and consent in the browser) and is sent as
@@ -27,15 +27,15 @@ Implementation details:
       (`GOOGLE_API_KEY`, or Vertex AI variables).
     - configuration: `.env` next to this file (gitignored), loaded by the
       `adk` CLI before importing this module: `GOOGLE_API_KEY`,
-      `AD_GATEWAY_URL` (`http://<gateway>/<server>/mcp`),
-      `AD_OAUTH_CLIENT_ID` (a client pre-registered at the issuer) and
-      optionally `AD_OAUTH_REDIRECT_URI`. Shell variables take precedence
+      `LW_GATEWAY_URL` (`http://<gateway>/<server>/mcp`),
+      `LW_OAUTH_CLIENT_ID` (a client pre-registered at the issuer) and
+      optionally `LW_OAUTH_REDIRECT_URI`. Shell variables take precedence
       over it.
 
 Usage tips:
     # create .env (see the configuration note above), then
-    uv run adk run src/agentdiet_adk/gateway_agent    # terminal chat
-    uv run adk web src/agentdiet_adk                  # web UI, pick the agent
+    uv run adk run src/leastward_adk/gateway_agent    # terminal chat
+    uv run adk web src/leastward_adk                  # web UI, pick the agent
 """
 
 import os
@@ -43,7 +43,7 @@ import os
 from google.adk.agents import LlmAgent
 from google.adk.tools.mcp_tool import McpToolset, StreamableHTTPConnectionParams
 
-from agentdiet_adk.gateway_login import login_from_env
+from leastward_adk.gateway_login import login_from_env
 
 MODEL = "gemini-3.5-flash"
 

@@ -1,11 +1,11 @@
-# Contributing to AgentDiet
+# Contributing to Leastward
 
 ## Development setup
 
-The Python subprojects (`python/agentdiet`, `deployments/gateway`, `deployments/issuer`,
+The Python subprojects (`python/leastward`, `deployments/gateway`, `deployments/issuer`,
 `demo/notes_server`, `demo/notes_embedded`) form one `uv` workspace:
 one `uv.lock`, one `.venv` at the root. Each stays a separate package.
-`python/agentdiet` builds its native module from the Rust core (`rust/agentdiet`, in the
+`python/leastward` builds its native module from the Rust core (`rust/leastward`, in the
 Cargo workspace of the root `Cargo.toml`), so `uv sync` needs a Rust toolchain
 ([rustup](https://rustup.rs/)); it rebuilds the module when the Rust sources change.
 `cargo test` at the root runs the core's tests and its vectors runner.
@@ -13,7 +13,7 @@ Cargo workspace of the root `Cargo.toml`), so `uv sync` needs a Rust toolchain
 | Command | Installs |
 | ------- | -------- |
 | `uv sync --all-packages` | every workspace subproject, with dev tools |
-| `uv sync --package agentdiet-gateway` | the gateway and what it needs |
+| `uv sync --package leastward-gateway` | the gateway and what it needs |
 | `cd deployments/gateway && uv run pytest` | same, for one subproject, then runs its tests |
 | `cd integrations/google_adk && uv sync` | the framework and the ADK integration, in its own `.venv` |
 
@@ -36,7 +36,7 @@ git config blame.ignoreRevsFile .git-blame-ignore-revs   # optional: blame skips
 | Stage | Checks |
 | ----- | ------ |
 | commit (staged files) | whitespace and final newline, YAML/TOML/JSON syntax, merge markers, large files, private keys, secrets (`gitleaks`), `ruff check` (settings in the root `pyproject.toml`), `uv.lock` in sync, `cargo fmt` |
-| push (touched subprojects) | `pytest` in `python/agentdiet`, `deployments/gateway`, `deployments/issuer` (also when the Rust core changes; not for Markdown files); `tsc` and `eslint` in `deployments/issuer/studio/frontend` |
+| push (touched subprojects) | `pytest` in `python/leastward`, `deployments/gateway`, `deployments/issuer` (also when the Rust core changes; not for Markdown files); `tsc` and `eslint` in `deployments/issuer/studio/frontend` |
 
 `pre-commit run --all-files` runs the commit checks on everything;
 `git commit --no-verify` / `git push --no-verify` skip them.

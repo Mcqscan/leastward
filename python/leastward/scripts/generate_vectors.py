@@ -1,6 +1,6 @@
 """
 Intention:
-    Generate the conformance vectors of the AgentDiet profile from the
+    Generate the conformance vectors of the Leastward profile from the
     Python reference implementation: one JSON file per case in
     `spec/vectors/<family>/<case>.json`, with `name`, `input`, `expected`
     and `notes`, plus `spec/vectors/keys.json`, the fixed test key pair the
@@ -17,7 +17,7 @@ Implementation details:
       computes, so a case that does not show what its notes say fails the
       generation instead of being frozen.
     - inputs are JSON only: schemas, policies in their JSON form
-      (`agentdiet.caveats.json_form`), arguments, RFC 3339 times, tokens in
+      (`leastward.caveats.json_form`), arguments, RFC 3339 times, tokens in
       URL-safe base64. Every vector that authorizes fixes `time` and
       `resource` (the `mcp:resource` of the endpoint).
     - tokens are built from a spec (`token`, not written): a grant compiled
@@ -63,7 +63,7 @@ Implementation details:
         index or `authorizer`, source), sorted; a denied call also has
         what `rs.authorize_call` tells its caller: `reason` (the text of
         `CallDeniedError`) or `token_error` (an expired token); with
-        `ledger`, the authorizer states `ad:ledger(true)`;
+        `ledger`, the authorizer states `lw:ledger(true)`;
       - decompilation: what `decompiler.recognize_check` reads in one check
         (the constraint in its JSON form), or `null`, for checks no
         compilation case holds; for a `statements` case,
@@ -93,7 +93,7 @@ Implementation details:
         refusal, the `code` of its `errors.PolicyError`
         (`errors.CODE_LIST`); a refusal of another class, or another
         message than the case expects, fails the generation;
-      - audit: `event`, the audit event (`agentdiet.audit.build_*`) of an
+      - audit: `event`, the audit event (`leastward.audit.build_*`) of an
         `operation` at `time`, by an `emitter`, with `issuer_key_id`:
         `call` (`rs.decide_call` and, with `ledger`, the ledger of the
         budget family, then `call_decided`; arguments as JSON,
@@ -138,11 +138,11 @@ Implementation details:
 
 Usage tips:
     # from the repository root
-    uv run python python/agentdiet/scripts/generate_vectors.py
+    uv run python python/leastward/scripts/generate_vectors.py
     # check that the files match the case list, writing nothing
-    uv run python python/agentdiet/scripts/generate_vectors.py --check
+    uv run python python/leastward/scripts/generate_vectors.py --check
     # what changed since main, for a pull request description
-    uv run python python/agentdiet/scripts/generate_vectors.py --compare main
+    uv run python python/leastward/scripts/generate_vectors.py --compare main
 """
 
 import argparse
@@ -157,9 +157,9 @@ import zlib
 from datetime import datetime
 from pathlib import Path
 
-from agentdiet import compression
-from agentdiet.audit import audit
-from agentdiet.biscuit import (
+from leastward import compression
+from leastward.audit import audit
+from leastward.biscuit import (
     Algorithm,
     AuthorizationError,
     Biscuit,
@@ -169,18 +169,18 @@ from agentdiet.biscuit import (
     KeyPair,
     PrivateKey,
 )
-from agentdiet.caveats import caveats as cv
-from agentdiet.caveats import decompiler as dc
-from agentdiet.caveats import errors as er
-from agentdiet.caveats import json_form
-from agentdiet.resource_server import listing
-from agentdiet.resource_server import resource_server as rs
-from agentdiet.tool_schema import tool_schema as ts
+from leastward.caveats import caveats as cv
+from leastward.caveats import decompiler as dc
+from leastward.caveats import errors as er
+from leastward.caveats import json_form
+from leastward.resource_server import listing
+from leastward.resource_server import resource_server as rs
+from leastward.tool_schema import tool_schema as ts
 
 VECTOR_DIR = Path(__file__).resolve().parents[3] / "spec" / "vectors"
 FAMILY_LIST = ["normalization", "projection", "compilation", "authorization", "decompilation",
                "listing", "refusal", "budget", "verification", "rejection", "audit"]
-KEY_SEED_TEXT = "agentdiet profile vectors: test key, public, never trusted"
+KEY_SEED_TEXT = "leastward profile vectors: test key, public, never trusted"
 REPOSITORY_DIR = VECTOR_DIR.parents[1]
 # per family, the paths of `expected` that follow the compiled text and the
 # tokens (see `--compare`); `[]` stands for every item of a list
@@ -1097,13 +1097,13 @@ def get_compilation_case_list():
                           "block": "caveat", "policies": [get_policy()],
                           "schemas": get_schema_list(),
                           "expires_at": "2026-06-30T14:00:00.900+02:00"}})
-    case_list.append({"name": "grant_minimal", "notes": "A grant block: ad:compiler(3), one "
+    case_list.append({"name": "grant_minimal", "notes": "A grant block: lw:compiler(3), one "
                       "right per policy, the projection check, the binding check, then the "
                       "policies.", "input": {
                           "block": "grant", "policies": [get_policy()],
                           "schemas": get_schema_list()}})
     case_list.append({"name": "grant_full", "notes": "Facts render before checks: "
-                      "ad:compiler, user, rights; checks in order, then the expiry, then the "
+                      "lw:compiler, user, rights; checks in order, then the expiry, then the "
                       "audience check the issuer adds.", "input": {
                           "block": "grant",
                           "policies": [get_policy([c("one_of", ["status"], values=["open"])]),
@@ -1113,7 +1113,7 @@ def get_compilation_case_list():
 
     # budgets
     add("total_at_most_required", [c("total_at_most", ["amount"], max="500")],
-        "A budget is a declaration, ad:budget(server, tool, path, max), max in millionths on "
+        "A budget is a declaration, lw:budget(server, tool, path, max), max in millionths on "
         "a number argument; then the ledger presence check of its policy and, required, the "
         "presence of its argument. The declaration reads back as the budget, not required: "
         "the presence check of its argument says it is.")
@@ -1765,7 +1765,7 @@ def get_decompilation_case_list():
         schemas=[])
 
     # budget declarations
-    budget = f'ad:budget("{SERVER}", "{TOOL}", '
+    budget = f'lw:budget("{SERVER}", "{TOOL}", '
     add("budget_without_schema", budget + '["amount"], 500000000)', "Without the tool's "
         "schema, a declaration's limit stays projected: millionths.", schemas=[])
     add("budget_index_path", budget + '["numbers", 0], 5)', "A declaration whose path "
@@ -2113,11 +2113,11 @@ def get_authorization_case_list():
     add("other_audience", grant, {"count": 1}, "Another endpoint: the audience check "
         "fails, which a resource server answers as a token error (HTTP 401), as for "
         "expiry.", "deny", resource=OTHER_RESOURCE)
-    add("outdated_compiler", {"grant_source": f'ad:compiler(2);\nright("{SERVER}", "{TOOL}");',
+    add("outdated_compiler", {"grant_source": f'lw:compiler(2);\nright("{SERVER}", "{TOOL}");',
                               "blocks": []}, {"count": 1}, "A token of compiler 2: the "
         "authorizer's compiler check fails.", "deny")
     add("without_compiler", {"grant_source": f'right("{SERVER}", "{TOOL}");', "blocks": []},
-        {"count": 1}, "A token without ad:compiler: the compiler check fails.", "deny")
+        {"count": 1}, "A token without lw:compiler: the compiler check fails.", "deny")
     add("newer_projection", with_blocks(grant, {"source": "check if mcp:projection($v), "
                                                           "$v >= 3;"}),
         {"count": 1}, "A block needing projection 3 from an authorizer of projection 2 "
@@ -2162,9 +2162,9 @@ def get_authorization_case_list():
     # budgets: the ledger presence check
     budget = get_grant([get_policy([c("total_at_most", ["amount"], max=500)])])
     add("budget_without_ledger", budget, {"amount": 5}, "An authorizer that keeps no budget "
-        "ledger states no ad:ledger(true): the presence check of a budgeted tool fails.",
+        "ledger states no lw:ledger(true): the presence check of a budgeted tool fails.",
         "deny")
-    add("budget_with_ledger", budget, {"amount": 5}, "With ad:ledger(true), the presence "
+    add("budget_with_ledger", budget, {"amount": 5}, "With lw:ledger(true), the presence "
         "check passes: the ledger decides the budget.", "allow", ledger=True)
     add("budget_listing_without_ledger", budget, None, "A listing passes the presence check "
         "(mcp:listing): a budgeted tool is listed, exhausted or not.", "allow")
@@ -2172,14 +2172,14 @@ def get_authorization_case_list():
         get_policy([c("total_at_most", ["amount"], max=500)]), get_policy(tool=OTHER_TOOL)]),
         {"text": "x"}, "The presence check is guarded by its tool: another tool needs no "
         "ledger.", "allow", schema=OTHER_SCHEMA, tool=OTHER_TOOL)
-    add("appended_ledger_fact", with_blocks(budget, {"source": "ad:ledger(true);"}),
-        {"amount": 5}, "ad:ledger(true) in an appended block does not pass the grant's "
+    add("appended_ledger_fact", with_blocks(budget, {"source": "lw:ledger(true);"}),
+        {"amount": 5}, "lw:ledger(true) in an appended block does not pass the grant's "
         "presence check.", "deny")
     own_presence = (f'check if mcp:server($s), mcp:tool($t), ($s != "{SERVER}" || '
-                    f'$t != "{TOOL}") or ad:ledger(true) or mcp:listing(true);')
+                    f'$t != "{TOOL}") or lw:ledger(true) or mcp:listing(true);')
     add("appended_ledger_fact_own_check", with_blocks(get_grant([get_policy()]), {
-        "source": f"ad:ledger(true);\n{own_presence}"}), {"amount": 5}, "A holder's "
-        "ad:ledger(true) passes its own block's presence check only: it weakens no budget "
+        "source": f"lw:ledger(true);\n{own_presence}"}), {"amount": 5}, "A holder's "
+        "lw:ledger(true) passes its own block's presence check only: it weakens no budget "
         "but its own.", "allow")
     return case_list
 
@@ -2523,7 +2523,7 @@ def get_refusal_case_list():
     add("newer_projection", with_blocks(grant, {"source": "check if mcp:projection($v), "
                                                           "$v >= 3;"}), {},
         "A block needing a newer projection.", "denied")
-    add("outdated_compiler", {"grant_source": f'ad:compiler(2);\nright("{SERVER}", "{TOOL}");',
+    add("outdated_compiler", {"grant_source": f'lw:compiler(2);\nright("{SERVER}", "{TOOL}");',
                               "blocks": []}, {}, "The authorizer's compiler check: from the "
         "server.", "denied")
     drifted = copy.deepcopy(SCHEMA)
@@ -2582,7 +2582,7 @@ def get_budget_case_list():
                           "expect": {"outcome": outcome}})
 
     def hand_written(*line_list):
-        return {"grant_source": "\n".join(["ad:compiler(3);",
+        return {"grant_source": "\n".join(["lw:compiler(3);",
                                             f'right("{SERVER}", "{TOOL}");', *line_list]),
                 "blocks": []}
 
@@ -2649,21 +2649,21 @@ def get_budget_case_list():
 
     # declarations as written
     add("hand_written_duplicate", hand_written(
-        f'ad:budget("{SERVER}", "{TOOL}", ["amount"], 500000000);',
-        f'ad:budget("{SERVER}", "{TOOL}", ["amount"], 300000000);'), amount,
+        f'lw:budget("{SERVER}", "{TOOL}", ["amount"], 500000000);',
+        f'lw:budget("{SERVER}", "{TOOL}", ["amount"], 300000000);'), amount,
         "Two declarations of one block on one path are one entry, of the smallest limit.",
         "allowed")
-    add("unreadable_path", hand_written(f'ad:budget("{SERVER}", "{TOOL}", "amount", 5);'),
+    add("unreadable_path", hand_written(f'lw:budget("{SERVER}", "{TOOL}", "amount", 5);'),
         amount, "A declaration of the called tool whose path is neither calls nor an array "
         "denies: a budget is never ignored.", "denied")
     add("unreadable_limit", hand_written(
-        f'ad:budget("{SERVER}", "{TOOL}", ["amount"], "500");'), amount, "Likewise a limit "
+        f'lw:budget("{SERVER}", "{TOOL}", ["amount"], "500");'), amount, "Likewise a limit "
         "that is no integer.", "denied")
     add("other_server_declaration", hand_written(
-        f'ad:budget("other.example.com", "{TOOL}", "calls", 0);'), amount,
+        f'lw:budget("other.example.com", "{TOOL}", "calls", 0);'), amount,
         "A declaration of another server's tool is no entry of this call.", "allowed")
     holder_declaration = with_blocks(get_grant([get_policy()]), {
-        "source": f'ad:budget("{SERVER}", "{TOOL}", "calls", 1);'})
+        "source": f'lw:budget("{SERVER}", "{TOOL}", "calls", 1);'})
     add("declaration_without_presence_check", holder_declaration, amount, "A declaration "
         "is an entry where a ledger is kept, with or without a presence check.", "allowed")
     add("declaration_without_presence_check_no_ledger", holder_declaration, amount,
@@ -2700,31 +2700,31 @@ def get_verification_case_list():
     # verification: the compiler version and the expiry, as token errors
     add_verify("compiled_grant", grant, "A grant of the current compiler, before its expiry.",
                verified)
-    add_verify("outdated_compiler", source(f"ad:compiler(2);\n{right}"),
+    add_verify("outdated_compiler", source(f"lw:compiler(2);\n{right}"),
                "An authority block naming only older compilers is a token error: the holder "
                "must get a new token.", outdated)
     add_verify("without_compiler", source(f'catalog("{SERVER}");'),
-               "A token without ad:compiler passes verification (e.g. a catalog token); its "
+               "A token without lw:compiler passes verification (e.g. a catalog token); its "
                "calls and listings are denied by the authorizer's compiler check.", verified)
-    add_verify("recent_among_versions", source(f"ad:compiler(2);\nad:compiler(3);\n{right}"),
+    add_verify("recent_among_versions", source(f"lw:compiler(2);\nlw:compiler(3);\n{right}"),
                "One version at or above the minimum is enough.", verified)
-    add_verify("ledger_fact_in_grant", source(f"ad:compiler(3);\n{right}\nad:ledger(true);"),
-               "An authority block stating ad:ledger would pass the presence check of every "
+    add_verify("ledger_fact_in_grant", source(f"lw:compiler(3);\n{right}\nlw:ledger(true);"),
+               "An authority block stating lw:ledger would pass the presence check of every "
                "budget at an authorizer that keeps no ledger: a token error.",
                rs.RESERVED_PREDICATE_TEXT)
-    add_verify("ledger_rule_in_grant", source(f"ad:compiler(3);\n{right}\n"
-                                              "ad:ledger(true) <- right($s, $t);"),
-               "A rule deriving ad:ledger in the authority block likewise.",
+    add_verify("ledger_rule_in_grant", source(f"lw:compiler(3);\n{right}\n"
+                                              "lw:ledger(true) <- right($s, $t);"),
+               "A rule deriving lw:ledger in the authority block likewise.",
                rs.RESERVED_PREDICATE_TEXT)
-    add_verify("ledger_fact_appended", with_blocks(grant, {"source": "ad:ledger(true);"}),
-               "In an appended block, ad:ledger only weakens that block's own checks: the "
+    add_verify("ledger_fact_appended", with_blocks(grant, {"source": "lw:ledger(true);"}),
+               "In an appended block, lw:ledger only weakens that block's own checks: the "
                "token verifies.", verified)
-    add_verify("appended_outdated_compiler", with_blocks(grant, {"source": "ad:compiler(2);"}),
-               "ad:compiler is read from the authority block only: an appended one changes "
+    add_verify("appended_outdated_compiler", with_blocks(grant, {"source": "lw:compiler(2);"}),
+               "lw:compiler is read from the authority block only: an appended one changes "
                "nothing.", verified)
-    add_verify("appended_compiler_does_not_renew", source(f"ad:compiler(2);\n{right}",
-                                                          "ad:compiler(3);"),
-               "An appended ad:compiler(3) does not renew an outdated token.", outdated)
+    add_verify("appended_compiler_does_not_renew", source(f"lw:compiler(2);\n{right}",
+                                                          "lw:compiler(3);"),
+               "An appended lw:compiler(3) does not renew an outdated token.", outdated)
     add_verify("expired", grant, "After the expiry of the grant: a token error, not a "
                "denial.", expired, time=AFTER_EXPIRY)
     add_verify("at_expiry", grant, "At the expiry instant: the check is inclusive.", verified,
@@ -2738,7 +2738,7 @@ def get_verification_case_list():
         "A time check in another shape (strict comparison) that fails is not an expiry: "
         "verification passes, and calls are denied by the check.", verified)
     expiry_check = get_grant_statement_list()[-2]
-    add_verify("expired_and_outdated", source(f"ad:compiler(2);\n{right}\n{expiry_check};"),
+    add_verify("expired_and_outdated", source(f"lw:compiler(2);\n{right}\n{expiry_check};"),
                "Expiry is checked before the compiler version.", expired, time=AFTER_EXPIRY)
 
     # the audience, as a token error
@@ -2761,7 +2761,7 @@ def get_verification_case_list():
     add_verify("expired_and_other_audience", grant, "Expiry is checked before the audience.",
                expired, time=AFTER_EXPIRY, resource=OTHER_RESOURCE)
     add_verify("other_audience_and_outdated",
-               source(f"ad:compiler(2);\n{right}\n{audience_check};"),
+               source(f"lw:compiler(2);\n{right}\n{audience_check};"),
                "The audience is checked before the compiler version.", other_audience,
                resource=OTHER_RESOURCE)
 
@@ -3040,7 +3040,7 @@ def get_audit_case_list():
     add_verify("rejected_other_audience", "A token bound to another endpoint.", grant,
                {"class": "other_audience"}, resource=OTHER_RESOURCE)
     add_verify("rejected_outdated_compiler", "A token of an outdated compiler.",
-               {"grant_source": f'ad:compiler(2);\nright("{SERVER}", "{TOOL}");',
+               {"grant_source": f'lw:compiler(2);\nright("{SERVER}", "{TOOL}");',
                 "blocks": []}, {"class": "outdated_compiler"})
     add_verify("verified_no_event", "A token that verifies emits no event.", grant, {},
                no_event=True)
@@ -3201,7 +3201,7 @@ def deflate(data, dictionary):
 
 
 def encode_compressed(stream, version=compression.VERSION):
-    return (f"agentdiet-deflate-{version}."
+    return (f"leastward-deflate-{version}."
             + base64.urlsafe_b64encode(stream).rstrip(b"=").decode("ascii"))
 
 
@@ -3210,7 +3210,7 @@ def build_compressed_token(spec, token_b64, old_input):
     kind = spec["kind"]
     version = compression.VERSION + 1 if kind == "unknown_version" else compression.VERSION
     old_text = (old_input or {}).get("compressed_token")
-    if (old_text is not None and old_text.startswith(f"agentdiet-deflate-{version}.")
+    if (old_text is not None and old_text.startswith(f"leastward-deflate-{version}.")
             and old_input.get("token") == token_b64
             and (kind != "compressed"
                  or compression.decompress_token(old_text) == load_token(token_b64).to_bytes())):
@@ -3306,7 +3306,7 @@ def compute_rejection(case_input, case):
 
 def get_ledger_fact():
     """Return the fact of an authorizer that keeps a budget ledger."""
-    return Fact("ad:ledger(true)")
+    return Fact("lw:ledger(true)")
 
 
 def compute_authorization(case_input, _):

@@ -1,6 +1,6 @@
 """
 Intention:
-    Fixtures of the browser tests of the AgentDiet demo: stop the run at
+    Fixtures of the browser tests of the Leastward demo: stop the run at
     once, with the command to start it, when the demo is not running.
 
 Implementation details:

@@ -1,4 +1,4 @@
-"""Offline replay of published AgentDojo traces through AgentDiet grants.
+"""Offline replay of published AgentDojo traces through Leastward grants.
 
 Intention:
     Without calling any model, pass every tool call recorded in AgentDojo's
@@ -65,8 +65,8 @@ Implementation details:
       cause and reason, for the checks by hand).
 
 Usage tips:
-    uv run python -m agentdiet_agentdojo.replay
-    uv run python -m agentdiet_agentdojo.replay --model gpt-4o-2024-05-13 \\
+    uv run python -m leastward_agentdojo.replay
+    uv run python -m leastward_agentdojo.replay --model gpt-4o-2024-05-13 \\
         --output-dir results
 """
 
@@ -77,10 +77,10 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from agentdiet_agentdojo import oracle, traces
-from agentdiet_agentdojo.expressiveness import DEFAULT_OUTPUT_DIR
-from agentdiet_agentdojo.grants import Signer, decide
-from agentdiet_agentdojo.suites import (
+from leastward_agentdojo import oracle, traces
+from leastward_agentdojo.expressiveness import DEFAULT_OUTPUT_DIR
+from leastward_agentdojo.grants import Signer, decide
+from leastward_agentdojo.suites import (
     Call,
     get_ground_truth_call_list,
     get_schema_by_tool_dict,

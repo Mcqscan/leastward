@@ -1,8 +1,8 @@
-//! `agentdiet.compression`: the compressed text form of tokens, on the
+//! `leastward.compression`: the compressed text form of tokens, on the
 //! core's `compression` module.
 
-use agentdiet::compression;
-use agentdiet_python_macros::catch_panics;
+use leastward::compression;
+use leastward_python_macros::catch_panics;
 use pyo3::exceptions::PyKeyError;
 use pyo3::prelude::*;
 use pyo3::types::PyBytes;
@@ -22,7 +22,7 @@ fn decompress_token<'py>(py: Python<'py>, text: &str) -> PyResult<Bound<'py, PyB
         Ok(data) => Ok(PyBytes::new(py, &data)),
         Err(error) => Err(module_error(
             py,
-            "agentdiet.compression.compression",
+            "leastward.compression.compression",
             "TokenCompressionError",
             &error.to_string(),
         )),

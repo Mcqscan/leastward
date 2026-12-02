@@ -1,6 +1,6 @@
 """
 Intention:
-    Audit events of the AgentDiet profile: one structured record per token
+    Audit events of the Leastward profile: one structured record per token
     issued, caveat block appended, listing served, call decided, token
     rejected and request rejected, the same shape from every emitter (issuer, gateway, embedded
     server, harness), so that the delegation chain and every decision can
@@ -22,7 +22,7 @@ Implementation details:
     - kinds and their fields:
       - `token_issued` (issuer): `client`, `server`, `resource`, `tools`
         (the grant's rights, in order), `policies` (the issuer's caveat
-        block in the JSON form of `agentdiet.caveats.json_form`; the
+        block in the JSON form of `leastward.caveats.json_form`; the
         issuer's own caveat block emits no `block_appended`),
         `expires_at` (whole seconds, `Z`). Catalog tokens: `client`,
         `resource` None, `tools` and `policies` empty, and `catalog`
@@ -37,7 +37,7 @@ Implementation details:
       - `call_decided`: `call` (`server`, `tool`, `resource`,
         `arguments_hash`, and `arguments` when the operator opted in),
         `decision` (`allow` or `deny`); a denial adds `cause`
-        (`agentdiet.resource_server.DENIAL_CAUSE_LIST`), `reason` (the
+        (`leastward.resource_server.DENIAL_CAUSE_LIST`), `reason` (the
         text the agent got, without a deployment's prefix; absent for
         `unknown_tool`, answered as an unknown tool), `failed_checks`
         (`origin`, `type`, `path` where it applies, `reason`: the check's
@@ -47,7 +47,7 @@ Implementation details:
         grant) and, for `unprojectable`, `code` and
         `path`.
       - `token_rejected`: `class`
-        (`agentdiet.resource_server.REJECTION_CLASS_LIST`), `server`,
+        (`leastward.resource_server.REJECTION_CLASS_LIST`), `server`,
         `resource`; no `token` for `malformed_or_untrusted`.
       - `request_rejected`: a request with a verified token, refused
         before any decision because it cannot be read safely: `class`
@@ -64,23 +64,23 @@ Implementation details:
       (such a call is always refused as `out_of_range`). Plain, not keyed:
       a low-entropy argument (a yes/no, a small id) can be found by
       hashing the candidates.
-    - the events are built by the core library, in Rust (`agentdiet._core`,
+    - the events are built by the core library, in Rust (`leastward._core`,
       the crate's `audit` module); `PROFILE_VERSION` is the core's.
     - `build_*` functions are pure (they take `now`), so that the profile's
       audit vectors pin them; `Emitter` builds with the current time and
       hands each event to its sink. A sink that raises is logged (ERROR,
-      logger `agentdiet.audit`) and the request goes on, unless
+      logger `leastward.audit`) and the request goes on, unless
       `fail_closed`: then `AuditError` is raised, for the caller to refuse
       the request. Callers emit before forwarding a call or returning a
       token, so that fail-closed can stop it.
     - the default sink (`log_sink`) writes each event as one line of JSON
-      (no spaces, non-ASCII as is) at INFO on the `agentdiet.audit`
+      (no spaces, non-ASCII as is) at INFO on the `leastward.audit`
       logger.
     - `append_caveat_block` is the harness helper: it compiles a caveat
       block, appends it and emits `block_appended`.
 
 Usage tips:
-    from agentdiet.audit import audit
+    from leastward.audit import audit
 
     emitter = audit.Emitter(audit.GATEWAY, "https://gateway.example")
     emitter.listing_served(token, issuer.root_key_id, "orders", resource_uri,
@@ -106,13 +106,13 @@ import json
 import logging
 from datetime import UTC, datetime
 
-from agentdiet import _core
-from agentdiet.caveats import caveats as cv
-from agentdiet.caveats.model_base import to_json_form
-from agentdiet.tool_schema import tool_schema as ts
+from leastward import _core
+from leastward.caveats import caveats as cv
+from leastward.caveats.model_base import to_json_form
+from leastward.tool_schema import tool_schema as ts
 
 # the logger of the default sink and of sink failures
-logger = logging.getLogger("agentdiet.audit")
+logger = logging.getLogger("leastward.audit")
 
 # version of the profile the events follow
 PROFILE_VERSION = _core.PROFILE_VERSION
@@ -150,7 +150,7 @@ class AuditError(Exception):
 
 
 def log_sink(event_dict):
-    """Write an event as one JSON line at INFO on the `agentdiet.audit` logger."""
+    """Write an event as one JSON line at INFO on the `leastward.audit` logger."""
     logger.info(json.dumps(event_dict, ensure_ascii=False, separators=(",", ":")))
 
 

@@ -1,6 +1,6 @@
 """
 Intention:
-    Get the Biscuit token of one server behind an AgentDiet MCP (Model
+    Get the Biscuit token of one server behind an Leastward MCP (Model
     Context Protocol) gateway through the standard MCP authorization flow,
     inside the ADK (Agent Development Kit) agent process, instead of a token
     pasted in `.env`: discovery from the gateway, sign-in and consent in the
@@ -32,7 +32,7 @@ Implementation details:
       the single authorization response, then closes; an `error` response
       (e.g. the user denied) raises `OAuthFlowError`.
     - one token per gateway server (one resource URL), stored in
-      `$XDG_CACHE_HOME/agentdiet_adk/` (default `~/.cache`), one file per
+      `$XDG_CACHE_HOME/leastward_adk/` (default `~/.cache`), one file per
       gateway URL, mode 0600, with its expiry time. A token within
       `_EXPIRY_MARGIN_SECONDS` of its expiry counts as expired: the next
       request runs the flow again (no refresh tokens in v1 of the issuer).
@@ -43,14 +43,14 @@ Implementation details:
       the gateway verifies every request anyway.
 
 Usage tips:
-    login = login_from_env()          # AD_GATEWAY_URL, AD_OAUTH_CLIENT_ID,
-                                      # AD_OAUTH_REDIRECT_URI (optional)
+    login = login_from_env()          # LW_GATEWAY_URL, LW_OAUTH_CLIENT_ID,
+                                      # LW_OAUTH_REDIRECT_URI (optional)
     McpToolset(connection_params=StreamableHTTPConnectionParams(url=...),
                header_provider=login.header_provider)
     token_text = await login.get_access_token()     # compressed or plain
     Biscuit.from_bytes(compression.decompress_token(token_text),
                        await login.get_issuer_key_provider())
-    rm ~/.cache/agentdiet_adk/*.json  # forget the tokens
+    rm ~/.cache/leastward_adk/*.json  # forget the tokens
 """
 
 import asyncio
@@ -65,7 +65,7 @@ from pathlib import Path
 from urllib.parse import parse_qsl, quote, urlsplit
 
 import httpx2
-from agentdiet.biscuit import Algorithm, PublicKey
+from leastward.biscuit import Algorithm, PublicKey
 from mcp.client.auth import OAuthClientProvider, OAuthFlowError
 from mcp.shared.auth import (
     AuthorizationCodeResult,
@@ -76,7 +76,7 @@ from mcp.shared.auth import (
 
 PROTOCOL_VERSION = "2026-07-28"
 DEFAULT_REDIRECT_URI = "http://127.0.0.1:8765/callback"
-CLIENT_NAME = "AgentDiet ADK agents"
+CLIENT_NAME = "Leastward ADK agents"
 _EXPIRY_MARGIN_SECONDS = 60
 _CALLBACK_TIMEOUT_SECONDS = 300
 _HTTP_TIMEOUT_SECONDS = 30
@@ -85,7 +85,7 @@ _HTTP_TIMEOUT_SECONDS = 30
 def get_token_dir():
     """Return the folder of stored tokens."""
     cache_dir = os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache"
-    return Path(cache_dir) / "agentdiet_adk"
+    return Path(cache_dir) / "leastward_adk"
 
 
 class FileTokenStorage:
@@ -188,7 +188,7 @@ class LoopbackCallback:
 
     @staticmethod
     def _respond(writer, status, message):
-        body = f"<!doctype html><title>AgentDiet</title><p>{html.escape(message)}</p>".encode()
+        body = f"<!doctype html><title>Leastward</title><p>{html.escape(message)}</p>".encode()
         writer.write(f"HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\n"
                      f"Content-Length: {len(body)}\r\nConnection: close\r\n\r\n".encode() + body)
 
@@ -285,8 +285,8 @@ def _get_public_key(jwk_dict):
 def login_from_env():
     """Return a GatewayLogin configured by the environment.
 
-    `AD_GATEWAY_URL` (`http://<gateway>/<server>/mcp`), `AD_OAUTH_CLIENT_ID`
-    and optionally `AD_OAUTH_REDIRECT_URI`.
+    `LW_GATEWAY_URL` (`http://<gateway>/<server>/mcp`), `LW_OAUTH_CLIENT_ID`
+    and optionally `LW_OAUTH_REDIRECT_URI`.
     """
-    return GatewayLogin(os.environ["AD_GATEWAY_URL"], os.environ["AD_OAUTH_CLIENT_ID"],
-                        os.environ.get("AD_OAUTH_REDIRECT_URI", DEFAULT_REDIRECT_URI))
+    return GatewayLogin(os.environ["LW_GATEWAY_URL"], os.environ["LW_OAUTH_CLIENT_ID"],
+                        os.environ.get("LW_OAUTH_REDIRECT_URI", DEFAULT_REDIRECT_URI))

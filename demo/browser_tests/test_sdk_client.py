@@ -77,7 +77,7 @@ async def run_client(resource_uri, url_queue, redirect_queue):
                                           token_endpoint_auth_method="none",
                                           grant_types=["authorization_code"],
                                           response_types=["code"],
-                                          client_name="AgentDiet browser tests")
+                                          client_name="Leastward browser tests")
     client_info = OAuthClientInformationFull(client_id=CLIENT_ID,
                                              **client_metadata.model_dump())
 

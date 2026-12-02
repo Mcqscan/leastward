@@ -1,6 +1,6 @@
 """
 Intention:
-    A small sample MCP (Model Context Protocol) server for the AgentDiet
+    A small sample MCP (Model Context Protocol) server for the Leastward
     demo: in-memory notes behind the gateway, with the tool names the
     recipes use (`notes_list`, `notes_get`, `notes_create`,
     `notes_update`, `notes_delete`, `notes_share`).
@@ -16,7 +16,7 @@ Implementation details:
       Two notes are created at startup so listing shows something.
     - optional arguments are `int | None` / `str | None`, which Pydantic
       renders as `anyOf` with `null`, as most Python MCP servers do; the
-      agentdiet framework types them like their non-null branch.
+      leastward framework types them like their non-null branch.
     - every request must carry `Authorization: Bearer <NOTES_TOKEN>`, the
       gateway's credential for this server (401 otherwise), so only the
       gateway can call it.

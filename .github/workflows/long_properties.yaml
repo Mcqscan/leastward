@@ -1,6 +1,6 @@
-# Long run of the property tests of python/agentdiet: 10 000 examples per
+# Long run of the property tests of python/leastward: 10 000 examples per
 # property (HYPOTHESIS_PROFILE=long), the differential tests included; and
-# the fuzz targets of the Rust core (rust/agentdiet/fuzz: the JSON reader,
+# the fuzz targets of the Rust core (rust/leastward/fuzz: the JSON reader,
 # the compressed form both ways, schema reading, the projection, reading
 # blocks back, decimals of Python callers), 15 minutes each, with cargo-fuzz
 # on the nightly toolchain, from corpora seeded with the vectors.
@@ -31,7 +31,7 @@ jobs:
     timeout-minutes: 180
     defaults:
       run:
-        working-directory: python/agentdiet
+        working-directory: python/leastward
     env:
       HYPOTHESIS_PROFILE: long
       ALL: differential or not differential
@@ -40,7 +40,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
-      # builds the native module of agentdiet with the runner's Rust
+      # builds the native module of leastward with the runner's Rust
       - name: Install the workspace
         working-directory: .
         run: uv sync --locked --all-packages
@@ -85,7 +85,7 @@ jobs:
     timeout-minutes: 45
     defaults:
       run:
-        working-directory: rust/agentdiet
+        working-directory: rust/leastward
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Install the nightly toolchain and cargo-fuzz
@@ -106,4 +106,4 @@ jobs:
         if: failure()
         with:
           name: fuzz-${{ matrix.target }}-${{ strategy.job-index }}
-          path: rust/agentdiet/fuzz/artifacts
+          path: rust/leastward/fuzz/artifacts

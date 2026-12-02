@@ -33,7 +33,7 @@ import json
 
 import pytest
 import rfc8785
-from agentdiet.tool_schema import tool_schema as ts
+from leastward.tool_schema import tool_schema as ts
 from hypothesis import assume, given
 from hypothesis import strategies as st
 from strategies import (

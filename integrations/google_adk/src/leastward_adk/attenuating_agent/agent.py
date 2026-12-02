@@ -3,7 +3,7 @@ Intention:
     A Google ADK (Agent Development Kit) root agent that decides, per task,
     what each sub-agent may do: agent-driven attenuation, with no
     pre-configured sub-agents. For one MCP (Model Context Protocol) server,
-    behind an AgentDiet gateway (`../../../../../deployments/gateway`) or in embedded
+    behind an Leastward gateway (`../../../../../deployments/gateway`) or in embedded
     mode, the root agent reads the server's tools, splits the user's request into tasks
     and spawns a one-shot sub-agent per task, with the root Biscuit token
     narrowed to the tools and argument constraints the root agent chose for
@@ -24,7 +24,7 @@ Implementation details:
         but were left unconstrained (`unconstrained`), also logged, so the
         model can narrow its next grants. They do not stop the sub-agent.
     - `policies` is typed `list[ToolConstraints]`
-      (`agentdiet.caveats.caveats`), so the function declaration carries
+      (`leastward.caveats.caveats`), so the function declaration carries
       the schema of every constraint type; it is validated again before compiling
       (`TokenAttenuator.parse_policy_models`), since ADK passes arguments it
       cannot convert through as raw dicts.
@@ -52,22 +52,22 @@ Implementation details:
 
 Usage tips:
     # .env in this folder or a parent (gitignored), loaded by the adk CLI:
-    #   GOOGLE_API_KEY, AD_GATEWAY_URL (the server's MCP URL:
+    #   GOOGLE_API_KEY, LW_GATEWAY_URL (the server's MCP URL:
     #   http://<gateway>/<server>/mcp, or an embedded server's),
-    #   AD_OAUTH_CLIENT_ID, optionally AD_OAUTH_REDIRECT_URI
-    uv run adk run src/agentdiet_adk/attenuating_agent
+    #   LW_OAUTH_CLIENT_ID, optionally LW_OAUTH_REDIRECT_URI
+    uv run adk run src/leastward_adk/attenuating_agent
     tail -F /tmp/agents_log/agent.latest.log | grep -A20 "granted block"
 """
 
 import logging
 
-from agentdiet.caveats import json_form
-from agentdiet.caveats.caveats import ToolConstraints
+from leastward.caveats import json_form
+from leastward.caveats.caveats import ToolConstraints
 from google.adk.agents import LlmAgent
 from google.adk.tools import FunctionTool, ToolContext
 
-from agentdiet_adk.gateway_login import login_from_env
-from agentdiet_adk.gateway_tokens import POLICIES_HELP, TokenAttenuator, run_sub_agent
+from leastward_adk.gateway_login import login_from_env
+from leastward_adk.gateway_tokens import POLICIES_HELP, TokenAttenuator, run_sub_agent
 
 MODEL = "gemini-3.5-flash"
 SUB_AGENT_NAME = "sub_agent"

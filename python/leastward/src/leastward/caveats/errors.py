@@ -1,7 +1,7 @@
 """
 Intention:
     Error codes of the policies the compiler refuses. Every refusal of
-    `agentdiet.caveats` (parsing the JSON form, the constraints' own
+    `leastward.caveats` (parsing the JSON form, the constraints' own
     parameter checks, compiling against the tools' schemas) raises a
     `PolicyError` whose `code` says why, so callers (the issuer, Studio,
     conformance runners) can tell the reasons apart without reading the
@@ -17,7 +17,7 @@ Implementation details:
       only policies built in Python reach it.
 
 Usage tips:
-    from agentdiet.caveats import errors
+    from leastward.caveats import errors
 
     try:
         cv.compile_grant_block(policy_list, schema_dict)

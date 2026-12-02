@@ -1,9 +1,9 @@
 """
 Intention:
-    Conformance runner of the AgentDiet profile vectors: load every case of
+    Conformance runner of the Leastward profile vectors: load every case of
     `spec/vectors/<family>/<case>.json` and check that the implementation
     gives its `expected` result, using nothing but the vector files and the
-    public API of `agentdiet`. It is the model for the runners of other
+    public API of `leastward`. It is the model for the runners of other
     implementations (TypeScript first): each family below says which
     operation of the profile it calls and how it compares.
 
@@ -43,7 +43,7 @@ Implementation details:
         equals `expected.class`;
       - authorization: `ts.authorize_call` (or `ts.authorize_listing` when
         `listing` is true) with the default policies and the compiler check,
-        and `ad:ledger(true)` when `ledger` is true;
+        and `lw:ledger(true)` when `ledger` is true;
         the decision and the failed checks (origin and source, sorted). For
         a denied call, also `rs.authorize_call`: the text of its
         `CallDeniedError` as `reason`, or of its `TokenError` as
@@ -111,9 +111,9 @@ from datetime import datetime
 from pathlib import Path
 
 import pytest
-from agentdiet import compression
-from agentdiet.audit import audit
-from agentdiet.biscuit import (
+from leastward import compression
+from leastward.audit import audit
+from leastward.biscuit import (
     Algorithm,
     AuthorizationError,
     Biscuit,
@@ -122,12 +122,12 @@ from agentdiet.biscuit import (
     PrivateKey,
     PublicKey,
 )
-from agentdiet.caveats import caveats as cv
-from agentdiet.caveats import decompiler as dc
-from agentdiet.caveats import errors, json_form
-from agentdiet.resource_server import listing
-from agentdiet.resource_server import resource_server as rs
-from agentdiet.tool_schema import tool_schema as ts
+from leastward.caveats import caveats as cv
+from leastward.caveats import decompiler as dc
+from leastward.caveats import errors, json_form
+from leastward.resource_server import listing
+from leastward.resource_server import resource_server as rs
+from leastward.tool_schema import tool_schema as ts
 
 VECTOR_DIR = Path(__file__).resolve().parents[3] / "spec" / "vectors"
 FAMILY_LIST = ["normalization", "projection", "compilation", "authorization", "decompilation",
@@ -287,7 +287,7 @@ def test_authorization(case):
     token = load_token(case_input)
     fact_list = [get_resource_fact(case_input["resource"])]
     if case_input.get("ledger"):
-        fact_list.append(Fact("ad:ledger(true)"))
+        fact_list.append(Fact("lw:ledger(true)"))
     option_dict = {"extra_fact_list": fact_list, "now": parse_time(case_input["time"])}
     try:
         if case_input.get("listing"):

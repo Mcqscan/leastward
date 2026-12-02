@@ -16,7 +16,7 @@ Implementation details:
       (`ts.authorize_call`, `rs.authorize_call`) over the default
       authorizer limit (20 ms) is marked `!`, not `rs.decide_call`, which
       runs two; a header line over 8190 bytes too.
-    - sizes are given plain and compressed (`agentdiet.compression`): the
+    - sizes are given plain and compressed (`leastward.compression`): the
       token's bytes and its header line in each form.
     - measures run again later (`reruns` of the JSON) are named under the
       run's description, with their commit and date.
@@ -27,15 +27,15 @@ Implementation details:
       elsewhere, colors in fixed order.
 
 Usage tips:
-    uv run python -m agentdiet_overhead.report --machine laptop-i7-10750h
-    uv run --group plots python -m agentdiet_overhead.report --machine laptop-i7-10750h --plots
+    uv run python -m leastward_overhead.report --machine laptop-i7-10750h
+    uv run --group plots python -m leastward_overhead.report --machine laptop-i7-10750h --plots
 """
 
 import argparse
 import json
 from pathlib import Path
 
-from agentdiet_overhead.run import DEFAULT_OUTPUT_DIR
+from leastward_overhead.run import DEFAULT_OUTPUT_DIR
 
 README_PATH = Path(__file__).resolve().parents[2] / "README.md"
 START_MARKER = "<!-- results:start -->"
@@ -124,7 +124,7 @@ def render_metadata(result):
                     f"{machine['logical_cpus']} logical CPUs, {memory_text}, "
                     f"governor `{machine['cpu_governor']}`; {metadata['os']['platform']}; "
                     f"{metadata['python']['implementation']} {metadata['python']['version']}; "
-                    f"agentdiet {version_dict['agentdiet']} at `{commit}`{dirty_text}, "
+                    f"leastward {version_dict['leastward']} at `{commit}`{dirty_text}, "
                     f"biscuit-rust {version_dict['biscuit_rust']}; {metadata['date']}.")
     rerun_text = "".join(
         f" Rerun at `{(rerun['metadata']['git']['commit'] or '')[:7]}`"

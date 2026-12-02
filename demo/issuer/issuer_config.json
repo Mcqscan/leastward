@@ -1,7 +1,7 @@
 {
   "public_url": "http://localhost:8200",
   "signing_keys": [
-    {"root_key_id": 1, "private_key_env": "AD_ISSUER_SIGNING_KEY", "active": true}
+    {"root_key_id": 1, "private_key_env": "LW_ISSUER_SIGNING_KEY", "active": true}
   ],
   "gateway": {
     "public_base_url": "http://localhost:8100",
@@ -15,11 +15,11 @@
   },
   "policy_file": "rights.json",
   "max_lifetime_seconds": 28800,
-  "session_secret_env": "AD_ISSUER_SESSION_SECRET",
+  "session_secret_env": "LW_ISSUER_SESSION_SECRET",
   "idp": {
-    "issuer": "http://keycloak:8080/realms/agentdiet",
-    "client_id": "ad-issuer",
-    "client_secret_env": "AD_ISSUER_IDP_CLIENT_SECRET",
+    "issuer": "http://keycloak:8080/realms/leastward",
+    "client_id": "lw-issuer",
+    "client_secret_env": "LW_ISSUER_IDP_CLIENT_SECRET",
     "groups_claim": "groups"
   },
   "clients": [

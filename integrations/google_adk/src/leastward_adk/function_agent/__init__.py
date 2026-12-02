@@ -1,7 +1,7 @@
 """
 Intention:
     ADK agent package: exposes `agent.root_agent`, the agent whose tools are
-    local Python functions authorized by an AgentDiet token, so `adk run` /
+    local Python functions authorized by an Leastward token, so `adk run` /
     `adk web` can load it.
 
 Implementation details:
@@ -9,7 +9,7 @@ Implementation details:
       convention it expects.
 
 Usage tips:
-    uv run adk run src/agentdiet_adk/function_agent
+    uv run adk run src/leastward_adk/function_agent
 """
 
 from . import agent as agent  # ADK loads the package and reads .agent

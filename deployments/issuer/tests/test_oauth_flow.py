@@ -32,12 +32,12 @@ import json
 
 import httpx
 import pytest
-from agentdiet import compression
-from agentdiet.caveats import caveats as cv
-from agentdiet_issuer import oauth
-from agentdiet_issuer.app import create_app
-from agentdiet_issuer.config_loader import ClientConfig, load_config
-from agentdiet_issuer.oauth import (
+from leastward import compression
+from leastward.caveats import caveats as cv
+from leastward_issuer import oauth
+from leastward_issuer.app import create_app
+from leastward_issuer.config_loader import ClientConfig, load_config
+from leastward_issuer.oauth import (
     CODE_LIFETIME_SECONDS,
     REQUEST_LIFETIME_SECONDS,
     RequestNotFoundError,
@@ -199,7 +199,7 @@ def test_session_cookie_and_framing_headers(issuer):
     response = issuer.get(start_authorization(issuer, code_challenge).headers["location"],
                           follow_redirects=False)
     cookie = response.headers["set-cookie"].lower()
-    assert "ad_issuer_session=" in cookie
+    assert "lw_issuer_session=" in cookie
     assert "httponly" in cookie
     assert "secure" in cookie
     assert "samesite=lax" in cookie

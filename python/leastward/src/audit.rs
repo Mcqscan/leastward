@@ -1,15 +1,15 @@
-//! `agentdiet.audit`: the event builders, on the core's `audit` module. The
+//! `leastward.audit`: the event builders, on the core's `audit` module. The
 //! Python module keeps the sinks and the `Emitter`; the events come back as
 //! Python dicts.
 
-use agentdiet::audit::{self, EmitterInfo, Issuance, RequestRejectionClass, TokenInfo};
-use agentdiet::authorization::Origin;
-use agentdiet::date;
-use agentdiet::errors::ProjectionCode;
-use agentdiet::json::Value;
-use agentdiet::projection::python_str_repr;
-use agentdiet::resource_server::{CallDecision, DenialCause, FailedCheck, RejectionClass};
-use agentdiet_python_macros::catch_panics;
+use leastward::audit::{self, EmitterInfo, Issuance, RequestRejectionClass, TokenInfo};
+use leastward::authorization::Origin;
+use leastward::date;
+use leastward::errors::ProjectionCode;
+use leastward::json::Value;
+use leastward::projection::python_str_repr;
+use leastward::resource_server::{CallDecision, DenialCause, FailedCheck, RejectionClass};
+use leastward_python_macros::catch_panics;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyString;
@@ -98,7 +98,7 @@ fn date_from_py(moment: &Bound<'_, PyAny>) -> PyResult<u64> {
         .map_err(|_| PyValueError::new_err("expires_at must be an aware datetime after 1970"))
 }
 
-fn optional_path(value: &Bound<'_, PyAny>) -> PyResult<Option<Vec<agentdiet::schema::PathStep>>> {
+fn optional_path(value: &Bound<'_, PyAny>) -> PyResult<Option<Vec<leastward::schema::PathStep>>> {
     if value.is_none() {
         return Ok(None);
     }

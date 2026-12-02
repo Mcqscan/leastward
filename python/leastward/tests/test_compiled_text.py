@@ -20,11 +20,11 @@ Usage tips:
 """
 
 import pytest
-from agentdiet.biscuit import BlockBuilder, Check, KeyPair
-from agentdiet.caveats import caveats as cv
-from agentdiet.caveats import decompiler as dc
-from agentdiet.caveats import json_form
-from agentdiet.tool_schema import tool_schema as ts
+from leastward.biscuit import BlockBuilder, Check, KeyPair
+from leastward.caveats import caveats as cv
+from leastward.caveats import decompiler as dc
+from leastward.caveats import json_form
+from leastward.tool_schema import tool_schema as ts
 
 SERVER_NAME = "mail"
 TOOL_NAME = "send"

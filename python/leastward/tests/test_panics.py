@@ -2,7 +2,7 @@
 Intention:
     Tests that a defect of the native core cannot get past the callers'
     `except Exception` handlers: a Rust panic in any call of the package
-    raises `agentdiet.InternalError`, an `Exception` (pyo3's own
+    raises `leastward.InternalError`, an `Exception` (pyo3's own
     `PanicException` is a `BaseException`). Inputs that used to panic or
     crash no longer do: a dict changed by Python code that the binding runs
     while it reads the dict (a property, a `Decimal` or `datetime` subclass),
@@ -23,10 +23,10 @@ import decimal
 import threading
 
 import pytest
-from agentdiet import InternalError, _core
-from agentdiet.biscuit import AuthorizerBuilder, BiscuitBuilder, KeyPair
-from agentdiet.resource_server import resource_server as rs
-from agentdiet.tool_schema import tool_schema as ts
+from leastward import InternalError, _core
+from leastward.biscuit import AuthorizerBuilder, BiscuitBuilder, KeyPair
+from leastward.resource_server import resource_server as rs
+from leastward.tool_schema import tool_schema as ts
 
 
 def test_panic_raises_internal_error():

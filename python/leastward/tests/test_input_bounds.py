@@ -27,10 +27,10 @@ import textwrap
 from decimal import Decimal
 
 import pytest
-from agentdiet.biscuit import DataLogError, Fact
-from agentdiet.caveats import caveats as cv
-from agentdiet.caveats import errors
-from agentdiet.tool_schema import tool_schema as ts
+from leastward.biscuit import DataLogError, Fact
+from leastward.caveats import caveats as cv
+from leastward.caveats import errors
+from leastward.tool_schema import tool_schema as ts
 
 STACK_SIZE = 1 << 20
 DEPTH = 1000
@@ -42,8 +42,8 @@ def run_in_small_thread(body):
         import sys
         import threading
 
-        from agentdiet import _core
-        from agentdiet.tool_schema import tool_schema as ts
+        from leastward import _core
+        from leastward.tool_schema import tool_schema as ts
 
         def nest(value, count, wrap):
             for _ in range(count):

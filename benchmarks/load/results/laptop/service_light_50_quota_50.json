@@ -8,7 +8,7 @@
     "governor": "powersave",
     "os": "Linux-6.8.0-151-generic-x86_64-with-glibc2.39",
     "python": "3.11.13",
-    "agentdiet": "0.1.0",
+    "leastward": "0.1.0",
     "git": {
       "commit": "7e5959c4a2f3a235400328bfe9e7ade61ba4bc00",
       "dirty": false

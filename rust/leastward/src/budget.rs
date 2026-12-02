@@ -7,7 +7,7 @@
 //!   statement: the facts of each block, the head of each of its rules,
 //!   and its expiry (the earliest check of the expiry shape,
 //!   `compiler::is_expiry_check`, rendered alone).
-//! - A declaration is a fact `ad:budget(S, T, PATH, MAX)` of a block; those
+//! - A declaration is a fact `lw:budget(S, T, PATH, MAX)` of a block; those
 //!   of the called server and tool give the call's entries, in chain order
 //!   (the authority block first), in the order written within a block. Two
 //!   declarations of one block on one path are one entry, of the smallest
@@ -153,7 +153,7 @@ fn get_expiry(source: &str) -> Option<u64> {
     date::parse_datalog_date(text).ok()
 }
 
-/// Whether a block states `ad:ledger`, as a fact or a rule's head.
+/// Whether a block states `lw:ledger`, as a fact or a rule's head.
 pub fn states_ledger(block: &BlockContent) -> bool {
     block
         .fact_list

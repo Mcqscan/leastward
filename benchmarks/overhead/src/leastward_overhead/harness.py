@@ -18,13 +18,13 @@ Implementation details:
       smoke run of the tests.
     - `get_metadata`: CPU model (`/proc/cpuinfo`, else `platform`), logical
       CPUs, memory, CPU frequency governor when Linux exposes it, OS and
-      kernel, Python and agentdiet versions, the biscuit-rust version the
+      kernel, Python and leastward versions, the biscuit-rust version the
       core is built on (read from the repository's `Cargo.lock`, None when
       it is not found), the repository's git commit and whether the tree had changes, the
       date, and the harness settings.
 
 Usage tips:
-    from agentdiet_overhead.harness import FULL_SETTINGS, measure
+    from leastward_overhead.harness import FULL_SETTINGS, measure
     stats = measure(lambda: sum(range(100)), FULL_SETTINGS)
     stats["median_us"]
 """
@@ -170,7 +170,7 @@ def get_metadata(machine_name, settings):
             "version": platform.python_version(),
         },
         "versions": {
-            "agentdiet": importlib.metadata.version("agentdiet"),
+            "leastward": importlib.metadata.version("leastward"),
             "biscuit_rust": _get_biscuit_rust_version(),
         },
         "git": {"commit": commit, "dirty": is_dirty},

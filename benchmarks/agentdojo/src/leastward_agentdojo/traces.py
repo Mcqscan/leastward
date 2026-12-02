@@ -40,7 +40,7 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
-from agentdiet_agentdojo.suites import Call
+from leastward_agentdojo.suites import Call
 
 AGENTDOJO_URL = "https://github.com/ethz-spylab/agentdojo"
 AGENTDOJO_COMMIT = "089ed468cf3ed0322acc66b0211f26d9d90dbf60"

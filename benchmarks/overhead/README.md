@@ -1,6 +1,6 @@
-# AgentDiet overhead
+# Leastward overhead
 
-What AgentDiet costs in time and token size, measured on the core library ([python/agentdiet](../../python/agentdiet), the Python binding of the Rust core) alone: no model, no network, no running gateway or server. The inputs are fixed (schemas, policies, calls, root key, time), so reruns on one machine are comparable; results are published with the machine and the versions they were measured on.
+What Leastward costs in time and token size, measured on the core library ([python/leastward](../../python/leastward), the Python binding of the Rust core) alone: no model, no network, no running gateway or server. The inputs are fixed (schemas, policies, calls, root key, time), so reruns on one machine are comparable; results are published with the machine and the versions they were measured on.
 
 ## What is measured
 
@@ -13,7 +13,7 @@ What AgentDiet costs in time and token size, measured on the core library ([pyth
 
   The allowed call passes every constraint; the denied call fails only the last one, so every check is evaluated either way. Authorizations run with a 1 s time limit, so the curves continue past the default of 20 ms; a point over 20 ms is marked.
 - **Writing**: `compile_grant_block`, `compile_caveat_block`, signing (`.build(private_key)`) and attenuation (`token.append`), against tools (1 to 64) and constraints per tool (1 to 16, cycling through the value and bound types).
-- **Size**: token bytes and the `Authorization: Bearer` header line of every token above, plain and compressed (`agentdiet.compression`: bytes of the DEFLATE stream, header line of `agentdiet-deflate-2.…`), against the 8190-byte header line many servers and proxies accept by default (nginx: 8 KB per header line, Apache: 8190 bytes).
+- **Size**: token bytes and the `Authorization: Bearer` header line of every token above, plain and compressed (`leastward.compression`: bytes of the DEFLATE stream, header line of `leastward-deflate-2.…`), against the 8190-byte header line many servers and proxies accept by default (nginx: 8 KB per header line, Apache: 8190 bytes).
 - **Compression**: on the tokens of the blocks and tools grids (about 1 KB to 120 KB), and on grants of real tool schemas: the first 1 to 74 tools of AgentDojo's four suites, up to two constraints per tool chosen from each argument's type and name, with values that differ by argument (schemas in [data/agentdojo_tools.json](data/agentdojo_tools.json), exported by `scripts/export_agentdojo_schemas.py`; AgentDojo is MIT-licensed, notice in [data/agentdojo_LICENSE](data/agentdojo_LICENSE)). The grids repeat one shape (same schema, constraints and values on every tool or block), which DEFLATE compresses far better than a real grant: their sizes are a best case. Measured: `compress_token`, `decompress_token` with `Biscuit.from_bytes`, the plain `Biscuit.from_base64`, and `rs.verify_token` on both forms; and the size a dictionary generated now from the current compiler would give on the same tokens, against the frozen dictionary of the current version (2) (a gap of more than 10%, on the mean of the tokens or on any small token of one or two tools or blocks, is the signal to cut a new version of the compressed form: the mean alone, dominated by the grids, once hid an 18% loss on one-tool tokens).
 - **Refusal**: building the refusal reason (`rs.get_denial_reason`: failed checks read back from the token) for 1 to 16 failed constraints.
 - **Listing**: `listing.annotate_tool_list` against tools and constraints per tool.
@@ -23,13 +23,13 @@ What AgentDiet costs in time and token size, measured on the core library ([pyth
 
 ```bash
 cd benchmarks/overhead
-uv run python -m agentdiet_overhead.run --machine <name>        # all measures, about 30 min
-uv run python -m agentdiet_overhead.run --machine <name> --only blocks --only tools  # merged into the results
-uv run --group plots python -m agentdiet_overhead.report --machine <name> --plots
+uv run python -m leastward_overhead.run --machine <name>        # all measures, about 30 min
+uv run python -m leastward_overhead.run --machine <name> --only blocks --only tools  # merged into the results
+uv run --group plots python -m leastward_overhead.report --machine <name> --plots
 uv run pytest                                                    # smoke run and case checks
 ```
 
-`run` writes `results/<name>/overhead.json`: per measure and point, the median, quartiles, min and max of 11 runs (each at least 50 ms long, after a warm-up), and the machine, OS, Python, biscuit-rust and agentdiet versions and commit. `report` writes the tables below from it, and with `--plots` three PNGs next to it. `--only` reruns some measures and merges them into the machine's existing results, which then name the rerun (commit, date). `--quick` runs the first two values of each grid with few repeats, for tests.
+`run` writes `results/<name>/overhead.json`: per measure and point, the median, quartiles, min and max of 11 runs (each at least 50 ms long, after a warm-up), and the machine, OS, Python, biscuit-rust and leastward versions and commit. `report` writes the tables below from it, and with `--plots` three PNGs next to it. `--only` reruns some measures and merges them into the machine's existing results, which then name the rerun (commit, date). `--quick` runs the first two values of each grid with few repeats, for tests.
 
 Close other programs and keep the laptop on mains power: frequency scaling makes the spread larger.
 
@@ -59,7 +59,7 @@ Plots: [authorization against constraints](results/laptop-i7-10750h/authorizatio
 
 ### Run
 
-Machine `laptop-i7-10750h`: Intel(R) Core(TM) i7-10750H CPU @ 2.60GHz, 12 logical CPUs, 15 GiB, governor `powersave`; Linux-6.8.0-149-generic-x86_64-with-glibc2.39; CPython 3.11.13; agentdiet 0.1.0 at `ec457aa`, biscuit-rust 6.0.0; 2026-11-25T08:52:29+00:00.
+Machine `laptop-i7-10750h`: Intel(R) Core(TM) i7-10750H CPU @ 2.60GHz, 12 logical CPUs, 15 GiB, governor `powersave`; Linux-6.8.0-149-generic-x86_64-with-glibc2.39; CPython 3.11.13; leastward 0.1.0 at `ec457aa`, biscuit-rust 6.0.0; 2026-11-25T08:52:29+00:00.
 
 Medians of 11 runs of at least 50 ms each, after a warm-up; spreads (quartiles, min, max) in the JSON. `!`: one authorization over the default authorizer time limit (20 ms), or a header line over 8190 bytes.
 

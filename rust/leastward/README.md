@@ -1,13 +1,13 @@
-# agentdiet (Rust core)
+# leastward (Rust core)
 
-The reference implementation of the [AgentDiet profile](../../spec/profile.md),
+The reference implementation of the [Leastward profile](../../spec/profile.md),
 on the `biscuit-auth` crate (6.0.0): schema reading, projection of calls, the
 caveat compiler, authorization, the budgets a call spends, reading blocks back,
 refusal and listing texts, compressed tokens and audit events. The module map is in
 [`src/lib.rs`](src/lib.rs).
 
 The crate is not published (`publish = false`): its one user is the Python
-binding ([python/agentdiet](../../python/agentdiet)), and its Rust API may
+binding ([python/leastward](../../python/leastward)), and its Rust API may
 change with any commit. Rust 1.85 or later (the workspace's `rust-version`).
 
 ## Tests
@@ -15,9 +15,9 @@ change with any commit. Rust 1.85 or later (the workspace's `rust-version`).
 From the repository root:
 
 ```bash
-cargo test -p agentdiet                                    # unit tests and the vectors
-cargo test -p agentdiet --test vectors                     # the profile's vectors only
-VECTOR_FILTER=forged cargo test -p agentdiet --test vectors   # cases whose name holds the text
+cargo test -p leastward                                    # unit tests and the vectors
+cargo test -p leastward --test vectors                     # the profile's vectors only
+VECTOR_FILTER=forged cargo test -p leastward --test vectors   # cases whose name holds the text
 cargo clippy --workspace --all-targets --locked -- -D warnings
 ```
 
@@ -30,11 +30,11 @@ generated from the Rust types; `cargo test` fails when it is out of date
 (`json_schema_is_up_to_date`). To write it again:
 
 ```bash
-AGENTDIET_WRITE_SCHEMA=1 cargo test -p agentdiet json_schema_is_up_to_date
+LEASTWARD_WRITE_SCHEMA=1 cargo test -p leastward json_schema_is_up_to_date
 ```
 
 then regenerate the Python constraint classes from it
-(`scripts/generate_models.py` in `python/agentdiet`).
+(`scripts/generate_models.py` in `python/leastward`).
 
 ## Fuzzing
 
@@ -45,8 +45,8 @@ They need the nightly toolchain and `cargo-fuzz`:
 ```bash
 rustup toolchain install nightly --profile minimal
 cargo install cargo-fuzz --locked --version 0.13.2
-python3 rust/agentdiet/fuzz/seed_corpus.py     # corpora seeded from the vectors
-cd rust/agentdiet
+python3 rust/leastward/fuzz/seed_corpus.py     # corpora seeded from the vectors
+cd rust/leastward
 cargo +nightly fuzz run schema -- -max_total_time=180 -timeout=10 -malloc_limit_mb=256
 cargo +nightly fuzz run schema fuzz/artifacts/schema/<file>   # replay a failing input
 ```
@@ -63,7 +63,7 @@ for 15 minutes, with the same limits, and keep the failing input. `fuzz/corpus` 
 - **No panic from input.** Every `expect`, index and slice on data derived
   from input rests on an invariant checked just before it. Builds keep
   `panic = "unwind"`: a panic from a defect reaches the binding, which raises
-  `agentdiet.InternalError` instead of aborting the process.
+  `leastward.InternalError` instead of aborting the process.
 - **Bounded recursion.** A stack overflow aborts the process, so every
   recursion on input is bounded before it recurses: JSON text at
   `HARD_MAX_DEPTH` (1,000; request bodies refused past `MAX_DEPTH`, 64),

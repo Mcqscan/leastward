@@ -8,11 +8,11 @@
 //! Every entry point must return without panicking: text and bytes, with
 //! the request options and the lenient ones.
 //!
-//! Usage: `cargo +nightly fuzz run json_reader` in `rust/agentdiet`.
+//! Usage: `cargo +nightly fuzz run json_reader` in `rust/leastward`.
 
 #![no_main]
 
-use agentdiet::json::{self, ReadOptions, Value, MAX_INTEGER_DIGITS};
+use leastward::json::{self, ReadOptions, Value, MAX_INTEGER_DIGITS};
 use libfuzzer_sys::fuzz_target;
 
 fn same_value(core: &Value, other: &serde_json::Value) -> bool {

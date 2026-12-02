@@ -35,11 +35,11 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
-from agentdiet.caveats import caveats as cv
-from agentdiet.caveats import json_form
+from leastward.caveats import caveats as cv
+from leastward.caveats import json_form
 from pydantic import TypeAdapter, ValidationError
 
-CORE_SCHEMA_PATH = (Path(__file__).resolve().parents[3] / "rust" / "agentdiet" / "schema"
+CORE_SCHEMA_PATH = (Path(__file__).resolve().parents[3] / "rust" / "leastward" / "schema"
                     / "policy.schema.json")
 
 def make_policy(constraint):

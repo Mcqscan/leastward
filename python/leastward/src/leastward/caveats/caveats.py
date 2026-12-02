@@ -2,7 +2,7 @@
 Intention:
     Caveat model: a typed vocabulary for restricting MCP (Model Context
     Protocol) tool calls, compiled into Biscuit Datalog blocks that work
-    with the `mcp:*` facts projected by `agentdiet.tool_schema`.
+    with the `mcp:*` facts projected by `leastward.tool_schema`.
     Constraints restrict one argument path; a `ToolPolicy` scopes
     constraints to one server + tool. The same policies compile either into
     an attenuation block (`compile_caveat_block`, no private key needed) or
@@ -23,12 +23,12 @@ Intention:
 
 Implementation details:
     - the constraint classes are generated from the core's JSON Schema
-      (`agentdiet.caveats.models`, `scripts/generate_models.py`): pydantic
+      (`leastward.caveats.models`, `scripts/generate_models.py`): pydantic
       models named after the JSON form's types, with its field names,
       built by keyword (`AtMost(path=["amount"], max=Decimal("100"))`),
       frozen, validated and normalised by the core at construction (a
       malformed constraint raises `errors.PolicyError` with its code).
-    - every function wraps the core library, in Rust (`agentdiet._core`, the
+    - every function wraps the core library, in Rust (`leastward._core`, the
       crate's `compiler` and `messages` modules); constraints and policies
       cross as their JSON form. Compilation releases the GIL.
     - constraints are checked against the tool's `inputSchema` at compile
@@ -39,8 +39,8 @@ Implementation details:
       `mcp:schema(server, tool, hash)` per policy, which also denies the
       tools the block does not name; then the guarded conditions of each
       policy, then the expiry check. Grant blocks also hold
-      `ad:compiler(COMPILER_VERSION)`, the user and one `right` per policy.
-    - a budget compiles to a declaration, `ad:budget(server, tool, path,
+      `lw:compiler(COMPILER_VERSION)`, the user and one `right` per policy.
+    - a budget compiles to a declaration, `lw:budget(server, tool, path,
       max)` (`"calls"` for `MaxCalls`), and to the ledger presence check of
       its policy, which only a server keeping a ledger passes; a required
       `TotalAtMost` also requires its argument. Two budgets of one block on
@@ -56,7 +56,7 @@ Implementation details:
 
 Usage tips:
     from decimal import Decimal
-    from agentdiet.caveats import caveats as cv
+    from leastward.caveats import caveats as cv
 
     policy_list = [
         cv.ToolPolicy(server="orders.b.com", tool="query_orders", constraints=[
@@ -79,8 +79,8 @@ Usage tips:
     # {'maximum': 5}
 """
 
-from agentdiet import _core
-from agentdiet._core import (
+from leastward import _core
+from leastward._core import (
     format_path,
     get_guarded_code,
     get_projection_check,
@@ -89,9 +89,9 @@ from agentdiet._core import (
     is_projection_check,
     is_resource_check,
 )
-from agentdiet.caveats import errors
-from agentdiet.caveats.model_base import to_json_form
-from agentdiet.caveats.models import (
+from leastward.caveats import errors
+from leastward.caveats.model_base import to_json_form
+from leastward.caveats.models import (
     Absent,
     AllItemsIn,
     AtLeast,
@@ -115,7 +115,7 @@ from agentdiet.caveats.models import (
     UrlHostIn,
 )
 
-# version of the compiler, written in grant blocks as `ad:compiler`
+# version of the compiler, written in grant blocks as `lw:compiler`
 COMPILER_VERSION = _core.COMPILER_VERSION
 # oldest projection emitting every fact the compiled checks read
 REQUIRED_PROJECTION_VERSION = _core.REQUIRED_PROJECTION_VERSION

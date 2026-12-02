@@ -1,7 +1,7 @@
 """Run the overhead benchmarks of the core library and write the results.
 
 Intention:
-    Measure what AgentDiet costs in time and size on the core library
+    Measure what Leastward costs in time and size on the core library
     alone (no model, no network, no deployment), on fixed inputs, and
     write the results with the machine and versions they were measured
     on:
@@ -19,7 +19,7 @@ Intention:
       (`.build`), attenuation (`token.append`), against tools and
       constraints per tool;
     - size: token bytes, base64 characters and the `Authorization: Bearer`
-      header line, plain and compressed (`agentdiet.compression`: bytes of
+      header line, plain and compressed (`leastward.compression`: bytes of
       the DEFLATE stream, header line of the compressed form), recorded
       with every token of the grids;
     - compression: on the tokens of the blocks and tools grids, and on
@@ -66,7 +66,7 @@ Implementation details:
       bound, 20, whatever the call holds). Ratios are measured over
       model.
     - the fresh dictionary is built by the library's generator
-      (`python/agentdiet/scripts/generate_dictionary.py`, loaded by path:
+      (`python/leastward/scripts/generate_dictionary.py`, loaded by path:
       it is a script, not part of the package).
     - `--quick`: the first two values of each grid, `QUICK_SETTINGS`, no
       limit points; for the tests.
@@ -79,11 +79,11 @@ Implementation details:
       `constraints` is rerun).
 
 Usage tips:
-    uv run python -m agentdiet_overhead.run --machine laptop-i7-10750h
-    uv run python -m agentdiet_overhead.run --machine laptop-i7-10750h --only blocks
-    uv run python -m agentdiet_overhead.run --machine laptop-i7-10750h --only compression
-    uv run python -m agentdiet_overhead.run --quick --output-dir /tmp/overhead
-    Then `uv run --group plots python -m agentdiet_overhead.report` for the
+    uv run python -m leastward_overhead.run --machine laptop-i7-10750h
+    uv run python -m leastward_overhead.run --machine laptop-i7-10750h --only blocks
+    uv run python -m leastward_overhead.run --machine laptop-i7-10750h --only compression
+    uv run python -m leastward_overhead.run --quick --output-dir /tmp/overhead
+    Then `uv run --group plots python -m leastward_overhead.report` for the
     README tables and the plots.
 """
 
@@ -97,19 +97,19 @@ import zlib
 from datetime import timedelta
 from pathlib import Path
 
-from agentdiet import compression
-from agentdiet.biscuit import AuthorizationError, Biscuit, Fact
-from agentdiet.caveats import caveats as cv
-from agentdiet.caveats import errors as er
-from agentdiet.resource_server import listing
-from agentdiet.resource_server import resource_server as rs
-from agentdiet.tool_schema import tool_schema as ts
+from leastward import compression
+from leastward.biscuit import AuthorizationError, Biscuit, Fact
+from leastward.caveats import caveats as cv
+from leastward.caveats import errors as er
+from leastward.resource_server import listing
+from leastward.resource_server import resource_server as rs
+from leastward.tool_schema import tool_schema as ts
 
-from agentdiet_overhead import cases
-from agentdiet_overhead.harness import FULL_SETTINGS, QUICK_SETTINGS, get_metadata, measure
+from leastward_overhead import cases
+from leastward_overhead.harness import FULL_SETTINGS, QUICK_SETTINGS, get_metadata, measure
 
 DEFAULT_OUTPUT_DIR = Path(__file__).resolve().parents[2] / "results"
-DICTIONARY_GENERATOR_PATH = (Path(__file__).resolve().parents[4] / "python" / "agentdiet"
+DICTIONARY_GENERATOR_PATH = (Path(__file__).resolve().parents[4] / "python" / "leastward"
                              / "scripts" / "generate_dictionary.py")
 
 MAX_TIME = timedelta(seconds=1)

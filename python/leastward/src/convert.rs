@@ -12,9 +12,9 @@
 //! text, a float otherwise (infinite past binary64); exact decimals as
 //! `Decimal`.
 
-use agentdiet::errors::{InvalidRequestCode, InvalidRequestError, PolicyError, ProjectionError};
-use agentdiet::json::{JsonString, Number, NumberKind, Value, HARD_MAX_DEPTH};
-use agentdiet::schema::PathStep;
+use leastward::errors::{InvalidRequestCode, InvalidRequestError, PolicyError, ProjectionError};
+use leastward::json::{JsonString, Number, NumberKind, Value, HARD_MAX_DEPTH};
+use leastward::schema::PathStep;
 use num_bigint::BigInt;
 use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
@@ -230,7 +230,7 @@ fn raise(py: Python<'_>, module: &str, class: &str, args: Bound<'_, PyTuple>) ->
     }
 }
 
-const TOOL_SCHEMA: &str = "agentdiet.tool_schema.tool_schema";
+const TOOL_SCHEMA: &str = "leastward.tool_schema.tool_schema";
 
 /// `tool_schema.ProjectionError(code, message, path_list, type_list)`.
 pub fn projection_error(py: Python<'_>, error: &ProjectionError) -> PyErr {
@@ -266,12 +266,12 @@ pub fn invalid_request_error(py: Python<'_>, error: &InvalidRequestError) -> PyE
 /// `caveats.errors.PolicyError(code, message)`.
 pub fn policy_error(py: Python<'_>, error: &PolicyError) -> PyErr {
     match PyTuple::new(py, [error.code.as_str(), error.message.as_str()]) {
-        Ok(args) => raise(py, "agentdiet.caveats.errors", "PolicyError", args),
+        Ok(args) => raise(py, "leastward.caveats.errors", "PolicyError", args),
         Err(error) => error,
     }
 }
 
-/// An exception of a Python module of `agentdiet`, from its message.
+/// An exception of a Python module of `leastward`, from its message.
 pub fn module_error(py: Python<'_>, module: &str, class: &str, message: &str) -> PyErr {
     match PyTuple::new(py, [message]) {
         Ok(args) => raise(py, module, class, args),

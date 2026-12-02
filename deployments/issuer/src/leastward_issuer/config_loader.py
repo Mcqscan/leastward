@@ -20,10 +20,10 @@ Implementation details:
          "policy_file": "rights.json",
          "max_lifetime_seconds": 86400,
          "audit_fail_closed": false,
-         "session_secret_env": "AD_ISSUER_SESSION_SECRET",
-         "idp": {"issuer": "https://idp.example.com/realms/agentdiet",
-                 "client_id": "ad-issuer",
-                 "client_secret_env": "AD_ISSUER_IDP_CLIENT_SECRET",
+         "session_secret_env": "LW_ISSUER_SESSION_SECRET",
+         "idp": {"issuer": "https://idp.example.com/realms/leastward",
+                 "client_id": "lw-issuer",
+                 "client_secret_env": "LW_ISSUER_IDP_CLIENT_SECRET",
                  "groups_claim": "groups"},
          "clients": [{"client_id": "inspector", "name": "MCP Inspector",
                       "redirect_uris": ["http://127.0.0.1:6274/oauth/callback"]}]}
@@ -92,8 +92,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from agentdiet_issuer.keys import SigningKeyError, load_signing_key
-from agentdiet_issuer.policy import RightsPolicyError, load_rights_policy
+from leastward_issuer.keys import SigningKeyError, load_signing_key
+from leastward_issuer.policy import RightsPolicyError, load_rights_policy
 
 _ROOT_KEY_ID_MAX = 2**32 - 1
 _LOOPBACK_HOST_SET = {"127.0.0.1", "::1", "localhost"}

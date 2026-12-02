@@ -1,6 +1,6 @@
 """
 Intention:
-    Use functions decorated with `agentdiet.functions.diet` as Google ADK
+    Use functions decorated with `leastward.functions.ward` as Google ADK
     (Agent Development Kit) tools: each call the model makes is authorized
     against a Biscuit token held by the harness, never by the model, and a
     refused call comes back to the model as a tool result with the reason,
@@ -23,7 +23,7 @@ Implementation details:
       as it does by default.
 
 Usage tips:
-    from agentdiet_adk.function_tools import bind_token, return_refusal
+    from leastward_adk.function_tools import bind_token, return_refusal
 
     agent = LlmAgent(..., tools=[bind_token(transfer, lambda: token)],
                      on_tool_error_callback=return_refusal)
@@ -32,15 +32,15 @@ Usage tips:
 import functools
 import inspect
 
-from agentdiet.resource_server.resource_server import CallDeniedError, MissingTokenError
+from leastward.resource_server.resource_server import CallDeniedError, MissingTokenError
 
 
 def bind_token(function, get_token):
     """Return an ADK tool function calling `function` with the token of `get_token()`.
 
     Args:
-        function (DietFunction | BoundDietFunction): A function or bound
-            method decorated with `diet`.
+        function (WardFunction | BoundWardFunction): A function or bound
+            method decorated with `ward`.
         get_token (Callable[[], Biscuit]): The verified token to authorize
             each call against.
 

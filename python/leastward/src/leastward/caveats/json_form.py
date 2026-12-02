@@ -8,7 +8,7 @@ Intention:
     arguments look sensitive but are left unconstrained.
 
 Implementation details:
-    - every function wraps the core library, in Rust (`agentdiet._core`,
+    - every function wraps the core library, in Rust (`leastward._core`,
       the crate's `model` and `json_form` modules): reading refuses
       exactly what the core refuses, and the classes are built from the
       core's normalised JSON form.
@@ -52,7 +52,7 @@ Implementation details:
     - Keys other than the ones above are refused
       (`TOOL_POLICY_KEY_SET`, `CONSTRAINT_KEY_SET_BY_TYPE`): a typo such as
       `"constriants"` or `"maximum"` would otherwise drop a restriction
-      silently. The generated classes (`agentdiet.caveats.models`) have the
+      silently. The generated classes (`leastward.caveats.models`) have the
       same keys.
     - Malformed input raises `PolicyFormatError` (an `errors.PolicyError`,
       so a `ValueError`: it is bad input data, not a programming error)
@@ -65,7 +65,7 @@ Implementation details:
       for OpenAPI), but must still parse here.
     - `constraint_to_json()` is the inverse of `constraint_from_json()`, e.g.
       to show or compare a constraint read back from a block
-      (`agentdiet.caveats.decompiler`): every key of its type, defaults
+      (`leastward.caveats.decompiler`): every key of its type, defaults
       included (`ports`, `default_scheme` and the bounds of `date_range`
       only when set);
       `values` in the order of refusals and listings (`cv.sort_values`:
@@ -112,7 +112,7 @@ Implementation details:
       limited") or a planner's grant check.
 
 Usage tips:
-    from agentdiet.caveats import caveats as cv, json_form
+    from leastward.caveats import caveats as cv, json_form
 
     policy_list = json_form.tool_policy_list_from_json([
         {"server": "orders.b.com", "tool": "query_orders", "constraints": [
@@ -140,10 +140,10 @@ Usage tips:
 
 from pydantic import TypeAdapter
 
-from agentdiet import _core
-from agentdiet.caveats import errors as er
-from agentdiet.caveats import models
-from agentdiet.caveats.model_base import to_json_form
+from leastward import _core
+from leastward.caveats import errors as er
+from leastward.caveats import models
+from leastward.caveats.model_base import to_json_form
 
 
 class PolicyFormatError(er.PolicyError):

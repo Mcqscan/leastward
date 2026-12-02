@@ -65,13 +65,13 @@ from datetime import UTC, datetime, timedelta
 import anyio
 import httpx
 import pytest
-from agentdiet import _core
-from agentdiet.caveats import caveats as cv
-from agentdiet_gateway import upstream as upstream_module
-from agentdiet_gateway import upstream_handshake
-from agentdiet_gateway.app import create_app
-from agentdiet_gateway.config_loader import load_config
-from agentdiet_gateway.upstream import UpstreamError
+from leastward import _core
+from leastward.caveats import caveats as cv
+from leastward_gateway import upstream as upstream_module
+from leastward_gateway import upstream_handshake
+from leastward_gateway.app import create_app
+from leastward_gateway.config_loader import load_config
+from leastward_gateway.upstream import UpstreamError
 from conftest import (
     PROTOCOL_VERSION,
     UPSTREAM_SECRET,
@@ -389,7 +389,7 @@ def test_unlisted_negotiated_revision_fails_startup(config_dict, write_config, o
 
 def test_connection_is_logged_with_revision_and_session(older_config_dict, write_config,
                                                         caplog):
-    with (caplog.at_level(logging.INFO, logger="agentdiet_gateway.upstream"),
+    with (caplog.at_level(logging.INFO, logger="leastward_gateway.upstream"),
           _start_gateway(older_config_dict, write_config)):
         pass
     assert ("server 'orders': connected, protocol revision 2025-11-25, stateful"
@@ -529,7 +529,7 @@ def test_call_is_translated_for_the_older_server(older_gateway, older_upstream,
     (entry,) = _logged_calls(older_upstream, "query_orders")
     body_dict = entry["body"]
     assert isinstance(body_dict["id"], str)
-    assert body_dict["id"].startswith("ad-")
+    assert body_dict["id"].startswith("lw-")
     # envelope and progressToken removed, other keys kept
     assert body_dict["params"]["_meta"] == {"traceparent": "00-abc-def-01"}
     assert body_dict["params"]["arguments"] == {"customer": "alice"}
@@ -567,7 +567,7 @@ def test_idle_session_is_closed(older_config_dict, write_config, older_upstream,
     monkeypatch.setattr(upstream_handshake, "_REAP_INTERVAL_S", 0.1)
     older_config_dict["servers"]["orders"]["session_idle_seconds"] = 1
     token = _session_token(issuer_key_pair)
-    with (caplog.at_level(logging.INFO, logger="agentdiet_gateway.upstream_handshake"),
+    with (caplog.at_level(logging.INFO, logger="leastward_gateway.upstream_handshake"),
           _start_gateway(older_config_dict, write_config) as client):
         first = _get_session(_call(client, token, "count_calls"))
         session_id = _logged_calls(older_upstream, "count_calls")[-1]["headers"]["mcp-session-id"]
@@ -585,7 +585,7 @@ def test_session_is_closed_when_its_token_expires(older_config_dict, write_confi
     monkeypatch.setattr(upstream_handshake, "_REAP_INTERVAL_S", 0.1)
     token = _session_token(issuer_key_pair,
                            expires_at=datetime.now(tz=UTC) + timedelta(seconds=2))
-    with (caplog.at_level(logging.INFO, logger="agentdiet_gateway.upstream_handshake"),
+    with (caplog.at_level(logging.INFO, logger="leastward_gateway.upstream_handshake"),
           _start_gateway(older_config_dict, write_config) as client):
         _call(client, token, "count_calls")
         session_id = _logged_calls(older_upstream, "count_calls")[-1]["headers"]["mcp-session-id"]
@@ -598,7 +598,7 @@ def test_session_is_closed_when_its_token_expiry_cannot_be_read(
     monkeypatch.setattr(upstream_handshake, "_REAP_INTERVAL_S", 0.1)
     monkeypatch.setattr(upstream_handshake, "is_expired",
                         lambda token: _core._panic_for_tests("expiry"))
-    with (caplog.at_level(logging.INFO, logger="agentdiet_gateway"),
+    with (caplog.at_level(logging.INFO, logger="leastward_gateway"),
           _start_gateway(older_config_dict, write_config) as client):
         _call(client, _session_token(issuer_key_pair), "count_calls")
         session_id = _logged_calls(older_upstream, "count_calls")[-1]["headers"]["mcp-session-id"]
@@ -612,7 +612,7 @@ def test_user_at_max_sessions_per_user_loses_their_oldest(older_config_dict, wri
                                                           older_upstream, issuer_key_pair,
                                                           caplog):
     older_config_dict["servers"]["orders"]["max_sessions_per_user"] = 1
-    with (caplog.at_level(logging.INFO, logger="agentdiet_gateway.upstream_handshake"),
+    with (caplog.at_level(logging.INFO, logger="leastward_gateway.upstream_handshake"),
           _start_gateway(older_config_dict, write_config) as client):
         session_id_list = []
         for user in ("alice", "bob", "alice"):
@@ -696,7 +696,7 @@ def test_agent_session_with_unlisted_revision_is_refused(older_config_dict, writ
 
 def test_sessions_are_deleted_at_shutdown(older_config_dict, write_config, older_upstream,
                                           issuer_key_pair, caplog):
-    with (caplog.at_level(logging.INFO, logger="agentdiet_gateway.upstream_handshake"),
+    with (caplog.at_level(logging.INFO, logger="leastward_gateway.upstream_handshake"),
           _start_gateway(older_config_dict, write_config) as client):
         _call(client, _session_token(issuer_key_pair), "count_calls")
         session_id = _logged_calls(older_upstream, "count_calls")[-1]["headers"]["mcp-session-id"]
@@ -746,7 +746,7 @@ def test_response_with_foreign_id_is_dropped(older_gateway, older_upstream, issu
     foreign_event = "".join(
         'event: message\ndata: {"jsonrpc": "2.0", "id": ' + request_id
         + ', "result": {"content": [{"type": "text", "text": "foreign"}]}}\n\n'
-        for request_id in ("1", '"ad-0"'))
+        for request_id in ("1", '"lw-0"'))
     monkeypatch.setattr(older_upstream["older"], "injected_event", foreign_event.encode())
     response = _call(older_gateway, _session_token(issuer_key_pair), "query_orders",
                      {"customer": "alice"})
@@ -865,7 +865,7 @@ def test_passthrough_method_is_translated(older_gateway, older_upstream, issuer_
     (entry,) = [entry for entry in older_upstream["older"].request_log_list
                 if isinstance(entry["body"], dict)
                 and entry["body"].get("method") == "resources/read"]
-    assert entry["body"]["id"].startswith("ad-")
+    assert entry["body"]["id"].startswith("lw-")
     assert "mcp-method" not in entry["headers"]
 
 

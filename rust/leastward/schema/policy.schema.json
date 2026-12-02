@@ -676,6 +676,6 @@
   "items": {
     "$ref": "#/$defs/ToolPolicy"
   },
-  "title": "AgentDiet tool policies",
+  "title": "Leastward tool policies",
   "type": "array"
 }

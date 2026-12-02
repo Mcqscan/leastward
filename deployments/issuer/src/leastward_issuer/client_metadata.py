@@ -59,7 +59,7 @@ from urllib.parse import urlsplit
 import anyio
 import httpcore2
 
-from agentdiet_issuer.config_loader import ClientConfig, is_allowed_redirect_uri
+from leastward_issuer.config_loader import ClientConfig, is_allowed_redirect_uri
 
 MAX_DOCUMENT_BYTES = 5120
 FETCH_TIMEOUT_SECONDS = 5

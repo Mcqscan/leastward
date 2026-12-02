@@ -20,9 +20,9 @@ import json
 
 import anyio
 import pytest
-from agentdiet import compression
-from agentdiet.biscuit import KeyPair
-from agentdiet.caveats import caveats as cv
+from leastward import compression
+from leastward.biscuit import KeyPair
+from leastward.caveats import caveats as cv
 from mcp.server.transport_security import TransportSecuritySettings
 from server import make_authorization, make_server
 from starlette.testclient import TestClient

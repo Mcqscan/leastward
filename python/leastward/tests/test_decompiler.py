@@ -1,6 +1,6 @@
 """
 Intention:
-    Tests for `agentdiet.caveats.decompiler` and the refusal messages of the
+    Tests for `leastward.caveats.decompiler` and the refusal messages of the
     caveat model: every check the compiler writes, for every constraint
     type and variant (required, optional, every item of an array), is
     recognized from its Datalog source with its server, tool, path and
@@ -37,11 +37,11 @@ from datetime import UTC, datetime
 from decimal import Decimal
 
 import pytest
-from agentdiet.biscuit import AuthorizationError, BiscuitBuilder, Fact, KeyPair
-from agentdiet.caveats import caveats as cv
-from agentdiet.caveats import decompiler as dc
-from agentdiet.caveats import json_form
-from agentdiet.tool_schema import tool_schema as ts
+from leastward.biscuit import AuthorizationError, BiscuitBuilder, Fact, KeyPair
+from leastward.caveats import caveats as cv
+from leastward.caveats import decompiler as dc
+from leastward.caveats import json_form
+from leastward.tool_schema import tool_schema as ts
 
 SERVER_NAME = "mail.b.com"
 TOOL_NAME = "send"
@@ -356,7 +356,7 @@ def get_message_list(constraint, arguments_dict, projected_dict=None, extra_fact
     typed, so a container at the index of MaxItems is written by hand.
     """
     policy = cv.ToolPolicy(server=SERVER_NAME, tool=TOOL_NAME, constraints=[constraint])
-    builder = BiscuitBuilder("right({s}, {t}); ad:compiler({v});",
+    builder = BiscuitBuilder("right({s}, {t}); lw:compiler({v});",
                              {"s": SERVER_NAME, "t": TOOL_NAME, "v": cv.COMPILER_VERSION})
     token = builder.build(_key_pair.private_key).append(
         cv.compile_caveat_block([policy], SCHEMA_BY_TOOL_DICT))

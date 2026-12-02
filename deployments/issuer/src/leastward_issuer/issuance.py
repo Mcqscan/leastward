@@ -19,7 +19,7 @@ Implementation details:
       at least one tool must be approved.
     - `issue_token` signs the root block with the active key, sets its root
       key id, appends the caveat block and emits a `token_issued` audit event
-      (`agentdiet.audit`: client, server, resource, the granted tools, the
+      (`leastward.audit`: client, server, resource, the granted tools, the
       approved policies, expiry, revocation ids, user) before returning the
       token; a fail-closed emitter whose sink fails raises `AuditError`, and
       no token is handed out.
@@ -38,7 +38,7 @@ Usage tips:
 
 from datetime import UTC, datetime
 
-from agentdiet.caveats import caveats as cv
+from leastward.caveats import caveats as cv
 
 
 def build_root_block(user, resource_uri, right_list, schema_by_tool_dict, expires_at):

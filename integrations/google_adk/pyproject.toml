@@ -1,14 +1,14 @@
 [project]
-name = "agentdiet-adk"
+name = "leastward-adk"
 version = "0.1.0"
-description = "Integration of the agentdiet framework with Google ADK (Agent Development Kit)"
+description = "Integration of the leastward framework with Google ADK (Agent Development Kit)"
 readme = "README.md"
 authors = [
     { name = "Konstantin Akhmadeev", email = "k.akhmadeev@mcq-scan.com" }
 ]
 requires-python = ">=3.11"
 dependencies = [
-    "agentdiet",
+    "leastward",
     "google-adk[mcp]>=2.13.0",
     "httpx2>=2.16.0",
     "mcp>=2.3.0",
@@ -19,7 +19,7 @@ requires = ["uv_build>=0.8.13,<0.9.0"]
 build-backend = "uv_build"
 
 [tool.uv.sources]
-agentdiet = { path = "../../python/agentdiet", editable = true }
+leastward = { path = "../../python/leastward", editable = true }
 
 [dependency-groups]
 dev = [

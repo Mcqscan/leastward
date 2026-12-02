@@ -1,6 +1,6 @@
 """
 Intention:
-    Unit tests for `agentdiet.budgets`: the shipped ledgers pass the
+    Unit tests for `leastward.budgets`: the shipped ledgers pass the
     conformance suite (`InMemoryLedger`: every store's cases and expiry;
     `SqliteLedger`: those and concurrent processes), `SqliteLedger` keeps
     its totals across instances, is unavailable when locked past its
@@ -31,9 +31,9 @@ from datetime import UTC, datetime
 from decimal import Decimal
 
 import pytest
-from agentdiet.audit import audit
-from agentdiet.biscuit import KeyPair
-from agentdiet.budgets import (
+from leastward.audit import audit
+from leastward.biscuit import KeyPair
+from leastward.budgets import (
     Exhausted,
     InMemoryLedger,
     LedgerUnavailableError,
@@ -43,8 +43,8 @@ from agentdiet.budgets import (
     decide_and_spend_async,
     spend,
 )
-from agentdiet.caveats import caveats as cv
-from agentdiet.resource_server import resource_server as rs
+from leastward.caveats import caveats as cv
+from leastward.resource_server import resource_server as rs
 
 SERVER = "bank"
 TOOL = "transfer"

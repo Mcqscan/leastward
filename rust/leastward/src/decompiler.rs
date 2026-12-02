@@ -17,7 +17,7 @@
 //! parameter rule, indexes from 0 to 2^53 - 1 (`[true]`, `[-1]` or a key
 //! holding `\` leave it unrecognised).
 //!
-//! A budget declaration, the fact `ad:budget(S, T, PATH, MAX)`, reads back
+//! A budget declaration, the fact `lw:budget(S, T, PATH, MAX)`, reads back
 //! as its constraint (`CheckKind::Budget`): `max_calls` for the path
 //! `"calls"`, else `total_at_most`, not required (the fact does not say;
 //! a `required_argument` check on its path does).
@@ -466,7 +466,7 @@ pub fn recognize_check(source: &str, schema_list: &[ToolSchema]) -> Option<Recog
     read_check(source, schema_list, true)
 }
 
-/// Whether a statement is a budget declaration (`ad:budget(...)`), read
+/// Whether a statement is a budget declaration (`lw:budget(...)`), read
 /// back or not.
 pub fn is_budget_fact(source: &str) -> bool {
     source.starts_with(&format!("{}(", compiler::BUDGET_PREDICATE))

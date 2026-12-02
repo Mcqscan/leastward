@@ -1,6 +1,6 @@
 """
 Intention:
-    HTTP entry point of the AgentDiet gateway: the only entry point to the MCP
+    HTTP entry point of the Leastward gateway: the only entry point to the MCP
     (Model Context Protocol) servers behind it. Each configured server gets
     its own Streamable HTTP endpoint, `/<server>/mcp`. The gateway verifies
     the Biscuit token presented with every request, shows the agent only the
@@ -40,7 +40,7 @@ Implementation details:
       1. unknown server: 404; methods other than POST: 405;
       2. `Origin` header present: 403 (DNS rebinding protection; the spec
          requires validating it, and agents are not browsers);
-      3. token (see `agentdiet.resource_server`): 401 with `WWW-Authenticate: Bearer
+      3. token (see `leastward.resource_server`): 401 with `WWW-Authenticate: Bearer
          resource_metadata="<metadata URL>", error="invalid_token"`, also
          for an expired token and a token bound to another endpoint (its
          audience check fails against the endpoint's URI), any method;
@@ -67,7 +67,7 @@ Implementation details:
         schema the token was compiled against, see
         `resource_server.get_listed_tool_set`), with the token's
         constraints added to their description and `inputSchema`
-        (`agentdiet.resource_server.listing`, switched by the
+        (`leastward.resource_server.listing`, switched by the
         `listing_constraint_*` settings; keywords never stricter than the
         token), or all of them unchanged if it grants `catalog(server)` and
         its issuer has `catalog: true`, in one page, with `cacheScope:
@@ -92,7 +92,7 @@ Implementation details:
       - budgets (`total_at_most`, `max_calls`): an allowed call spends its
         budgets in the configured ledger (`budget_ledger`) before it is
         forwarded, never refunded, even when the server fails
-        (`agentdiet.budgets.decide_and_spend_async`: an SQLite ledger is
+        (`leastward.budgets.decide_and_spend_async`: an SQLite ledger is
         called in a worker thread, off the event loop). An exhausted budget
         is a tool result with `isError: true` and the totals, cause
         `budget`; a ledger that cannot answer is one asking to try again
@@ -101,9 +101,9 @@ Implementation details:
       - listing and call authorizations get `mcp:resource(<uri>)`, the
         endpoint's canonical URI (`<public_base_url>/<server>/mcp`), and the
         configured time limit (`authorizer_max_time_ms`).
-      - audit events (`agentdiet.audit`, emitter `gateway` named by
+      - audit events (`leastward.audit`, emitter `gateway` named by
         `public_base_url`, sink given to `create_app`, default the
-        `agentdiet.audit` logger): `token_rejected` for every token error of
+        `leastward.audit` logger): `token_rejected` for every token error of
         an MCP endpoint (none without `Authorization` header, none on
         `GET /servers`), `listing_served` per `tools/list`, `call_decided`
         per `tools/call` that reaches a decision (`resource_server.decide_call`:
@@ -111,7 +111,7 @@ Implementation details:
         budgets), its arguments hashed, copied only with the server's
         `audit_arguments`.
         A request refused before any decision because it cannot be read
-        safely emits `request_rejected` (`agentdiet.audit` classes:
+        safely emits `request_rejected` (`leastward.audit` classes:
         duplicate names, surrogates, params, a body that is not JSON or
         not a JSON-RPC request, headers that disagree with the body); one
         on a protocol revision the gateway does not speak emits nothing.
@@ -150,11 +150,11 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 
 import anyio
-from agentdiet.audit import audit
-from agentdiet.audit.audit import GATEWAY, AuditError, Emitter
-from agentdiet.budgets import InMemoryLedger, LedgerUnavailableError, decide_and_spend_async
-from agentdiet.resource_server.listing import annotate_tool_list
-from agentdiet.resource_server.resource_server import (
+from leastward.audit import audit
+from leastward.audit.audit import GATEWAY, AuditError, Emitter
+from leastward.budgets import InMemoryLedger, LedgerUnavailableError, decide_and_spend_async
+from leastward.resource_server.listing import annotate_tool_list
+from leastward.resource_server.resource_server import (
     LEDGER_UNAVAILABLE,
     UNKNOWN_TOOL,
     VALIDATION,
@@ -166,8 +166,8 @@ from agentdiet.resource_server.resource_server import (
     may_use_passthrough,
     verify_authorization,
 )
-from agentdiet.tool_schema import tool_schema as ts
-from agentdiet.tool_schema.tool_schema import (
+from leastward.tool_schema import tool_schema as ts
+from leastward.tool_schema.tool_schema import (
     InvalidRequestError,
     parse_request_body,
     read_call_params,
@@ -195,8 +195,8 @@ from starlette.applications import Starlette
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
-from agentdiet_gateway.upstream import ForwardError, Upstream
-from agentdiet_gateway.upstream_handshake import HandshakeUpstream
+from leastward_gateway.upstream import ForwardError, Upstream
+from leastward_gateway.upstream_handshake import HandshakeUpstream
 
 logger = logging.getLogger(__name__)
 
@@ -218,7 +218,7 @@ def create_app(config, audit_sink=None):
     Args:
         config (GatewayConfig): The configuration.
         audit_sink (Callable[[dict], None] | None): Receives each audit
-            event; None writes them to the `agentdiet.audit` logger.
+            event; None writes them to the `leastward.audit` logger.
     """
     emitter = Emitter(GATEWAY, config.public_base_url, sink=audit_sink,
                       fail_closed=config.audit_fail_closed)

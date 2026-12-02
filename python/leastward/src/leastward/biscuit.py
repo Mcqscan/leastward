@@ -7,7 +7,7 @@ Intention:
 
 Implementation details:
     - one class per biscuit-rust type, wrapped in the native module
-      `agentdiet._core`, with biscuit-python's method names and
+      `leastward._core`, with biscuit-python's method names and
       signatures; only the methods this repository calls.
     - `Biscuit.from_bytes(data, root)` and `from_base64` take a `PublicKey`
       or a callable from the root key id (int or None) to a `PublicKey`.
@@ -22,14 +22,14 @@ Implementation details:
       `ValueError`.
 
 Usage tips:
-    from agentdiet.biscuit import BiscuitBuilder, KeyPair
+    from leastward.biscuit import BiscuitBuilder, KeyPair
 
     key_pair = KeyPair()
     token = BiscuitBuilder('user({u});', {"u": "alice"}).build(key_pair.private_key)
     token = Biscuit.from_base64(token.to_base64(), key_pair.public_key)
 """
 
-from agentdiet._core import (
+from leastward._core import (
     Algorithm,
     AuthorizationError,
     Authorizer,

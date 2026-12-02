@@ -56,9 +56,9 @@ jobs:
           - project: .
             export_flags: --all-packages --no-emit-workspace
           - project: integrations/google_adk
-            export_flags: --no-emit-project --no-emit-package agentdiet
+            export_flags: --no-emit-project --no-emit-package leastward
           - project: integrations/mcp_server
-            export_flags: --no-emit-project --no-emit-package agentdiet
+            export_flags: --no-emit-project --no-emit-package leastward
           - project: demo/browser_tests
             export_flags: --no-emit-project
           - project: demo/notes_server_2025

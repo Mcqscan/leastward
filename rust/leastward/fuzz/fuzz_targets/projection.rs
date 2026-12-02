@@ -2,12 +2,12 @@
 //! params checked, and a JSON object's `arguments` are projected on its
 //! `schema` (each an empty object when missing), without panicking.
 //!
-//! Usage: `cargo +nightly fuzz run projection` in `rust/agentdiet`.
+//! Usage: `cargo +nightly fuzz run projection` in `rust/leastward`.
 
 #![no_main]
 
-use agentdiet::json::{self, get_member, ReadOptions, Value};
-use agentdiet::projection;
+use leastward::json::{self, get_member, ReadOptions, Value};
+use leastward::projection;
 use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|data: &[u8]| {

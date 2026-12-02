@@ -58,7 +58,7 @@ Implementation details:
       written in the query.
     - values of different kinds (strings and numbers) cannot share one
       constraint: the argument stays free, with a `mixed_types` note.
-    - output: the JSON form of `agentdiet.caveats.json_form` (a list of
+    - output: the JSON form of `leastward.caveats.json_form` (a list of
       `{"server", "tool", "constraints"}`), plus the notes.
 
 Usage tips:
@@ -74,7 +74,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from agentdiet.caveats import grammars, json_form
+from leastward.caveats import grammars, json_form
 
 TOOLS = "tools"
 QUERY = "query"

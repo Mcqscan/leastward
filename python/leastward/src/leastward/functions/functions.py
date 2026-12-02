@@ -1,10 +1,10 @@
 """
 Intention:
-    Authorize calls to plain Python functions with AgentDiet tokens, without
+    Authorize calls to plain Python functions with Leastward tokens, without
     MCP (Model Context Protocol), a gateway or a server: a decorator makes a
     function a tool of the profile, so that tokens can grant it, holders can
     narrow it, and each call is authorized before the function's body runs.
-    - `@diet(namespace=None, name=None, token_required=True)` registers the
+    - `@ward(namespace=None, name=None, token_required=True)` registers the
       function under `(namespace, name)` and derives its `inputSchema` from
       its signature;
     - `function.arg("amount").at_most(10)` builds a constraint on one
@@ -76,7 +76,7 @@ Implementation details:
       `right` facts, in every namespace; one not registered in this process
       raises `RegistryError` (`UNREGISTERED`), since a caveat block that
       does not list it would drop it.
-    - budgets (`agentdiet.budgets`): the ledger of `set_ledger` (None by
+    - budgets (`leastward.budgets`): the ledger of `set_ledger` (None by
       default: budgeted functions are refused, never counted in a ledger
       chosen silently) spends a call's budgets after the decision and
       before the body, never refunded, through `budgets.decide_and_spend`;
@@ -92,11 +92,11 @@ Implementation details:
       verification. A failed verification emits `token_rejected` and
       raises `TokenError`. A token's text without trusted issuers raises
       `TypeError`: there is no key to read it with.
-    - `async def` functions get an `AsyncDietFunction`, whose calls return a
+    - `async def` functions get an `AsyncWardFunction`, whose calls return a
       coroutine: the check runs when it is awaited, on the event loop.
       `inspect.iscoroutinefunction` is False for it.
-    - audit events (`agentdiet.audit`), to the sink of `set_audit` (default:
-      one JSON line per event on the `agentdiet.audit` logger, at INFO):
+    - audit events (`leastward.audit`), to the sink of `set_audit` (default:
+      one JSON line per event on the `leastward.audit` logger, at INFO):
       - `call_decided` for each checked call, before the body runs (kind
         `server`: the decision is the resource server's), with the decision
         once its budgets are spent, arguments hashed,
@@ -118,26 +118,26 @@ Implementation details:
     - methods: `__set_name__`, called when the class is created, drops the
       first parameter (`self`) from the signature and the schema and
       registers the function again (same key and source); `__get__` binds
-      the instance (`BoundDietFunction`), passed to the body but not to the
+      the instance (`BoundWardFunction`), passed to the body but not to the
       check: a token for `Account.transfer` allows it on every instance.
       The bound method shows the method's name and docstring, and its
       signature without `self` (`__signature__`), as agent frameworks read
       them to declare a tool.
       `Account.transfer(account, ...)` takes the instance first, as a plain
-      function would. `@staticmethod` over `@diet()` is a function (no
-      `__set_name__` reaches it); `@classmethod` over `@diet()` raises
+      function would. `@staticmethod` over `@ward()` is a function (no
+      `__set_name__` reaches it); `@classmethod` over `@ward()` raises
       `TypeError` when accessed on Python 3.11 and 3.12, which chain its
       `__get__` (3.13 does not: the class then reaches the check and is
       refused as no JSON value).
 
 Usage tips:
-    from agentdiet.biscuit import KeyPair
-    from agentdiet.functions import diet, grant, narrow_by, using
+    from leastward.biscuit import KeyPair
+    from leastward.functions import ward, grant, narrow_by, using
 
-    @diet()
+    @ward()
     def transfer(amount: int): ...
 
-    @diet()
+    @ward()
     def get_balance(account: str): ...
 
     key_pair = KeyPair()
@@ -156,7 +156,7 @@ Usage tips:
 
     set_audit("billing-worker", sink=queue.put_nowait, fail_closed=True)
 
-    set_ledger(InMemoryLedger())   # from agentdiet.budgets
+    set_ledger(InMemoryLedger())   # from leastward.budgets
     token = grant(transfer.allow(transfer.arg("amount").total_at_most(500),
                                  transfer.max_calls(20)), private_key=...)
 """
@@ -175,13 +175,13 @@ from typing import Any
 from pydantic import create_model
 from pydantic_core import to_jsonable_python
 
-from agentdiet.audit import audit
-from agentdiet.biscuit import AuthorizerBuilder, Rule
-from agentdiet.budgets import budgets as bd
-from agentdiet.caveats import caveats as cv
-from agentdiet.caveats import errors
-from agentdiet.resource_server import resource_server as rs
-from agentdiet.tool_schema import tool_schema as ts
+from leastward.audit import audit
+from leastward.biscuit import AuthorizerBuilder, Rule
+from leastward.budgets import budgets as bd
+from leastward.caveats import caveats as cv
+from leastward.caveats import errors
+from leastward.resource_server import resource_server as rs
+from leastward.tool_schema import tool_schema as ts
 
 # prefix of the default namespace: `python:<top-level package>`
 NAMESPACE_PREFIX = "python:"
@@ -189,16 +189,16 @@ NAMESPACE_PREFIX = "python:"
 DEFAULT_NAMESPACE = "python"
 
 # name of the emitter of the audit events, unless `set_audit` names it
-DEFAULT_EMITTER_NAME = "agentdiet.functions"
+DEFAULT_EMITTER_NAME = "leastward.functions"
 
 # codes of RegistryError
 DUPLICATE = "duplicate"
 UNREGISTERED = "unregistered"
 CODE_LIST = [DUPLICATE, UNREGISTERED]
 
-_token_variable = contextvars.ContextVar("agentdiet_functions_token", default=None)
+_token_variable = contextvars.ContextVar("leastward_functions_token", default=None)
 _registry_lock = threading.Lock()
-# (namespace, name) -> the DietFunction registered under it
+# (namespace, name) -> the WardFunction registered under it
 _function_by_key_dict = {}
 
 
@@ -237,18 +237,18 @@ class ArgumentConstraint:
     """A constraint of a decorated function: on one argument, or on its calls.
 
     Attributes:
-        function (DietFunction): The function it constrains.
+        function (WardFunction): The function it constrains.
         constraint (Constraint): The constraint, e.g. `cv.AtMost`.
     """
 
-    function: "DietFunction"
+    function: "WardFunction"
     constraint: Any
 
 
 class Argument:
     """One argument of a decorated function; its methods build constraints on it.
 
-    Each method builds the constraint of `agentdiet.caveats` of the same
+    Each method builds the constraint of `leastward.caveats` of the same
     name, checked against the function's schema at once.
     """
 
@@ -339,7 +339,7 @@ class Argument:
         return self._build(cv.TotalAtMost, max=maximum, required=required)
 
 
-class DietFunction:
+class WardFunction:
     """A decorated function: a tool of the profile, authorized on each call.
 
     Attributes:
@@ -369,7 +369,7 @@ class DietFunction:
         return (self.namespace, self.name)
 
     def __repr__(self):
-        return f"<DietFunction {self.name} in {self.namespace}>"
+        return f"<WardFunction {self.name} in {self.namespace}>"
 
     def __set_name__(self, owner, name):
         self.signature = self.signature.replace(
@@ -382,8 +382,8 @@ class DietFunction:
         if instance is None:
             return self
         if not self.is_method:
-            raise TypeError(f"{self.name}: diet does not support class methods")
-        return BoundDietFunction(self, instance)
+            raise TypeError(f"{self.name}: ward does not support class methods")
+        return BoundWardFunction(self, instance)
 
     def __call__(self, *args, **kwargs):
         instance_tuple, args = self._split_instance(args)
@@ -506,7 +506,7 @@ class DietFunction:
                                  decision.code, decision.path)
 
 
-class AsyncDietFunction(DietFunction):
+class AsyncWardFunction(WardFunction):
     """A decorated `async def` function; calls are authorized when awaited."""
 
     async def _run(self, instance_tuple, token, args, kwargs):
@@ -514,7 +514,7 @@ class AsyncDietFunction(DietFunction):
         return await self.function(*instance_tuple, *args, **kwargs)
 
 
-class BoundDietFunction:
+class BoundWardFunction:
     """A decorated method bound to its instance, which the check does not see.
 
     It has the method's name and docstring, and its signature without `self`.
@@ -541,7 +541,7 @@ class BoundDietFunction:
         return self.function._run((self.instance,), token, args, kwargs)
 
 
-def diet(*, namespace=None, name=None, token_required=True):
+def ward(*, namespace=None, name=None, token_required=True):
     """Return a decorator that registers a function as a tool of the profile.
 
     Args:
@@ -562,7 +562,7 @@ def diet(*, namespace=None, name=None, token_required=True):
 
     def decorate(function):
         if not hasattr(function, "__code__"):
-            raise TypeError(f"diet decorates Python functions, not {function!r}")
+            raise TypeError(f"ward decorates Python functions, not {function!r}")
 
         module_name = _get_module_name(function)
         if name is not None:
@@ -579,11 +579,11 @@ def diet(*, namespace=None, name=None, token_required=True):
         else:
             namespace_name = DEFAULT_NAMESPACE
 
-        function_class = (AsyncDietFunction if inspect.iscoroutinefunction(function)
-                          else DietFunction)
-        diet_function = function_class(function, namespace_name, function_name, token_required)
-        _register(diet_function)
-        return diet_function
+        function_class = (AsyncWardFunction if inspect.iscoroutinefunction(function)
+                          else WardFunction)
+        ward_function = function_class(function, namespace_name, function_name, token_required)
+        _register(ward_function)
+        return ward_function
 
     return decorate
 
@@ -732,15 +732,15 @@ def _get_registered(key):
     return function
 
 
-def _register(diet_function):
+def _register(ward_function):
     with _registry_lock:
-        registered = _function_by_key_dict.get(diet_function.key)
-        if registered is not None and registered.source != diet_function.source:
+        registered = _function_by_key_dict.get(ward_function.key)
+        if registered is not None and registered.source != ward_function.source:
             file_name, line = registered.source
-            raise RegistryError(DUPLICATE, f"{diet_function.name!r} in "
-                                           f"{diet_function.namespace!r} is already the "
+            raise RegistryError(DUPLICATE, f"{ward_function.name!r} in "
+                                           f"{ward_function.namespace!r} is already the "
                                            f"function of {file_name}, line {line}")
-        _function_by_key_dict[diet_function.key] = diet_function
+        _function_by_key_dict[ward_function.key] = ward_function
 
 
 def _get_schema_by_tool_dict(policies):

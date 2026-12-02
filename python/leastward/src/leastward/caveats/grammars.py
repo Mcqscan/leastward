@@ -1,6 +1,6 @@
 """
 Intention:
-    Strict grammars of the typed string constraints of `agentdiet.caveats`:
+    Strict grammars of the typed string constraints of `leastward.caveats`:
     one bare email address in a domain, a comma-separated list of such
     addresses, a URL on a host, an absolute POSIX path beneath a root, a
     name under a prefix. Validate their parameters, build the regular
@@ -46,19 +46,19 @@ Implementation details:
       them only if building the pattern again from them gives the same
       text, so a pattern this module did not write is never misread.
 
-    - every function wraps the core library, in Rust (`agentdiet._core`,
+    - every function wraps the core library, in Rust (`leastward._core`,
       the crate's `grammars` module); `matches` runs biscuit-auth's regex
       engine, the one `.matches()` runs in a check.
 
 Usage tips:
-    from agentdiet.caveats import grammars as gr
+    from leastward.caveats import grammars as gr
 
     pattern = gr.build_email_pattern(["foo.com"], include_subdomains=False)
     gr.matches(pattern, "alice@foo.com")          # True
     gr.parse_email_pattern(pattern)               # (["foo.com"], False)
 """
 
-from agentdiet._core import (
+from leastward._core import (
     build_email_list_pattern,
     build_email_pattern,
     build_path_pattern,

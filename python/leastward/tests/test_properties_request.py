@@ -32,7 +32,7 @@ import json
 import random
 
 import pytest
-from agentdiet.tool_schema import tool_schema as ts
+from leastward.tool_schema import tool_schema as ts
 from hypothesis import event, example, given
 from hypothesis import strategies as st
 from strategies import (

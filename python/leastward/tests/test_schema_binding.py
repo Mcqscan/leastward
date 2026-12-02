@@ -27,12 +27,12 @@ Usage tips:
 import copy
 
 import pytest
-from agentdiet.biscuit import AuthorizationError, Fact, KeyPair, Rule
-from agentdiet.caveats import caveats as cv
-from agentdiet.caveats import decompiler as dc
-from agentdiet.caveats import json_form
-from agentdiet.resource_server import resource_server as rs
-from agentdiet.tool_schema import tool_schema as ts
+from leastward.biscuit import AuthorizationError, Fact, KeyPair, Rule
+from leastward.caveats import caveats as cv
+from leastward.caveats import decompiler as dc
+from leastward.caveats import json_form
+from leastward.resource_server import resource_server as rs
+from leastward.tool_schema import tool_schema as ts
 
 SERVER_NAME = "orders"
 TOOL_NAME = "query"

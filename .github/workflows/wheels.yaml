@@ -1,4 +1,4 @@
-# Wheels of the Python package agentdiet (python/agentdiet), whose native
+# Wheels of the Python package leastward (python/leastward), whose native
 # module is built from the Rust core: one abi3 wheel per platform, for
 # Python 3.11 and later (manylinux x86_64 and aarch64, musllinux x86_64,
 # macOS arm64 and x86_64, Windows x86_64), and the source distribution.
@@ -55,14 +55,14 @@ jobs:
       - name: Build the wheel
         uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b  # v1.51.0
         with:
-          working-directory: python/agentdiet
+          working-directory: python/leastward
           target: ${{ matrix.target }}
           manylinux: ${{ matrix.manylinux }}
           args: --release --locked --out dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: wheel-${{ matrix.runner }}-${{ matrix.target }}-${{ matrix.manylinux }}
-          path: python/agentdiet/dist
+          path: python/leastward/dist
 
   sdist:
     runs-on: ubuntu-latest
@@ -72,13 +72,13 @@ jobs:
       - name: Build the source distribution
         uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b  # v1.51.0
         with:
-          working-directory: python/agentdiet
+          working-directory: python/leastward
           command: sdist
           args: --out dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: sdist
-          path: python/agentdiet/dist
+          path: python/leastward/dist
 
   test:
     name: test (${{ matrix.name }})
@@ -130,17 +130,17 @@ jobs:
         with:
           name: ${{ matrix.artifact }}
           path: wheel
-      # the test dependencies from the lock file, agentdiet from the wheel
+      # the test dependencies from the lock file, leastward from the wheel
       # only: the tests import the installed package (src layout), no build
       - name: Install the wheel and the test dependencies
         run: |
-          uv sync --locked --package agentdiet --no-install-package agentdiet
+          uv sync --locked --package leastward --no-install-package leastward
           uv pip install --no-deps wheel/*.whl
       # the time of the block at the compiler's cost budget depends on the
       # runner's hardware (19 ms on the Intel macOS one), not on the wheel
       - name: Test
-        working-directory: python/agentdiet
+        working-directory: python/leastward
         run: |
-          uv run --no-sync python -c "import agentdiet._core as core; print(core.__file__)"
+          uv run --no-sync python -c "import leastward._core as core; print(core.__file__)"
           uv run --no-sync pytest -q --deselect \
             tests/test_limits.py::test_block_at_the_cost_budget_stays_within_the_time_limit

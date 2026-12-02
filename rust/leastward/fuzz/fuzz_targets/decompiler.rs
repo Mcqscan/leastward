@@ -3,15 +3,15 @@
 //! round trip, never panic; a recognized constraint is described,
 //! explained, written as its JSON form and as a schema fragment.
 //!
-//! Usage: `cargo +nightly fuzz run decompiler` in `rust/agentdiet`.
+//! Usage: `cargo +nightly fuzz run decompiler` in `rust/leastward`.
 
 #![no_main]
 
 use std::sync::LazyLock;
 
-use agentdiet::compiler::ToolSchema;
-use agentdiet::json::{read_str, ReadOptions};
-use agentdiet::{decompiler, json_form, messages};
+use leastward::compiler::ToolSchema;
+use leastward::json::{read_str, ReadOptions};
+use leastward::{decompiler, json_form, messages};
 use libfuzzer_sys::fuzz_target;
 
 // the tool of the vectors, with an argument of each kind a constraint reads

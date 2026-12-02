@@ -1,6 +1,6 @@
 """Compressed text form of tokens; see `compression.compression`."""
 
-from agentdiet.compression.compression import (
+from leastward.compression.compression import (
     COMPRESSION_LEVEL,
     DICTIONARY_SHA256,
     MAX_DICTIONARY_BYTES,

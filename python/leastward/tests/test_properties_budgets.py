@@ -43,11 +43,11 @@ Usage tips:
 from datetime import UTC, datetime
 from decimal import Decimal
 
-from agentdiet.biscuit import Biscuit, KeyPair
-from agentdiet.budgets import InMemoryLedger, spend
-from agentdiet.caveats import caveats as cv
-from agentdiet.caveats import json_form
-from agentdiet.resource_server import resource_server as rs
+from leastward.biscuit import Biscuit, KeyPair
+from leastward.budgets import InMemoryLedger, spend
+from leastward.caveats import caveats as cv
+from leastward.caveats import json_form
+from leastward.resource_server import resource_server as rs
 from hypothesis import event, given
 from hypothesis import strategies as st
 

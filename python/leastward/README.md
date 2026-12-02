@@ -1,4 +1,4 @@
-# agentdiet
+# leastward
 
 Fine-grained authorization for AI agent tool calls, built on
 [Biscuit](https://www.biscuitsec.org/) tokens.
@@ -12,8 +12,8 @@ checks each `tools/call` against the token before running it.
 ## How it works
 
 This package is the Python binding of the reference implementation of the
-[AgentDiet profile](../../spec/profile.md), the Rust core
-([rust/agentdiet](../../rust/agentdiet), on the `biscuit-auth` crate). The
+[Leastward profile](../../spec/profile.md), the Rust core
+([rust/leastward](../../rust/leastward), on the `biscuit-auth` crate). The
 profile specifies all of the following so that implementations in other
 languages accept and refuse the same calls; the core and this package pass
 the profile's vectors (`cargo test`, `tests/test_vectors.py`).
@@ -56,16 +56,16 @@ to build the native module from source.
 uv sync
 ```
 
-`uv sync` builds the native module (`agentdiet._core`) with maturin, and
-builds it again when the Rust sources change. Extra: `agentdiet[server]`
+`uv sync` builds the native module (`leastward._core`) with maturin, and
+builds it again when the Rust sources change. Extra: `leastward[server]`
 (embedded mode for MCP SDK servers: `mcp`, `jsonschema`).
 
-Biscuit tokens, keys and builders are in `agentdiet.biscuit`, under the
+Biscuit tokens, keys and builders are in `leastward.biscuit`, under the
 names of biscuit-python (`Biscuit`, `KeyPair`, `BiscuitBuilder`,
 `AuthorizationError`, ...), with the methods this package and its callers
 use.
 
-A defect of the native module (a Rust panic) raises `agentdiet.InternalError`,
+A defect of the native module (a Rust panic) raises `leastward.InternalError`,
 an `Exception`, from any call: `except Exception` handlers that deny on any
 error deny on it too.
 
@@ -75,7 +75,7 @@ error deny on it too.
 
 ```python
 from decimal import Decimal
-from agentdiet.caveats import caveats as cv
+from leastward.caveats import caveats as cv
 
 policy_list = [
     cv.ToolPolicy(server="orders.b.com", tool="query_orders", constraints=[
@@ -114,7 +114,7 @@ restrict: it never widens what earlier blocks allow.
 ### Token text: compressed or plain
 
 A token travels as text in one of two forms: plain (`token.to_base64()`) or
-compressed, `agentdiet-deflate-2.` and the base64 of a raw DEFLATE stream
+compressed, `leastward-deflate-2.` and the base64 of a raw DEFLATE stream
 compressed with a dictionary that ships with the profile. Compressed tokens
 are about a third of the size of plain ones on small grants, and a fifth to
 a half on large ones (about 140 tools of real schemas fit the usual
@@ -122,10 +122,10 @@ a half on large ones (about 140 tools of real schemas fit the usual
 read either form.
 
 ```python
-from agentdiet.biscuit import Biscuit
-from agentdiet import compression
+from leastward.biscuit import Biscuit
+from leastward import compression
 
-text = compression.compress_token(token)           # "agentdiet-deflate-2.…"
+text = compression.compress_token(token)           # "leastward-deflate-2.…"
 token = Biscuit.from_bytes(compression.decompress_token(text),
                            root_public_key)        # either form; verifies
 ```
@@ -137,8 +137,8 @@ stream that decompresses past 1 MiB. `rs.verify_token` reads both forms.
 ### Server: authorize a call
 
 ```python
-from agentdiet.biscuit import Biscuit
-from agentdiet.tool_schema import tool_schema as ts
+from leastward.biscuit import Biscuit
+from leastward.tool_schema import tool_schema as ts
 
 token = Biscuit.from_base64(token_b64, root_public_key)  # verifies signature
 # or, for a token in either text form:
@@ -148,13 +148,13 @@ ts.authorize_call(token, "orders.b.com", "query_orders",
                   input_schema_dict)   # the tool's inputSchema
 ```
 
-`authorize_call` raises `agentdiet.biscuit.AuthorizationError` on deny. Its
+`authorize_call` raises `leastward.biscuit.AuthorizationError` on deny. Its
 defaults are what a conformant authorizer does: besides the call's arguments
 it adds `mcp:projection(ts.PROJECTION_VERSION)` (compiled blocks check it,
 so an authorizer older than a token denies), `mcp:schema(server, tool,
 hash)` (tokens are bound to the tool's schema, see below) and the compiler
 check (`ts.get_compiler_check()`: the token's authority block must carry
-`ad:compiler` of at least `ts.MIN_COMPILER_VERSION`). It can also
+`lw:compiler` of at least `ts.MIN_COMPILER_VERSION`). It can also
 raise `ValueError` / `TypeError` for arguments that can't be projected: treat
 any exception as deny. Key selection and revocation checks are the caller's
 job.
@@ -181,13 +181,13 @@ Runnable end-to-end example: `uv run python examples/tool_schema_demo.py`.
 
 ### Resource server: verify a presented token
 
-`agentdiet.resource_server` does what the gateway and embedded MCP servers do
+`leastward.resource_server` does what the gateway and embedded MCP servers do
 with the token of a request, on top of `tool_schema`: key selection by
 `root_key_id`, issuer trusted for the server, expiry, listed tools, catalog
 access, the token's `user`, and call authorization bound to the endpoint's URI.
 
 ```python
-from agentdiet.resource_server import resource_server as rs
+from leastward.resource_server import resource_server as rs
 
 issuer_by_key_id_dict = {1: rs.TrustedIssuer("issuer", 1, root_public_key,
                                              frozenset({"orders"}))}
@@ -208,7 +208,7 @@ Validating arguments against the `inputSchema` is optional: the projection
 checks their JSON types itself (profile, section 4.2).
 
 Listings and calls also require the compiler version the issuer writes in
-its blocks (`ad:compiler`, checked by `ts.get_compiler_check()`): tokens
+its blocks (`lw:compiler`, checked by `ts.get_compiler_check()`): tokens
 without it, or older than `ts.MIN_COMPILER_VERSION`, are refused. Raising
 the minimum after a compiler fix retires the tokens compiled before it.
 `get_listed_tool_set`, `is_tool_listed`, `may_use_passthrough` and
@@ -235,7 +235,7 @@ attenuation block 1: `email` = "x@evil.com" is not one bare email address in
 example.com; send one bare address per item or argument, e.g. name@example.com
 ```
 
-Checks the framework compiles are recognized (`agentdiet.caveats.decompiler`);
+Checks the framework compiles are recognized (`leastward.caveats.decompiler`);
 others are quoted as Datalog. Values are quoted (80 characters at most), the
 reason is capped at 300 characters, and the raw Biscuit error is logged at
 DEBUG. A call that reaches the time limit is told to send fewer items. The
@@ -251,14 +251,14 @@ audit event records (below). A server that keeps a budget ledger passes
 (`budget_entry_list`, each with its ledger `key`, `amount` and `limit`),
 which the server spends all or none before the tool runs; for the first
 entry whose limit would be passed, `rs.get_budget_denial(entry, spent)` is
-the refusal (cause `budget`). `agentdiet.budgets` does these steps (see
+the refusal (cause `budget`). `leastward.budgets` does these steps (see
 "Budget ledgers" below).
 
-`agentdiet.resource_server.listing` shows the token's constraints in a
+`leastward.resource_server.listing` shows the token's constraints in a
 listing, so the model's first call fits them:
 
 ```python
-from agentdiet.resource_server import listing
+from leastward.resource_server import listing
 
 tool_list = listing.annotate_tool_list(token, "orders", listed_tool_list)
 # description=True, keywords=True, description_max_length=600
@@ -278,7 +278,7 @@ its rules are in section 8.5 of the profile.
 
 ### Embedded mode: an MCP SDK server without a gateway
 
-`agentdiet.mcp_server` (extra `agentdiet[server]`) makes an `MCPServer` of the
+`leastward.mcp_server` (extra `leastward[server]`) makes an `MCPServer` of the
 MCP Python SDK its own resource server, with the gateway's behaviour: protected
 resource metadata naming the issuer, 401 for rejected tokens, `tools/list`
 limited to the tools the token allows (with its constraints shown, see
@@ -287,8 +287,8 @@ above), calls checked before the tool runs
 handlers get the verified token, hence the user to serve data for.
 
 ```python
-from agentdiet.mcp_server.mcp_server import ServerAuthorization, get_verified_token
-from agentdiet.resource_server.resource_server import TrustedIssuer
+from leastward.mcp_server.mcp_server import ServerAuthorization, get_verified_token
+from leastward.resource_server.resource_server import TrustedIssuer
 from mcp.server.mcpserver import MCPServer
 
 authorization = ServerAuthorization(
@@ -324,18 +324,18 @@ answers them all alike).
 
 ### Plain Python functions: no MCP
 
-`agentdiet.functions` makes a Python function a tool of the profile, without
+`leastward.functions` makes a Python function a tool of the profile, without
 MCP, a gateway or a server: tokens grant it, holders narrow it, and each call is
 authorized before the function's body runs.
 
 ```python
-from agentdiet.biscuit import KeyPair
-from agentdiet.functions import diet, grant, narrow_by, narrow_to, using
+from leastward.biscuit import KeyPair
+from leastward.functions import ward, grant, narrow_by, narrow_to, using
 
-@diet()                               # namespace "python:<package>", name "<module>.transfer"
+@ward()                               # namespace "python:<package>", name "<module>.transfer"
 def transfer(amount: int = 100): ...
 
-@diet()
+@ward()
 def get_balance(account: str): ...
 
 key_pair = KeyPair()
@@ -357,7 +357,7 @@ transfer(amount=3)                    # MissingTokenError: no token
 - **Names.** The name is the function's module and `__qualname__`; a function
   of `__main__` takes the name its module has once imported (`python -m`, or
   the file's stem); without a module (REPL, `python -c`, notebooks), the name
-  is the `__qualname__` alone, in namespace `python`. `@diet(namespace=..., name=...)` sets them. Both are
+  is the `__qualname__` alone, in namespace `python`. `@ward(namespace=..., name=...)` sets them. Both are
   written in tokens, as the server and the tool of the profile: renaming or
   moving a function retires the tokens that grant it.
   Another function under a taken name raises `RegistryError`.
@@ -367,7 +367,7 @@ transfer(amount=3)                    # MissingTokenError: no token
 - **Checks.** Defaults are filled in before the check, so the token checks the
   values the function receives. Refusals carry the gateway's reasons.
 - **Without a token.** A call raises `MissingTokenError`, unless the function
-  is declared `@diet(token_required=False)`, which then runs unchecked.
+  is declared `@ward(token_required=False)`, which then runs unchecked.
 - **`narrow_by`** needs every function the token grants registered in the
   process (`RegistryError` otherwise), since a caveat block drops the functions
   it does not list.
@@ -377,12 +377,12 @@ transfer(amount=3)                    # MissingTokenError: no token
   and `narrow_to` / `narrow_by` emit `block_appended`, with the namespace as
   the server and resource. `set_audit(name, sink=..., copy_arguments=...,
   fail_closed=...)` chooses where they go, for the process; by default they
-  go to the `agentdiet.audit` logger (see "Audit events" below). `grant`
+  go to the `leastward.audit` logger (see "Audit events" below). `grant`
   emits no `token_issued`, the OAuth issuer's event: later events name the
   token by its revocation ids.
 - **Methods.** `self` is left out of the schema and of the check: a token for
   `Account.transfer` allows it on every instance, so an object the token must
-  restrict has to be an argument. `@staticmethod` goes over `@diet()`;
+  restrict has to be an argument. `@staticmethod` goes over `@ward()`;
   `@classmethod` is not supported.
 - **Budgets.** `transfer.arg("amount").total_at_most(500)` and
   `transfer.max_calls(3)` limit a function across calls. The totals are kept
@@ -392,8 +392,8 @@ transfer(amount=3)                    # MissingTokenError: no token
   `budget`.
 
   ```python
-  from agentdiet.budgets import InMemoryLedger
-  from agentdiet.functions import set_ledger
+  from leastward.budgets import InMemoryLedger
+  from leastward.functions import set_ledger
 
   set_ledger(InMemoryLedger())
   token = grant(transfer.allow(transfer.arg("amount").total_at_most(500)),
@@ -406,9 +406,9 @@ transfer(amount=3)                    # MissingTokenError: no token
   verify a presented token"), with the public keys only:
 
   ```python
-  from agentdiet.compression import compress_token
-  from agentdiet.functions import set_trusted_issuers
-  from agentdiet.resource_server.resource_server import TrustedIssuer
+  from leastward.compression import compress_token
+  from leastward.functions import set_trusted_issuers
+  from leastward.resource_server.resource_server import TrustedIssuer
 
   # the service holding the private key
   token_text = compress_token(grant(transfer.allow(), private_key=private_key,
@@ -434,11 +434,11 @@ transfer(amount=3)                    # MissingTokenError: no token
 
 A budget's limit is in the token (`TotalAtMost`, `MaxCalls`, see
 "Constraints"); its running total is kept by whoever checks the calls, in a
-ledger. `agentdiet.budgets` has the interface, two stores, and the helper
+ledger. `leastward.budgets` has the interface, two stores, and the helper
 that decides a call, spends its budgets and emits its audit event:
 
 ```python
-from agentdiet.budgets import InMemoryLedger, SqliteLedger, decide_and_spend
+from leastward.budgets import InMemoryLedger, SqliteLedger, decide_and_spend
 
 ledger = InMemoryLedger()                 # one process checks every call
 ledger = SqliteLedger("budgets.sqlite3")  # several processes on one host
@@ -473,7 +473,7 @@ gateway (`budget_ledger` in its configuration) and the embedded mode
 - **Expired entries.** An entry can be deleted once every token that spends
   against it has expired. The shipped stores delete them only when
   `delete_expired(now)` is called.
-- **Other stores.** `agentdiet.budgets.conformance` holds the cases a store
+- **Other stores.** `leastward.budgets.conformance` holds the cases a store
   must pass, as plain functions taking a factory of the store: `CASE_LIST`
   for every store, `PROCESS_CASE_LIST` for stores shared by processes,
   `EXPIRY_CASE_LIST` for stores with `delete_expired`.
@@ -486,7 +486,7 @@ gateway (`budget_ledger` in its configuration) and the embedded mode
 
 ### Audit events
 
-`agentdiet.audit` records what is done with tokens, in the profile's format
+`leastward.audit` records what is done with tokens, in the profile's format
 ([spec/profile.md](../../spec/profile.md), chapter 10): `token_issued`,
 `block_appended`, `listing_served`, `call_decided`, `token_rejected` and
 `request_rejected`, keyed by the token's revocation ids, so that a delegation chain and its
@@ -494,11 +494,11 @@ decisions can be read back from the events alone. Arguments are hashed
 (SHA-256 of their RFC 8785 form), copied only on request.
 
 ```python
-from agentdiet.audit import audit
+from leastward.audit import audit
 
 emitter = audit.Emitter(audit.GATEWAY, "https://gateway.example")
 # sink=callable: where events go, default one JSON line on the
-# "agentdiet.audit" logger; fail_closed=True raises AuditError when it fails
+# "leastward.audit" logger; fail_closed=True raises AuditError when it fails
 decision = rs.decide_call(token, "orders", "query_orders", arguments, schema,
                           resource_uri)
 emitter.call_decided(token, issuer.root_key_id, "orders", "query_orders",
@@ -519,7 +519,7 @@ in its session. A gateway that holds server sessions for agents keeps one per
 session key, so tokens with different rights never share state:
 
 ```python
-from agentdiet.sessions import sessions
+from leastward.sessions import sessions
 
 key = sessions.get_session_key(token)   # the token's revocation ids
 ```
@@ -603,7 +603,7 @@ names of the JSON form (below).
 ## JSON form
 
 For clients in other languages, policies can be sent as JSON and parsed with
-`agentdiet.caveats.json_form`:
+`leastward.caveats.json_form`:
 
 ```json
 [
@@ -621,7 +621,7 @@ policies are written back (`json_form.constraint_to_json`,
 (`min`, `max`) accept a number or a decimal string (`"0.1"` stays exact).
 
 ```python
-from agentdiet.caveats import caveats as cv, json_form
+from leastward.caveats import caveats as cv, json_form
 
 policy_list = json_form.tool_policy_list_from_json(json_list)
 block = cv.compile_caveat_block(policy_list, schema_by_tool_dict)
@@ -637,8 +637,8 @@ per-field errors to error-prone writers (API clients, LLMs).
 ### Typed models
 
 The constraint classes and `ToolPolicy` are pydantic models, generated from
-the core's JSON Schema ([rust/agentdiet/schema/policy.schema.json](../../rust/agentdiet/schema/policy.schema.json))
-into `agentdiet.caveats.models`: one model per constraint type,
+the core's JSON Schema ([rust/leastward/schema/policy.schema.json](../../rust/leastward/schema/policy.schema.json))
+into `leastward.caveats.models`: one model per constraint type,
 discriminated by `type`, unknown fields rejected, frozen. The core validates
 and normalises each one at construction, with the rules the compiler
 applies to a constraint alone; the rest (paths, types) waits for the
@@ -711,7 +711,7 @@ cargo test                        # Rust core and its vectors runner, from the r
 uv run --group codegen python scripts/generate_models.py   # after a change of the constraint model
 ```
 
-The constraint model is the core's (`rust/agentdiet/src`); its JSON Schema
+The constraint model is the core's (`rust/leastward/src`); its JSON Schema
 is committed and `caveats/models.py` is generated from it, both with an
 up-to-date test.
 

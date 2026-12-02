@@ -22,10 +22,10 @@ Usage tips:
 
 import re
 
-from agentdiet.budgets import InMemoryLedger, spend
-from agentdiet.caveats import caveats as cv
-from agentdiet.resource_server import listing
-from agentdiet.resource_server import resource_server as rs
+from leastward.budgets import InMemoryLedger, spend
+from leastward.caveats import caveats as cv
+from leastward.resource_server import listing
+from leastward.resource_server import resource_server as rs
 from hypothesis import assume, example, given
 from hypothesis import strategies as st
 from jsonschema.validators import validator_for

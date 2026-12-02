@@ -17,7 +17,7 @@ Implementation details:
       tables show the share of each outcome other than `allowed`.
 
 Usage tips:
-    uv run python -m agentdiet_load.report results/*.json
+    uv run python -m leastward_load.report results/*.json
 """
 
 import argparse

@@ -1,6 +1,6 @@
 # issuer
 
-Issuer of AgentDiet [Biscuit](https://www.biscuitsec.org/) tokens: the OAuth
+Issuer of Leastward [Biscuit](https://www.biscuitsec.org/) tokens: the OAuth
 2.1 authorization server that MCP (Model Context Protocol) clients get their
 tokens from, deployed by the operator of a [gateway](../gateway)
 beside it, or of embedded MCP servers that verify tokens themselves
@@ -20,8 +20,8 @@ When a client asks for a token for one server:
    this user (root block) and the user's choices (caveat block).
 
 The token without the user's choices never leaves the issuer. Clients can
-narrow the token further, offline, with the `agentdiet` framework
-([framework](../../python/agentdiet)); nothing can widen it.
+narrow the token further, offline, with the `leastward` framework
+([framework](../../python/leastward)); nothing can widen it.
 
 Standard MCP clients need no adaptation: they find the issuer through the
 gateway's (or embedded server's) protected resource metadata (RFC 9728) and
@@ -43,19 +43,19 @@ flow running in Docker Compose, with Keycloak as IdP.
 
 ```bash
 uv sync
-AD_ISSUER_CONFIG=issuer_config.json \
-AD_ISSUER_STUDIO_DIR=studio/frontend/dist \
-AD_ISSUER_SESSION_SECRET=<32+ random characters> \
-AD_ISSUER_IDP_CLIENT_SECRET=<secret> \
-    uv run ad-issuer
+LW_ISSUER_CONFIG=issuer_config.json \
+LW_ISSUER_STUDIO_DIR=studio/frontend/dist \
+LW_ISSUER_SESSION_SECRET=<32+ random characters> \
+LW_ISSUER_IDP_CLIENT_SECRET=<secret> \
+    uv run lw-issuer
 ```
 
 | Variable               | Default     | Meaning                                         |
 | ---------------------- | ----------- | ----------------------------------------------- |
-| `AD_ISSUER_CONFIG`     | (required)  | path to the configuration file                  |
-| `AD_ISSUER_STUDIO_DIR` | (none)      | built consent page; without it `/consent` answers 503 |
-| `AD_ISSUER_HOST`       | `127.0.0.1` | listen address                                  |
-| `AD_ISSUER_PORT`       | `8200`      | listen port                                     |
+| `LW_ISSUER_CONFIG`     | (required)  | path to the configuration file                  |
+| `LW_ISSUER_STUDIO_DIR` | (none)      | built consent page; without it `/consent` answers 503 |
+| `LW_ISSUER_HOST`       | `127.0.0.1` | listen address                                  |
+| `LW_ISSUER_PORT`       | `8200`      | listen port                                     |
 
 The secrets are read from the variables the configuration names
 (`session_secret_env`, `idp.client_secret_env`, and `private_key_env` for a
@@ -81,11 +81,11 @@ Start from the [example config](issuer_config_example.json):
   },
   "policy_file": "rights.json",
   "max_lifetime_seconds": 86400,
-  "session_secret_env": "AD_ISSUER_SESSION_SECRET",
+  "session_secret_env": "LW_ISSUER_SESSION_SECRET",
   "idp": {
-    "issuer": "https://idp.example.com/realms/agentdiet",
-    "client_id": "ad-issuer",
-    "client_secret_env": "AD_ISSUER_IDP_CLIENT_SECRET",
+    "issuer": "https://idp.example.com/realms/leastward",
+    "client_id": "lw-issuer",
+    "client_secret_env": "LW_ISSUER_IDP_CLIENT_SECRET",
     "groups_claim": "groups"
   },
   "clients": [
@@ -125,7 +125,7 @@ configuration file's folder.
   address). `tools_file` (inline `tools/list` results per server) replaces
   or completes it, for development and tests.
 - **Resource servers.** `resource_servers` (optional) lists embedded MCP
-  servers, which verify tokens themselves (framework's `agentdiet.mcp_server`),
+  servers, which verify tokens themselves (framework's `leastward.mcp_server`),
   by server name:
 
   ```json
@@ -173,9 +173,9 @@ configuration file's folder.
 | `GET /.well-known/oauth-authorization-server` | server metadata (RFC 8414): endpoints, `jwks_uri`, PKCE `S256`, `iss` in responses, metadata documents supported |
 | `GET /jwks.json` | public keys as OKP JWKs (RFC 8037), `kid` = `root_key_id` |
 | `GET /authorize` | authorization request: client, redirect URI, PKCE, `resource` (a gateway server or a configured resource server); leads to the IdP login, then the consent page |
-| `POST /token` | `authorization_code` grant: code (60 s, single use), PKCE verifier; returns `access_token` (the Biscuit token, compressed: `agentdiet-deflate-2.…`), `token_type`, `expires_in` |
+| `POST /token` | `authorization_code` grant: code (60 s, single use), PKCE verifier; returns `access_token` (the Biscuit token, compressed: `leastward-deflate-2.…`), `token_type`, `expires_in` |
 | `GET /login`, `GET /login/callback` | OpenID Connect login at the IdP |
-| `GET /consent?request=<id>` | the consent page (static files from `AD_ISSUER_STUDIO_DIR`) |
+| `GET /consent?request=<id>` | the consent page (static files from `LW_ISSUER_STUDIO_DIR`) |
 | `/consent/api/requests/<id>/...` | the consent page's API: request details, compile, dry run, approve, deny |
 
 The metadata, `/jwks.json` and `/token` can be read from any origin (CORS,
@@ -199,7 +199,7 @@ The root block holds the operator's rights for the user on the server, the
 user, a binding of its tools to their schemas, the expiry and the audience:
 
 ```datalog
-ad:compiler(3);
+lw:compiler(3);
 user("8fee2798-...");
 right("notes", "notes_list");
 right("notes", "notes_get");
@@ -209,7 +209,7 @@ check if time($t), $t <= 2026-10-30T17:44:32Z;
 check if mcp:resource("https://gateway.example.com/notes/mcp");
 ```
 
-This is the grant block of the [AgentDiet profile](../../spec/profile.md)
+This is the grant block of the [Leastward profile](../../spec/profile.md)
 (sections 6.1 and 9.1), which says what each statement does.
 
 The caveat block holds the user's choices on the consent page: only the
@@ -254,7 +254,7 @@ issuer can read the tools:
   "public_base_url": "https://gateway.example.com",
   "authorization_server": "https://issuer.example.com",
   "issuers": {
-    "ad_issuer": {"root_key_id": 1, "public_key": "ed25519/<hex>",
+    "lw_issuer": {"root_key_id": 1, "public_key": "ed25519/<hex>",
                   "servers": ["orders"], "catalog": true}
   }
 }
@@ -267,7 +267,7 @@ it issues to clients carry no catalog facts.
 
 An embedded server trusts the issuer the same way, with catalog access so
 the issuer can read its tools:
-`TrustedIssuer("ad_issuer", 1, public_key, frozenset({"notes"}), catalog=True)`
+`TrustedIssuer("lw_issuer", 1, public_key, frozenset({"notes"}), catalog=True)`
 (see the framework's README, "Embedded mode").
 
 ## Limitations

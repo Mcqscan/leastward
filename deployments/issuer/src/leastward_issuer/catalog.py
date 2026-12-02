@@ -67,9 +67,9 @@ import time
 from datetime import UTC, datetime, timedelta
 from urllib.parse import quote
 
-from agentdiet import compression
-from agentdiet.audit import audit
-from agentdiet.biscuit import BiscuitBuilder, Check
+from leastward import compression
+from leastward.audit import audit
+from leastward.biscuit import BiscuitBuilder, Check
 from mcp import Client
 from mcp.client.streamable_http import create_mcp_http_client, streamable_http_client
 

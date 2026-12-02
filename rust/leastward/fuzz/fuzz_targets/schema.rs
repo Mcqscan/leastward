@@ -4,14 +4,14 @@
 //! path is longer than `MAX_DEPTH` steps; the streamed schema hash is the
 //! SHA-256 of the summary written as canonical JSON values.
 //!
-//! Usage: `cargo +nightly fuzz run schema` in `rust/agentdiet`.
+//! Usage: `cargo +nightly fuzz run schema` in `rust/leastward`.
 
 #![no_main]
 
-use agentdiet::canonical::{to_canonical_json, CanonicalJsonError};
-use agentdiet::json::{self, ReadOptions, Value, MAX_DEPTH};
-use agentdiet::json_form;
-use agentdiet::schema::{self, value_count, MAX_REF_EXPANSION_SIZE, SCHEMA_HASH_LENGTH};
+use leastward::canonical::{to_canonical_json, CanonicalJsonError};
+use leastward::json::{self, ReadOptions, Value, MAX_DEPTH};
+use leastward::json_form;
+use leastward::schema::{self, value_count, MAX_REF_EXPANSION_SIZE, SCHEMA_HASH_LENGTH};
 use libfuzzer_sys::fuzz_target;
 use sha2::{Digest, Sha256};
 

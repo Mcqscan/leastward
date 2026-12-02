@@ -1,7 +1,7 @@
 """
 Intention:
     Survey the `inputSchema`s of public MCP (Model Context Protocol)
-    servers, to check that the schema normalisation of `agentdiet` (local
+    servers, to check that the schema normalisation of `leastward` (local
     `$ref` inlining, nullable unions collapsed) types the arguments of the
     tools in use, and which JSON Schema keywords it ignores appear in them.
     The official MCP registry lists servers but not their tools, so the
@@ -45,9 +45,9 @@ Implementation details:
 
 Usage tips:
     # from the repository root
-    uv run python python/agentdiet/scripts/survey_schemas.py fetch \
+    uv run python python/leastward/scripts/survey_schemas.py fetch \
         --output /tmp/schemas.jsonl --target 300
-    uv run python python/agentdiet/scripts/survey_schemas.py analyze /tmp/schemas.jsonl
+    uv run python python/leastward/scripts/survey_schemas.py analyze /tmp/schemas.jsonl
 """
 
 import argparse
@@ -59,11 +59,11 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import httpx
-from agentdiet.tool_schema import tool_schema as ts
+from leastward.tool_schema import tool_schema as ts
 
 REGISTRY_URL = "https://registry.modelcontextprotocol.io/v0/servers"
 PROTOCOL_VERSION = "2025-06-18"
-USER_AGENT = "agentdiet-schema-survey/0.1"
+USER_AGENT = "leastward-schema-survey/0.1"
 PROBE_DEADLINE_S = 15
 MAX_RESPONSE_BYTES = 8_000_000
 MAX_PAGE_COUNT = 10
@@ -283,7 +283,7 @@ def _list_tools(client, url, deadline):
     result_dict, session_id = _send_request(client, url, header_dict, 1, "initialize", {
         "protocolVersion": PROTOCOL_VERSION,
         "capabilities": {},
-        "clientInfo": {"name": "agentdiet-schema-survey", "version": "0.1"},
+        "clientInfo": {"name": "leastward-schema-survey", "version": "0.1"},
     }, deadline)
     if session_id:
         header_dict["Mcp-Session-Id"] = session_id

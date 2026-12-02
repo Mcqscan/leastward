@@ -58,22 +58,22 @@ repos:
         name: uv.lock of the ADK integration in sync
         entry: uv lock --check --project integrations/google_adk
         language: system
-        files: ^(python/agentdiet/pyproject\.toml|integrations/google_adk/(pyproject\.toml|uv\.lock))$
+        files: ^(python/leastward/pyproject\.toml|integrations/google_adk/(pyproject\.toml|uv\.lock))$
         exclude: \.md$
         pass_filenames: false
       - id: uv-lock-check-mcp-server
         name: uv.lock of the MCP server integration in sync
         entry: uv lock --check --project integrations/mcp_server
         language: system
-        files: ^(python/agentdiet/pyproject\.toml|integrations/mcp_server/(pyproject\.toml|uv\.lock))$
+        files: ^(python/leastward/pyproject\.toml|integrations/mcp_server/(pyproject\.toml|uv\.lock))$
         exclude: \.md$
         pass_filenames: false
 
       - id: pytest-framework
         name: framework tests
-        entry: bash -c 'cd python/agentdiet && uv run pytest -q'
+        entry: bash -c 'cd python/leastward && uv run pytest -q'
         language: system
-        files: ^(python/agentdiet/|rust/agentdiet/src/|Cargo\.(toml|lock)$|pyproject\.toml$|uv\.lock$)
+        files: ^(python/leastward/|rust/leastward/src/|Cargo\.(toml|lock)$|pyproject\.toml$|uv\.lock$)
         exclude: \.md$
         pass_filenames: false
         stages: [pre-push]
@@ -81,7 +81,7 @@ repos:
         name: gateway tests
         entry: bash -c 'cd deployments/gateway && uv run pytest -q'
         language: system
-        files: ^(python/agentdiet/|rust/agentdiet/src/|Cargo\.(toml|lock)$|deployments/gateway/|pyproject\.toml$|uv\.lock$)
+        files: ^(python/leastward/|rust/leastward/src/|Cargo\.(toml|lock)$|deployments/gateway/|pyproject\.toml$|uv\.lock$)
         exclude: \.md$
         pass_filenames: false
         stages: [pre-push]
@@ -89,7 +89,7 @@ repos:
         name: issuer tests
         entry: bash -c 'cd deployments/issuer && uv run pytest -q'
         language: system
-        files: ^(python/agentdiet/|rust/agentdiet/src/|Cargo\.(toml|lock)$|deployments/gateway/|deployments/issuer/|pyproject\.toml$|uv\.lock$)
+        files: ^(python/leastward/|rust/leastward/src/|Cargo\.(toml|lock)$|deployments/gateway/|deployments/issuer/|pyproject\.toml$|uv\.lock$)
         exclude: \.md$
         pass_filenames: false
         stages: [pre-push]

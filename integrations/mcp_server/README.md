@@ -1,7 +1,7 @@
 # mcp_server
 
 Embedded mode: an MCP (Model Context Protocol) server built with the MCP
-Python SDK that verifies AgentDiet tokens and authorizes its own calls, without
+Python SDK that verifies Leastward tokens and authorizes its own calls, without
 a gateway, and serves each user their own data. `server.py` is a to-do server
 with one list per token `user`.
 

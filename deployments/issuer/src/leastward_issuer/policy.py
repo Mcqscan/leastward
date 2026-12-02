@@ -7,7 +7,7 @@ Intention:
 
 Implementation details:
     - JSON file, entries in the JSON form of the framework
-      (`agentdiet.caveats.json_form` tool policies):
+      (`leastward.caveats.json_form` tool policies):
         {"default": [{"server": "orders", "tool": "query_orders"}, ...],
          "groups": {"<group>": [{"server": "orders", "tool": "refund_order"}]}}
       Both keys are optional; unknown keys are rejected. A user gets the
@@ -31,8 +31,8 @@ Usage tips:
 import json
 from dataclasses import dataclass
 
-from agentdiet.caveats import caveats as cv
-from agentdiet.caveats import json_form
+from leastward.caveats import caveats as cv
+from leastward.caveats import json_form
 
 
 class RightsPolicyError(ValueError):

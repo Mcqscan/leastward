@@ -12,11 +12,11 @@ Intention:
     (docs/development/constraint_aware_listing_plan.md).
 
 Implementation details:
-    - wraps the core library, in Rust (`agentdiet._core`, the crate's
+    - wraps the core library, in Rust (`leastward._core`, the crate's
       `listing` module); the token is read without the GIL.
     - constraints come from every check of every block
       (`ts.get_block_statement_list`), read by
-      `agentdiet.caveats.decompiler.recognize_check` with the tool's
+      `leastward.caveats.decompiler.recognize_check` with the tool's
       `inputSchema` (values in real units). Only checks guarded to a listed
       tool of the server count: `constraint`, and `required_array` for the
       `required` keyword.
@@ -89,14 +89,14 @@ Implementation details:
       `inputSchema` too when no keyword is added).
 
 Usage tips:
-    from agentdiet.resource_server import listing
+    from leastward.resource_server import listing
 
     tool_list = listing.annotate_tool_list(token, "notes", listed_tool_list)
     tool_list = listing.annotate_tool_list(token, "notes", listed_tool_list,
                                            keywords=False, description_max_length=300)
 """
 
-from agentdiet import _core
+from leastward import _core
 
 DESCRIPTION_HEADER = _core.DESCRIPTION_HEADER
 OTHER_CHECKS_LINE = _core.OTHER_CHECKS_LINE

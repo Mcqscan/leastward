@@ -6,14 +6,14 @@
 //! back, described and compiled.
 //!
 //! Usage: `cargo +nightly fuzz run decimal -- -malloc_limit_mb=256` in
-//! `rust/agentdiet`.
+//! `rust/leastward`.
 
 #![no_main]
 
-use agentdiet::compiler;
-use agentdiet::decimal::{Decimal, MAX_DECIMAL_DIGITS};
-use agentdiet::json::{read_str, JsonString, Number, ReadOptions, Value};
-use agentdiet::{json_form, messages, model};
+use leastward::compiler;
+use leastward::decimal::{Decimal, MAX_DECIMAL_DIGITS};
+use leastward::json::{read_str, JsonString, Number, ReadOptions, Value};
+use leastward::{json_form, messages, model};
 use libfuzzer_sys::fuzz_target;
 
 fn member(key: &str, value: Value) -> (JsonString, Value) {

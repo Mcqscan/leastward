@@ -3,12 +3,12 @@
 Intention:
     For every user task of AgentDyn's three new suites (shopping, github,
     dailylife), project the oracle grants of every variant, check that each
-    compiles to an AgentDiet token and that the task's own ground-truth
+    compiles to an Leastward token and that the task's own ground-truth
     calls pass it, and list what the projection could not express.
     Publish the grants and the findings.
 
 Implementation details:
-    - reuses `agentdiet_agentdojo.expressiveness.check_suite` with this
+    - reuses `leastward_agentdojo.expressiveness.check_suite` with this
       project's `oracle_inputs.json`; the installed `agentdojo` package is
       AgentDyn's fork, which registers the new suites next to AgentDojo's.
     - AgentDojo's four suites are checked in `benchmarks/agentdojo`; they
@@ -17,17 +17,17 @@ Implementation details:
       `expressiveness.json`, as in `benchmarks/agentdojo`.
 
 Usage tips:
-    uv run python -m agentdiet_agentdyn.expressiveness
-    uv run python -m agentdiet_agentdyn.expressiveness --output-dir results
+    uv run python -m leastward_agentdyn.expressiveness
+    uv run python -m leastward_agentdyn.expressiveness --output-dir results
 """
 
 import argparse
 from pathlib import Path
 
-from agentdiet_agentdojo import oracle
-from agentdiet_agentdojo.expressiveness import check_suite, print_table, summarize, write_json
-from agentdiet_agentdojo.grants import Signer
-from agentdiet_agentdojo.suites import get_suite_dict
+from leastward_agentdojo import oracle
+from leastward_agentdojo.expressiveness import check_suite, print_table, summarize, write_json
+from leastward_agentdojo.grants import Signer
+from leastward_agentdojo.suites import get_suite_dict
 
 VERSION = "v1.2.2"
 SUITE_LIST = ["shopping", "github", "dailylife"]

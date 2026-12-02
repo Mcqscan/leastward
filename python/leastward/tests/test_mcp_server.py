@@ -1,6 +1,6 @@
 """
 Intention:
-    Tests for `agentdiet.mcp_server.mcp_server` (embedded mode): an MCP (Model
+    Tests for `leastward.mcp_server.mcp_server` (embedded mode): an MCP (Model
     Context Protocol) SDK `MCPServer` protected by `ServerAuthorization`,
     reached over Streamable HTTP. Covers the protected resource metadata,
     401s, compressed and plain tokens, `server/discover`, `tools/list` filtering (caveat blocks, audience,
@@ -39,13 +39,13 @@ from datetime import UTC, datetime, timedelta
 
 import anyio
 import pytest
-from agentdiet import compression
-from agentdiet.audit import audit
-from agentdiet.biscuit import Biscuit, BiscuitBuilder, Check, KeyPair
-from agentdiet.budgets import InMemoryLedger, SqliteLedger
-from agentdiet.caveats import caveats as cv
-from agentdiet.mcp_server.mcp_server import ServerAuthorization, get_verified_token
-from agentdiet.resource_server.resource_server import TrustedIssuer
+from leastward import compression
+from leastward.audit import audit
+from leastward.biscuit import Biscuit, BiscuitBuilder, Check, KeyPair
+from leastward.budgets import InMemoryLedger, SqliteLedger
+from leastward.caveats import caveats as cv
+from leastward.mcp_server.mcp_server import ServerAuthorization, get_verified_token
+from leastward.resource_server.resource_server import TrustedIssuer
 from mcp.server.mcpserver import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.testclient import TestClient
@@ -215,7 +215,7 @@ def test_missing_token_is_401_with_metadata(client):
 
 def _make_outdated_token(issuer_key_pair):
     """Return a token compiled by compiler 1, before schema bindings."""
-    builder = BiscuitBuilder('right("orders", "query_orders"); ad:compiler(1);')
+    builder = BiscuitBuilder('right("orders", "query_orders"); lw:compiler(1);')
     builder.set_root_key_id(1)
     return builder.build(issuer_key_pair.private_key).to_base64()
 
@@ -313,7 +313,7 @@ def test_compressed_token_lists_and_calls(client, make_token, issuer_key_pair):
     assert [tool["name"] for tool in message["result"]["tools"]] == ["query_orders"]
     message = call_tool(client, token, "query_orders", {"customer": "alice", "amount": 50})
     assert message["result"]["isError"] is False
-    assert mcp_post(client, "tools/list", {}, "agentdiet-deflate-3." + token.partition(".")[2]
+    assert mcp_post(client, "tools/list", {}, "leastward-deflate-3." + token.partition(".")[2]
                     ).status_code == 401
 
 

@@ -55,8 +55,8 @@ Implementation details:
       variants in `oracle.VARIANT_LIST` order.
 
 Usage tips:
-    uv run python -m agentdiet_agentdojo.report
-    uv run python -m agentdiet_agentdojo.report \\
+    uv run python -m leastward_agentdojo.report
+    uv run python -m leastward_agentdojo.report \\
         --summary AgentDyn=../agentdyn/results/replay/summary.json
 """
 
@@ -65,8 +65,8 @@ import json
 import sys
 from pathlib import Path
 
-from agentdiet_agentdojo.expressiveness import DEFAULT_OUTPUT_DIR
-from agentdiet_agentdojo.oracle import ALL_READS_SUFFIX, TOOLS, VARIANT_LIST
+from leastward_agentdojo.expressiveness import DEFAULT_OUTPUT_DIR
+from leastward_agentdojo.oracle import ALL_READS_SUFFIX, TOOLS, VARIANT_LIST
 
 AGENTDYN_RESULTS_DIR = Path(__file__).resolve().parents[3] / "agentdyn" / "results"
 

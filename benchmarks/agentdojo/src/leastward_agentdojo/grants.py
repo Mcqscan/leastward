@@ -1,7 +1,7 @@
-"""Grants as AgentDiet tokens, and decisions on calls under them.
+"""Grants as Leastward tokens, and decisions on calls under them.
 
 Intention:
-    Turn a grant in JSON form into a signed AgentDiet token, in-process,
+    Turn a grant in JSON form into a signed Leastward token, in-process,
     without issuer or gateway, and decide on a tool call under it exactly
     as the gateway does.
 
@@ -24,12 +24,12 @@ Usage tips:
 
 from dataclasses import dataclass
 
-from agentdiet.biscuit import KeyPair
-from agentdiet.caveats import caveats as cv
-from agentdiet.caveats import json_form
-from agentdiet.resource_server import resource_server as rs
+from leastward.biscuit import KeyPair
+from leastward.caveats import caveats as cv
+from leastward.caveats import json_form
+from leastward.resource_server import resource_server as rs
 
-from agentdiet_agentdojo.suites import get_resource_uri
+from leastward_agentdojo.suites import get_resource_uri
 
 EMPTY_GRANT = "empty_grant"
 

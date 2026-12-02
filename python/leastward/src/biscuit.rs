@@ -1,4 +1,4 @@
-//! biscuit-auth's types under biscuit-python's names (`agentdiet.biscuit`):
+//! biscuit-auth's types under biscuit-python's names (`leastward.biscuit`):
 //! one class per biscuit-rust type, with biscuit-python's method names and
 //! signatures, only the methods the repository calls, each a forwarding
 //! call.
@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::str::FromStr;
 use std::time::Duration;
 
-use agentdiet_python_macros::catch_panics;
+use leastward_python_macros::catch_panics;
 use biscuit_auth::builder::{self, MapKey, Term};
 use biscuit_auth::error;
 use biscuit_auth::{
@@ -25,15 +25,15 @@ use pyo3::types::{
     PyBool, PyBytes, PyDateTime, PyDict, PyFrozenSet, PyInt, PyList, PySet, PyString, PyTuple,
 };
 
-create_exception!(agentdiet.biscuit, AuthorizationError, PyException);
-create_exception!(agentdiet.biscuit, BiscuitValidationError, PyException);
-create_exception!(agentdiet.biscuit, DataLogError, PyException);
-create_exception!(agentdiet.biscuit, BiscuitBuildError, PyException);
-create_exception!(agentdiet.biscuit, BiscuitBlockError, PyException);
-create_exception!(agentdiet.biscuit, BiscuitSerializationError, PyException);
+create_exception!(leastward.biscuit, AuthorizationError, PyException);
+create_exception!(leastward.biscuit, BiscuitValidationError, PyException);
+create_exception!(leastward.biscuit, DataLogError, PyException);
+create_exception!(leastward.biscuit, BiscuitBuildError, PyException);
+create_exception!(leastward.biscuit, BiscuitBlockError, PyException);
+create_exception!(leastward.biscuit, BiscuitSerializationError, PyException);
 
 /// The error biscuit-auth returned for an `AuthorizationError`.
-#[pyclass(module = "agentdiet._core", frozen)]
+#[pyclass(module = "leastward._core", frozen)]
 pub struct TokenErrorData(pub error::Token);
 
 /// An `AuthorizationError` holding biscuit-auth's error as `_error`.
@@ -49,7 +49,7 @@ pub fn authorization_error(py: Python<'_>, token_error: error::Token) -> PyErr {
 /// biscuit-auth's error of an `AuthorizationError` raised by this module.
 pub fn get_token_error(error: &Bound<'_, PyAny>) -> PyResult<error::Token> {
     let data = error.getattr("_error").map_err(|_| {
-        PyTypeError::new_err("not an AuthorizationError raised by agentdiet.biscuit")
+        PyTypeError::new_err("not an AuthorizationError raised by leastward.biscuit")
     })?;
     let data = data.cast::<TokenErrorData>()?;
     Ok(data.get().0.clone())
@@ -220,7 +220,7 @@ fn read_scope_parameters(parameters: Option<&Bound<'_, PyDict>>) -> PyResult<Sco
 
 // ---------------------------------------------------------------- keys
 
-#[pyclass(name = "Algorithm", module = "agentdiet.biscuit", eq, eq_int, frozen)]
+#[pyclass(name = "Algorithm", module = "leastward.biscuit", eq, eq_int, frozen)]
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum PyAlgorithm {
     Ed25519,
@@ -236,7 +236,7 @@ impl From<PyAlgorithm> for biscuit_auth::Algorithm {
     }
 }
 
-#[pyclass(name = "PublicKey", module = "agentdiet.biscuit", frozen)]
+#[pyclass(name = "PublicKey", module = "leastward.biscuit", frozen)]
 #[derive(Clone)]
 pub struct PyPublicKey(pub PublicKey);
 
@@ -271,7 +271,7 @@ impl PyPublicKey {
     }
 }
 
-#[pyclass(name = "PrivateKey", module = "agentdiet.biscuit", frozen)]
+#[pyclass(name = "PrivateKey", module = "leastward.biscuit", frozen)]
 #[derive(Clone)]
 pub struct PyPrivateKey(pub PrivateKey);
 
@@ -307,7 +307,7 @@ impl PyPrivateKey {
     }
 }
 
-#[pyclass(name = "KeyPair", module = "agentdiet.biscuit", frozen)]
+#[pyclass(name = "KeyPair", module = "leastward.biscuit", frozen)]
 pub struct PyKeyPair(pub PrivateKey);
 
 #[catch_panics]
@@ -361,7 +361,7 @@ fn with_root<T>(
     Ok(read(&provider))
 }
 
-#[pyclass(name = "Biscuit", module = "agentdiet.biscuit", frozen)]
+#[pyclass(name = "Biscuit", module = "leastward.biscuit", frozen)]
 #[derive(Clone)]
 pub struct PyBiscuit(pub Biscuit);
 
@@ -421,7 +421,7 @@ fn hex_list(id_list: Vec<Vec<u8>>) -> Vec<String> {
         .collect()
 }
 
-#[pyclass(name = "UnverifiedBiscuit", module = "agentdiet.biscuit", frozen)]
+#[pyclass(name = "UnverifiedBiscuit", module = "leastward.biscuit", frozen)]
 pub struct PyUnverifiedBiscuit(pub UnverifiedBiscuit);
 
 #[catch_panics]
@@ -488,7 +488,7 @@ impl PyUnverifiedBiscuit {
 
 // ---------------------------------------------------------------- builders
 
-#[pyclass(name = "BiscuitBuilder", module = "agentdiet.biscuit")]
+#[pyclass(name = "BiscuitBuilder", module = "leastward.biscuit")]
 #[derive(Clone)]
 pub struct PyBiscuitBuilder(pub BiscuitBuilder);
 
@@ -547,7 +547,7 @@ impl PyBiscuitBuilder {
     }
 }
 
-#[pyclass(name = "BlockBuilder", module = "agentdiet.biscuit")]
+#[pyclass(name = "BlockBuilder", module = "leastward.biscuit")]
 #[derive(Clone)]
 pub struct PyBlockBuilder(pub BlockBuilder);
 
@@ -613,7 +613,7 @@ impl PyBlockBuilder {
     }
 }
 
-#[pyclass(name = "AuthorizerLimits", module = "agentdiet.biscuit", frozen)]
+#[pyclass(name = "AuthorizerLimits", module = "leastward.biscuit", frozen)]
 pub struct PyAuthorizerLimits {
     #[pyo3(get)]
     max_facts: u64,
@@ -623,7 +623,7 @@ pub struct PyAuthorizerLimits {
     max_time: Duration,
 }
 
-#[pyclass(name = "AuthorizerBuilder", module = "agentdiet.biscuit")]
+#[pyclass(name = "AuthorizerBuilder", module = "leastward.biscuit")]
 #[derive(Clone)]
 pub struct PyAuthorizerBuilder(pub AuthorizerBuilder);
 
@@ -681,7 +681,7 @@ impl PyAuthorizerBuilder {
     }
 }
 
-#[pyclass(name = "Authorizer", module = "agentdiet.biscuit")]
+#[pyclass(name = "Authorizer", module = "leastward.biscuit")]
 pub struct PyAuthorizer(pub Authorizer);
 
 #[catch_panics]
@@ -721,7 +721,7 @@ fn set_parameters<T>(
     Ok(())
 }
 
-#[pyclass(name = "Fact", module = "agentdiet.biscuit", frozen)]
+#[pyclass(name = "Fact", module = "leastward.biscuit", frozen)]
 #[derive(Clone)]
 pub struct PyFact(pub builder::Fact);
 
@@ -762,7 +762,7 @@ impl PyFact {
     }
 }
 
-#[pyclass(name = "Rule", module = "agentdiet.biscuit", frozen)]
+#[pyclass(name = "Rule", module = "leastward.biscuit", frozen)]
 #[derive(Clone)]
 pub struct PyRule(pub builder::Rule);
 
@@ -784,7 +784,7 @@ impl PyRule {
     }
 }
 
-#[pyclass(name = "Check", module = "agentdiet.biscuit", frozen)]
+#[pyclass(name = "Check", module = "leastward.biscuit", frozen)]
 #[derive(Clone)]
 pub struct PyCheck(pub builder::Check);
 
@@ -810,7 +810,7 @@ impl PyCheck {
     }
 }
 
-#[pyclass(name = "Policy", module = "agentdiet.biscuit", frozen)]
+#[pyclass(name = "Policy", module = "leastward.biscuit", frozen)]
 #[derive(Clone)]
 pub struct PyPolicy(pub builder::Policy);
 

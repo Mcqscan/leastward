@@ -1,6 +1,6 @@
 """
 Intention:
-    Unit tests for `agentdiet.compression`, the compressed text form of
+    Unit tests for `leastward.compression`, the compressed text form of
     tokens: the round trip of either form, every refusal of
     `decompress_token` (unknown version, bad base64, corrupt, truncated or
     trailing stream, the 1 MiB cap), a stream of another dictionary (does
@@ -34,10 +34,10 @@ import zlib
 from pathlib import Path
 
 import pytest
-from agentdiet import compression
-from agentdiet.biscuit import Biscuit, BiscuitValidationError, BlockBuilder, KeyPair
-from agentdiet.caveats import caveats as cv
-from agentdiet.resource_server import resource_server as rs
+from leastward import compression
+from leastward.biscuit import Biscuit, BiscuitValidationError, BlockBuilder, KeyPair
+from leastward.caveats import caveats as cv
+from leastward.resource_server import resource_server as rs
 
 REPOSITORY_DIR = Path(__file__).resolve().parents[3]
 SPEC_DICTIONARY_DIR = REPOSITORY_DIR / "spec" / "compression"
@@ -89,7 +89,7 @@ def _load_generator():
 def test_compressed_form_reads_back(token, key_pair):
     text = compression.compress_token(token)
 
-    assert text.startswith("agentdiet-deflate-2.")
+    assert text.startswith("leastward-deflate-2.")
     assert re.fullmatch(r"[A-Za-z0-9_-]*", text.removeprefix(compression.PREFIX))
     assert compression.decompress_token(text) == token.to_bytes()
     assert Biscuit.from_bytes(compression.decompress_token(text),
@@ -114,15 +114,15 @@ def test_appended_block_reads_back(token, key_pair):
 
 
 @pytest.mark.parametrize("text, message", [
-    ("agentdiet-deflate-3.AAAA", "unknown version"),
-    ("agentdiet-deflate-1.AAAA", "unknown version"),
-    ("agentdiet-deflate-0.AAAA", "unknown version"),
-    ("agentdiet-deflate-02.AAAA", "unknown version"),
-    ("agentdiet-deflate-2.AA+A", "not URL-safe base64"),
-    ("agentdiet-deflate-2.AAAA==", "not URL-safe base64"),
-    ("agentdiet-deflate-2.AAAAA", "not URL-safe base64"),
-    ("agentdiet-deflate-2.", "truncated"),
-    ("agentdiet-deflate-2.____", "corrupt"),
+    ("leastward-deflate-3.AAAA", "unknown version"),
+    ("leastward-deflate-1.AAAA", "unknown version"),
+    ("leastward-deflate-0.AAAA", "unknown version"),
+    ("leastward-deflate-02.AAAA", "unknown version"),
+    ("leastward-deflate-2.AA+A", "not URL-safe base64"),
+    ("leastward-deflate-2.AAAA==", "not URL-safe base64"),
+    ("leastward-deflate-2.AAAAA", "not URL-safe base64"),
+    ("leastward-deflate-2.", "truncated"),
+    ("leastward-deflate-2.____", "corrupt"),
     ("not a token", "not URL-safe base64"),
     ("abc.def", "not URL-safe base64"),
     ("é", "not URL-safe base64"),
@@ -186,8 +186,8 @@ def test_verify_token_reads_both_forms(token, issuer_by_key_id_dict):
 
 
 @pytest.mark.parametrize("text", [
-    "agentdiet-deflate-3.AAAA",
-    "agentdiet-deflate-2.____",
+    "leastward-deflate-3.AAAA",
+    "leastward-deflate-2.____",
     compression.PREFIX + _deflate(bytes(compression.MAX_TOKEN_BYTES + 1),
                                   compression.get_dictionary(compression.VERSION)),
 ])

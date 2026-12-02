@@ -1,12 +1,12 @@
 """
 Intention:
-    Compressed text form of AgentDiet tokens, so that a grant fits the
+    Compressed text form of Leastward tokens, so that a grant fits the
     usual 8190-byte header line far longer. A token travels as a string
     (`Authorization: Bearer`, the issuer's token response, a harness's
     configuration) in one of two forms:
     - plain: the URL-safe base64 of the serialized Biscuit token, as
       `Biscuit.to_base64` writes it;
-    - compressed: `agentdiet-deflate-2.` followed by the URL-safe base64,
+    - compressed: `leastward-deflate-2.` followed by the URL-safe base64,
       without padding, of a raw DEFLATE stream of the serialized token,
       compressed with a fixed dictionary that ships with the profile
       (`spec/compression/dictionary_2.bin`). `2` is the version of the
@@ -16,7 +16,7 @@ Intention:
     their verification are Biscuit's, unchanged.
 
 Implementation details:
-    - both functions wrap the core library, in Rust (`agentdiet._core`,
+    - both functions wrap the core library, in Rust (`leastward._core`,
       the crate's `compression` module): the reader inflates with
       `miniz_oxide`, the writer is the core's own (fixed Huffman codes),
       both without `unsafe` code; neither holds the GIL.
@@ -25,9 +25,9 @@ Implementation details:
       `COMPRESSION_LEVEL` (6) is kept for callers, unused.
     - `decompress_token(text)` returns the serialized token of a string of
       either form, unverified: decompressed when the text starts with
-      `agentdiet-deflate-<version>.`, base64-decoded otherwise. Verify it
+      `leastward-deflate-<version>.`, base64-decoded otherwise. Verify it
       with `Biscuit.from_bytes(data, public_key_or_provider)`, as
-      `agentdiet.resource_server.verify_token` does.
+      `leastward.resource_server.verify_token` does.
     - it raises `TokenCompressionError` (a `ValueError`) on an unknown
       version, base64 with characters outside the URL-safe alphabet (or
       padding, in the compressed form), a corrupt or truncated stream, data
@@ -42,21 +42,21 @@ Implementation details:
       test checks the copy and the profile's file are the same bytes.
 
 Usage tips:
-    from agentdiet.biscuit import Biscuit
-    from agentdiet import compression
+    from leastward.biscuit import Biscuit
+    from leastward import compression
 
-    text = compression.compress_token(token)       # "agentdiet-deflate-2.…"
+    text = compression.compress_token(token)       # "leastward-deflate-2.…"
     token = Biscuit.from_bytes(compression.decompress_token(text), public_key)
     # a plain token reads too
     token = Biscuit.from_bytes(compression.decompress_token(token.to_base64()), public_key)
 """
 
-from agentdiet import _core
-from agentdiet._core import decompress_token, get_dictionary
+from leastward import _core
+from leastward._core import decompress_token, get_dictionary
 
 # the version of the compressed form this library writes
 VERSION = _core.COMPRESSION_VERSION
-PREFIX = f"agentdiet-deflate-{VERSION}."
+PREFIX = f"leastward-deflate-{VERSION}."
 # the largest serialized token a compressed form may decompress to
 MAX_TOKEN_BYTES = _core.MAX_TOKEN_BYTES
 # DEFLATE's window: bytes of a dictionary beyond it are never referred to

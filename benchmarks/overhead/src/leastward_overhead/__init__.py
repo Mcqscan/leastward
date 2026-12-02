@@ -1,1 +1,1 @@
-"""Overhead microbenchmarks of the AgentDiet core library."""
+"""Overhead microbenchmarks of the Leastward core library."""

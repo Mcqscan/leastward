@@ -26,8 +26,8 @@ import socket
 import anyio
 import httpcore2
 import pytest
-from agentdiet_issuer import client_metadata
-from agentdiet_issuer.client_metadata import (
+from leastward_issuer import client_metadata
+from leastward_issuer.client_metadata import (
     DEFAULT_CACHE_SECONDS,
     MAX_CACHE_SECONDS,
     MAX_DOCUMENT_BYTES,

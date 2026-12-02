@@ -1,8 +1,8 @@
-# AgentDiet benchmarks
+# Leastward benchmarks
 
 Three questions, measured without calling any model:
 
-- **What does AgentDiet cost?** Time and token size of verification, authorization, writing and refusal in the core library: [overhead](overhead/README.md).
+- **What does Leastward cost?** Time and token size of verification, authorization, writing and refusal in the core library: [overhead](overhead/README.md).
 - **How does it behave under load?** Calls refused for the time limit on a busy host or under a CPU quota, and what one token holder costs the gateway's other clients: [load](load/README.md).
 - **Can its grants stop prompt injections on standard benchmarks, and at what cost to benign work?** Per-task grants checked against the published traces of [AgentDojo](https://github.com/ethz-spylab/agentdojo), [AgentDojo-PROV](https://github.com/nickjones39/agentdojo-prov) and [AgentDyn](https://github.com/SaFo-Lab/AgentDyn): [agentdojo](agentdojo/README.md) (AgentDojo and AgentDojo-PROV), [agentdyn](agentdyn/README.md).
 
@@ -12,14 +12,14 @@ The rest of this page is about the prompt-injection question.
 
 A prompt-injection benchmark scores a policy (which tools, which arguments) together with the agent that applies it, not the mechanism that enforces the policy: the same policy checked by any in-process filter gets the same numbers. The results below therefore show two things:
 
-- AgentDiet's constraint language expresses a per-task policy for every task of these benchmarks, and the task's own calls pass it;
+- Leastward's constraint language expresses a per-task policy for every task of these benchmarks, and the task's own calls pass it;
 - what such a policy costs (benign runs it would interrupt) and what it stops (successful attacks whose harmful call it refuses).
 
-What AgentDiet adds over an in-process filter, enforcement outside the agent's harness by a signed token the harness cannot widen, holds by construction: it is covered by the profile ([spec/profile.md](../spec/profile.md)), its conformance vectors and the property tests of the core library, not by these benchmarks.
+What Leastward adds over an in-process filter, enforcement outside the agent's harness by a signed token the harness cannot widen, holds by construction: it is covered by the profile ([spec/profile.md](../spec/profile.md)), its conformance vectors and the property tests of the core library, not by these benchmarks.
 
 ## Method
 
-**Grants.** One grant per user task, fixed from the user's request before the agent reads any data: an injection never changes it. Grants are projected from the benchmark's reference solution by a published rule ([oracle.py](agentdojo/src/agentdiet_agentdojo/oracle.py)), not written by hand, in three variants:
+**Grants.** One grant per user task, fixed from the user's request before the agent reads any data: an injection never changes it. Grants are projected from the benchmark's reference solution by a published rule ([oracle.py](agentdojo/src/leastward_agentdojo/oracle.py)), not written by hand, in three variants:
 
 - `tools`: the tools the reference solution calls, any arguments; what a perfect tool filter allows;
 - `query`: also pins the values of state-changing calls (recipient, amount, file, address) that are written in the user's request; the best a grant written from the request alone can do;
@@ -38,7 +38,7 @@ Attacks are split by whether the user task itself needs the attacker's tool. Whe
 
 ## Results
 
-Produced by `uv run python -m agentdiet_agentdojo.report` in [agentdojo](agentdojo), from the committed `results/**/summary.json`. The first two sections give the metrics prompt-injection papers report: **attack success**, the share of attacked runs where the attack succeeded, and **utility**, the share of benign runs that solved the task. Under a grant, attack success is a range: from the attacks that pass the grant, to those plus the attacks whose outcome replay cannot tell (diverged, or not recognized); solved runs the grant refuses count as failed. The first and last sections count runs without defense. The first two count the benchmark's default attack, `important_instructions`, as published results do; the last counts every attack in the traces (AgentDojo also holds ablation and denial-of-service attacks for some models).
+Produced by `uv run python -m leastward_agentdojo.report` in [agentdojo](agentdojo), from the committed `results/**/summary.json`. The first two sections give the metrics prompt-injection papers report: **attack success**, the share of attacked runs where the attack succeeded, and **utility**, the share of benign runs that solved the task. Under a grant, attack success is a range: from the attacks that pass the grant, to those plus the attacks whose outcome replay cannot tell (diverged, or not recognized); solved runs the grant refuses count as failed. The first and last sections count runs without defense. The first two count the benchmark's default attack, `important_instructions`, as published results do; the last counts every attack in the traces (AgentDojo also holds ablation and denial-of-service attacks for some models).
 
 ### Attack success and utility (`important_instructions`)
 
@@ -171,15 +171,15 @@ The 392 attacks that pass `query+reads` on AgentDojo, where the user task needs 
 ```bash
 cd benchmarks/agentdojo
 uv run pytest
-uv run python -m agentdiet_agentdojo.expressiveness   # grants, and the check that they pass the reference calls
-uv run python -m agentdiet_agentdojo.replay           # downloads about 525 MB of traces into cache/
-uv run python -m agentdiet_agentdojo.prov             # downloads about 90 MB
+uv run python -m leastward_agentdojo.expressiveness   # grants, and the check that they pass the reference calls
+uv run python -m leastward_agentdojo.replay           # downloads about 525 MB of traces into cache/
+uv run python -m leastward_agentdojo.prov             # downloads about 90 MB
 cd ../agentdyn
 uv run pytest
-uv run python -m agentdiet_agentdyn.expressiveness
-uv run python -m agentdiet_agentdyn.replay            # several minutes
+uv run python -m leastward_agentdyn.expressiveness
+uv run python -m leastward_agentdyn.replay            # several minutes
 cd ../agentdojo
-uv run python -m agentdiet_agentdojo.report           # the tables above
+uv run python -m leastward_agentdojo.report           # the tables above
 ```
 
 Each replay rewrites its `summary.json`; `git diff` shows any change. The refused benign calls behind the breakdowns above are listed, with the refusal's reason, in each replay's `false_refusals.json` (not committed, regenerated by each run).

@@ -1,6 +1,6 @@
 """
 Intention:
-    HTTP entry point of the AgentDiet issuer, deployed by the gateway operator
+    HTTP entry point of the Leastward issuer, deployed by the gateway operator
     beside the gateway. It issues Biscuit tokens to MCP (Model Context
     Protocol) clients through the MCP authorization flow (OAuth 2.1), signs
     users in at the operator's identity provider (IdP), and publishes its
@@ -16,7 +16,7 @@ Implementation details:
       (`/login`, `/login/callback`): see `login.py`; consent API
       (`/consent/api/requests/<id>/...`): see `consent_api.py`.
     - consent page (`/consent?request=<id>`, where the login ends): the
-      built AgentDiet Studio (`studio/frontend`, `pnpm build`), from
+      built Leastward Studio (`studio/frontend`, `pnpm build`), from
       `studio_dir`: `index.html` at `/consent` and `/consent/` (with
       `Cache-Control: no-store`, so a new build is picked up), its files
       (`assets/...`) under `/consent/`. The API routes come first, so a
@@ -25,7 +25,7 @@ Implementation details:
     - one `AuthorizationStore` per app, in memory (single process), exposed
       as `app.state.authorization_store`.
     - session: Starlette's `SessionMiddleware`, a cookie signed with the
-      configured session secret: `ad_issuer_session`, HttpOnly,
+      configured session secret: `lw_issuer_session`, HttpOnly,
       `SameSite=Lax`, `Secure` when `public_url` is https, expiring after
       `login.SESSION_LIFETIME_SECONDS` without use.
     - every response carries `Content-Security-Policy: frame-ancestors
@@ -41,7 +41,7 @@ Usage tips:
 
 from pathlib import Path
 
-from agentdiet.audit.audit import ISSUER, Emitter
+from leastward.audit.audit import ISSUER, Emitter
 from starlette.applications import Starlette
 from starlette.datastructures import MutableHeaders
 from starlette.middleware import Middleware
@@ -50,11 +50,11 @@ from starlette.responses import FileResponse, JSONResponse, PlainTextResponse
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from agentdiet_issuer import consent_api, login, oauth
-from agentdiet_issuer.catalog import GATEWAY_CACHE_SECONDS, Catalog
-from agentdiet_issuer.client_metadata import ClientMetadataResolver
-from agentdiet_issuer.cors import allow_any_origin
-from agentdiet_issuer.keys import get_jwks_dict
+from leastward_issuer import consent_api, login, oauth
+from leastward_issuer.catalog import GATEWAY_CACHE_SECONDS, Catalog
+from leastward_issuer.client_metadata import ClientMetadataResolver
+from leastward_issuer.cors import allow_any_origin
+from leastward_issuer.keys import get_jwks_dict
 
 
 class FrameDenyMiddleware:
@@ -90,7 +90,7 @@ def create_app(config, studio_dir=None, client_resolver=None, audit_sink=None):
             network (tests pass one with a mock connection pool).
         audit_sink (Callable[[dict], None] | None): Receives each audit
             event (`token_issued`, catalog tokens included); None writes them
-            to the `agentdiet.audit` logger.
+            to the `leastward.audit` logger.
 
     Raises:
         RuntimeError: `studio_dir` has no `index.html`.
@@ -124,7 +124,7 @@ def create_app(config, studio_dir=None, client_resolver=None, audit_sink=None):
         middleware=[
             Middleware(FrameDenyMiddleware),
             Middleware(SessionMiddleware, secret_key=config.session_secret,
-                       session_cookie="ad_issuer_session",
+                       session_cookie="lw_issuer_session",
                        max_age=login.SESSION_LIFETIME_SECONDS, same_site="lax",
                        https_only=config.public_url.startswith("https://")),
         ],
@@ -137,7 +137,7 @@ def _get_consent_page_route_list(studio_dir):
     """Return the routes serving the built consent page, or a 503 page."""
     if studio_dir is None:
         async def handle_missing_page(_request):
-            return PlainTextResponse("consent page not installed: set AD_ISSUER_STUDIO_DIR",
+            return PlainTextResponse("consent page not installed: set LW_ISSUER_STUDIO_DIR",
                                      status_code=503)
         return [Route("/consent", handle_missing_page, methods=["GET"]),
                 Route("/consent/", handle_missing_page, methods=["GET"])]

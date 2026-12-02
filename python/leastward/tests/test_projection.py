@@ -19,12 +19,12 @@ Usage tips:
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from agentdiet.biscuit import AuthorizationError, Fact, KeyPair
-from agentdiet.caveats import caveats as cv
-from agentdiet.caveats import decompiler as dc
-from agentdiet.caveats import errors
-from agentdiet.resource_server import resource_server as rs
-from agentdiet.tool_schema import tool_schema as ts
+from leastward.biscuit import AuthorizationError, Fact, KeyPair
+from leastward.caveats import caveats as cv
+from leastward.caveats import decompiler as dc
+from leastward.caveats import errors
+from leastward.resource_server import resource_server as rs
+from leastward.tool_schema import tool_schema as ts
 
 SERVER_NAME = "orders"
 TOOL_NAME = "query"

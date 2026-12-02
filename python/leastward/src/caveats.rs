@@ -1,19 +1,19 @@
-//! `agentdiet.caveats`: the constraint model, the compiler, the JSON form,
+//! `leastward.caveats`: the constraint model, the compiler, the JSON form,
 //! the grammars and the decompiler, on the core's `model`, `compiler`,
 //! `json_form`, `grammars`, `messages` and `decompiler` modules.
 //!
 //! Constraints and policies cross as their JSON form (Python dicts); the
 //! Python modules build the generated classes from what comes back.
 
-use agentdiet::compiler::{self, Quantifier, ToolSchema};
-use agentdiet::decompiler;
-use agentdiet::errors::{PolicyCode, PolicyError};
-use agentdiet::json::{JsonString, Value};
-use agentdiet::model::{self, Constraint, Scalar, ToolPolicy};
-use agentdiet::projection::python_str_repr;
-use agentdiet::schema::SCHEMA_HASH_LENGTH;
-use agentdiet::{grammars, json_form, messages};
-use agentdiet_python_macros::catch_panics;
+use leastward::compiler::{self, Quantifier, ToolSchema};
+use leastward::decompiler;
+use leastward::errors::{PolicyCode, PolicyError};
+use leastward::json::{JsonString, Value};
+use leastward::model::{self, Constraint, Scalar, ToolPolicy};
+use leastward::projection::python_str_repr;
+use leastward::schema::SCHEMA_HASH_LENGTH;
+use leastward::{grammars, json_form, messages};
+use leastward_python_macros::catch_panics;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict, PyList, PyString, PyTuple};
@@ -22,7 +22,7 @@ use crate::biscuit::{PyBiscuitBuilder, PyBlockBuilder, PyCheck};
 use crate::convert::{path_to_py, policy_error, value_to_py};
 use crate::tool_schema::{date_time_from_py, json_from_py, path_from_py};
 
-const JSON_FORM: &str = "agentdiet.caveats.json_form";
+const JSON_FORM: &str = "leastward.caveats.json_form";
 
 /// A refusal of the JSON form, or of a parameter read from it, as
 /// `json_form.PolicyFormatError` with its code.
@@ -76,7 +76,7 @@ fn with_member(value: Value, key: &str, item: Value) -> Value {
 // the functions here read those back as dates, constraint by constraint,
 // and give dates back to the models as `datetime`.
 
-const MODEL_BASE: &str = "agentdiet.caveats.model_base";
+const MODEL_BASE: &str = "leastward.caveats.model_base";
 
 fn date_text_type(py: Python<'_>) -> PyResult<&Bound<'_, pyo3::types::PyType>> {
     static DATE_TEXT: pyo3::sync::PyOnceLock<Py<pyo3::types::PyType>> =
@@ -99,7 +99,7 @@ fn read_date_text(value: &Bound<'_, PyAny>) -> PyResult<Option<String>> {
     }
 
     let text: String = value.extract()?;
-    let Ok(parsed) = agentdiet::date::parse_rfc3339(&text) else {
+    let Ok(parsed) = leastward::date::parse_rfc3339(&text) else {
         return Err(date_error(
             py,
             PolicyCode::UnprojectableValue,
@@ -113,7 +113,7 @@ fn read_date_text(value: &Bound<'_, PyAny>) -> PyResult<Option<String>> {
             format!("sub-second date-time: {}", python_str_repr(&text)),
         ));
     }
-    if let Err(error) = agentdiet::date::parse_datalog_date(&text) {
+    if let Err(error) = leastward::date::parse_datalog_date(&text) {
         return Err(date_error(
             py,
             PolicyCode::UnprojectableValue,
@@ -192,8 +192,8 @@ fn policy_date_texts(policy: &Bound<'_, PyAny>) -> PyResult<Vec<Vec<String>>> {
 fn mark_scalar(value: &mut Scalar, text_list: &[String]) {
     if let Scalar::String(text) = value {
         if text_list.contains(text) {
-            let seconds = agentdiet::date::parse_datalog_date(text).expect("a date read before");
-            *value = Scalar::Date(agentdiet::date::format_utc(seconds));
+            let seconds = leastward::date::parse_datalog_date(text).expect("a date read before");
+            *value = Scalar::Date(leastward::date::format_utc(seconds));
         }
     }
 }
@@ -327,7 +327,7 @@ fn normalize_json_form<'py>(
         }
         "ToolConstraints" => {
             if let Value::Object(members) = &json {
-                if agentdiet::json::get_member(members, "server").is_some() {
+                if leastward::json::get_member(members, "server").is_some() {
                     return Err(policy_error(
                         py,
                         &PolicyError {
@@ -451,7 +451,7 @@ fn compile_constraint<'py>(
     schema_dict: &Bound<'py, PyAny>,
 ) -> PyResult<Vec<String>> {
     let constraint = constraint_from_py(constraint)?;
-    let schema = agentdiet::schema::normalize_schema(&json_from_py(schema_dict)?);
+    let schema = leastward::schema::normalize_schema(&json_from_py(schema_dict)?);
     let condition_list = compiler::compile_constraint(&constraint, &schema)
         .map_err(|error| policy_error(py, &error))?;
     Ok(condition_list
