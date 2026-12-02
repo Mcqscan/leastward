@@ -1,6 +1,6 @@
 [project]
 name = "leastward-issuer"
-version = "0.1.0"
+version = "0.7.1"
 description = "Issuer of leastward Biscuit tokens for MCP (Model Context Protocol) clients, beside the gateway"
 authors = [
     { name = "Konstantin Akhmadeev", email = "k.akhmadeev@mcq-scan.com" }

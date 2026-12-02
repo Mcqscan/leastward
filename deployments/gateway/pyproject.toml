@@ -1,6 +1,6 @@
 [project]
 name = "leastward-gateway"
-version = "0.1.0"
+version = "0.7.1"
 description = "MCP (Model Context Protocol) gateway that authorizes tool calls with leastward Biscuit tokens"
 readme = "README.md"
 authors = [
