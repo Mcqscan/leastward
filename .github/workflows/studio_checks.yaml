@@ -1,0 +1,42 @@
+# Checks of the consent page (deployments/issuer/studio/frontend, a pnpm
+# project): install from the lock file, ESLint, then the build (type check
+# and Vite), as the issuer image builds it.
+# It runs on pull requests and pushes that change the consent page or this
+# workflow, and by hand:
+#   gh workflow run studio_checks.yaml --ref <branch>
+
+name: studio checks
+
+on:
+  pull_request:
+    paths: &studio_paths
+      - "deployments/issuer/studio/frontend/**"
+      - .github/workflows/studio_checks.yaml
+  push:
+    paths: *studio_paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  studio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: deployments/issuer/studio/frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        with:
+          node-version: 22
+      - name: Install pnpm
+        run: npm install --global pnpm@11.1.1
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Lint
+        run: pnpm lint
+      - name: Build
+        if: ${{ !cancelled() }}
+        run: pnpm build

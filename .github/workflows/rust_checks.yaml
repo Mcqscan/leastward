@@ -1,8 +1,8 @@
 # Checks of the Rust core (rust/leastward) and of its Python binding crate
 # (python/leastward): formatting, clippy with warnings as errors, and the
 # tests, the Rust vectors runner included (it reads spec/vectors, and the
-# compression tests read spec/compression). The Python suites stay local (the
-# pre-push hook).
+# compression tests read spec/compression). The Python suites run in
+# python_checks.yaml.
 # It runs on pull requests and pushes that change the crates, the vectors,
 # the dictionaries, the Cargo workspace or this workflow, and by hand:
 #   gh workflow run rust_checks.yaml --ref <branch>

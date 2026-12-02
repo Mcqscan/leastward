@@ -1,0 +1,30 @@
+# Check of the demo's Compose file (demo/compose.yaml): `docker compose
+# config` reads and resolves it, without building or starting anything. The
+# smoke test and the browser tests need the running demo and stay local
+# (before opening a pull request that changes what the demo runs).
+# It runs on pull requests and pushes that change the demo or this workflow,
+# and by hand:
+#   gh workflow run demo_checks.yaml --ref <branch>
+
+name: demo checks
+
+on:
+  pull_request:
+    paths: &demo_paths
+      - "demo/**"
+      - .github/workflows/demo_checks.yaml
+  push:
+    paths: *demo_paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Compose file
+        run: docker compose -f demo/compose.yaml config --quiet
