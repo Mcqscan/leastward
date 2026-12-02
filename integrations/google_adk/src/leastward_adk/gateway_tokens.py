@@ -65,14 +65,14 @@ Usage tips:
 
 import os
 
+from google.adk.agents import LlmAgent
+from google.adk.tools import AgentTool, ToolContext
+from google.adk.tools.mcp_tool import McpToolset, StreamableHTTPConnectionParams
 from leastward import compression
 from leastward.audit import audit
 from leastward.biscuit import AuthorizerBuilder, Biscuit, Rule
 from leastward.caveats import caveats as cv
 from leastward.caveats import json_form
-from google.adk.agents import LlmAgent
-from google.adk.tools import AgentTool, ToolContext
-from google.adk.tools.mcp_tool import McpToolset, StreamableHTTPConnectionParams
 from pydantic import TypeAdapter, ValidationError
 
 # read by ADK at connection time, so setting it on import is early enough

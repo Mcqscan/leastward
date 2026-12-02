@@ -47,12 +47,12 @@ from urllib.parse import urlsplit
 
 import ada_url
 import pytest
+from hypothesis import HealthCheck, given, settings
+from hypothesis import strategies as st
 from leastward.biscuit import AuthorizationError, BiscuitBuilder, KeyPair
 from leastward.caveats import caveats as cv
 from leastward.caveats import grammars as gr
 from leastward.tool_schema import tool_schema as ts
-from hypothesis import HealthCheck, given, settings
-from hypothesis import strategies as st
 from reference_grammars import (
     is_address,
     is_address_list,

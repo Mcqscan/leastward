@@ -32,16 +32,6 @@ import json
 
 import httpx
 import pytest
-from leastward import compression
-from leastward.caveats import caveats as cv
-from leastward_issuer import oauth
-from leastward_issuer.app import create_app
-from leastward_issuer.config_loader import ClientConfig, load_config
-from leastward_issuer.oauth import (
-    CODE_LIFETIME_SECONDS,
-    REQUEST_LIFETIME_SECONDS,
-    RequestNotFoundError,
-)
 from conftest import (
     CIMD_CLIENT_ID,
     ISSUER_URL,
@@ -55,6 +45,16 @@ from conftest import (
     make_resolver,
     start_authorization,
     verify,
+)
+from leastward import compression
+from leastward.caveats import caveats as cv
+from leastward_issuer import oauth
+from leastward_issuer.app import create_app
+from leastward_issuer.config_loader import ClientConfig, load_config
+from leastward_issuer.oauth import (
+    CODE_LIFETIME_SECONDS,
+    REQUEST_LIFETIME_SECONDS,
+    RequestNotFoundError,
 )
 from starlette.testclient import TestClient
 

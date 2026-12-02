@@ -33,9 +33,9 @@ import json
 
 import pytest
 import rfc8785
-from leastward.tool_schema import tool_schema as ts
 from hypothesis import assume, given
 from hypothesis import strategies as st
+from leastward.tool_schema import tool_schema as ts
 from strategies import (
     edge_numbers,
     edge_text,

@@ -65,13 +65,6 @@ from datetime import UTC, datetime, timedelta
 import anyio
 import httpx
 import pytest
-from leastward import _core
-from leastward.caveats import caveats as cv
-from leastward_gateway import upstream as upstream_module
-from leastward_gateway import upstream_handshake
-from leastward_gateway.app import create_app
-from leastward_gateway.config_loader import load_config
-from leastward_gateway.upstream import UpstreamError
 from conftest import (
     PROTOCOL_VERSION,
     UPSTREAM_SECRET,
@@ -81,6 +74,13 @@ from conftest import (
     mcp_post,
     read_message,
 )
+from leastward import _core
+from leastward.caveats import caveats as cv
+from leastward_gateway import upstream as upstream_module
+from leastward_gateway import upstream_handshake
+from leastward_gateway.app import create_app
+from leastward_gateway.config_loader import load_config
+from leastward_gateway.upstream import UpstreamError
 from mcp.server.mcpserver import Context
 from mcp.shared.message import ServerMessageMetadata
 from mcp_types import SERVER_INFO_META_KEY, EmptyResult, PingRequest

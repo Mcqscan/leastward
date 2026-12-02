@@ -52,12 +52,12 @@ from urllib.parse import parse_qs, urlsplit
 import httpcore2
 import httpx
 import pytest
+from fake_idp import FakeIdp, ServerThread
 from leastward import compression
 from leastward.biscuit import Biscuit, KeyPair
 from leastward_issuer.app import create_app
 from leastward_issuer.client_metadata import ClientMetadataResolver
 from leastward_issuer.config_loader import load_config
-from fake_idp import FakeIdp, ServerThread
 from starlette.testclient import TestClient
 
 GATEWAY_PUBLIC_BASE_URL = "https://gateway.example"

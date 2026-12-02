@@ -51,14 +51,14 @@ import re
 import unicodedata
 from datetime import UTC, datetime
 
+from hypothesis import event, example, given
+from hypothesis import strategies as st
 from leastward.biscuit import AuthorizationError, KeyPair
 from leastward.caveats import caveats as cv
 from leastward.caveats import decompiler as dc
 from leastward.caveats import errors, json_form
 from leastward.resource_server import resource_server as rs
 from leastward.tool_schema import tool_schema as ts
-from hypothesis import event, example, given
-from hypothesis import strategies as st
 from reference_evaluator import passes
 from strategies import json_values
 

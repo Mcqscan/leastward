@@ -11,13 +11,13 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::str::FromStr;
 use std::time::Duration;
 
-use leastward_python_macros::catch_panics;
 use biscuit_auth::builder::{self, MapKey, Term};
 use biscuit_auth::error;
 use biscuit_auth::{
     Authorizer, AuthorizerBuilder, Biscuit, BiscuitBuilder, BlockBuilder, KeyPair, PrivateKey,
     PublicKey, UnverifiedBiscuit,
 };
+use leastward_python_macros::catch_panics;
 use pyo3::create_exception;
 use pyo3::exceptions::{PyException, PyTypeError, PyValueError};
 use pyo3::prelude::*;

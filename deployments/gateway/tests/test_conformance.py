@@ -34,11 +34,6 @@ Usage tips:
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from leastward.biscuit import BiscuitBuilder
-from leastward.caveats import caveats as cv
-from leastward.mcp_server.mcp_server import ServerAuthorization
-from leastward.resource_server.listing import DESCRIPTION_HEADER
-from leastward.resource_server.resource_server import TrustedIssuer
 from conftest import (
     AUTHORIZATION_SERVER,
     PROTOCOL_VERSION,
@@ -47,6 +42,11 @@ from conftest import (
     mcp_post,
     read_message,
 )
+from leastward.biscuit import BiscuitBuilder
+from leastward.caveats import caveats as cv
+from leastward.mcp_server.mcp_server import ServerAuthorization
+from leastward.resource_server.listing import DESCRIPTION_HEADER
+from leastward.resource_server.resource_server import TrustedIssuer
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.testclient import TestClient
 

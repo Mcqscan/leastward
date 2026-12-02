@@ -5,6 +5,7 @@
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use biscuit_auth::builder::Term;
 use leastward::authorization::{self, AuthorizeError, AuthorizeOptions, Origin};
 use leastward::canonical::{self, CanonicalJsonError};
 use leastward::compiler;
@@ -15,7 +16,6 @@ use leastward::json::Value;
 use leastward::projection::{self, FactError, Leaf, RequestError};
 use leastward::schema::{self, PathStep};
 use leastward_python_macros::catch_panics;
-use biscuit_auth::builder::Term;
 use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{IntoPyDict, PyBytes, PyDateTime, PyDelta, PySet, PyString};

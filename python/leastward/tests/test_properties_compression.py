@@ -23,10 +23,10 @@ Usage tips:
 import base64
 import zlib
 
-from leastward import compression
-from leastward.biscuit import Biscuit, BiscuitBuilder, BlockBuilder, Fact, KeyPair
 from hypothesis import assume, given
 from hypothesis import strategies as st
+from leastward import compression
+from leastward.biscuit import Biscuit, BiscuitBuilder, BlockBuilder, Fact, KeyPair
 from strategies import edge_text
 from test_properties_compiler import compile_or_none, policies
 

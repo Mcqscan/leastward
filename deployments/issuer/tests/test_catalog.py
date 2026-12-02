@@ -24,6 +24,7 @@ from datetime import UTC, datetime
 
 import anyio
 import pytest
+from conftest import SCHEMA_BY_TOOL_DICT, verify
 from leastward import compression
 from leastward_issuer.catalog import (
     Catalog,
@@ -34,7 +35,6 @@ from leastward_issuer.catalog import (
     make_catalog_token,
 )
 from leastward_issuer.config_loader import load_config
-from conftest import SCHEMA_BY_TOOL_DICT, verify
 
 
 @pytest.fixture
