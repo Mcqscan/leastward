@@ -343,8 +343,8 @@ def transfer(amount: int = 100): ...
 def get_balance(account: str): ...
 
 key_pair = KeyPair()
-token = grant(transfer.allow(transfer.arg("amount").at_most(10)),
-              get_balance.allow(),    # no constraints
+token = grant(transfer.arg("amount").at_most(10),
+              get_balance,            # no constraints
               private_key=key_pair.private_key)
 
 token = narrow_by(token, transfer.arg("amount").at_most(5))   # every function kept
@@ -375,11 +375,11 @@ transfer(amount=3)                    # MissingTokenError: no token
   `leastward.functions`.
 - **Without a token.** A call raises `MissingTokenError`, unless the function
   is declared `@ward(token_required=False)`, which then runs unchecked.
-- **`narrow_to`** keeps only the functions it names, and takes policies
-  (`transfer.allow(...)`), constraints, which allow their function, and
-  decorated functions, allowed without constraints. The constraints of a
-  function join its policy, if one is given. Neither this merging nor the
-  order of the arguments changes what the token allows.
+- **`grant` and `narrow_to`** take policies (`transfer.allow(...)`),
+  constraints, which allow their function, and decorated functions, allowed
+  without constraints; `narrow_to` keeps only the functions it names. The
+  constraints of a function join its policy, if one is given. Neither this
+  merging nor the order of the arguments changes what the token allows.
 - **`narrow_by`** needs every function the token grants registered in the
   process (`RegistryError` otherwise), since a caveat block drops the functions
   it does not list.

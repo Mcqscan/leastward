@@ -10,15 +10,15 @@ Intention:
     - `function.arg("amount").at_most(10)` builds a constraint on one
       argument (string path, or a list for nested arguments);
     - `function.allow(*constraints)` is the function's `ToolPolicy`;
-    - `grant(*policies, private_key=..., root_key_id=None)` issues a token
-      for several functions; `root_key_id` lets a verifier that trusts
-      several keys (`resource_server.verify_token`) pick the one to check
-      it with; `narrow_to(token, *items)` keeps only the functions named
-      by its items: policies, constraints (which allow their function
-      implicitly: `narrow_to(token, f.arg("x").at_most(5))`) or decorated
-      functions (allowed without constraints); `narrow_by(token,
-      *constraints)` keeps every granted function and adds the
-      constraints;
+    - `grant(*items, private_key=..., root_key_id=None)` issues a token
+      for the functions named by its items: policies, constraints (which
+      allow their function implicitly: `grant(f.arg("x").at_most(5),
+      private_key=...)`) or decorated functions (allowed without
+      constraints); `root_key_id` lets a verifier that trusts several keys
+      (`resource_server.verify_token`) pick the one to check it with;
+      `narrow_to(token, *items)` keeps only the functions named by items of
+      the same three kinds; `narrow_by(token, *constraints)` keeps every
+      granted function and adds the constraints;
     - `with using(token): transfer(amount=3)` authorizes the plain call;
       `transfer.call(token, amount=3)` is the explicit form. Without trusted
       issuers, any token is checked as it is, one signed in the process
@@ -75,11 +75,12 @@ Implementation details:
       (`cv.compile_constraint`): an unknown argument or a constraint of
       another type raises `PolicyError` on that line, not when the token is
       compiled. `arg` refuses an unknown top-level argument at once.
-    - `narrow_to` merges the constraints of a function into its first
-      policy among the items, or into one new policy at the place of its
-      first constraint. Every constraint is a check of its own, guarded by
-      its tool, so merging and the order of the items change the token's
-      bytes, never what it allows.
+    - `grant` and `narrow_to` merge the constraints of a function into its
+      first policy among the items, or into one new policy at the place of
+      its first constraint. Every constraint is a check of its own, guarded
+      by its tool, in the authority block as in a caveat block, so merging
+      and the order of the items change the token's bytes, never what it
+      allows.
     - `narrow_by` reads the granted functions from the authority block's
       `right` facts, in every namespace; one not registered in this process
       raises `RegistryError` (`UNREGISTERED`), since a caveat block that
@@ -597,10 +598,22 @@ def ward(*, namespace=None, name=None, token_required=True):
 
 
 def grant(*policies, private_key, root_key_id=None, expires_at=None, user=None):
-    """Return a token granting the policies' functions, signed with `private_key`.
+    """Return a token granting the named functions, signed with `private_key`.
+
+    Each item of `policies` is a `ToolPolicy` (`function.allow(...)`), a
+    constraint (`function.arg("x").at_most(5)`, `function.max_calls(3)`),
+    which allows its function implicitly, or a decorated function, allowed
+    without constraints:
+
+        grant(send_email.arg("to").email_in_domain(["acme.com"]),
+              send_email.max_calls(3), read_file, private_key=...)
+
+    Constraints and policies of one function are merged as in `narrow_to`:
+    the merging and the order of the items change the token's bytes only.
 
     Args:
-        *policies (ToolPolicy): Policies of decorated functions (`allow`).
+        *policies (ToolPolicy | ArgumentConstraint | WardFunction): The
+            granted functions and their constraints.
         private_key (PrivateKey): Root key of the token.
         root_key_id (int | None): Id of the root key, written in the token;
             None writes none.
@@ -611,8 +624,10 @@ def grant(*policies, private_key, root_key_id=None, expires_at=None, user=None):
         RegistryError: A policy names a function not registered
             (`UNREGISTERED`).
         PolicyError: A policy does not compile.
+        TypeError: An item is none of the three kinds.
     """
-    block = cv.compile_grant_block(list(policies), _get_schema_by_tool_dict(policies),
+    policy_list = _merge_policies(policies, "grant")
+    block = cv.compile_grant_block(policy_list, _get_schema_by_tool_dict(policy_list),
                                    expires_at=expires_at, user=user)
     if root_key_id is not None:
         block.set_root_key_id(root_key_id)
@@ -651,7 +666,7 @@ def narrow_to(token, *policies, expires_at=None, agent=None):
         TypeError: An item is none of the three kinds.
         AuditError: The audit sink failed and is fail-closed.
     """
-    policy_list = _merge_policies(policies)
+    policy_list = _merge_policies(policies, "narrow_to")
     return audit.append_caveat_block(token, policy_list, _get_schema_by_tool_dict(policy_list),
                                      _audit_settings.harness_emitter, agent=agent,
                                      expires_at=expires_at)
@@ -771,7 +786,7 @@ def _register(ward_function):
         _function_by_key_dict[ward_function.key] = ward_function
 
 
-def _merge_policies(policies):
+def _merge_policies(policies, caller):
     item_list = []
     for item in policies:
         if isinstance(item, BoundWardFunction):
@@ -779,7 +794,7 @@ def _merge_policies(policies):
         if isinstance(item, WardFunction):
             item = item.allow()
         if not isinstance(item, (cv.ToolPolicy, ArgumentConstraint)):
-            raise TypeError(f"narrow_to takes policies, constraints and decorated functions, "
+            raise TypeError(f"{caller} takes policies, constraints and decorated functions, "
                             f"not {type(item).__name__}")
         item_list.append(item)
 
