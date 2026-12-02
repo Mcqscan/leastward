@@ -40,12 +40,12 @@
 //! - Run-time limits and evaluation errors are read from biscuit-auth's
 //!   error kind, never from its text.
 //! - Budgets: an authorizer keeping a budget ledger says so (`has_ledger`:
-//!   `ad:ledger(true)` among its facts), and an allowed call then carries
+//!   `lw:ledger(true)` among its facts), and an allowed call then carries
 //!   the entries it spends (`budget::get_entry_list`); the binding spends
 //!   them and writes an exhausted budget's refusal with
 //!   `get_budget_denial`. Without a ledger, a budgeted tool's presence
 //!   check fails and the call is refused. An authority block stating
-//!   `ad:ledger` would pass every presence check: such a token is
+//!   `lw:ledger` would pass every presence check: such a token is
 //!   rejected at verification (`ReservedPredicate`).
 
 use std::ops::Deref;
@@ -91,8 +91,8 @@ pub const CALL_COST_REASON: &str = "the call is too large for the token's checks
 /// Why a token whose checks are past the processing-time budget is rejected.
 pub const TOO_COSTLY_TEXT: &str = "the token's checks are too costly to evaluate; the token \
                                    cannot be used";
-/// Why a token whose authority block states `ad:ledger` is rejected.
-pub const RESERVED_PREDICATE_TEXT: &str = "token grant states ad:ledger, which only a server may; \
+/// Why a token whose authority block states `lw:ledger` is rejected.
+pub const RESERVED_PREDICATE_TEXT: &str = "token grant states lw:ledger, which only a server may; \
                                            get a new token";
 /// The reason of a call whose argument a check cannot compare.
 pub const TYPE_ERROR_REASON: &str = "an argument has a value the token's checks cannot compare \
@@ -482,7 +482,7 @@ pub fn verify_token(
     }
 }
 
-/// A `TokenError` if the authority block states `ad:ledger`, as a fact or
+/// A `TokenError` if the authority block states `lw:ledger`, as a fact or
 /// a rule's head: it would pass the presence check of every budget.
 fn check_reserved_predicates(token: &Biscuit) -> Result<(), ResourceError> {
     let block_list = budget::read_block_list(token).map_err(ResourceError::Biscuit)?;
@@ -530,10 +530,10 @@ fn check_expiry(
 }
 
 /// A `TokenError` if the authority block names only compilers older than
-/// the minimum; tokens without `ad:compiler` pass (they are denied at
+/// the minimum; tokens without `lw:compiler` pass (they are denied at
 /// listings and calls, which check the version too).
 fn check_compiler_version(token: &Biscuit) -> Result<(), ResourceError> {
-    let term_list = query_terms(token, "version($v) <- ad:compiler($v)", None)
+    let term_list = query_terms(token, "version($v) <- lw:compiler($v)", None)
         .map_err(ResourceError::Biscuit)?;
     let is_recent = term_list.iter().any(|term| {
         matches!(term, Term::Integer(version) if *version >= authorization::MIN_COMPILER_VERSION)
@@ -678,7 +678,7 @@ fn get_cost_denial(denial: &CostDenial) -> CallDenied {
     CallDenied::new(reason, DenialCause::Cost, Vec::new())
 }
 
-/// The options of a call: those of a listing, and `ad:ledger(true)` for an
+/// The options of a call: those of a listing, and `lw:ledger(true)` for an
 /// authorizer that keeps a budget ledger.
 fn call_options(
     token: &VerifiedToken,

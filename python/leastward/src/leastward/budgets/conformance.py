@@ -1,7 +1,7 @@
 """
 Intention:
     Conformance suite of budget ledgers: the behaviour every store must have
-    to implement `agentdiet.budgets.Ledger`, as plain functions a store's
+    to implement `leastward.budgets.Ledger`, as plain functions a store's
     tests run against it, whatever the test runner. The shipped stores
     (`InMemoryLedger`, `SqliteLedger`) run it; a deployment runs it against
     a store of its own (PostgreSQL, Redis, a service).
@@ -26,7 +26,7 @@ Implementation details:
 
 Usage tips:
     import pytest
-    from agentdiet.budgets import conformance
+    from leastward.budgets import conformance
 
     @pytest.mark.parametrize("case", conformance.CASE_LIST + conformance.PROCESS_CASE_LIST)
     def test_my_ledger(case):
@@ -38,10 +38,10 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 
-from agentdiet.resource_server import resource_server as rs
+from leastward.resource_server import resource_server as rs
 
 # first characters of every key the suite spends against
-ENTRY_KEY_PREFIX = "agentdiet-conformance:"
+ENTRY_KEY_PREFIX = "leastward-conformance:"
 
 THREAD_COUNT = 8
 PROCESS_COUNT = 4

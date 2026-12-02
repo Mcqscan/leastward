@@ -21,14 +21,14 @@ Usage tips:
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from agentdiet.audit import audit
-from agentdiet.biscuit import AuthorizationError, AuthorizerBuilder, Fact, Rule
-from agentdiet.caveats import caveats as cv
-from agentdiet.tool_schema import tool_schema as ts
-from agentdiet_issuer.catalog import make_catalog_index_token, make_catalog_token
-from agentdiet_issuer.config_loader import load_config
-from agentdiet_issuer.issuance import issue_token
-from agentdiet_issuer.policy import get_rights
+from leastward.audit import audit
+from leastward.biscuit import AuthorizationError, AuthorizerBuilder, Fact, Rule
+from leastward.caveats import caveats as cv
+from leastward.tool_schema import tool_schema as ts
+from leastward_issuer.catalog import make_catalog_index_token, make_catalog_token
+from leastward_issuer.config_loader import load_config
+from leastward_issuer.issuance import issue_token
+from leastward_issuer.policy import get_rights
 from conftest import SCHEMA_BY_TOOL_DICT, verify
 
 RESOURCE_URI = "https://gateway.example/orders/mcp"

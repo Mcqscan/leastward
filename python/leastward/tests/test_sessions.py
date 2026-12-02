@@ -1,6 +1,6 @@
 """
 Intention:
-    Tests for `agentdiet.sessions.sessions.get_session_key`: the same token
+    Tests for `leastward.sessions.sessions.get_session_key`: the same token
     (also decoded again) has the same key, an attenuated token and a token
     issued separately with the same rights have other keys.
 
@@ -12,8 +12,8 @@ Usage tips:
 """
 
 import pytest
-from agentdiet.biscuit import Biscuit, BiscuitBuilder, BlockBuilder, KeyPair
-from agentdiet.sessions import sessions
+from leastward.biscuit import Biscuit, BiscuitBuilder, BlockBuilder, KeyPair
+from leastward.sessions import sessions
 
 
 @pytest.fixture

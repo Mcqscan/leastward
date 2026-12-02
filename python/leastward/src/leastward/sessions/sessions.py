@@ -17,7 +17,7 @@ Implementation details:
       validity.
 
 Usage tips:
-    from agentdiet.sessions import sessions
+    from leastward.sessions import sessions
 
     key = sessions.get_session_key(token)   # hashable, compare with ==
     session = session_by_key_dict.get(key)

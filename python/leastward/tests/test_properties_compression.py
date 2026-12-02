@@ -1,7 +1,7 @@
 """
 Intention:
     Property tests of the compressed text form of tokens
-    (`agentdiet.compression`, section 6.7 of the profile): any token reads
+    (`leastward.compression`, section 6.7 of the profile): any token reads
     back from either form, `decompress_token` refuses every other string
     with `TokenCompressionError` only, and the 128 KiB cap holds on every
     side of it.
@@ -23,8 +23,8 @@ Usage tips:
 import base64
 import zlib
 
-from agentdiet import compression
-from agentdiet.biscuit import Biscuit, BiscuitBuilder, BlockBuilder, Fact, KeyPair
+from leastward import compression
+from leastward.biscuit import Biscuit, BiscuitBuilder, BlockBuilder, Fact, KeyPair
 from hypothesis import assume, given
 from hypothesis import strategies as st
 from strategies import edge_text

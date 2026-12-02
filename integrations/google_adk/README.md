@@ -1,6 +1,6 @@
 # google_adk
 
-Integration tests of the `agentdiet` framework (`../../python/agentdiet`)
+Integration tests of the `leastward` framework (`../../python/leastward`)
 with Google ADK (Agent Development Kit, `google-adk`).
 
 ## Setup
@@ -36,10 +36,10 @@ The agents get their Biscuit token the way other MCP clients do: from the
 issuer the gateway names (`../../deployments/issuer`), through the MCP authorization
 flow, after the user signs in and approves the agent's access on the
 consent page. Nothing is pasted in `.env`. The code is in
-`src/agentdiet_adk/gateway_login.py`.
+`src/leastward_adk/gateway_login.py`.
 
 1. On the first need for a token, the agent sends one MCP request to
-   `AD_GATEWAY_URL` with the MCP SDK's `OAuthClientProvider`. The gateway
+   `LW_GATEWAY_URL` with the MCP SDK's `OAuthClientProvider`. The gateway
    answers 401; the provider reads the gateway's protected resource
    metadata and the issuer's metadata, and builds the authorization URL
    (PKCE, `resource` = the gateway URL).
@@ -48,11 +48,11 @@ consent page. Nothing is pasted in `.env`. The code is in
    tools, constraints and lifetime, approve.
 3. The browser comes back to the loopback address with the code; the
    provider checks `state` and `iss`, and exchanges the code for the token.
-4. The token is stored in `~/.cache/agentdiet_adk/` (or
-   `$XDG_CACHE_HOME/agentdiet_adk/`), one file per gateway URL, mode 0600,
+4. The token is stored in `~/.cache/leastward_adk/` (or
+   `$XDG_CACHE_HOME/leastward_adk/`), one file per gateway URL, mode 0600,
    with its expiry time. Later runs reuse it until a minute before it
    expires; then the flow runs again (the issuer has no refresh tokens
-   yet). `rm ~/.cache/agentdiet_adk/*.json` forgets the tokens.
+   yet). `rm ~/.cache/leastward_adk/*.json` forgets the tokens.
 
 ADK 2.13 does not run this flow itself: `McpToolset` neither discovers the
 authorization server nor sends `resource`, and it gives a new MCP session
@@ -67,12 +67,12 @@ registered loopback redirect URI. With the demo (`../../demo`), use
 `demo-cli`:
 
 ```bash
-AD_GATEWAY_URL=http://localhost:8100/notes/mcp
-AD_OAUTH_CLIENT_ID=demo-cli
-AD_OAUTH_REDIRECT_URI=http://127.0.0.1:8765/callback   # the default
+LW_GATEWAY_URL=http://localhost:8100/notes/mcp
+LW_OAUTH_CLIENT_ID=demo-cli
+LW_OAUTH_REDIRECT_URI=http://127.0.0.1:8765/callback   # the default
 ```
 
-`AD_GATEWAY_URL` must be exactly the server's resource URI: behind a
+`LW_GATEWAY_URL` must be exactly the server's resource URI: behind a
 gateway, its `public_base_url` followed by `/<server>/mcp`
 (`http://localhost:8100/notes/mcp` in the demo; `127.0.0.1` does not
 match); for a server in embedded mode (no gateway), its own endpoint
@@ -105,25 +105,25 @@ shipped here names `notes`, the demo's gateway server.
 
 ## Gateway agent
 
-`src/agentdiet_adk/gateway_agent`: an ADK agent whose tools come from one
-server behind an AgentDiet MCP gateway (`../../deployments/gateway`). The Biscuit
+`src/leastward_adk/gateway_agent`: an ADK agent whose tools come from one
+server behind an Leastward MCP gateway (`../../deployments/gateway`). The Biscuit
 token is sent as `Authorization: Bearer <token>` on every MCP request; the
 agent sees only the tools the token grants.
 
-Create `src/agentdiet_adk/gateway_agent/.env` (gitignored; shell variables
+Create `src/leastward_adk/gateway_agent/.env` (gitignored; shell variables
 override it):
 
 ```bash
 GOOGLE_GENAI_USE_VERTEXAI=FALSE
 GOOGLE_API_KEY=<gemini api key>
-AD_GATEWAY_URL=<gateway public_base_url>/<server>/mcp
-AD_OAUTH_CLIENT_ID=<client id pre-registered at the issuer>
+LW_GATEWAY_URL=<gateway public_base_url>/<server>/mcp
+LW_OAUTH_CLIENT_ID=<client id pre-registered at the issuer>
 ```
 
 then:
 
 ```bash
-uv run adk run src/agentdiet_adk/gateway_agent   # or: uv run adk web src/agentdiet_adk
+uv run adk run src/leastward_adk/gateway_agent   # or: uv run adk web src/leastward_adk
 ```
 
 On the first message the browser opens for sign-in and consent (see above).
@@ -142,7 +142,7 @@ parse, verify or attenuate it, and has no Biscuit dependency for that.
    valid token (running the authorization flow if there is none) and
    returns `Authorization: Bearer <token>`.
 2. **Sending.** ADK's MCP client sends this header with every HTTP request
-   to `AD_GATEWAY_URL`: `server/discover`, `tools/list` and each
+   to `LW_GATEWAY_URL`: `server/discover`, `tools/list` and each
    `tools/call`. The gateway is stateless, so it checks the token again on
    each request.
 3. **Out of the model's context.** The token appears only in HTTP headers,
@@ -179,22 +179,22 @@ Limitations of this example:
 - No attenuation before delegating to sub-agents: see the delegating agent
   below.
 - A failed connection or authorization does not stop the agent: with a
-  wrong URL, an `AD_GATEWAY_URL` that is not the exact resource URI, or a
+  wrong URL, an `LW_GATEWAY_URL` that is not the exact resource URI, or a
   refused token, it still answers, but without the gateway's tools, and
   nothing is printed in the terminal. Check
   `/tmp/agents_log/agent.latest.log`.
 
 ## Delegating agent
 
-`src/agentdiet_adk/delegating_agent`: a root agent that hands work to
+`src/leastward_adk/delegating_agent`: a root agent that hands work to
 pre-configured sub-agents, each holding a token narrowed (attenuated) from
 the root token. Here the sub-agents are a reader and a writer for the
 `notes` server. For sub-agents and grants decided entirely by the model, see
 the attenuating agent below. Both share the token helpers in
-`src/agentdiet_adk/gateway_tokens.py`.
+`src/leastward_adk/gateway_tokens.py`.
 
 ```bash
-uv run adk run src/agentdiet_adk/delegating_agent
+uv run adk run src/leastward_adk/delegating_agent
 ```
 
 Configuration: the same variables as the gateway agent, in a `.env` in the
@@ -205,8 +205,8 @@ all agents, provided no agent folder has its own.
 ```bash
 GOOGLE_GENAI_USE_VERTEXAI=FALSE
 GOOGLE_API_KEY=<gemini api key>
-AD_GATEWAY_URL=<gateway public_base_url>/notes/mcp
-AD_OAUTH_CLIENT_ID=<client id pre-registered at the issuer>
+LW_GATEWAY_URL=<gateway public_base_url>/notes/mcp
+LW_OAUTH_CLIENT_ID=<client id pre-registered at the issuer>
 ```
 
 The root token is obtained on the first delegation (sign-in and consent in
@@ -227,12 +227,12 @@ root token from the issuer (authority block: operator rights; block 1: the user'
 
 1. **Static narrowing.** `subagents.json` defines each sub-agent: `name`,
    `description`, `instruction` and `policies` in the framework's JSON form
-   (`../../python/agentdiet`, "JSON form"). The policies all name one server.
+   (`../../python/leastward`, "JSON form"). The policies all name one server.
    On the first delegation the agent checks it against the server of the
    root token (see "Server name" below) and stops on a mismatch. The agent
    fetches the tools' `inputSchema`s through the gateway with the root
    token, compiles each sub-agent's policies with
-   `agentdiet.caveats.compile_caveat_block` and appends the block to the
+   `leastward.caveats.compile_caveat_block` and appends the block to the
    root token. The results are cached.
 2. **Delegation.** The root agent has no MCP tools. Its only tool is
    `delegate(agent_name, task, policies)`, which runs a fresh instance of
@@ -268,17 +268,17 @@ them. A call refused by a narrowed token reaches the sub-agent as an
 
 ## Attenuating agent
 
-`src/agentdiet_adk/attenuating_agent`: agent-driven attenuation. There are
+`src/leastward_adk/attenuating_agent`: agent-driven attenuation. There are
 no pre-configured sub-agents: for each task the root agent decides which
 tools and argument values a new sub-agent gets, and the harness narrows the
 root token to exactly that.
 
 ```bash
-uv run adk run src/agentdiet_adk/attenuating_agent
+uv run adk run src/leastward_adk/attenuating_agent
 ```
 
 Configuration: the same `.env` as the delegating agent (`GOOGLE_API_KEY`,
-`AD_GATEWAY_URL`, `AD_OAUTH_CLIENT_ID`). The root token is obtained on the
+`LW_GATEWAY_URL`, `LW_OAUTH_CLIENT_ID`). The root token is obtained on the
 first tool call.
 
 The root agent has no MCP tools, only two of its own:
@@ -321,7 +321,7 @@ What is enforced and what is not:
   `grep -A10 "granted block" /tmp/agents_log/agent.latest.log`. Every
   appended block is also a `block_appended` audit event (profile chapter
   10) naming the sub-agent, its policies and the token's revocation ids,
-  on the `agentdiet.audit` logger; `TokenAttenuator(login, emitter=...)`
+  on the `leastward.audit` logger; `TokenAttenuator(login, emitter=...)`
   sends them elsewhere.
 - **Missing arguments:** a constraint denies calls that omit its argument,
   even when the tool has a default (e.g. `at_most` on `limit` refuses
@@ -331,7 +331,7 @@ What is enforced and what is not:
 ### How the model writes policies
 
 `policies` is a typed parameter, `list[ToolConstraints]`, from the
-library's constraint classes (`agentdiet.caveats.caveats`, generated from
+library's constraint classes (`leastward.caveats.caveats`, generated from
 the core's JSON Schema and validated by the core). A
 `ToolConstraints` is a policy without `server`: the harness adds the
 server of the root token (see "Server name" below). ADK puts the models' JSON schema in the
@@ -351,23 +351,23 @@ The typed models are checked explicitly in the tool, not only by ADK: when
 ADK cannot convert an argument to the model, it logs a warning and passes
 the raw dict through, and its mistakes would get only `json_form`'s
 coarser errors. The JSON form itself is specified in chapter 11 of the
-[AgentDiet profile](../../spec/profile.md).
+[Leastward profile](../../spec/profile.md).
 
 Nothing checks the *meaning*: a model that pins the wrong note id gets a
 valid, wrong grant.
 
 ## Function agent
 
-`src/agentdiet_adk/function_agent`: an ADK agent whose tools are local Python
-functions, authorized by an AgentDiet token without MCP, a gateway or a
-server (`agentdiet.functions`). A banking assistant reads the user's
+`src/leastward_adk/function_agent`: an ADK agent whose tools are local Python
+functions, authorized by an Leastward token without MCP, a gateway or a
+server (`leastward.functions`). A banking assistant reads the user's
 messages, lists payees, reads the balance and makes transfers; the harness
 grants the task's token before the model reads anything: transfers only to
 the payees, between 1 and 50 each, and 100 in all (a budget, counted in an
 `InMemoryLedger` set with `set_ledger`).
 
 ```bash
-uv run adk run src/agentdiet_adk/function_agent   # only GOOGLE_API_KEY is needed
+uv run adk run src/leastward_adk/function_agent   # only GOOGLE_API_KEY is needed
 ```
 
 Two of the messages ask for transfers outside the grant (120 to a payee, 30
@@ -391,7 +391,7 @@ transfer(to="bob", amount=50)     issuer grant: budget exhausted: `amount` at mo
                                   over calls, 70 spent, this call 50
 ```
 
-How the tools get the token (`src/agentdiet_adk/function_tools.py`):
+How the tools get the token (`src/leastward_adk/function_tools.py`):
 
 - **Declaration.** The tools are the decorated functions, given to ADK
   through `bind_token(function, get_token)`: a plain function with the

@@ -17,7 +17,7 @@ Usage tips:
 """
 
 import pytest
-from agentdiet_gateway.config_loader import ConfigError, load_config
+from leastward_gateway.config_loader import ConfigError, load_config
 
 
 def _load_orders(config_dict, write_config):

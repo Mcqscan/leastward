@@ -1,4 +1,4 @@
-//! Core library of the AgentDiet profile: the one implementation of its
+//! Core library of the Leastward profile: the one implementation of its
 //! operations, on the biscuit-auth crate, behind every language binding.
 //!
 //! Modules in the order of a call: `json` reads what arrives as JSON text,

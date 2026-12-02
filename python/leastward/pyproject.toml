@@ -1,5 +1,5 @@
 [project]
-name = "agentdiet"
+name = "leastward"
 version = "0.1.0"
 description = "Fine-grained authorization for AI agent tool calls, built on Biscuit tokens"
 readme = "README.md"
@@ -39,11 +39,11 @@ dev = [
 requires = ["maturin>=1.9.4,<2"]
 build-backend = "maturin"
 
-# the native module `agentdiet._core`, built from the binding crate
-# (`Cargo.toml`, `src/*.rs`) on the core crate (`rust/agentdiet`)
+# the native module `leastward._core`, built from the binding crate
+# (`Cargo.toml`, `src/*.rs`) on the core crate (`rust/leastward`)
 [tool.maturin]
 python-source = "src"
-module-name = "agentdiet._core"
+module-name = "leastward._core"
 
 # rebuild the native module when the Rust sources change, the core crate's
 # included (uv only watches the project's own files otherwise)
@@ -56,8 +56,8 @@ cache-keys = [
     { file = "macros/src/**" },
     { file = "../../Cargo.toml" },
     { file = "../../Cargo.lock" },
-    { file = "../../rust/agentdiet/Cargo.toml" },
-    { file = "../../rust/agentdiet/src/**" },
+    { file = "../../rust/leastward/Cargo.toml" },
+    { file = "../../rust/leastward/src/**" },
 ]
 
 [tool.pytest.ini_options]

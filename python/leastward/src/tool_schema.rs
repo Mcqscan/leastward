@@ -1,4 +1,4 @@
-//! `agentdiet.tool_schema`: requests, schemas, the projection of calls into
+//! `leastward.tool_schema`: requests, schemas, the projection of calls into
 //! facts and the authorizer of calls and listings, on the core's
 //! `projection`, `schema`, `canonical` and `authorization` modules.
 //! Authorizations release the GIL.
@@ -6,17 +6,17 @@
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use agentdiet::authorization::{self, AuthorizeError, AuthorizeOptions, CostDenial, Origin};
-use agentdiet::canonical::{self, CanonicalJsonError};
-use agentdiet::compiler;
-use agentdiet::date::DateTime;
-use agentdiet::decimal::Decimal;
-use agentdiet::decompiler;
-use agentdiet::json::Value;
-use agentdiet::projection::{self, FactError, Leaf, RequestError};
-use agentdiet::resource_server::{CALL_COST_REASON, TOO_COSTLY_TEXT};
-use agentdiet::schema::{self, PathStep};
-use agentdiet_python_macros::catch_panics;
+use leastward::authorization::{self, AuthorizeError, AuthorizeOptions, CostDenial, Origin};
+use leastward::canonical::{self, CanonicalJsonError};
+use leastward::compiler;
+use leastward::date::DateTime;
+use leastward::decimal::Decimal;
+use leastward::decompiler;
+use leastward::json::Value;
+use leastward::projection::{self, FactError, Leaf, RequestError};
+use leastward::resource_server::{CALL_COST_REASON, TOO_COSTLY_TEXT};
+use leastward::schema::{self, PathStep};
+use leastward_python_macros::catch_panics;
 use biscuit_auth::builder::Term;
 use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
@@ -30,7 +30,7 @@ use crate::convert::{
     invalid_request_error, module_error, projection_error, value_from_py, value_to_py, ConvertError,
 };
 
-const TOOL_SCHEMA: &str = "agentdiet.tool_schema.tool_schema";
+const TOOL_SCHEMA: &str = "leastward.tool_schema.tool_schema";
 
 fn canonical_error(py: Python<'_>, error: &CanonicalJsonError) -> PyErr {
     module_error(py, TOOL_SCHEMA, "CanonicalJsonError", &error.to_string())
@@ -218,8 +218,8 @@ pub fn tool_name_from_py(py: Python<'_>, tool: &Bound<'_, PyString>) -> PyResult
     tool.to_str().map(str::to_owned).map_err(|_| {
         invalid_request_error(
             py,
-            &agentdiet::errors::InvalidRequestError::new(
-                agentdiet::errors::InvalidRequestCode::Surrogate,
+            &leastward::errors::InvalidRequestError::new(
+                leastward::errors::InvalidRequestCode::Surrogate,
                 "a string of the call holds a UTF-16 surrogate",
             ),
         )
@@ -560,7 +560,7 @@ fn convert_leaf_value<'py>(
         let leaf = match &leaf_value {
             Value::Bool(flag) => Leaf::Bool(*flag),
             Value::String(text) => Leaf::String(text.as_str()),
-            Value::Number(number) if *number.kind() == agentdiet::json::NumberKind::Decimal => {
+            Value::Number(number) if *number.kind() == leastward::json::NumberKind::Decimal => {
                 decimal = Decimal::from_number(number);
                 match &decimal {
                     Some(decimal) => Leaf::Decimal(decimal),
@@ -640,17 +640,17 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(estimate_listing, module)?)?;
     module.add(
         "MAX_AUTHORIZATION_COST",
-        agentdiet::cost::MAX_AUTHORIZATION_COST,
+        leastward::cost::MAX_AUTHORIZATION_COST,
     )?;
-    module.add("QUERY_COST", agentdiet::cost::QUERY_COST)?;
-    module.add("SCAN_COST", agentdiet::cost::SCAN_COST)?;
-    module.add("BINDING_COST", agentdiet::cost::BINDING_COST)?;
-    module.add("OP_COST", agentdiet::cost::OP_COST)?;
+    module.add("QUERY_COST", leastward::cost::QUERY_COST)?;
+    module.add("SCAN_COST", leastward::cost::SCAN_COST)?;
+    module.add("BINDING_COST", leastward::cost::BINDING_COST)?;
+    module.add("OP_COST", leastward::cost::OP_COST)?;
     module.add(
         "INPUT_CHARACTER_COST",
-        agentdiet::cost::INPUT_CHARACTER_COST,
+        leastward::cost::INPUT_CHARACTER_COST,
     )?;
-    module.add("ELEMENT_COST", agentdiet::cost::ELEMENT_COST)?;
+    module.add("ELEMENT_COST", leastward::cost::ELEMENT_COST)?;
     module.add_function(wrap_pyfunction!(get_compiler_check, module)?)?;
     module.add_function(wrap_pyfunction!(is_compiler_check, module)?)?;
     module.add_function(wrap_pyfunction!(get_authorizer_check_list, module)?)?;

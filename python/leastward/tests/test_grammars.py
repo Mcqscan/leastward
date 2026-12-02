@@ -1,7 +1,7 @@
 """
 Intention:
     Property-based tests of the strict grammars behind the typed string
-    constraints (`agentdiet.caveats.grammars`, used by `caveats`):
+    constraints (`leastward.caveats.grammars`, used by `caveats`):
     - differential: for generated strings, the decision of the compiled
       Datalog check (Biscuit's Rust regex) equals a reference predicate of
       the same grammar written by hand in Python, without regular
@@ -27,7 +27,7 @@ Implementation details:
     - one token per constraint, built once per test; each example is one
       real authorization (`ts.authorize_call`).
     - the reference predicates are in `reference_grammars.py`, which
-      uses nothing from `agentdiet`.
+      uses nothing from `leastward`.
     - 300 examples per property in the normal run, the long profile's
       count in the long run (`conftest.py`).
     - needs the dev dependencies `hypothesis` and `ada-url`.
@@ -47,10 +47,10 @@ from urllib.parse import urlsplit
 
 import ada_url
 import pytest
-from agentdiet.biscuit import AuthorizationError, BiscuitBuilder, KeyPair
-from agentdiet.caveats import caveats as cv
-from agentdiet.caveats import grammars as gr
-from agentdiet.tool_schema import tool_schema as ts
+from leastward.biscuit import AuthorizationError, BiscuitBuilder, KeyPair
+from leastward.caveats import caveats as cv
+from leastward.caveats import grammars as gr
+from leastward.tool_schema import tool_schema as ts
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 from reference_grammars import (
@@ -81,7 +81,7 @@ _key_pair = KeyPair()
 
 def make_token(constraint):
     policy = cv.ToolPolicy(server=SERVER_NAME, tool=TOOL_NAME, constraints=[constraint])
-    builder = BiscuitBuilder(f"right({{s}}, {{t}}); ad:compiler({cv.COMPILER_VERSION});",
+    builder = BiscuitBuilder(f"right({{s}}, {{t}}); lw:compiler({cv.COMPILER_VERSION});",
                              {"s": SERVER_NAME, "t": TOOL_NAME})
     token = builder.build(_key_pair.private_key)
     return token.append(cv.compile_caveat_block([policy], {(SERVER_NAME, TOOL_NAME): SCHEMA}))

@@ -2,13 +2,13 @@
 Intention:
     The reference modules of the property tests (`reference_evaluator.py`,
     `reference_grammars.py`) are written from the profile's text and must
-    stay independent of the implementation: neither may import `agentdiet`,
+    stay independent of the implementation: neither may import `leastward`,
     directly or through another test module, or a bug shared by both sides
     would pass the properties.
 
 Implementation details:
     - reads each module's imports with `ast`, follows the imports of other
-      test modules (`tests/*.py`) and fails on any `agentdiet` import.
+      test modules (`tests/*.py`) and fails on any `leastward` import.
 
 Usage tips:
     uv run pytest tests/test_reference_independence.py
@@ -46,6 +46,6 @@ def test_reference_module_does_not_import_the_library(module_name):
 
         seen_set.add(name)
         for imported in get_imported_module_list(name):
-            assert imported != "agentdiet", f"{name} imports agentdiet"
+            assert imported != "leastward", f"{name} imports leastward"
             if (TESTS_DIR / f"{imported}.py").exists():
                 pending_list.append(imported)

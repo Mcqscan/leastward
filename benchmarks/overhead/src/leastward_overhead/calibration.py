@@ -50,10 +50,10 @@ Implementation details:
       printed.
 
 Usage tips:
-    uv run python -m agentdiet_overhead.calibration --machine laptop
-    uv run python -m agentdiet_overhead.calibration --machine runner \\
+    uv run python -m leastward_overhead.calibration --machine laptop
+    uv run python -m leastward_overhead.calibration --machine runner \\
         --output results/runner/calibration.json
-    uv run python -m agentdiet_overhead.calibration --quick   # smoke run
+    uv run python -m leastward_overhead.calibration --quick   # smoke run
 """
 
 import argparse
@@ -63,11 +63,11 @@ import statistics
 from datetime import timedelta
 from pathlib import Path
 
-from agentdiet.biscuit import AuthorizationError, BiscuitBuilder, BlockBuilder, KeyPair, Policy
-from agentdiet.caveats import caveats as cv
-from agentdiet.tool_schema import tool_schema as ts
+from leastward.biscuit import AuthorizationError, BiscuitBuilder, BlockBuilder, KeyPair, Policy
+from leastward.caveats import caveats as cv
+from leastward.tool_schema import tool_schema as ts
 
-from agentdiet_overhead.harness import FULL_SETTINGS, QUICK_SETTINGS, get_metadata, measure
+from leastward_overhead.harness import FULL_SETTINGS, QUICK_SETTINGS, get_metadata, measure
 
 CALIBRATION_MARGIN = 1.3
 SCAN_FACTS = 2000

@@ -9,7 +9,7 @@ Implementation details:
       convention it expects.
 
 Usage tips:
-    uv run adk run src/agentdiet_adk/delegating_agent
+    uv run adk run src/leastward_adk/delegating_agent
 """
 
 from . import agent as agent  # ADK loads the package and reads .agent

@@ -3,7 +3,7 @@
 Intention:
     Measure what token holders cost the reference gateway when it serves
     many calls: start the stub upstream (`upstream.py`) and the real gateway
-    (`ad-gateway`) as local processes, the gateway optionally under a CPU
+    (`lw-gateway`) as local processes, the gateway optionally under a CPU
     quota or pinned to CPUs, then send `tools/call` requests from one or
     more client classes, each with its own token case (`cases.py`) and
     fixed rate, while a probe measures the gateway's event-loop delay; and
@@ -42,9 +42,9 @@ Implementation details:
       probe's; the table (`report.format_service`) printed.
 
 Usage tips:
-    uv run python -m agentdiet_load.service_load --client light:100 --duration 20
-    uv run python -m agentdiet_load.service_load --client light:100 --client bomb:2
-    uv run python -m agentdiet_load.service_load --client light:100 --client two_blocks:20 \\
+    uv run python -m leastward_load.service_load --client light:100 --duration 20
+    uv run python -m leastward_load.service_load --client light:100 --client bomb:2
+    uv run python -m leastward_load.service_load --client light:100 --client two_blocks:20 \\
         --cpu-quota 100 --gateway-cpus 0-1
     # keep the driver off the gateway's CPUs: taskset -c 2-11 uv run python -m ...
 """
@@ -64,11 +64,11 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import httpx
-from agentdiet.biscuit import KeyPair
-from agentdiet.resource_server.resource_server import CALL_COST_REASON, LIMIT_REASON
+from leastward.biscuit import KeyPair
+from leastward.resource_server.resource_server import CALL_COST_REASON, LIMIT_REASON
 
-from agentdiet_load import machine, report
-from agentdiet_load.cases import (
+from leastward_load import machine, report
+from leastward_load.cases import (
     CASE_NAME_LIST,
     DEFAULT_BOMB_SIZE,
     DEFAULT_JOIN_SIZE,
@@ -125,7 +125,7 @@ def _wait_until(condition, process, what):
 
 
 def _build_gateway_command(cpu_quota, gateway_cpus):
-    command_list = [str(Path(sys.executable).parent / "ad-gateway")]
+    command_list = [str(Path(sys.executable).parent / "lw-gateway")]
     if gateway_cpus:
         command_list = ["taskset", "-c", gateway_cpus, *command_list]
     if cpu_quota:
@@ -156,7 +156,7 @@ def start_services(work_path, key_pair, max_time_ms, cpu_quota=None, gateway_cpu
     try:
         with open(work_path / "upstream.log", "w") as log_file:
             upstream = subprocess.Popen(
-                [sys.executable, "-m", "agentdiet_load.upstream", "--port", str(upstream_port)],
+                [sys.executable, "-m", "leastward_load.upstream", "--port", str(upstream_port)],
                 stdout=log_file, stderr=subprocess.STDOUT)
         process_list.append(upstream)
         _wait_until(lambda: httpx.post(upstream_url, json={}).status_code < 500, upstream,
@@ -173,8 +173,8 @@ def start_services(work_path, key_pair, max_time_ms, cpu_quota=None, gateway_cpu
         }
         config_path = work_path / "gateway_config.json"
         config_path.write_text(json.dumps(config_dict, indent=2))
-        environment_dict = {**os.environ, "AD_GATEWAY_CONFIG": str(config_path),
-                            "AD_GATEWAY_HOST": "127.0.0.1", "AD_GATEWAY_PORT": str(gateway_port)}
+        environment_dict = {**os.environ, "LW_GATEWAY_CONFIG": str(config_path),
+                            "LW_GATEWAY_HOST": "127.0.0.1", "LW_GATEWAY_PORT": str(gateway_port)}
         with open(work_path / "gateway.log", "w") as log_file:
             gateway = subprocess.Popen(_build_gateway_command(cpu_quota, gateway_cpus),
                                        env=environment_dict, stdout=log_file,
@@ -329,7 +329,7 @@ def run(spec_list, duration, max_time_ms, bomb_size, cpu_quota=None, gateway_cpu
         join_size=DEFAULT_JOIN_SIZE):
     """Start the services, drive them, stop them; return clients, probe, cpu.max."""
     key_pair = KeyPair()
-    with (tempfile.TemporaryDirectory(prefix="agentdiet_load_") as work_directory,
+    with (tempfile.TemporaryDirectory(prefix="leastward_load_") as work_directory,
           start_services(Path(work_directory), key_pair, max_time_ms, cpu_quota,
                          gateway_cpus) as services):
         gateway_cpu_max = machine.get_cgroup_cpu_max(services.gateway_pid)

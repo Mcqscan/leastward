@@ -1,6 +1,6 @@
 """
 Intention:
-    Unit tests for `agentdiet.functions.functions`, tokens for plain Python
+    Unit tests for `leastward.functions.functions`, tokens for plain Python
     functions: names and namespaces (module and `__qualname__`, `__main__`
     resolved as `python -m` and as a run file, the `__qualname__` alone
     without a module), the schema derived from the signature, the registry (another
@@ -39,19 +39,19 @@ import sys
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from agentdiet.audit import audit
-from agentdiet.biscuit import KeyPair
-from agentdiet.budgets import InMemoryLedger
-from agentdiet.caveats import caveats as cv
-from agentdiet.caveats import errors
-from agentdiet.compression import compress_token
-from agentdiet.functions import (
+from leastward.audit import audit
+from leastward.biscuit import KeyPair
+from leastward.budgets import InMemoryLedger
+from leastward.caveats import caveats as cv
+from leastward.caveats import errors
+from leastward.compression import compress_token
+from leastward.functions import (
     DEFAULT_NAMESPACE,
     DUPLICATE,
     UNREGISTERED,
-    AsyncDietFunction,
+    AsyncWardFunction,
     RegistryError,
-    diet,
+    ward,
     grant,
     narrow_by,
     narrow_to,
@@ -60,15 +60,15 @@ from agentdiet.functions import (
     set_trusted_issuers,
     using,
 )
-from agentdiet.resource_server import resource_server as rs
-from agentdiet.tool_schema import tool_schema as ts
+from leastward.resource_server import resource_server as rs
+from leastward.tool_schema import tool_schema as ts
 
 KEY_PAIR = KeyPair()
 
 MAIN_SOURCE = """
-from agentdiet.functions import diet
+from leastward.functions import ward
 
-@diet()
+@ward()
 def transfer(amount: int): ...
 
 print(transfer.namespace, transfer.name)
@@ -76,11 +76,11 @@ print(transfer.namespace, transfer.name)
 
 
 def make_functions():
-    @diet()
+    @ward()
     def transfer(amount: int = 100):
         return amount
 
-    @diet()
+    @ward()
     def get_balance(account: str):
         return account
 
@@ -95,7 +95,7 @@ def test_names_come_from_module_and_qualname():
 
 
 def test_explicit_namespace_and_name():
-    @diet(namespace="payments", name="transfer")
+    @ward(namespace="payments", name="transfer")
     def transfer(amount: int): ...
 
     assert transfer.key == ("payments", "transfer")
@@ -126,7 +126,7 @@ def test_main_without_module_name_takes_the_qualname():
 
 
 def test_schema_comes_from_the_signature():
-    @diet()
+    @ward()
     def search(query: str, limit: int = 10, note=None): ...
 
     assert search.schema["type"] == "object"
@@ -138,20 +138,20 @@ def test_schema_comes_from_the_signature():
 
 def test_variadic_parameters_are_refused():
     with pytest.raises(TypeError, match="named parameters"):
-        @diet()
+        @ward()
         def spread(*values: int): ...
 
     with pytest.raises(TypeError, match="named parameters"):
-        @diet()
+        @ward()
         def options(**option_dict: int): ...
 
 
 def test_another_source_under_a_taken_name_is_refused():
-    @diet(name="duplicate_transfer")
+    @ward(name="duplicate_transfer")
     def first(amount: int): ...
 
     with pytest.raises(RegistryError) as error:
-        @diet(name="duplicate_transfer")
+        @ward(name="duplicate_transfer")
         def second(amount: int): ...
 
     assert error.value.code == DUPLICATE
@@ -160,8 +160,8 @@ def test_another_source_under_a_taken_name_is_refused():
 def test_the_same_source_registered_again_is_accepted():
     def transfer(amount: int): ...
 
-    first = diet()(transfer)
-    second = diet()(transfer)
+    first = ward()(transfer)
+    second = ward()(transfer)
 
     assert first.key == second.key
 
@@ -396,7 +396,7 @@ def test_call_without_token_is_refused():
 
 
 def test_call_without_token_runs_when_not_required():
-    @diet(token_required=False)
+    @ward(token_required=False)
     def transfer(amount: int):
         return amount
 
@@ -426,7 +426,7 @@ def test_using_scopes_the_token():
 
 
 def test_async_functions_are_checked_when_awaited():
-    @diet()
+    @ward()
     async def transfer(amount: int):
         return amount
 
@@ -441,7 +441,7 @@ def test_async_functions_are_checked_when_awaited():
 
         return allowed, await transfer.call(token, amount=4)
 
-    assert isinstance(transfer, AsyncDietFunction)
+    assert isinstance(transfer, AsyncWardFunction)
     assert asyncio.run(run()) == (3, 4)
 
 
@@ -450,7 +450,7 @@ def test_methods_leave_self_out_of_the_check():
         def __init__(self, name):
             self.name = name
 
-        @diet()
+        @ward()
         def transfer(self, amount: int):
             return f"{self.name}: {amount}"
 
@@ -472,7 +472,7 @@ def test_methods_leave_self_out_of_the_check():
 def test_static_methods_are_functions():
     class Bank:
         @staticmethod
-        @diet()
+        @ward()
         def transfer(amount: int):
             return amount
 
@@ -486,7 +486,7 @@ def test_static_methods_are_functions():
 def test_class_methods_are_refused():
     class Bank:
         @classmethod
-        @diet()
+        @ward()
         def transfer(cls, amount: int):
             return amount
 
@@ -519,7 +519,7 @@ def test_tokens_stay_in_their_task():
 
 def test_bound_methods_show_the_method_without_self():
     class Account:
-        @diet()
+        @ward()
         def withdraw(self, amount: int):
             """Withdraw money."""
 
@@ -623,7 +623,7 @@ def test_unreadable_arguments_emit_request_rejected(event_list):
 def test_failing_sink_refuses_when_fail_closed():
     calls_list = []
 
-    @diet()
+    @ward()
     def transfer(amount: int):
         calls_list.append(amount)
 
@@ -657,7 +657,7 @@ def ledger():
 
 
 def make_budgeted_transfer(calls_list):
-    @diet()
+    @ward()
     def transfer(amount: int):
         calls_list.append(amount)
 

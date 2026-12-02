@@ -40,8 +40,8 @@ from datetime import UTC, datetime, timedelta, timezone
 from decimal import Decimal
 from fractions import Fraction
 
-from agentdiet.biscuit import Fact
-from agentdiet.tool_schema import tool_schema as ts
+from leastward.biscuit import Fact
+from leastward.tool_schema import tool_schema as ts
 from hypothesis import event, given
 from hypothesis import strategies as st
 from hypothesis_jsonschema import from_schema

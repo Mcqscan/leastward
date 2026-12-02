@@ -12,7 +12,7 @@ Implementation details:
     - `get_metadata`: CPU model (`/proc/cpuinfo`, else `platform`), logical
       CPUs and the CPUs this process may run on (`sched_getaffinity`), the
       quota of its cgroup (`cpu.max`, cgroup v2), the frequency governor,
-      OS, Python and agentdiet versions, the repository's commit and
+      OS, Python and leastward versions, the repository's commit and
       whether its tree had changes, the date, and the caller's settings.
 
 Usage tips:
@@ -101,7 +101,7 @@ def get_metadata(machine_name, settings_dict):
         "governor": _read("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor"),
         "os": platform.platform(),
         "python": platform.python_version(),
-        "agentdiet": importlib.metadata.version("agentdiet"),
+        "leastward": importlib.metadata.version("leastward"),
         "git": _get_git_state(),
         "date": datetime.now(UTC).isoformat(timespec="seconds"),
         "settings": settings_dict,

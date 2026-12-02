@@ -18,8 +18,8 @@ Implementation details:
       the name libFuzzer gives its own corpus files; existing files stay.
 
 Usage tips:
-    python3 rust/agentdiet/fuzz/seed_corpus.py   (from the repository root)
-    then `cargo +nightly fuzz run decompiler` in `rust/agentdiet`.
+    python3 rust/leastward/fuzz/seed_corpus.py   (from the repository root)
+    then `cargo +nightly fuzz run decompiler` in `rust/leastward`.
 """
 
 import hashlib

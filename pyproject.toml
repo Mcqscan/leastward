@@ -1,15 +1,15 @@
-# uv workspace of the AgentDiet Python projects: one lockfile, one .venv.
+# uv workspace of the Leastward Python projects: one lockfile, one .venv.
 # Virtual root (no [project]): nothing here is installed itself.
 # integrations/*, demo/notes_server_2025 (mcp 1.x) and demo/browser_tests (Playwright,
 # opt-in) stay outside, each with its own lockfile and environment.
 
 [tool.uv.workspace]
-members = ["python/agentdiet", "deployments/gateway", "deployments/issuer", "demo/notes_server", "demo/notes_embedded"]
+members = ["python/leastward", "deployments/gateway", "deployments/issuer", "demo/notes_server", "demo/notes_embedded"]
 exclude = ["integrations/*", "demo/notes_server_2025", "demo/browser_tests"]
 
 [tool.uv.sources]
-agentdiet = { workspace = true }
-agentdiet-gateway = { workspace = true }
+leastward = { workspace = true }
+leastward-gateway = { workspace = true }
 
 # Lint settings for every Python project of the repository, integrations included
 # (none has its own [tool.ruff]). Run by the pre-commit hook; no formatter.

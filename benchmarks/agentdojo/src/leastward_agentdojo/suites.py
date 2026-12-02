@@ -2,11 +2,11 @@
 
 Intention:
     Give the rest of the package what it needs from an AgentDojo suite, in
-    AgentDiet's terms: each tool's input schema keyed as the compiler
+    Leastward's terms: each tool's input schema keyed as the compiler
     expects it, and the ground-truth calls of a user or injection task.
 
 Implementation details:
-    - one suite is one MCP server for AgentDiet: its name is the server
+    - one suite is one MCP server for Leastward: its name is the server
       name, and `RESOURCE_URI_TEMPLATE` gives the endpoint URI the
       authorizer is told about (tokens here carry no audience check, so
       the value only has to be a URI).

@@ -1,6 +1,6 @@
 """
 Intention:
-    Recognize the checks that `agentdiet.caveats` compiles, from their
+    Recognize the checks that `leastward.caveats` compiles, from their
     Datalog source as Biscuit renders it (e.g. the failed checks of a
     refusal, `ts.get_failed_check_list`), and give back what they mean: the
     constraint with its type, path and parameters, the tool it applies to,
@@ -62,7 +62,7 @@ Implementation details:
       digits; any other literal there leaves it unrecognized.
 
 Usage tips:
-    from agentdiet.caveats import decompiler
+    from leastward.caveats import decompiler
 
     for source in ts.get_failed_check_list(error, token, ts.get_authorizer_check_list()):
         recognized = decompiler.recognize_check(source, {("mail", "send"): schema})
@@ -73,9 +73,9 @@ Usage tips:
 
 from dataclasses import dataclass
 
-from agentdiet import _core
-from agentdiet.caveats import caveats as cv
-from agentdiet.caveats import json_form
+from leastward import _core
+from leastward.caveats import caveats as cv
+from leastward.caveats import json_form
 
 CONSTRAINT = "constraint"
 REQUIRED_ARRAY = "required_array"

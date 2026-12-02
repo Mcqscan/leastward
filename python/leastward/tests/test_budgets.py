@@ -9,7 +9,7 @@ Intention:
     never extends an inherited one, and a holder's budget counts from its
     block on. Also the refusals around them: without a ledger, a negative
     amount, an exhausted budget, an unavailable ledger, an authority block
-    stating `ad:ledger`; the compiler's refusals of budgets; their JSON
+    stating `lw:ledger`; the compiler's refusals of budgets; their JSON
     form; and listings, where a budgeted tool stays listed.
 
 Implementation details:
@@ -27,11 +27,11 @@ from datetime import UTC, datetime
 from decimal import Decimal
 
 import pytest
-from agentdiet.biscuit import Biscuit, BiscuitBuilder, KeyPair
-from agentdiet.caveats import caveats as cv
-from agentdiet.caveats import errors, json_form
-from agentdiet.resource_server import listing
-from agentdiet.resource_server import resource_server as rs
+from leastward.biscuit import Biscuit, BiscuitBuilder, KeyPair
+from leastward.caveats import caveats as cv
+from leastward.caveats import errors, json_form
+from leastward.resource_server import listing
+from leastward.resource_server import resource_server as rs
 
 SERVER = "bank"
 TOOL = "transfer"
@@ -202,8 +202,8 @@ def test_an_unavailable_ledger_has_a_cause_of_its_own():
 
 
 def test_a_grant_stating_ad_ledger_is_rejected(key_pair):
-    builder = BiscuitBuilder(f'ad:compiler(3);\nright("{SERVER}", "{TOOL}");\n'
-                             "ad:ledger(true);")
+    builder = BiscuitBuilder(f'lw:compiler(3);\nright("{SERVER}", "{TOOL}");\n'
+                             "lw:ledger(true);")
     text = builder.build(key_pair.private_key).to_base64()
     issuer = rs.TrustedIssuer("issuer", None, key_pair.public_key, frozenset({SERVER}))
     with pytest.raises(rs.TokenError) as raised:

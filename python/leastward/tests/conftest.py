@@ -1,6 +1,6 @@
 """
 Intention:
-    Shared pytest configuration of the `agentdiet` tests: the Hypothesis
+    Shared pytest configuration of the `leastward` tests: the Hypothesis
     settings profiles of the property tests.
 
 Implementation details:

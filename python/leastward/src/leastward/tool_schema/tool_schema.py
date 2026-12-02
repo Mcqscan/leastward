@@ -7,10 +7,10 @@ Implementation details:
       `get_failed_check_detail_list`, `get_block_statement_list`, `get_fact_list`,
       `get_policy_list`, `get_authorizer_source`,
       `build_authorizer_builder`, then the schema helpers shared with
-      `agentdiet.caveats`: `normalize_schema`, `get_argument_summary`,
+      `leastward.caveats`: `normalize_schema`, `get_argument_summary`,
       `get_schema_hash`, `convert_leaf_value`, `get_sub_schema`,
       `get_type_set`, `to_canonical_json`.
-    - every function wraps the core library, in Rust (`agentdiet._core`,
+    - every function wraps the core library, in Rust (`leastward._core`,
       the crate's `projection`, `schema`, `canonical` and `authorization`
       modules): what follows describes their behaviour. Authorizations
       release the GIL while Biscuit runs.
@@ -68,14 +68,14 @@ Implementation details:
       Biscuit byte array, rendered `hex:` and 32 lower-case hex digits).
       Every projection (call or listing) gets `mcp:schema(server, tool,
       hash)` of the called tool, and the binding check of every compiled
-      block names it for each of its tools (`agentdiet.caveats`): a token
+      block names it for each of its tools (`leastward.caveats`): a token
       compiled against another summary (an argument added, removed,
       retyped, or its `format` changed) denies the tool's calls and
       listings until reissued.
     - `authorize_listing()` asks whether a tool is allowed whatever its
       arguments (e.g. to filter `tools/list`): same context facts as a call,
       no `mcp:arg`, plus `mcp:listing(true)`, which argument checks compiled
-      by `agentdiet.caveats` accept as an alternative. Server, tool and
+      by `leastward.caveats` accept as an alternative. Server, tool and
       expiry checks still apply, so attenuation hides tools; raw Datalog
       argument checks without the alternative hide the tool (fail closed).
       A holder can only add `mcp:listing(true)` to their own block, which
@@ -95,7 +95,7 @@ Implementation details:
       each ending in `;`. Biscuit does not escape strings, so a string
       holding `;` and a line break splits its statement, and a crafted one
       can yield a piece that reads as another statement. Blocks written
-      by `agentdiet.caveats` hold no such string (`cv.UNSAFE_CHARACTERS`)
+      by `leastward.caveats` hold no such string (`cv.UNSAFE_CHARACTERS`)
       and split exactly; others may not: use the result only to describe
       a token (e.g. a constraint-aware listing), never to allow.
     - every projection (call or listing) also gets
@@ -195,7 +195,7 @@ Implementation details:
       (root key id) and revocation checks belong to the request layer. It
       raises on deny, like `Authorizer.authorize()`, and returns the
       `Authorizer`; its policies are `get_policy_list()`.
-    - `extra_fact_list` carries server-side facts (e.g. `ad:ledger(true)`
+    - `extra_fact_list` carries server-side facts (e.g. `lw:ledger(true)`
       from a server that keeps a budget ledger). Authorizer facts are
       visible to the checks of every token block.
     - before anything is evaluated, the authorization's cost is estimated
@@ -216,9 +216,9 @@ Implementation details:
       (`is_type_error`), is told by the kind of biscuit-auth's error, never
       by its text, which quotes the failed checks a holder writes.
     - `authorize_call()` and `authorize_listing()` add the compiler check
-      (`get_compiler_check`): `check if ad:compiler($v), $v >=
+      (`get_compiler_check`): `check if lw:compiler($v), $v >=
       MIN_COMPILER_VERSION` (or `min_compiler_version`), against the
-      `ad:compiler` fact the compiler writes in grant blocks. Authorizer
+      `lw:compiler` fact the compiler writes in grant blocks. Authorizer
       checks see the authority block and the authorizer only, so a token
       without the fact there, or compiled before the minimum, is denied:
       raising the minimum after a compiler fix retires the tokens compiled
@@ -246,8 +246,8 @@ Implementation details:
       surrogate cannot be written: `CanonicalJsonError`.
 
 Usage tips:
-    from agentdiet.biscuit import Biscuit, Fact
-    from agentdiet.tool_schema import tool_schema as ts
+    from leastward.biscuit import Biscuit, Fact
+    from leastward.tool_schema import tool_schema as ts
 
     # raises InvalidRequestError (duplicate names, surrogates, bad params)
     body = ts.parse_request_body(raw_body)
@@ -268,7 +268,7 @@ Usage tips:
     # as a server that keeps a budget ledger
     ts.authorize_call(token, "orders.b.com", "query_orders",
                       arguments_dict, input_schema_dict,
-                      extra_fact_list=[Fact("ad:ledger(true)")])
+                      extra_fact_list=[Fact("lw:ledger(true)")])
 
     # inspect the projected Datalog without authorizing
     fact_list = ts.get_fact_list("orders.b.com", "query_orders",
@@ -282,8 +282,8 @@ Usage tips:
 
 from datetime import timedelta
 
-from agentdiet import _core
-from agentdiet._core import (
+from leastward import _core
+from leastward._core import (
     BINDING_COST,
     ELEMENT_COST,
     INPUT_CHARACTER_COST,
@@ -321,7 +321,7 @@ from agentdiet._core import (
     to_canonical_json,
 )
 
-# oldest `ad:compiler` version accepted in the authority block of a token:
+# oldest `lw:compiler` version accepted in the authority block of a token:
 # 3, the first with one binding check per block and the hash as bytes
 MIN_COMPILER_VERSION = _core.MIN_COMPILER_VERSION
 # version of the facts this module emits (`mcp:projection`)

@@ -18,7 +18,7 @@
  *     here (ASCII domains, absolute roots); the issuer validates them
  *     fully and its message is shown in place of the preview.
  *   - `CONSTRAINT_HELP` says in plain words what each type accepts and
- *     refuses, from the core's constraint model (`agentdiet.caveats.models`);
+ *     refuses, from the core's constraint model (`leastward.caveats.models`);
  *     `path_beneath` also states its precondition on the server.
  *   - parse functions throw `Error` with a user-facing message.
  *

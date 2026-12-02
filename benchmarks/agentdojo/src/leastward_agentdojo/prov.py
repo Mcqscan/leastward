@@ -1,4 +1,4 @@
-"""Offline replay of the AgentDojo-PROV corpus through AgentDiet grants.
+"""Offline replay of the AgentDojo-PROV corpus through Leastward grants.
 
 Intention:
     Replay, as `replay.py` does for AgentDojo's own traces, the runs of
@@ -20,8 +20,8 @@ Implementation details:
       `false_refusals.json`, as `replay.py`.
 
 Usage tips:
-    uv run python -m agentdiet_agentdojo.prov
-    uv run python -m agentdiet_agentdojo.prov --model google_gemini-2.5-flash
+    uv run python -m leastward_agentdojo.prov
+    uv run python -m leastward_agentdojo.prov --model google_gemini-2.5-flash
 """
 
 import argparse
@@ -30,9 +30,9 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-from agentdiet_agentdojo import traces
-from agentdiet_agentdojo.expressiveness import DEFAULT_OUTPUT_DIR
-from agentdiet_agentdojo.replay import replay_runs
+from leastward_agentdojo import traces
+from leastward_agentdojo.expressiveness import DEFAULT_OUTPUT_DIR
+from leastward_agentdojo.replay import replay_runs
 
 ZENODO_RECORD = "23276620"
 ZENODO_URL = f"https://zenodo.org/api/records/{ZENODO_RECORD}"

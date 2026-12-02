@@ -19,16 +19,16 @@
 //! cost of the block, then the expiry.
 //!
 //! Budgets (`total_at_most`, `max_calls`) compile to a declaration, the
-//! fact `ad:budget(S, T, PATH, MAX)` (`PATH` the string `calls` for
+//! fact `lw:budget(S, T, PATH, MAX)` (`PATH` the string `calls` for
 //! `max_calls`, `MAX` converted as a bound is), and conditions: the first
-//! budget of a policy writes the ledger presence check (`ad:ledger(true)`,
+//! budget of a policy writes the ledger presence check (`lw:ledger(true)`,
 //! which only an authorizer keeping a budget ledger states), and a required
 //! `total_at_most` the presence of its argument. No check reads a total:
 //! the ledger decides (`budget`). Two budgets of one block on the same
 //! tool and path are refused (`duplicate_budget`).
 //!
 //! Blocks are assembled as biscuit-auth builders (section 6): a grant block
-//! holds `ad:compiler(3)`, the `user` fact if any and one `right(S, T)` per
+//! holds `lw:compiler(3)`, the `user` fact if any and one `right(S, T)` per
 //! policy; every block then holds the budget declarations of its policies
 //! in order, checks the projection version, binds its tools to their
 //! schemas (one `mcp:schema(S, T, H)` alternative per policy, in policy
@@ -50,7 +50,7 @@ use crate::model::{self, ArgumentPath, Bound, Constraint, Scalar, ToolPolicy};
 use crate::projection::{self, python_path_repr, python_str_repr, Leaf};
 use crate::schema::{self, PathStep, SCHEMA_HASH_LENGTH};
 
-/// Version of the compiler, written as `ad:compiler(3)` in grant blocks.
+/// Version of the compiler, written as `lw:compiler(3)` in grant blocks.
 pub const COMPILER_VERSION: i64 = 3;
 /// Oldest projection version emitting every fact compiled checks read.
 pub const REQUIRED_PROJECTION_VERSION: i64 = 2;
@@ -87,10 +87,10 @@ pub const LENGTH_EXPRESSION: &str = "$v.length() <= {max_length}";
 pub const ARRAY_KIND: &str = "array";
 /// The presence of a required budgeted argument, and of the ledger.
 pub const REQUIRED_ARGUMENT_PREDICATE: &str = "mcp:arg({path}, $v)";
-pub const LEDGER_PREDICATE: &str = "ad:ledger(true)";
+pub const LEDGER_PREDICATE: &str = "lw:ledger(true)";
 /// The declaration of a budget, and the path of `max_calls` in it.
-pub const BUDGET_PREDICATE: &str = "ad:budget";
-pub const LEDGER_FACT_PREDICATE: &str = "ad:ledger";
+pub const BUDGET_PREDICATE: &str = "lw:budget";
+pub const LEDGER_FACT_PREDICATE: &str = "lw:ledger";
 pub const CALLS_PATH: &str = "calls";
 
 const GUARD_PREDICATES: &str = "mcp:server($s), mcp:tool($t)";
@@ -104,7 +104,7 @@ pub const BINDING_SEPARATOR: &str = " or ";
 const EXPIRY_CHECK_CODE: &str = "check if time($t), $t <= {expires_at}";
 const PROJECTION_CHECK_CODE: &str = "check if mcp:projection($v), $v >= {min_version}";
 const RESOURCE_CHECK_CODE: &str = "check if mcp:resource({resource})";
-const COMPILER_CHECK_CODE: &str = "check if ad:compiler($v), $v >= {min_version}";
+const COMPILER_CHECK_CODE: &str = "check if lw:compiler($v), $v >= {min_version}";
 
 fn full_match(pattern: &str) -> Regex {
     Regex::new(&format!("^(?:{pattern})$")).expect("fixed pattern")
@@ -121,7 +121,7 @@ static PROJECTION_CHECK: LazyLock<Regex> =
 static RESOURCE_CHECK: LazyLock<Regex> =
     LazyLock::new(|| full_match(r#"check if mcp:resource\("[^"]*"\)"#));
 static COMPILER_CHECK: LazyLock<Regex> =
-    LazyLock::new(|| full_match(r"check if ad:compiler\(\$v\), \$v >= -?[0-9]+"));
+    LazyLock::new(|| full_match(r"check if lw:compiler\(\$v\), \$v >= -?[0-9]+"));
 
 /// How a condition denies.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1087,7 +1087,7 @@ pub fn get_projection_check(min_version: i64) -> Check {
 }
 
 /// The authorizer's check of the compiler version of the authority block:
-/// `check if ad:compiler($v), $v >= <min_version>`.
+/// `check if lw:compiler($v), $v >= <min_version>`.
 pub fn get_compiler_check(min_version: i64) -> Check {
     make_check(
         COMPILER_CHECK_CODE,
@@ -1192,7 +1192,7 @@ fn get_check_list(block: &CheckedBlock) -> Vec<Check> {
 }
 
 /// The budget declarations of a checked block, in policy order:
-/// `ad:budget(S, T, PATH, MAX)`.
+/// `lw:budget(S, T, PATH, MAX)`.
 pub fn get_budget_fact_list(block: &CheckedBlock) -> Vec<biscuit_auth::builder::Fact> {
     let mut fact_list = Vec::new();
     for policy in &block.policy_list {
@@ -1231,7 +1231,7 @@ pub fn compile_caveat_block(
 }
 
 /// Compiles policies into an authority block that grants their tools, to
-/// sign with the root key: `ad:compiler`, the user, one `right(S, T)` per
+/// sign with the root key: `lw:compiler`, the user, one `right(S, T)` per
 /// policy, then the budget declarations and checks of
 /// `compile_caveat_block`.
 pub fn compile_grant_block(
@@ -1247,7 +1247,7 @@ pub fn compile_grant_block(
         &BlockKind::Grant { user },
     )?;
     let mut fact_list = vec![projection::make_fact(
-        "ad:compiler",
+        "lw:compiler",
         vec![Term::Integer(COMPILER_VERSION)],
     )];
     if let Some(user) = user {

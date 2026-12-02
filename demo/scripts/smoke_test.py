@@ -1,13 +1,13 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["httpx>=0.28.1", "agentdiet"]
+# dependencies = ["httpx>=0.28.1", "leastward"]
 #
 # [tool.uv.sources]
-# agentdiet = { path = "../../python/agentdiet", editable = true }
+# leastward = { path = "../../python/leastward", editable = true }
 # ///
 """
 Intention:
-    Check that a running AgentDiet demo works end to end, the way an MCP
+    Check that a running Leastward demo works end to end, the way an MCP
     (Model Context Protocol) client and a user would use it: discovery at
     the server's endpoint, sign-in at Keycloak, consent, token, then calls
     the token allows and calls it refuses, against one notes server of the
@@ -39,7 +39,7 @@ Implementation details:
          `notes_get(note_id=1)` (every demo server has a note 1) is allowed
          twice, then a tool error saying its budget is exhausted: the
          server's budget ledger counts the calls of the token;
-      7. a token compiled before the current compiler version (`ad:compiler(2)`,
+      7. a token compiled before the current compiler version (`lw:compiler(2)`,
          signed with the demo issuer's made-up key of `demo/compose.yaml`) is
          refused with 401; through the gateway, its `error_description` says
          to get a new token (the embedded server answers through the MCP
@@ -79,7 +79,7 @@ import time
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 import httpx
-from agentdiet.biscuit import BiscuitBuilder, PrivateKey
+from leastward.biscuit import BiscuitBuilder, PrivateKey
 
 PROTOCOL_VERSION = "2026-07-28"
 CLIENT_ID = "demo-cli"
@@ -178,7 +178,7 @@ def get_token(client, issuer_url, server_name, resource_uri, user, password):
 def make_outdated_token(server_name, resource_uri):
     """Return a token as the issuer compiled it before compiler version 3."""
     builder = BiscuitBuilder(
-        'right({server}, "notes_list"); ad:compiler(2); check if mcp:resource({uri});',
+        'right({server}, "notes_list"); lw:compiler(2); check if mcp:resource({uri});',
         {"server": server_name, "uri": resource_uri})
     builder.set_root_key_id(1)
     return builder.build(PrivateKey(DEMO_SIGNING_KEY)).to_base64()
@@ -300,7 +300,7 @@ def run(gateway_url, embedded_url, issuer_url, server_name, user, password):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="End-to-end check of the AgentDiet demo.")
+    parser = argparse.ArgumentParser(description="End-to-end check of the Leastward demo.")
     parser.add_argument("--gateway-url", default="http://localhost:8100")
     parser.add_argument("--embedded-url", default="http://localhost:8300",
                         help="base URL of notes_embedded (default: http://localhost:8300)")
@@ -309,7 +309,7 @@ def main():
                         help="server to check (default: notes)")
     parser.add_argument("--user", default="alice", help="Keycloak user (default: alice)")
     parser.add_argument("--password", help="password (default: the user name)")
-    parser.add_argument("--keycloak-url", default="http://localhost:8080/realms/agentdiet",
+    parser.add_argument("--keycloak-url", default="http://localhost:8080/realms/leastward",
                         help="realm URL of Keycloak, for --wait")
     parser.add_argument("--wait", type=int, metavar="SECONDS",
                         help="first wait up to SECONDS for the demo to be ready")

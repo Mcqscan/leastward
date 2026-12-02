@@ -2,7 +2,7 @@
 Intention:
     A Google ADK (Agent Development Kit) root agent that delegates work to
     pre-configured sub-agents, each holding a Biscuit token narrowed
-    (attenuated) from the root's token, for one server behind an AgentDiet
+    (attenuated) from the root's token, for one server behind an Leastward
     MCP (Model Context Protocol) gateway (`../../../../../deployments/gateway`).
     - static narrowing: the sub-agents and their tool policies are defined
       in `subagents.json` (reader / writer for the `notes` server); each gets
@@ -16,7 +16,7 @@ Implementation details:
       `delegate(agent_name, task, policies)`, which runs the sub-agent once
       (`gateway_tokens.run_sub_agent`) and returns its final answer.
       `policies` is optional and typed `list[ToolConstraints]`
-      (`agentdiet.caveats.caveats`), validated again before compiling.
+      (`leastward.caveats.caveats`), validated again before compiling.
     - the root token comes from the MCP authorization flow
       (`../gateway_login.py`), run on the first delegation; token handling
       (verification with the issuer's JWKS keys, schemas fetched through
@@ -43,10 +43,10 @@ Implementation details:
 
 Usage tips:
     # .env in this folder or a parent (gitignored), loaded by the adk CLI:
-    #   GOOGLE_API_KEY, AD_GATEWAY_URL (the server's MCP URL:
+    #   GOOGLE_API_KEY, LW_GATEWAY_URL (the server's MCP URL:
     #   http://<gateway>/<server>/mcp, or an embedded server's),
-    #   AD_OAUTH_CLIENT_ID, optionally AD_OAUTH_REDIRECT_URI
-    uv run adk run src/agentdiet_adk/delegating_agent
+    #   LW_OAUTH_CLIENT_ID, optionally LW_OAUTH_REDIRECT_URI
+    uv run adk run src/leastward_adk/delegating_agent
     tail -F /tmp/agents_log/agent.latest.log | grep -A20 "task block"
 """
 
@@ -55,13 +55,13 @@ import logging
 from dataclasses import dataclass
 from pathlib import Path
 
-from agentdiet.caveats import json_form
-from agentdiet.caveats.caveats import ToolConstraints
+from leastward.caveats import json_form
+from leastward.caveats.caveats import ToolConstraints
 from google.adk.agents import LlmAgent
 from google.adk.tools import FunctionTool, ToolContext
 
-from agentdiet_adk.gateway_login import login_from_env
-from agentdiet_adk.gateway_tokens import POLICIES_HELP, TokenAttenuator, run_sub_agent
+from leastward_adk.gateway_login import login_from_env
+from leastward_adk.gateway_tokens import POLICIES_HELP, TokenAttenuator, run_sub_agent
 
 MODEL = "gemini-3.5-flash"
 SUBAGENTS_PATH = Path(__file__).with_name("subagents.json")

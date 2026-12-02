@@ -1,6 +1,6 @@
 """
 Intention:
-    A second reading of chapter 5 of the AgentDiet profile, for the property
+    A second reading of chapter 5 of the Leastward profile, for the property
     tests: decide whether a call passes a list of tool policies, from the
     policies' JSON form and the call's JSON arguments, without compiling
     anything. `test_properties_compiler.py` compares it with Biscuit's
@@ -8,7 +8,7 @@ Intention:
 
 Implementation details:
     - written from the profile's text (sections 2.4, 4.3, 4.4, 5.4, 5.6),
-      not from `agentdiet.caveats`: values are compared as exact decimals
+      not from `leastward.caveats`: values are compared as exact decimals
       (the shortest decimal of a binary64, section 2.4), date-times as
       instants truncated to the second, strings as they are.
     - an argument is found by its path (object members by key, array

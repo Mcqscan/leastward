@@ -21,14 +21,14 @@ code, by subproject.
 
 - **No JWT-bound mode.** An MCP server that already accepts access tokens
   (JWTs) from its own authorization server can't let agents narrow those
-  tokens. Today AgentDiet only accepts tokens from its own issuer, which the
+  tokens. Today Leastward only accepts tokens from its own issuer, which the
   server's operator would have to deploy as a new root of authority. The
   planned mode keeps the JWT as the source of rights (its scopes, mapped to
   tools by the operator) and adds a Biscuit that can only remove rights from
   it. The JWT is bound to the agent's key (`cnf` claim), and the Biscuit to
   the JWT, so neither can be used without the other.
 - **No TypeScript binding.** Most agent harnesses and MCP servers are written
-  in TypeScript, and they can't use AgentDiet: the Rust core has one
+  in TypeScript, and they can't use Leastward: the Rust core has one
   binding, Python. TypeScript needs a WASM binding of the core, an MCP SDK
   middleware and attenuation for harnesses, tested against the vectors.
 - **No MCP integration in Rust.** A Rust MCP server can call the core
@@ -36,12 +36,12 @@ code, by subproject.
   core into the Rust MCP SDK (`rmcp`), as the embedded mode does for Python
   servers. The crate isn't published yet either.
 - **No gateway plugin.** An operator who already runs an established
-  gateway (agentgateway, Envoy, ContextForge) can't use AgentDiet without
+  gateway (agentgateway, Envoy, ContextForge) can't use Leastward without
   replacing it: the authorizer runs only in the reference gateway and in
   embedded servers, not behind another gateway's external authorization
   hook.
 - **No budget control on the consent page.** The gateway, embedded servers
-  and the functions mode count budgets (`agentdiet.budgets`), and the
+  and the functions mode count budgets (`leastward.budgets`), and the
   consent API accepts them, but the consent page has no control to set
   them yet.
 
@@ -73,7 +73,7 @@ code, by subproject.
 
 Measured by `benchmarks/load` (results and findings in its README). Every
 authorization is now estimated before Biscuit evaluates it and refused past
-a fixed processing-time budget (`agentdiet::cost`); tokens with rules or
+a fixed processing-time budget (`leastward::cost`); tokens with rules or
 patterns outside the compiler's grammars are refused; compressed tokens decompress to 128 KiB
 at most; the time limit (200 ms) is a safety net answered as a server error.
 

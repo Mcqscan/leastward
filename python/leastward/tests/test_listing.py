@@ -1,6 +1,6 @@
 """
 Intention:
-    Tests for `agentdiet.resource_server.listing`, the constraint-aware tool
+    Tests for `leastward.resource_server.listing`, the constraint-aware tool
     listing, and the `to_schema_fragment()` of each constraint type: the
     description suffix and the schema keywords for every type, intersected
     across blocks and with the server's own keywords; arguments off plain
@@ -36,10 +36,10 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
-from agentdiet.biscuit import BlockBuilder, Check, Fact, KeyPair
-from agentdiet.caveats import caveats as cv
-from agentdiet.resource_server import listing
-from agentdiet.resource_server import resource_server as rs
+from leastward.biscuit import BlockBuilder, Check, Fact, KeyPair
+from leastward.caveats import caveats as cv
+from leastward.resource_server import listing
+from leastward.resource_server import resource_server as rs
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 from jsonschema.validators import validator_for

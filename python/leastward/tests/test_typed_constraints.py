@@ -1,6 +1,6 @@
 """
 Intention:
-    Tests for the typed string constraints of `agentdiet.caveats.caveats`
+    Tests for the typed string constraints of `leastward.caveats.caveats`
     (`EmailInDomain`, `EmailListInDomain`, `UrlHostIn`, with and without a
     default scheme, `PathBeneath`, `NamePrefix`, `MaxLength`, `MaxItems`),
     and of `Absent` (any argument, `null` passing), compiled and authorized for
@@ -31,13 +31,13 @@ Usage tips:
 import re
 
 import pytest
-from agentdiet.biscuit import AuthorizationError, Biscuit, BiscuitBuilder, BlockBuilder, KeyPair
-from agentdiet.caveats import caveats as cv
-from agentdiet.caveats import decompiler as dc
-from agentdiet.caveats import errors as er
-from agentdiet.caveats import grammars as gr
-from agentdiet.resource_server import resource_server as rs
-from agentdiet.tool_schema import tool_schema as ts
+from leastward.biscuit import AuthorizationError, Biscuit, BiscuitBuilder, BlockBuilder, KeyPair
+from leastward.caveats import caveats as cv
+from leastward.caveats import decompiler as dc
+from leastward.caveats import errors as er
+from leastward.caveats import grammars as gr
+from leastward.resource_server import resource_server as rs
+from leastward.tool_schema import tool_schema as ts
 
 SERVER_NAME = "mail.b.com"
 TOOL_NAME = "send"
@@ -72,7 +72,7 @@ def root_key_pair():
 @pytest.fixture(scope="module")
 def token(root_key_pair):
     """Verified token granting the tool, no caveats."""
-    builder = BiscuitBuilder("right({s}, {t}); ad:compiler({v});",
+    builder = BiscuitBuilder("right({s}, {t}); lw:compiler({v});",
                              {"s": SERVER_NAME, "t": TOOL_NAME, "v": cv.COMPILER_VERSION})
     token_b64 = builder.build(root_key_pair.private_key).to_base64()
     return Biscuit.from_base64(token_b64, root_key_pair.public_key)
@@ -871,7 +871,7 @@ def test_ascii_domain_in_a_labels_is_accepted(token):
 def test_grant_block_carries_the_compiler_version():
     builder = cv.compile_grant_block([cv.ToolPolicy(server=SERVER_NAME, tool=TOOL_NAME)],
                                      SCHEMA_BY_TOOL_DICT)
-    assert f"ad:compiler({cv.COMPILER_VERSION});" in str(builder)
+    assert f"lw:compiler({cv.COMPILER_VERSION});" in str(builder)
 
 
 def _authorize_with_compiler_check(token, min_version=None):
@@ -901,7 +901,7 @@ def test_compiler_check(root_key_pair, raw_token):
 def test_compiler_fact_of_an_appended_block_does_not_count(raw_token):
     forged = raw_token.append(cv.compile_caveat_block(
         [cv.ToolPolicy(server=SERVER_NAME, tool=TOOL_NAME)], SCHEMA_BY_TOOL_DICT))
-    forged = forged.append(BlockBuilder("ad:compiler(99);"))
+    forged = forged.append(BlockBuilder("lw:compiler(99);"))
     with pytest.raises(AuthorizationError):
         _authorize_with_compiler_check(forged)
 
@@ -909,8 +909,8 @@ def test_compiler_fact_of_an_appended_block_does_not_count(raw_token):
 def test_compiler_check_is_recognized():
     assert ts.is_compiler_check(str(ts.get_compiler_check()))
     assert str(ts.get_compiler_check()) == (
-        f"check if ad:compiler($v), $v >= {ts.MIN_COMPILER_VERSION}")
-    assert not ts.is_compiler_check('check if ad:compiler($v), $v >= 1, "x"')
+        f"check if lw:compiler($v), $v >= {ts.MIN_COMPILER_VERSION}")
+    assert not ts.is_compiler_check('check if lw:compiler($v), $v >= 1, "x"')
 
 
 def test_resource_server_denies_tokens_without_compiler_version(raw_token):

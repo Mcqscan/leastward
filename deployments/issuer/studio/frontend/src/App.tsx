@@ -1,6 +1,6 @@
 /**
  * Intention:
- *   Consent page of AgentDiet, served by the issuer at `/consent?request=<id>`
+ *   Consent page of Leastward, served by the issuer at `/consent?request=<id>`
  *   during the OAuth authorization of an MCP (Model Context Protocol)
  *   client: show who asks for what (client, gateway server, signed-in
  *   user), let the user choose which of the tools their organisation grants

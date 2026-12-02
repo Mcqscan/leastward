@@ -1,7 +1,7 @@
 //! Compressed text form of tokens (section 6.7).
 //!
 //! A token travels as text in one of two forms: plain, the URL-safe base64
-//! of the serialized token; compressed, `agentdiet-deflate-2.` followed by
+//! of the serialized token; compressed, `leastward-deflate-2.` followed by
 //! the URL-safe base64, without padding, of a raw DEFLATE stream of the
 //! serialized token, compressed with the fixed dictionary of version 2.
 //!
@@ -28,7 +28,7 @@ use sha2::{Digest, Sha256};
 /// The version of the compressed form this library writes.
 pub const VERSION: u32 = 2;
 /// The prefix of a compressed form of `VERSION`.
-pub const PREFIX: &str = "agentdiet-deflate-2.";
+pub const PREFIX: &str = "leastward-deflate-2.";
 /// The largest serialized token a compressed form may decompress to: every
 /// authorization loads the whole token, so its size is a cost of its own.
 pub const MAX_TOKEN_BYTES: usize = 128 << 10;
@@ -38,7 +38,7 @@ pub const MAX_DICTIONARY_BYTES: usize = 1 << 15;
 pub const DICTIONARY_2_SHA256: &str =
     "21e98f98f4d3d73010c2a240b593abf0cd8bc691a4c5a5e21146ca37bc9b1d10";
 
-const PREFIX_START: &str = "agentdiet-deflate-";
+const PREFIX_START: &str = "leastward-deflate-";
 const DICTIONARY_2: &[u8] = include_bytes!("dictionary_2.bin");
 
 /// Why a token's text does not decode.

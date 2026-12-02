@@ -1,7 +1,7 @@
 [workspace]
-members = ["rust/agentdiet", "python/agentdiet", "python/agentdiet/macros"]
+members = ["rust/leastward", "python/leastward", "python/leastward/macros"]
 # built by cargo-fuzz on its own
-exclude = ["rust/agentdiet/fuzz"]
+exclude = ["rust/leastward/fuzz"]
 resolver = "2"
 
 [workspace.package]

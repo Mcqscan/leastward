@@ -1,11 +1,11 @@
 [project]
-name = "agentdiet-agentdyn"
+name = "leastward-agentdyn"
 version = "0.1.0"
-description = "AgentDiet on AgentDyn: oracle grants and offline replay of published traces"
+description = "Leastward on AgentDyn: oracle grants and offline replay of published traces"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
-    "agentdiet-agentdojo",
+    "leastward-agentdojo",
     "agentdojo",
 ]
 
@@ -14,8 +14,8 @@ requires = ["uv_build>=0.8.13,<0.9.0"]
 build-backend = "uv_build"
 
 [tool.uv.sources]
-agentdiet = { path = "../../python/agentdiet", editable = true }
-agentdiet-agentdojo = { path = "../agentdojo", editable = true }
+leastward = { path = "../../python/leastward", editable = true }
+leastward-agentdojo = { path = "../agentdojo", editable = true }
 agentdojo = { git = "https://github.com/SaFo-Lab/AgentDyn", rev = "5353cf7615b135cace8d07c8f12dac53a16b6db3" }
 
 [dependency-groups]

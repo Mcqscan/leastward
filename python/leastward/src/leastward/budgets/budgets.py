@@ -1,6 +1,6 @@
 """
 Intention:
-    Budget ledgers of AgentDiet: the running totals of the budgets a token
+    Budget ledgers of Leastward: the running totals of the budgets a token
     declares (`TotalAtMost`, `MaxCalls`), which the token itself cannot
     carry. The token holds each limit; the checker of the calls keeps the
     totals here and spends them before the tool runs, all of a call's
@@ -71,7 +71,7 @@ Implementation details:
       A request cancelled while its spend runs in the thread still spends.
 
 Usage tips:
-    from agentdiet.budgets import InMemoryLedger, SqliteLedger, decide_and_spend
+    from leastward.budgets import InMemoryLedger, SqliteLedger, decide_and_spend
 
     ledger = SqliteLedger("/var/lib/app/budgets.sqlite3")   # or InMemoryLedger()
     decision = decide_and_spend(token, "bank", "transfer", arguments_dict, schema_dict,
@@ -94,7 +94,7 @@ import time
 from dataclasses import dataclass
 from typing import Protocol
 
-from agentdiet.resource_server import resource_server as rs
+from leastward.resource_server import resource_server as rs
 
 logger = logging.getLogger(__name__)
 

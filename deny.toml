@@ -2,7 +2,7 @@
 # and the Python binding crate), checked by the dependency audit
 # (.github/workflows/dependency_audit.yaml):
 #   cargo deny --locked check
-# The fuzz targets (rust/agentdiet/fuzz) are a workspace of their own, never
+# The fuzz targets (rust/leastward/fuzz) are a workspace of their own, never
 # shipped, and not checked.
 
 [graph]

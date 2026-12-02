@@ -1,10 +1,10 @@
 [project]
-name = "agentdiet-demo-notes-embedded"
+name = "leastward-demo-notes-embedded"
 version = "0.1.0"
-description = "Notes MCP server of the AgentDiet demo in embedded mode (no gateway)"
+description = "Notes MCP server of the Leastward demo in embedded mode (no gateway)"
 requires-python = ">=3.11"
 dependencies = [
-    "agentdiet[server]",
+    "leastward[server]",
     "mcp>=2.3.0",
     "uvicorn[standard]>=0.54.0",
 ]

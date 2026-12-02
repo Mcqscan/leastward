@@ -1,6 +1,6 @@
 """
 Intention:
-    Tests for the caveat model `agentdiet.caveats.caveats`: every constraint
+    Tests for the caveat model `leastward.caveats.caveats`: every constraint
     type compiles into Datalog that allows a conforming call and denies a
     violating one, both as an attenuation block (`compile_caveat_block`) and
     as an authority block (`compile_grant_block`). Also covers tool guards
@@ -44,7 +44,7 @@ from datetime import UTC, datetime, timedelta, timezone
 from decimal import Decimal
 
 import pytest
-from agentdiet.biscuit import (
+from leastward.biscuit import (
     AuthorizationError,
     Biscuit,
     BiscuitBuilder,
@@ -52,9 +52,9 @@ from agentdiet.biscuit import (
     KeyPair,
     Rule,
 )
-from agentdiet.caveats import caveats as cv
-from agentdiet.caveats import errors
-from agentdiet.tool_schema import tool_schema as ts
+from leastward.caveats import caveats as cv
+from leastward.caveats import errors
+from leastward.tool_schema import tool_schema as ts
 
 SERVER_NAME = "orders.b.com"
 QUERY_TOOL_NAME = "query_orders"
@@ -123,7 +123,7 @@ def verify(builder, root_key_pair):
 def token(root_key_pair):
     """Verified token granting all three tools, no caveats."""
     builder = BiscuitBuilder(
-        "right({s}, {q}); right({s}, {d}); right({s}, {u}); ad:compiler({v});",
+        "right({s}, {q}); right({s}, {d}); right({s}, {u}); lw:compiler({v});",
         {"s": SERVER_NAME, "q": QUERY_TOOL_NAME, "d": DELETE_TOOL_NAME,
          "u": UNLISTED_TOOL_NAME, "v": cv.COMPILER_VERSION},
     )

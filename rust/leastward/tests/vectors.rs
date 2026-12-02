@@ -1,7 +1,7 @@
-//! Conformance runner of the AgentDiet profile vectors, in Rust: load every
+//! Conformance runner of the Leastward profile vectors, in Rust: load every
 //! case of `spec/vectors/<family>/<case>.json` and check that the core
 //! gives its `expected` result, as the Python runner
-//! (`python/agentdiet/tests/test_vectors.py`) does for the same family.
+//! (`python/leastward/tests/test_vectors.py`) does for the same family.
 //!
 //! The vector files are read with the core's own JSON reader (numbers kept
 //! as their text, members in order, lone surrogates kept and flagged), as
@@ -17,29 +17,29 @@
 //! as JSON values, member order free; `budget` and `audit` stand for the
 //! ledger with the totals of `spent` (`decide_with_ledger`).
 //!
-//! Usage: `cargo test -p agentdiet --test vectors`; `VECTOR_FILTER=<text>`
+//! Usage: `cargo test -p leastward --test vectors`; `VECTOR_FILTER=<text>`
 //! runs only the cases whose name contains the text.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use agentdiet::audit::{self, EmitterInfo, Issuance, TokenInfo};
-use agentdiet::authorization::{self, AuthorizeError, AuthorizeOptions, CostDenial, Origin};
-use agentdiet::budget::BudgetEntry;
-use agentdiet::compiler::{self, ToolSchema};
-use agentdiet::compression;
-use agentdiet::cost::MAX_AUTHORIZATION_COST;
-use agentdiet::date;
-use agentdiet::decompiler::{self, RecognizedCheck};
-use agentdiet::errors::PolicyError;
-use agentdiet::json::{self, json_equal, read_str, ReadOptions, Value};
-use agentdiet::json_form;
-use agentdiet::listing::{self, ListingOptions};
-use agentdiet::model;
-use agentdiet::projection::{self, FactError, RequestError};
-use agentdiet::resource_server::{self, CallDecision, ResourceError, TrustedIssuer, VerifiedToken};
-use agentdiet::schema::{self, PathStep};
+use leastward::audit::{self, EmitterInfo, Issuance, TokenInfo};
+use leastward::authorization::{self, AuthorizeError, AuthorizeOptions, CostDenial, Origin};
+use leastward::budget::BudgetEntry;
+use leastward::compiler::{self, ToolSchema};
+use leastward::compression;
+use leastward::cost::MAX_AUTHORIZATION_COST;
+use leastward::date;
+use leastward::decompiler::{self, RecognizedCheck};
+use leastward::errors::PolicyError;
+use leastward::json::{self, json_equal, read_str, ReadOptions, Value};
+use leastward::json_form;
+use leastward::listing::{self, ListingOptions};
+use leastward::model;
+use leastward::projection::{self, FactError, RequestError};
+use leastward::resource_server::{self, CallDecision, ResourceError, TrustedIssuer, VerifiedToken};
+use leastward::schema::{self, PathStep};
 
 /// The authorizer's time limit in the runner: time limits are a deployment
 /// setting, not conformance (profile section 7.5), and `cargo test` builds
@@ -1211,7 +1211,7 @@ fn cost() {
             }
             Err(error) => return Err(format!("not estimated: {error:?}")),
         };
-        let estimate_value = Value::Number(agentdiet::json::Number::from_json_text(
+        let estimate_value = Value::Number(leastward::json::Number::from_json_text(
             estimate.to_string(),
         ));
         if estimate <= MAX_AUTHORIZATION_COST {

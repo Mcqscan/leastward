@@ -51,12 +51,12 @@ import re
 import unicodedata
 from datetime import UTC, datetime
 
-from agentdiet.biscuit import AuthorizationError, KeyPair
-from agentdiet.caveats import caveats as cv
-from agentdiet.caveats import decompiler as dc
-from agentdiet.caveats import errors, json_form
-from agentdiet.resource_server import resource_server as rs
-from agentdiet.tool_schema import tool_schema as ts
+from leastward.biscuit import AuthorizationError, KeyPair
+from leastward.caveats import caveats as cv
+from leastward.caveats import decompiler as dc
+from leastward.caveats import errors, json_form
+from leastward.resource_server import resource_server as rs
+from leastward.tool_schema import tool_schema as ts
 from hypothesis import event, example, given
 from hypothesis import strategies as st
 from reference_evaluator import passes
@@ -372,7 +372,7 @@ def test_compiled_statements_are_lines_that_read_back(policy_list):
 
     recognized_list = [dc.recognize_check(statement, SCHEMA_BY_TOOL)
                        for statement in statement_list
-                       if statement.startswith(("check if", "reject if", "ad:budget("))]
+                       if statement.startswith(("check if", "reject if", "lw:budget("))]
     assert all(recognized is not None for recognized in recognized_list), statement_list
 
     compiled_list = [as_instants(json_form.constraint_to_json(recognized.constraint))

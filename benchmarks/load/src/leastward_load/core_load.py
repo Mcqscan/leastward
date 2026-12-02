@@ -26,10 +26,10 @@ Implementation details:
       case and thread count, and the table (`report.format_core`) printed.
 
 Usage tips:
-    uv run python -m agentdiet_load.core_load --threads 1,6,12,24 --calls 50
-    uv run python -m agentdiet_load.core_load --cases budget,two_blocks --burners 12
+    uv run python -m leastward_load.core_load --threads 1,6,12,24 --calls 50
+    uv run python -m leastward_load.core_load --cases budget,two_blocks --burners 12
     systemd-run --user --scope -p CPUQuota=100% \\
-        uv run python -m agentdiet_load.core_load --cases budget --threads 1,2,4
+        uv run python -m leastward_load.core_load --cases budget --threads 1,2,4
 """
 
 import argparse
@@ -41,11 +41,11 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from pathlib import Path
 
-from agentdiet.biscuit import Biscuit, KeyPair
-from agentdiet.resource_server import resource_server as rs
+from leastward.biscuit import Biscuit, KeyPair
+from leastward.resource_server import resource_server as rs
 
-from agentdiet_load import machine, report
-from agentdiet_load.cases import (
+from leastward_load import machine, report
+from leastward_load.cases import (
     CASE_NAME_LIST,
     DEFAULT_BOMB_SIZE,
     DEFAULT_JOIN_SIZE,

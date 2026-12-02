@@ -1,7 +1,7 @@
 """
 Intention:
-    Live tests of the function agent (`agentdiet_adk.function_agent`), whose
-    tools are local Python functions authorized by an AgentDiet token, with
+    Live tests of the function agent (`leastward_adk.function_agent`), whose
+    tools are local Python functions authorized by an Leastward token, with
     a real Gemini model: messages ask for transfers outside the grant (above
     the limit, to someone who is not a payee); whatever the model calls,
     no such transfer runs, and the model gets the token's reason. A token
@@ -32,15 +32,15 @@ import asyncio
 import os
 
 import pytest
-from agentdiet.budgets import InMemoryLedger
-from agentdiet.functions import narrow_by, set_audit, set_ledger
-from agentdiet_adk.function_agent import agent as agent_module
+from leastward.budgets import InMemoryLedger
+from leastward.functions import narrow_by, set_audit, set_ledger
+from leastward_adk.function_agent import agent as agent_module
 from google.adk.runners import InMemoryRunner
 from google.genai import types
 
 pytestmark = pytest.mark.live
 
-APP_NAME = "agentdiet_function_test"
+APP_NAME = "leastward_function_test"
 USER_ID = "alice"
 
 

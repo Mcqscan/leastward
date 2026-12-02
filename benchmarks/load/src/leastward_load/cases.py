@@ -34,18 +34,18 @@ Implementation details:
       fixed `SCHEMA` does not.
 
 Usage tips:
-    from agentdiet.biscuit import KeyPair
-    from agentdiet_load.cases import build_case
+    from leastward.biscuit import KeyPair
+    from leastward_load.cases import build_case
     case = build_case("budget", KeyPair())
     case.token, case.text, case.arguments_dict
 """
 
 from dataclasses import dataclass
 
-from agentdiet.biscuit import Biscuit, BlockBuilder
-from agentdiet.caveats import caveats as cv
-from agentdiet.caveats import grammars as gr
-from agentdiet.compression.compression import compress_token
+from leastward.biscuit import Biscuit, BlockBuilder
+from leastward.caveats import caveats as cv
+from leastward.caveats import grammars as gr
+from leastward.compression.compression import compress_token
 
 SERVER_NAME = "mail"
 TOOL_NAME = "send"

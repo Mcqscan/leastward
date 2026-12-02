@@ -18,8 +18,8 @@ Usage tips:
 """
 
 import pytest
-from agentdiet.biscuit import KeyPair
-from agentdiet_issuer.config_loader import ConfigError, load_config
+from leastward.biscuit import KeyPair
+from leastward_issuer.config_loader import ConfigError, load_config
 
 
 def test_valid_config(config_dict, write_config, signing_key_pair, tmp_path):
@@ -52,10 +52,10 @@ def test_resource_uri_mapping(config_dict, write_config):
 
 def test_key_from_environment(config_dict, write_config, monkeypatch):
     key_pair = KeyPair()
-    monkeypatch.setenv("AD_ISSUER_TEST_KEY_2", repr(key_pair.private_key))
+    monkeypatch.setenv("LW_ISSUER_TEST_KEY_2", repr(key_pair.private_key))
     config_dict["signing_keys"][0]["active"] = False
     config_dict["signing_keys"].append({"root_key_id": 2, "private_key_env":
-                                        "AD_ISSUER_TEST_KEY_2", "active": True})
+                                        "LW_ISSUER_TEST_KEY_2", "active": True})
     config = load_config(write_config(config_dict))
     assert config.get_active_signing_key().root_key_id == 2
     assert len(config.signing_key_list) == 2
@@ -99,8 +99,8 @@ def test_signing_key_errors(config_dict, write_config, change, match):
 
 def test_unset_key_variable(config_dict, write_config):
     config_dict["signing_keys"][0] = {"root_key_id": 1, "private_key_env":
-                                      "AD_ISSUER_TEST_UNSET", "active": True}
-    with pytest.raises(ConfigError, match="AD_ISSUER_TEST_UNSET is not set"):
+                                      "LW_ISSUER_TEST_UNSET", "active": True}
+    with pytest.raises(ConfigError, match="LW_ISSUER_TEST_UNSET is not set"):
         load_config(write_config(config_dict))
 
 
@@ -197,20 +197,20 @@ def test_invalid_max_lifetime(config_dict, write_config, value):
 
 
 def test_unset_session_secret(config_dict, write_config, monkeypatch):
-    monkeypatch.delenv("AD_ISSUER_TEST_SESSION_SECRET")
-    with pytest.raises(ConfigError, match="AD_ISSUER_TEST_SESSION_SECRET is not set"):
+    monkeypatch.delenv("LW_ISSUER_TEST_SESSION_SECRET")
+    with pytest.raises(ConfigError, match="LW_ISSUER_TEST_SESSION_SECRET is not set"):
         load_config(write_config(config_dict))
 
 
 def test_short_session_secret(config_dict, write_config, monkeypatch):
-    monkeypatch.setenv("AD_ISSUER_TEST_SESSION_SECRET", "too-short")
+    monkeypatch.setenv("LW_ISSUER_TEST_SESSION_SECRET", "too-short")
     with pytest.raises(ConfigError, match="at least 32 characters"):
         load_config(write_config(config_dict))
 
 
 def test_unset_idp_secret(config_dict, write_config, monkeypatch):
-    monkeypatch.delenv("AD_ISSUER_TEST_IDP_SECRET")
-    with pytest.raises(ConfigError, match="AD_ISSUER_TEST_IDP_SECRET is not set"):
+    monkeypatch.delenv("LW_ISSUER_TEST_IDP_SECRET")
+    with pytest.raises(ConfigError, match="LW_ISSUER_TEST_IDP_SECRET is not set"):
         load_config(write_config(config_dict))
 
 

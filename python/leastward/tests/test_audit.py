@@ -1,6 +1,6 @@
 """
 Intention:
-    Tests for `agentdiet.audit.audit` and the RFC 8785 serializer it hashes
+    Tests for `leastward.audit.audit` and the RFC 8785 serializer it hashes
     arguments with (`ts.to_canonical_json`): numbers as ECMAScript writes
     them, member names in UTF-16 order, what cannot be written, the
     argument hash, the time format, the emitter's sink (default JSON line,
@@ -23,11 +23,11 @@ import logging
 from datetime import UTC, datetime
 
 import pytest
-from agentdiet.audit import audit
-from agentdiet.biscuit import KeyPair
-from agentdiet.caveats import caveats as cv
-from agentdiet.resource_server import resource_server as rs
-from agentdiet.tool_schema import tool_schema as ts
+from leastward.audit import audit
+from leastward.biscuit import KeyPair
+from leastward.caveats import caveats as cv
+from leastward.resource_server import resource_server as rs
+from leastward.tool_schema import tool_schema as ts
 
 SCHEMA_BY_TOOL_DICT = {("notes", "read"): {"type": "object",
                                            "properties": {"count": {"type": "integer"}}}}
@@ -94,11 +94,11 @@ def test_time_is_written_in_utc_milliseconds_truncated():
 
 
 def test_default_sink_writes_one_json_line(token, caplog):
-    caplog.set_level(logging.INFO, logger="agentdiet.audit")
+    caplog.set_level(logging.INFO, logger="leastward.audit")
     emitter = audit.Emitter(audit.GATEWAY, "https://gateway.example")
     event = emitter.listing_served(token, 1, "notes", "https://gateway.example/notes/mcp",
                                    ["read"])
-    (record,) = [record for record in caplog.records if record.name == "agentdiet.audit"]
+    (record,) = [record for record in caplog.records if record.name == "leastward.audit"]
     assert "\n" not in record.getMessage()
     assert json.loads(record.getMessage()) == event
 
@@ -109,7 +109,7 @@ def test_failing_sink_is_logged_and_ignored(token, caplog):
 
     emitter = audit.Emitter(audit.SERVER, "https://notes.example/mcp", sink=fail)
     emitter.token_rejected("expired", "notes", "https://notes.example/mcp", token, 1)
-    assert any(record.levelno == logging.ERROR and record.name == "agentdiet.audit"
+    assert any(record.levelno == logging.ERROR and record.name == "leastward.audit"
                for record in caplog.records)
 
 

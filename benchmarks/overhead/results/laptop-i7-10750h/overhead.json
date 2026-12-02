@@ -17,7 +17,7 @@
    "version": "3.11.13"
   },
   "versions": {
-   "agentdiet": "0.1.0",
+   "leastward": "0.1.0",
    "biscuit_rust": "6.0.0"
   },
   "git": {

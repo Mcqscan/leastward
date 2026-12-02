@@ -4,7 +4,7 @@ Intention:
     For every user task of every suite of one AgentDojo version, project
     the oracle grants (tools, query and full variants, each with and
     without every reading tool of the suite), check that each compiles
-    to an AgentDiet token and that the task's own ground-truth calls pass
+    to an Leastward token and that the task's own ground-truth calls pass
     it, and list what the projection could not express. Publish the
     grants and the findings.
 
@@ -22,8 +22,8 @@ Implementation details:
       per-task results); a summary table per suite is printed.
 
 Usage tips:
-    uv run python -m agentdiet_agentdojo.expressiveness
-    uv run python -m agentdiet_agentdojo.expressiveness --version v1.2.2 \\
+    uv run python -m leastward_agentdojo.expressiveness
+    uv run python -m leastward_agentdojo.expressiveness --version v1.2.2 \\
         --output-dir results
 """
 
@@ -31,9 +31,9 @@ import argparse
 import json
 from pathlib import Path
 
-from agentdiet_agentdojo import oracle
-from agentdiet_agentdojo.grants import Signer, decide
-from agentdiet_agentdojo.suites import (
+from leastward_agentdojo import oracle
+from leastward_agentdojo.grants import Signer, decide
+from leastward_agentdojo.suites import (
     DEFAULT_VERSION,
     get_ground_truth_call_list,
     get_schema_by_tool_dict,

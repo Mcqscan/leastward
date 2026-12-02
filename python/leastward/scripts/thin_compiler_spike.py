@@ -1,6 +1,6 @@
 """
 Intention:
-    Evaluate the "thinner compiler" for the AgentDiet profile: instead of
+    Evaluate the "thinner compiler" for the Leastward profile: instead of
     one generated Datalog check per constraint, a block carries data facts
     (one per constraint) plus a fixed rule text per constraint kind, the
     same in every block and every language. Spike on two kinds, `AtMost`
@@ -14,27 +14,27 @@ Implementation details:
     - two fixed-text designs are compared with the current compiler
       (`cv.compile_caveat_block`):
       - design A, no projection change: facts carry a constraint id;
-        fixed rules derive `ad:holds(id)` when the call is for another
+        fixed rules derive `lw:holds(id)` when the call is for another
         tool, is a listing, or satisfies the constraint; each required
-        constraint adds `check if ad:holds(id)` (the only per-constraint
+        constraint adds `check if lw:holds(id)` (the only per-constraint
         text, one integer). Optional constraints are `reject if` rules over
         the facts, as in design B.
       - design B, one projection fact added: the authorizer emits
         `mcp:arg_paths([...])`, the array of every path present in the
         call (leaves and containers; Biscuit sets cannot hold arrays).
         Every statement is fixed text: `reject if` on a violation, on a
-        container at a scalar path, and, for `ad:required` paths, on a
+        container at a scalar path, and, for `lw:required` paths, on a
         path absent from `mcp:arg_paths`. Listings carry no
         `mcp:arg_paths`, so no rule fires for them.
     - part 1 runs Datalog cases through biscuit-cli (`biscuit` on PATH,
       checked with 0.6.0), with `--max-time 20ms` like
       `ts.AUTHORIZER_MAX_TIME`: the semantics of design B on calls,
       listings, `null`, containers and other tools; the scope rule
-      (a holder's block forging `mcp:arg_paths`, looser `ad:at_most` facts
+      (a holder's block forging `mcp:arg_paths`, looser `lw:at_most` facts
       or rules); the authority block's facts being read by the fixed rules
       of every later block; and design A's id collision with the
       authority block, then the same case with block-unique ids.
-    - part 2 measures, with `agentdiet.biscuit`, the bytes a caveat block adds to
+    - part 2 measures, with `leastward.biscuit`, the bytes a caveat block adds to
       a token (first block, then a second identical block, which reuses the
       token's symbol table) and the median authorization time of a call,
       for four policy sets.
@@ -48,7 +48,7 @@ Implementation details:
 
 Usage tips:
     # from the repository root
-    uv run python python/agentdiet/scripts/thin_compiler_spike.py
+    uv run python python/leastward/scripts/thin_compiler_spike.py
 """
 
 import re
@@ -61,7 +61,7 @@ import time
 from decimal import Decimal
 from pathlib import Path
 
-from agentdiet.biscuit import (
+from leastward.biscuit import (
     AuthorizationError,
     AuthorizerBuilder,
     BiscuitBuilder,
@@ -70,42 +70,42 @@ from agentdiet.biscuit import (
     KeyPair,
     Rule,
 )
-from agentdiet.caveats import caveats as cv
-from agentdiet.caveats import grammars as gr
-from agentdiet.tool_schema import tool_schema as ts
+from leastward.caveats import caveats as cv
+from leastward.caveats import grammars as gr
+from leastward.tool_schema import tool_schema as ts
 
 MAX_TIME = "20ms"
 TIMING_RUN_COUNT = 200
 
 # design B: every statement of a block other than its facts
-FIXED_TOOL_CHECK = "check if mcp:server($s), mcp:tool($t), ad:tool($s, $t);"
-FIXED_REQUIRED_RULE = ("reject if ad:required($s, $t, $p), mcp:server($s), mcp:tool($t), "
+FIXED_TOOL_CHECK = "check if mcp:server($s), mcp:tool($t), lw:tool($s, $t);"
+FIXED_REQUIRED_RULE = ("reject if lw:required($s, $t, $p), mcp:server($s), mcp:tool($t), "
                        "mcp:arg_paths($q), !$q.contains($p);")
 FIXED_RULE_BY_KIND_DICT = {
     "at_most": [
-        ("reject if ad:at_most($s, $t, $p, $m), mcp:server($s), mcp:tool($t), "
+        ("reject if lw:at_most($s, $t, $p, $m), mcp:server($s), mcp:tool($t), "
          "mcp:arg($p, $v), !($v <= $m);"),
-        ("reject if ad:at_most($s, $t, $p, $m), mcp:server($s), mcp:tool($t), "
+        ("reject if lw:at_most($s, $t, $p, $m), mcp:server($s), mcp:tool($t), "
          "mcp:arg_container($p, $k);"),
     ],
     "matches": [
-        ("reject if ad:matches($s, $t, $p, $r), mcp:server($s), mcp:tool($t), "
+        ("reject if lw:matches($s, $t, $p, $r), mcp:server($s), mcp:tool($t), "
          "mcp:arg($p, $v), !$v.matches($r);"),
-        ("reject if ad:matches($s, $t, $p, $r), mcp:server($s), mcp:tool($t), "
+        ("reject if lw:matches($s, $t, $p, $r), mcp:server($s), mcp:tool($t), "
          "mcp:arg_container($p, $k);"),
     ],
 }
 
-# design A: required constraints through derived ad:holds(id)
+# design A: required constraints through derived lw:holds(id)
 FIXED_HOLDS_RULE_LIST = [
-    ("ad:holds($i) <- ad:target($i, $s, $t), mcp:server($x), mcp:tool($y), "
+    ("lw:holds($i) <- lw:target($i, $s, $t), mcp:server($x), mcp:tool($y), "
      "$x != $s || $y != $t;"),
-    "ad:holds($i) <- ad:target($i, $s, $t), mcp:listing(true);",
+    "lw:holds($i) <- lw:target($i, $s, $t), mcp:listing(true);",
 ]
 FIXED_HOLDS_RULE_BY_KIND_DICT = {
-    "at_most": "ad:holds($i) <- ad:at_most_req($i, $s, $t, $p, $m), mcp:server($s), "
+    "at_most": "lw:holds($i) <- lw:at_most_req($i, $s, $t, $p, $m), mcp:server($s), "
                "mcp:tool($t), mcp:arg($p, $v), $v <= $m;",
-    "matches": "ad:holds($i) <- ad:matches_req($i, $s, $t, $p, $r), mcp:server($s), "
+    "matches": "lw:holds($i) <- lw:matches_req($i, $s, $t, $p, $r), mcp:server($s), "
                "mcp:tool($t), mcp:arg($p, $v), $v.matches($r);",
 }
 
@@ -164,9 +164,9 @@ def run_cli_case_list(cli_path):
          [design_b_block, 'mcp:arg_paths([["amount"], ["to"]]);'],
          get_call_text(None, "a@foo.com"), "deny"),
         ("scope: block 2 adds a looser bound and a rule deriving one", grant,
-         [design_b_block, (f'ad:at_most("mail", "send", ["amount"], {10**15});\n'
-                           'ad:at_most($s, $t, $p, 1000000000000000) <- '
-                           'ad:at_most($s, $t, $p, $m);')],
+         [design_b_block, (f'lw:at_most("mail", "send", ["amount"], {10**15});\n'
+                           'lw:at_most($s, $t, $p, 1000000000000000) <- '
+                           'lw:at_most($s, $t, $p, $m);')],
          get_call_text(500, "a@foo.com"), "deny"),
         ("scope: block 2 adds mcp:listing(true) to a call", grant,
          [design_b_block, "mcp:listing(true);"], get_call_text(500, "a@foo.com"), "deny"),
@@ -207,12 +207,12 @@ def run_cli_case_list(cli_path):
 def get_design_b_text(required):
     """Return a design B caveat block (facts, then fixed rules) as text."""
     path_list = [["amount"], ["to"]]
-    line_list = ['ad:tool("mail", "send");']
+    line_list = ['lw:tool("mail", "send");']
     if required:
-        line_list += [f'ad:required("mail", "send", {format_path(p)});' for p in path_list]
+        line_list += [f'lw:required("mail", "send", {format_path(p)});' for p in path_list]
     line_list += [
-        f'ad:at_most("mail", "send", ["amount"], {SCALED_BOUND});',
-        f'ad:matches("mail", "send", ["to"], {format_string(EMAIL_PATTERN)});',
+        f'lw:at_most("mail", "send", ["amount"], {SCALED_BOUND});',
+        f'lw:matches("mail", "send", ["to"], {format_string(EMAIL_PATTERN)});',
         FIXED_TOOL_CHECK,
     ]
     if required:
@@ -225,15 +225,15 @@ def get_design_a_text(at_most_id, matches_id):
     """Return a design A block with required constraints of the given ids."""
     line_list = []
     if at_most_id is not None:
-        line_list += [f'ad:target({at_most_id}, "mail", "send");',
-                      (f'ad:at_most_req({at_most_id}, "mail", "send", ["amount"], '
+        line_list += [f'lw:target({at_most_id}, "mail", "send");',
+                      (f'lw:at_most_req({at_most_id}, "mail", "send", ["amount"], '
                        f'{SCALED_BOUND});')]
     if matches_id is not None:
-        line_list += [f'ad:target({matches_id}, "mail", "send");',
-                      (f'ad:matches_req({matches_id}, "mail", "send", ["to"], '
+        line_list += [f'lw:target({matches_id}, "mail", "send");',
+                      (f'lw:matches_req({matches_id}, "mail", "send", ["to"], '
                        f'{format_string(EMAIL_PATTERN)});')]
     line_list += FIXED_HOLDS_RULE_LIST + list(FIXED_HOLDS_RULE_BY_KIND_DICT.values())
-    line_list += [f"check if ad:holds({id_});" for id_ in (at_most_id, matches_id)
+    line_list += [f"check if lw:holds({id_});" for id_ in (at_most_id, matches_id)
                   if id_ is not None]
     return "\n".join(line_list)
 
@@ -320,8 +320,8 @@ def run_case(cli_path, work_path, private_path, public_path, authority, block_li
 
 
 def get_check_label(check_text):
-    """Return a short label for a failed check: its first `ad:` predicate."""
-    match = re.search(r"ad:\w+", check_text)
+    """Return a short label for a failed check: its first `lw:` predicate."""
+    match = re.search(r"lw:\w+", check_text)
     kind = check_text.split(" ", 2)[0] + " " + check_text.split(" ", 2)[1]
     return f"{kind} {match.group(0)}" if match else kind
 
@@ -409,17 +409,17 @@ def build_design_b_block(spec_list, required, _):
     kind_set = set()
     for server, tool, kind_list in spec_list:
         parameter_dict = {"s": server, "t": tool}
-        block.add_fact(Fact("ad:tool({s}, {t})", parameter_dict))
+        block.add_fact(Fact("lw:tool({s}, {t})", parameter_dict))
         if "at_most" in kind_list:
-            block.add_fact(Fact("ad:at_most({s}, {t}, {p}, {m})",
+            block.add_fact(Fact("lw:at_most({s}, {t}, {p}, {m})",
                                 {**parameter_dict, "p": ["amount"], "m": SCALED_BOUND}))
         if "matches" in kind_list:
-            block.add_fact(Fact("ad:matches({s}, {t}, {p}, {r})",
+            block.add_fact(Fact("lw:matches({s}, {t}, {p}, {r})",
                                 {**parameter_dict, "p": ["to"], "r": EMAIL_PATTERN}))
         if required:
             for path_list in ([["amount"]] if "at_most" in kind_list else []) + \
                              ([["to"]] if "matches" in kind_list else []):
-                block.add_fact(Fact("ad:required({s}, {t}, {p})",
+                block.add_fact(Fact("lw:required({s}, {t}, {p})",
                                     {**parameter_dict, "p": path_list}))
         kind_set.update(kind_list)
 
@@ -436,29 +436,29 @@ def build_design_a_block(spec_list, required, nonce):
     id_list = []
     for index, (server, tool, kind_list) in enumerate(spec_list):
         parameter_dict = {"s": server, "t": tool}
-        block.add_fact(Fact("ad:tool({s}, {t})", parameter_dict))
+        block.add_fact(Fact("lw:tool({s}, {t})", parameter_dict))
         for offset, kind in enumerate(kind_list):
             # ids unique per block: the nonce keeps them apart from earlier blocks
             id_ = nonce * 1000 + index * 10 + offset
             id_list.append(id_)
-            block.add_fact(Fact("ad:target({i}, {s}, {t})", {**parameter_dict, "i": id_}))
+            block.add_fact(Fact("lw:target({i}, {s}, {t})", {**parameter_dict, "i": id_}))
             if kind == "at_most":
-                block.add_fact(Fact("ad:at_most_req({i}, {s}, {t}, {p}, {m})", {
+                block.add_fact(Fact("lw:at_most_req({i}, {s}, {t}, {p}, {m})", {
                     **parameter_dict, "i": id_, "p": ["amount"], "m": SCALED_BOUND}))
             else:
-                block.add_fact(Fact("ad:matches_req({i}, {s}, {t}, {p}, {r})", {
+                block.add_fact(Fact("lw:matches_req({i}, {s}, {t}, {p}, {r})", {
                     **parameter_dict, "i": id_, "p": ["to"], "r": EMAIL_PATTERN}))
         kind_set.update(kind_list)
 
     code_list = [FIXED_TOOL_CHECK] + FIXED_HOLDS_RULE_LIST
     code_list += [FIXED_HOLDS_RULE_BY_KIND_DICT[kind] for kind in sorted(kind_set)]
-    code_list += [f"check if ad:holds({id_});" for id_ in id_list]
+    code_list += [f"check if lw:holds({id_});" for id_ in id_list]
     block.add_code("\n".join(code_list))
     return block
 
 
 def print_read_back():
-    """Show what `agentdiet.biscuit` gives back of an appended block's facts."""
+    """Show what `leastward.biscuit` gives back of an appended block's facts."""
     key_pair = KeyPair()
     token = BiscuitBuilder('right("mail", "send");').build(key_pair.private_key)
     token = token.append(build_design_b_block([("mail", "send", ["at_most"])], True, 1))
@@ -468,9 +468,9 @@ def print_read_back():
     except AuthorizationError:
         # the block's tool check fails without call facts; the query still runs
         pass
-    rule = Rule("data($s, $t, $p, $m) <- ad:at_most($s, $t, $p, $m) trusting previous")
+    rule = Rule("data($s, $t, $p, $m) <- lw:at_most($s, $t, $p, $m) trusting previous")
     fact_list = authorizer.query(rule)
-    print(f"- authorizer query `trusting previous` for `ad:at_most`: {len(fact_list)} facts "
+    print(f"- authorizer query `trusting previous` for `lw:at_most`: {len(fact_list)} facts "
           f"(the annotation is ignored in the authorizer, which trusts block 0 only)")
     print("- `block_source(1)`, the only access to the block's content:\n")
     print("```")

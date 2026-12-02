@@ -1,6 +1,6 @@
 """
 Intention:
-    JSON API of the consent page (AgentDiet Studio, served by the issuer at
+    JSON API of the consent page (Leastward Studio, served by the issuer at
     `/consent`): show the signed-in user what a client asks for and what
     the operator grants them, let them narrow it (tools, argument
     constraints, lifetime), preview the result, and approve or deny the
@@ -19,7 +19,7 @@ Implementation details:
         document clients); `metadata_document` is true for a client the
         operator did not register, identified by its metadata document.
       - `POST .../compile` `{"policies"}` -> `{"datalog", "notices"}`: the
-        caveat block the policies (JSON form of `agentdiet.caveats.json_form`)
+        caveat block the policies (JSON form of `leastward.caveats.json_form`)
         compile to, and the arguments of the allowed tools that look
         sensitive (a recipient, a URL, a path, a branch, by `format` or
         name) but are left unconstrained
@@ -71,18 +71,18 @@ import secrets
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urlsplit
 
-from agentdiet.biscuit import Fact, KeyPair
-from agentdiet.budgets import InMemoryLedger
-from agentdiet.caveats import json_form
-from agentdiet.resource_server import resource_server as rs
-from agentdiet.tool_schema import tool_schema as ts
+from leastward.biscuit import Fact, KeyPair
+from leastward.budgets import InMemoryLedger
+from leastward.caveats import json_form
+from leastward.resource_server import resource_server as rs
+from leastward.tool_schema import tool_schema as ts
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
-from agentdiet_issuer.catalog import get_schema_by_tool_dict
-from agentdiet_issuer.issuance import build_caveat_block, build_root_block
-from agentdiet_issuer.login import get_session_login
-from agentdiet_issuer.oauth import RequestNotFoundError
+from leastward_issuer.catalog import get_schema_by_tool_dict
+from leastward_issuer.issuance import build_caveat_block, build_root_block
+from leastward_issuer.login import get_session_login
+from leastward_issuer.oauth import RequestNotFoundError
 
 _CSRF_SESSION_KEY = "csrf_token"
 _CSRF_HEADER = "x-csrf-token"

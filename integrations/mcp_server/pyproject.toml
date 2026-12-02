@@ -1,11 +1,11 @@
 [project]
-name = "agentdiet-mcp-server-recipe"
+name = "leastward-mcp-server-recipe"
 version = "0.1.0"
-description = "Recipe: an MCP SDK server that verifies AgentDiet tokens itself (embedded mode)"
+description = "Recipe: an MCP SDK server that verifies Leastward tokens itself (embedded mode)"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
-    "agentdiet[server]",
+    "leastward[server]",
     "mcp>=2.3.0",
     "uvicorn>=0.54.0",
 ]
@@ -14,7 +14,7 @@ dependencies = [
 package = false
 
 [tool.uv.sources]
-agentdiet = { path = "../../python/agentdiet", editable = true }
+leastward = { path = "../../python/leastward", editable = true }
 
 [dependency-groups]
 dev = [

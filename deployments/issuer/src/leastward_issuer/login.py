@@ -42,7 +42,7 @@ from authlib.integrations.starlette_client import OAuth
 from starlette.responses import PlainTextResponse, RedirectResponse
 from starlette.routing import Route
 
-from agentdiet_issuer.oauth import RequestNotFoundError
+from leastward_issuer.oauth import RequestNotFoundError
 
 logger = logging.getLogger(__name__)
 

@@ -1,6 +1,6 @@
 """
 Intention:
-    Check, with a real model, what Claude Code makes of AgentDiet's answers:
+    Check, with a real model, what Claude Code makes of Leastward's answers:
     - it reads a refusal of the gateway and adjusts its call: given a token
       that may share notes only with addresses in `foo.com`, and asked to
       share a note with "x@other.org, bob@foo.com", it first gets the

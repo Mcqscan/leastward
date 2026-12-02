@@ -1,5 +1,5 @@
 {
-  "realm": "agentdiet",
+  "realm": "leastward",
   "enabled": true,
   "sslRequired": "none",
   "groups": [
@@ -28,8 +28,8 @@
   ],
   "clients": [
     {
-      "clientId": "ad-issuer",
-      "name": "AgentDiet issuer",
+      "clientId": "lw-issuer",
+      "name": "Leastward issuer",
       "enabled": true,
       "protocol": "openid-connect",
       "publicClient": false,

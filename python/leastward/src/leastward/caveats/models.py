@@ -11,7 +11,7 @@ from typing import Annotated, Literal
 from pydantic import ConfigDict, Field
 from typing_extensions import TypeAliasType
 
-from agentdiet.caveats.model_base import (
+from leastward.caveats.model_base import (
     ArgumentPath,
     Bound,
     DateBound,
@@ -503,9 +503,9 @@ class ToolPolicy(PolicyModel):
     tool: Annotated[str, Field(min_length=1)]
 
 
-AgentDietToolPolicies = TypeAliasType(
-    "AgentDietToolPolicies",
-    Annotated[list[ToolPolicy], Field(title="AgentDiet tool policies")],
+LeastwardToolPolicies = TypeAliasType(
+    "LeastwardToolPolicies",
+    Annotated[list[ToolPolicy], Field(title="Leastward tool policies")],
 )
 """
 The JSON form of tool policies: the tools a token allows and the constraints on their arguments.

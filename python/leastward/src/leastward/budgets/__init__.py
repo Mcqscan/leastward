@@ -1,6 +1,6 @@
 """Budget ledgers and the spending of a call's budgets; see `budgets.budgets`."""
 
-from agentdiet.budgets.budgets import (
+from leastward.budgets.budgets import (
     DEFAULT_SQLITE_TIMEOUT,
     Exhausted,
     InMemoryLedger,
@@ -11,7 +11,7 @@ from agentdiet.budgets.budgets import (
     decide_and_spend_async,
     spend,
 )
-from agentdiet.resource_server.resource_server import BudgetEntry
+from leastward.resource_server.resource_server import BudgetEntry
 
 __all__ = [
     "DEFAULT_SQLITE_TIMEOUT",

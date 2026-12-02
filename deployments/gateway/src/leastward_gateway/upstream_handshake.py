@@ -48,7 +48,7 @@ Implementation details:
         session's; one not in `protocol_versions` refuses the request
         (502, WARNING). The `Mcp-Session-Id` of the answer is the session
         (none for a stateless server). No GET stream.
-      - key: `agentdiet.sessions.get_session_key(token)` with `"session":
+      - key: `leastward.sessions.get_session_key(token)` with `"session":
         "per_token"`, one key for every token with `"shared"`. Concurrent
         first requests of a key open one session (a lock per key).
       - closed (DELETE) once every token seen with the key has expired (or its
@@ -80,7 +80,7 @@ Implementation details:
         `resources/unsubscribe`) and `subscriptions/listen` (-32601);
         `params.inputResponses` and `params.requestState` (-32602): an older
         server never asks for input this way.
-      - the id becomes a gateway id (`"ad-<n>"`, unique per server, disjoint
+      - the id becomes a gateway id (`"lw-<n>"`, unique per server, disjoint
         from the SDK client's integer ids): clients may reuse ids, older
         revisions forbid it within a session.
       - `params._meta` loses the `io.modelcontextprotocol/*` envelope (it
@@ -122,8 +122,8 @@ from importlib.metadata import version
 
 import anyio
 import httpx2
-from agentdiet.resource_server.resource_server import get_user, is_expired
-from agentdiet.sessions.sessions import get_session_key
+from leastward.resource_server.resource_server import get_user, is_expired
+from leastward.sessions.sessions import get_session_key
 from mcp.client.streamable_http import MCP_SESSION_ID
 from mcp.shared.inbound import MCP_PROTOCOL_VERSION_HEADER
 from mcp_types import SERVER_INFO_META_KEY, ToolListChangedNotification
@@ -131,7 +131,7 @@ from mcp_types.jsonrpc import INVALID_PARAMS, METHOD_NOT_FOUND
 from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 from starlette.responses import StreamingResponse
 
-from agentdiet_gateway.upstream import (
+from leastward_gateway.upstream import (
     UPSTREAM_ERROR_CODE,
     ForwardError,
     Upstream,
@@ -155,7 +155,7 @@ _REFUSED_METHOD_SET = {"initialize", "ping", "logging/setLevel", "resources/subs
 _INPUT_PARAM_SET = {"inputResponses", "requestState"}
 _ENVELOPE_META_PREFIX = "io.modelcontextprotocol/"
 _SHARED_SESSION_KEY = None
-_CLIENT_INFO = {"name": "agentdiet-gateway", "version": version("agentdiet-gateway")}
+_CLIENT_INFO = {"name": "leastward-gateway", "version": version("leastward-gateway")}
 # nginx's "client closed request": the agent never reads it
 _CLIENT_CLOSED_STATUS = 499
 
@@ -367,7 +367,7 @@ class HandshakeUpstream(Upstream):
     def _make_request_id(self):
         """Return a new gateway id."""
         self._request_count += 1
-        return f"ad-{self._request_count}"
+        return f"lw-{self._request_count}"
 
     async def _send_in_session(self, body_dict, token):
         """Post a translated request in the token's session, re-opening a lost one once.

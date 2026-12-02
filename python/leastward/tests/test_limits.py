@@ -1,7 +1,7 @@
 """
 Intention:
     Tests for the cost bounds of authorization: authorizers built by
-    `agentdiet.tool_schema` get the explicit time limit
+    `leastward.tool_schema` get the explicit time limit
     `ts.AUTHORIZER_MAX_TIME` instead of biscuit's 1 ms default; extra
     authorizer checks (`extra_check_list`) apply to calls and listings; and
     a block at the compiler's regex cost budget (`cv.MAX_PATTERN_COST`,
@@ -21,10 +21,10 @@ Usage tips:
 import time
 
 import pytest
-from agentdiet.biscuit import AuthorizationError, BiscuitBuilder, Check, KeyPair
-from agentdiet.caveats import caveats as cv
-from agentdiet.caveats import grammars as gr
-from agentdiet.tool_schema import tool_schema as ts
+from leastward.biscuit import AuthorizationError, BiscuitBuilder, Check, KeyPair
+from leastward.caveats import caveats as cv
+from leastward.caveats import grammars as gr
+from leastward.tool_schema import tool_schema as ts
 
 SERVER_NAME = "mail.b.com"
 TOOL_NAME = "send"
@@ -48,7 +48,7 @@ def test_authorizer_builder_has_the_time_limit():
 
 
 def test_extra_checks_apply_to_calls_and_listings(key_pair):
-    token = BiscuitBuilder("right({s}, {t}); ad:compiler({v});",
+    token = BiscuitBuilder("right({s}, {t}); lw:compiler({v});",
                            {"s": SERVER_NAME, "t": TOOL_NAME, "v": cv.COMPILER_VERSION}).build(
         key_pair.private_key)
     failing_check = Check("check if false")

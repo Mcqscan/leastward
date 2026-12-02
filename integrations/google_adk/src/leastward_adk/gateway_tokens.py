@@ -2,7 +2,7 @@
 Intention:
     Shared helpers for ADK (Agent Development Kit) agents that delegate to
     sub-agents holding Biscuit tokens narrowed (attenuated) from a root
-    token, for one MCP (Model Context Protocol) server, behind an AgentDiet
+    token, for one MCP (Model Context Protocol) server, behind an Leastward
     gateway or in embedded mode: toolsets, the server's tool schemas, policy
     parsing, attenuation, and running a one-shot sub-agent with a given
     token.
@@ -14,22 +14,22 @@ Implementation details:
       filter keeps the sub-agent's view to its set even so).
     - `TokenAttenuator` gets the root token from a `GatewayLogin`
       (`gateway_login.py`: MCP authorization flow, token kept until it
-      expires), reads either text form of it (`agentdiet.compression`:
+      expires), reads either text form of it (`leastward.compression`:
       compressed, as the issuer hands it out, or plain) and verifies it
       with the issuer's public keys from its JWKS. When the login hands
       out a new token (the previous one expired), the keys are fetched
       again, so key rotation is followed. The server's tools are fetched through the gateway with the
       root token on first use and cached: their `inputSchema`s are needed
       to compile policies. Attenuation is offline:
-      `agentdiet.audit.append_caveat_block` compiles the caveat block,
+      `leastward.audit.append_caveat_block` compiles the caveat block,
       appends it and emits a `block_appended` audit event naming the agent
       that asked (`agent`), the policies and the child token's revocation
       ids, through the attenuator's emitter (`harness` kind, named
       `HARNESS_NAME` unless one is given; default sink: the
-      `agentdiet.audit` logger). The root key id of the event is the one
+      `leastward.audit` logger). The root key id of the event is the one
       the root token was verified with.
     - policies written by a model are typed tool parameters,
-      `list[ToolConstraints]` (`agentdiet.caveats.caveats`, a policy
+      `list[ToolConstraints]` (`leastward.caveats.caveats`, a policy
       without `server`): ADK puts their JSON schema in the function
       declaration, so the model sees each constraint type and its fields.
     - the server name (the `mcp:server` value of the checks) comes from the
@@ -65,11 +65,11 @@ Usage tips:
 
 import os
 
-from agentdiet import compression
-from agentdiet.audit import audit
-from agentdiet.biscuit import AuthorizerBuilder, Biscuit, Rule
-from agentdiet.caveats import caveats as cv
-from agentdiet.caveats import json_form
+from leastward import compression
+from leastward.audit import audit
+from leastward.biscuit import AuthorizerBuilder, Biscuit, Rule
+from leastward.caveats import caveats as cv
+from leastward.caveats import json_form
 from google.adk.agents import LlmAgent
 from google.adk.tools import AgentTool, ToolContext
 from google.adk.tools.mcp_tool import McpToolset, StreamableHTTPConnectionParams
@@ -91,7 +91,7 @@ POLICIES_HELP = (
 )
 
 # name of the attenuator's default audit emitter
-HARNESS_NAME = "agentdiet_adk"
+HARNESS_NAME = "leastward_adk"
 
 _POLICY_MODEL_LIST_ADAPTER = TypeAdapter(list[cv.ToolConstraints])
 

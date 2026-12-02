@@ -1,6 +1,6 @@
 """
 Intention:
-    Resource server side of AgentDiet, shared by the gateway and by MCP (Model
+    Resource server side of Leastward, shared by the gateway and by MCP (Model
     Context Protocol) servers that authorize their own calls (embedded mode):
     verify the Biscuit token presented with a request, list the tools it
     allows, tell whether it may read a server's whole tool catalog or a
@@ -8,7 +8,7 @@ Intention:
     framework: callers parse HTTP and shape responses themselves.
 
 Implementation details:
-    - every function wraps the core library, in Rust (`agentdiet._core`,
+    - every function wraps the core library, in Rust (`leastward._core`,
       the crate's `resource_server` module), except `decide_call`, which
       sequences the listing question, the deployment's `validate` and
       `authorize_call` here, so an exception `validate` raises propagates
@@ -20,7 +20,7 @@ Implementation details:
       signature. `verify_token` takes the token's text itself (e.g. from the
       MCP SDK's `TokenVerifier`); `verify_authorization` first reads it from
       the request's `Authorization` headers (exactly one, `Bearer <token>`).
-      The text is either form of `agentdiet.compression` (compressed, or
+      The text is either form of `leastward.compression` (compressed, or
       plain base64), read by `compression.decompress_token`, then verified
       by `Biscuit.from_bytes`.
       A missing or malformed header, an unknown key id, a bad signature, an
@@ -37,11 +37,11 @@ Implementation details:
       included) or signature failure,
       `untrusted_issuer`, `expired`, `other_audience`,
       `outdated_compiler`, `reserved_predicate` for an authority block
-      stating `ad:ledger`, which only a resource server keeping a budget
+      stating `lw:ledger`, which only a resource server keeping a budget
       ledger may state; None for `MissingTokenError`), and carries the
       token and its issuer once the signature is verified.
     - expiry: a token is expired when an authorization fails on a check that
-      `agentdiet.caveats.is_expiry_check` recognizes, in any block (a holder
+      `leastward.caveats.is_expiry_check` recognizes, in any block (a holder
       may shorten the lifetime of a delegated token). Verification runs an
       authorizer with only `time(now)` and `allow if true` to find them, so
       every method gets 401; listings and calls check again, for tokens that
@@ -54,7 +54,7 @@ Implementation details:
       block: authorizer queries only see the authority block and the
       authorizer, so facts of appended blocks cannot widen the list.
     - listed tools (`get_listed_tool_set`) are the granted tools that also
-      pass `agentdiet.tool_schema.authorize_listing`, so tools removed by a
+      pass `leastward.tool_schema.authorize_listing`, so tools removed by a
       caveat block, and tools whose schema changed since the token was
       compiled (binding check, `ts.get_schema_hash`), are left out.
     - `is_tool_listed` answers the same for the tool of a call, before the
@@ -75,9 +75,9 @@ Implementation details:
       `time(now)` and `mcp:resource(uri)` only. A holder can append an
       audience check of their own, which only gets their own token a 401.
     - every listing and call authorization also gets the compiler version
-      check (`ts.get_compiler_check()`, added by `agentdiet.tool_schema`):
+      check (`ts.get_compiler_check()`, added by `leastward.tool_schema`):
       tokens whose authority block was compiled before
-      `ts.MIN_COMPILER_VERSION`, or without `ad:compiler`, are denied, so a
+      `ts.MIN_COMPILER_VERSION`, or without `lw:compiler`, are denied, so a
       compiler security fix can retire the tokens compiled with the flaw.
       Catalog access does not need it (it grants no call).
     - non-tool methods (`may_use_passthrough`, for gateway servers with
@@ -97,7 +97,7 @@ Implementation details:
       only the issuer can write: attenuated tokens keep it, appended blocks
       cannot change it. Only a string counts, and only when it is the one
       user of the block.
-    - `authorize_call` runs `agentdiet.tool_schema.authorize_call` with the
+    - `authorize_call` runs `leastward.tool_schema.authorize_call` with the
       default policies. A denial, or an argument that cannot be projected
       into facts, raises `CallDeniedError` with a reason for the agent (its
       message), its `cause` (`DENIAL_CAUSE_LIST`), the failed checks read
@@ -110,7 +110,7 @@ Implementation details:
       or `schema_changed`), the deployment's own validation (`validate`,
       `validation`), then `authorize_call`. It returns a `CallDecision`
       (allowed, or the cause, reason and failed checks of the denial), the
-      input of a `call_decided` audit event (`agentdiet.audit`). The
+      input of a `call_decided` audit event (`leastward.audit`). The
       projection checks the JSON type of every typed argument, so no
       validation against the tool's `inputSchema` is needed first; a
       server may still run one (e.g. for `enum` or `pattern`).
@@ -138,7 +138,7 @@ Implementation details:
       with an offset, e.g. 2026-01-01T12:00:00Z`. A value of no JSON type
       gets `argument rejected: an argument is not a JSON value`.
     - the reason explains each failed check in plain words
-      (`agentdiet.caveats.decompiler`): what the argument must be, its
+      (`leastward.caveats.decompiler`): what the argument must be, its
       value, how to fix the call, and where the check comes from (`issuer
       grant` for the authority block, `attenuation block N` for an
       appended one, `server` for the authorizer's own checks), so the
@@ -208,8 +208,8 @@ Usage tips:
 import logging
 from dataclasses import dataclass, field
 
-from agentdiet import _core
-from agentdiet.biscuit import PublicKey
+from leastward import _core
+from leastward.biscuit import PublicKey
 
 logger = logging.getLogger(__name__)
 
@@ -229,7 +229,7 @@ TOO_COSTLY_TEXT = _core.TOO_COSTLY_TEXT
 TYPE_ERROR_REASON = _core.TYPE_ERROR_REASON
 # reason of a call holding a value of no JSON type
 NOT_JSON_REASON = _core.NOT_JSON_REASON
-# why a token whose authority block states ad:ledger is rejected
+# why a token whose authority block states lw:ledger is rejected
 RESERVED_PREDICATE_TEXT = _core.RESERVED_PREDICATE_TEXT
 # reason of a call whose budgets could not be spent
 LEDGER_UNAVAILABLE_REASON = _core.LEDGER_UNAVAILABLE_REASON
@@ -458,7 +458,7 @@ def verify_token(token_b64, issuer_by_key_id_dict, server_name=None, resource_ur
 
     Args:
         token_b64 (str): The token as in a Bearer header: compressed
-            (`agentdiet.compression`) or plain (URL-safe base64).
+            (`leastward.compression`) or plain (URL-safe base64).
         issuer_by_key_id_dict (dict[int, TrustedIssuer]): Trusted issuers by
             root key id.
         server_name (str | None): Name of the called server; None skips the

@@ -1,4 +1,4 @@
-//! `agentdiet.resource_server`: token verification, the listing questions
+//! `leastward.resource_server`: token verification, the listing questions
 //! and the decision on calls, on the core's `resource_server` and
 //! `listing` modules. The classes of the Python module (`TrustedIssuer`,
 //! `TokenError`, `CallDeniedError`, `FailedCheck`) stay Python's: the
@@ -6,16 +6,16 @@
 
 use std::time::Duration;
 
-use agentdiet::authorization::Origin;
-use agentdiet::budget::BudgetEntry;
-use agentdiet::errors::{ProjectionCode, ProjectionError};
-use agentdiet::json::Value;
-use agentdiet::listing::{self, ListingOptions};
-use agentdiet::resource_server::{
+use leastward::authorization::Origin;
+use leastward::budget::BudgetEntry;
+use leastward::errors::{ProjectionCode, ProjectionError};
+use leastward::json::Value;
+use leastward::listing::{self, ListingOptions};
+use leastward::resource_server::{
     self as rs, CallDenied, FailedCheck, ResourceError, TrustedIssuer, VerifiedToken,
     NOT_JSON_REASON,
 };
-use agentdiet_python_macros::catch_panics;
+use leastward_python_macros::catch_panics;
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList, PySet, PyString};
 
@@ -23,7 +23,7 @@ use crate::biscuit::{authorization_error, get_token_error, term_to_py, PyBiscuit
 use crate::convert::{invalid_request_error, path_to_py, value_from_py, value_to_py, ConvertError};
 use crate::tool_schema::{json_from_py, now_from_py, path_from_py};
 
-const RESOURCE_SERVER: &str = "agentdiet.resource_server.resource_server";
+const RESOURCE_SERVER: &str = "leastward.resource_server.resource_server";
 
 fn issuer_from_py(root_key_id: Option<u32>, issuer: &Bound<'_, PyAny>) -> PyResult<TrustedIssuer> {
     let server_list = issuer
@@ -149,7 +149,7 @@ fn resource_error(
         ResourceError::InvalidRequest(error) => invalid_request_error(py, &error),
         ResourceError::Schema(error) => crate::convert::module_error(
             py,
-            "agentdiet.tool_schema.tool_schema",
+            "leastward.tool_schema.tool_schema",
             "CanonicalJsonError",
             &error.to_string(),
         ),
@@ -598,7 +598,7 @@ fn rs_get_projection_reason(error: &Bound<'_, PyAny>) -> PyResult<String> {
     let type_list: Vec<&'static str> = type_list
         .iter()
         .filter_map(|name| {
-            agentdiet::schema::JSON_TYPE_LIST
+            leastward::schema::JSON_TYPE_LIST
                 .iter()
                 .find(|known| **known == name.as_str())
                 .copied()
@@ -685,7 +685,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("RESERVED_PREDICATE_TEXT", rs::RESERVED_PREDICATE_TEXT)?;
     module.add(
         "LEDGER_UNAVAILABLE_REASON",
-        agentdiet::budget::LEDGER_UNAVAILABLE_REASON,
+        leastward::budget::LEDGER_UNAVAILABLE_REASON,
     )?;
     module.add("DESCRIPTION_HEADER", listing::DESCRIPTION_HEADER)?;
     module.add("OTHER_CHECKS_LINE", listing::OTHER_CHECKS_LINE)?;

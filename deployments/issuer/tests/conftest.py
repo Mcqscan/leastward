@@ -10,8 +10,8 @@ Implementation details:
     - the configuration has one active signing key (root key id 1) read from
       `issuer-1.key`, the gateway public base URL `GATEWAY_PUBLIC_BASE_URL`
       without an internal URL (tools come from the tools file only), a
-      session secret in `AD_ISSUER_TEST_SESSION_SECRET`, an IdP whose client
-      secret is in `AD_ISSUER_TEST_IDP_SECRET`, and one public client
+      session secret in `LW_ISSUER_TEST_SESSION_SECRET`, an IdP whose client
+      secret is in `LW_ISSUER_TEST_IDP_SECRET`, and one public client
       `inspector` with a loopback redirect URI.
     - `fake_idp` (see `tests/fake_idp.py`) runs once per session on a free
       local port; its behaviour attributes are reset before each test.
@@ -52,11 +52,11 @@ from urllib.parse import parse_qs, urlsplit
 import httpcore2
 import httpx
 import pytest
-from agentdiet import compression
-from agentdiet.biscuit import Biscuit, KeyPair
-from agentdiet_issuer.app import create_app
-from agentdiet_issuer.client_metadata import ClientMetadataResolver
-from agentdiet_issuer.config_loader import load_config
+from leastward import compression
+from leastward.biscuit import Biscuit, KeyPair
+from leastward_issuer.app import create_app
+from leastward_issuer.client_metadata import ClientMetadataResolver
+from leastward_issuer.config_loader import load_config
 from fake_idp import FakeIdp, ServerThread
 from starlette.testclient import TestClient
 
@@ -64,7 +64,7 @@ GATEWAY_PUBLIC_BASE_URL = "https://gateway.example"
 ISSUER_URL = "https://issuer.example"
 RESOURCE_URI = f"{GATEWAY_PUBLIC_BASE_URL}/orders/mcp"
 REDIRECT_URI = "http://127.0.0.1:6274/oauth/callback"
-IDP_CLIENT_ID = "ad-issuer"
+IDP_CLIENT_ID = "lw-issuer"
 IDP_SECRET = "idp-secret"
 SESSION_SECRET = "s" * 32
 CIMD_CLIENT_ID = "https://client.example/oauth/client.json"
@@ -154,8 +154,8 @@ def signing_key_pair():
 
 @pytest.fixture
 def config_dict(tmp_path, signing_key_pair, monkeypatch):
-    monkeypatch.setenv("AD_ISSUER_TEST_IDP_SECRET", IDP_SECRET)
-    monkeypatch.setenv("AD_ISSUER_TEST_SESSION_SECRET", SESSION_SECRET)
+    monkeypatch.setenv("LW_ISSUER_TEST_IDP_SECRET", IDP_SECRET)
+    monkeypatch.setenv("LW_ISSUER_TEST_SESSION_SECRET", SESSION_SECRET)
     (tmp_path / "issuer-1.key").write_text(repr(signing_key_pair.private_key) + "\n")
     (tmp_path / "tools.json").write_text(json.dumps(TOOLS_FILE_DICT))
     return {
@@ -165,9 +165,9 @@ def config_dict(tmp_path, signing_key_pair, monkeypatch):
         "gateway": {"public_base_url": GATEWAY_PUBLIC_BASE_URL},
         "tools_file": "tools.json",
         "max_lifetime_seconds": 3600,
-        "session_secret_env": "AD_ISSUER_TEST_SESSION_SECRET",
+        "session_secret_env": "LW_ISSUER_TEST_SESSION_SECRET",
         "idp": {"issuer": "https://idp.example/realms/test", "client_id": IDP_CLIENT_ID,
-                "client_secret_env": "AD_ISSUER_TEST_IDP_SECRET"},
+                "client_secret_env": "LW_ISSUER_TEST_IDP_SECRET"},
         "clients": [{"client_id": "inspector", "name": "MCP Inspector",
                      "redirect_uris": [REDIRECT_URI]}],
     }

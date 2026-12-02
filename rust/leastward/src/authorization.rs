@@ -29,7 +29,7 @@ use crate::json::Value;
 use crate::projection::{self, FactError};
 use crate::schema;
 
-/// The oldest `ad:compiler` version accepted at listings and calls.
+/// The oldest `lw:compiler` version accepted at listings and calls.
 pub const MIN_COMPILER_VERSION: i64 = 3;
 /// The default time limit of an authorization: a safety net, ten times
 /// the processing-time budget, so that a token within that budget is not
@@ -70,13 +70,13 @@ pub struct FailedCheckSource {
 /// The caller's part of an authorization.
 #[derive(Clone, Debug)]
 pub struct AuthorizeOptions {
-    /// Server-side facts, e.g. `mcp:resource(uri)` or `ad:ledger(true)`.
+    /// Server-side facts, e.g. `mcp:resource(uri)` or `lw:ledger(true)`.
     pub extra_fact_list: Vec<Fact>,
     /// Authorizer checks, after the compiler check.
     pub extra_check_list: Vec<Check>,
     /// The time limit; None means `AUTHORIZER_MAX_TIME`.
     pub max_time: Option<Duration>,
-    /// The oldest `ad:compiler` version accepted; None means
+    /// The oldest `lw:compiler` version accepted; None means
     /// `MIN_COMPILER_VERSION`.
     pub min_compiler_version: Option<i64>,
     /// The time of the call, as a Datalog date (`time`).

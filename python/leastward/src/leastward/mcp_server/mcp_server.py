@@ -1,7 +1,7 @@
 """
 Intention:
     Embedded mode: let an MCP (Model Context Protocol) server built with the
-    MCP Python SDK (`MCPServer`) verify AgentDiet Biscuit tokens and authorize
+    MCP Python SDK (`MCPServer`) verify Leastward Biscuit tokens and authorize
     its own tool calls, without a gateway in front of it, with the same
     behaviour as the gateway. The server is the OAuth resource server: it
     publishes protected resource metadata naming the issuer, verifies the
@@ -16,7 +16,7 @@ Implementation details:
       `(ctx, call_next)` hook, provisional in SDK 2.3). The verifier rejects
       every token until `protect` ran, so a server that forgets it refuses
       everything instead of serving unchecked calls.
-    - token verification: `agentdiet.resource_server.verify_token` against
+    - token verification: `leastward.resource_server.verify_token` against
       the trusted issuers, for this server's name and endpoint (issuer
       trusted for it, signature, expiry, audience: a token bound to another
       endpoint is rejected). A rejected token is answered by the SDK: 401 with
@@ -50,7 +50,7 @@ Implementation details:
       - `tools/list`: tools the token allows whatever their arguments
         (`resource_server.get_listed_tool_set`), with the token's
         constraints shown in their description and `inputSchema`
-        (`agentdiet.resource_server.listing`, switched by the
+        (`leastward.resource_server.listing`, switched by the
         `listing_constraint_*` parameters), or all of them unchanged with a
         catalog token (`catalog(server)`, issuer with `catalog=True`);
         `cacheScope: "private"`. Calls are still validated against the
@@ -79,7 +79,7 @@ Implementation details:
         answer HTTP).
       - budgets (`total_at_most`, `max_calls`): an allowed call spends its
         budgets in `ledger` before the tool runs, never refunded, even when
-        the tool fails (`agentdiet.budgets.decide_and_spend_async`: a store
+        the tool fails (`leastward.budgets.decide_and_spend_async`: a store
         other than `InMemoryLedger` is called in a worker thread, off the
         event loop). An exhausted budget is a tool result with `isError:
         true` and the totals (cause `budget`); a ledger that cannot answer,
@@ -93,8 +93,8 @@ Implementation details:
         for it; a failure is logged at WARNING. Ledgers without
         `delete_expired` (a store with expiry of its own) are left alone.
         The SDK's `MCPServer` has no lifespan hook of its own for a timer.
-      - audit events (`agentdiet.audit`, emitter `server` named by the
-        resource URI, sink `audit_sink`, default the `agentdiet.audit`
+      - audit events (`leastward.audit`, emitter `server` named by the
+        resource URI, sink `audit_sink`, default the `leastward.audit`
         logger): `token_rejected` for every token error (in the verifier,
         and when a token expires during a request), `listing_served` per
         `tools/list`, `call_decided` per `tools/call` reaching a decision
@@ -116,12 +116,12 @@ Implementation details:
     - Origin and Host checks are the SDK's transport security settings;
       routing and `Mcp-Param-*` headers are checked by the SDK's 2026-07-28
       transport.
-    - dependencies (extra `agentdiet[server]`): `mcp` (SDK 2.3), `jsonschema`.
+    - dependencies (extra `leastward[server]`): `mcp` (SDK 2.3), `jsonschema`.
 
 Usage tips:
-    from agentdiet.budgets import SqliteLedger
-    from agentdiet.mcp_server.mcp_server import ServerAuthorization, get_verified_token
-    from agentdiet.resource_server.resource_server import TrustedIssuer
+    from leastward.budgets import SqliteLedger
+    from leastward.mcp_server.mcp_server import ServerAuthorization, get_verified_token
+    from leastward.resource_server.resource_server import TrustedIssuer
     from mcp.server.mcpserver import MCPServer
 
     authorization = ServerAuthorization(
@@ -162,15 +162,15 @@ from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 from referencing import Registry
 from referencing.exceptions import Unresolvable
 
-from agentdiet.audit import audit
-from agentdiet.budgets import LedgerUnavailableError, decide_and_spend_async
-from agentdiet.resource_server import listing
-from agentdiet.resource_server import resource_server as rs
-from agentdiet.tool_schema import tool_schema as ts
+from leastward.audit import audit
+from leastward.budgets import LedgerUnavailableError, decide_and_spend_async
+from leastward.resource_server import listing
+from leastward.resource_server import resource_server as rs
+from leastward.tool_schema import tool_schema as ts
 
 logger = logging.getLogger(__name__)
 
-_verified_token_var = ContextVar("agentdiet_verified_token", default=None)
+_verified_token_var = ContextVar("leastward_verified_token", default=None)
 
 # interval between two deletions of expired ledger entries
 DEFAULT_LEDGER_CLEANUP_INTERVAL = timedelta(hours=1)
@@ -197,7 +197,7 @@ def get_verified_token():
 
 
 class ServerAuthorization:
-    """AgentDiet authorization of one MCP server built with the SDK's MCPServer.
+    """Leastward authorization of one MCP server built with the SDK's MCPServer.
 
     Args:
         server_name (str): The server's name, the `mcp:server` value of the
@@ -211,7 +211,7 @@ class ServerAuthorization:
             `server_set`.
         authorizer_max_time (timedelta | None): Time limit of one
             authorization (a call, or one tool of a listing); None means
-            `agentdiet.tool_schema.AUTHORIZER_MAX_TIME` (200 ms).
+            `leastward.tool_schema.AUTHORIZER_MAX_TIME` (200 ms).
             Authorization runs on the event loop, pausing other requests.
         listing_constraint_description (bool): Append the token's
             constraints to the description of each listed tool.
@@ -220,14 +220,14 @@ class ServerAuthorization:
         listing_constraint_description_max_length (int): Characters of the
             description suffix.
         audit_sink (Callable[[dict], None] | None): Receives each audit
-            event (`agentdiet.audit`); None writes them to the
-            `agentdiet.audit` logger.
+            event (`leastward.audit`); None writes them to the
+            `leastward.audit` logger.
         audit_arguments (bool): Copy the arguments of calls into their
             `call_decided` events, next to their hash.
         audit_fail_closed (bool): Refuse a request whose audit event the
             sink could not take (-32603), instead of logging the failure.
         ledger (budgets.Ledger | None): Keeps the totals of the tokens'
-            budgets (`agentdiet.budgets.InMemoryLedger`, `SqliteLedger`, or
+            budgets (`leastward.budgets.InMemoryLedger`, `SqliteLedger`, or
             a store of the deployment's); None refuses calls of budgeted
             tools.
         ledger_cleanup_interval (timedelta): Interval between two deletions
@@ -327,7 +327,7 @@ def _delete_expired(delete_expired):
 
 
 class _TokenVerifier:
-    """The SDK's TokenVerifier, on AgentDiet tokens."""
+    """The SDK's TokenVerifier, on Leastward tokens."""
 
     def __init__(self, authorization):
         self.authorization = authorization

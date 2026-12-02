@@ -14,7 +14,7 @@ Implementation details:
       answers.
 
 Usage tips:
-    uv run python -m agentdiet_load.upstream --port 8401
+    uv run python -m leastward_load.upstream --port 8401
     # gateway config: "servers": {"mail": {"url": "http://127.0.0.1:8401/mcp"}}
 """
 

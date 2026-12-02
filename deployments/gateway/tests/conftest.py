@@ -60,10 +60,10 @@ from typing import Annotated
 import anyio
 import pytest
 import uvicorn
-from agentdiet.biscuit import Check, KeyPair
-from agentdiet.caveats import caveats as cv
-from agentdiet_gateway.app import create_app
-from agentdiet_gateway.config_loader import load_config
+from leastward.biscuit import Check, KeyPair
+from leastward.caveats import caveats as cv
+from leastward_gateway.app import create_app
+from leastward_gateway.config_loader import load_config
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.tools.base import Tool
 from mcp.server.subscriptions import InMemorySubscriptionBus, ToolsListChanged
@@ -218,7 +218,7 @@ def other_key_pair():
 
 @pytest.fixture
 def config_dict(upstream, issuer_key_pair, other_key_pair, monkeypatch):
-    monkeypatch.setenv("AD_GATEWAY_TEST_UPSTREAM_TOKEN", UPSTREAM_SECRET)
+    monkeypatch.setenv("LW_GATEWAY_TEST_UPSTREAM_TOKEN", UPSTREAM_SECRET)
     return {
         "public_base_url": PUBLIC_BASE_URL,
         "authorization_server": AUTHORIZATION_SERVER,
@@ -230,9 +230,9 @@ def config_dict(upstream, issuer_key_pair, other_key_pair, monkeypatch):
         },
         "servers": {
             "orders": {"url": upstream["url"],
-                       "bearer_token_env": "AD_GATEWAY_TEST_UPSTREAM_TOKEN"},
+                       "bearer_token_env": "LW_GATEWAY_TEST_UPSTREAM_TOKEN"},
             "billing": {"url": upstream["url"],
-                        "bearer_token_env": "AD_GATEWAY_TEST_UPSTREAM_TOKEN",
+                        "bearer_token_env": "LW_GATEWAY_TEST_UPSTREAM_TOKEN",
                         "passthrough": True},
         },
     }

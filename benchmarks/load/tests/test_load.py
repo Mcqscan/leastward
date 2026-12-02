@@ -22,10 +22,10 @@ import time
 from datetime import timedelta
 
 import pytest
-from agentdiet.biscuit import Biscuit, KeyPair
-from agentdiet.resource_server import resource_server as rs
-from agentdiet_load import core_load, report, service_load
-from agentdiet_load.cases import (
+from leastward.biscuit import Biscuit, KeyPair
+from leastward.resource_server import resource_server as rs
+from leastward_load import core_load, report, service_load
+from leastward_load.cases import (
     CASE_NAME_LIST,
     SCHEMA,
     SERVER_NAME,
@@ -33,7 +33,7 @@ from agentdiet_load.cases import (
     build_case,
     get_budget_item_count,
 )
-from agentdiet_load.service_load import ClientSpec
+from leastward_load.service_load import ClientSpec
 
 MAX_TIME = timedelta(milliseconds=20)
 
@@ -52,7 +52,7 @@ def _decide(case, key_pair):
 @pytest.mark.parametrize("case_name", CASE_NAME_LIST)
 def test_every_case_compiles_and_fits_a_header(case_name, key_pair):
     case = build_case(case_name, key_pair)
-    assert case.text.startswith("agentdiet-deflate-")
+    assert case.text.startswith("leastward-deflate-")
     assert len(case.text) < 8000
 
 

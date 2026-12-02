@@ -1223,7 +1223,7 @@ pub fn policy_json_schema() -> serde_json::Value {
     let definitions = generator.take_definitions(true);
     let mut document = serde_json::json!({
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "title": "AgentDiet tool policies",
+        "title": "Leastward tool policies",
         "description": "The JSON form of tool policies: the tools a token allows and the \
                         constraints on their arguments.",
     });
@@ -1312,14 +1312,14 @@ mod tests {
     fn json_schema_is_up_to_date() {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/schema/policy.schema.json");
         let generated = serde_json::to_string_pretty(&policy_json_schema()).unwrap() + "\n";
-        if std::env::var("AGENTDIET_WRITE_SCHEMA").is_ok() {
+        if std::env::var("LEASTWARD_WRITE_SCHEMA").is_ok() {
             std::fs::create_dir_all(concat!(env!("CARGO_MANIFEST_DIR"), "/schema")).unwrap();
             std::fs::write(path, &generated).unwrap();
         }
         let committed = std::fs::read_to_string(path).unwrap_or_default();
         assert!(
             committed == generated,
-            "schema/policy.schema.json is out of date: rerun with AGENTDIET_WRITE_SCHEMA=1"
+            "schema/policy.schema.json is out of date: rerun with LEASTWARD_WRITE_SCHEMA=1"
         );
     }
 }

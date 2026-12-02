@@ -1,12 +1,12 @@
 """
 Intention:
     Recipe: an MCP (Model Context Protocol) server built with the MCP Python
-    SDK that verifies AgentDiet Biscuit tokens and authorizes its own calls
+    SDK that verifies Leastward Biscuit tokens and authorizes its own calls
     (embedded mode, no gateway), and serves each user their own data: a
     to-do list per token `user`.
 
 Implementation details:
-    - the AgentDiet wiring is `make_server`'s first and last lines:
+    - the Leastward wiring is `make_server`'s first and last lines:
       `ServerAuthorization` gives `MCPServer` its token verifier and auth
       settings (protected resource metadata naming the issuer, 401 for
       rejected tokens), then `protect` adds the listing and call checks.
@@ -32,9 +32,9 @@ Usage tips:
 import os
 
 import uvicorn
-from agentdiet.biscuit import PublicKey
-from agentdiet.mcp_server.mcp_server import ServerAuthorization, get_verified_token
-from agentdiet.resource_server.resource_server import TrustedIssuer
+from leastward.biscuit import PublicKey
+from leastward.mcp_server.mcp_server import ServerAuthorization, get_verified_token
+from leastward.resource_server.resource_server import TrustedIssuer
 from mcp.server.mcpserver import MCPServer
 
 SERVER_NAME = "todos"

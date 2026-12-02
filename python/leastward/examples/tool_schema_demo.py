@@ -1,6 +1,6 @@
 """
 Intention:
-    Readable, runnable usage example for `agentdiet.tool_schema.tool_schema`:
+    Readable, runnable usage example for `leastward.tool_schema.tool_schema`:
     issue a Biscuit token granting one MCP (Model Context Protocol) tool,
     verify it, print the Datalog projected from an example `tools/call`, and
     authorize the call with `ts.authorize_call()` for an allowed tool and for
@@ -25,8 +25,8 @@ Usage tips:
     uv run python examples/tool_schema_demo.py
 """
 
-from agentdiet.biscuit import AuthorizationError, Biscuit, BiscuitBuilder, KeyPair
-from agentdiet.tool_schema import tool_schema as ts
+from leastward.biscuit import AuthorizationError, Biscuit, BiscuitBuilder, KeyPair
+from leastward.tool_schema import tool_schema as ts
 
 SERVER_NAME = "orders.b.com"
 
@@ -70,10 +70,10 @@ def main():
     """Issue a token, then authorize an allowed and a denied tools/call."""
     # throwaway key pair: real root keys come from secret storage
     root_key_pair = KeyPair()
-    # ad:compiler: the compiler version authorizers require (here written by
-    # hand; `agentdiet.caveats.compile_grant_block` writes it)
+    # lw:compiler: the compiler version authorizers require (here written by
+    # hand; `leastward.caveats.compile_grant_block` writes it)
     token_b64 = BiscuitBuilder(
-        "right({server}, {tool}); ad:compiler({version})",
+        "right({server}, {tool}); lw:compiler({version})",
         {"server": SERVER_NAME, "tool": "query_orders", "version": ts.MIN_COMPILER_VERSION},
     ).build(root_key_pair.private_key).to_base64()
 

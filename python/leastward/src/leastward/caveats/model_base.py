@@ -1,4 +1,4 @@
-"""Base class of the generated constraint classes (`agentdiet.caveats.models`).
+"""Base class of the generated constraint classes (`leastward.caveats.models`).
 
 Intention:
     The constraint classes are generated from the core's JSON Schema; this
@@ -34,7 +34,7 @@ Implementation details:
       same text; a date compiles on `date-time` arguments only.
 
 Usage tips:
-    Not used directly: `from agentdiet.caveats.caveats import AtMost, ToolPolicy`.
+    Not used directly: `from leastward.caveats.caveats import AtMost, ToolPolicy`.
 """
 
 from datetime import datetime
@@ -52,8 +52,8 @@ from pydantic import (
 )
 from pydantic.json_schema import SkipJsonSchema
 
-from agentdiet import _core
-from agentdiet.caveats import errors
+from leastward import _core
+from leastward.caveats import errors
 
 # the largest path index, the largest integer a binary64 holds exactly
 MAX_INDEX = 2**53 - 1

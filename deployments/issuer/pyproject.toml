@@ -1,13 +1,13 @@
 [project]
-name = "agentdiet-issuer"
+name = "leastward-issuer"
 version = "0.1.0"
-description = "Issuer of agentdiet Biscuit tokens for MCP (Model Context Protocol) clients, beside the gateway"
+description = "Issuer of leastward Biscuit tokens for MCP (Model Context Protocol) clients, beside the gateway"
 authors = [
     { name = "Konstantin Akhmadeev", email = "k.akhmadeev@mcq-scan.com" }
 ]
 requires-python = ">=3.11"
 dependencies = [
-    "agentdiet",
+    "leastward",
     "authlib>=1.9.1",
     "httpcore2>=2.16.0",
     "httpx>=0.28.1",
@@ -18,7 +18,7 @@ dependencies = [
 ]
 
 [project.scripts]
-ad-issuer = "agentdiet_issuer:main"
+lw-issuer = "leastward_issuer:main"
 
 [build-system]
 requires = ["uv_build>=0.8.13,<0.9.0"]
@@ -26,7 +26,7 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
-    "agentdiet-gateway",
+    "leastward-gateway",
     "httpx2>=2.13.1",
     "pytest>=9.1.1",
 ]

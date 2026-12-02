@@ -1,8 +1,8 @@
 # gateway
 
 MCP (Model Context Protocol) gateway that authorizes tool calls with
-[Biscuit](https://www.biscuitsec.org/) tokens, built on the `agentdiet`
-framework (`../../python/agentdiet`).
+[Biscuit](https://www.biscuitsec.org/) tokens, built on the `leastward`
+framework (`../../python/leastward`).
 
 The gateway is deployed by the operator of one or several MCP servers, in
 front of them, as their only entry point. For each request it:
@@ -18,7 +18,7 @@ front of them, as their only entry point. For each request it:
   for that server. The token never reaches the servers.
 
 The servers need no change and no Biscuit library. The gateway does not
-issue tokens: issuers (such as the AgentDiet issuer) do, and the gateway
+issue tokens: issuers (such as the Leastward issuer) do, and the gateway
 trusts those whose public keys it is configured with. Each server publishes OAuth protected
 resource metadata (RFC 9728) naming the authorization server, so standard
 MCP clients find where to get a token (see [OAuth discovery](#oauth-discovery)).
@@ -37,14 +37,14 @@ MCP clients find where to get a token (see [OAuth discovery](#oauth-discovery)).
 
 ```bash
 uv sync
-AD_GATEWAY_CONFIG=gateway_config.json ORDERS_TOKEN=<token> uv run ad-gateway
+LW_GATEWAY_CONFIG=gateway_config.json ORDERS_TOKEN=<token> uv run lw-gateway
 ```
 
 | Variable            | Default     | Meaning                         |
 | ------------------- | ----------- | ------------------------------- |
-| `AD_GATEWAY_CONFIG` | (required)  | path to the configuration file  |
-| `AD_GATEWAY_HOST`   | `127.0.0.1` | listen address                  |
-| `AD_GATEWAY_PORT`   | `8100`      | listen port                     |
+| `LW_GATEWAY_CONFIG` | (required)  | path to the configuration file  |
+| `LW_GATEWAY_HOST`   | `127.0.0.1` | listen address                  |
+| `LW_GATEWAY_PORT`   | `8100`      | listen port                     |
 
 The gateway connects to every server at startup, fetches its tools and fails
 to start if a server is unreachable or does not speak a revision accepted
@@ -303,7 +303,7 @@ removed once older servers are gone. The demo runs one, `notes_2025` on
  "bearer_methods_supported": ["header"]}
 ```
 
-No `scopes_supported`: AgentDiet defines no scopes, rights and caveats are in
+No `scopes_supported`: Leastward defines no scopes, rights and caveats are in
 the token. The document is public and readable from any origin
 (`Access-Control-Allow-Origin: *`, preflight supported), for browser-based
 clients. Every 401 of an MCP endpoint carries the metadata URL:
@@ -315,14 +315,14 @@ and gets a token bound to that server.
 ## Agent integration
 
 - Send the token with every request: `Authorization: Bearer <token>`, the
-  token as the issuer handed it out (compressed, `agentdiet-deflate-2.…`;
+  token as the issuer handed it out (compressed, `leastward-deflate-2.…`;
   the gateway also reads plain base64 tokens). Keep it in the harness, out
   of the model's context.
 - Before delegating to a sub-agent, attenuate the token with
-  `agentdiet.caveats.compile_caveat_block` and `token.append(block)`, after
-  reading it with `agentdiet.compression.decompress_token` and
+  `leastward.caveats.compile_caveat_block` and `token.append(block)`, after
+  reading it with `leastward.compression.decompress_token` and
   `Biscuit.from_bytes`, and hand it on with
-  `agentdiet.compression.compress_token`. This is offline: the gateway is
+  `leastward.compression.compress_token`. This is offline: the gateway is
   not contacted. Tools the caveat block removes
   disappear from the sub-agent's `tools/list`.
 - Raw Datalog caveats: an argument check must end with
@@ -336,8 +336,8 @@ and gets a token bound to that server.
   [OAuth discovery](#oauth-discovery)).
 - Each `tools/list` answered, `tools/call` decided, token rejected and
   invalid request (duplicate member names, lone surrogates, bad params or
-  headers) is an audit event (profile chapter 10, `agentdiet.audit`), written as one JSON
-  line at INFO on the `agentdiet.audit` logger, with the token's revocation
+  headers) is an audit event (profile chapter 10, `leastward.audit`), written as one JSON
+  line at INFO on the `leastward.audit` logger, with the token's revocation
   ids and `user`; call arguments are hashed. `create_app(config,
   audit_sink=...)` sends them elsewhere.
 
@@ -346,13 +346,13 @@ and gets a token bound to that server.
 A token whose authority block holds `catalog("orders")` sees every tool of
 `orders` in `tools/list`, whatever it grants. It allows no call by itself:
 calls still need `right("orders", "<tool>")`. It lets an issuer such as
-the AgentDiet issuer read the tools through the gateway (same schemas the gateway
+the Leastward issuer read the tools through the gateway (same schemas the gateway
 checks calls against) without holding a token that can call them. Like
 rights, the fact counts only in the authority block, so a holder cannot add
 it by attenuation. Its issuer must be trusted for the server and configured
 with `"catalog": true`; catalog facts from other issuers are ignored.
 Catalog tokens are part of the issuer mode of the
-[AgentDiet profile](../../spec/profile.md) (section 9.1).
+[Leastward profile](../../spec/profile.md) (section 9.1).
 
 To find the servers in the first place, `GET /servers` with a token whose
 authority block holds `catalog_index(true)` answers
@@ -395,7 +395,7 @@ told to send fewer items. Embedded servers give the same reasons; a call they st
 the time limit gets JSON-RPC error `-32603`. A tool the token does not grant gets
 `-32602`, as it is also missing from `tools/list`.
 
-Tokens must carry the compiler version the issuer writes (`ad:compiler`),
+Tokens must carry the compiler version the issuer writes (`lw:compiler`),
 at least `MIN_COMPILER_VERSION` of the framework (3: blocks check the
 gateway's projection version and bind their tools to their schemas in one
 check). A token of an

@@ -1,11 +1,11 @@
-# AgentDiet demo: Keycloak (IdP), notes MCP servers (2026-07-28 and
+# Leastward demo: Keycloak (IdP), notes MCP servers (2026-07-28 and
 # 2025-11-25) behind the gateway, a notes server in embedded mode (no
 # gateway, notes per user), gateway, issuer.
 # DEMO ONLY: every secret below is a public, made-up value (demo-only-...,
 # a deadbeef signing key). Never reuse them. See README.md.
 #   docker compose -f demo/compose.yaml up --build      (from the repository root)
 
-name: agentdiet-demo
+name: leastward-demo
 
 x-python-build: &python-build
   context: ..
@@ -23,7 +23,7 @@ services:
       KC_HOSTNAME: http://localhost:8080
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
     volumes:
-      - ./keycloak/agentdiet-realm.json:/opt/keycloak/data/import/agentdiet-realm.json:ro
+      - ./keycloak/leastward-realm.json:/opt/keycloak/data/import/leastward-realm.json:ro
     ports:
       - "127.0.0.1:8080:8080"
 
@@ -65,11 +65,11 @@ services:
       <<: *python-build
       args:
         PROJECT: deployments/gateway
-    command: ["ad-gateway"]
+    command: ["lw-gateway"]
     environment:
-      AD_GATEWAY_CONFIG: /config/gateway_config.json
-      AD_GATEWAY_HOST: 0.0.0.0
-      AD_GATEWAY_PORT: "8100"
+      LW_GATEWAY_CONFIG: /config/gateway_config.json
+      LW_GATEWAY_HOST: 0.0.0.0
+      LW_GATEWAY_PORT: "8100"
       NOTES_TOKEN: demo-only-notes-token
     volumes:
       - ./gateway:/config:ro
@@ -86,15 +86,15 @@ services:
     build:
       context: ..
       dockerfile: demo/issuer.Dockerfile
-    command: ["ad-issuer"]
+    command: ["lw-issuer"]
     environment:
-      AD_ISSUER_CONFIG: /config/issuer_config.json
-      AD_ISSUER_HOST: 0.0.0.0
-      AD_ISSUER_PORT: "8200"
+      LW_ISSUER_CONFIG: /config/issuer_config.json
+      LW_ISSUER_HOST: 0.0.0.0
+      LW_ISSUER_PORT: "8200"
       # made-up key (deadbeef x 8); its public key is in gateway/gateway_config.json
-      AD_ISSUER_SIGNING_KEY: ed25519-private/deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef
-      AD_ISSUER_SESSION_SECRET: demo-only-session-secret-not-secret
-      AD_ISSUER_IDP_CLIENT_SECRET: demo-only-keycloak-client-secret
+      LW_ISSUER_SIGNING_KEY: ed25519-private/deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef
+      LW_ISSUER_SESSION_SECRET: demo-only-session-secret-not-secret
+      LW_ISSUER_IDP_CLIENT_SECRET: demo-only-keycloak-client-secret
     volumes:
       - ./issuer:/config:ro
     ports:

@@ -3,9 +3,9 @@
 # installed by those who run these tests (see README.md).
 
 [project]
-name = "agentdiet-browser-tests"
+name = "leastward-browser-tests"
 version = "0.1.0"
-description = "Browser tests of the AgentDiet demo: consent page, MCP SDK client, Claude Code"
+description = "Browser tests of the Leastward demo: consent page, MCP SDK client, Claude Code"
 readme = "README.md"
 authors = [
     { name = "Konstantin Akhmadeev", email = "k.akhmadeev@mcq-scan.com" }

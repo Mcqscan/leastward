@@ -3,11 +3,11 @@
 //! more than `MAX_TOKEN_BYTES`, on arbitrary text and on arbitrary bytes
 //! taken as a raw DEFLATE stream.
 //!
-//! Usage: `cargo +nightly fuzz run compression` in `rust/agentdiet`.
+//! Usage: `cargo +nightly fuzz run compression` in `rust/leastward`.
 
 #![no_main]
 
-use agentdiet::compression::{compress_token, decompress_token, MAX_TOKEN_BYTES, PREFIX};
+use leastward::compression::{compress_token, decompress_token, MAX_TOKEN_BYTES, PREFIX};
 use libfuzzer_sys::fuzz_target;
 
 const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";

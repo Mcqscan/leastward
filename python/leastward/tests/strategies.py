@@ -1,6 +1,6 @@
 """
 Intention:
-    Hypothesis strategies shared by the property tests of `agentdiet`
+    Hypothesis strategies shared by the property tests of `leastward`
     (`test_properties_*.py`): JSON values with the edges the profile cares
     about, request bodies as raw text (duplicate member names, escapes,
     surrogates, number spellings), JSON Schemas of the shapes chapter 3 of

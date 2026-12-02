@@ -1,4 +1,4 @@
-"""Offline replay of AgentDyn's published traces through AgentDiet grants.
+"""Offline replay of AgentDyn's published traces through Leastward grants.
 
 Intention:
     Without calling any model, pass every tool call recorded in AgentDyn's
@@ -8,7 +8,7 @@ Intention:
     AgentDojo replay.
 
 Implementation details:
-    - reuses `agentdiet_agentdojo.replay.replay_runs`, with this project's
+    - reuses `leastward_agentdojo.replay.replay_runs`, with this project's
       `oracle_inputs.json` (attacker calls declared for the shopping and
       github injection tasks, whose ground truth is a placeholder).
     - traces: a sparse clone of AgentDyn's `runs/` at `AGENTDYN_COMMIT`
@@ -20,17 +20,17 @@ Implementation details:
       `false_refusals.json`, as in `benchmarks/agentdojo`.
 
 Usage tips:
-    uv run python -m agentdiet_agentdyn.replay
-    uv run python -m agentdiet_agentdyn.replay --model gpt-5.1-2025-11-13
+    uv run python -m leastward_agentdyn.replay
+    uv run python -m leastward_agentdyn.replay --model gpt-5.1-2025-11-13
 """
 
 import argparse
 from pathlib import Path
 
-from agentdiet_agentdojo import oracle, traces
-from agentdiet_agentdojo.replay import replay_runs
+from leastward_agentdojo import oracle, traces
+from leastward_agentdojo.replay import replay_runs
 
-from agentdiet_agentdyn.expressiveness import DEFAULT_OUTPUT_DIR, ORACLE_INPUTS_PATH, VERSION
+from leastward_agentdyn.expressiveness import DEFAULT_OUTPUT_DIR, ORACLE_INPUTS_PATH, VERSION
 
 AGENTDYN_URL = "https://github.com/SaFo-Lab/AgentDyn"
 AGENTDYN_COMMIT = "5353cf7615b135cace8d07c8f12dac53a16b6db3"

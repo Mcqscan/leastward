@@ -1,7 +1,7 @@
 """
 Intention:
     Verify that the main kinds of Biscuit caveats can be written against the
-    `mcp:arg` facts projected by `agentdiet.tool_schema.tool_schema` and are
+    `mcp:arg` facts projected by `leastward.tool_schema.tool_schema` and are
     enforced by `authorize_call()`. Each caveat type has at least one allowed
     and one denied call: tool restriction, exact value, enum on a single
     value, per-call integer and number caps (incl. boundary and missing
@@ -25,7 +25,7 @@ Implementation details:
       (`!selected || condition`), because `check if` passes when one item
       matches and a plain `starts_with` condition in `check all` would fail
       on every other argument. `check all` also fails when nothing matches
-      (e.g. an absent list), so the caveat model (`agentdiet.caveats`) uses
+      (e.g. an absent list), so the caveat model (`leastward.caveats`) uses
       `reject if` on any item outside the set instead.
     - per-call caps are not budgets (tokens are stateless): the cumulative
       budget reads `spent($s)`, which the server passes via
@@ -41,7 +41,7 @@ Usage tips:
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from agentdiet.biscuit import (
+from leastward.biscuit import (
     AuthorizationError,
     Biscuit,
     BiscuitBuilder,
@@ -49,7 +49,7 @@ from agentdiet.biscuit import (
     Fact,
     KeyPair,
 )
-from agentdiet.tool_schema import tool_schema as ts
+from leastward.tool_schema import tool_schema as ts
 
 SERVER_NAME = "orders.b.com"
 TOOL_NAME = "query_orders"
@@ -77,7 +77,7 @@ def issue_token(root_key_pair, code, parameter_dict):
     """Sign an authority block and return the verified token."""
     builder = BiscuitBuilder(code, parameter_dict)
     # the compiler version fact authorizers require
-    builder.add_fact(Fact("ad:compiler({v})", {"v": ts.MIN_COMPILER_VERSION}))
+    builder.add_fact(Fact("lw:compiler({v})", {"v": ts.MIN_COMPILER_VERSION}))
     token_b64 = builder.build(root_key_pair.private_key).to_base64()
     return Biscuit.from_base64(token_b64, root_key_pair.public_key)
 

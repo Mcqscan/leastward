@@ -1,8 +1,8 @@
-//! Attribute macros of the Python binding of the AgentDiet core library.
+//! Attribute macros of the Python binding of the Leastward core library.
 //!
 //! `#[catch_panics]`, on a `#[pyfunction]` or a `#[pymethods]` block (above
 //! pyo3's attribute), runs each function body under `catch_unwind`: a panic
-//! raises `agentdiet.InternalError`, an `Exception`, where pyo3 would raise
+//! raises `leastward.InternalError`, an `Exception`, where pyo3 would raise
 //! `pyo3_runtime.PanicException`, a `BaseException` that the callers'
 //! `except Exception` handlers, written to fail closed, let through. A body
 //! returning `PyResult<T>` keeps its signature; any other return type `T`

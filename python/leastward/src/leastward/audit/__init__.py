@@ -1,1 +1,1 @@
-"""Audit events of the AgentDiet profile; see `audit.audit`."""
+"""Audit events of the Leastward profile; see `audit.audit`."""

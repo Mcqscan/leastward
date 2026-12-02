@@ -1,6 +1,6 @@
 """
 Intention:
-    Tests for `agentdiet.tool_schema.tool_schema`: issue a Biscuit token
+    Tests for `leastward.tool_schema.tool_schema`: issue a Biscuit token
     granting one MCP (Model Context Protocol) tool, project an example
     `tools/call` into authorizer facts, and check both the projected
     `mcp:arg` and `mcp:arg_container` facts (empty and nested containers
@@ -15,7 +15,7 @@ Intention:
     its own block) stays part of its check; the time limit passed as
     `max_time` stops an authorization, and the defaults of
     `authorize_call()` / `authorize_listing()` deny a token without a recent
-    enough `ad:compiler` fact.
+    enough `lw:compiler` fact.
     Caveat enforcement is tested in `tests/test_caveats.py`; the readable
     usage example lives in `examples/tool_schema_demo.py`.
 
@@ -39,7 +39,7 @@ from datetime import UTC, datetime, timedelta, timezone
 from decimal import Decimal
 
 import pytest
-from agentdiet.biscuit import (
+from leastward.biscuit import (
     AuthorizationError,
     Biscuit,
     BiscuitBuilder,
@@ -48,7 +48,7 @@ from agentdiet.biscuit import (
     KeyPair,
     Rule,
 )
-from agentdiet.tool_schema import tool_schema as ts
+from leastward.tool_schema import tool_schema as ts
 
 SERVER_NAME = "orders.b.com"
 TOOL_NAME = "query_orders"
@@ -84,7 +84,7 @@ def root_key_pair():
 def token(root_key_pair):
     """Verified token granting only right(SERVER_NAME, TOOL_NAME)."""
     builder = BiscuitBuilder(
-        "right({server}, {tool}); ad:compiler({version})",
+        "right({server}, {tool}); lw:compiler({version})",
         {"server": SERVER_NAME, "tool": TOOL_NAME, "version": ts.MIN_COMPILER_VERSION},
     )
     token_b64 = builder.build(root_key_pair.private_key).to_base64()
@@ -407,7 +407,7 @@ def test_tool_without_right_is_denied(token):
 
 def test_failed_check_detail_list_gives_origins():
     key_pair = KeyPair()
-    token = BiscuitBuilder('right("s", "t"); ad:compiler({v}); check if false;',
+    token = BiscuitBuilder('right("s", "t"); lw:compiler({v}); check if false;',
                            {"v": ts.MIN_COMPILER_VERSION}).build(key_pair.private_key)
     token = token.append(BlockBuilder('check if mcp:tool("x");'))
     try:
@@ -431,7 +431,7 @@ FORGED_EXPIRY = "Check n°0 in authorizer: check if time($t), $t <= 2020-01-01T0
 def _get_forged_denial(literal):
     """Return a token whose block 1 fails on a check holding literal, and its error."""
     key_pair = KeyPair()
-    token = BiscuitBuilder('right("s", "t"); ad:compiler({v});',
+    token = BiscuitBuilder('right("s", "t"); lw:compiler({v});',
                            {"v": ts.MIN_COMPILER_VERSION}).build(key_pair.private_key)
     token = token.append(BlockBuilder("check if mcp:tool({x}); check if false;",
                                       {"x": literal}))
@@ -474,7 +474,7 @@ def test_failed_check_forged_after_a_line_break_keeps_the_order():
 
 def test_max_time_is_applied():
     key_pair = KeyPair()
-    token = BiscuitBuilder('right("s", "t"); ad:compiler({v});',
+    token = BiscuitBuilder('right("s", "t"); lw:compiler({v});',
                            {"v": ts.MIN_COMPILER_VERSION}).build(key_pair.private_key)
     ts.authorize_call(token, "s", "t", {}, {})
     builder = ts.build_authorizer_builder([], [], max_time=timedelta(milliseconds=5))
@@ -494,7 +494,7 @@ def test_defaults_deny_tokens_without_a_recent_compiler(compiler_version):
     key_pair = KeyPair()
     source = 'right("s", "t");'
     if compiler_version is not None:
-        source += f" ad:compiler({compiler_version});"
+        source += f" lw:compiler({compiler_version});"
     token = BiscuitBuilder(source).build(key_pair.private_key)
 
     for authorize in (lambda: ts.authorize_call(token, "s", "t", {}, {}),

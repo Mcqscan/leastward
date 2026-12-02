@@ -41,7 +41,7 @@ Implementation details:
       compiler refuses on its argument is left out.
 
 Usage tips:
-    from agentdiet_overhead import cases
+    from leastward_overhead import cases
     case = cases.build_constraint_case(cases.TYPE_BY_NAME["equals"], 8)
     token = case.token
     token = cases.build_agentdojo_token(16)
@@ -53,11 +53,11 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
 
-from agentdiet.biscuit import Algorithm, KeyPair, PrivateKey
-from agentdiet.caveats import caveats as cv
-from agentdiet.caveats import errors as er
-from agentdiet.resource_server import resource_server as rs
-from agentdiet.tool_schema import tool_schema as ts
+from leastward.biscuit import Algorithm, KeyPair, PrivateKey
+from leastward.caveats import caveats as cv
+from leastward.caveats import errors as er
+from leastward.resource_server import resource_server as rs
+from leastward.tool_schema import tool_schema as ts
 
 AGENTDOJO_TOOLS_PATH = Path(__file__).resolve().parents[2] / "data" / "agentdojo_tools.json"
 SERVER_NAME = "bench"

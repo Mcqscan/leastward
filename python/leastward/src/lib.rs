@@ -1,5 +1,5 @@
-//! Python binding of the AgentDiet core library: the native module
-//! `agentdiet._core`, which the Python modules of `agentdiet` wrap.
+//! Python binding of the Leastward core library: the native module
+//! `leastward._core`, which the Python modules of `leastward` wrap.
 
 #![forbid(unsafe_code)]
 
@@ -29,7 +29,7 @@ fn _core(module: &Bound<'_, PyModule>) -> PyResult<()> {
 
 /// The profile's constants, one source for every binding.
 fn add_constants(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    use agentdiet::{authorization, compiler, json, projection, schema};
+    use leastward::{authorization, compiler, json, projection, schema};
 
     module.add("MIN_COMPILER_VERSION", authorization::MIN_COMPILER_VERSION)?;
     module.add(

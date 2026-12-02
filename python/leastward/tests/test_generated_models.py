@@ -1,6 +1,6 @@
 """
 Intention:
-    The constraint classes (`agentdiet.caveats.models`) are generated from
+    The constraint classes (`leastward.caveats.models`) are generated from
     the core's JSON Schema; fail when the committed module is out of date.
 
 Implementation details:
