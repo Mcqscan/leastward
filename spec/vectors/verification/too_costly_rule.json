@@ -1,7 +1,7 @@
 {
   "name": "too_costly_rule",
   "input": {
-    "token": "EosBCiEKB2V4YW1wbGUKBHRvb2wYAyIOCgwIBBIDGIAIEgMYgQgSJAgAEiDjkYkP0-uQtmRdjF2hyrsv_dhraRfqYqcllBao7xnZqRpAWx2VOsE_xh3FjSZxp57-gOY_fDv4WP-0boEMD32M6o7-kyLFQC4DLi90OrRzVLB8nLkBAZbafmjyTvT8RX4NABqLAQohCgFiCgF4CgFhGAMqFAoICIIIEgMIgwgSCAiECBIDCIMIEiQIABIgHDAwpKIuNnub4lmw9r8mPxx0ayq2hyU4SZ54BAVbB_8aQM81Co2xTmM_-C-J4Z-q94fCEmqJ6_r3SNKOyY3ExWGUG-PcjeWCV7urZm_cwq1WWp23KLUsAZcNy3FgXoaegg4iIgog7WpAVPx7_9biJfV8eEmL6Qv79By-CI6RdRFuCfghTb0=",
+    "token": "EosBCiEKB2V4YW1wbGUKBHRvb2wYAyIOCgwIBBIDGIAIEgMYgQgSJAgAEiAzS9f6hkZYGxuy39TaSafci9ray_0HIxIQA8K7pQzzGxpAB6gBsoisiLpNEknMiWvHjmW02EOa-7mN97MpyTJ8UUrQARbRTHAxQIdcCPTiE2QcmcpbhjuIzeUmmwgbpQTgBxqLAQohCgFiCgF4CgFhGAMqFAoICIIIEgMIgwgSCAiECBIDCIMIEiQIABIg6te5OZ9t4g1Y--cfHocRnim_1YZm3i31pjDokcd0eX0aQL91gIirfSs8w73E91sOxt63Wigs4VvdFkN8ssehv-q7vjZWa7mJH89bUtQysjhHRyVe5nngmE8h3NwDyPNBRgYiIgogrS6rOfKo09xBmhn1PPPtRQe5g8rtd_rMvnY1BUyeJMU=",
     "blocks": [
       "right(\"example\", \"tool\");\n",
       "b($x) <- a($x);\n"

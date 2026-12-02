@@ -1,10 +1,10 @@
 {
   "name": "appended_ledger_fact",
   "input": {
-    "token": "EvQFCocFCgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKCWFkOmJ1ZGdldAoGYW1vdW50Cg5tY3A6cHJvamVjdGlvbgoBdgoKbWNwOnNjaGVtYQoKbWNwOnNlcnZlcgoBcwoIbWNwOnRvb2wKAXQKCWFkOmxlZGdlcgoLbWNwOmxpc3RpbmcKB21jcDphcmcKDG1jcDpyZXNvdXJjZQobaHR0cHM6Ly9tY3AuZXhhbXBsZS5jb20vbWNwGAYiCQoHCIAIEgIQAyIJCgcIChIDGIEIIg4KDAgEEgMYgggSAxiDCCIgCh4IhAgSAxiCCBIDGIMIEgdKBQoDGIUIEgYQgMq17gEyJQojCgIIGxIICIYIEgMIhwgaEwoFCgMIhwgKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIgIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnMnIKUgoCCBsSCAiJCBIDCIoIEggIiwgSAwiMCBo4CgUKAwiKCAoFCgMYgggKBBoCCBYKFiIUEgUKAwiMCBIFCgMYgwgSBBoCCBYKBBoCCBgKBBICCAEKDQoCCBsSBwiNCBICMAEKDQoCCBsSBwiOCBICMAEyfApSCgIIGxIICIkIEgMIiggSCAiLCBIDCIwIGjgKBQoDCIoICgUKAxiCCAoEGgIIFgoWIhQSBQoDCIwIEgUKAxiDCBIEGgIIFgoEGgIIGAoEEgIIAQoXCgIIGxIRCI8IEgdKBQoDGIUIEgMIhwgKDQoCCBsSBwiOCBICMAEyKAomCgIIGxIHCAUSAwiMCBoXCgUKAwiMCAoICgYggJy42AYKBBoCCAIyEAoOCgIIGxIICJAIEgMYkQgSJAgAEiAq-vpNeZhvkfhgqkUQxvZ6fezoxGD7CBA_pC5Nl_Z7ShpAvpeWnsea-p4Z2sqg-FQin9DrU-Vql5Qk5zT2WUXFvDiyTJ-AGgdm1voSgWogdhgzdEjUtO7Euk0LmgjDkLKkBygBGnkKDRgDIgkKBwiNCBICMAESJAgAEiBcDK6qKxa_rGyWzt-oLcAvea2lRHFmGVlNgHlfpcZpiBpANjh8jTUgrH-BvQpvLvXAVnfNm78tX66HJ_T4PFBjn7-diosOWe692BB0r-k3R48bJ9FcB2g04pGNAEFVxeWUDigBIiIKICAqGSmv7N232C4fmaKAmh2F_zPFJyvy5a1sr_hepN49",
+    "token": "EvQFCocFCgtsdzpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKCWx3OmJ1ZGdldAoGYW1vdW50Cg5tY3A6cHJvamVjdGlvbgoBdgoKbWNwOnNjaGVtYQoKbWNwOnNlcnZlcgoBcwoIbWNwOnRvb2wKAXQKCWx3OmxlZGdlcgoLbWNwOmxpc3RpbmcKB21jcDphcmcKDG1jcDpyZXNvdXJjZQobaHR0cHM6Ly9tY3AuZXhhbXBsZS5jb20vbWNwGAYiCQoHCIAIEgIQAyIJCgcIChIDGIEIIg4KDAgEEgMYgggSAxiDCCIgCh4IhAgSAxiCCBIDGIMIEgdKBQoDGIUIEgYQgMq17gEyJQojCgIIGxIICIYIEgMIhwgaEwoFCgMIhwgKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIgIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnMnIKUgoCCBsSCAiJCBIDCIoIEggIiwgSAwiMCBo4CgUKAwiKCAoFCgMYgggKBBoCCBYKFiIUEgUKAwiMCBIFCgMYgwgSBBoCCBYKBBoCCBgKBBICCAEKDQoCCBsSBwiNCBICMAEKDQoCCBsSBwiOCBICMAEyfApSCgIIGxIICIkIEgMIiggSCAiLCBIDCIwIGjgKBQoDCIoICgUKAxiCCAoEGgIIFgoWIhQSBQoDCIwIEgUKAxiDCBIEGgIIFgoEGgIIGAoEEgIIAQoXCgIIGxIRCI8IEgdKBQoDGIUIEgMIhwgKDQoCCBsSBwiOCBICMAEyKAomCgIIGxIHCAUSAwiMCBoXCgUKAwiMCAoICgYggJy42AYKBBoCCAIyEAoOCgIIGxIICJAIEgMYkQgSJAgAEiC22s5ZwnywEpKmRAJuCFWfbTbqQB40pgpE93imSAAd9RpAs-k59bFOoE7LhEr64i5_Qum5xP0kLa8xuDpKYu-78VBxsq5cPIPtNQtGRQppwjeU6qLAz19hVmT2hZ7d-j0LCSgBGnkKDRgDIgkKBwiNCBICMAESJAgAEiC1fLNdmzofK_ApHmtYCbRCHOPMlkSAkabG9Pk1cFTuAxpADJfNMhnr9hZLaP-djeH7qh9hNiWf22ncFyiPlZcz96WBgA-xfLaGJsQrD8h6GJXPW1kHR3IYLQcg1m2T_ljVCigBIiIKIFTBLvKxyVKTLdbuzEA7idEPC8vppHZHPMeNOIcu4fYy",
     "blocks": [
-      "ad:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\nad:budget(\"example\", \"tool\", [\"amount\"], 500000000);\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or ad:ledger(true) or mcp:listing(true);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"amount\"], $v) or mcp:listing(true);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
-      "ad:ledger(true);\n"
+      "lw:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\nlw:budget(\"example\", \"tool\", [\"amount\"], 500000000);\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or lw:ledger(true) or mcp:listing(true);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"amount\"], $v) or mcp:listing(true);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
+      "lw:ledger(true);\n"
     ],
     "server": "example",
     "tool": "tool",
@@ -100,10 +100,10 @@
     "failed_checks": [
       {
         "origin": 0,
-        "check": "check if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or ad:ledger(true) or mcp:listing(true)"
+        "check": "check if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or lw:ledger(true) or mcp:listing(true)"
       }
     ],
     "reason": "issuer grant: the token budgets the tool \"tool\", and this server keeps no budget ledger to count it"
   },
-  "notes": "ad:ledger(true) in an appended block does not pass the grant's presence check."
+  "notes": "lw:ledger(true) in an appended block does not pass the grant's presence check."
 }

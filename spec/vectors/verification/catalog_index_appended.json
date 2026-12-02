@@ -1,9 +1,9 @@
 {
   "name": "catalog_index_appended",
   "input": {
-    "token": "EpEDCqYCCgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2NoZW1hCgF0CgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgDIgkKBwiACBICEAMiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIYIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnMigKJgoCCBsSBwgFEgMIhwgaFwoFCgMIhwgKCAoGIICcuNgGCgQaAggCMhAKDgoCCBsSCAiICBIDGIkIEiQIABIgC6DiY9UU6_6NFRvPJWOFceKdf-W6Yv52eas6wWydBMcaQK5xFOk3_SlgsP1MNzlhFjQARmQfxKfzEZ3xoArRp7G8DPbzcj6DrDytWQDn6exBlELL0BE7UTlilQxNfKsH8Q0ahgEKHAoNY2F0YWxvZ19pbmRleBgDIgkKBwiKCBICMAESJAgAEiA65YEF3vSa-mkCQ7wlsPUgQiF6R-AZ8fqn52NCj_QM2BpAwF9K8OkFjYUo0-Y9EXyF4aXT1_dzrl2tnu-A88muK0FOznV0CUkis69y5uNNvasM-gzI221-vBqzu_5heBJpDSIiCiA1mMaxspNf-P0LRvWscFlcYNLBQto4LTCUP-OkLcmBeQ==",
+    "token": "EpEDCqYCCgtsdzpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2NoZW1hCgF0CgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgDIgkKBwiACBICEAMiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIYIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnMigKJgoCCBsSBwgFEgMIhwgaFwoFCgMIhwgKCAoGIICcuNgGCgQaAggCMhAKDgoCCBsSCAiICBIDGIkIEiQIABIgl8dXndNjK1ZyTCGx8ErH-BrM9Ff9wDIqsC_TY_PZM9QaQOyPoDdad-NvabCNrL8itXrkXhA_U-L01y8vtTjxCOG2mKZMkecV1bzSWGd1tTSSZr2XIM3TQejBkGmsWMw5swEahgEKHAoNY2F0YWxvZ19pbmRleBgDIgkKBwiKCBICMAESJAgAEiBYxVYSnJYePS1fQpoIyDnu4sca2f0uT7JywAq9424DvxpAOi-kOoP1IOcxVmXacq7dbWoQSa_1u3Fn0XVT7mTdxe1mR4EEcArZvuPQVxrPhuBypG1dpDeRMG4AVXTaEBNwAiIiCiCZ0WK8mRlFUTiYGinxX-8Qo2HK8fEbAFRTdVYmUpxprA==",
     "blocks": [
-      "ad:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
+      "lw:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
       "catalog_index(true);\n"
     ],
     "operation": "has_catalog_index_access"

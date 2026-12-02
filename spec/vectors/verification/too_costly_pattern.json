@@ -1,7 +1,7 @@
 {
   "name": "too_costly_pattern",
   "input": {
-    "token": "EosBCiEKB2V4YW1wbGUKBHRvb2wYAyIOCgwIBBIDGIAIEgMYgQgSJAgAEiAyPyDQ4Y8cnn6vGEgf_UcEIvXys7iatLbnbzwbyfie2hpALVyn6aBmE6dHcv9Q4jFGOrLSia1W9XKlMzEPdOdlAty_NqhmtjZ_xHB9zx8HzuG7zxZR-pawdbEI7bgeJAYGDxqSAQooCgFhCgNeYSQYAzIcChoKAggbGhQKBQoDGIIICgUKAxiDCAoEGgIICBIkCAASIIW5gglzjpWBv4Wt7FeIy-81UFdy6VY6ouYjkZbPHMRVGkCbpLg5biwOz5n9b9yplodlSS-Oj6EFLkvN8zdxfO4C_BAxiRerWvZ5dR3bpWZOf5KbVlYVYMeddBCCRCJgAx4OIiIKIAm58AWxUDPi1YLzf6SjNYp7p3AnomHt89oll7wUZ-uC",
+    "token": "EosBCiEKB2V4YW1wbGUKBHRvb2wYAyIOCgwIBBIDGIAIEgMYgQgSJAgAEiDfo8QE4pyxj_HzlqKyaNJhjIdb08GxgOH_1F-JS789GxpAdMSEKlfoiMu8STYAKpJPil4gbTcxJqG-UkjkZiChCfUnIJS6ip_4PjEBhpohkdvef0qA3N9Fj4V_L3VJDCiiDRqSAQooCgFhCgNeYSQYAzIcChoKAggbGhQKBQoDGIIICgUKAxiDCAoEGgIICBIkCAASID89Imc9nTXRjWM9GVwYGVe30ESa--nOrKcgPFiOPtrpGkDh_Cd_GkgS1CYjhgyt2oLtcZScaKqa9vJ1Ehdy58uV8EasY0wZcSM-Byf96-n-KKgMnqj1qhKcwMfXTEe0AAMAIiIKIHAYVYuPcIRe2NWWkJQYT8qh3dZ5tnq0O9JdNpEyNyq8",
     "blocks": [
       "right(\"example\", \"tool\");\n",
       "check if \"a\".matches(\"^a$\");\n"

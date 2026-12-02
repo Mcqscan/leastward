@@ -1,5 +1,7 @@
 # Leastward
 
+(formerly AgentDiet)
+
 Fine-grained authorization for AI agent tool calls over MCP, with capability tokens that can only be narrowed.
 
 Leastward is an open specification, with software packages and recipes, for tokens that define what a holder (e.g. an agent) may do with its tools: "call `query_orders` on `orders.b.com`, only for `status` in {open, shipped} and `amount` at most 100". The token is a [Biscuit](https://www.biscuitsec.org/) token, an open format with Datalog policies: it is signed, so its holder can read the constraints and add stricter ones before handing it to a sub-agent, but cannot remove any.

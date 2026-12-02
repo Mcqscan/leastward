@@ -110,7 +110,7 @@
     ]
   },
   "expected": {
-    "block_source": "ad:compiler(3);\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\n",
+    "block_source": "lw:compiler(3);\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\n",
     "recognized": [
       null,
       null,
@@ -129,5 +129,5 @@
       }
     ]
   },
-  "notes": "A grant block: ad:compiler(3), one right per policy, the projection check, the binding check, then the policies."
+  "notes": "A grant block: lw:compiler(3), one right per policy, the projection check, the binding check, then the policies."
 }

@@ -1,7 +1,7 @@
 {
   "name": "issued_catalog",
   "input": {
-    "token": "ErcBCk0KB2NhdGFsb2cKB2V4YW1wbGUKAXQYAyIKCggIgAgSAxiBCDIoCiYKAggbEgcIBRIDCIIIGhcKBQoDCIIICggKBiCsmfPQBgoEGgIIAhIkCAASIGN5ZvyQPD0ngqUykjOma2Lm96w03d1clXlbkhkxyZj0GkDvFaihI0g-3DUqBleItcTV66teRnvmsHFVQeazTZM_DWnrahVHsbCxvktONF3STT3jhEzzFEhSIbskS7r2q0sHIiIKIFTP2UbWBRnnN2fLOJrvgnBb7pBrseAOX6ydHntmTE9F",
+    "token": "ErcBCk0KB2NhdGFsb2cKB2V4YW1wbGUKAXQYAyIKCggIgAgSAxiBCDIoCiYKAggbEgcIBRIDCIIIGhcKBQoDCIIICggKBiCsmfPQBgoEGgIIAhIkCAASIMRO-eiReuuE0B3ze84UhnmY6Nllb9GD-EPud1hjQVQbGkB2lbtwoTcirRH3EBU0NR6Lz5JS3ivddAITostf-004oH8CoR-GQ-bTkH-xr2omlan3uX4q6_wR-ut5nES_Yi4HIiIKIHplfeDQDSl9FdjUB7HGchY2EZBrWqiYJGqYJQxfbv8C",
     "blocks": [
       "catalog(\"example\");\ncheck if time($t), $t <= 2026-06-01T00:05:00Z;\n"
     ],
@@ -31,7 +31,7 @@
       },
       "token": {
         "revocation_ids": [
-          "ef15a8a123483edc352a065788b5c4d5ebab5e467be6b0715541e6b34d933f0d69eb6a1547b1b0b1be4b4e345dd24d3de3844cf314485221bb244bbaf6ab4b07"
+          "7695bb70a13722ad11f7101534351e8bcf9252de2bdd740213a2cb5ffb4d38a07f02a11f8643e6d3907fb1af6a2695a9f7b97e2aebfc11faeb799c44bf622e07"
         ],
         "user": null,
         "issuer_key_id": 7,

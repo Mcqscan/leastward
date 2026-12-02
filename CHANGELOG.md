@@ -10,7 +10,7 @@ matters; the commits hold the implementation details.
 
 ## 2026-12-02
 
-### rust/agentdiet
+### rust/leastward
 
 #### Security
 
@@ -38,7 +38,7 @@ matters; the commits hold the implementation details.
   `PATTERN_CHARACTER_COST` 51 (was 36). Blocks near the processing-time
   budget may compile one way where they compiled the other.
 
-### python/agentdiet
+### python/leastward
 
 #### Added
 
@@ -65,9 +65,29 @@ matters; the commits hold the implementation details.
 
 #### Added
 
-- `agentdiet_overhead.calibration`: fits the costs of the authorization
+- `leastward_overhead.calibration`: fits the costs of the authorization
   estimate and the compiler's pattern costs on the machine it runs on, and
   the `calibration` workflow, run by hand, to fit them on GitHub's runner.
+
+### Repository
+
+#### Changed
+
+- AgentDiet is renamed Leastward (formerly AgentDiet; the old name is
+  crowded, the new one can be registered as a trademark). Every package,
+  crate, module, path and text follows: `leastward`, `leastward-gateway`,
+  `leastward-issuer` and the others; the Datalog prefix `lw:` instead of
+  `ad:`; the environment variables `LW_*` instead of `AD_*` and
+  `LEASTWARD_*` instead of `AGENTDIET_*`; the Docker services `lw-issuer`,
+  `lw-gateway` and `lw-studio-frontend`, the compose project
+  `leastward-demo` and the Keycloak realm `leastward`; the issuer's
+  session cookie `lw_issuer_session`; the gateway's request ids `lw-<n>`.
+  The functions mode's decorator is `@ward` (`WardFunction`,
+  `AsyncWardFunction`, `BoundWardFunction`). The long tests' systemd unit
+  is `leastward-long-tests`, its state in `~/.cache/leastward-long-tests`.
+  Tokens of earlier versions are not read: profile 0.7.1.
+- `.git-blame-ignore-revs` lists the rename's commits that replace names
+  and re-sort imports, so blame shows the lines' earlier authors.
 
 ## 2026-12-01
 

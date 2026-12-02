@@ -1,7 +1,7 @@
 {
   "name": "pattern_not_literal",
   "input": {
-    "token": "Ep8BCjUKB2V4YW1wbGUKBHRvb2wKAXAKA15hJBgDIg4KDAgEEgMYgAgSAxiBCCIKCggIgggSAxiDCBIkCAASIOJdZMLO-Fb77NqeQnmcjevX-bFrC2No7o1AbVoVLf9OGkCpZjzFjxGKVofHj8JEtdpMfd4NL3IKbhINcrcxkbamDGf-frXa0lSG2Hduf_uupFKF-n6P-8wJ70KnoB01ZM4IGpcBCi0KAWEYAzImCiQKAggbEggIgggSAwiCCBoUCgUKAxiECAoFCgMIgggKBBoCCAgSJAgAEiA6QsB_qexzOBaQ3g_Kt9DZjs8gNmxUILnfG4g0F4d2bhpAuxYIP_www3bRV7zYIgZn6a9Z7MB1A0nIW_eq1EdQslR5Z_wPADX5G-PCj6Yb0e2vzL-pCCWFCEBPa9YXWnkxCiIiCiCAP7UpiNGXqKesF23hEQ8Xcbx06jw0vYbt654SopF7fw==",
+    "token": "Ep8BCjUKB2V4YW1wbGUKBHRvb2wKAXAKA15hJBgDIg4KDAgEEgMYgAgSAxiBCCIKCggIgggSAxiDCBIkCAASILkx-9EN11hddKiZvhEWKsdiUqMMJjwExoNDaK53BU84GkAow09bTIpUbb_uxjBB47lFcvqGoQs9w5BFGP0spM5aqjn73dRUZyu0Gbxy8g_yYcw7PMEyUoFLBu7IK-nPV7QPGpcBCi0KAWEYAzImCiQKAggbEggIgggSAwiCCBoUCgUKAxiECAoFCgMIgggKBBoCCAgSJAgAEiB-Br-zS_LwhG1YXrvrg91y3KHeZrPq3wixA7ic8b3WbhpAujovzA-lvhvu-OG74uQxoBHdL3LNCUGO9aoebUjBNXOVIsvwJaGCQihsvOKkL_lkLWv7mkv_4fLrZhrW3495BSIiCiAumYhpHOfPNTqwptBIXWmIYTmC3eGfgGda0fEFtXyIdA==",
     "blocks": [
       "right(\"example\", \"tool\");\np(\"^a$\");\n",
       "check if p($p), \"a\".matches($p);\n"

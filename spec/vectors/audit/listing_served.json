@@ -1,9 +1,9 @@
 {
   "name": "listing_served",
   "input": {
-    "token": "EtEDCuYCCgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKBW90aGVyCg5tY3A6cHJvamVjdGlvbgoBdgoKbWNwOnNjaGVtYQoBdAoMbWNwOnJlc291cmNlChtodHRwczovL21jcC5leGFtcGxlLmNvbS9tY3AYAyIJCgcIgAgSAhADIgkKBwgKEgMYgQgiDgoMCAQSAxiCCBIDGIMIIg4KDAgEEgMYgggSAxiECDIlCiMKAggbEggIhQgSAwiGCBoTCgUKAwiGCAoECgIQAgoEGgIIAzJSCicKAggbEiEIhwgSAxiCCBIDGIMIEhIqEMpbhvGcrU-3Gl-4cIzweecKJwoCCBsSIQiHCBIDGIIIEgMYhAgSEioQVyA6I8SdwS3-5IszXWrA8zIoCiYKAggbEgcIBRIDCIgIGhcKBQoDCIgICggKBiCAnLjYBgoEGgIIAjIQCg4KAggbEggIiQgSAxiKCBIkCAASIHTO0qfP-RhKm-GWN3NW9-dl1NEW4dD0Rv_ySOAj-NmsGkBUtEYv1F9s0oWz7ZwirdFQDrD3KOMNBQbco9SiQndG7DRfTAhpYc1AqTKfyKzG4wASNEJEO27f2WD7303UI8kMGr4BClQYAzIlCiMKAggbEggIhQgSAwiGCBoTCgUKAwiGCAoECgIQAgoEGgIIAzIpCicKAggbEiEIhwgSAxiCCBIDGIMIEhIqEMpbhvGcrU-3Gl-4cIzweecSJAgAEiDhMr7E_RdPo1G9qGKHzO_km5fYpMihQcWB6iq3ezBGeRpAZ2j7117YJAI9YcAFmqHMj-L_vRc7M-b_wVA7E-ToCG6qukbOXW8koO_7sExX0P6aGRiP_-QbmmKBzhqX1aYdCiIiCiBBIndRfnSobPaDSALVSq-pMMISh5C8HIZEyL4X4YZ6Eg==",
+    "token": "EtEDCuYCCgtsdzpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKBW90aGVyCg5tY3A6cHJvamVjdGlvbgoBdgoKbWNwOnNjaGVtYQoBdAoMbWNwOnJlc291cmNlChtodHRwczovL21jcC5leGFtcGxlLmNvbS9tY3AYAyIJCgcIgAgSAhADIgkKBwgKEgMYgQgiDgoMCAQSAxiCCBIDGIMIIg4KDAgEEgMYgggSAxiECDIlCiMKAggbEggIhQgSAwiGCBoTCgUKAwiGCAoECgIQAgoEGgIIAzJSCicKAggbEiEIhwgSAxiCCBIDGIMIEhIqEMpbhvGcrU-3Gl-4cIzweecKJwoCCBsSIQiHCBIDGIIIEgMYhAgSEioQVyA6I8SdwS3-5IszXWrA8zIoCiYKAggbEgcIBRIDCIgIGhcKBQoDCIgICggKBiCAnLjYBgoEGgIIAjIQCg4KAggbEggIiQgSAxiKCBIkCAASIL1uypdWGnywH9CJjWIg4HI6HSVM4tDjEFDMUNJ1xcC0GkD7UQoFlLHL0JLfuOuud6Lmpdg8Km8Gvr3jiTOowkHMmtQ1kVqt6obv6STr5H6fdIYPNTl1ZOGfGDcz7RAVyKIOGr4BClQYAzIlCiMKAggbEggIhQgSAwiGCBoTCgUKAwiGCAoECgIQAgoEGgIIAzIpCicKAggbEiEIhwgSAxiCCBIDGIMIEhIqEMpbhvGcrU-3Gl-4cIzweecSJAgAEiDSqQv4vcWsUjEB0daZU_TalHiosPXvjxNYHIo94PclwRpAngcaMr9C4Z51lFdJwHIIj7uzCr2LHSXUkzSSvQb38u2FI3TSAXKsaX7F4VRovt--m4lnXTnTtf2FlOP2Al7ECiIiCiAKm1UvLJbb8Hlr3jIwu9Lj4fr8cEJa-zB13MAB82vNow==",
     "blocks": [
-      "ad:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\nright(\"example\", \"other\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7) or mcp:schema(\"example\", \"other\", hex:57203a23c49dc12dfee48b335d6ac0f3);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
+      "lw:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\nright(\"example\", \"other\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7) or mcp:schema(\"example\", \"other\", hex:57203a23c49dc12dfee48b335d6ac0f3);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
       "check if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\n"
     ],
     "operation": "listing",
@@ -124,8 +124,8 @@
       },
       "token": {
         "revocation_ids": [
-          "54b4462fd45f6cd285b3ed9c22add1500eb0f728e30d0506dca3d4a2427746ec345f4c086961cd40a9329fc8acc6e300123442443b6edfd960fbdf4dd423c90c",
-          "6768fbd75ed824023d61c0059aa1cc8fe2ffbd173b33e6ffc1503b13e4e8086eaaba46ce5d6f24a0effbb04c57d0fe9a19188fffe41b9a6281ce1a97d5a61d0a"
+          "fb510a0594b1cbd092dfb8ebae77a2e6a5d83c2a6f06bebde38933a8c241cc9ad435915aadea86efe924ebe47e9f74860f35397564e19f183733ed1015c8a20e",
+          "9e071a32bf42e19e75945749c072088fbbb30abd8b1d25d4933492bd06f7f2ed852374d20172ac697ec5e15468bedfbe9b89675d39d3b5fd8594e3f6025ec40a"
         ],
         "user": "alice",
         "issuer_key_id": 7,

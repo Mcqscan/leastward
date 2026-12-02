@@ -7,63 +7,6 @@ resolution-markers = [
 ]
 
 [[package]]
-name = "agentdiet"
-version = "0.1.0"
-source = { editable = "../../python/agentdiet" }
-dependencies = [
-    { name = "pydantic" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "jsonschema", marker = "extra == 'server'", specifier = ">=4.26.0" },
-    { name = "mcp", marker = "extra == 'server'", specifier = ">=2.3.0" },
-    { name = "pydantic", specifier = ">=2" },
-]
-provides-extras = ["server"]
-
-[package.metadata.requires-dev]
-codegen = [
-    { name = "datamodel-code-generator", specifier = "==0.100.0" },
-    { name = "ruff", specifier = "==0.16.10" },
-]
-dev = [
-    { name = "ada-url", specifier = "==4.0.0" },
-    { name = "datamodel-code-generator", specifier = "==0.100.0" },
-    { name = "hypothesis", specifier = "==6.170.10" },
-    { name = "hypothesis-jsonschema", specifier = "==0.23.2" },
-    { name = "jsonschema", specifier = ">=4.26.0" },
-    { name = "mcp", specifier = ">=2.3.0" },
-    { name = "pydantic", specifier = ">=2" },
-    { name = "pytest", specifier = ">=8" },
-    { name = "rfc8785", specifier = "==0.1.4" },
-    { name = "ruff", specifier = "==0.16.10" },
-]
-
-[[package]]
-name = "agentdiet-overhead"
-version = "0.1.0"
-source = { editable = "." }
-dependencies = [
-    { name = "agentdiet" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "pytest" },
-]
-plots = [
-    { name = "matplotlib" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "agentdiet", editable = "../../python/agentdiet" }]
-
-[package.metadata.requires-dev]
-dev = [{ name = "pytest", specifier = ">=8" }]
-plots = [{ name = "matplotlib", specifier = ">=3.9" }]
-
-[[package]]
 name = "annotated-types"
 version = "0.8.0"
 source = { registry = "https://pypi.org/simple" }
@@ -468,6 +411,63 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/10/b1/d61c61a84ff85d1a36a99df2c152b59ffedb1d356c598902aba44abcdb60/kiwisolver-1.5.1-pp311-pypy311_pp73-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:cdaeeb6c350106df6bf9d873395973e5f066a9713200b72cd64f55d0a3eafab6", size = 77605, upload-time = "2026-08-28T10:28:24.322Z" },
     { url = "https://files.pythonhosted.org/packages/d3/52/5aef56f21a460a6e43ab3cdfc7697d59d7b87deb0ec97a0f7b91aa4a521b/kiwisolver-1.5.1-pp311-pypy311_pp73-win_amd64.whl", hash = "sha256:17851e5dad4484be0cbccbde3b15331deae036de9aebd45eed964487802b172f", size = 98465, upload-time = "2026-08-28T10:28:25.696Z" },
 ]
+
+[[package]]
+name = "leastward"
+version = "0.1.0"
+source = { editable = "../../python/leastward" }
+dependencies = [
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "jsonschema", marker = "extra == 'server'", specifier = ">=4.26.0" },
+    { name = "mcp", marker = "extra == 'server'", specifier = ">=2.3.0" },
+    { name = "pydantic", specifier = ">=2" },
+]
+provides-extras = ["server"]
+
+[package.metadata.requires-dev]
+codegen = [
+    { name = "datamodel-code-generator", specifier = "==0.100.0" },
+    { name = "ruff", specifier = "==0.16.10" },
+]
+dev = [
+    { name = "ada-url", specifier = "==4.0.0" },
+    { name = "datamodel-code-generator", specifier = "==0.100.0" },
+    { name = "hypothesis", specifier = "==6.170.10" },
+    { name = "hypothesis-jsonschema", specifier = "==0.23.2" },
+    { name = "jsonschema", specifier = ">=4.26.0" },
+    { name = "mcp", specifier = ">=2.3.0" },
+    { name = "pydantic", specifier = ">=2" },
+    { name = "pytest", specifier = ">=8" },
+    { name = "rfc8785", specifier = "==0.1.4" },
+    { name = "ruff", specifier = "==0.16.10" },
+]
+
+[[package]]
+name = "leastward-overhead"
+version = "0.1.0"
+source = { editable = "." }
+dependencies = [
+    { name = "leastward" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "pytest" },
+]
+plots = [
+    { name = "matplotlib" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "leastward", editable = "../../python/leastward" }]
+
+[package.metadata.requires-dev]
+dev = [{ name = "pytest", specifier = ">=8" }]
+plots = [{ name = "matplotlib", specifier = ">=3.9" }]
 
 [[package]]
 name = "matplotlib"

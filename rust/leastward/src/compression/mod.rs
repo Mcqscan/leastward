@@ -36,7 +36,7 @@ pub const MAX_TOKEN_BYTES: usize = 128 << 10;
 pub const MAX_DICTIONARY_BYTES: usize = 1 << 15;
 /// SHA-256 of the dictionary of version 2, as the profile states it.
 pub const DICTIONARY_2_SHA256: &str =
-    "21e98f98f4d3d73010c2a240b593abf0cd8bc691a4c5a5e21146ca37bc9b1d10";
+    "22701214938ddef6b930e295c007aa098b642be5c2f3fa9de8d229978cd92cbd";
 
 const PREFIX_START: &str = "leastward-deflate-";
 const DICTIONARY_2: &[u8] = include_bytes!("dictionary_2.bin");

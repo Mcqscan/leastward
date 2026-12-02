@@ -128,7 +128,7 @@
     "resource": "https://mcp.example.com/mcp"
   },
   "expected": {
-    "block_source": "ad:compiler(3);\nuser(\"alice@example.com\");\nright(\"example\", \"tool\");\nright(\"example\", \"other\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7) or mcp:schema(\"example\", \"other\", hex:57203a23c49dc12dfee48b335d6ac0f3);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"status\"], $v), {\"open\"}.contains($v) or mcp:listing(true);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
+    "block_source": "lw:compiler(3);\nuser(\"alice@example.com\");\nright(\"example\", \"tool\");\nright(\"example\", \"other\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7) or mcp:schema(\"example\", \"other\", hex:57203a23c49dc12dfee48b335d6ac0f3);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"status\"], $v), {\"open\"}.contains($v) or mcp:listing(true);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
     "recognized": [
       null,
       null,
@@ -178,5 +178,5 @@
       }
     ]
   },
-  "notes": "Facts render before checks: ad:compiler, user, rights; checks in order, then the expiry, then the audience check the issuer adds."
+  "notes": "Facts render before checks: lw:compiler, user, rights; checks in order, then the expiry, then the audience check the issuer adds."
 }

@@ -1,9 +1,9 @@
 {
   "name": "ledger_fact_in_grant",
   "input": {
-    "token": "ErkBCk8KC2FkOmNvbXBpbGVyCgdleGFtcGxlCgR0b29sCglhZDpsZWRnZXIYAyIJCgcIgAgSAhADIg4KDAgEEgMYgQgSAxiCCCIJCgcIgwgSAjABEiQIABIg0GeLJSthGbroyDKjvKpOVw7B40X8iHfh_WitiHRrZLgaQBnjgyF4k6PAqs7x4UUiQP4KcXvRiQC-6Y83csoI4hCXoS-6oXoJv6DZHeCsHqXANI1m2wVw2mSKxvg46DPs9AYiIgogZBVUJwu0HeiiZgl_B2UanHnSuonh_sqpomLxOSSIDzA=",
+    "token": "ErkBCk8KC2x3OmNvbXBpbGVyCgdleGFtcGxlCgR0b29sCglsdzpsZWRnZXIYAyIJCgcIgAgSAhADIg4KDAgEEgMYgQgSAxiCCCIJCgcIgwgSAjABEiQIABIgxCQnOZWuJ2znodco-JaMzudJ3HsqD9_JGxIfbakL-2MaQF4lr9E96J_r89Kz-K16VPenfrHCx2KIPjIPKOkxzxhk0DNjUWatK8rakie6nagEo3LT6FYWOTxuvU8kDllDYgsiIgogel4HtlsvY1HxaMvvd0hVKLDMxFqhkVDXS_h1STC6XV0=",
     "blocks": [
-      "ad:compiler(3);\nright(\"example\", \"tool\");\nad:ledger(true);\n"
+      "lw:compiler(3);\nright(\"example\", \"tool\");\nlw:ledger(true);\n"
     ],
     "operation": "verify_token",
     "time": "2026-06-01T00:00:00Z",
@@ -12,7 +12,7 @@
   "expected": {
     "outcome": "token_error",
     "class": "reserved_predicate",
-    "reason": "token grant states ad:ledger, which only a server may; get a new token"
+    "reason": "token grant states lw:ledger, which only a server may; get a new token"
   },
-  "notes": "An authority block stating ad:ledger would pass the presence check of every budget at an authorizer that keeps no ledger: a token error."
+  "notes": "An authority block stating lw:ledger would pass the presence check of every budget at an authorizer that keeps no ledger: a token error."
 }

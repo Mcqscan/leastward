@@ -1,9 +1,9 @@
 {
   "name": "expired_and_outdated",
   "input": {
-    "token": "EtABCmYKC2FkOmNvbXBpbGVyCgdleGFtcGxlCgR0b29sCgF0GAMiCQoHCIAIEgIQAiIOCgwIBBIDGIEIEgMYgggyKAomCgIIGxIHCAUSAwiDCBoXCgUKAwiDCAoICgYggJy42AYKBBoCCAISJAgAEiBYANVsFUMJ6L-SINBMIfQJJmmgWQipPuCgUuL9ytXyIBpAqkSnnBAJZnwO_d93Moiw6Ab8BAVAw9Bt816LkgfFJ8B8Gdl3vsPxYycVGyJbmxir2POqF_tTWTzJglOZCdh5DyIiCiBeLEsQ_t-qrRkmnRa-zipO-ALlGEWdYoI4aTu3ty1UOg==",
+    "token": "EtABCmYKC2x3OmNvbXBpbGVyCgdleGFtcGxlCgR0b29sCgF0GAMiCQoHCIAIEgIQAiIOCgwIBBIDGIEIEgMYgggyKAomCgIIGxIHCAUSAwiDCBoXCgUKAwiDCAoICgYggJy42AYKBBoCCAISJAgAEiAy8e-2u42BOLUfiTiCE4Xr6Ae5jk5nOUYHS1D5FRsTyBpAahHPCwyKsOcj4g2nU-H0txn2wCXqRMDEacZ4Mr7T3Zj6tmWKeLEhwqwp79Yz3gJNWr4Zv56tiqE_VPmjlVRUDyIiCiCDKCPDzW4V6SEYwEDvFzhwRzA6EljxK6GxynWENn4NVw==",
     "blocks": [
-      "ad:compiler(2);\nright(\"example\", \"tool\");\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\n"
+      "lw:compiler(2);\nright(\"example\", \"tool\");\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\n"
     ],
     "operation": "verify_token",
     "time": "2027-01-01T00:00:00Z",

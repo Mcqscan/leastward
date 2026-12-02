@@ -1,9 +1,9 @@
 {
   "name": "issued",
   "input": {
-    "token": "EtEDCuYCCgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKBW90aGVyCg5tY3A6cHJvamVjdGlvbgoBdgoKbWNwOnNjaGVtYQoBdAoMbWNwOnJlc291cmNlChtodHRwczovL21jcC5leGFtcGxlLmNvbS9tY3AYAyIJCgcIgAgSAhADIgkKBwgKEgMYgQgiDgoMCAQSAxiCCBIDGIMIIg4KDAgEEgMYgggSAxiECDIlCiMKAggbEggIhQgSAwiGCBoTCgUKAwiGCAoECgIQAgoEGgIIAzJSCicKAggbEiEIhwgSAxiCCBIDGIMIEhIqEMpbhvGcrU-3Gl-4cIzweecKJwoCCBsSIQiHCBIDGIIIEgMYhAgSEioQVyA6I8SdwS3-5IszXWrA8zIoCiYKAggbEgcIBRIDCIgIGhcKBQoDCIgICggKBiCAnLjYBgoEGgIIAjIQCg4KAggbEggIiQgSAxiKCBIkCAASIBBB2QVJZ28_29fbnd_FUq1rjiLos-YJd8SYU_ZKtGMGGkBKPmia4dgblSktnuSjicqkbP8kgsVMUhQIYnmexyjFVpWN6FPdkcZvtAzK2RHz9kDfgyZYj_tIVc6ij5qpRcgAGosDCp4CCgptY3A6c2VydmVyCgFzCghtY3A6dG9vbAoHbWNwOmFyZwoFY291bnQKC21jcDpsaXN0aW5nGAYyJQojCgIIGxIICIUIEgMIhggaEwoFCgMIhggKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIcIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnMpEBClIKAggbEggIiwgSAwiMCBIICI0IEgMIiAgaOAoFCgMIjAgKBQoDGIIICgQaAggWChYiFBIFCgMIiAgSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBCiwKAggbEhEIjggSB0oFCgMYjwgSAwiGCBoTCgUKAwiGCAoECgIQCgoEGgIIAgoNCgIIGxIHCJAIEgIwARIkCAASICHFzMHJyzYYPHQ7i3bNBuMGhElpkNVw4Hdh9Va3VJ9HGkCilTUh9XZKYmimFAck-JQ3RnLTztOQfRtLMAuo4hBaKsBRKkJUDmkf3FJG7I7w-KJlt8uAtoGoF9bETwqLPzEDKAEiIgogGdyIniaiRhJL2kVGwmmGsETNginLMoCUv8rPEtFlhjs=",
+    "token": "EtEDCuYCCgtsdzpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKBW90aGVyCg5tY3A6cHJvamVjdGlvbgoBdgoKbWNwOnNjaGVtYQoBdAoMbWNwOnJlc291cmNlChtodHRwczovL21jcC5leGFtcGxlLmNvbS9tY3AYAyIJCgcIgAgSAhADIgkKBwgKEgMYgQgiDgoMCAQSAxiCCBIDGIMIIg4KDAgEEgMYgggSAxiECDIlCiMKAggbEggIhQgSAwiGCBoTCgUKAwiGCAoECgIQAgoEGgIIAzJSCicKAggbEiEIhwgSAxiCCBIDGIMIEhIqEMpbhvGcrU-3Gl-4cIzweecKJwoCCBsSIQiHCBIDGIIIEgMYhAgSEioQVyA6I8SdwS3-5IszXWrA8zIoCiYKAggbEgcIBRIDCIgIGhcKBQoDCIgICggKBiCAnLjYBgoEGgIIAjIQCg4KAggbEggIiQgSAxiKCBIkCAASIHVGAzRi9yyqkrOYXU-7EWNHaZPrhtD1A4k0_KZvEToxGkAgzaxHjibqabc-GtSiSNs3q2kqxpO4oCLpIVJdLe0xxMXnyH8ERCTyenGnIegJhnzGvjBUeUzvOzZA0VnuAV8KGosDCp4CCgptY3A6c2VydmVyCgFzCghtY3A6dG9vbAoHbWNwOmFyZwoFY291bnQKC21jcDpsaXN0aW5nGAYyJQojCgIIGxIICIUIEgMIhggaEwoFCgMIhggKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIcIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnMpEBClIKAggbEggIiwgSAwiMCBIICI0IEgMIiAgaOAoFCgMIjAgKBQoDGIIICgQaAggWChYiFBIFCgMIiAgSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBCiwKAggbEhEIjggSB0oFCgMYjwgSAwiGCBoTCgUKAwiGCAoECgIQCgoEGgIIAgoNCgIIGxIHCJAIEgIwARIkCAASIARkcPvQXAa7W5rbaSzapWTeGkwREZuk7QR9kJa4PRTFGkAnf81RdYBp5b99FBUnFIKQBdKSm1bIxOeaOl-lVJjHJrmWutQtJXCLVK9kWaRpZN9aHM9NGT0ESDIjVgVNO4EPKAEiIgogMwQQzS4sG4u8Jt8XuJyPVEwVK3GvkueXvGnBu-HptHA=",
     "blocks": [
-      "ad:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\nright(\"example\", \"other\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7) or mcp:schema(\"example\", \"other\", hex:57203a23c49dc12dfee48b335d6ac0f3);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
+      "lw:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\nright(\"example\", \"other\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7) or mcp:schema(\"example\", \"other\", hex:57203a23c49dc12dfee48b335d6ac0f3);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
       "check if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"count\"], $v), $v <= 10 or mcp:listing(true);\n"
     ],
     "operation": "issue",
@@ -48,8 +48,8 @@
       },
       "token": {
         "revocation_ids": [
-          "4a3e689ae1d81b95292d9ee4a389caa46cff2482c54c52140862799ec728c556958de853dd91c66fb40ccad911f3f640df8326588ffb4855cea28f9aa945c800",
-          "a2953521f5764a6268a6140724f894374672d3ced3907d1b4b300ba8e2105a2ac0512a42540e691fdc5246ec8ef0f8a265b7cb80b681a817d6c44f0a8b3f3103"
+          "20cdac478e26ea69b73e1ad4a248db37ab692ac693b8a022e921525d2ded31c4c5e7c87f044424f27a71a721e809867cc6be3054794cef3b3640d159ee015f0a",
+          "277fcd51758069e5bf7d14152714829005d2929b56c8c4e79a3a5fa55498c726b996bad42d25708b54af6459a46964df5a1ccf4d193d0448322356054d3b810f"
         ],
         "user": "alice",
         "issuer_key_id": 7,

@@ -1,10 +1,10 @@
 {
   "name": "appended_compiler_does_not_renew",
   "input": {
-    "token": "EqMBCjkKC2FkOmNvbXBpbGVyCgdleGFtcGxlCgR0b29sGAMiCQoHCIAIEgIQAiIOCgwIBBIDGIEIEgMYgggSJAgAEiAzoqaMKM-_-HvY7FSo7fu5yEPfWPVTmkhQ1l4RQBgTYxpA7Cd5_3XA0GZKNXQXKhE6pktmFIaAN4yvoiL9ka09iVHKKvFi9n5Fqb7TtQ3Im2wtZSb_vz7DRkjmkmz9cWwQCBp3Cg0YAyIJCgcIgAgSAhADEiQIABIgA46Q5CBll-9EcQGgi9slWR03CJ6SYzLvJFWz63VYBooaQJ6R_XYtlFTl_AOnolERhec3sSGuupvVPa19shKZFcdl7OCuoJ89pSqVScxHHd7YwsXfjl-Z1a6OfV6DdINaJAkiIgogEwuyFvxARW3wjgY3gKBslwtuSD_yJcvp7X9vgYV3MHI=",
+    "token": "EqMBCjkKC2x3OmNvbXBpbGVyCgdleGFtcGxlCgR0b29sGAMiCQoHCIAIEgIQAiIOCgwIBBIDGIEIEgMYgggSJAgAEiCrJRYc-ZUYsMwiakrB9Rgy7kNiAf6kj8rAJWTX9vd4hxpAO3fYnhS-L1SMNCQZ5m1RSW5XMHeU36dZiB3VoTwo63vpbF0boLpWUVnd9ePDECHN5MTLp2sDRzIeBywwi1ZPBxp3Cg0YAyIJCgcIgAgSAhADEiQIABIgWbTMwB8VgNUAWuJmD5H47BGmcCrGbhaPuYCHoAerLDIaQF3x7guOMj5YT2LKOk27hVaGyXZgGUUeKuXlmUIXisZYuAHltj4rObaEBuPwAvcgqvvjnaBm66zE0AgDCkge0wQiIgoglFaN6zxNO9joJ70vlFdiVshzdlevsNwAL0gyd0NopSM=",
     "blocks": [
-      "ad:compiler(2);\nright(\"example\", \"tool\");\n",
-      "ad:compiler(3);\n"
+      "lw:compiler(2);\nright(\"example\", \"tool\");\n",
+      "lw:compiler(3);\n"
     ],
     "operation": "verify_token",
     "time": "2026-06-01T00:00:00Z",
@@ -15,5 +15,5 @@
     "class": "outdated_compiler",
     "reason": "token compiled by an outdated issuer; get a new token"
   },
-  "notes": "An appended ad:compiler(3) does not renew an outdated token."
+  "notes": "An appended lw:compiler(3) does not renew an outdated token."
 }

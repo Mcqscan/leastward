@@ -1,7 +1,7 @@
 {
   "name": "catalog_index_string",
   "input": {
-    "token": "Eo0BCiMKDWNhdGFsb2dfaW5kZXgKBHRydWUYAyIKCggIgAgSAxiBCBIkCAASIGJO21nMZo2ByYaZlvxtFLz0V8Zf3hb6HxSLg6rv32VCGkAiZcwloUvrdtmWOSDe56ll-mN14H3n41IBn2KUROsK_XXdBjbt6p75v4ogHE68rOE7D8PZYuhyTAT0HQYKCAMFIiIKINnX8Z72r8YxtHEENp3tX9QO-8-mzHEGH4mZfxzDcm19",
+    "token": "Eo0BCiMKDWNhdGFsb2dfaW5kZXgKBHRydWUYAyIKCggIgAgSAxiBCBIkCAASIIsqMkO-ykGC1oUyJ8YWJojGTHDOnzs4HvRqNs8HVLeNGkAIT2pwvPH64Kg1DsEMNtdnCCGGzbBoqA8zyopU6NYhUVMMTIufev8iegQEHHI9f2__DycvIBMGWX2v3Oq-Kx0IIiIKINn9LPZhuKhHEuCl5K352nDdwF-O1ZJ_8X3RE_j9c0i0",
     "blocks": [
       "catalog_index(\"true\");\n"
     ],

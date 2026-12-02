@@ -1,7 +1,7 @@
 {
   "name": "compiler_check",
   "input": {
-    "check": "check if ad:compiler($v), $v >= 3",
+    "check": "check if lw:compiler($v), $v >= 3",
     "schemas": [
       {
         "server": "example",

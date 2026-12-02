@@ -1,10 +1,10 @@
 {
   "name": "appended_ledger_fact_own_check",
   "input": {
-    "token": "EpEDCqYCCgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2NoZW1hCgF0CgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgDIgkKBwiACBICEAMiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIYIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnMigKJgoCCBsSBwgFEgMIhwgaFwoFCgMIhwgKCAoGIICcuNgGCgQaAggCMhAKDgoCCBsSCAiICBIDGIkIEiQIABIg1qxxrebauyWvHzPxpss34A5K4oZWSZKyW0SlarhnHyUaQI1bxyLvoW5uRdhgezUXqX8G_r8fjW2VKsSCtcnJSmWAokDswsPMTKu2Nn8zzoWDhzCHC5GzvBflCxPgUMvvtgkanwIKsgEKCWFkOmxlZGdlcgoKbWNwOnNlcnZlcgoBcwoIbWNwOnRvb2wKC21jcDpsaXN0aW5nGAYiCQoHCIoIEgIwATJyClIKAggbEggIiwgSAwiMCBIICI0IEgMIhwgaOAoFCgMIjAgKBQoDGIIICgQaAggWChYiFBIFCgMIhwgSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBCg0KAggbEgcIiggSAjABCg0KAggbEgcIjggSAjABEiQIABIgIvNjlgZPiNoTBk-pNa5XNsdZOJjaXxkQM2tvSbQnK3gaQNn4H7pjh4e4Kfa6EhQbm1neXaooJlyDJC-6-C5Ou7-ki321ijZTbYoJMY_MkMRNQe-ZsAVomc_c779eOW7WtQQoASIiCiDFNQ6pheAhuKMKbUWdN-zAKFLU2HyXFKuLzS1dlwfLLA==",
+    "token": "EpEDCqYCCgtsdzpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2NoZW1hCgF0CgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgDIgkKBwiACBICEAMiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIYIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnMigKJgoCCBsSBwgFEgMIhwgaFwoFCgMIhwgKCAoGIICcuNgGCgQaAggCMhAKDgoCCBsSCAiICBIDGIkIEiQIABIgd64opxydsLny-yjAGNPTZoAVa1YA5JK3QU37XVScikAaQHGgtbkE0iJt0T2oN0yc50DPObS_gLL9yl-6LlTE4m6H7MFP7pQTX50wg8eGN7y6lNPERBGlQgwJrVL3yr1U6QsanwIKsgEKCWx3OmxlZGdlcgoKbWNwOnNlcnZlcgoBcwoIbWNwOnRvb2wKC21jcDpsaXN0aW5nGAYiCQoHCIoIEgIwATJyClIKAggbEggIiwgSAwiMCBIICI0IEgMIhwgaOAoFCgMIjAgKBQoDGIIICgQaAggWChYiFBIFCgMIhwgSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBCg0KAggbEgcIiggSAjABCg0KAggbEgcIjggSAjABEiQIABIg2mvLaSfMnhxpuIZlFyuP3AKK10wRQ4-hi9mAmIeu-cwaQMzehaqEtyLN0Ntvr68On-aXNyMGRNLzjr8pf6No3fQSWPItRZwnp1y2lXKwGalkqov1PQuLsKKIeg5ab_IVHg0oASIiCiBi8enR2dktcSQkPIZNnoPLV57_8DhGizlxle8BAn8qjg==",
     "blocks": [
-      "ad:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
-      "ad:ledger(true);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or ad:ledger(true) or mcp:listing(true);\n"
+      "lw:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
+      "lw:ledger(true);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or lw:ledger(true) or mcp:listing(true);\n"
     ],
     "server": "example",
     "tool": "tool",
@@ -99,5 +99,5 @@
     "decision": "allow",
     "failed_checks": []
   },
-  "notes": "A holder's ad:ledger(true) passes its own block's presence check only: it weakens no budget but its own."
+  "notes": "A holder's lw:ledger(true) passes its own block's presence check only: it weakens no budget but its own."
 }

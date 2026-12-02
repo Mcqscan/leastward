@@ -1,7 +1,7 @@
 {
   "name": "without_compiler",
   "input": {
-    "token": "EosBCiEKB2V4YW1wbGUKBHRvb2wYAyIOCgwIBBIDGIAIEgMYgQgSJAgAEiDayLAolWOuhjZWYnuUrmoKbiCRNivBpbARS4UuWzwmUhpAE9hZOZopAwVqh_zJ8dltz60GePvw9GXVen2kOLDq-ldPfldVss23bKdVxs38Byhw4j3ur58TclSyHpNsyIiBCCIiCiBypzzfl5OMJHtn-XvpCeZwzkhfcYbf87YfYhqL7WA2QQ==",
+    "token": "EosBCiEKB2V4YW1wbGUKBHRvb2wYAyIOCgwIBBIDGIAIEgMYgQgSJAgAEiC4DYsDbBjCCL55CeUg9xBfviohQA19n4TPeM16BHD1RhpAzo0_umXwFR4Y9WarI59U39BELsfmV02u92iZNEox3xODJl5_kAwVeSGDSc3AeNqZflWZhoiMOAAe69sTIS64DiIiCiCvIhP0le_JU5L-UBE3Upezn-5W6KR11IY8olnDuuYulg==",
     "blocks": [
       "right(\"example\", \"tool\");\n"
     ],
@@ -99,10 +99,10 @@
     "failed_checks": [
       {
         "origin": "authorizer",
-        "check": "check if ad:compiler($v), $v >= 3"
+        "check": "check if lw:compiler($v), $v >= 3"
       }
     ],
     "reason": "server: the token was compiled by an outdated issuer; get a new token"
   },
-  "notes": "A token without ad:compiler: the compiler check fails."
+  "notes": "A token without lw:compiler: the compiler check fails."
 }

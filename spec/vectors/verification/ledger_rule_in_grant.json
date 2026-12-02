@@ -1,9 +1,9 @@
 {
   "name": "ledger_rule_in_grant",
   "input": {
-    "token": "Es0BCmMKC2FkOmNvbXBpbGVyCgdleGFtcGxlCgR0b29sCglhZDpsZWRnZXIKAXMKAXQYAyIJCgcIgAgSAhADIg4KDAgEEgMYgQgSAxiCCCoXCgcIgwgSAjABEgwIBBIDCIQIEgMIhQgSJAgAEiBEIzbAeJ_sjWpQJmi8mFc0V8-cW3BQeIqdV30YCQG4ZRpA6age4oZ26HLq4pUiqRvZWQ2u4dH0kFp9OJThYHOmUG_QIJYHHKxJTvphy7NAMHuQHdfJc_D9HAz18vZcRpSDDiIiCiBFrox5e8bmpYmeyhPWqxyy8CGQK0u4B7ZYo7hch-QT6A==",
+    "token": "Es0BCmMKC2x3OmNvbXBpbGVyCgdleGFtcGxlCgR0b29sCglsdzpsZWRnZXIKAXMKAXQYAyIJCgcIgAgSAhADIg4KDAgEEgMYgQgSAxiCCCoXCgcIgwgSAjABEgwIBBIDCIQIEgMIhQgSJAgAEiDwSXxX0wI2wwTOMwwF-DnqPGbU4kk6O481Cb_fTFaJqRpApb5ma7Q3pxclkx2QyoSfx8n3v2DOgRNJTW7MRVpNzxdxfypmiD1F5DO2fuqZzJ_99YAWn1p4W-w4_knOy0wNBSIiCiClxDNOBdORdAMGLTlKSxZlzt8d5A8YfJf0KhPa-9p4xQ==",
     "blocks": [
-      "ad:compiler(3);\nright(\"example\", \"tool\");\nad:ledger(true) <- right($s, $t);\n"
+      "lw:compiler(3);\nright(\"example\", \"tool\");\nlw:ledger(true) <- right($s, $t);\n"
     ],
     "operation": "verify_token",
     "time": "2026-06-01T00:00:00Z",
@@ -14,5 +14,5 @@
     "class": "too_costly",
     "reason": "the token's checks are too costly to evaluate; the token cannot be used"
   },
-  "notes": "A rule deriving ad:ledger in the authority block: rejected at the cost step, as every rule, before the reserved predicates are read."
+  "notes": "A rule deriving lw:ledger in the authority block: rejected at the cost step, as every rule, before the reserved predicates are read."
 }
