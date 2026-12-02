@@ -11,6 +11,7 @@ authors = [
     { name = "Konstantin Akhmadeev", email = "k.akhmadeev@mcq-scan.com" }
 ]
 requires-python = ">=3.11"
+license = "Apache-2.0"
 dependencies = [
     "httpx2>=2.16.0",
     "mcp>=2.3.0",

@@ -8,6 +8,7 @@ authors = [
     { name = "Chakib Belgaid", email = "cm.belgaid@mcq-scan.com" }
 ]
 requires-python = ">=3.11"
+license = "Apache-2.0"
 dependencies = [
     "pydantic>=2",
 ]

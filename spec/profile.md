@@ -1,6 +1,6 @@
 # The Leastward profile
 
-Version 0.7.1, 2026-12-02. Copyright 2026 MCQ SAS. Editor: Konstantin Akhmadeev.
+Version 0.7.1, 2026-12-02. Copyright 2026 MCQ SAS. Editor: Konstantin Akhmadeev. Licensed under CC BY 4.0 ([`LICENSE`](LICENSE), [`NOTICE`](NOTICE)).
 
 The conformance vectors of this version are in [`vectors/`](vectors/) (`vectors/VERSION`); changes between versions are in [`CHANGELOG.md`](CHANGELOG.md). The reasons behind the rules are in [`rationale.md`](rationale.md), which is not normative.
 

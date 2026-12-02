@@ -3,6 +3,7 @@ name = "leastward-python"
 version = "0.0.0"
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 description = "Python binding of the Leastward core library"
 publish = false
 

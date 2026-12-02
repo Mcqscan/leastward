@@ -3,6 +3,7 @@ name = "leastward-demo-notes-server"
 version = "0.1.0"
 description = "Sample notes MCP server for the Leastward demo"
 requires-python = ">=3.11"
+license = "Apache-2.0"
 dependencies = [
     "mcp>=2.3.0",
     "uvicorn[standard]>=0.54.0",

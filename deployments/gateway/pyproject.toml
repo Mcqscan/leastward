@@ -7,6 +7,7 @@ authors = [
     { name = "Konstantin Akhmadeev", email = "k.akhmadeev@mcq-scan.com" }
 ]
 requires-python = ">=3.11"
+license = "Apache-2.0"
 dependencies = [
     "leastward",
     "anyio>=4.15.1",
