@@ -2,8 +2,8 @@
 Intention:
     Unit tests for `agentdiet.functions.functions`, tokens for plain Python
     functions: names and namespaces (module and `__qualname__`, `__main__`
-    resolved as `python -m` and as a run file, `name=` required without a
-    module), the schema derived from the signature, the registry (another
+    resolved as `python -m` and as a run file, the `__qualname__` alone
+    without a module), the schema derived from the signature, the registry (another
     source under a taken name refused, the same source accepted), argument
     constraints checked when built, granting several functions, calls
     allowed and refused (defaults checked, reasons as the gateway gives
@@ -44,7 +44,6 @@ from agentdiet.caveats import errors
 from agentdiet.functions import (
     DEFAULT_NAMESPACE,
     DUPLICATE,
-    NO_MODULE,
     UNREGISTERED,
     AsyncDietFunction,
     RegistryError,
@@ -114,20 +113,11 @@ def test_main_takes_the_imported_module_name(tmp_path, launch):
     assert result.stdout.strip() == expected
 
 
-def test_main_without_module_name_needs_a_name():
-    source = MAIN_SOURCE.replace("print(transfer.namespace, transfer.name)", "")
-    result = subprocess.run([sys.executable, "-c", source], capture_output=True, text=True,
-                            check=False)
+def test_main_without_module_name_takes_the_qualname():
+    result = subprocess.run([sys.executable, "-c", MAIN_SOURCE], capture_output=True,
+                            text=True, check=True)
 
-    assert result.returncode != 0
-    assert "RegistryError" in result.stderr and "name=" in result.stderr
-
-    named = source.replace("@diet()", "@diet(name='transfer')") + "\nprint(transfer.namespace)"
-    result = subprocess.run([sys.executable, "-c", named], capture_output=True, text=True,
-                            check=True)
-
-    assert result.stdout.strip() == DEFAULT_NAMESPACE
-    assert NO_MODULE == "no_module"
+    assert result.stdout.strip() == f"{DEFAULT_NAMESPACE} transfer"
 
 
 def test_schema_comes_from_the_signature():
@@ -450,12 +440,11 @@ def test_bound_methods_show_the_method_without_self():
     assert list(inspect.signature(withdraw).parameters) == ["amount"]
 
 
-def test_main_read_from_standard_input_needs_a_name():
+def test_main_read_from_standard_input_takes_the_qualname():
     result = subprocess.run([sys.executable, "-"], input=MAIN_SOURCE, capture_output=True,
-                            text=True, check=False)
+                            text=True, check=True)
 
-    assert result.returncode != 0
-    assert "RegistryError" in result.stderr and "name=" in result.stderr
+    assert result.stdout.strip() == f"{DEFAULT_NAMESPACE} transfer"
 
 
 @pytest.fixture
