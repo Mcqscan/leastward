@@ -32,11 +32,11 @@ import asyncio
 import os
 
 import pytest
+from google.adk.runners import InMemoryRunner
+from google.genai import types
 from leastward.budgets import InMemoryLedger
 from leastward.functions import narrow_by, set_audit, set_ledger
 from leastward_adk.function_agent import agent as agent_module
-from google.adk.runners import InMemoryRunner
-from google.genai import types
 
 pytestmark = pytest.mark.live
 

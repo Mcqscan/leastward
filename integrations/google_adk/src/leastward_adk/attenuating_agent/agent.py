@@ -61,10 +61,10 @@ Usage tips:
 
 import logging
 
-from leastward.caveats import json_form
-from leastward.caveats.caveats import ToolConstraints
 from google.adk.agents import LlmAgent
 from google.adk.tools import FunctionTool, ToolContext
+from leastward.caveats import json_form
+from leastward.caveats.caveats import ToolConstraints
 
 from leastward_adk.gateway_login import login_from_env
 from leastward_adk.gateway_tokens import POLICIES_HELP, TokenAttenuator, run_sub_agent

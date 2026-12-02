@@ -51,7 +51,6 @@ from leastward.functions import (
     UNREGISTERED,
     AsyncWardFunction,
     RegistryError,
-    ward,
     grant,
     narrow_by,
     narrow_to,
@@ -59,6 +58,7 @@ from leastward.functions import (
     set_ledger,
     set_trusted_issuers,
     using,
+    ward,
 )
 from leastward.resource_server import resource_server as rs
 from leastward.tool_schema import tool_schema as ts

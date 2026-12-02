@@ -16,9 +16,9 @@ Usage tips:
 """
 
 import pytest
+from conftest import ISSUER_URL
 from leastward_issuer.app import create_app
 from leastward_issuer.config_loader import load_config
-from conftest import ISSUER_URL
 from starlette.testclient import TestClient
 
 INDEX_HTML = "<!doctype html><title>consent</title><script src='/consent/assets/app.js'>"

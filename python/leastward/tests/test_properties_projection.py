@@ -40,11 +40,11 @@ from datetime import UTC, datetime, timedelta, timezone
 from decimal import Decimal
 from fractions import Fraction
 
-from leastward.biscuit import Fact
-from leastward.tool_schema import tool_schema as ts
 from hypothesis import event, given
 from hypothesis import strategies as st
 from hypothesis_jsonschema import from_schema
+from leastward.biscuit import Fact
+from leastward.tool_schema import tool_schema as ts
 from strategies import edge_integers, edge_numbers, edge_text, json_values, schemas
 
 SERVER_NAME = "s"

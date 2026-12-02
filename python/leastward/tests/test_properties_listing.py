@@ -22,13 +22,13 @@ Usage tips:
 
 import re
 
+from hypothesis import assume, example, given
+from hypothesis import strategies as st
+from jsonschema.validators import validator_for
 from leastward.budgets import InMemoryLedger, spend
 from leastward.caveats import caveats as cv
 from leastward.resource_server import listing
 from leastward.resource_server import resource_server as rs
-from hypothesis import assume, example, given
-from hypothesis import strategies as st
-from jsonschema.validators import validator_for
 from test_properties_compiler import (
     NOW,
     SCHEMA,

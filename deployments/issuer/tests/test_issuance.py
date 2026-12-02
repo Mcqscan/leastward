@@ -21,6 +21,7 @@ Usage tips:
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from conftest import SCHEMA_BY_TOOL_DICT, verify
 from leastward.audit import audit
 from leastward.biscuit import AuthorizationError, AuthorizerBuilder, Fact, Rule
 from leastward.caveats import caveats as cv
@@ -29,7 +30,6 @@ from leastward_issuer.catalog import make_catalog_index_token, make_catalog_toke
 from leastward_issuer.config_loader import load_config
 from leastward_issuer.issuance import issue_token
 from leastward_issuer.policy import get_rights
-from conftest import SCHEMA_BY_TOOL_DICT, verify
 
 RESOURCE_URI = "https://gateway.example/orders/mcp"
 RIGHT_LIST = get_rights(None, [], "orders", ["query_orders", "refund_order"])

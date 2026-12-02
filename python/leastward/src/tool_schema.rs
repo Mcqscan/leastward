@@ -6,6 +6,7 @@
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use biscuit_auth::builder::Term;
 use leastward::authorization::{self, AuthorizeError, AuthorizeOptions, CostDenial, Origin};
 use leastward::canonical::{self, CanonicalJsonError};
 use leastward::compiler;
@@ -17,7 +18,6 @@ use leastward::projection::{self, FactError, Leaf, RequestError};
 use leastward::resource_server::{CALL_COST_REASON, TOO_COSTLY_TEXT};
 use leastward::schema::{self, PathStep};
 use leastward_python_macros::catch_panics;
-use biscuit_auth::builder::Term;
 use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{IntoPyDict, PyBytes, PyDateTime, PyDelta, PySet, PyString};

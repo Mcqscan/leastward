@@ -23,10 +23,10 @@ Usage tips:
 
 import string
 
-from leastward.caveats import caveats as cv
-from leastward.caveats import grammars as gr
 from hypothesis import given
 from hypothesis import strategies as st
+from leastward.caveats import caveats as cv
+from leastward.caveats import grammars as gr
 from reference_grammars import (
     is_address,
     is_address_list,

@@ -32,9 +32,9 @@ import json
 import random
 
 import pytest
-from leastward.tool_schema import tool_schema as ts
 from hypothesis import event, example, given
 from hypothesis import strategies as st
+from leastward.tool_schema import tool_schema as ts
 from strategies import (
     _make_escaper,
     escapers,

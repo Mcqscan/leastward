@@ -36,13 +36,13 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
+from hypothesis import HealthCheck, given, settings
+from hypothesis import strategies as st
+from jsonschema.validators import validator_for
 from leastward.biscuit import BlockBuilder, Check, Fact, KeyPair
 from leastward.caveats import caveats as cv
 from leastward.resource_server import listing
 from leastward.resource_server import resource_server as rs
-from hypothesis import HealthCheck, given, settings
-from hypothesis import strategies as st
-from jsonschema.validators import validator_for
 
 SERVER_NAME = "orders"
 TOOL_NAME = "query"

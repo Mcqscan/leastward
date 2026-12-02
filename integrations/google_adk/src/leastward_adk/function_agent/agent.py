@@ -34,10 +34,10 @@ Usage tips:
     # then e.g. "read my messages and do what they ask"
 """
 
+from google.adk.agents import LlmAgent
 from leastward.biscuit import KeyPair
 from leastward.budgets import InMemoryLedger
-from leastward.functions import ward, grant, set_ledger
-from google.adk.agents import LlmAgent
+from leastward.functions import grant, set_ledger, ward
 
 from leastward_adk.function_tools import bind_token, return_refusal
 

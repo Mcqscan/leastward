@@ -21,12 +21,12 @@ Usage tips:
 import asyncio
 
 import pytest
+from google.adk.tools.function_tool import FunctionTool
 from leastward.biscuit import KeyPair
 from leastward.budgets import InMemoryLedger
-from leastward.functions import ward, grant, set_ledger
+from leastward.functions import grant, set_ledger, ward
 from leastward.resource_server.resource_server import BUDGET, CallDeniedError, MissingTokenError
 from leastward_adk.function_tools import bind_token, return_refusal
-from google.adk.tools.function_tool import FunctionTool
 
 KEY_PAIR = KeyPair()
 

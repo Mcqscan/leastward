@@ -45,13 +45,13 @@ Usage tips:
 import json
 import re
 
+from hypothesis import assume, event, example, given
+from hypothesis import strategies as st
 from leastward.biscuit import BiscuitBuilder, BlockBuilder, Check, DataLogError, KeyPair
 from leastward.caveats import caveats as cv
 from leastward.caveats import decompiler as dc
 from leastward.caveats import errors
 from leastward.tool_schema import tool_schema as ts
-from hypothesis import assume, event, example, given
-from hypothesis import strategies as st
 from strategies import UNSAFE_CHARACTER_LIST, edge_integers, edge_text
 from test_properties_compiler import SCHEMA, SCHEMA_BY_TOOL, compile_or_none, policies
 

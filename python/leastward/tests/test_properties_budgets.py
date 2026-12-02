@@ -43,13 +43,13 @@ Usage tips:
 from datetime import UTC, datetime
 from decimal import Decimal
 
+from hypothesis import event, given
+from hypothesis import strategies as st
 from leastward.biscuit import Biscuit, KeyPair
 from leastward.budgets import InMemoryLedger, spend
 from leastward.caveats import caveats as cv
 from leastward.caveats import json_form
 from leastward.resource_server import resource_server as rs
-from hypothesis import event, given
-from hypothesis import strategies as st
 
 SERVER_NAME = "s"
 TOOL_NAME = "t"

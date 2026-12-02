@@ -59,17 +59,6 @@ from datetime import UTC, datetime, timedelta
 
 import anyio
 import pytest
-from leastward import compression
-from leastward.audit import audit
-from leastward.biscuit import Biscuit, BiscuitBuilder, BlockBuilder
-from leastward.budgets import LedgerUnavailableError
-from leastward.caveats import caveats as cv
-from leastward.resource_server import resource_server as rs
-from leastward_gateway import app as app_module
-from leastward_gateway import upstream as upstream_module
-from leastward_gateway.app import create_app
-from leastward_gateway.config_loader import load_config
-from leastward_gateway.upstream import UpstreamError
 from conftest import (
     AUTHORIZATION_SERVER,
     PROTOCOL_VERSION,
@@ -81,6 +70,17 @@ from conftest import (
     mcp_post,
     read_message,
 )
+from leastward import compression
+from leastward.audit import audit
+from leastward.biscuit import Biscuit, BiscuitBuilder, BlockBuilder
+from leastward.budgets import LedgerUnavailableError
+from leastward.caveats import caveats as cv
+from leastward.resource_server import resource_server as rs
+from leastward_gateway import app as app_module
+from leastward_gateway import upstream as upstream_module
+from leastward_gateway.app import create_app
+from leastward_gateway.config_loader import load_config
+from leastward_gateway.upstream import UpstreamError
 from mcp.server.subscriptions import InMemorySubscriptionBus
 from starlette.testclient import TestClient
 

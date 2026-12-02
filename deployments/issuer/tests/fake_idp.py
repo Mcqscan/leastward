@@ -36,9 +36,9 @@ import time
 from urllib.parse import parse_qs
 
 import uvicorn
-from leastward_issuer.oauth import build_redirect_uri
 from joserfc import jwt
 from joserfc.jwk import RSAKey
+from leastward_issuer.oauth import build_redirect_uri
 from starlette.applications import Starlette
 from starlette.responses import JSONResponse, RedirectResponse
 from starlette.routing import Route

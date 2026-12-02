@@ -11,9 +11,8 @@ from leastward.functions.functions import (
     ArgumentConstraint,
     AsyncWardFunction,
     BoundWardFunction,
-    WardFunction,
     RegistryError,
-    ward,
+    WardFunction,
     grant,
     narrow_by,
     narrow_to,
@@ -21,6 +20,7 @@ from leastward.functions.functions import (
     set_ledger,
     set_trusted_issuers,
     using,
+    ward,
 )
 
 __all__ = [
@@ -34,9 +34,8 @@ __all__ = [
     "ArgumentConstraint",
     "AsyncWardFunction",
     "BoundWardFunction",
-    "WardFunction",
     "RegistryError",
-    "ward",
+    "WardFunction",
     "grant",
     "narrow_by",
     "narrow_to",
@@ -44,4 +43,5 @@ __all__ = [
     "set_ledger",
     "set_trusted_issuers",
     "using",
+    "ward",
 ]

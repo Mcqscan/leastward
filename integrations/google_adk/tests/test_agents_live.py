@@ -50,10 +50,10 @@ import json
 from dataclasses import dataclass
 
 import pytest
-from leastward.biscuit import Biscuit
-from leastward.caveats import decompiler
 from google.adk.runners import InMemoryRunner
 from google.genai import types
+from leastward.biscuit import Biscuit
+from leastward.caveats import decompiler
 
 pytestmark = pytest.mark.live
 

@@ -150,6 +150,7 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 
 import anyio
+from jsonschema.exceptions import best_match
 from leastward.audit import audit
 from leastward.audit.audit import GATEWAY, AuditError, Emitter
 from leastward.budgets import InMemoryLedger, LedgerUnavailableError, decide_and_spend_async
@@ -173,7 +174,6 @@ from leastward.tool_schema.tool_schema import (
     parse_request_body,
     read_call_params,
 )
-from jsonschema.exceptions import best_match
 from mcp.shared.inbound import (
     ERROR_CODE_HTTP_STATUS,
     InboundLadderRejection,
