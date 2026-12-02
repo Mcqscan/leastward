@@ -25,8 +25,9 @@ Implementation details:
       compiled from policies or hand-written. Block keys are random, so a
       token is data: when the file of a case already holds a token whose
       blocks render the same text (`input.blocks`, every block's
-      `block_source`), that token is kept, and generating again changes no
-      file unless a case or the implementation changed.
+      `block_source`) and that the test key signed, that token is kept, and
+      generating again changes no file unless a case, the implementation or
+      the key changed.
     - compressed forms (`compressed`, not written: the kind of text) are
       written as `compressed_token`: the token compressed by
       `compression.compress_token`'s format, without the dictionary, with
@@ -109,7 +110,7 @@ Implementation details:
         token). `audit_expect` (not written) is the part of the event the
         case is meant to show, and `hash_of` (not written) the canonical
         text whose SHA-256 the arguments hash must be.
-    - `spec/vectors/VERSION` (`0.7`), the version of the frozen case list,
+    - `spec/vectors/VERSION` (`0.7.1`), the version of the frozen case list,
       is written by hand, not by this script: once it is set, a change in
       any vector file is a profile change and bumps it.
     - files of a family that are not in the case list are deleted; the
@@ -164,6 +165,7 @@ from leastward.biscuit import (
     AuthorizationError,
     Biscuit,
     BiscuitBuilder,
+    BiscuitValidationError,
     BlockBuilder,
     Fact,
     KeyPair,
@@ -3175,7 +3177,8 @@ class TokenStore:
         key = json.dumps(spec, sort_keys=True)
         source_list = get_block_source_list(build_token(spec))
         old_token = (old_input or {}).get("token")
-        if old_token is not None and old_input.get("blocks") == source_list:
+        if (old_token is not None and old_input.get("blocks") == source_list
+                and is_signed_by_key(old_token)):
             self.token_by_spec.setdefault(key, old_token)
             return old_token, source_list
         if key not in self.token_by_spec:
@@ -3185,6 +3188,15 @@ class TokenStore:
 
 def load_token(token_b64):
     return Biscuit.from_base64(token_b64, PUBLIC_KEY)
+
+
+def is_signed_by_key(token_b64):
+    try:
+        load_token(token_b64)
+    except BiscuitValidationError:
+        return False
+
+    return True
 
 
 def get_resource_fact(resource):

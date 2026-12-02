@@ -1,9 +1,9 @@
 {
   "name": "other_audience_and_outdated",
   "input": {
-    "token": "EuABCnYKC2FkOmNvbXBpbGVyCgdleGFtcGxlCgR0b29sCgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgDIgkKBwiACBICEAIiDgoMCAQSAxiBCBIDGIIIMhAKDgoCCBsSCAiDCBIDGIQIEiQIABIgFjEO6Sx5tVodjf0euxiuQk5tG-GRxrqGgwY9AM0mSiAaQEf8Gr0zBoNrtN0C_I_xd38A4BsA82NRfatVBM71gkXtYOrTFtqbfdVVWluPJq1Ref4QPVsoGQcE3tP3yrjsJQUiIgoglg2F4Z8tZjceMxlqpNz9XtYErB-RAW4Ui0BW5FWzMj0=",
+    "token": "EuABCnYKC2x3OmNvbXBpbGVyCgdleGFtcGxlCgR0b29sCgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgDIgkKBwiACBICEAIiDgoMCAQSAxiBCBIDGIIIMhAKDgoCCBsSCAiDCBIDGIQIEiQIABIgvVNLbkSx9iSRMxEN0gVexgbW8WZ_QzeIxjbKnHM9GWgaQIVScTF-qnRkEXlDBexEtT2dJ6iC27pDwPZWKjTIlh07ZZtxiFWk5aHJ7VXtxUn4N0osqGxJOvAWfU00kH8vtw8iIgogpioKzTyeTwD_Nt1TVu2LbtkI0nMek7K0dgWMRuX1lY4=",
     "blocks": [
-      "ad:compiler(2);\nright(\"example\", \"tool\");\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n"
+      "lw:compiler(2);\nright(\"example\", \"tool\");\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n"
     ],
     "operation": "verify_token",
     "time": "2026-06-01T00:00:00Z",

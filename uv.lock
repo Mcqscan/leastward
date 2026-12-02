@@ -12,11 +12,11 @@ resolution-markers = [
 
 [manifest]
 members = [
-    "agentdiet",
-    "agentdiet-demo-notes-embedded",
-    "agentdiet-demo-notes-server",
-    "agentdiet-gateway",
-    "agentdiet-issuer",
+    "leastward",
+    "leastward-demo-notes-embedded",
+    "leastward-demo-notes-server",
+    "leastward-gateway",
+    "leastward-issuer",
 ]
 
 [[package]]
@@ -60,170 +60,6 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/12/a5/51e2c2da49fb0e2f82ee8df154fb37e2e32222a7cea85cec33919cdda404/ada_url-4.0.0-cp314-cp314-musllinux_1_2_aarch64.whl", hash = "sha256:cc2c47eb1fc2e3fa164c8c64be6a3c63b5d30f72d5ceb3698d31c738bdbe953c", size = 2767953, upload-time = "2026-07-28T19:29:49.343Z" },
     { url = "https://files.pythonhosted.org/packages/12/4e/daa6b344240c9ea7776d211f2875731638d607c32a7f6b66cd3fdec7f2b6/ada_url-4.0.0-cp314-cp314-musllinux_1_2_x86_64.whl", hash = "sha256:f24ac26a6e1c8cb00abfa84426e5419cbe619439d55ba1266db4c67b5af066ad", size = 2877652, upload-time = "2026-07-28T19:29:50.926Z" },
     { url = "https://files.pythonhosted.org/packages/97/f0/3a6bf91fc2e6a0ee808e7fbf0981f7b6bb44b466dbfad19f2d229d32185c/ada_url-4.0.0-cp314-cp314-win_amd64.whl", hash = "sha256:8ad116df43579c0c49dd1807e182137c38a3784927181a26ea4f5d051da155f0", size = 438477, upload-time = "2026-07-28T19:29:52.591Z" },
-]
-
-[[package]]
-name = "agentdiet"
-version = "0.1.0"
-source = { editable = "python/agentdiet" }
-dependencies = [
-    { name = "pydantic" },
-]
-
-[package.optional-dependencies]
-server = [
-    { name = "jsonschema" },
-    { name = "mcp" },
-]
-
-[package.dev-dependencies]
-codegen = [
-    { name = "datamodel-code-generator" },
-    { name = "ruff" },
-]
-dev = [
-    { name = "ada-url" },
-    { name = "datamodel-code-generator" },
-    { name = "hypothesis" },
-    { name = "hypothesis-jsonschema" },
-    { name = "jsonschema" },
-    { name = "mcp" },
-    { name = "pydantic" },
-    { name = "pytest" },
-    { name = "rfc8785" },
-    { name = "ruff" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "jsonschema", marker = "extra == 'server'", specifier = ">=4.26.0" },
-    { name = "mcp", marker = "extra == 'server'", specifier = ">=2.3.0" },
-    { name = "pydantic", specifier = ">=2" },
-]
-provides-extras = ["server"]
-
-[package.metadata.requires-dev]
-codegen = [
-    { name = "datamodel-code-generator", specifier = "==0.100.0" },
-    { name = "ruff", specifier = "==0.16.10" },
-]
-dev = [
-    { name = "ada-url", specifier = "==4.0.0" },
-    { name = "datamodel-code-generator", specifier = "==0.100.0" },
-    { name = "hypothesis", specifier = "==6.170.10" },
-    { name = "hypothesis-jsonschema", specifier = "==0.23.2" },
-    { name = "jsonschema", specifier = ">=4.26.0" },
-    { name = "mcp", specifier = ">=2.3.0" },
-    { name = "pydantic", specifier = ">=2" },
-    { name = "pytest", specifier = ">=8" },
-    { name = "rfc8785", specifier = "==0.1.4" },
-    { name = "ruff", specifier = "==0.16.10" },
-]
-
-[[package]]
-name = "agentdiet-demo-notes-embedded"
-version = "0.1.0"
-source = { virtual = "demo/notes_embedded" }
-dependencies = [
-    { name = "agentdiet", extra = ["server"] },
-    { name = "mcp" },
-    { name = "uvicorn", extra = ["standard"] },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "agentdiet", extras = ["server"], editable = "python/agentdiet" },
-    { name = "mcp", specifier = ">=2.3.0" },
-    { name = "uvicorn", extras = ["standard"], specifier = ">=0.54.0" },
-]
-
-[[package]]
-name = "agentdiet-demo-notes-server"
-version = "0.1.0"
-source = { virtual = "demo/notes_server" }
-dependencies = [
-    { name = "mcp" },
-    { name = "uvicorn", extra = ["standard"] },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "mcp", specifier = ">=2.3.0" },
-    { name = "uvicorn", extras = ["standard"], specifier = ">=0.54.0" },
-]
-
-[[package]]
-name = "agentdiet-gateway"
-version = "0.1.0"
-source = { editable = "deployments/gateway" }
-dependencies = [
-    { name = "agentdiet" },
-    { name = "anyio" },
-    { name = "httpx2" },
-    { name = "jsonschema" },
-    { name = "mcp" },
-    { name = "starlette" },
-    { name = "uvicorn", extra = ["standard"] },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "pytest" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "agentdiet", editable = "python/agentdiet" },
-    { name = "anyio", specifier = ">=4.15.1" },
-    { name = "httpx2", specifier = ">=2.13.1" },
-    { name = "jsonschema", specifier = ">=4.26.0" },
-    { name = "mcp", specifier = ">=2.3.0" },
-    { name = "starlette", specifier = ">=1.8.0" },
-    { name = "uvicorn", extras = ["standard"], specifier = ">=0.54.0" },
-]
-
-[package.metadata.requires-dev]
-dev = [{ name = "pytest", specifier = ">=9.1.1" }]
-
-[[package]]
-name = "agentdiet-issuer"
-version = "0.1.0"
-source = { editable = "deployments/issuer" }
-dependencies = [
-    { name = "agentdiet" },
-    { name = "authlib" },
-    { name = "httpcore2" },
-    { name = "httpx" },
-    { name = "itsdangerous" },
-    { name = "mcp" },
-    { name = "starlette" },
-    { name = "uvicorn", extra = ["standard"] },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "agentdiet-gateway" },
-    { name = "httpx2" },
-    { name = "pytest" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "agentdiet", editable = "python/agentdiet" },
-    { name = "authlib", specifier = ">=1.9.1" },
-    { name = "httpcore2", specifier = ">=2.16.0" },
-    { name = "httpx", specifier = ">=0.28.1" },
-    { name = "itsdangerous", specifier = ">=2.2.0" },
-    { name = "mcp", specifier = ">=2.3.0" },
-    { name = "starlette", specifier = ">=1.8.0" },
-    { name = "uvicorn", extras = ["standard"], specifier = ">=0.54.0" },
-]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "agentdiet-gateway", editable = "deployments/gateway" },
-    { name = "httpx2", specifier = ">=2.13.1" },
-    { name = "pytest", specifier = ">=9.1.1" },
 ]
 
 [[package]]
@@ -931,6 +767,170 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/19/74/a633ee74eb36c44aa6d1095e7cc5569bebf04342ee146178e2d36600708b/jsonschema_specifications-2025.9.1.tar.gz", hash = "sha256:b540987f239e745613c7a9176f3edb72b832a4ac465cf02712288397832b5e8d", size = 32855, upload-time = "2025-09-08T01:34:59.186Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/41/45/1a4ed80516f02155c51f51e8cedb3c1902296743db0bbc66608a0db2814f/jsonschema_specifications-2025.9.1-py3-none-any.whl", hash = "sha256:98802fee3a11ee76ecaca44429fda8a41bff98b00a0f2838151b113f210cc6fe", size = 18437, upload-time = "2025-09-08T01:34:57.871Z" },
+]
+
+[[package]]
+name = "leastward"
+version = "0.1.0"
+source = { editable = "python/leastward" }
+dependencies = [
+    { name = "pydantic" },
+]
+
+[package.optional-dependencies]
+server = [
+    { name = "jsonschema" },
+    { name = "mcp" },
+]
+
+[package.dev-dependencies]
+codegen = [
+    { name = "datamodel-code-generator" },
+    { name = "ruff" },
+]
+dev = [
+    { name = "ada-url" },
+    { name = "datamodel-code-generator" },
+    { name = "hypothesis" },
+    { name = "hypothesis-jsonschema" },
+    { name = "jsonschema" },
+    { name = "mcp" },
+    { name = "pydantic" },
+    { name = "pytest" },
+    { name = "rfc8785" },
+    { name = "ruff" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "jsonschema", marker = "extra == 'server'", specifier = ">=4.26.0" },
+    { name = "mcp", marker = "extra == 'server'", specifier = ">=2.3.0" },
+    { name = "pydantic", specifier = ">=2" },
+]
+provides-extras = ["server"]
+
+[package.metadata.requires-dev]
+codegen = [
+    { name = "datamodel-code-generator", specifier = "==0.100.0" },
+    { name = "ruff", specifier = "==0.16.10" },
+]
+dev = [
+    { name = "ada-url", specifier = "==4.0.0" },
+    { name = "datamodel-code-generator", specifier = "==0.100.0" },
+    { name = "hypothesis", specifier = "==6.170.10" },
+    { name = "hypothesis-jsonschema", specifier = "==0.23.2" },
+    { name = "jsonschema", specifier = ">=4.26.0" },
+    { name = "mcp", specifier = ">=2.3.0" },
+    { name = "pydantic", specifier = ">=2" },
+    { name = "pytest", specifier = ">=8" },
+    { name = "rfc8785", specifier = "==0.1.4" },
+    { name = "ruff", specifier = "==0.16.10" },
+]
+
+[[package]]
+name = "leastward-demo-notes-embedded"
+version = "0.1.0"
+source = { virtual = "demo/notes_embedded" }
+dependencies = [
+    { name = "leastward", extra = ["server"] },
+    { name = "mcp" },
+    { name = "uvicorn", extra = ["standard"] },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "leastward", extras = ["server"], editable = "python/leastward" },
+    { name = "mcp", specifier = ">=2.3.0" },
+    { name = "uvicorn", extras = ["standard"], specifier = ">=0.54.0" },
+]
+
+[[package]]
+name = "leastward-demo-notes-server"
+version = "0.1.0"
+source = { virtual = "demo/notes_server" }
+dependencies = [
+    { name = "mcp" },
+    { name = "uvicorn", extra = ["standard"] },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "mcp", specifier = ">=2.3.0" },
+    { name = "uvicorn", extras = ["standard"], specifier = ">=0.54.0" },
+]
+
+[[package]]
+name = "leastward-gateway"
+version = "0.1.0"
+source = { editable = "deployments/gateway" }
+dependencies = [
+    { name = "anyio" },
+    { name = "httpx2" },
+    { name = "jsonschema" },
+    { name = "leastward" },
+    { name = "mcp" },
+    { name = "starlette" },
+    { name = "uvicorn", extra = ["standard"] },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "pytest" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "anyio", specifier = ">=4.15.1" },
+    { name = "httpx2", specifier = ">=2.13.1" },
+    { name = "jsonschema", specifier = ">=4.26.0" },
+    { name = "leastward", editable = "python/leastward" },
+    { name = "mcp", specifier = ">=2.3.0" },
+    { name = "starlette", specifier = ">=1.8.0" },
+    { name = "uvicorn", extras = ["standard"], specifier = ">=0.54.0" },
+]
+
+[package.metadata.requires-dev]
+dev = [{ name = "pytest", specifier = ">=9.1.1" }]
+
+[[package]]
+name = "leastward-issuer"
+version = "0.1.0"
+source = { editable = "deployments/issuer" }
+dependencies = [
+    { name = "authlib" },
+    { name = "httpcore2" },
+    { name = "httpx" },
+    { name = "itsdangerous" },
+    { name = "leastward" },
+    { name = "mcp" },
+    { name = "starlette" },
+    { name = "uvicorn", extra = ["standard"] },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "httpx2" },
+    { name = "leastward-gateway" },
+    { name = "pytest" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "authlib", specifier = ">=1.9.1" },
+    { name = "httpcore2", specifier = ">=2.16.0" },
+    { name = "httpx", specifier = ">=0.28.1" },
+    { name = "itsdangerous", specifier = ">=2.2.0" },
+    { name = "leastward", editable = "python/leastward" },
+    { name = "mcp", specifier = ">=2.3.0" },
+    { name = "starlette", specifier = ">=1.8.0" },
+    { name = "uvicorn", extras = ["standard"], specifier = ">=0.54.0" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "httpx2", specifier = ">=2.13.1" },
+    { name = "leastward-gateway", editable = "deployments/gateway" },
+    { name = "pytest", specifier = ">=9.1.1" },
 ]
 
 [[package]]

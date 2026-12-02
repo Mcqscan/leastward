@@ -1,9 +1,9 @@
 {
   "name": "appended_right_does_not_grant",
   "input": {
-    "token": "EpEDCqYCCgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2NoZW1hCgF0CgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgDIgkKBwiACBICEAMiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIYIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnMigKJgoCCBsSBwgFEgMIhwgaFwoFCgMIhwgKCAoGIICcuNgGCgQaAggCMhAKDgoCCBsSCAiICBIDGIkIEiQIABIgjIYaFeoqPY1o9E66Cqano4e0yU_sT8fj-XZDjaf2l6EaQIs5HAQfpZtgZA6sBSvKIdAk9vlljgfr5XYwAk8QIQMw8WlnKfJp6bqPyRhsk6d9gaoi7E-U-6yIsmlXO_CoEg4agwEKGQoFb3RoZXIYAyIOCgwIBBIDGIIIEgMYiggSJAgAEiCGqgfFvHlUO_S6CQ5s1l6-X3_4fpxOim_guSTQy4PGNhpA5RNJJLHHE3yK43Hq_OcRKdyampX0fcGmE6XpOsILx5TzVYqbWI_Bnt7ZHfO-3PYrQU9z-pfC_jUXRE4U9vi7ASIiCiCaWtVzRqSpr5Nb7VX5VkubFeZXQU2ux9pH9rvLOWPA0g==",
+    "token": "EpEDCqYCCgtsdzpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2NoZW1hCgF0CgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgDIgkKBwiACBICEAMiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIYIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnMigKJgoCCBsSBwgFEgMIhwgaFwoFCgMIhwgKCAoGIICcuNgGCgQaAggCMhAKDgoCCBsSCAiICBIDGIkIEiQIABIgLrNnmhcGGEF_FDbAz70hc8beftyEQibuiNX-6qHb87saQAZDFtIOjkiiqrCzZFiKjXu2umm4X5TzRs7idWvegL7E6ev_t7B1tlUTVkKUTgzCrk0l9XFt9FSkS619vH-mvgoagwEKGQoFb3RoZXIYAyIOCgwIBBIDGIIIEgMYiggSJAgAEiB9ZSXpDJb-nfXFk4hAtX7wjEp8I9X2XWoUHYkZ25WeoBpAjEvYKhOJ8JgfKeFG_S_OmOoUMjCuU8r90eZAHC_yOYdte5ALO_lA_Centan-NZeFY-CfdAQVAFahPGlNTKzSAyIiCiCAEN_kEMw4pn-Q0iq4zY-7k5th3vhW5pbMft99L_ObnQ==",
     "blocks": [
-      "ad:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
+      "lw:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
       "right(\"example\", \"other\");\n"
     ],
     "server": "example",

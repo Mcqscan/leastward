@@ -1,7 +1,7 @@
 {
   "name": "listing_catalog",
   "input": {
-    "token": "EooBCiAKB2NhdGFsb2cKB2V4YW1wbGUYAyIKCggIgAgSAxiBCBIkCAASIEZqI-rpHG0M34qBDxGkamrqATnWhV0B8IczQtaq2JwHGkDL5vV84mgqvJfioJc-V0CiK3WZXWYfHJTCydJddwgMt8tqr5qFEIZEpEyQwHgPciCOPyUckUu37VrG7GBRgKcOIiIKIIINkjhLVoxHiHoqD1VoBex8GrRqP8wKMfU-qGwn9RNo",
+    "token": "EooBCiAKB2NhdGFsb2cKB2V4YW1wbGUYAyIKCggIgAgSAxiBCBIkCAASIGGWdyboLlaIIUQR61PIAFcbI285lhyimVmLXtvUZOo7GkA73xlv4gtXMNG8Kp-QacrU2QbXwHRWusx_sECiLOey0dFRxpZFKtswpMnsn5E9fQ0m0CeSg6E1wglNT5vaeEANIiIKIGc85VCcXO54c-DeX_JRhb_-U9wNwGeZOagFRzUuwQ6z",
     "blocks": [
       "catalog(\"example\");\n"
     ],
@@ -119,11 +119,11 @@
       "emitter": {
         "kind": "gateway",
         "name": "https://mcp.example.com",
-        "profile": "0.7"
+        "profile": "0.7.1"
       },
       "token": {
         "revocation_ids": [
-          "cbe6f57ce2682abc97e2a0973e5740a22b75995d661f1c94c2c9d25d77080cb7cb6aaf9a85108644a44c90c0780f72208e3f251c914bb7ed5ac6ec605180a70e"
+          "3bdf196fe20b5730d1bc2a9f9069cad4d906d7c07456bacc7fb040a22ce7b2d1d151c696452adb30a4c9ec9f913d7d0d26d0279283a135c2094d4f9bda78400d"
         ],
         "user": null,
         "issuer_key_id": 7,

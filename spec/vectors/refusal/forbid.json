@@ -1,9 +1,9 @@
 {
   "name": "forbid",
   "input": {
-    "token": "EukDCvwCCgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2NoZW1hCgptY3A6c2VydmVyCghtY3A6dG9vbAoHbWNwOmFyZwoFY291bnQKAXQKDG1jcDpyZXNvdXJjZQobaHR0cHM6Ly9tY3AuZXhhbXBsZS5jb20vbWNwGAYiCQoHCIAIEgIQAyIJCgcIChIDGIEIIg4KDAgEEgMYgggSAxiDCDIlCiMKAggbEggIhAgSAwiFCBoTCgUKAwiFCAoECgIQAgoEGgIIAzIpCicKAggbEiEIhggSAxiCCBIDGIMIEhIqEMpbhvGcrU-3Gl-4cIzweecyLgoqCgIIGxIICIcIEgMYgggSCAiICBIDGIMIEhAIiQgSB0oFCgMYiggSAhAAEAIyKAomCgIIGxIHCAUSAwiLCBoXCgUKAwiLCAoICgYggJy42AYKBBoCCAIyEAoOCgIIGxIICIwIEgMYjQgSJAgAEiCtLwBLe70uIoOzRHgq6irCuNcNvkURBVGfOmCkiYMvZBpA0iYhOm4cWHC4Q5XHvPWIZbUrofkx6LhnIEoow5SrXz447Or3qlqJhwni9wNzElBCGzUHLiTpmgWldVqvNRbqCygBIiIKIKxYqo5_-Xp3CTHOcl-KorgpL2mGwNNhXZ_RggHbNcV_",
+    "token": "EukDCvwCCgtsdzpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2NoZW1hCgptY3A6c2VydmVyCghtY3A6dG9vbAoHbWNwOmFyZwoFY291bnQKAXQKDG1jcDpyZXNvdXJjZQobaHR0cHM6Ly9tY3AuZXhhbXBsZS5jb20vbWNwGAYiCQoHCIAIEgIQAyIJCgcIChIDGIEIIg4KDAgEEgMYgggSAxiDCDIlCiMKAggbEggIhAgSAwiFCBoTCgUKAwiFCAoECgIQAgoEGgIIAzIpCicKAggbEiEIhggSAxiCCBIDGIMIEhIqEMpbhvGcrU-3Gl-4cIzweecyLgoqCgIIGxIICIcIEgMYgggSCAiICBIDGIMIEhAIiQgSB0oFCgMYiggSAhAAEAIyKAomCgIIGxIHCAUSAwiLCBoXCgUKAwiLCAoICgYggJy42AYKBBoCCAIyEAoOCgIIGxIICIwIEgMYjQgSJAgAEiB6QL9fBbuO5SUxU3po1c05bYlJ_5y1cfXiDCaSFm_vChpAmNHoh_6RRjrxSPTRS5KDhhaj2tUrm9tyFkKfZ_xfrek6M4pZRWvD-ZwCm-GghUS8DH-uxFEGLI2voiWL0gDDCigBIiIKIFFPCAjjhSAnQ3eqrJRAyY65tD440f7Z4pxhergMeKfp",
     "blocks": [
-      "ad:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg([\"count\"], 0);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n"
+      "lw:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg([\"count\"], 0);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n"
     ],
     "operation": "call",
     "server": "example",

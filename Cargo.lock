@@ -9,41 +9,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
-name = "agentdiet"
-version = "0.0.0"
-dependencies = [
- "biscuit-auth",
- "miniz_oxide",
- "prost",
- "regex",
- "ryu",
- "schemars",
- "serde_json",
- "sha2 0.10.9",
-]
-
-[[package]]
-name = "agentdiet-python"
-version = "0.0.0"
-dependencies = [
- "agentdiet",
- "agentdiet-python-macros",
- "biscuit-auth",
- "num-bigint",
- "pyo3",
- "ryu",
-]
-
-[[package]]
-name = "agentdiet-python-macros"
-version = "0.0.0"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
 name = "aho-corasick"
 version = "1.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -439,6 +404,41 @@ name = "itoa"
 version = "1.0.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
+
+[[package]]
+name = "leastward"
+version = "0.0.0"
+dependencies = [
+ "biscuit-auth",
+ "miniz_oxide",
+ "prost",
+ "regex",
+ "ryu",
+ "schemars",
+ "serde_json",
+ "sha2 0.10.9",
+]
+
+[[package]]
+name = "leastward-python"
+version = "0.0.0"
+dependencies = [
+ "biscuit-auth",
+ "leastward",
+ "leastward-python-macros",
+ "num-bigint",
+ "pyo3",
+ "ryu",
+]
+
+[[package]]
+name = "leastward-python-macros"
+version = "0.0.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
 
 [[package]]
 name = "libc"

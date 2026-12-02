@@ -1,10 +1,10 @@
 {
   "name": "declaration_without_presence_check_no_ledger",
   "input": {
-    "token": "EpEDCqYCCgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2NoZW1hCgF0CgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgDIgkKBwiACBICEAMiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIYIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnMigKJgoCCBsSBwgFEgMIhwgaFwoFCgMIhwgKCAoGIICcuNgGCgQaAggCMhAKDgoCCBsSCAiICBIDGIkIEiQIABIg8c0Iw0SlIyYjKDxNG4KhBD1ku4ZF2-YeGYwxGXeu7nQaQLEfhHrglieVYgaye1mngaAxdc3BQuHgMkSgnqYiIUGZfOqJrsJU449uEhjTsum1_YDIFdowHbpjU3EggpFawwsamAEKLgoJYWQ6YnVkZ2V0CgVjYWxscxgDIhgKFgiKCBIDGIIIEgMYgwgSAxiLCBICEAESJAgAEiANjnKW7v9V28z3rXeKPCStaTg0i5DZvS452cuMMMwmJBpAaVYbxNGaq3LclTUOcoeGJ7F-cMEjCP0u4mt2zshh157TEN3JarMxQ0JN_ecUs6EEiFW11L_E8qlU2oDZ2qUSASIiCiBqGn0zzw2QhffcPvqXgVtjB53LDi8z1AeeC_i_JyfopA==",
+    "token": "EpEDCqYCCgtsdzpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2NoZW1hCgF0CgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgDIgkKBwiACBICEAMiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIYIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnMigKJgoCCBsSBwgFEgMIhwgaFwoFCgMIhwgKCAoGIICcuNgGCgQaAggCMhAKDgoCCBsSCAiICBIDGIkIEiQIABIgoHnaXJWP5h1QMAkS5oXp0Z2plsZ3d7esn5BmthrK0SwaQIE8fDxE-utjg6oqFyFX0jmBQ_cPCw2R8Evo1A6FsMgP_0plwGioK_I99I6hus0P9XV6la3F-j-gnYTKNzr3swQamAEKLgoJbHc6YnVkZ2V0CgVjYWxscxgDIhgKFgiKCBIDGIIIEgMYgwgSAxiLCBICEAESJAgAEiCIx_KF1GeUcjAYbH07pbv2VCD6iI9IpYVMYvqrERNQCBpA2hkStyWAZqw6f4ZCSCdwq4iLcQ_jkDnFZlHEMkI3XC5iGPHgFTNnUqHGeU0z-9XN6U5a6yXCoImcENfzQibzBCIiCiB-tsOYZJsXKVdGSEm24ZI3YmvmBQng5hlAVqw9FhhfsQ==",
     "blocks": [
-      "ad:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
-      "ad:budget(\"example\", \"tool\", \"calls\", 1);\n"
+      "lw:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
+      "lw:budget(\"example\", \"tool\", \"calls\", 1);\n"
     ],
     "server": "example",
     "tool": "tool",

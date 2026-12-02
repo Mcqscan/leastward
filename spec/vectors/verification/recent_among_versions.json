@@ -1,9 +1,9 @@
 {
   "name": "recent_among_versions",
   "input": {
-    "token": "Eq4BCkQKC2FkOmNvbXBpbGVyCgdleGFtcGxlCgR0b29sGAMiCQoHCIAIEgIQAiIJCgcIgAgSAhADIg4KDAgEEgMYgQgSAxiCCBIkCAASIGVZ4cYqwoNuyxjj4MoXFO73S-bToCHCsSudP93WfDPVGkBTLRwrG8mQQTvRNrtDbjC-9AOdP19veLrc7xPvMtiS3hM3mYqGIoPCfu2bSPxz9WPp8AEBBZV7Y1TBWW-hlVoJIiIKIPLppqI63m-qxSV9tXPPLZc-LpcF4yeZWHsNzuyjYAkw",
+    "token": "Eq4BCkQKC2x3OmNvbXBpbGVyCgdleGFtcGxlCgR0b29sGAMiCQoHCIAIEgIQAiIJCgcIgAgSAhADIg4KDAgEEgMYgQgSAxiCCBIkCAASIBPXbmdWNPC9d_Ci193yl4KBt_WSKyFdxetQa8wOEydeGkBLIcA88j-4trmydlhGamKaFUz5TLJz76IBlf_UfdL4RWTW9-TePjZGD4mQBfpm7NLqpzLZj2hb2RItSLlxqBoPIiIKIFh26N8nwKpVpgyq-dZ6DF19ieCgf-WZa07I41tDhZ_b",
     "blocks": [
-      "ad:compiler(2);\nad:compiler(3);\nright(\"example\", \"tool\");\n"
+      "lw:compiler(2);\nlw:compiler(3);\nright(\"example\", \"tool\");\n"
     ],
     "operation": "verify_token",
     "time": "2026-06-01T00:00:00Z",

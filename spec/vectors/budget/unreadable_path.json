@@ -1,9 +1,9 @@
 {
   "name": "unreadable_path",
   "input": {
-    "token": "EtABCmYKC2FkOmNvbXBpbGVyCgdleGFtcGxlCgR0b29sCglhZDpidWRnZXQKBmFtb3VudBgDIgkKBwiACBICEAMiDgoMCAQSAxiBCBIDGIIIIhgKFgiDCBIDGIEIEgMYgggSAxiECBICEAUSJAgAEiDC1QFeFmyLXX5q7llMPxMdSC86PmcWgoKHqu8GNwC6OxpAa_13EUWzXLi6jksStgtWAM9VCMicw5BVEegN1SqL9_74LIUVVxGlIJgw_ZqxKMrZ42o6iQJRKcYCwyYzKZRzACIiCiB4A7bMBRcqNDdi8y02kPMUyyDd7ThKKjuY3PQ_czs5BA==",
+    "token": "EtABCmYKC2x3OmNvbXBpbGVyCgdleGFtcGxlCgR0b29sCglsdzpidWRnZXQKBmFtb3VudBgDIgkKBwiACBICEAMiDgoMCAQSAxiBCBIDGIIIIhgKFgiDCBIDGIEIEgMYgggSAxiECBICEAUSJAgAEiBL9UlO1AJ9dAfZ0mcEhpwkt-Zf-Pf3F_ErezT8UBwMcBpARMe1cyNlcJmOdf835wt8tz8otRl6tFVU0zXDjcfdSi1wQz86AoPZxTm6FfwoeEzLi1ZX28XyM8n_yggemAMcCCIiCiB87X0N8mOdjZi5jKlxikpHWiPzPICQzNZFmHDkTuJK_w==",
     "blocks": [
-      "ad:compiler(3);\nright(\"example\", \"tool\");\nad:budget(\"example\", \"tool\", \"amount\", 5);\n"
+      "lw:compiler(3);\nright(\"example\", \"tool\");\nlw:budget(\"example\", \"tool\", \"amount\", 5);\n"
     ],
     "server": "example",
     "tool": "tool",

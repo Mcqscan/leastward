@@ -9,63 +9,6 @@ resolution-markers = [
 ]
 
 [[package]]
-name = "agentdiet"
-version = "0.1.0"
-source = { editable = "../../python/agentdiet" }
-dependencies = [
-    { name = "pydantic" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "jsonschema", marker = "extra == 'server'", specifier = ">=4.26.0" },
-    { name = "mcp", marker = "extra == 'server'", specifier = ">=2.3.0" },
-    { name = "pydantic", specifier = ">=2" },
-]
-provides-extras = ["server"]
-
-[package.metadata.requires-dev]
-codegen = [
-    { name = "datamodel-code-generator", specifier = "==0.100.0" },
-    { name = "ruff", specifier = "==0.16.10" },
-]
-dev = [
-    { name = "ada-url", specifier = "==4.0.0" },
-    { name = "datamodel-code-generator", specifier = "==0.100.0" },
-    { name = "hypothesis", specifier = "==6.170.10" },
-    { name = "hypothesis-jsonschema", specifier = "==0.23.2" },
-    { name = "jsonschema", specifier = ">=4.26.0" },
-    { name = "mcp", specifier = ">=2.3.0" },
-    { name = "pydantic", specifier = ">=2" },
-    { name = "pytest", specifier = ">=8" },
-    { name = "rfc8785", specifier = "==0.1.4" },
-    { name = "ruff", specifier = "==0.16.10" },
-]
-
-[[package]]
-name = "agentdiet-agentdojo"
-version = "0.1.0"
-source = { editable = "." }
-dependencies = [
-    { name = "agentdiet" },
-    { name = "agentdojo" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "pytest" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "agentdiet", editable = "../../python/agentdiet" },
-    { name = "agentdojo", git = "https://github.com/ethz-spylab/agentdojo?rev=089ed468cf3ed0322acc66b0211f26d9d90dbf60" },
-]
-
-[package.metadata.requires-dev]
-dev = [{ name = "pytest", specifier = ">=9.1.1" }]
-
-[[package]]
 name = "agentdojo"
 version = "0.1.35"
 source = { git = "https://github.com/ethz-spylab/agentdojo?rev=089ed468cf3ed0322acc66b0211f26d9d90dbf60#089ed468cf3ed0322acc66b0211f26d9d90dbf60" }
@@ -1151,6 +1094,63 @@ sdist = { url = "https://files.pythonhosted.org/packages/90/e9/a1828d873c6ccc2bc
 wheels = [
     { url = "https://files.pythonhosted.org/packages/52/9e/f263c4a2516698dec716fbdd80eee963bac3a88dfba2a1aa29e0b15c3d6b/langsmith-0.15.0-py3-none-any.whl", hash = "sha256:d6f7aa67e4c984ce7c7b6a1bdb7fc50ce3caaca032b42805f0f6a2d6458f42be", size = 1006779, upload-time = "2026-11-17T12:37:17.954Z" },
 ]
+
+[[package]]
+name = "leastward"
+version = "0.1.0"
+source = { editable = "../../python/leastward" }
+dependencies = [
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "jsonschema", marker = "extra == 'server'", specifier = ">=4.26.0" },
+    { name = "mcp", marker = "extra == 'server'", specifier = ">=2.3.0" },
+    { name = "pydantic", specifier = ">=2" },
+]
+provides-extras = ["server"]
+
+[package.metadata.requires-dev]
+codegen = [
+    { name = "datamodel-code-generator", specifier = "==0.100.0" },
+    { name = "ruff", specifier = "==0.16.10" },
+]
+dev = [
+    { name = "ada-url", specifier = "==4.0.0" },
+    { name = "datamodel-code-generator", specifier = "==0.100.0" },
+    { name = "hypothesis", specifier = "==6.170.10" },
+    { name = "hypothesis-jsonschema", specifier = "==0.23.2" },
+    { name = "jsonschema", specifier = ">=4.26.0" },
+    { name = "mcp", specifier = ">=2.3.0" },
+    { name = "pydantic", specifier = ">=2" },
+    { name = "pytest", specifier = ">=8" },
+    { name = "rfc8785", specifier = "==0.1.4" },
+    { name = "ruff", specifier = "==0.16.10" },
+]
+
+[[package]]
+name = "leastward-agentdojo"
+version = "0.1.0"
+source = { editable = "." }
+dependencies = [
+    { name = "agentdojo" },
+    { name = "leastward" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "pytest" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "agentdojo", git = "https://github.com/ethz-spylab/agentdojo?rev=089ed468cf3ed0322acc66b0211f26d9d90dbf60" },
+    { name = "leastward", editable = "../../python/leastward" },
+]
+
+[package.metadata.requires-dev]
+dev = [{ name = "pytest", specifier = ">=9.1.1" }]
 
 [[package]]
 name = "markdown-it-py"

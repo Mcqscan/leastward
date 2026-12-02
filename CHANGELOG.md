@@ -8,6 +8,29 @@ changes are grouped by subproject, then by type (Added, Changed, Removed,
 Fixed, Security). Each entry says what now behaves differently and why it
 matters; the commits hold the implementation details.
 
+## 2026-12-02
+
+### Repository
+
+#### Changed
+
+- AgentDiet is renamed Leastward (formerly AgentDiet; the old name is
+  crowded, the new one can be registered as a trademark). Every package,
+  crate, module, path and text follows: `leastward`, `leastward-gateway`,
+  `leastward-issuer` and the others; the Datalog prefix `lw:` instead of
+  `ad:`; the environment variables `LW_*` instead of `AD_*` and
+  `LEASTWARD_*` instead of `AGENTDIET_*`; the Docker services `lw-issuer`,
+  `lw-gateway` and `lw-studio-frontend`, the compose project
+  `leastward-demo` and the Keycloak realm `leastward`; the issuer's
+  session cookie `lw_issuer_session`; the gateway's request ids `lw-<n>`.
+  The functions mode's decorator is `@ward` (`WardFunction`,
+  `AsyncWardFunction`, `BoundWardFunction`). The long tests' systemd unit
+  is `leastward-long-tests`, its state in `~/.cache/leastward-long-tests`.
+  Tokens of earlier versions are not read: profile 0.7.1.
+- `.git-blame-ignore-revs` lists the rename's commits; `git config
+  blame.ignoreRevsFile .git-blame-ignore-revs` makes local blame skip them,
+  as GitHub does.
+
 ## 2026-12-01
 
 ### rust/agentdiet

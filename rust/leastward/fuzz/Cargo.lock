@@ -9,30 +9,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
-name = "agentdiet"
-version = "0.0.0"
-dependencies = [
- "biscuit-auth",
- "miniz_oxide",
- "prost",
- "regex",
- "ryu",
- "schemars",
- "serde_json",
- "sha2 0.10.9",
-]
-
-[[package]]
-name = "agentdiet-fuzz"
-version = "0.0.0"
-dependencies = [
- "agentdiet",
- "libfuzzer-sys",
- "serde_json",
- "sha2 0.10.9",
-]
-
-[[package]]
 name = "aho-corasick"
 version = "1.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -485,6 +461,30 @@ checksum = "1c00acbd29eabad4a2392fa0e921c874934dbbf4194312ad20f04a0ed67a3cb3"
 dependencies = [
  "getrandom 0.4.3",
  "libc",
+]
+
+[[package]]
+name = "leastward"
+version = "0.0.0"
+dependencies = [
+ "biscuit-auth",
+ "miniz_oxide",
+ "prost",
+ "regex",
+ "ryu",
+ "schemars",
+ "serde_json",
+ "sha2 0.10.9",
+]
+
+[[package]]
+name = "leastward-fuzz"
+version = "0.0.0"
+dependencies = [
+ "leastward",
+ "libfuzzer-sys",
+ "serde_json",
+ "sha2 0.10.9",
 ]
 
 [[package]]

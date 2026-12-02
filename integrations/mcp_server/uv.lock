@@ -8,71 +8,6 @@ resolution-markers = [
 ]
 
 [[package]]
-name = "agentdiet"
-version = "0.1.0"
-source = { editable = "../../python/agentdiet" }
-dependencies = [
-    { name = "pydantic" },
-]
-
-[package.optional-dependencies]
-server = [
-    { name = "jsonschema" },
-    { name = "mcp" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "jsonschema", marker = "extra == 'server'", specifier = ">=4.26.0" },
-    { name = "mcp", marker = "extra == 'server'", specifier = ">=2.3.0" },
-    { name = "pydantic", specifier = ">=2" },
-]
-provides-extras = ["server"]
-
-[package.metadata.requires-dev]
-codegen = [
-    { name = "datamodel-code-generator", specifier = "==0.100.0" },
-    { name = "ruff", specifier = "==0.16.10" },
-]
-dev = [
-    { name = "ada-url", specifier = "==4.0.0" },
-    { name = "datamodel-code-generator", specifier = "==0.100.0" },
-    { name = "hypothesis", specifier = "==6.170.10" },
-    { name = "hypothesis-jsonschema", specifier = "==0.23.2" },
-    { name = "jsonschema", specifier = ">=4.26.0" },
-    { name = "mcp", specifier = ">=2.3.0" },
-    { name = "pydantic", specifier = ">=2" },
-    { name = "pytest", specifier = ">=8" },
-    { name = "rfc8785", specifier = "==0.1.4" },
-    { name = "ruff", specifier = "==0.16.10" },
-]
-
-[[package]]
-name = "agentdiet-mcp-server-recipe"
-version = "0.1.0"
-source = { virtual = "." }
-dependencies = [
-    { name = "agentdiet", extra = ["server"] },
-    { name = "mcp" },
-    { name = "uvicorn" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "pytest" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "agentdiet", extras = ["server"], editable = "../../python/agentdiet" },
-    { name = "mcp", specifier = ">=2.3.0" },
-    { name = "uvicorn", specifier = ">=0.54.0" },
-]
-
-[package.metadata.requires-dev]
-dev = [{ name = "pytest", specifier = ">=9.1.1" }]
-
-[[package]]
 name = "annotated-types"
 version = "0.8.0"
 source = { registry = "https://pypi.org/simple" }
@@ -380,6 +315,71 @@ sdist = { url = "https://files.pythonhosted.org/packages/19/74/a633ee74eb36c44aa
 wheels = [
     { url = "https://files.pythonhosted.org/packages/41/45/1a4ed80516f02155c51f51e8cedb3c1902296743db0bbc66608a0db2814f/jsonschema_specifications-2025.9.1-py3-none-any.whl", hash = "sha256:98802fee3a11ee76ecaca44429fda8a41bff98b00a0f2838151b113f210cc6fe", size = 18437, upload-time = "2025-09-08T01:34:57.871Z" },
 ]
+
+[[package]]
+name = "leastward"
+version = "0.1.0"
+source = { editable = "../../python/leastward" }
+dependencies = [
+    { name = "pydantic" },
+]
+
+[package.optional-dependencies]
+server = [
+    { name = "jsonschema" },
+    { name = "mcp" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "jsonschema", marker = "extra == 'server'", specifier = ">=4.26.0" },
+    { name = "mcp", marker = "extra == 'server'", specifier = ">=2.3.0" },
+    { name = "pydantic", specifier = ">=2" },
+]
+provides-extras = ["server"]
+
+[package.metadata.requires-dev]
+codegen = [
+    { name = "datamodel-code-generator", specifier = "==0.100.0" },
+    { name = "ruff", specifier = "==0.16.10" },
+]
+dev = [
+    { name = "ada-url", specifier = "==4.0.0" },
+    { name = "datamodel-code-generator", specifier = "==0.100.0" },
+    { name = "hypothesis", specifier = "==6.170.10" },
+    { name = "hypothesis-jsonschema", specifier = "==0.23.2" },
+    { name = "jsonschema", specifier = ">=4.26.0" },
+    { name = "mcp", specifier = ">=2.3.0" },
+    { name = "pydantic", specifier = ">=2" },
+    { name = "pytest", specifier = ">=8" },
+    { name = "rfc8785", specifier = "==0.1.4" },
+    { name = "ruff", specifier = "==0.16.10" },
+]
+
+[[package]]
+name = "leastward-mcp-server-recipe"
+version = "0.1.0"
+source = { virtual = "." }
+dependencies = [
+    { name = "leastward", extra = ["server"] },
+    { name = "mcp" },
+    { name = "uvicorn" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "pytest" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "leastward", extras = ["server"], editable = "../../python/leastward" },
+    { name = "mcp", specifier = ">=2.3.0" },
+    { name = "uvicorn", specifier = ">=0.54.0" },
+]
+
+[package.metadata.requires-dev]
+dev = [{ name = "pytest", specifier = ">=9.1.1" }]
 
 [[package]]
 name = "mcp"

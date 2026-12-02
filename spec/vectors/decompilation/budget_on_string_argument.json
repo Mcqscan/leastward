@@ -1,7 +1,7 @@
 {
   "name": "budget_on_string_argument",
   "input": {
-    "check": "ad:budget(\"example\", \"tool\", [\"text\"], 5)",
+    "check": "lw:budget(\"example\", \"tool\", [\"text\"], 5)",
     "schemas": [
       {
         "server": "example",

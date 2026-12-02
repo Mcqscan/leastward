@@ -1,7 +1,7 @@
 {
   "name": "user_two",
   "input": {
-    "token": "Eq0BCkMKBWFsaWNlCgNib2IKB2V4YW1wbGUKBHRvb2wYAyIJCgcIChIDGIAIIgkKBwgKEgMYgQgiDgoMCAQSAxiCCBIDGIMIEiQIABIgHhSqeeesA6u2wI6ZP3jJOMgNJNsJgyPqarclpguV3ZgaQNZR55hIemUmZj-EIofCmGWm0HHi42yjifgRsyQ0YfaYFk2Q0tPH_pR0w4tbBuVUriC7wN72grDCEY1RMFWakwciIgoge9Oe2A7__zrNPh0kJnOd7wTk8PkktrmRhd_e6bPXcg0=",
+    "token": "Eq0BCkMKBWFsaWNlCgNib2IKB2V4YW1wbGUKBHRvb2wYAyIJCgcIChIDGIAIIgkKBwgKEgMYgQgiDgoMCAQSAxiCCBIDGIMIEiQIABIgjywC8XFoIyVGujZkKAOZtxS-6EsFAFM6juIc62vPGRgaQCSo-LCc6wr8FBqEC2gfJLBJpC9d77Gaih8qtlnbAa21_5VoO-4OyGGg2otjq-imcFZefavFlMumJ2Ue0zo3BAsiIgog3W0q7yxotnvAYIPuKCKhNtHGl6YmWdkf30GQHKmQ_uA=",
     "blocks": [
       "user(\"alice\");\nuser(\"bob\");\nright(\"example\", \"tool\");\n"
     ],
