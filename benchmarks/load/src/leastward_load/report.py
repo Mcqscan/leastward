@@ -12,8 +12,9 @@ Implementation details:
     - a core result holds `rows`, one per case and thread count; a service
       result holds `clients`, one per client class, and `probe`; both hold
       `metadata` (`machine.get_metadata`). The kind is read from the keys.
-    - outcomes are counted per name (`allowed`, `limit`, `refused`,
-      `unknown_tool`, `http_<status>`, `jsonrpc_error`, `timeout`); the
+    - outcomes are counted per name (`allowed`, `cost`, `too_costly`,
+      `limit`, `refused`, `unknown_tool`, `http_<status>`,
+      `jsonrpc_<code>`, `timeout`); the
       tables show the share of each outcome other than `allowed`.
 
 Usage tips:

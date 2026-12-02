@@ -6,9 +6,10 @@ Intention:
     and one denied call: tool restriction, exact value, enum on a single
     value, per-call integer and number caps (incl. boundary and missing
     argument), date range, every-list-item constraint, prohibition
-    (`reject if`), expiration, stacked attenuation blocks, a conditional
-    grant in the authority block, and a cumulative budget backed by
-    server-side `spent(...)` state.
+    (`reject if`), expiration, stacked attenuation blocks, and a cumulative
+    budget backed by server-side `spent(...)` state. A token holding a rule
+    (here a conditional grant in the authority block) is refused whatever
+    the call, as too costly to evaluate.
 
 Implementation details:
     - caveats are appended as real attenuation blocks
@@ -235,10 +236,10 @@ def test_stacked_blocks(token, arguments_dict, expected):
     assert is_allowed(caveat_token, arguments_dict) is expected
 
 
-@pytest.mark.parametrize(("customer", "expected"), [("alice", True), ("bob", False)])
-def test_conditional_grant(root_key_pair, customer, expected):
-    # grant, not caveat: the authority block derives right(...) only for
-    # alice; the generic `allow if ... right($s, $t)` policy stays unchanged
+@pytest.mark.parametrize("customer", ["alice", "bob"])
+def test_a_rule_makes_the_token_too_costly(root_key_pair, customer):
+    # a conditional grant: the authority block would derive right(...) only
+    # for alice, but the cost estimate refuses every rule
     grant_token = issue_token(
         root_key_pair,
         """
@@ -247,7 +248,10 @@ def test_conditional_grant(root_key_pair, customer, expected):
         """,
         {"server": SERVER_NAME, "tool": TOOL_NAME, "customer": "alice"},
     )
-    assert is_allowed(grant_token, {"customer": customer}) is expected
+    with pytest.raises(AuthorizationError) as raised:
+        ts.authorize_call(grant_token, SERVER_NAME, TOOL_NAME, {"customer": customer},
+                          TOOL_SCHEMA)
+    assert raised.value.cost == "token"
 
 
 BUDGET_CAVEAT = 'check if spent($s), mcp:arg(["amount"], $a), $s + $a <= {budget}'

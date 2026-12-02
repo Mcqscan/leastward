@@ -1,7 +1,7 @@
 {
   "name": "ledger_rule_in_grant",
   "input": {
-    "token": "Es0BCmMKC2x3OmNvbXBpbGVyCgdleGFtcGxlCgR0b29sCglsdzpsZWRnZXIKAXMKAXQYAyIJCgcIgAgSAhADIg4KDAgEEgMYgQgSAxiCCCoXCgcIgwgSAjABEgwIBBIDCIQIEgMIhQgSJAgAEiDOmu3HmP2YSF6Ts0d6jaRoJmJtpIIDMBK7WmABPmgt5xpAYkQDsDbeD6pByww0ttsKmhYEGbV63WnuvEBWiwxkWFfXg9bajp7No4SIplQxGQRSVxu6_nkab_8GpHWsnRn1AiIiCiA46ZtjWvGVU4gFSypF8l4_XOX7CmyBHXGcZLoiFBGKug==",
+    "token": "Es0BCmMKC2x3OmNvbXBpbGVyCgdleGFtcGxlCgR0b29sCglsdzpsZWRnZXIKAXMKAXQYAyIJCgcIgAgSAhADIg4KDAgEEgMYgQgSAxiCCCoXCgcIgwgSAjABEgwIBBIDCIQIEgMIhQgSJAgAEiDwSXxX0wI2wwTOMwwF-DnqPGbU4kk6O481Cb_fTFaJqRpApb5ma7Q3pxclkx2QyoSfx8n3v2DOgRNJTW7MRVpNzxdxfypmiD1F5DO2fuqZzJ_99YAWn1p4W-w4_knOy0wNBSIiCiClxDNOBdORdAMGLTlKSxZlzt8d5A8YfJf0KhPa-9p4xQ==",
     "blocks": [
       "lw:compiler(3);\nright(\"example\", \"tool\");\nlw:ledger(true) <- right($s, $t);\n"
     ],
@@ -11,8 +11,8 @@
   },
   "expected": {
     "outcome": "token_error",
-    "class": "reserved_predicate",
-    "reason": "token grant states lw:ledger, which only a server may; get a new token"
+    "class": "too_costly",
+    "reason": "the token's checks are too costly to evaluate; the token cannot be used"
   },
-  "notes": "A rule deriving lw:ledger in the authority block likewise."
+  "notes": "A rule deriving lw:ledger in the authority block: rejected at the cost step, as every rule, before the reserved predicates are read."
 }

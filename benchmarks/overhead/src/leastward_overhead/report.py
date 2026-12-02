@@ -14,14 +14,14 @@ Implementation details:
     - times are medians, written in µs below 1 ms and in ms above; the
       spread (interquartile range) is in the JSON. A single authorization
       (`ts.authorize_call`, `rs.authorize_call`) over the default
-      authorizer limit (20 ms) is marked `!`, not `rs.decide_call`, which
+      authorizer limit (`ts.AUTHORIZER_MAX_TIME`) is marked `!`, not `rs.decide_call`, which
       runs two; a header line over 8190 bytes too.
     - sizes are given plain and compressed (`leastward.compression`): the
       token's bytes and its header line in each form.
     - measures run again later (`reruns` of the JSON) are named under the
       run's description, with their commit and date.
     - plots (`--plots`) need the `plots` dependency group (matplotlib);
-      PNGs next to the JSON, light background, log scales, the 20 ms and
+      PNGs next to the JSON, light background, log scales, the time and
       8190-byte limits drawn as dashed lines. Small multiples for the
       constraint types (one series per panel), two series at most
       elsewhere, colors in fixed order.
@@ -132,10 +132,11 @@ def render_metadata(result):
         f"{rerun['metadata']['date']}: {', '.join(rerun['measures'])}."
         for rerun in result.get("reruns", []))
     machine_text += rerun_text
+    limit_text = f"{result['limits']['authorizer_max_time_us'] / 1000:g} ms"
     settings_text = (f"Medians of {settings['repeat']} runs of at least "
                      f"{settings['min_time'] * 1000:.0f} ms each, after a warm-up; spreads "
                      "(quartiles, min, max) in the JSON. `!`: one authorization over the default "
-                     "authorizer time limit (20 ms), or a header line over 8190 bytes.")
+                     f"authorizer time limit ({limit_text}), or a header line over 8190 bytes.")
     return f"{machine_text}\n\n{settings_text}"
 
 
@@ -174,7 +175,7 @@ def render_constraint_grid(result):
             limit_text += f"; {refused[0]['constraints']}: `{refused[0]['error']}`"
         table_row_list.append([f"`{type_name}`", *cell_list, limit_text])
     return make_table(["type", *[str(count) for count in count_list],
-                       "largest compiled; first refused"], table_row_list)
+                       "largest authorized; first refused"], table_row_list)
 
 
 def render_constraint_detail(result):
@@ -444,7 +445,7 @@ def write_plots(result, output_dir):
                   markersize=4)
         axes.set_title(type_name, fontsize=9, color=INK_COLOR)
         _style_axes(axes, "constraints", "ms")
-        _draw_limit(axes, limit_ms, "20 ms")
+        _draw_limit(axes, limit_ms, f"{limit_ms:g} ms")
         axes.label_outer()
     for axes in list(axes_grid.flat)[len(type_list):]:
         axes.set_visible(False)
@@ -463,7 +464,7 @@ def write_plots(result, output_dir):
             _plot_series(axes, [(row[key], row["timings"][timing_name]["median_us"] / 1000)
                                 for row in result["measures"][measure_name]], color, label)
         _style_axes(axes, key, "ms, allowed call")
-        _draw_limit(axes, limit_ms, "20 ms (per authorization)")
+        _draw_limit(axes, limit_ms, f"{limit_ms:g} ms (per authorization)")
         axes.legend(["ts.authorize_call", "rs.decide_call"], fontsize=8, frameon=False)
     figure.suptitle("Authorization against blocks and tools per grant", color=INK_COLOR)
     figure.tight_layout()

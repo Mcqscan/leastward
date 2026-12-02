@@ -46,14 +46,18 @@ Implementation details:
       otherwise the run stops, since its numbers would measure something
       else.
     - authorizations run with a time limit of 1 s (`MAX_TIME`) so the
-      curves continue past the default 20 ms (`ts.AUTHORIZER_MAX_TIME`);
+      curves continue past the default (`ts.AUTHORIZER_MAX_TIME`, 200 ms);
       a point whose allowed or denied `ts.authorize_call` median exceeds
       the default is flagged `over_default_limit` (the limit bounds each
       authorization; `rs.decide_call` runs two).
-    - pattern grids go up to the largest count the compiler accepts (its
-      cost model), add that count, then record the next one as refused
-      (`cost_limit`). Array grids stop at the first array count the
-      compiler refuses.
+    - pattern grids go up to the largest count whose block the compiler
+      accepts (its cost model) and whose allowed call is within the
+      authorization's estimate (`ts.MAX_AUTHORIZATION_COST`), add that
+      count, then record the next one as refused (`cost_limit` from the
+      compiler, or `cost` from the estimate: the estimate counts every
+      check's scan of the call's facts, which grows with the square of the
+      constraints, and the compiler's model does not). Array grids stop at
+      the first array count the compiler refuses.
     - cost model (`get_cost_model`), from the allowed `ts.authorize_call`
       medians, slopes by least squares. Per pattern type on strings: the
       slope against the constraint count minus the slope of `equals` (a
@@ -262,12 +266,40 @@ def _try_build(case):
     return None
 
 
+def _is_past_budget(case):
+    """Whether the allowed call is denied past the processing-time budget.
+
+    Read from `rs.decide_call`, whose estimate counts the resource server's
+    facts too (`ts.estimate_call` does not).
+    """
+    return _decide(case, case.allowed_arguments).cause == rs.COST
+
+
+def _get_max_authorized_count(constraint_type, max_count):
+    """Return the largest count up to max_count whose allowed call fits the budget.
+
+    The processing-time budget of an authorization (`ts.MAX_AUTHORIZATION_COST`).
+    """
+    low, high = 0, max_count
+    while low < high:
+        middle = (low + high + 1) // 2
+        case = cases.build_constraint_case(constraint_type, middle).build_token()
+        if _is_past_budget(case):
+            high = middle - 1
+        else:
+            low = middle
+
+    return low
+
+
 def _get_pattern_count_list(run, constraint_type):
-    """Return the counts of a pattern type: the grid up to the largest that compiles.
+    """Return the counts of a pattern type: the grid up to the largest that authorizes.
 
     Then that largest count and the next one (refused), in full runs.
     """
     max_count = cv.MAX_PATTERN_COST // cases.get_model_cost(constraint_type)
+    if not run.is_quick:
+        max_count = _get_max_authorized_count(constraint_type, max_count)
     count_list = [count for count in run.grid(CONSTRAINT_COUNT_LIST) if count <= max_count]
     if not run.is_quick:
         count_list += [count for count in (max_count, max_count + 1) if count not in count_list]
@@ -290,6 +322,8 @@ def measure_constraints(run):
                    "model_cost": cases.get_model_cost(constraint_type) * count}
             case = cases.build_constraint_case(constraint_type, count)
             refusal_code = _try_build(case)
+            if refusal_code is None and _is_past_budget(case):
+                refusal_code = "cost"
             if refusal_code is not None:
                 row_list.append({**row, "compiled": False, "error": refusal_code})
                 break

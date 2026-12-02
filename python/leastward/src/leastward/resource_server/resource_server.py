@@ -145,9 +145,13 @@ Implementation details:
       model knows what it may change. Checks the decompiler does not
       recognize are quoted. Messages are deduplicated and joined by
       newlines, at most `REASON_LENGTH` characters (`(and N more)` for the
-      rest). A refusal at the authorizer's limits (the time limit of
-      `max_time`) says the call is too large for the token's checks
-      (`LIMIT_REASON`); one where a check met a value it cannot compare
+      rest). A call whose arguments put the authorization past the
+      processing-time budget says it is too large for the token's checks
+      (`CALL_COST_REASON`, cause `cost`); a token past that budget whatever
+      the call is a token error (`TOO_COSTLY_TEXT`, class `too_costly`); a
+      stop at the time limit of `max_time` says the server is too busy
+      (`LIMIT_REASON`, cause `limit`), a server condition the gateway and
+      the embedded server answer with an error, not a refusal; one where a check met a value it cannot compare
       (a `null` against a bound or a pattern, or a value of another type
       than the check's) says so (`TYPE_ERROR_REASON`: Biscuit aborts, so no
       failed check is reported); both are told by the error's whole message
@@ -214,8 +218,13 @@ REASON_LENGTH = _core.REASON_LENGTH
 OUTDATED_COMPILER_TEXT = _core.OUTDATED_COMPILER_TEXT
 EXPIRED_TEXT = _core.EXPIRED_TEXT
 OTHER_AUDIENCE_TEXT = _core.OTHER_AUDIENCE_TEXT
-# reason of a call denied at the authorizer's time limit
+# reason of a call stopped at the authorizer's time limit: the server is
+# busy, the token and the call are within the processing-time budget
 LIMIT_REASON = _core.LIMIT_REASON
+# reason of a call whose arguments put the authorization past the processing-time budget
+CALL_COST_REASON = _core.CALL_COST_REASON
+# why a token whose checks are past the processing-time budget is rejected
+TOO_COSTLY_TEXT = _core.TOO_COSTLY_TEXT
 # reason of a call whose argument a check cannot compare (Biscuit aborts)
 TYPE_ERROR_REASON = _core.TYPE_ERROR_REASON
 # reason of a call holding a value of no JSON type
@@ -231,9 +240,10 @@ UNTRUSTED_ISSUER = "untrusted_issuer"
 EXPIRED = "expired"
 OTHER_AUDIENCE = "other_audience"
 OUTDATED_COMPILER = "outdated_compiler"
+TOO_COSTLY = "too_costly"
 RESERVED_PREDICATE = "reserved_predicate"
 REJECTION_CLASS_LIST = [MALFORMED_OR_UNTRUSTED, UNTRUSTED_ISSUER, EXPIRED, OTHER_AUDIENCE,
-                        OUTDATED_COMPILER, RESERVED_PREDICATE]
+                        OUTDATED_COMPILER, TOO_COSTLY, RESERVED_PREDICATE]
 
 # causes of a denied call (audit events)
 UNKNOWN_TOOL = "unknown_tool"
@@ -244,10 +254,11 @@ LIMIT = "limit"
 EVALUATION_ERROR = "evaluation_error"
 UNPROJECTABLE = "unprojectable"
 VALIDATION = "validation"
+COST = "cost"
 BUDGET = "budget"
 LEDGER_UNAVAILABLE = "ledger_unavailable"
 DENIAL_CAUSE_LIST = [UNKNOWN_TOOL, SCHEMA_CHANGED, CHECKS, NO_RIGHT, LIMIT, EVALUATION_ERROR,
-                     UNPROJECTABLE, VALIDATION, BUDGET, LEDGER_UNAVAILABLE]
+                     UNPROJECTABLE, VALIDATION, COST, BUDGET, LEDGER_UNAVAILABLE]
 
 # the type of a failed check no compiled shape recognizes
 OTHER_CHECK = "other"

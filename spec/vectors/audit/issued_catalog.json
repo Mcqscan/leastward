@@ -1,7 +1,7 @@
 {
   "name": "issued_catalog",
   "input": {
-    "token": "ErcBCk0KB2NhdGFsb2cKB2V4YW1wbGUKAXQYAyIKCggIgAgSAxiBCDIoCiYKAggbEgcIBRIDCIIIGhcKBQoDCIIICggKBiCsmfPQBgoEGgIIAhIkCAASIKpv3kRZDyqbyWL1uND1Htg2a87jHsxx_rTtY2TauOayGkCwawa8ENZ7iMBSBmaIfkLQ51kCpQMpQcAtZJvUaqzQvM_8Hb4tV7eLmObpY_9qP28fwJu-lUt3yOD1xSbDQlYAIiIKIMvqQoYrQ6pti0q272TemRqlZs-jtpez_ASSp-krK9Qm",
+    "token": "ErcBCk0KB2NhdGFsb2cKB2V4YW1wbGUKAXQYAyIKCggIgAgSAxiBCDIoCiYKAggbEgcIBRIDCIIIGhcKBQoDCIIICggKBiCsmfPQBgoEGgIIAhIkCAASIMRO-eiReuuE0B3ze84UhnmY6Nllb9GD-EPud1hjQVQbGkB2lbtwoTcirRH3EBU0NR6Lz5JS3ivddAITostf-004oH8CoR-GQ-bTkH-xr2omlan3uX4q6_wR-ut5nES_Yi4HIiIKIHplfeDQDSl9FdjUB7HGchY2EZBrWqiYJGqYJQxfbv8C",
     "blocks": [
       "catalog(\"example\");\ncheck if time($t), $t <= 2026-06-01T00:05:00Z;\n"
     ],
@@ -27,11 +27,11 @@
       "emitter": {
         "kind": "issuer",
         "name": "https://issuer.example.com",
-        "profile": "0.7.1"
+        "profile": "0.7.2"
       },
       "token": {
         "revocation_ids": [
-          "b06b06bc10d67b88c0520666887e42d0e75902a5032941c02d649bd46aacd0bccffc1dbe2d57b78b98e6e963ff6a3f6f1fc09bbe954b77c8e0f5c526c3425600"
+          "7695bb70a13722ad11f7101534351e8bcf9252de2bdd740213a2cb5ffb4d38a07f02a11f8643e6d3907fb1af6a2695a9f7b97e2aebfc11faeb799c44bf622e07"
         ],
         "user": null,
         "issuer_key_id": 7,

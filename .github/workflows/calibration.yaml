@@ -1,0 +1,40 @@
+# Calibration of the cost estimate of an authorization (profile section 7.7)
+# on the reference machine, GitHub's Ubuntu runner: runs the calibration
+# grids of benchmarks/overhead (leastward_overhead.calibration), prints the
+# fitted costs next to the core's, and uploads the results (grid points,
+# fitted costs, machine metadata) as an artifact. The costs of the profile
+# are those it fits; changing them is a profile change.
+# It runs by hand only (once the workflow is on main):
+# gh workflow run calibration.yaml --ref <branch>.
+# A few minutes on the runner. It reports and blocks nothing.
+
+name: calibration
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  calibrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: benchmarks/overhead
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
+      # builds the native module of leastward with the runner's Rust
+      - name: Install the overhead benchmarks
+        run: uv sync --locked
+      - name: Fit the costs
+        run: >-
+          uv run python -m leastward_overhead.calibration
+          --machine github-ubuntu-latest
+          --output results/github-ubuntu-latest/calibration.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: calibration
+          path: benchmarks/overhead/results/github-ubuntu-latest/calibration.json

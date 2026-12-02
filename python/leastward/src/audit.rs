@@ -33,6 +33,7 @@ fn denial_cause(text: &str) -> PyResult<DenialCause> {
         DenialCause::EvaluationError,
         DenialCause::Unprojectable,
         DenialCause::Validation,
+        DenialCause::Cost,
         DenialCause::Budget,
         DenialCause::LedgerUnavailable,
     ]
@@ -60,6 +61,7 @@ fn rejection_class(text: &str) -> PyResult<RejectionClass> {
         RejectionClass::Expired,
         RejectionClass::OtherAudience,
         RejectionClass::OutdatedCompiler,
+        RejectionClass::TooCostly,
         RejectionClass::ReservedPredicate,
     ]
     .into_iter()

@@ -1,7 +1,7 @@
 {
   "name": "appended_with_expiry",
   "input": {
-    "token": "Et0ECvADCgtsdzpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2NoZW1hCgptY3A6c2VydmVyCgFzCghtY3A6dG9vbAoBdAoHbWNwOmFyZwoFY291bnQKC21jcDpsaXN0aW5nCgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgGIgkKBwiACBICEAMiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIYIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnMpEBClIKAggbEggIhwgSAwiICBIICIkIEgMIiggaOAoFCgMIiAgKBQoDGIIICgQaAggWChYiFBIFCgMIiggSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBCiwKAggbEhEIiwgSB0oFCgMYjAgSAwiFCBoTCgUKAwiFCAoECgIQZAoEGgIIAgoNCgIIGxIHCI0IEgIwATIoCiYKAggbEgcIBRIDCIoIGhcKBQoDCIoICggKBiCAnLjYBgoEGgIIAjIQCg4KAggbEggIjggSAxiPCBIkCAASIKLUUGx3qjIBfgLIZ4khk7WJ2BSP2gW9mnw7JtNE8OpaGkBU3eYAUk-tnzYsMfEyOlQ8sHo9_Tyo1NRE4aJaWSb5XK4HsioLd8tLAh02i0XO8LT7oooC8eSgNHel-HKjByoFKAEawAEKVBgDMiUKIwoCCBsSCAiECBIDCIUIGhMKBQoDCIUICgQKAhACCgQaAggDMikKJwoCCBsSIQiGCBIDGIIIEgMYgwgSEioQyluG8ZytT7caX7hwjPB55xIkCAASIP6S1djEc8PtXv1DXZo0GHG83ArCF3Jd7DN7osMfmVthGkAnhs05oZvokYryhDgwFlWFN9qSObZu6FcQdjk3ZpzVmYsLiyM_unyPjWgBI-6R-F1kLUfj1OhR6XGzDURZ-9MJKAEa_wIKkgIYBjIlCiMKAggbEggIhAgSAwiFCBoTCgUKAwiFCAoECgIQAgoEGgIIAzIpCicKAggbEiEIhggSAxiCCBIDGIMIEhIqEMpbhvGcrU-3Gl-4cIzweecykQEKUgoCCBsSCAiHCBIDCIgIEggIiQgSAwiKCBo4CgUKAwiICAoFCgMYgggKBBoCCBYKFiIUEgUKAwiKCBIFCgMYgwgSBBoCCBYKBBoCCBgKBBICCAEKLAoCCBsSEQiLCBIHSgUKAxiMCBIDCIUIGhMKBQoDCIUICgQKAhAKCgQaAggCCg0KAggbEgcIjQgSAjABMigKJgoCCBsSBwgFEgMIiggaFwoFCgMIiggKCAoGIJCz89AGCgQaAggCEiQIABIgELtGQ0UaXnBF2iaSQpOg75pLcHZehazxuWveyFW7K-UaQJjrZ6dnpEnn7AnxREe0swF1GNDqpENvrG5OZ6emT9mlff6yjkqz1Q3fjrxnHFMgdaXYaZrgoh8XqZRVzNU8IgQoASIiCiAqTbLGV55qSObSBt0O2ZHuHM6Qk3MabBlkaIXjaIwZfA==",
+    "token": "Et0ECvADCgtsdzpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2NoZW1hCgptY3A6c2VydmVyCgFzCghtY3A6dG9vbAoBdAoHbWNwOmFyZwoFY291bnQKC21jcDpsaXN0aW5nCgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgGIgkKBwiACBICEAMiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIYIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnMpEBClIKAggbEggIhwgSAwiICBIICIkIEgMIiggaOAoFCgMIiAgKBQoDGIIICgQaAggWChYiFBIFCgMIiggSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBCiwKAggbEhEIiwgSB0oFCgMYjAgSAwiFCBoTCgUKAwiFCAoECgIQZAoEGgIIAgoNCgIIGxIHCI0IEgIwATIoCiYKAggbEgcIBRIDCIoIGhcKBQoDCIoICggKBiCAnLjYBgoEGgIIAjIQCg4KAggbEggIjggSAxiPCBIkCAASINW3kngXHwQBI83Kg7-WNCZ1ItuYP1T4jED7CPHZk1YVGkD_6GxfLfv_GggSOD-uoidq6Vwr7vmA1zLc749zK7KQd-Va2pJDmZm1zMppCM4bkqe5HGwL-qvrQP9QfaoI3A4NKAEawAEKVBgDMiUKIwoCCBsSCAiECBIDCIUIGhMKBQoDCIUICgQKAhACCgQaAggDMikKJwoCCBsSIQiGCBIDGIIIEgMYgwgSEioQyluG8ZytT7caX7hwjPB55xIkCAASIBni_aS8VSYoELbrdom09KOp0jqMy7PFco8QtRWLrZ9IGkCZ2Nv0zda0wdipdbEOG95ZvqE9qYPxu3NFQwGisbkmv5aPc_OYvB-gGtXrFFeylNiCnoj1mStpgs0wwFu-fcoMKAEa_wIKkgIYBjIlCiMKAggbEggIhAgSAwiFCBoTCgUKAwiFCAoECgIQAgoEGgIIAzIpCicKAggbEiEIhggSAxiCCBIDGIMIEhIqEMpbhvGcrU-3Gl-4cIzweecykQEKUgoCCBsSCAiHCBIDCIgIEggIiQgSAwiKCBo4CgUKAwiICAoFCgMYgggKBBoCCBYKFiIUEgUKAwiKCBIFCgMYgwgSBBoCCBYKBBoCCBgKBBICCAEKLAoCCBsSEQiLCBIHSgUKAxiMCBIDCIUIGhMKBQoDCIUICgQKAhAKCgQaAggCCg0KAggbEgcIjQgSAjABMigKJgoCCBsSBwgFEgMIiggaFwoFCgMIiggKCAoGIJCz89AGCgQaAggCEiQIABIgepAuU6miCLdCH5fTyIh3Y5y2jtV0TTDD4kZ_ZMCOXiIaQMAD9jvO-oLEIVldAdidYL2t8qd6QtrqpuvdorWMire1eKlyxskVlJG2ua95bReGwJOmVkmbfLnXn2s04ZT0vg4oASIiCiA03Z5RXOvhxeBO9iVbr6wtERH32WyXVA0hs0uZ4CnqNg==",
     "blocks": [
       "lw:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"count\"], $v), $v <= 100 or mcp:listing(true);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
       "check if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\n",
@@ -38,13 +38,13 @@
       "emitter": {
         "kind": "harness",
         "name": "planner",
-        "profile": "0.7.1"
+        "profile": "0.7.2"
       },
       "token": {
         "revocation_ids": [
-          "54dde600524fad9f362c31f1323a543cb07a3dfd3ca8d4d444e1a25a5926f95cae07b22a0b77cb4b021d368b45cef0b4fba28a02f1e4a03477a5f872a3072a05",
-          "2786cd39a19be8918af284383016558537da9239b66ee85710763937669cd5998b0b8b233fba7c8f8d680123ee91f85d642d47e3d4e851e971b30d4459fbd309",
-          "98eb67a767a449e7ec09f14447b4b3017518d0eaa4436fac6e4e67a7a64fd9a57dfeb28e4ab3d50ddf8ebc671c532075a5d8699ae0a21f17a99455ccd53c2204"
+          "ffe86c5f2dfbff1a0812383faea2276ae95c2beef980d732dcef8f732bb29077e55ada92439999b5ccca6908ce1b92a7b91c6c0bfaabeb40ff507daa08dc0e0d",
+          "99d8dbf4cdd6b4c1d8a975b10e1bde59bea13da983f1bb73454301a2b1b926bf968f73f398bc1fa01ad5eb1457b294d8829e88f5992b6982cd30c05bbe7dca0c",
+          "c003f63bcefa82c421595d01d89d60bdadf2a77a42daeaa6ebdda2b58c8ab7b578a972c6c9159491b6b9af796d1786c093a656499b7cb9d79f6b34e194f4be0e"
         ],
         "user": "alice",
         "issuer_key_id": 7,

@@ -198,13 +198,20 @@ Implementation details:
     - `extra_fact_list` carries server-side facts (e.g. `lw:ledger(true)`
       from a server that keeps a budget ledger). Authorizer facts are
       visible to the checks of every token block.
-    - authorizers get explicit limits (`build_authorizer_builder`): biscuit's
-      default `max_time` is 1 ms, which a few regex checks exceed (each costs
-      about 0.1 ms, the pattern being compiled at every evaluation), so
-      denials would depend on the load of the host. `AUTHORIZER_MAX_TIME`
-      bounds the CPU time one authorization may take by default (callers
-      may pass their own `max_time`); `max_facts` and `max_iterations` keep
-      biscuit's defaults. A refusal at a limit
+    - before anything is evaluated, the authorization's cost is estimated
+      (profile section 7.7; `estimate_call`, `estimate_listing`, in
+      hundredths of a microsecond, with `QUERY_COST`, `SCAN_COST`,
+      `BINDING_COST`, `OP_COST`, `INPUT_CHARACTER_COST` and
+      `ELEMENT_COST`) and one past `MAX_AUTHORIZATION_COST` raises `AuthorizationError` with a `cost`
+      attribute: `"call"` (the arguments put it past the processing-time
+      budget) or `"token"` (a token too costly whatever the call: past that
+      budget alone, a rule, a pattern outside the compiler's grammars). The same
+      token always gets the same answer, whatever the load of the host.
+    - authorizers get explicit limits (`build_authorizer_builder`):
+      `AUTHORIZER_MAX_TIME` (200 ms) is a safety net behind the estimate
+      (callers may pass their own `max_time`): Biscuit reads its clock only
+      between evaluation steps, so it cannot bound one check; `max_facts`
+      and `max_iterations` keep biscuit's defaults. A refusal at a limit
       (`is_limit_error`), or where a check met a value it cannot compare
       (`is_type_error`), is told by the kind of biscuit-auth's error, never
       by its text, which quotes the failed checks a holder writes.
@@ -277,10 +284,19 @@ from datetime import timedelta
 
 from leastward import _core
 from leastward._core import (
+    BINDING_COST,
+    ELEMENT_COST,
+    INPUT_CHARACTER_COST,
+    MAX_AUTHORIZATION_COST,
+    OP_COST,
+    QUERY_COST,
+    SCAN_COST,
     authorize_call,
     authorize_listing,
     build_authorizer_builder,
     convert_leaf_value,
+    estimate_call,
+    estimate_listing,
     get_argument_summary,
     get_authorizer_check_list,
     get_authorizer_source,
@@ -381,20 +397,27 @@ class InvalidRequestError(ValueError):
 __all__ = [
     "AUTHORIZER",
     "AUTHORIZER_MAX_TIME",
+    "BINDING_COST",
     "DUPLICATE_NAME",
+    "ELEMENT_COST",
+    "INPUT_CHARACTER_COST",
     "INVALID_DATE_TIME",
     "INVALID_PARAMS",
     "INVALID_REQUEST_CODE_LIST",
     "JSON_TYPE_SET",
     "LIMIT_ERROR_TEXT",
     "MAX_ARGUMENTS_DEPTH",
+    "MAX_AUTHORIZATION_COST",
     "MAX_DEPTH",
     "MAX_SAFE_INTEGER",
     "MIN_COMPILER_VERSION",
     "NUMBER_SCALE",
+    "OP_COST",
     "OUT_OF_RANGE",
     "PROJECTION_ERROR_CODE_LIST",
     "PROJECTION_VERSION",
+    "QUERY_COST",
+    "SCAN_COST",
     "SCHEMA_HASH_LENGTH",
     "SURROGATE",
     "TOO_DEEP",
@@ -408,6 +431,8 @@ __all__ = [
     "authorize_listing",
     "build_authorizer_builder",
     "convert_leaf_value",
+    "estimate_call",
+    "estimate_listing",
     "get_argument_summary",
     "get_authorizer_check_list",
     "get_authorizer_source",

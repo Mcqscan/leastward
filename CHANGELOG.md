@@ -10,6 +10,65 @@ matters; the commits hold the implementation details.
 
 ## 2026-12-02
 
+### rust/leastward
+
+#### Security
+
+- Profile 0.7.2. An authorization is estimated before Biscuit evaluates
+  anything (`cost`) and refused past `MAX_AUTHORIZATION_COST`: a holder
+  could append one hand-written check that took from 0.6 s to 82 s per
+  call (a join of a few dozen facts, thousands of patterns), since
+  Biscuit's time limit is only read between evaluation steps. Tokens
+  holding a rule, or a pattern other than the compiler's grammars, are
+  rejected as `too_costly`; a call past the processing-time budget is
+  denied with cause `cost` and a text telling the agent to send fewer
+  items.
+- Compressed tokens decompress to 128 KiB at most (was 1 MiB): every
+  authorization loads the whole token.
+
+#### Changed
+
+- The authorizer time limit (`AUTHORIZER_MAX_TIME`) is 200 ms (was 20 ms),
+  a safety net behind the estimate, so that tokens within the
+  processing-time budget are no longer refused on a busy host or under a
+  CPU quota. A stop at it
+  reads `the server is too busy to authorize this call; try again later`.
+- The compiler's pattern costs are refitted on the machine the estimate's
+  costs were fitted on: `PATTERN_BASE_COST` 1726 (was 2800),
+  `PATTERN_CHARACTER_COST` 51 (was 36). Blocks near the processing-time
+  budget may compile one way where they compiled the other.
+
+### python/leastward
+
+#### Added
+
+- `ts.estimate_call`, `ts.estimate_listing` and the cost constants;
+  `rs.CALL_COST_REASON`, `rs.TOO_COSTLY_TEXT`, the rejection class
+  `rs.TOO_COSTLY` and the denial cause `rs.COST`. An `AuthorizationError`
+  raised for cost has a `cost` attribute, `call` or `token`.
+
+### deployments/gateway
+
+#### Changed
+
+- A call stopped at the authorizer time limit is answered with HTTP 503
+  and JSON-RPC `-32603` instead of a tool error, as it says nothing about
+  the token; `authorizer_max_time_ms` defaults to 200.
+
+### benchmarks/load
+
+#### Added
+
+- The `join_bomb` case: one check joining 100 facts three times.
+
+### benchmarks/overhead
+
+#### Added
+
+- `leastward_overhead.calibration`: fits the costs of the authorization
+  estimate and the compiler's pattern costs on the machine it runs on, and
+  the `calibration` workflow, run by hand, to fit them on GitHub's runner.
+
 ### Repository
 
 #### Changed

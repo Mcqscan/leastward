@@ -25,10 +25,11 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use leastward::audit::{self, EmitterInfo, Issuance, TokenInfo};
-use leastward::authorization::{self, AuthorizeError, AuthorizeOptions, Origin};
+use leastward::authorization::{self, AuthorizeError, AuthorizeOptions, CostDenial, Origin};
 use leastward::budget::BudgetEntry;
 use leastward::compiler::{self, ToolSchema};
 use leastward::compression;
+use leastward::cost::MAX_AUTHORIZATION_COST;
 use leastward::date;
 use leastward::decompiler::{self, RecognizedCheck};
 use leastward::errors::PolicyError;
@@ -37,7 +38,7 @@ use leastward::json_form;
 use leastward::listing::{self, ListingOptions};
 use leastward::model;
 use leastward::projection::{self, FactError, RequestError};
-use leastward::resource_server::{self, CallDecision, ResourceError, TrustedIssuer};
+use leastward::resource_server::{self, CallDecision, ResourceError, TrustedIssuer, VerifiedToken};
 use leastward::schema::{self, PathStep};
 
 /// The authorizer's time limit in the runner: time limits are a deployment
@@ -384,6 +385,11 @@ fn compilation() {
 }
 
 /// The verified token of an input, after checking its blocks' rendering.
+/// A token with its part of the cost estimate, as verification gives it.
+fn verified(token: &biscuit_auth::Biscuit) -> Result<VerifiedToken, String> {
+    VerifiedToken::new(token.clone()).map_err(|error| error.message)
+}
+
 fn load_token(input: &Value) -> Result<biscuit_auth::Biscuit, String> {
     let text = input.get("token").and_then(Value::as_str).unwrap();
     let token = biscuit_auth::Biscuit::from_base64(text, public_key())
@@ -566,7 +572,7 @@ fn decide_with_ledger(
     now: u64,
 ) -> Result<(CallDecision, CallDecision), String> {
     let decision = resource_server::decide_call(
-        token,
+        &verified(token)?,
         text(input, "server"),
         text(input, "tool"),
         arguments,
@@ -640,7 +646,7 @@ fn budget() {
 /// What `resource_server::authorize_call` says of a denied call.
 fn call_refusal(token: &biscuit_auth::Biscuit, input: &Value) -> Result<Value, String> {
     let outcome = resource_server::authorize_call(
-        token,
+        &verified(token)?,
         text(input, "server"),
         text(input, "tool"),
         input.get("arguments").unwrap(),
@@ -744,6 +750,17 @@ fn authorization() {
                 }
                 object(members)
             }
+            Err(AuthorizeError::TooCostly(denial)) => object(vec![
+                ("decision", Value::string("deny")),
+                ("failed_checks", Value::Array(vec![])),
+                (
+                    "cost",
+                    Value::string(match denial {
+                        CostDenial::Call => "call",
+                        CostDenial::Token(_) => "token",
+                    }),
+                ),
+            ]),
             Err(AuthorizeError::Facts(error)) => return Err(format!("not projected: {error:?}")),
         };
         expect_equal(&actual, expected, "authorization")
@@ -762,7 +779,7 @@ fn refusal() {
         let (resource, now) = (text(input, "resource"), parse_time(text(input, "time")));
         let outcome = if text(input, "operation") == "is_tool_listed" {
             resource_server::is_tool_listed(
-                &token,
+                &verified(&token)?,
                 server,
                 tool,
                 schema,
@@ -778,7 +795,7 @@ fn refusal() {
             })
         } else {
             resource_server::authorize_call(
-                &token,
+                &verified(&token)?,
                 server,
                 tool,
                 input.get("arguments").unwrap(),
@@ -884,7 +901,7 @@ fn listing() {
             })
             .collect();
         let listed = resource_server::get_listed_tool_set(
-            &token,
+            &verified(&token)?,
             server,
             &schema_list,
             text(input, "resource"),
@@ -1086,7 +1103,7 @@ fn audit() {
                     tool_list.iter().map(|(name, _)| name.clone()).collect()
                 } else {
                     resource_server::get_listed_tool_set(
-                        &token,
+                        &verified(&token)?,
                         server,
                         &tool_list,
                         text(input, "resource"),
@@ -1151,5 +1168,78 @@ fn audit() {
             }
         };
         expect_equal(&event, expected.get("event").unwrap(), "event")
+    });
+}
+
+#[test]
+fn cost() {
+    run_family("cost", |input, expected| {
+        let token = load_token(input)?;
+        let options = AuthorizeOptions {
+            extra_fact_list: vec![projection::make_fact(
+                "mcp:resource",
+                vec![biscuit_auth::builder::Term::Str(
+                    text(input, "resource").to_owned(),
+                )],
+            )],
+            ..AuthorizeOptions::at(parse_time(text(input, "time")))
+        };
+        let is_listing = input.get("listing") == Some(&Value::Bool(true));
+        let (server, tool, schema) = (
+            text(input, "server"),
+            text(input, "tool"),
+            input.get("schema").unwrap(),
+        );
+        let cost_text = |denial: &CostDenial| match denial {
+            CostDenial::Call => Value::string("call"),
+            CostDenial::Token(_) => Value::string("token"),
+        };
+        let estimate = if is_listing {
+            authorization::estimate_listing(&token, server, tool, schema, &options)
+        } else {
+            let arguments = input.get("arguments").unwrap();
+            authorization::estimate_call(&token, server, tool, arguments, schema, &options)
+        };
+        let estimate = match estimate {
+            Ok(estimate) => estimate,
+            Err(AuthorizeError::TooCostly(denial)) => {
+                let actual = object(vec![
+                    ("estimate", Value::Null),
+                    ("cost", cost_text(&denial)),
+                ]);
+                return expect_equal(&actual, expected, "cost");
+            }
+            Err(error) => return Err(format!("not estimated: {error:?}")),
+        };
+        let estimate_value = Value::Number(leastward::json::Number::from_json_text(
+            estimate.to_string(),
+        ));
+        if estimate <= MAX_AUTHORIZATION_COST {
+            return expect_equal(
+                &object(vec![("estimate", estimate_value)]),
+                expected,
+                "cost",
+            );
+        }
+
+        let outcome = if is_listing {
+            authorization::authorize_listing(&token, server, tool, schema, &options)
+        } else {
+            let arguments = input.get("arguments").unwrap();
+            authorization::authorize_call(&token, server, tool, arguments, schema, &options)
+        };
+        match outcome {
+            Err(AuthorizeError::TooCostly(denial)) => expect_equal(
+                &object(vec![
+                    ("estimate", estimate_value),
+                    ("cost", cost_text(&denial)),
+                ]),
+                expected,
+                "cost",
+            ),
+            other => Err(format!(
+                "past the processing-time budget, not refused for cost: {other:?}"
+            )),
+        }
     });
 }

@@ -162,5 +162,5 @@
     "stage": "compile",
     "class": "cost_limit"
   },
-  "notes": "No MaxItems: the default bound of 20 items applies, 20 x (2800 + 36 x 2073) = 1548560, over the budget."
+  "notes": "No MaxItems: the default bound of 20 items applies, 20 x (1726 + 51 x 2073 pattern characters) = 2148980, over the budget."
 }

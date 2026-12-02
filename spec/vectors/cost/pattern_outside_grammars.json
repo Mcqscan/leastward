@@ -1,0 +1,101 @@
+{
+  "name": "pattern_outside_grammars",
+  "input": {
+    "token": "EosBCiEKB2V4YW1wbGUKBHRvb2wYAyIOCgwIBBIDGIAIEgMYgQgSJAgAEiA5NhdUJtkFkQ1zG6JIZuUePRI-fRFp9yFzIOkm7jr4sBpAhpi691BMjd4RN0M8n7ufaw1OPagAiS3FB3U4AlgJM33d4RdeeVDhPF9GJxqLwqZOuwF7bqGnOi244W1kfQKjCBqgAQo2CgNhYWEKD14oYXsxMDB9KXsxMDB9JBgDMhwKGgoCCBsaFAoFCgMYgggKBQoDGIMICgQaAggIEiQIABIgyl089OSSKNsDsk6CZeEROCNn4QRufhE1BZ_z-RkwlCQaQJY2vWmtnrpsHracixyeXJYtq38pAWTpY3wSULF3DrFx_qZxuu4zMpZdzV-mTc6P-FQyzXhZfBRcl_pCydqUBgQiIgogGEFBhxpmXEVqB0VVyUcb6Y04Tf4r_RgdGR_KLk3t3lA=",
+    "blocks": [
+      "right(\"example\", \"tool\");\n",
+      "check if \"aaa\".matches(\"^(a{100}){100}$\");\n"
+    ],
+    "server": "example",
+    "tool": "tool",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "free text"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "open",
+            "closed",
+            "shipped"
+          ]
+        },
+        "count": {
+          "type": "integer"
+        },
+        "amount": {
+          "type": "number"
+        },
+        "flag": {
+          "type": "boolean"
+        },
+        "when": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "to": {
+          "type": "string",
+          "format": "email"
+        },
+        "url": {
+          "type": "string",
+          "format": "uri"
+        },
+        "file": {
+          "type": "string"
+        },
+        "branch": {
+          "type": "string"
+        },
+        "strings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "numbers": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "filter": {
+          "type": "object",
+          "properties": {
+            "limit": {
+              "type": "integer"
+            },
+            "region": {
+              "type": "string"
+            }
+          }
+        },
+        "page": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "text"
+      ]
+    },
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp",
+    "listing": true
+  },
+  "expected": {
+    "estimate": null,
+    "cost": "token"
+  },
+  "notes": "A pattern no grammar of the compiler writes: the token is refused."
+}

@@ -1,20 +1,24 @@
 """
 Intention:
     Tests of the load test bench: every token case compiles and its call is
-    decided as expected without load (`light`, `budget` allowed), the core
-    level runs and summarises its samples, the percentiles are nearest-rank,
-    and the service level starts the stub upstream and the gateway and gets
+    decided as expected without load (`light`, `budget` allowed; `bomb`
+    and `join_bomb` rejected as too costly before any check runs), the core level runs
+    and summarises its samples, the percentiles are nearest-rank, and the
+    service level starts the stub upstream and the gateway and gets
     `light` calls allowed through them.
 
 Implementation details:
-    - no timing assertions: `two_blocks` sits at the limit and is not
-      asserted.
+    - timing assertions only where the margin is large (the bombs are
+      rejected in the time reading them takes, a few times less than
+      evaluating them did); `two_blocks` sits at
+      the limit and is not asserted.
     - the service test runs two seconds of load at a low rate.
 
 Usage tips:
     uv run pytest
 """
 
+import time
 from datetime import timedelta
 
 import pytest
@@ -63,8 +67,20 @@ def test_budget_case_fills_the_arrays_to_the_bound(key_pair):
                for value_list in case.arguments_dict.values())
 
 
+@pytest.mark.parametrize("case_name", ["bomb", "join_bomb"])
+def test_bombs_are_rejected_before_any_check_runs(case_name, key_pair):
+    case = build_case(case_name, key_pair, bomb_size=3000, join_size=100)
+    start = time.perf_counter()
+    with pytest.raises(rs.TokenError) as raised:
+        _decide(case, key_pair)
+    assert raised.value.rejection_class == rs.TOO_COSTLY
+    # reading the token, not evaluating it: well under the 110 ms and more
+    # an evaluation of these checks takes
+    assert time.perf_counter() - start < 0.1
+
+
 def test_core_level_runs_and_summarises(key_pair):
-    row_list = core_load.run(["light"], [1, 2], 3, 0, 20)
+    row_list = core_load.run(["light"], [1, 2], 3, 0, 20, 10)
     assert [(row["threads"], row["calls"]) for row in row_list] == [(1, 3), (2, 6)]
     assert row_list[0]["outcomes"] == {"allowed": 3}
     assert "| light | 2 | 6 |" in report.format_core({"metadata": {
@@ -78,7 +94,7 @@ def test_percentiles_are_nearest_rank():
 
 
 def test_service_level_allows_light_calls_through_the_gateway():
-    client_list, probe_dict, _ = service_load.run([ClientSpec("light", "light", 5)], 2, 20)
+    client_list, probe_dict, _ = service_load.run([ClientSpec("light", "light", 5)], 2, 20, 10)
     assert client_list[0]["sent"] == 10
     assert client_list[0]["outcomes"] == {"allowed": 10}
     assert probe_dict["count"] == 200

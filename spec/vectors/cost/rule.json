@@ -1,0 +1,101 @@
+{
+  "name": "rule",
+  "input": {
+    "token": "EosBCiEKB2V4YW1wbGUKBHRvb2wYAyIOCgwIBBIDGIAIEgMYgQgSJAgAEiAzS9f6hkZYGxuy39TaSafci9ray_0HIxIQA8K7pQzzGxpAB6gBsoisiLpNEknMiWvHjmW02EOa-7mN97MpyTJ8UUrQARbRTHAxQIdcCPTiE2QcmcpbhjuIzeUmmwgbpQTgBxqLAQohCgFiCgF4CgFhGAMqFAoICIIIEgMIgwgSCAiECBIDCIMIEiQIABIg6te5OZ9t4g1Y--cfHocRnim_1YZm3i31pjDokcd0eX0aQL91gIirfSs8w73E91sOxt63Wigs4VvdFkN8ssehv-q7vjZWa7mJH89bUtQysjhHRyVe5nngmE8h3NwDyPNBRgYiIgogrS6rOfKo09xBmhn1PPPtRQe5g8rtd_rMvnY1BUyeJMU=",
+    "blocks": [
+      "right(\"example\", \"tool\");\n",
+      "b($x) <- a($x);\n"
+    ],
+    "server": "example",
+    "tool": "tool",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "free text"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "open",
+            "closed",
+            "shipped"
+          ]
+        },
+        "count": {
+          "type": "integer"
+        },
+        "amount": {
+          "type": "number"
+        },
+        "flag": {
+          "type": "boolean"
+        },
+        "when": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "to": {
+          "type": "string",
+          "format": "email"
+        },
+        "url": {
+          "type": "string",
+          "format": "uri"
+        },
+        "file": {
+          "type": "string"
+        },
+        "branch": {
+          "type": "string"
+        },
+        "strings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "numbers": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "filter": {
+          "type": "object",
+          "properties": {
+            "limit": {
+              "type": "integer"
+            },
+            "region": {
+              "type": "string"
+            }
+          }
+        },
+        "page": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "text"
+      ]
+    },
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp",
+    "listing": true
+  },
+  "expected": {
+    "estimate": null,
+    "cost": "token"
+  },
+  "notes": "A rule in any block: the token is refused."
+}

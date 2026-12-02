@@ -3,10 +3,11 @@
 //! `projection`, `schema`, `canonical` and `authorization` modules.
 //! Authorizations release the GIL.
 
+use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use biscuit_auth::builder::Term;
-use leastward::authorization::{self, AuthorizeError, AuthorizeOptions, Origin};
+use leastward::authorization::{self, AuthorizeError, AuthorizeOptions, CostDenial, Origin};
 use leastward::canonical::{self, CanonicalJsonError};
 use leastward::compiler;
 use leastward::date::DateTime;
@@ -14,6 +15,7 @@ use leastward::decimal::Decimal;
 use leastward::decompiler;
 use leastward::json::Value;
 use leastward::projection::{self, FactError, Leaf, RequestError};
+use leastward::resource_server::{CALL_COST_REASON, TOO_COSTLY_TEXT};
 use leastward::schema::{self, PathStep};
 use leastward_python_macros::catch_panics;
 use pyo3::exceptions::{PyTypeError, PyValueError};
@@ -21,8 +23,8 @@ use pyo3::prelude::*;
 use pyo3::types::{IntoPyDict, PyBytes, PyDateTime, PyDelta, PySet, PyString};
 
 use crate::biscuit::{
-    authorization_error, get_token_error, term_to_py, PyAuthorizer, PyAuthorizerBuilder, PyBiscuit,
-    PyCheck, PyFact, PyPolicy,
+    authorization_error, get_token_error, term_to_py, AuthorizationError, PyAuthorizer,
+    PyAuthorizerBuilder, PyBiscuit, PyCheck, PyFact, PyPolicy,
 };
 use crate::convert::{
     invalid_request_error, module_error, projection_error, value_from_py, value_to_py, ConvertError,
@@ -116,6 +118,15 @@ fn authorize_error(py: Python<'_>, error: AuthorizeError) -> PyErr {
     match error {
         AuthorizeError::Facts(error) => fact_error(py, &error),
         AuthorizeError::Denied(error) => authorization_error(py, error),
+        AuthorizeError::TooCostly(denial) => {
+            let (reason, cost) = match denial {
+                CostDenial::Call => (CALL_COST_REASON, "call"),
+                CostDenial::Token(_) => (TOO_COSTLY_TEXT, "token"),
+            };
+            let error = AuthorizationError::new_err(reason);
+            let _ = error.value(py).setattr("cost", cost);
+            error
+        }
     }
 }
 
@@ -186,7 +197,20 @@ pub fn read_options(
         max_time,
         min_compiler_version,
         now: now_from_py(now)?,
+        token_cost: None,
     })
+}
+
+/// The options with the token's part of the cost estimate, when the token
+/// has one (a token the estimate refuses gets its refusal at authorization).
+fn with_token_cost(options: AuthorizeOptions, token: &PyBiscuit) -> AuthorizeOptions {
+    AuthorizeOptions {
+        token_cost: token
+            .verified()
+            .ok()
+            .map(|verified| Arc::clone(&verified.cost)),
+        ..options
+    }
 }
 
 /// A tool name of a Python caller, refused when it holds a surrogate.
@@ -231,6 +255,7 @@ fn authorize_call(
         min_compiler_version,
         now,
     )?;
+    let options = with_token_cost(options, token);
     let token = &token.0;
     let result = py.detach(|| {
         authorization::authorize_call(token, server_name, &tool, &arguments, &schema, &options)
@@ -266,6 +291,7 @@ fn authorize_listing(
         min_compiler_version,
         now,
     )?;
+    let options = with_token_cost(options, token);
     let token = &token.0;
     let result = py.detach(|| {
         authorization::authorize_listing(token, server_name, tool_name, &schema, &options)
@@ -273,6 +299,57 @@ fn authorize_listing(
     });
     result
         .map(|authorizer| PyAuthorizer(authorizer.0))
+        .map_err(|error| authorize_error(py, error))
+}
+
+/// The cost estimate (section 7.7) of `authorize_call` with these
+/// arguments, as an integer in hundredths of a microsecond.
+#[catch_panics]
+#[pyfunction]
+#[pyo3(signature = (token, server_name, tool_name, arguments_dict, schema_dict,
+                    extra_fact_list=None, now=None))]
+#[allow(clippy::too_many_arguments)]
+fn estimate_call(
+    py: Python<'_>,
+    token: &PyBiscuit,
+    server_name: &str,
+    tool_name: &Bound<'_, PyString>,
+    arguments_dict: &Bound<'_, PyAny>,
+    schema_dict: &Bound<'_, PyAny>,
+    extra_fact_list: Option<Vec<PyRef<'_, PyFact>>>,
+    now: Option<&Bound<'_, PyAny>>,
+) -> PyResult<u64> {
+    let tool = tool_name_from_py(py, tool_name)?;
+    let arguments = json_from_py(arguments_dict)?;
+    let schema = json_from_py(schema_dict)?;
+    let options = read_options(extra_fact_list, None, None, None, now)?;
+    let options = with_token_cost(options, token);
+    let token = &token.0;
+    py.detach(|| {
+        authorization::estimate_call(token, server_name, &tool, &arguments, &schema, &options)
+    })
+    .map_err(|error| authorize_error(py, error))
+}
+
+/// The cost estimate (section 7.7) of `authorize_listing`.
+#[catch_panics]
+#[pyfunction]
+#[pyo3(signature = (token, server_name, tool_name, schema_dict, extra_fact_list=None,
+                    now=None))]
+fn estimate_listing(
+    py: Python<'_>,
+    token: &PyBiscuit,
+    server_name: &str,
+    tool_name: &str,
+    schema_dict: &Bound<'_, PyAny>,
+    extra_fact_list: Option<Vec<PyRef<'_, PyFact>>>,
+    now: Option<&Bound<'_, PyAny>>,
+) -> PyResult<u64> {
+    let schema = json_from_py(schema_dict)?;
+    let options = read_options(extra_fact_list, None, None, None, now)?;
+    let options = with_token_cost(options, token);
+    let token = &token.0;
+    py.detach(|| authorization::estimate_listing(token, server_name, tool_name, &schema, &options))
         .map_err(|error| authorize_error(py, error))
 }
 
@@ -559,6 +636,21 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(holds_surrogate, module)?)?;
     module.add_function(wrap_pyfunction!(authorize_call, module)?)?;
     module.add_function(wrap_pyfunction!(authorize_listing, module)?)?;
+    module.add_function(wrap_pyfunction!(estimate_call, module)?)?;
+    module.add_function(wrap_pyfunction!(estimate_listing, module)?)?;
+    module.add(
+        "MAX_AUTHORIZATION_COST",
+        leastward::cost::MAX_AUTHORIZATION_COST,
+    )?;
+    module.add("QUERY_COST", leastward::cost::QUERY_COST)?;
+    module.add("SCAN_COST", leastward::cost::SCAN_COST)?;
+    module.add("BINDING_COST", leastward::cost::BINDING_COST)?;
+    module.add("OP_COST", leastward::cost::OP_COST)?;
+    module.add(
+        "INPUT_CHARACTER_COST",
+        leastward::cost::INPUT_CHARACTER_COST,
+    )?;
+    module.add("ELEMENT_COST", leastward::cost::ELEMENT_COST)?;
     module.add_function(wrap_pyfunction!(get_compiler_check, module)?)?;
     module.add_function(wrap_pyfunction!(is_compiler_check, module)?)?;
     module.add_function(wrap_pyfunction!(get_authorizer_check_list, module)?)?;

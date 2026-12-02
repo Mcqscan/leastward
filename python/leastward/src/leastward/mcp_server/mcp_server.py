@@ -211,7 +211,7 @@ class ServerAuthorization:
             `server_set`.
         authorizer_max_time (timedelta | None): Time limit of one
             authorization (a call, or one tool of a listing); None means
-            `leastward.tool_schema.AUTHORIZER_MAX_TIME` (20 ms).
+            `leastward.tool_schema.AUTHORIZER_MAX_TIME` (200 ms).
             Authorization runs on the event loop, pausing other requests.
         listing_constraint_description (bool): Append the token's
             constraints to the description of each listed tool.
@@ -451,6 +451,9 @@ class _AuthorizationMiddleware:
             raise MCPError(INVALID_PARAMS, f"Unknown tool: {tool_name}")
         if decision.cause in (rs.VALIDATION, rs.LEDGER_UNAVAILABLE):
             return _tool_error_result(decision.reason)
+        # the time limit is a server condition, not a decision on the token
+        if decision.cause == rs.LIMIT:
+            raise MCPError(INTERNAL_ERROR, decision.reason)
         if not decision.is_allowed:
             return _tool_error_result(f"call denied by token: {decision.reason}")
         return await self._call(ctx, call_next, verified)

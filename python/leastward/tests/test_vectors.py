@@ -56,6 +56,12 @@ Implementation details:
         (`ts.get_block_statement_list`) for a case with a token;
       - listing: the tools listed by `rs.get_listed_tool_set`, in input
         order, as `listing.annotate_tool_list` shows them;
+      - cost: `ts.estimate_call` (or `ts.estimate_listing` when `listing` is
+        true) with the resource fact, as an integer `estimate`; past
+        `ts.MAX_AUTHORIZATION_COST`, also the `cost` attribute (`call` or
+        `token`) of the `AuthorizationError` the authorization raises before
+        evaluating anything; a token the estimate refuses has `estimate`
+        null and `cost` `token`;
       - refusal: `rs.authorize_call` (or `rs.is_tool_listed` when
         `operation` says so): `allowed`, `denied` with the reason of
         `CallDeniedError`, `token_error` with the text of `TokenError`, or
@@ -131,7 +137,8 @@ from leastward.tool_schema import tool_schema as ts
 
 VECTOR_DIR = Path(__file__).resolve().parents[3] / "spec" / "vectors"
 FAMILY_LIST = ["normalization", "projection", "compilation", "authorization", "decompilation",
-               "listing", "refusal", "budget", "verification", "rejection", "audit"]
+               "listing", "refusal", "budget", "verification", "rejection", "audit",
+               "cost"]
 CASE_KEY_LIST = ["name", "input", "expected", "notes"]
 
 _KEY_DICT = json.loads((VECTOR_DIR / "keys.json").read_text(encoding="utf-8"))
@@ -517,3 +524,31 @@ def test_audit(case):
 
     # through JSON, as the event is written: compared as a JSON value
     assert json.loads(json.dumps(event)) == expected["event"]
+
+
+@pytest.mark.parametrize("case", load_case_list("cost"))
+def test_cost(case):
+    case_input, expected = case["input"], case["expected"]
+    token = load_token(case_input)
+    option_dict = {"extra_fact_list": [get_resource_fact(case_input["resource"])],
+                   "now": parse_time(case_input["time"])}
+    server, tool, schema = case_input["server"], case_input["tool"], case_input["schema"]
+    try:
+        if case_input.get("listing"):
+            estimate = ts.estimate_listing(token, server, tool, schema, **option_dict)
+        else:
+            estimate = ts.estimate_call(token, server, tool, case_input["arguments"], schema,
+                                        **option_dict)
+    except AuthorizationError as error:
+        assert expected == {"estimate": None, "cost": error.cost}
+        return
+    if estimate <= ts.MAX_AUTHORIZATION_COST:
+        assert expected == {"estimate": estimate}
+        return
+    with pytest.raises(AuthorizationError) as raised:
+        if case_input.get("listing"):
+            ts.authorize_listing(token, server, tool, schema, **option_dict)
+        else:
+            ts.authorize_call(token, server, tool, case_input["arguments"], schema,
+                              **option_dict)
+    assert expected == {"estimate": estimate, "cost": raised.value.cost}

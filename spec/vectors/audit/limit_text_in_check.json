@@ -1,7 +1,7 @@
 {
   "name": "limit_text_in_check",
   "input": {
-    "token": "Et0ECvADCgtsdzpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2NoZW1hCgptY3A6c2VydmVyCgFzCghtY3A6dG9vbAoBdAoHbWNwOmFyZwoFY291bnQKC21jcDpsaXN0aW5nCgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgGIgkKBwiACBICEAMiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIYIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnMpEBClIKAggbEggIhwgSAwiICBIICIkIEgMIiggaOAoFCgMIiAgKBQoDGIIICgQaAggWChYiFBIFCgMIiggSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBCiwKAggbEhEIiwgSB0oFCgMYjAgSAwiFCBoTCgUKAwiFCAoECgIQZAoEGgIIAgoNCgIIGxIHCI0IEgIwATIoCiYKAggbEgcIBRIDCIoIGhcKBQoDCIoICggKBiCAnLjYBgoEGgIIAjIQCg4KAggbEggIjggSAxiPCBIkCAASILZjcmjYIBG6Dd2IQxMsO1XzjBTPQaZsK9uuvYSXlGbOGkAXObjvr5LgExKfNYNg_-HEMOqABEAgnCj-d4W3R_dcxB5jUdzYvxSVJjp79gZIHFGxspnUXxbRUEDKLX5ARpYHKAEasQEKRQogUmVhY2hlZCBEYXRhbG9nIGV4ZWN1dGlvbiBsaW1pdHMYAzIfCg4KAggbEggIiQgSAxiQCAoNCgIIGxIHCI0IEgIwARIkCAASID7zbEPp8wHgr57d17RxptKk-XwSYpj3nwXsOvU5wI_GGkDjZwcuQyw6nbYjyLMUvlZSy8pi5zNe2LqenRFDi-opdWjIdBxGe3TiPGuo6m4AcgXL-glkb9Yd9lfC3DmPvAYFKAEiIgogCkIc6PEf6GNvFHcVZlns2IHf-xxumvnMOuydLcUHBZU=",
+    "token": "Et0ECvADCgtsdzpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2NoZW1hCgptY3A6c2VydmVyCgFzCghtY3A6dG9vbAoBdAoHbWNwOmFyZwoFY291bnQKC21jcDpsaXN0aW5nCgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgGIgkKBwiACBICEAMiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIYIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnMpEBClIKAggbEggIhwgSAwiICBIICIkIEgMIiggaOAoFCgMIiAgKBQoDGIIICgQaAggWChYiFBIFCgMIiggSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBCiwKAggbEhEIiwgSB0oFCgMYjAgSAwiFCBoTCgUKAwiFCAoECgIQZAoEGgIIAgoNCgIIGxIHCI0IEgIwATIoCiYKAggbEgcIBRIDCIoIGhcKBQoDCIoICggKBiCAnLjYBgoEGgIIAjIQCg4KAggbEggIjggSAxiPCBIkCAASIABa-Xga97AA_9cp7BhqfsAdd2-hljXJvf5YSTdx0a2iGkBA5FYF5kjkJM8WuWGoZJvvrvIUOm-TCfHDkgzrtrgxzv1PlZ36772GRHFDn-0EW-f54U9uUS7V09b5qrhMCP4NKAEasQEKRQogUmVhY2hlZCBEYXRhbG9nIGV4ZWN1dGlvbiBsaW1pdHMYAzIfCg4KAggbEggIiQgSAxiQCAoNCgIIGxIHCI0IEgIwARIkCAASIO5gR4Ha0aUsjzn7qtKyS9s13AQBEzXMrrXTQKvajgqtGkCkckVvYgCmTwSELDmAM5-13jewLkvSQslz_nQK229UzwG-Y07XZTu0LpecyFxuYO3nTp9adKKcI6fEQ07ctSUCKAEiIgogWIIqwUCLwwEYmSTlbsrrNyN6fbD8FZDwhnZdcj2vCFw=",
     "blocks": [
       "lw:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"count\"], $v), $v <= 100 or mcp:listing(true);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
       "check if mcp:tool(\"Reached Datalog execution limits\") or mcp:listing(true);\n"
@@ -109,12 +109,12 @@
       "emitter": {
         "kind": "gateway",
         "name": "https://mcp.example.com",
-        "profile": "0.7.1"
+        "profile": "0.7.2"
       },
       "token": {
         "revocation_ids": [
-          "1739b8efaf92e013129f358360ffe1c430ea800440209c28fe7785b747f75cc41e6351dcd8bf1495263a7bf606481c51b1b299d45f16d15040ca2d7e40469607",
-          "e367072e432c3a9db623c8b314be5652cbca62e7335ed8ba9e9d11438bea297568c8741c467b74e23c6ba8ea6e007205cbfa09646fd61df657c2dc398fbc0605"
+          "40e45605e648e424cf16b961a8649befaef2143a6f9309f1c3920cebb6b831cefd4f959dfaefbd864471439fed045be7f9e14f6e512ed5d3d6f9aab84c08fe0d",
+          "a472456f6200a64f04842c3980339fb5de37b02e4bd242c973fe740adb6f54cf01be634ed7653bb42e979cc85c6e60ede74e9f5a74a29c23a7c4434edcb52502"
         ],
         "user": "alice",
         "issuer_key_id": 7,

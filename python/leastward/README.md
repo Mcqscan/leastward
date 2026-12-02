@@ -132,7 +132,7 @@ token = Biscuit.from_bytes(compression.decompress_token(text),
 
 `decompress_token` raises `compression.TokenCompressionError` (a
 `ValueError`) for an unknown version, bad base64, a corrupt stream, or a
-stream that decompresses past 1 MiB. `rs.verify_token` reads both forms.
+stream that decompresses past 128 KiB. `rs.verify_token` reads both forms.
 
 ### Server: authorize a call
 
@@ -167,8 +167,10 @@ Optional arguments:
 - `min_compiler_version`: the oldest compiler version accepted, default
   `ts.MIN_COMPILER_VERSION`.
 - `max_time`: time limit of the authorization (`timedelta`), default
-  `ts.AUTHORIZER_MAX_TIME` (20 ms). The authorization runs without the
-  GIL, so other threads go on meanwhile.
+  `ts.AUTHORIZER_MAX_TIME` (200 ms): a safety net, since an authorization
+  past the processing-time budget
+  (`leastward.resource_server.CALL_COST_REASON`, `TOO_COSTLY_TEXT`) is refused before anything is evaluated. The
+  authorization runs without the GIL, so other threads go on meanwhile.
 
 To inspect the generated Datalog without authorizing:
 
@@ -238,7 +240,10 @@ example.com; send one bare address per item or argument, e.g. name@example.com
 Checks the framework compiles are recognized (`leastward.caveats.decompiler`);
 others are quoted as Datalog. Values are quoted (80 characters at most), the
 reason is capped at 300 characters, and the raw Biscuit error is logged at
-DEBUG. A call that reaches the time limit is told to send fewer items. The
+DEBUG. A call whose arguments put the authorization past the
+processing-time budget is told to send fewer items; a token past it whatever the call is rejected
+as too costly; a call stopped at the time limit (a host far slower than
+expected) gets a server error, not a refusal. The
 error also says why in fields: `cause` (`checks`, `unprojectable`, ...) and
 `failed_check_list` (origin, type, path and message of each failed check).
 The texts are the profile's, byte for byte (section 8.4).
@@ -296,7 +301,7 @@ authorization = ServerAuthorization(
     "https://notes.example/mcp",   # canonical URI of the endpoint
     "https://issuer.example",      # authorization server, in the metadata
     {1: TrustedIssuer("issuer", 1, issuer_public_key, frozenset({"notes"}))})
-    # authorizer_max_time=timedelta(...): optional, default 20 ms
+    # authorizer_max_time=timedelta(...): optional, default 200 ms
     # listing_constraint_description, listing_constraint_keywords (True),
     # listing_constraint_description_max_length (600): constraint-aware listing
     # audit_sink, audit_arguments, audit_fail_closed: audit events, see below

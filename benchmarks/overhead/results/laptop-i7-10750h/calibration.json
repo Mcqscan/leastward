@@ -1,0 +1,269 @@
+{
+  "metadata": {
+    "machine": {
+      "name": "laptop-i7-10750h",
+      "cpu": "Intel(R) Core(TM) i7-10750H CPU @ 2.60GHz",
+      "logical_cpus": 12,
+      "memory_bytes": 16589283328,
+      "cpu_governor": "powersave"
+    },
+    "os": {
+      "platform": "Linux-6.8.0-151-generic-x86_64-with-glibc2.39",
+      "system": "Linux",
+      "release": "6.8.0-151-generic"
+    },
+    "python": {
+      "implementation": "CPython",
+      "version": "3.11.13"
+    },
+    "versions": {
+      "leastward": "0.1.0",
+      "biscuit_rust": "6.0.0"
+    },
+    "git": {
+      "commit": "1baa10ab012d1afbf416001fec91664ec12b0b20",
+      "dirty": true
+    },
+    "date": "2026-11-30T17:48:36+00:00",
+    "settings": {
+      "repeat": 11,
+      "min_time": 0.05,
+      "number": null
+    }
+  },
+  "margin": 1.3,
+  "points": {
+    "op": [
+      {
+        "size": 0,
+        "units": 3,
+        "operations": 3000,
+        "queries": 1000,
+        "scans": 0,
+        "time_us": 1736.5372066473356
+      },
+      {
+        "size": 4,
+        "units": 11,
+        "operations": 11000,
+        "queries": 1000,
+        "scans": 0,
+        "time_us": 3470.2890969259897
+      },
+      {
+        "size": 16,
+        "units": 35,
+        "operations": 35000,
+        "queries": 1000,
+        "scans": 0,
+        "time_us": 8281.433847345761
+      },
+      {
+        "size": 64,
+        "units": 131,
+        "operations": 131000,
+        "queries": 1000,
+        "scans": 0,
+        "time_us": 22185.984545116662
+      }
+    ],
+    "scan": [
+      {
+        "size": 25,
+        "units": 50025,
+        "operations": 0,
+        "queries": 25,
+        "scans": 0,
+        "time_us": 509.77708015125245
+      },
+      {
+        "size": 50,
+        "units": 100050,
+        "operations": 0,
+        "queries": 50,
+        "scans": 0,
+        "time_us": 769.6601201314479
+      },
+      {
+        "size": 100,
+        "units": 200100,
+        "operations": 0,
+        "queries": 100,
+        "scans": 0,
+        "time_us": 1879.3286701838952
+      },
+      {
+        "size": 200,
+        "units": 400200,
+        "operations": 0,
+        "queries": 200,
+        "scans": 0,
+        "time_us": 3361.268320149975
+      }
+    ],
+    "binding": [
+      {
+        "size": 500,
+        "units": 2000,
+        "operations": 6000,
+        "queries": 4,
+        "scans": 2004,
+        "time_us": 867.1824911783915
+      },
+      {
+        "size": 1000,
+        "units": 4000,
+        "operations": 12000,
+        "queries": 4,
+        "scans": 4004,
+        "time_us": 1818.5420911817346
+      },
+      {
+        "size": 2000,
+        "units": 8000,
+        "operations": 24000,
+        "queries": 4,
+        "scans": 8004,
+        "time_us": 3576.8595611210912
+      },
+      {
+        "size": 4000,
+        "units": 16000,
+        "operations": 48000,
+        "queries": 4,
+        "scans": 16004,
+        "time_us": 7066.041311895242
+      }
+    ],
+    "input": [
+      {
+        "size": 1000,
+        "units": 8016,
+        "operations": 24,
+        "queries": 8,
+        "scans": 0,
+        "time_us": 17.78739180008415
+      },
+      {
+        "size": 4000,
+        "units": 32016,
+        "operations": 24,
+        "queries": 8,
+        "scans": 0,
+        "time_us": 23.890294301963877
+      },
+      {
+        "size": 16000,
+        "units": 128016,
+        "operations": 24,
+        "queries": 8,
+        "scans": 0,
+        "time_us": 47.31277280370705
+      },
+      {
+        "size": 32000,
+        "units": 256016,
+        "operations": 24,
+        "queries": 8,
+        "scans": 0,
+        "time_us": 76.55973680084571
+      }
+    ],
+    "element": [
+      {
+        "size": 100,
+        "units": 800,
+        "operations": 24,
+        "queries": 8,
+        "scans": 0,
+        "time_us": 255.2613680018112
+      },
+      {
+        "size": 1000,
+        "units": 8000,
+        "operations": 24,
+        "queries": 8,
+        "scans": 0,
+        "time_us": 2754.74678761384
+      },
+      {
+        "size": 4000,
+        "units": 32000,
+        "operations": 24,
+        "queries": 8,
+        "scans": 0,
+        "time_us": 12410.046538352617
+      },
+      {
+        "size": 8000,
+        "units": 64000,
+        "operations": 24,
+        "queries": 8,
+        "scans": 0,
+        "time_us": 26125.451334301033
+      }
+    ],
+    "pattern": [
+      {
+        "size": 1,
+        "units": 113,
+        "operations": 24,
+        "queries": 8,
+        "scans": 0,
+        "time_us": 463.9964645844884
+      },
+      {
+        "size": 2,
+        "units": 183,
+        "operations": 24,
+        "queries": 8,
+        "scans": 0,
+        "time_us": 697.9741896589985
+      },
+      {
+        "size": 4,
+        "units": 323,
+        "operations": 24,
+        "queries": 8,
+        "scans": 0,
+        "time_us": 1106.1562696500914
+      },
+      {
+        "size": 8,
+        "units": 603,
+        "operations": 24,
+        "queries": 8,
+        "scans": 0,
+        "time_us": 2039.5103096758248
+      },
+      {
+        "size": 16,
+        "units": 1169,
+        "operations": 24,
+        "queries": 8,
+        "scans": 0,
+        "time_us": 3735.8767202909803
+      }
+    ]
+  },
+  "fitted": {
+    "QUERY_COST": 242,
+    "SCAN_COST": 2,
+    "BINDING_COST": 1,
+    "OP_COST": 21,
+    "INPUT_CHARACTER_COST": 1,
+    "ELEMENT_COST": 48,
+    "PATTERN_BASE_COST": 1726,
+    "PATTERN_CHARACTER_COST": 51
+  },
+  "current": {
+    "QUERY_COST": 143,
+    "SCAN_COST": 3,
+    "BINDING_COST": 26,
+    "OP_COST": 5,
+    "INPUT_CHARACTER_COST": 1,
+    "ELEMENT_COST": 2,
+    "PATTERN_BASE_COST": 2800,
+    "PATTERN_CHARACTER_COST": 36
+  }
+}

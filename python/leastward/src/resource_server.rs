@@ -12,7 +12,8 @@ use leastward::errors::{ProjectionCode, ProjectionError};
 use leastward::json::Value;
 use leastward::listing::{self, ListingOptions};
 use leastward::resource_server::{
-    self as rs, CallDenied, FailedCheck, ResourceError, TrustedIssuer, NOT_JSON_REASON,
+    self as rs, CallDenied, FailedCheck, ResourceError, TrustedIssuer, VerifiedToken,
+    NOT_JSON_REASON,
 };
 use leastward_python_macros::catch_panics;
 use pyo3::prelude::*;
@@ -129,7 +130,7 @@ fn resource_error(
             if error.is_missing() {
                 return new_error(py, "MissingTokenError", (error.message.as_str(),));
             }
-            let token = error.token.map(|token| PyBiscuit(*token));
+            let token = error.token.map(|token| PyBiscuit::new(*token));
             let issuer = error
                 .issuer
                 .and_then(|index| issuer_object_list.get(index).cloned());
@@ -156,13 +157,24 @@ fn resource_error(
     }
 }
 
+/// The token with its part of the cost estimate; a Python `TokenError`
+/// (`too_costly`) for a token the estimate refuses.
+fn verified_token<'a>(py: Python<'_>, token: &'a PyBiscuit) -> PyResult<&'a VerifiedToken> {
+    token
+        .verified()
+        .map_err(|error| resource_error(py, ResourceError::Token(error.clone()), &[]))
+}
+
 fn verified<'py>(
-    result: Result<(biscuit_auth::Biscuit, usize), ResourceError>,
+    result: Result<(VerifiedToken, usize), ResourceError>,
     py: Python<'py>,
     issuer_object_list: &[Bound<'py, PyAny>],
 ) -> PyResult<(PyBiscuit, Bound<'py, PyAny>)> {
     match result {
-        Ok((token, index)) => Ok((PyBiscuit(token), issuer_object_list[index].clone())),
+        Ok((token, index)) => Ok((
+            PyBiscuit::from_verified(token),
+            issuer_object_list[index].clone(),
+        )),
         Err(error) => Err(resource_error(py, error, issuer_object_list)),
     }
 }
@@ -217,7 +229,11 @@ fn rs_verify_token<'py>(
 #[pyfunction]
 #[pyo3(signature = (token, now=None))]
 fn rs_is_expired(token: &PyBiscuit, now: Option<&Bound<'_, PyAny>>) -> PyResult<bool> {
-    Ok(rs::is_expired(&token.0, now_from_py(now)?))
+    match token.verified() {
+        Ok(token) => Ok(rs::is_expired(token, now_from_py(now)?)),
+        // a token the estimate refuses cannot be used, expired or not
+        Err(_) => Ok(false),
+    }
 }
 
 fn query<T>(py: Python<'_>, result: Result<T, biscuit_auth::error::Token>) -> PyResult<T> {
@@ -292,7 +308,7 @@ fn rs_get_listed_tool_set<'py>(
 ) -> PyResult<Bound<'py, PySet>> {
     let tool_list = tool_list_from_py(schema_by_tool_name_dict)?;
     let now = now_from_py(now)?;
-    let token = &token.0;
+    let token = verified_token(py, token)?;
     let result = py.detach(|| {
         rs::get_listed_tool_set(token, server_name, &tool_list, resource_uri, max_time, now)
     });
@@ -317,7 +333,7 @@ fn rs_may_use_passthrough(
 ) -> PyResult<bool> {
     let tool_list = tool_list_from_py(schema_by_tool_name_dict)?;
     let now = now_from_py(now)?;
-    let token = &token.0;
+    let token = verified_token(py, token)?;
     py.detach(|| {
         rs::may_use_passthrough(token, server_name, &tool_list, resource_uri, max_time, now)
     })
@@ -343,7 +359,7 @@ fn rs_get_listing_denial<'py>(
 ) -> PyResult<Option<Py<PyAny>>> {
     let schema = json_from_py(schema_dict)?;
     let now = now_from_py(now)?;
-    let token = &token.0;
+    let token = verified_token(py, token)?;
     let result = py.detach(|| {
         rs::get_listing_denial(
             token,
@@ -381,7 +397,7 @@ fn rs_is_tool_listed(
 ) -> PyResult<bool> {
     let schema = json_from_py(schema_dict)?;
     let now = now_from_py(now)?;
-    let token = &token.0;
+    let token = verified_token(py, token)?;
     py.detach(|| {
         rs::is_tool_listed(
             token,
@@ -426,7 +442,7 @@ fn rs_authorize_call<'py>(
     };
     let schema = json_from_py(schema_dict)?;
     let now = now_from_py(now)?;
-    let token = &token.0;
+    let token = verified_token(py, token)?;
     py.detach(|| {
         rs::authorize_call(
             token,
@@ -662,6 +678,8 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("EXPIRED_TEXT", rs::EXPIRED_TEXT)?;
     module.add("OTHER_AUDIENCE_TEXT", rs::OTHER_AUDIENCE_TEXT)?;
     module.add("LIMIT_REASON", rs::LIMIT_REASON)?;
+    module.add("CALL_COST_REASON", rs::CALL_COST_REASON)?;
+    module.add("TOO_COSTLY_TEXT", rs::TOO_COSTLY_TEXT)?;
     module.add("TYPE_ERROR_REASON", rs::TYPE_ERROR_REASON)?;
     module.add("NOT_JSON_REASON", rs::NOT_JSON_REASON)?;
     module.add("RESERVED_PREDICATE_TEXT", rs::RESERVED_PREDICATE_TEXT)?;

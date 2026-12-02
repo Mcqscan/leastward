@@ -1,7 +1,7 @@
 {
   "name": "call_unrecognized_check",
   "input": {
-    "token": "Et0ECvADCgtsdzpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2NoZW1hCgptY3A6c2VydmVyCgFzCghtY3A6dG9vbAoBdAoHbWNwOmFyZwoFY291bnQKC21jcDpsaXN0aW5nCgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgGIgkKBwiACBICEAMiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIYIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnMpEBClIKAggbEggIhwgSAwiICBIICIkIEgMIiggaOAoFCgMIiAgKBQoDGIIICgQaAggWChYiFBIFCgMIiggSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBCiwKAggbEhEIiwgSB0oFCgMYjAgSAwiFCBoTCgUKAwiFCAoECgIQZAoEGgIIAgoNCgIIGxIHCI0IEgIwATIoCiYKAggbEgcIBRIDCIoIGhcKBQoDCIoICggKBiCAnLjYBgoEGgIIAjIQCg4KAggbEggIjggSAxiPCBIkCAASIOEfCrKeg3-_rQoksEo8KKw3QcTqb8PZ2w8yWNPqlf9iGkChOKkAs3sQnL-aHCi5SYM71lrj350OpD7U10wxdEWBTifHwiGfAjEz2siEi6vp3AjRHvktMaHkAhxYzjaEdIwNKAEarQEKQRgDMj0KLAoCCBsSEQiLCBIHSgUKAxiMCBIDCIUIGhMKBQoDCIUICgQKAhADCgQaAggACg0KAggbEgcIjQgSAjABEiQIABIgLF2dEpZyAmCXQGPCNPgZiku70QGuj__Bud5pIk_MohUaQOVDw4efPtajDR2I_7cbyBgJVzgSLAHOM7NIkvkCybeeCOHDsVrFQ_iKLZz41VLtMuTktVmNEEQs2812gEoN5AUoASIiCiBsAlML923Pdo_kwfPdGSBuawEaIDeUMA3Bq2C2mUuKYA==",
+    "token": "Et0ECvADCgtsdzpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2NoZW1hCgptY3A6c2VydmVyCgFzCghtY3A6dG9vbAoBdAoHbWNwOmFyZwoFY291bnQKC21jcDpsaXN0aW5nCgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgGIgkKBwiACBICEAMiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIYIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnMpEBClIKAggbEggIhwgSAwiICBIICIkIEgMIiggaOAoFCgMIiAgKBQoDGIIICgQaAggWChYiFBIFCgMIiggSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBCiwKAggbEhEIiwgSB0oFCgMYjAgSAwiFCBoTCgUKAwiFCAoECgIQZAoEGgIIAgoNCgIIGxIHCI0IEgIwATIoCiYKAggbEgcIBRIDCIoIGhcKBQoDCIoICggKBiCAnLjYBgoEGgIIAjIQCg4KAggbEggIjggSAxiPCBIkCAASIOqTt1uE7tydjtBYi-OAn5NCySJp-6Z5qikx4nupIE0aGkAOoJxDZp_bM5FGC_0_qW4CZgEyg_LLkq8MH10pdQH5dF7RR5WXu6tVnBe5Ez1FrJWxNbRLlv0k_g41y_dmoAULKAEarQEKQRgDMj0KLAoCCBsSEQiLCBIHSgUKAxiMCBIDCIUIGhMKBQoDCIUICgQKAhADCgQaAggACg0KAggbEgcIjQgSAjABEiQIABIgzfTEqmvcLiHcTlyvKBxyIHLoW3S5HEcX2XGywNNF7Q0aQPuSwl2QqMZlQ8eORAvA50VOE43RP71ztQh9EFnmQm2uV6Qx74qfPHy-bShwnzE4ifwxRMmp2uv90ASTKXa2bggoASIiCiCDma3OezScV0SSiDTzUo0xHVL6ccv2QJzaVZOnSd6sHA==",
     "blocks": [
       "lw:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"count\"], $v), $v <= 100 or mcp:listing(true);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
       "check if mcp:arg([\"count\"], $v), $v < 3 or mcp:listing(true);\n"
@@ -109,12 +109,12 @@
       "emitter": {
         "kind": "gateway",
         "name": "https://mcp.example.com",
-        "profile": "0.7.1"
+        "profile": "0.7.2"
       },
       "token": {
         "revocation_ids": [
-          "a138a900b37b109cbf9a1c28b949833bd65ae3df9d0ea43ed4d74c317445814e27c7c2219f023133dac8848babe9dc08d11ef92d31a1e4021c58ce3684748c0d",
-          "e543c3879f3ed6a30d1d88ffb71bc818095738122c01ce33b34892f902c9b79e08e1c3b15ac543f88a2d9cf8d552ed32e4e4b5598d10442cdbcd76804a0de405"
+          "0ea09c43669fdb3391460bfd3fa96e0266013283f2cb92af0c1f5d297501f9745ed1479597bbab559c17b9133d45ac95b135b44b96fd24fe0e35cbf766a0050b",
+          "fb92c25d90a8c66543c78e440bc0e7454e138dd13fbd73b5087d1059e6426dae57a431ef8a9f3c7cbe6d28709f313889fc3144c9a9daebfdd004932976b66e08"
         ],
         "user": "alice",
         "issuer_key_id": 7,

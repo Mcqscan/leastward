@@ -55,6 +55,9 @@ core_quota quota_50 50 --cases light,budget,two_blocks --threads 1,2 --calls 30
 service light_50 --client light:50
 service light_200 --client light:200
 service light_400 --client light:400
+service light_50_bomb_1 --client light:50 --client bomb:1
+service light_50_bomb_3 --client light:50 --client bomb:3
+service light_50_join_bomb_1 --client light:50 --client join_bomb:1
 service light_50_two_blocks_20 --client light:50 --client two_blocks:20
 service light_50_quota_50 --client light:50 --cpu-quota 50
 service light_50_budget_20_quota_50 --client light:50 --client budget:20 --cpu-quota 50

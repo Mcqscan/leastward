@@ -21,7 +21,7 @@
             "path": [
               "strings"
             ],
-            "max": 170
+            "max": 164
           }
         ]
       }
@@ -130,5 +130,5 @@
     "stage": "compile",
     "class": "cost_limit"
   },
-  "notes": "170 items x (2800 + 36 x 86) = 1002320, over the budget of a block, 1000000 (hundredths of a microsecond)."
+  "notes": "164 items x (1726 + 51 x 86 pattern characters) = 1002368, over the budget of a block, 1000000 (hundredths of a microsecond)."
 }

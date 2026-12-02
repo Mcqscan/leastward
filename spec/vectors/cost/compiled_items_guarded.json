@@ -1,0 +1,157 @@
+{
+  "name": "compiled_items_guarded",
+  "input": {
+    "token": "Er4HCtEGCgtsdzpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2NoZW1hCgptY3A6c2VydmVyCghtY3A6dG9vbAoHbWNwOmFyZwoBcAoHc3RyaW5ncwpWXltBLVphLXowLTlfKy1dKyg_OlwuW0EtWmEtejAtOV8rLV0rKSpAKD86W0VlXVtYeF1bQWFdW01tXVtQcF1bTGxdW0VlXVwuW0NjXVtPb11bTW1dKSQKAXMKAXQKEW1jcDphcmdfY29udGFpbmVyCgFrCgVhcnJheQoLbWNwOmxpc3RpbmcKBGl0ZW0KCWl0ZW1fa2luZAoMbWNwOnJlc291cmNlChtodHRwczovL21jcC5leGFtcGxlLmNvbS9tY3AYBiIJCgcIgAgSAhADIgkKBwgKEgMYgQgiDgoMCAQSAxiCCBIDGIMIMiUKIwoCCBsSCAiECBIDCIUIGhMKBQoDCIUICgQKAhACCgQaAggDMikKJwoCCBsSIQiGCBIDGIIIEgMYgwgSEioQyluG8ZytT7caX7hwjPB55zJnCmMKAggbEggIhwgSAxiCCBIICIgIEgMYgwgSDQiJCBIDCIoIEgMIhQgaGAoFCgMIiggKCQoHSgUKAxiLCAoEGgIIBhogCgUKAwiFCAoFCgMYjAgKBBoCCAgKBBICCAEKBBICCAAQAjKSAQpSCgIIGxIICIcIEgMIjQgSCAiICBIDCI4IGjgKBQoDCI0ICgUKAxiCCAoEGgIIFgoWIhQSBQoDCI4IEgUKAxiDCBIEGgIIFgoEGgIIGAoEEgIIAQotCgIIGxIRCI8IEgdKBQoDGIsIEgMIkAgaFAoFCgMIkAgKBQoDGJEICgQaAggVCg0KAggbEgcIkggSAjABMjQKMAoCCBsSCAiHCBIDGIIIEggIiAgSAxiDCBIWCIkIEgxKCgoDGIsICgMQowESAwiTCBACMjQKMAoCCBsSCAiHCBIDGIIIEggIiAgSAxiDCBIWCI8IEgxKCgoDGIsICgMQowESAwiUCBACMigKJgoCCBsSBwgFEgMIjggaFwoFCgMIjggKCAoGIICcuNgGCgQaAggCMhAKDgoCCBsSCAiVCBIDGJYIEiQIABIgiWylLwZCUbxLEPQhnJtJrdx2E5e7Dz4WPgSSfd9Xr70aQIkU-VFQ3U5Fi7belC2V-3VCQi_ByOctmUdL_URrBWhqwzjHIEOZ1XRTYIpn8LTFSRhodrfEF_mYIZ8kF5BN7wcoASIiCiC2aGQx9BmKfIE-d35E-3r4HJxC4wVYfvKut39uIP1DQA==",
+    "blocks": [
+      "lw:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg($p, $v), $p.starts_with([\"strings\"]), !($v.matches(\"^[A-Za-z0-9_+-]+(?:\\.[A-Za-z0-9_+-]+)*@(?:[Ee][Xx][Aa][Mm][Pp][Ll][Ee]\\.[Cc][Oo][Mm])$\"));\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg_container([\"strings\"], $k), $k == \"array\" or mcp:listing(true);\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg([\"strings\", 163], $item);\nreject if mcp:server(\"example\"), mcp:tool(\"tool\"), mcp:arg_container([\"strings\", 163], $item_kind);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n"
+    ],
+    "server": "example",
+    "tool": "tool",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "free text"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "open",
+            "closed",
+            "shipped"
+          ]
+        },
+        "count": {
+          "type": "integer"
+        },
+        "amount": {
+          "type": "number"
+        },
+        "flag": {
+          "type": "boolean"
+        },
+        "when": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "to": {
+          "type": "string",
+          "format": "email"
+        },
+        "url": {
+          "type": "string",
+          "format": "uri"
+        },
+        "file": {
+          "type": "string"
+        },
+        "branch": {
+          "type": "string"
+        },
+        "strings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "numbers": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "filter": {
+          "type": "object",
+          "properties": {
+            "limit": {
+              "type": "integer"
+            },
+            "region": {
+              "type": "string"
+            }
+          }
+        },
+        "page": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "text"
+      ]
+    },
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp",
+    "arguments": {
+      "text": "a",
+      "strings": [
+        "user0@example.com",
+        "user1@example.com"
+      ],
+      "numbers": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49
+      ]
+    }
+  },
+  "expected": {
+    "estimate": 29253
+  },
+  "notes": "Fifty items of another array: the guard `$p.starts_with([\"strings\"])` lets none of them reach the pattern; they only add facts to scan."
+}

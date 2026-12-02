@@ -17,7 +17,8 @@ Implementation details:
       `--calls` calls and records wall time (`perf_counter`), its own CPU
       time (`thread_time`, which includes the core's Rust code: it runs on
       the calling thread, without the GIL) and the denial cause (`None`
-      allowed, `limit` the time limit).
+      allowed, `limit` the time limit, `cost` past the processing-time
+      budget), or `too_costly` for a token the cost estimate rejects.
     - `--burners` busy processes run for the whole test (`machine.burners`);
       CPU quotas and pinning come from outside: `systemd-run --user
       --scope -p CPUQuota=...`, `taskset -c ...`, recorded in the metadata.
@@ -46,6 +47,8 @@ from leastward.resource_server import resource_server as rs
 from leastward_load import machine, report
 from leastward_load.cases import (
     CASE_NAME_LIST,
+    DEFAULT_BOMB_SIZE,
+    DEFAULT_JOIN_SIZE,
     SCHEMA,
     SERVER_NAME,
     TOOL_NAME,
@@ -70,10 +73,14 @@ def run_threads(token, arguments_dict, thread_count, call_count, max_time):
         for _ in range(call_count):
             wall_start = time.perf_counter()
             cpu_start = time.thread_time()
-            decision = rs.decide_call(token, SERVER_NAME, TOOL_NAME, arguments_dict, SCHEMA,
-                                      RESOURCE_URI, max_time)
+            try:
+                cause = rs.decide_call(token, SERVER_NAME, TOOL_NAME, arguments_dict, SCHEMA,
+                                       RESOURCE_URI, max_time).cause
+            # a token the cost estimate refuses, before any check runs
+            except rs.TokenError as error:
+                cause = error.rejection_class
             sample_list.append((time.perf_counter() - wall_start,
-                                time.thread_time() - cpu_start, decision.cause))
+                                time.thread_time() - cpu_start, cause))
         return sample_list
 
     with ThreadPoolExecutor(thread_count) as executor:
@@ -98,14 +105,15 @@ def summarise(case_name, thread_count, sample_list):
     }
 
 
-def run(case_name_list, thread_count_list, call_count, burner_count, max_time_ms):
+def run(case_name_list, thread_count_list, call_count, burner_count, max_time_ms, bomb_size,
+        join_size=DEFAULT_JOIN_SIZE):
     """Run every case at every thread count; return the rows."""
     key_pair = KeyPair()
     max_time = timedelta(milliseconds=max_time_ms)
     row_list = []
     with machine.burners(burner_count):
         for case_name in case_name_list:
-            case = build_case(case_name, key_pair)
+            case = build_case(case_name, key_pair, bomb_size=bomb_size, join_size=join_size)
             token = Biscuit.from_base64(case.token.to_base64(), key_pair.public_key)
             for thread_count in thread_count_list:
                 sample_list = run_threads(token, case.arguments_dict, thread_count, call_count,
@@ -127,7 +135,11 @@ def main():
                         help="comma-separated thread counts")
     parser.add_argument("--calls", type=int, default=50, help="calls per thread")
     parser.add_argument("--burners", type=int, default=0, help="busy background processes")
-    parser.add_argument("--max-time-ms", type=int, default=20, help="authorizer time limit")
+    parser.add_argument("--max-time-ms", type=int, default=200, help="authorizer time limit")
+    parser.add_argument("--bomb-size", type=int, default=DEFAULT_BOMB_SIZE,
+                        help="pattern matches in the check of the bomb case")
+    parser.add_argument("--join-size", type=int, default=DEFAULT_JOIN_SIZE,
+                        help="facts joined by the check of the join_bomb case")
     parser.add_argument("--machine", default="unnamed", help="name of the machine")
     parser.add_argument("--output", type=Path, help="JSON file to write")
     argument_namespace = parser.parse_args()
@@ -135,10 +147,13 @@ def main():
     case_name_list = argument_namespace.cases.split(",")
     settings_dict = {"cases": case_name_list, "threads": argument_namespace.threads,
                      "calls": argument_namespace.calls, "burners": argument_namespace.burners,
-                     "max_time_ms": argument_namespace.max_time_ms}
+                     "max_time_ms": argument_namespace.max_time_ms,
+                     "bomb_size": argument_namespace.bomb_size,
+                     "join_size": argument_namespace.join_size}
     metadata_dict = machine.get_metadata(argument_namespace.machine, settings_dict)
     row_list = run(case_name_list, argument_namespace.threads, argument_namespace.calls,
-                   argument_namespace.burners, argument_namespace.max_time_ms)
+                   argument_namespace.burners, argument_namespace.max_time_ms,
+                   argument_namespace.bomb_size, argument_namespace.join_size)
     result_dict = {"metadata": metadata_dict, "rows": row_list}
 
     if argument_namespace.output is not None:

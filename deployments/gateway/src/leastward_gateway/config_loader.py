@@ -10,7 +10,7 @@ Implementation details:
     - JSON file:
         {"public_base_url": "https://gateway.example.com",
          "authorization_server": "https://issuer.example.com",
-         "authorizer_max_time_ms": 20,
+         "authorizer_max_time_ms": 200,
          "listing_constraint_description": true,
          "listing_constraint_keywords": true,
          "listing_constraint_description_max_length": 600,
@@ -51,7 +51,7 @@ Implementation details:
       (`GatewayConfig.get_resource_metadata_url`), where `<origin>` and
       `<path>` split `public_base_url` (RFC 9728 inserts the well-known
       segment between host and path).
-    - `authorizer_max_time_ms` (optional, default 20, from
+    - `authorizer_max_time_ms` (optional, default 200, from
       `leastward.tool_schema.AUTHORIZER_MAX_TIME`): time limit of one
       authorization (a call, or one tool of a listing), a positive integer
       of milliseconds. Authorization runs on the event loop, so it pauses

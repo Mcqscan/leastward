@@ -1,0 +1,101 @@
+{
+  "name": "pattern_not_literal",
+  "input": {
+    "token": "Ep8BCjUKB2V4YW1wbGUKBHRvb2wKAXAKA15hJBgDIg4KDAgEEgMYgAgSAxiBCCIKCggIgggSAxiDCBIkCAASILkx-9EN11hddKiZvhEWKsdiUqMMJjwExoNDaK53BU84GkAow09bTIpUbb_uxjBB47lFcvqGoQs9w5BFGP0spM5aqjn73dRUZyu0Gbxy8g_yYcw7PMEyUoFLBu7IK-nPV7QPGpcBCi0KAWEYAzImCiQKAggbEggIgggSAwiCCBoUCgUKAxiECAoFCgMIgggKBBoCCAgSJAgAEiB-Br-zS_LwhG1YXrvrg91y3KHeZrPq3wixA7ic8b3WbhpAujovzA-lvhvu-OG74uQxoBHdL3LNCUGO9aoebUjBNXOVIsvwJaGCQihsvOKkL_lkLWv7mkv_4fLrZhrW3495BSIiCiAumYhpHOfPNTqwptBIXWmIYTmC3eGfgGda0fEFtXyIdA==",
+    "blocks": [
+      "right(\"example\", \"tool\");\np(\"^a$\");\n",
+      "check if p($p), \"a\".matches($p);\n"
+    ],
+    "server": "example",
+    "tool": "tool",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "free text"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "open",
+            "closed",
+            "shipped"
+          ]
+        },
+        "count": {
+          "type": "integer"
+        },
+        "amount": {
+          "type": "number"
+        },
+        "flag": {
+          "type": "boolean"
+        },
+        "when": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "to": {
+          "type": "string",
+          "format": "email"
+        },
+        "url": {
+          "type": "string",
+          "format": "uri"
+        },
+        "file": {
+          "type": "string"
+        },
+        "branch": {
+          "type": "string"
+        },
+        "strings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "numbers": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "filter": {
+          "type": "object",
+          "properties": {
+            "limit": {
+              "type": "integer"
+            },
+            "region": {
+              "type": "string"
+            }
+          }
+        },
+        "page": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "text"
+      ]
+    },
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp",
+    "listing": true
+  },
+  "expected": {
+    "estimate": null,
+    "cost": "token"
+  },
+  "notes": "A pattern read from a fact, not written just before `.matches()`: the token is refused."
+}

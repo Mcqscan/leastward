@@ -56,8 +56,8 @@ pub const COMPILER_VERSION: i64 = 3;
 pub const REQUIRED_PROJECTION_VERSION: i64 = 2;
 /// Estimated cost of one regex evaluation, in hundredths of a microsecond:
 /// a base, plus a cost per character of the pattern.
-pub const PATTERN_BASE_COST: u64 = 2800;
-pub const PATTERN_CHARACTER_COST: u64 = 36;
+pub const PATTERN_BASE_COST: u64 = 1726;
+pub const PATTERN_CHARACTER_COST: u64 = 51;
 /// The budget of the regex checks of one block (10 ms per call).
 pub const MAX_PATTERN_COST: u64 = 1_000_000;
 /// The item bound given to arrays checked by a regex without `max_items`.

@@ -28,10 +28,12 @@ Implementation details:
       the driver itself started each request is reported (`late`): when
       its p99 is not small next to the latencies, the driver was the
       bottleneck, and the run says nothing about the gateway.
-    - outcomes: `allowed`; `limit` (a tool error holding the core's
-      `LIMIT_REASON`); `refused` (another tool error); `unknown_tool` (the
-      gateway's JSON-RPC error for a tool the token does not list);
-      `jsonrpc_<code>`; `http_<status>`; `timeout`; `connection_error`.
+    - outcomes: `allowed`; `cost` (a tool error holding the core's
+      `CALL_COST_REASON`); `limit` (a JSON-RPC error holding
+      `LIMIT_REASON`, HTTP 503); `refused` (another tool error);
+      `unknown_tool` (the gateway's JSON-RPC error for a tool the token
+      does not list); `jsonrpc_<code>`; `http_<status>`; `timeout`;
+      `connection_error`.
     - the probe requests the gateway's protected resource metadata, which
       needs no token and costs next to nothing, every 10 ms on the same open
       schedule: its latency is how long a request waits for the loop.
@@ -41,7 +43,7 @@ Implementation details:
 
 Usage tips:
     uv run python -m leastward_load.service_load --client light:100 --duration 20
-    uv run python -m leastward_load.service_load --client light:100 --client budget:20
+    uv run python -m leastward_load.service_load --client light:100 --client bomb:2
     uv run python -m leastward_load.service_load --client light:100 --client two_blocks:20 \\
         --cpu-quota 100 --gateway-cpus 0-1
     # keep the driver off the gateway's CPUs: taskset -c 2-11 uv run python -m ...
@@ -63,11 +65,13 @@ from pathlib import Path
 
 import httpx
 from leastward.biscuit import KeyPair
-from leastward.resource_server.resource_server import LIMIT_REASON
+from leastward.resource_server.resource_server import CALL_COST_REASON, LIMIT_REASON
 
 from leastward_load import machine, report
 from leastward_load.cases import (
     CASE_NAME_LIST,
+    DEFAULT_BOMB_SIZE,
+    DEFAULT_JOIN_SIZE,
     ROOT_KEY_ID,
     SERVER_NAME,
     TOOL_NAME,
@@ -224,6 +228,8 @@ def classify(response):
         error_dict = message_dict["error"]
         if error_dict.get("message", "").startswith("Unknown tool"):
             return "unknown_tool"
+        if LIMIT_REASON in error_dict.get("message", ""):
+            return "limit"
         return f"jsonrpc_{error_dict.get('code')}"
 
     if response.status_code != 200 or "result" not in message_dict:
@@ -232,7 +238,7 @@ def classify(response):
     if not result_dict.get("isError"):
         return "allowed"
     text = " ".join(item.get("text", "") for item in result_dict.get("content", []))
-    return "limit" if LIMIT_REASON in text else "refused"
+    return "cost" if CALL_COST_REASON in text else "refused"
 
 
 async def _send(client, request_function, scheduled, sample_list):
@@ -319,7 +325,8 @@ async def drive(services, spec_list, case_by_name_dict, duration):
                          "late": probe_dict["late"]}
 
 
-def run(spec_list, duration, max_time_ms, cpu_quota=None, gateway_cpus=None):
+def run(spec_list, duration, max_time_ms, bomb_size, cpu_quota=None, gateway_cpus=None,
+        join_size=DEFAULT_JOIN_SIZE):
     """Start the services, drive them, stop them; return clients, probe, cpu.max."""
     key_pair = KeyPair()
     with (tempfile.TemporaryDirectory(prefix="leastward_load_") as work_directory,
@@ -327,7 +334,8 @@ def run(spec_list, duration, max_time_ms, cpu_quota=None, gateway_cpus=None):
                          gateway_cpus) as services):
         gateway_cpu_max = machine.get_cgroup_cpu_max(services.gateway_pid)
         schema = fetch_schema(services.upstream_url)
-        case_by_name_dict = {spec.case_name: build_case(spec.case_name, key_pair, schema)
+        case_by_name_dict = {spec.case_name: build_case(spec.case_name, key_pair, schema,
+                                                        bomb_size, join_size)
                              for spec in spec_list}
         client_list, probe_dict = asyncio.run(
             drive(services, spec_list, case_by_name_dict, duration))
@@ -348,7 +356,11 @@ def main():
     parser.add_argument("--client", type=_parse_client, action="append", required=True,
                         metavar="CASE:RATE", help="a client class; repeat for several")
     parser.add_argument("--duration", type=float, default=20, help="seconds of load")
-    parser.add_argument("--max-time-ms", type=int, default=20, help="authorizer time limit")
+    parser.add_argument("--max-time-ms", type=int, default=200, help="authorizer time limit")
+    parser.add_argument("--bomb-size", type=int, default=DEFAULT_BOMB_SIZE,
+                        help="pattern matches in the check of the bomb case")
+    parser.add_argument("--join-size", type=int, default=DEFAULT_JOIN_SIZE,
+                        help="facts joined by the check of the join_bomb case")
     parser.add_argument("--cpu-quota", type=int, help="gateway CPU quota, in percent of a CPU")
     parser.add_argument("--gateway-cpus", help="CPU list the gateway is pinned to (taskset)")
     parser.add_argument("--machine", default="unnamed", help="name of the machine")
@@ -365,11 +377,14 @@ def main():
 
     client_list, probe_dict, gateway_cpu_max = run(
         spec_list, argument_namespace.duration, argument_namespace.max_time_ms,
-        argument_namespace.cpu_quota, argument_namespace.gateway_cpus)
+        argument_namespace.bomb_size, argument_namespace.cpu_quota,
+        argument_namespace.gateway_cpus, argument_namespace.join_size)
 
     settings_dict = {"clients": [f"{spec.case_name}:{spec.rate:g}" for spec in spec_list],
                      "duration": argument_namespace.duration,
                      "max_time_ms": argument_namespace.max_time_ms,
+                     "bomb_size": argument_namespace.bomb_size,
+                     "join_size": argument_namespace.join_size,
                      "cpu_quota": argument_namespace.cpu_quota,
                      "gateway_cpus": argument_namespace.gateway_cpus,
                      "gateway_cpu_max": gateway_cpu_max}
