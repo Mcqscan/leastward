@@ -151,28 +151,27 @@ from datetime import UTC, datetime
 
 import anyio
 from jsonschema.exceptions import best_match
-from leastward.audit import audit
-from leastward.audit.audit import GATEWAY, AuditError, Emitter
+from leastward.audit import GATEWAY, AuditError, Emitter, audit
 from leastward.budgets import InMemoryLedger, LedgerUnavailableError, decide_and_spend_async
-from leastward.resource_server.listing import annotate_tool_list
-from leastward.resource_server.resource_server import (
+from leastward.resource_server import (
     LEDGER_UNAVAILABLE,
     UNKNOWN_TOOL,
     VALIDATION,
     MissingTokenError,
     TokenError,
+    annotate_tool_list,
     get_listed_tool_set,
     has_catalog_access,
     has_catalog_index_access,
     may_use_passthrough,
     verify_authorization,
 )
-from leastward.tool_schema import tool_schema as ts
-from leastward.tool_schema.tool_schema import (
+from leastward.tool_schema import (
     InvalidRequestError,
     parse_request_body,
     read_call_params,
 )
+from leastward.tool_schema import tool_schema as ts
 from mcp.shared.inbound import (
     ERROR_CODE_HTTP_STATUS,
     InboundLadderRejection,

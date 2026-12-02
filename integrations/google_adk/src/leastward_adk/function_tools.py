@@ -32,7 +32,7 @@ Usage tips:
 import functools
 import inspect
 
-from leastward.resource_server.resource_server import CallDeniedError, MissingTokenError
+from leastward.functions import CallDeniedError, MissingTokenError
 
 
 def bind_token(function, get_token):

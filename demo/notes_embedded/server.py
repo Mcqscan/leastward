@@ -44,8 +44,8 @@ import os
 import uvicorn
 from leastward.biscuit import PublicKey
 from leastward.budgets import InMemoryLedger
-from leastward.mcp_server.mcp_server import ServerAuthorization, get_verified_token
-from leastward.resource_server.resource_server import TrustedIssuer
+from leastward.mcp_server import ServerAuthorization, get_verified_token
+from leastward.resource_server import TrustedIssuer
 from mcp.server.mcpserver import MCPServer
 
 SERVER_NAME = "notes_embedded"

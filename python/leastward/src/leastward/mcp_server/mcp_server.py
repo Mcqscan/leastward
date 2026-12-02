@@ -120,8 +120,8 @@ Implementation details:
 
 Usage tips:
     from leastward.budgets import SqliteLedger
-    from leastward.mcp_server.mcp_server import ServerAuthorization, get_verified_token
-    from leastward.resource_server.resource_server import TrustedIssuer
+    from leastward.mcp_server import ServerAuthorization, get_verified_token
+    from leastward.resource_server import TrustedIssuer
     from mcp.server.mcpserver import MCPServer
 
     authorization = ServerAuthorization(

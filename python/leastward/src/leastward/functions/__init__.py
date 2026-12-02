@@ -22,6 +22,11 @@ from leastward.functions.functions import (
     using,
     ward,
 )
+from leastward.resource_server.resource_server import (
+    CallDeniedError,
+    MissingTokenError,
+    TokenError,
+)
 
 __all__ = [
     "CODE_LIST",
@@ -34,7 +39,10 @@ __all__ = [
     "ArgumentConstraint",
     "AsyncWardFunction",
     "BoundWardFunction",
+    "CallDeniedError",
+    "MissingTokenError",
     "RegistryError",
+    "TokenError",
     "WardFunction",
     "grant",
     "narrow_by",

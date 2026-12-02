@@ -99,7 +99,7 @@ from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qs, parse_qsl, urlencode, urlsplit, urlunsplit
 
 from leastward import InternalError, compression
-from leastward.audit.audit import AuditError
+from leastward.audit import AuditError
 from starlette.responses import JSONResponse, PlainTextResponse, RedirectResponse
 from starlette.routing import Route
 
