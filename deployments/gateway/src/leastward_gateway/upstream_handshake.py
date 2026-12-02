@@ -122,8 +122,8 @@ from importlib.metadata import version
 
 import anyio
 import httpx2
-from leastward.resource_server.resource_server import get_user, is_expired
-from leastward.sessions.sessions import get_session_key
+from leastward.resource_server import get_user, is_expired
+from leastward.sessions import get_session_key
 from mcp.client.streamable_http import MCP_SESSION_ID
 from mcp.shared.inbound import MCP_PROTOCOL_VERSION_HEADER
 from mcp_types import SERVER_INFO_META_KEY, ToolListChangedNotification

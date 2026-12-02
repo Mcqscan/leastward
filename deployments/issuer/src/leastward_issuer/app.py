@@ -41,7 +41,7 @@ Usage tips:
 
 from pathlib import Path
 
-from leastward.audit.audit import ISSUER, Emitter
+from leastward.audit import ISSUER, Emitter
 from starlette.applications import Starlette
 from starlette.datastructures import MutableHeaders
 from starlette.middleware import Middleware

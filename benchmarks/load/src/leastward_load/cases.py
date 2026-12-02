@@ -34,7 +34,7 @@ from dataclasses import dataclass
 from leastward.biscuit import Biscuit
 from leastward.caveats import caveats as cv
 from leastward.caveats import grammars as gr
-from leastward.compression.compression import compress_token
+from leastward.compression import compress_token
 
 SERVER_NAME = "mail"
 TOOL_NAME = "send"

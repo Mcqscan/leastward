@@ -34,7 +34,7 @@ Implementation details:
       same text; a date compiles on `date-time` arguments only.
 
 Usage tips:
-    Not used directly: `from leastward.caveats.caveats import AtMost, ToolPolicy`.
+    Not used directly: `from leastward.caveats import AtMost, ToolPolicy`.
 """
 
 from datetime import datetime

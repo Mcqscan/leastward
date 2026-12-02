@@ -63,7 +63,7 @@ from pathlib import Path
 
 import httpx
 from leastward.biscuit import KeyPair
-from leastward.resource_server.resource_server import LIMIT_REASON
+from leastward.resource_server import LIMIT_REASON
 
 from leastward_load import machine, report
 from leastward_load.cases import (

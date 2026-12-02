@@ -27,7 +27,7 @@ from datetime import timedelta
 
 import pytest
 from leastward.budgets import InMemoryLedger, SqliteLedger
-from leastward.tool_schema.tool_schema import AUTHORIZER_MAX_TIME
+from leastward.tool_schema import AUTHORIZER_MAX_TIME
 from leastward_gateway.config_loader import BudgetLedgerConfig, ConfigError, load_config
 
 

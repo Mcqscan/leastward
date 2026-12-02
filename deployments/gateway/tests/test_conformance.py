@@ -44,9 +44,8 @@ from conftest import (
 )
 from leastward.biscuit import BiscuitBuilder
 from leastward.caveats import caveats as cv
-from leastward.mcp_server.mcp_server import ServerAuthorization
-from leastward.resource_server.listing import DESCRIPTION_HEADER
-from leastward.resource_server.resource_server import TrustedIssuer
+from leastward.mcp_server import ServerAuthorization
+from leastward.resource_server import DESCRIPTION_HEADER, TrustedIssuer
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.testclient import TestClient
 

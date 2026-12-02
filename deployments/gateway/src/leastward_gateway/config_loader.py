@@ -157,9 +157,8 @@ from urllib.parse import urlsplit
 
 from leastward.biscuit import PublicKey
 from leastward.budgets import DEFAULT_SQLITE_TIMEOUT, InMemoryLedger, SqliteLedger
-from leastward.resource_server.listing import DESCRIPTION_MAX_LENGTH
-from leastward.resource_server.resource_server import TrustedIssuer
-from leastward.tool_schema.tool_schema import AUTHORIZER_MAX_TIME
+from leastward.resource_server import DESCRIPTION_MAX_LENGTH, TrustedIssuer
+from leastward.tool_schema import AUTHORIZER_MAX_TIME
 from mcp_types.version import (
     HANDSHAKE_PROTOCOL_VERSIONS,
     KNOWN_PROTOCOL_VERSIONS,

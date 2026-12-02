@@ -49,8 +49,8 @@ from conftest import (
     start_authorization,
 )
 from fake_idp import ServerThread, bind_free_socket
-from leastward.mcp_server.mcp_server import ServerAuthorization
-from leastward.resource_server.resource_server import TrustedIssuer
+from leastward.mcp_server import ServerAuthorization
+from leastward.resource_server import TrustedIssuer
 from leastward_gateway.app import create_app as create_gateway_app
 from leastward_gateway.config_loader import load_config as load_gateway_config
 from leastward_issuer.app import create_app

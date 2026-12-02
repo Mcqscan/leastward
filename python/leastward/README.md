@@ -65,6 +65,10 @@ names of biscuit-python (`Biscuit`, `KeyPair`, `BiscuitBuilder`,
 `AuthorizationError`, ...), with the methods this package and its callers
 use.
 
+Each subpackage exports the public names of its main module, e.g.
+`from leastward.resource_server import TrustedIssuer`; the modules inside
+(`leastward.resource_server.resource_server`) stay importable.
+
 A defect of the native module (a Rust panic) raises `leastward.InternalError`,
 an `Exception`, from any call: `except Exception` handlers that deny on any
 error deny on it too.
@@ -287,8 +291,8 @@ above), calls checked before the tool runs
 handlers get the verified token, hence the user to serve data for.
 
 ```python
-from leastward.mcp_server.mcp_server import ServerAuthorization, get_verified_token
-from leastward.resource_server.resource_server import TrustedIssuer
+from leastward.mcp_server import ServerAuthorization, get_verified_token
+from leastward.resource_server import TrustedIssuer
 from mcp.server.mcpserver import MCPServer
 
 authorization = ServerAuthorization(
@@ -367,6 +371,8 @@ transfer(amount=3)                    # MissingTokenError: no token
   token for one does not authorize the other.
 - **Checks.** Defaults are filled in before the check, so the token checks the
   values the function receives. Refusals carry the gateway's reasons.
+  `CallDeniedError`, `TokenError` and `MissingTokenError` are importable from
+  `leastward.functions`.
 - **Without a token.** A call raises `MissingTokenError`, unless the function
   is declared `@ward(token_required=False)`, which then runs unchecked.
 - **`narrow_to`** keeps only the functions it names, and takes policies
@@ -414,7 +420,7 @@ transfer(amount=3)                    # MissingTokenError: no token
   ```python
   from leastward.compression import compress_token
   from leastward.functions import set_trusted_issuers
-  from leastward.resource_server.resource_server import TrustedIssuer
+  from leastward.resource_server import TrustedIssuer
 
   # the service holding the private key
   token_text = compress_token(grant(transfer.allow(), private_key=private_key,
