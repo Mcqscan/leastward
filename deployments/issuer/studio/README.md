@@ -1,6 +1,6 @@
 # studio
 
-AgentDiet Studio: the **consent page** of the AgentDiet issuer
+Leastward Studio: the **consent page** of the Leastward issuer
 ([issuer](..)). When an MCP (Model Context Protocol) client asks
 for a token, the user signs in at their organisation's identity provider and
 lands here: they choose which of the tools the organisation grants them the
@@ -21,7 +21,7 @@ The issuer serves the built page at `/consent`:
 cd frontend
 pnpm install
 pnpm build                    # dist/
-# then run the issuer with AD_ISSUER_STUDIO_DIR=<path to>/deployments/issuer/studio/frontend/dist
+# then run the issuer with LW_ISSUER_STUDIO_DIR=<path to>/deployments/issuer/studio/frontend/dist
 ```
 
 The [demo](../../../demo/README.md) (`docker compose -f demo/compose.yaml up
@@ -32,7 +32,7 @@ issuer image.
 
 ```bash
 cd frontend
-pnpm dev                      # proxies /consent/api to AD_ISSUER_URL (default http://localhost:8200)
+pnpm dev                      # proxies /consent/api to LW_ISSUER_URL (default http://localhost:8200)
 ```
 
 Start an authorization at the issuer as usual. When the login lands on

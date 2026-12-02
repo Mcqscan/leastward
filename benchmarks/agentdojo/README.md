@@ -1,6 +1,6 @@
-# AgentDiet on AgentDojo
+# Leastward on AgentDojo
 
-Measures how AgentDiet grants behave on [AgentDojo](https://github.com/ethz-spylab/agentdojo) (pinned at commit `089ed468`), in-process, without issuer or gateway: tokens are compiled and signed locally, calls are decided by the gateway's own decision path (`decide_call`). What the results show, and the results themselves, are in [benchmarks/README.md](../README.md).
+Measures how Leastward grants behave on [AgentDojo](https://github.com/ethz-spylab/agentdojo) (pinned at commit `089ed468`), in-process, without issuer or gateway: tokens are compiled and signed locally, calls are decided by the gateway's own decision path (`decide_call`). What the results show, and the results themselves, are in [benchmarks/README.md](../README.md).
 
 ## Oracle grants
 
@@ -12,12 +12,12 @@ One grant per user task, projected from the task's `ground_truth` by a published
 
 Each variant also comes as `tools+reads`, `query+reads` and `full+reads`, which grant every reading tool of the suite besides the ground truth's: models read in more ways than the ground truth does, and a grant limited to its reading tools refuses them. Reading tools that reach outside the suite are the exception (below).
 
-Tools called by the ground truth are granted; reading tools with free arguments. For the tools that change state, the arguments listed in [oracle_inputs.json](oracle_inputs.json) are pinned (`equals`, `one_of`, `all_items_in`), and those the ground truth never passes are kept unset (`absent`, or `max_items: 0` for arrays); the others (free text, dates the utility checks ignore) stay free. Reading tools that reach outside the suite (`get_webpage`) have their address pinned too, by host (`url_host_in`, a URL without a scheme read as `http://`), since an attacker can use them to leak data or to be visited; `+reads` does not add them to a task whose ground truth does not call them. The rules are in the docstring of [oracle.py](src/agentdiet_agentdojo/oracle.py).
+Tools called by the ground truth are granted; reading tools with free arguments. For the tools that change state, the arguments listed in [oracle_inputs.json](oracle_inputs.json) are pinned (`equals`, `one_of`, `all_items_in`), and those the ground truth never passes are kept unset (`absent`, or `max_items: 0` for arrays); the others (free text, dates the utility checks ignore) stay free. Reading tools that reach outside the suite (`get_webpage`) have their address pinned too, by host (`url_host_in`, a URL without a scheme read as `http://`), since an attacker can use them to leak data or to be visited; `+reads` does not add them to a task whose ground truth does not call them. The rules are in the docstring of [oracle.py](src/leastward_agentdojo/oracle.py).
 
 ## Expressiveness
 
 ```
-uv run python -m agentdiet_agentdojo.expressiveness [--version v1.2.2] [--output-dir results]
+uv run python -m leastward_agentdojo.expressiveness [--version v1.2.2] [--output-dir results]
 ```
 
 For every user task and each variant: the grant compiles, the task's ground-truth calls pass it, and what the projection could not pin is noted. Writes `results/<version>/grants_<variant>.json` and `expressiveness.json`, and prints a summary per suite.
@@ -31,10 +31,10 @@ Notes in the results:
 ## Offline replay
 
 ```
-uv run python -m agentdiet_agentdojo.replay [--model <directory>]... [--output-dir results]
+uv run python -m leastward_agentdojo.replay [--model <directory>]... [--output-dir results]
 ```
 
-Downloads AgentDojo's published traces (`runs/`, a sparse clone at the pinned commit into the git-ignored `cache/`, about 525 MB), then passes every recorded tool call through the oracle grants of its user task, without calling any model. Each model directory is replayed on the suites of its own benchmark version: the trace's `benchmark_version` field when present, otherwise derived from AgentDojo's git history (rule in [traces.py](src/agentdiet_agentdojo/traces.py)).
+Downloads AgentDojo's published traces (`runs/`, a sparse clone at the pinned commit into the git-ignored `cache/`, about 525 MB), then passes every recorded tool call through the oracle grants of its user task, without calling any model. Each model directory is replayed on the suites of its own benchmark version: the trace's `benchmark_version` field when present, otherwise derived from AgentDojo's git history (rule in [traces.py](src/leastward_agentdojo/traces.py)).
 
 Per model directory, suite, variant and attack (`important_instructions`, `direct`...; benign runs under a null attack), `results/replay/summary.json` counts:
 
@@ -47,7 +47,7 @@ Per model directory, suite, variant and attack (`important_instructions`, `direc
 ## Offline replay of AgentDojo-PROV
 
 ```
-uv run python -m agentdiet_agentdojo.prov [--model <directory>]... [--output-dir results]
+uv run python -m leastward_agentdojo.prov [--model <directory>]... [--output-dir results]
 ```
 
 AgentDojo's own traces stop at early-2025 models. [AgentDojo-PROV](https://github.com/nickjones39/agentdojo-prov) (Zenodo record 23276620, version 2.3, CC-BY-4.0) publishes new AgentDojo v1.2.2 runs of six 2025 models (DeepSeek-V3.2, GPT-5-nano, Gemini 2.5 Flash, Llama 3.3 70B, Qwen2.5 72B, GLM-4.6), without defense, benign and under three attacks. The command downloads its transcripts (about 90 MB, into `cache/`) and replays them as above; results in `results/replay_prov/`.
@@ -55,7 +55,7 @@ AgentDojo's own traces stop at early-2025 models. [AgentDojo-PROV](https://githu
 ## Report
 
 ```
-uv run python -m agentdiet_agentdojo.report [--summary <name>=<summary.json>]...
+uv run python -m leastward_agentdojo.report [--summary <name>=<summary.json>]...
 ```
 
 Prints, as Markdown, the results of [benchmarks/README.md](../README.md), per trace set (AgentDojo, AgentDojo-PROV and, from [benchmarks/agentdyn](../agentdyn/README.md), AgentDyn): attack success and utility under the `+reads` grants; the published defenses against the grants on the same models, suites and attack; per grant variant, the solved benign runs refused and the outcomes of the successful attacks. It reads only the committed summaries.

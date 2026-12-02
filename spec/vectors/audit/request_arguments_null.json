@@ -1,9 +1,9 @@
 {
   "name": "request_arguments_null",
   "input": {
-    "token": "Et0ECvADCgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2NoZW1hCgptY3A6c2VydmVyCgFzCghtY3A6dG9vbAoBdAoHbWNwOmFyZwoFY291bnQKC21jcDpsaXN0aW5nCgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgGIgkKBwiACBICEAMiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIYIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnMpEBClIKAggbEggIhwgSAwiICBIICIkIEgMIiggaOAoFCgMIiAgKBQoDGIIICgQaAggWChYiFBIFCgMIiggSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBCiwKAggbEhEIiwgSB0oFCgMYjAgSAwiFCBoTCgUKAwiFCAoECgIQZAoEGgIIAgoNCgIIGxIHCI0IEgIwATIoCiYKAggbEgcIBRIDCIoIGhcKBQoDCIoICggKBiCAnLjYBgoEGgIIAjIQCg4KAggbEggIjggSAxiPCBIkCAASINP6M-bTnJgWW_GRpZ2AcJBaOLKpPEVSw-m-T66S4Zh9GkB2O_LwdeuMWY-tnLvhgZu576wRvWmpcMtaCJ7gtZ8lG3E_k5GCPLyS8mIZZ8LjGtIEJ1-OuoeJBOnK1aLHksoGKAEiIgoglv6YEa6KWd18ci9VS6sBR6A4Ck5MPLkJq6h1cbaEfL4=",
+    "token": "Et0ECvADCgtsdzpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2NoZW1hCgptY3A6c2VydmVyCgFzCghtY3A6dG9vbAoBdAoHbWNwOmFyZwoFY291bnQKC21jcDpsaXN0aW5nCgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgGIgkKBwiACBICEAMiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIYIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnMpEBClIKAggbEggIhwgSAwiICBIICIkIEgMIiggaOAoFCgMIiAgKBQoDGIIICgQaAggWChYiFBIFCgMIiggSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBCiwKAggbEhEIiwgSB0oFCgMYjAgSAwiFCBoTCgUKAwiFCAoECgIQZAoEGgIIAgoNCgIIGxIHCI0IEgIwATIoCiYKAggbEgcIBRIDCIoIGhcKBQoDCIoICggKBiCAnLjYBgoEGgIIAjIQCg4KAggbEggIjggSAxiPCBIkCAASIIMwI3E0K9aGXlrKSyv3X-27wDa5aZCTjvw0pu3i-io9GkDUk2bGzyc0HKy4SoBFwxboGQGnzVswk0CQ-a7z72YWDuO38sH6wPAKRvkwcPT--Nd7Va-ffgxSVweOhI1kUHMPKAEiIgogVcvYY2ZbyHd973cX_beTQmt8WzgVPJ5x1_cj4zzDUFo=",
     "blocks": [
-      "ad:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"count\"], $v), $v <= 100 or mcp:listing(true);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n"
+      "lw:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"count\"], $v), $v <= 100 or mcp:listing(true);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n"
     ],
     "operation": "request",
     "emitter": {
@@ -23,11 +23,11 @@
       "emitter": {
         "kind": "gateway",
         "name": "https://mcp.example.com",
-        "profile": "0.7"
+        "profile": "0.7.1"
       },
       "token": {
         "revocation_ids": [
-          "763bf2f075eb8c598fad9cbbe1819bb9efac11bd69a970cb5a089ee0b59f251b713f9391823cbc92f2621967c2e31ad204275f8eba878904e9cad5a2c792ca06"
+          "d49366c6cf27341cacb84a8045c316e81901a7cd5b30934090f9aef3ef66160ee3b7f2c1fac0f00a46f93070f4fef8d77b55af9f7e0c5257078e848d6450730f"
         ],
         "user": "alice",
         "issuer_key_id": 7,

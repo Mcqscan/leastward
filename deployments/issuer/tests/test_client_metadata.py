@@ -26,16 +26,6 @@ import socket
 import anyio
 import httpcore2
 import pytest
-from agentdiet_issuer import client_metadata
-from agentdiet_issuer.client_metadata import (
-    DEFAULT_CACHE_SECONDS,
-    MAX_CACHE_SECONDS,
-    MAX_DOCUMENT_BYTES,
-    ClientMetadataError,
-    ClientMetadataResolver,
-    GuardedNetworkBackend,
-    is_metadata_document_client_id,
-)
 from conftest import (
     CIMD_CLIENT_ID,
     REDIRECT_URI,
@@ -43,6 +33,16 @@ from conftest import (
     make_document_dict,
     make_http_response,
     make_resolver,
+)
+from leastward_issuer import client_metadata
+from leastward_issuer.client_metadata import (
+    DEFAULT_CACHE_SECONDS,
+    MAX_CACHE_SECONDS,
+    MAX_DOCUMENT_BYTES,
+    ClientMetadataError,
+    ClientMetadataResolver,
+    GuardedNetworkBackend,
+    is_metadata_document_client_id,
 )
 
 

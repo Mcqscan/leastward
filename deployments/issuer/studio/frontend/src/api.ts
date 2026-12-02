@@ -12,7 +12,7 @@
  *   - POSTs send the session's CSRF token (from the GET answer) in
  *     `X-CSRF-Token`, with a JSON body; the browser adds `Origin`.
  *   - types mirror the issuer's responses and the JSON form of the caveat
- *     model (`agentdiet.caveats.json_form`). Policies keep their `server`,
+ *     model (`leastward.caveats.json_form`). Policies keep their `server`,
  *     which the issuer checks against the request's server.
  *   - arguments come with their schema `format` and the constraint types
  *     the framework suggests for them (by format, name, then kind); compile

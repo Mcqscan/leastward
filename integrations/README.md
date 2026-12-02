@@ -1,6 +1,6 @@
 # integrations
 
-Integrations of the `agentdiet` framework (`../python/agentdiet`) with
+Integrations of the `leastward` framework (`../python/leastward`) with
 third-party agent frameworks.
 
 Each subfolder is an independent uv project with its own `pyproject.toml`,

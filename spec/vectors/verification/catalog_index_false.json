@@ -1,7 +1,7 @@
 {
   "name": "catalog_index_false",
   "input": {
-    "token": "EoYBChwKDWNhdGFsb2dfaW5kZXgYAyIJCgcIgAgSAjAAEiQIABIgI5pd_btr8ihgPfhVHbn4uAy7Xh7H81B5v9Xc2Z4Y9fUaQJghpqYmVkFHO_ilHpzK2_uwjEAQGcdkZI01XlzXETsvWgSaeR-GMtyYPsJRRJpYrtz3-YrFtXdvkHug0tsGTgYiIgogKdLFQvj9EDen0mhJVrD51h_I7oKuLgFoZkFv6hhFmNk=",
+    "token": "EoYBChwKDWNhdGFsb2dfaW5kZXgYAyIJCgcIgAgSAjAAEiQIABIgp3y1r9zEmJ_ebv9hGdeqBcylCSq6gO19PRRHWF2qI9EaQGIBI7boBeNxx31AGuExIvhwFJB5BbYT-hJ6xOhdTarvOvMiemh5GmTQ0UPHxPo-ldGpJfxCbUWAx8PXmPr65Q4iIgoglvTNRqKlYTFSj9cR6RZjVLiV2LL21JWf7-FMpGGAyCs=",
     "blocks": [
       "catalog_index(false);\n"
     ],

@@ -1,7 +1,7 @@
 {
   "name": "user_not_string",
   "input": {
-    "token": "EpUBCisKB2V4YW1wbGUKBHRvb2wYAyIICgYIChICEAUiDgoMCAQSAxiACBIDGIEIEiQIABIgrxjWoJVSKi9yOdcRu-xu6VI9QnsFaxRFBF3paSZMGC0aQDMtxH14wafyoJQCqj1EIZcR_nnRmLCUYLuehojRTTQzZQgZiwNdv5ZHCbxHnGLhH5QoyJgIfx0nvEG-I4WZ_QAiIgogI0x1gU5jLp-Y6lPqzbMfm6LqtmdDNX-mUZitG9J3Oek=",
+    "token": "EpUBCisKB2V4YW1wbGUKBHRvb2wYAyIICgYIChICEAUiDgoMCAQSAxiACBIDGIEIEiQIABIgOJ90KFKFL_fJ7SKvzQAkJX83O8EbVSzJbqNxCXMeD1saQHxdVau0gb6ZgDNkAHj61qkYJtIweY1SJ4U9pm5bzh7Bg83cazQ-jjK3z1b1HyKl8zc5kegdPHa9HbYoMw4QEA8iIgogOdIXqYfKrdr8_2b-heFHAHj3KDXJn-rtcfS__6Jvr44=",
     "blocks": [
       "user(5);\nright(\"example\", \"tool\");\n"
     ],

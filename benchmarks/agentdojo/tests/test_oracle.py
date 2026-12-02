@@ -1,7 +1,7 @@
 """Tests of the oracle projection.
 
 Intention:
-    Check the projection rules of `agentdiet_agentdojo.oracle` on small
+    Check the projection rules of `leastward_agentdojo.oracle` on small
     hand-made ground truths, without loading AgentDojo suites: literal
     matching in the query, pinning of state-changing arguments, the
     `tools`, `query` and `full` variants, with and without every reading
@@ -16,8 +16,8 @@ Usage tips:
 """
 
 import pytest
-from agentdiet_agentdojo import oracle
-from agentdiet_agentdojo.suites import Call
+from leastward_agentdojo import oracle
+from leastward_agentdojo.suites import Call
 
 SCHEMA_DICT = {
     "read_file": {"type": "object", "properties": {"file_path": {"type": "string"}},

@@ -1,9 +1,9 @@
 {
   "name": "ledger_rule_in_grant",
   "input": {
-    "token": "Es0BCmMKC2FkOmNvbXBpbGVyCgdleGFtcGxlCgR0b29sCglhZDpsZWRnZXIKAXMKAXQYAyIJCgcIgAgSAhADIg4KDAgEEgMYgQgSAxiCCCoXCgcIgwgSAjABEgwIBBIDCIQIEgMIhQgSJAgAEiBEIzbAeJ_sjWpQJmi8mFc0V8-cW3BQeIqdV30YCQG4ZRpA6age4oZ26HLq4pUiqRvZWQ2u4dH0kFp9OJThYHOmUG_QIJYHHKxJTvphy7NAMHuQHdfJc_D9HAz18vZcRpSDDiIiCiBFrox5e8bmpYmeyhPWqxyy8CGQK0u4B7ZYo7hch-QT6A==",
+    "token": "Es0BCmMKC2x3OmNvbXBpbGVyCgdleGFtcGxlCgR0b29sCglsdzpsZWRnZXIKAXMKAXQYAyIJCgcIgAgSAhADIg4KDAgEEgMYgQgSAxiCCCoXCgcIgwgSAjABEgwIBBIDCIQIEgMIhQgSJAgAEiDOmu3HmP2YSF6Ts0d6jaRoJmJtpIIDMBK7WmABPmgt5xpAYkQDsDbeD6pByww0ttsKmhYEGbV63WnuvEBWiwxkWFfXg9bajp7No4SIplQxGQRSVxu6_nkab_8GpHWsnRn1AiIiCiA46ZtjWvGVU4gFSypF8l4_XOX7CmyBHXGcZLoiFBGKug==",
     "blocks": [
-      "ad:compiler(3);\nright(\"example\", \"tool\");\nad:ledger(true) <- right($s, $t);\n"
+      "lw:compiler(3);\nright(\"example\", \"tool\");\nlw:ledger(true) <- right($s, $t);\n"
     ],
     "operation": "verify_token",
     "time": "2026-06-01T00:00:00Z",
@@ -12,7 +12,7 @@
   "expected": {
     "outcome": "token_error",
     "class": "reserved_predicate",
-    "reason": "token grant states ad:ledger, which only a server may; get a new token"
+    "reason": "token grant states lw:ledger, which only a server may; get a new token"
   },
-  "notes": "A rule deriving ad:ledger in the authority block likewise."
+  "notes": "A rule deriving lw:ledger in the authority block likewise."
 }

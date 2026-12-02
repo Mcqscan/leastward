@@ -1,7 +1,7 @@
 {
   "name": "user_appended_only",
   "input": {
-    "token": "EosBCiEKB2V4YW1wbGUKBHRvb2wYAyIOCgwIBBIDGIAIEgMYgQgSJAgAEiBahkzxY4GPI7TjiVzR6oPGkbW63SPTTvIDAkfi--TyehpATyU2OKwhv48iQf2-uv2_plJMEj8CjAILj8IO1o0BEU5vkeAA2js4BQS8dZvzl3_4rQBh2StBJL5UyBlnIX-HBxqAAQoWCgdtYWxsb3J5GAMiCQoHCAoSAxiCCBIkCAASIIYEGoc51RedJu4E2GdwYGp2bFeZIvmxwiQrMEFO3ka1GkC-mbmhzu-fq20KUdmXBUF6AqnVEPqGB_0-hN0pfC49AQeUbW-JO1b4lIyR1X4UyuWwfcdgyV0BO6I-oEB9lrwLIiIKIKbnWc7uQhdBaspqVeyPIlMk3j6fEGYA4zNDn46TZUXC",
+    "token": "EosBCiEKB2V4YW1wbGUKBHRvb2wYAyIOCgwIBBIDGIAIEgMYgQgSJAgAEiCewkY0gW-0ScMIhsLjTU4Cj7RGid5QOAlqCtbXnkSo0hpAx8Rwc4FoJ1rMFMyfi9moMFsY-Lh668wSHiXfM6ssYz_d5AOCAZtiqbBTcNBEcpNHlAmkvu4LUxViCF_8wR0yAhqAAQoWCgdtYWxsb3J5GAMiCQoHCAoSAxiCCBIkCAASILgbwL9YGQoyRpaKobPBNp8gi0IEJwwpDrOsiwsOkOEtGkDYMMn_Q8jlb8iubK4BqOhh8sk7OFMWYAN9uFJYA5QCmTq6nXJ2ZfwsstqUEHapobpgesAMOj7uM_7Szsy2TTgJIiIKILNMhhoJNKoXlNFRcOTt0KjGYs0bTqyeS9rN4xxtxdYX",
     "blocks": [
       "right(\"example\", \"tool\");\n",
       "user(\"mallory\");\n"

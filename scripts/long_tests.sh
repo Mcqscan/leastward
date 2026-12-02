@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
 # Long run of the tests on main, on this machine, every night: the property
-# tests of python/agentdiet with 10 000 examples each (HYPOTHESIS_PROFILE=long)
+# tests of python/leastward with 10 000 examples each (HYPOTHESIS_PROFILE=long)
 # and the differential tests, the rest of its suite, then each fuzz target of
-# the Rust core (rust/agentdiet/fuzz) for 15 minutes with cargo-fuzz on the
+# the Rust core (rust/leastward/fuzz) for 15 minutes with cargo-fuzz on the
 # nightly toolchain, from corpora seeded with the vectors.
 #
 # - Runs on origin/main only, in a worktree of its own
-#   (~/.cache/agentdiet-long-tests/main, detached): the checkout this script is
+#   (~/.cache/leastward-long-tests/main, detached): the checkout this script is
 #   run from is only fetched, never changed. The worktree keeps its .venv, the
 #   Rust build outputs, the Hypothesis example database and the fuzz corpora
 #   from one night to the next; everything else is cleaned before a run.
 # - Runs only when origin/main changed, since the last run, in what the tests
 #   cover (PATH_LIST below); --force runs anyway. The first run always runs.
 # - Every step runs, even when an earlier one failed. Each step writes a log in
-#   ~/.cache/agentdiet-long-tests/logs/<date>_<commit>/ (logs/latest links to
+#   ~/.cache/leastward-long-tests/logs/<date>_<commit>/ (logs/latest links to
 #   the last run), with a line per step in summary.txt. A failing fuzz input is
 #   copied there too, to replay with `cargo +nightly fuzz run <target> <file>`.
 #   A failed run sends a desktop notification and exits with 1.
@@ -22,31 +22,31 @@
 # - The timer (--install) starts it at 02:00 at the lowest CPU and I/O
 #   priority; a night missed while the machine was off or asleep runs at the
 #   next boot or wake-up. It runs a copy of this script
-#   (~/.cache/agentdiet-long-tests/long_tests.sh, refreshed from main on each
-#   run) on the repository it was installed from (AGENTDIET_REPO), so that the
+#   (~/.cache/leastward-long-tests/long_tests.sh, refreshed from main on each
+#   run) on the repository it was installed from (LEASTWARD_REPO), so that the
 #   branch checked out there does not matter.
 #
 # Usage:
 #   scripts/long_tests.sh --install     # systemd user timer, nightly at 02:00
 #   scripts/long_tests.sh --uninstall   # removes the timer (keeps the state)
 #   scripts/long_tests.sh [--force]     # one run now
-#   systemctl --user start agentdiet-long-tests.service   # one run now, in the background
-#   systemctl --user list-timers agentdiet-long-tests.timer
-#   journalctl --user -u agentdiet-long-tests.service
-#   cat ~/.cache/agentdiet-long-tests/logs/latest/summary.txt
-# The state directory can be moved with AGENTDIET_LONG_TESTS_DIR. Removing it
+#   systemctl --user start leastward-long-tests.service   # one run now, in the background
+#   systemctl --user list-timers leastward-long-tests.timer
+#   journalctl --user -u leastward-long-tests.service
+#   cat ~/.cache/leastward-long-tests/logs/latest/summary.txt
+# The state directory can be moved with LEASTWARD_LONG_TESTS_DIR. Removing it
 # resets everything; then run `git worktree prune`.
 
 set -uo pipefail
 
-PATH_LIST=(python/agentdiet rust Cargo.toml Cargo.lock spec/vectors spec/compression
+PATH_LIST=(python/leastward rust Cargo.toml Cargo.lock spec/vectors spec/compression
            uv.lock pyproject.toml)
 FUZZ_SECONDS=900
-UNIT=agentdiet-long-tests
+UNIT=leastward-long-tests
 
 SCRIPT=$(readlink -f "$0")
-REPO=${AGENTDIET_REPO:-$(git -C "$(dirname "$SCRIPT")" rev-parse --show-toplevel)} || exit 1
-STATE_DIR=${AGENTDIET_LONG_TESTS_DIR:-$HOME/.cache/agentdiet-long-tests}
+REPO=${LEASTWARD_REPO:-$(git -C "$(dirname "$SCRIPT")" rev-parse --show-toplevel)} || exit 1
+STATE_DIR=${LEASTWARD_LONG_TESTS_DIR:-$HOME/.cache/leastward-long-tests}
 INSTALLED_SCRIPT=$STATE_DIR/long_tests.sh
 WORKTREE=$STATE_DIR/main
 UNIT_DIR=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user
@@ -64,12 +64,12 @@ install_units() {
 
     cat > "$UNIT_DIR/$UNIT.service" <<EOF
 [Unit]
-Description=AgentDiet long property tests and fuzzing on main
+Description=Leastward long property tests and fuzzing on main
 
 [Service]
 Type=oneshot
-Environment=AGENTDIET_REPO=$REPO
-Environment=AGENTDIET_LONG_TESTS_DIR=$STATE_DIR
+Environment=LEASTWARD_REPO=$REPO
+Environment=LEASTWARD_LONG_TESTS_DIR=$STATE_DIR
 ExecStart=$INSTALLED_SCRIPT
 Nice=19
 IOSchedulingClass=idle
@@ -78,7 +78,7 @@ EOF
 
     cat > "$UNIT_DIR/$UNIT.timer" <<EOF
 [Unit]
-Description=AgentDiet long property tests and fuzzing on main, nightly
+Description=Leastward long property tests and fuzzing on main, nightly
 
 [Timer]
 OnCalendar=*-*-* 02:00:00
@@ -110,7 +110,7 @@ case "${1:-}" in
 esac
 
 if [ -z "${LONG_TESTS_INHIBITED:-}" ] && systemd-inhibit --what=sleep:idle true 2>/dev/null; then
-    LONG_TESTS_INHIBITED=1 exec systemd-inhibit --what=sleep:idle --who=agentdiet \
+    LONG_TESTS_INHIBITED=1 exec systemd-inhibit --what=sleep:idle --who=leastward \
         --why="long tests running" "$SCRIPT" "$@"
 fi
 
@@ -122,7 +122,7 @@ if ! flock -n 9; then
 fi
 
 notify_failure() {
-    notify-send -u critical "AgentDiet long tests failed" "$1" 2>/dev/null || true
+    notify-send -u critical "Leastward long tests failed" "$1" 2>/dev/null || true
 }
 
 if ! git -C "$REPO" fetch --quiet origin main; then
@@ -142,7 +142,7 @@ fi
 if [ -e "$WORKTREE/.git" ]; then
     git -C "$WORKTREE" checkout --quiet --detach --force "$commit" || exit 1
     git -C "$WORKTREE" clean -fdxq -e .venv -e /target -e .hypothesis \
-        -e /rust/agentdiet/fuzz/target -e /rust/agentdiet/fuzz/corpus || exit 1
+        -e /rust/leastward/fuzz/target -e /rust/leastward/fuzz/corpus || exit 1
 else
     git -C "$REPO" worktree prune
     git -C "$REPO" worktree add --quiet --detach "$WORKTREE" "$commit" || exit 1
@@ -183,14 +183,14 @@ run_step() {
 }
 
 # the native module is rebuilt each time, so it is never older than the core
-if ! run_step install "$WORKTREE" uv sync --locked --all-packages --reinstall-package agentdiet; then
+if ! run_step install "$WORKTREE" uv sync --locked --all-packages --reinstall-package leastward; then
     notify_failure "main ${commit:0:7}: install failed, see $summary"
     exit 1
 fi
 
 echo "$commit" > "$STATE_DIR/last_tested"
 
-library=$WORKTREE/python/agentdiet
+library=$WORKTREE/python/leastward
 export HYPOTHESIS_PROFILE=long
 # per test: examples, invalid ones, time, and the events it records
 export PYTEST_ADDOPTS=--hypothesis-show-statistics
@@ -204,7 +204,7 @@ done
 run_step rest_of_suite "$library" \
     uv run pytest -v -m "$all" --ignore-glob "tests/test_properties_*.py"
 
-core=$WORKTREE/rust/agentdiet
+core=$WORKTREE/rust/leastward
 run_step seed_corpus "$core" python3 fuzz/seed_corpus.py
 
 target_list=$(cd "$core" && cargo +nightly fuzz list)

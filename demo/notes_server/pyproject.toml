@@ -1,7 +1,7 @@
 [project]
-name = "agentdiet-demo-notes-server"
+name = "leastward-demo-notes-server"
 version = "0.1.0"
-description = "Sample notes MCP server for the AgentDiet demo"
+description = "Sample notes MCP server for the Leastward demo"
 requires-python = ">=3.11"
 dependencies = [
     "mcp>=2.3.0",

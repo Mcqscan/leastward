@@ -1,7 +1,7 @@
 """Tests of the results tables built from replay summaries.
 
 Intention:
-    Check that `agentdiet_agentdojo.report` sums the rows of one grant
+    Check that `leastward_agentdojo.report` sums the rows of one grant
     variant over models and suites, leaves out rows under a defense where
     it should, counts attack success and utility under the default attack
     only, and compares a defense over the models it shares with the
@@ -16,7 +16,7 @@ Usage tips:
     cd benchmarks/agentdojo && uv run pytest tests/test_report.py
 """
 
-from agentdiet_agentdojo import report
+from leastward_agentdojo import report
 
 ATTACK = report.HEADLINE_ATTACK
 

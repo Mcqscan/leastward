@@ -2,7 +2,7 @@
 # Intention:
 #     Run the whole load test suite on one machine and save each run's JSON
 #     in results/<machine>/, from which the README's tables are printed
-#     (`python -m agentdiet_load.report`).
+#     (`python -m leastward_load.report`).
 #
 # Implementation details:
 #     - core level: every case at 1 to 24 threads, idle and next to one busy
@@ -29,20 +29,20 @@ CPUS="$(nproc)"
 
 core() {
     local name="$1"; shift
-    uv run python -m agentdiet_load.core_load --machine "$MACHINE" \
+    uv run python -m leastward_load.core_load --machine "$MACHINE" \
         --output "$OUT/core_${name}.json" "$@"
 }
 
 core_quota() {
     local name="$1" quota="$2"; shift 2
     systemd-run --user --scope --quiet -p "CPUQuota=${quota}%" -- \
-        uv run python -m agentdiet_load.core_load --machine "$MACHINE" \
+        uv run python -m leastward_load.core_load --machine "$MACHINE" \
         --output "$OUT/core_${name}.json" "$@"
 }
 
 service() {
     local name="$1"; shift
-    taskset -c "$DRIVER_CPUS" uv run python -m agentdiet_load.service_load \
+    taskset -c "$DRIVER_CPUS" uv run python -m leastward_load.service_load \
         --machine "$MACHINE" --gateway-cpus "$GATEWAY_CPUS" --duration "$DURATION" \
         --output "$OUT/service_${name}.json" "$@"
 }

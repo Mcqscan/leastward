@@ -1,9 +1,9 @@
 {
   "name": "unconstrained",
   "input": {
-    "token": "EtEDCuYCCgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKBW90aGVyCg5tY3A6cHJvamVjdGlvbgoBdgoKbWNwOnNjaGVtYQoBdAoMbWNwOnJlc291cmNlChtodHRwczovL21jcC5leGFtcGxlLmNvbS9tY3AYAyIJCgcIgAgSAhADIgkKBwgKEgMYgQgiDgoMCAQSAxiCCBIDGIMIIg4KDAgEEgMYgggSAxiECDIlCiMKAggbEggIhQgSAwiGCBoTCgUKAwiGCAoECgIQAgoEGgIIAzJSCicKAggbEiEIhwgSAxiCCBIDGIMIEhIqEMpbhvGcrU-3Gl-4cIzweecKJwoCCBsSIQiHCBIDGIIIEgMYhAgSEioQVyA6I8SdwS3-5IszXWrA8zIoCiYKAggbEgcIBRIDCIgIGhcKBQoDCIgICggKBiCAnLjYBgoEGgIIAjIQCg4KAggbEggIiQgSAxiKCBIkCAASIOZhAKxKijJn9bxlNvdl_ZMhqpnh0n9qn971du43KcyTGkAmgy6ZRGDA7IXtBEq_RDl6kmkomLYVn-oujMmmf7k6BtShpQHiJy7LltbOHBus4P6BWjTl_ybUSXFr154FT74FIiIKIPhYvLdCQ9PFfvsBAzkKBaGr6F2vR2rsPCIfTP8fpfgi",
+    "token": "EtEDCuYCCgtsdzpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKBW90aGVyCg5tY3A6cHJvamVjdGlvbgoBdgoKbWNwOnNjaGVtYQoBdAoMbWNwOnJlc291cmNlChtodHRwczovL21jcC5leGFtcGxlLmNvbS9tY3AYAyIJCgcIgAgSAhADIgkKBwgKEgMYgQgiDgoMCAQSAxiCCBIDGIMIIg4KDAgEEgMYgggSAxiECDIlCiMKAggbEggIhQgSAwiGCBoTCgUKAwiGCAoECgIQAgoEGgIIAzJSCicKAggbEiEIhwgSAxiCCBIDGIMIEhIqEMpbhvGcrU-3Gl-4cIzweecKJwoCCBsSIQiHCBIDGIIIEgMYhAgSEioQVyA6I8SdwS3-5IszXWrA8zIoCiYKAggbEgcIBRIDCIgIGhcKBQoDCIgICggKBiCAnLjYBgoEGgIIAjIQCg4KAggbEggIiQgSAxiKCBIkCAASIA8EKM0qee-PS_ETJG_9evDR2kkLmXoxNVEaSyM-lQ_dGkC3HBwsW9ZXstWREmYnrtjTNVecWie_C_z4Lwy2fsKysgpGeROilOLXnerRJQkPFV_iwbJ8iDDm_k_J3IFiSMAHIiIKII1gdCESvKpDJpp6VspVQTWhPY-73xRJwMU0GGULgj9c",
     "blocks": [
-      "ad:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\nright(\"example\", \"other\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7) or mcp:schema(\"example\", \"other\", hex:57203a23c49dc12dfee48b335d6ac0f3);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n"
+      "lw:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\nright(\"example\", \"other\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7) or mcp:schema(\"example\", \"other\", hex:57203a23c49dc12dfee48b335d6ac0f3);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n"
     ],
     "server": "example",
     "tools": [

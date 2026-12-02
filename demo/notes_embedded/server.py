@@ -1,8 +1,8 @@
 """
 Intention:
-    The AgentDiet demo's notes MCP (Model Context Protocol) server in embedded
+    The Leastward demo's notes MCP (Model Context Protocol) server in embedded
     mode: no gateway in front of it, it verifies the Biscuit tokens of the
-    demo's issuer and authorizes its own calls (`agentdiet.mcp_server`), and
+    demo's issuer and authorizes its own calls (`leastward.mcp_server`), and
     keeps notes per user, the token's `user`. Same tools as the gateway's
     notes server (`notes_list`, `notes_get`, `notes_create`, `notes_update`,
     `notes_delete`, `notes_share`; notes have an optional `url`).
@@ -42,10 +42,10 @@ Usage tips:
 import os
 
 import uvicorn
-from agentdiet.biscuit import PublicKey
-from agentdiet.budgets import InMemoryLedger
-from agentdiet.mcp_server.mcp_server import ServerAuthorization, get_verified_token
-from agentdiet.resource_server.resource_server import TrustedIssuer
+from leastward.biscuit import PublicKey
+from leastward.budgets import InMemoryLedger
+from leastward.mcp_server.mcp_server import ServerAuthorization, get_verified_token
+from leastward.resource_server.resource_server import TrustedIssuer
 from mcp.server.mcpserver import MCPServer
 
 SERVER_NAME = "notes_embedded"

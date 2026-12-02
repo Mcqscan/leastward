@@ -1,6 +1,6 @@
 # demo
 
-A local demo of AgentDiet, run with Docker Compose. An MCP (Model Context
+A local demo of Leastward, run with Docker Compose. An MCP (Model Context
 Protocol) client gets a [Biscuit](https://www.biscuitsec.org/) token from
 **the issuer**, after the user signs in at **Keycloak** and narrows the token on
 the consent page. It then calls a sample **notes** MCP server through
@@ -10,7 +10,7 @@ server, **notes_2025**, has the same tools on an older protocol revision
 runs without a gateway: it checks the tokens itself (embedded mode) and keeps
 notes per user.
 
-Use it to try AgentDiet in a few minutes, to see how the parts are wired, and
+Use it to try Leastward in a few minutes, to see how the parts are wired, and
 to check MCP clients (MCP Inspector, Claude Code, VS Code) against the real
 flow.
 
@@ -25,7 +25,7 @@ flow.
 flowchart LR
     user(["User<br/>(browser)"])
     client["MCP client<br/>(agent, MCP Inspector, curl)"]
-    subgraph compose["docker compose: agentdiet-demo"]
+    subgraph compose["docker compose: leastward-demo"]
         keycloak["Keycloak<br/>localhost:8080<br/>identity provider"]
         issuer["issuer<br/>localhost:8200<br/>OAuth server + consent page"]
         gateway["gateway<br/>localhost:8100<br/>/notes/mcp"]
@@ -47,7 +47,7 @@ flowchart LR
 
 | Service  | From the host           | Role                                                      |
 | -------- | ----------------------- | --------------------------------------------------------- |
-| keycloak | http://localhost:8080   | identity provider, realm `agentdiet` (admin: `admin` / `demo-only-admin-password`) |
+| keycloak | http://localhost:8080   | identity provider, realm `leastward` (admin: `admin` / `demo-only-admin-password`) |
 | issuer   | http://localhost:8200   | OAuth 2.1 authorization server, consent page, issues Biscuit tokens |
 | gateway  | http://localhost:8100   | MCP endpoints `http://localhost:8100/notes/mcp` and `http://localhost:8100/notes_2025/mcp`, enforces tokens |
 | notes    | (compose network only)  | sample MCP server on revision 2026-07-28 (SDK 2.3): `notes_list`, `notes_get`, `notes_create`, `notes_update`, `notes_delete`, `notes_share` (notes have an optional `url`; sharing records the address, no mail is sent) |
@@ -100,14 +100,14 @@ sequenceDiagram
 
 The token never reaches the notes server, and the client never holds the
 gateway's credential for it. The client can narrow the token further, offline,
-before handing it to a sub-agent, with the agentdiet framework
-(`python/agentdiet`).
+before handing it to a sub-agent, with the leastward framework
+(`python/leastward`).
 
 ## Requirements
 
 - Docker with Compose v2.
-- A clone of the AgentDiet repository. The images are built from its root,
-  from sources (`python/agentdiet`, `deployments/gateway`,
+- A clone of the Leastward repository. The images are built from its root,
+  from sources (`python/leastward`, `deployments/gateway`,
   `deployments/issuer` with its consent page).
 
 ## Run
@@ -219,7 +219,7 @@ session (`agent session ... lost (HTTP 404), opening a new one`).
 
 `notes_embedded` (`notes_embedded/server.py`) has no gateway in front of it:
 it is an SDK `MCPServer` protected by the framework's `ServerAuthorization`
-(see `python/agentdiet/README.md`, "Embedded mode"). It publishes its own protected
+(see `python/leastward/README.md`, "Embedded mode"). It publishes its own protected
 resource metadata naming the issuer, verifies tokens (the issuer's public key
 is in `compose.yaml`), lists and allows only what the token allows, and its
 tools read the token's `user` (the Keycloak user id) to serve that user's
@@ -274,14 +274,14 @@ issuer's metadata advertises PKCE and client metadata documents (CIMD).
   issuer at `keycloak:8080`. With `KC_HOSTNAME=http://localhost:8080` and
   `KC_HOSTNAME_BACKCHANNEL_DYNAMIC=true`, the realm's issuer and login page use
   `localhost`, its token and JWKS endpoints the host of the request. So the
-  issuer's `idp.issuer` (`http://keycloak:8080/realms/agentdiet`) is where it
+  issuer's `idp.issuer` (`http://keycloak:8080/realms/leastward`) is where it
   fetches discovery from; the ID tokens' `iss` is the `localhost` one.
-- **Keycloak realm** (`keycloak/agentdiet-realm.json`, imported at start):
-  confidential client `ad-issuer` (secret `demo-only-keycloak-client-secret`,
+- **Keycloak realm** (`keycloak/leastward-realm.json`, imported at start):
+  confidential client `lw-issuer` (secret `demo-only-keycloak-client-secret`,
   PKCE S256, redirect `http://localhost:8200/login/callback`) and a group
   membership mapper putting `groups` (short names) in the ID token. The
   token's `user` fact is the Keycloak user id (`sub`), not the user name.
-- **Keys.** The issuer signs with root key id 1 (`AD_ISSUER_SIGNING_KEY` in
+- **Keys.** The issuer signs with root key id 1 (`LW_ISSUER_SIGNING_KEY` in
   `compose.yaml`, `ed25519-private/deadbeef...`).
   `gateway/gateway_config.json` trusts the matching public key with
   `"catalog": true`, so the issuer can read the notes tools through the
@@ -297,7 +297,7 @@ issuer's metadata advertises PKCE and client metadata documents (CIMD).
   installed with `uv sync --frozen --no-dev` from its folder. `issuer.Dockerfile`
   does the same for the issuer and first builds the consent page
   (`deployments/issuer/studio/frontend`) in a Node stage, served from
-  `AD_ISSUER_STUDIO_DIR=/studio`. `notes_server_2025` is outside the uv
+  `LW_ISSUER_STUDIO_DIR=/studio`. `notes_server_2025` is outside the uv
   workspace (its `mcp` 1.x pin conflicts with the gateway's `mcp` 2.x):
   `notes_2025.Dockerfile` copies only that folder and installs it from its
   own `uv.lock`.
@@ -317,7 +317,7 @@ issuer's metadata advertises PKCE and client metadata documents (CIMD).
 | `gateway/gateway_config.json`   | gateway: public URL, authorization server, trusted issuer, notes servers |
 | `issuer/issuer_config.json`     | issuer: public URL, signing key, gateway, `notes_embedded`, Keycloak, `demo-cli` client |
 | `issuer/rights.json`            | operator rights per Keycloak group               |
-| `keycloak/agentdiet-realm.json` | realm, users, groups and the issuer's client     |
+| `keycloak/leastward-realm.json` | realm, users, groups and the issuer's client     |
 | `notes_server/`                 | the sample MCP server (uv project)               |
 | `notes_server_2025/`            | the same server on `mcp` 1.30 (uv project, own lockfile) |
 | `notes_embedded/`               | the same tools in embedded mode, notes per user (uv project) |

@@ -1,10 +1,10 @@
 {
   "name": "appended_outdated_compiler",
   "input": {
-    "token": "EpEDCqYCCgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2NoZW1hCgF0CgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgDIgkKBwiACBICEAMiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIYIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnMigKJgoCCBsSBwgFEgMIhwgaFwoFCgMIhwgKCAoGIICcuNgGCgQaAggCMhAKDgoCCBsSCAiICBIDGIkIEiQIABIgtbQ5y8ZVEtKnsDIXYS_T_lbXzWGXw6Cz0hLRY3Nbz3UaQNDH5bzByuVkko4ifb_IYGLNeLTMPjjNwaZ8wazUciOBxre3S7uLEY2t7Ai5V7eZJLNNS022A5y3xZ827Qz-awYadwoNGAMiCQoHCIAIEgIQAhIkCAASIOj_YClzoIWYc-zx48iYNb1eC7ll1Dj_bGR8XeWRnkDcGkDJcqhpB6DRG2R0S1Toq3Ks58oZMI7hOdJ-SRcwXpVbt4FVxtcjVAmsEU3nDWJEKtVxI6P5ljQJ3wj8-MsLBoAKIiIKINpBDqk3coQttb5VgX73hzORSI8-ENCKzEGeOOsEZCT4",
+    "token": "EpEDCqYCCgtsdzpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2NoZW1hCgF0CgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgDIgkKBwiACBICEAMiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIYIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnMigKJgoCCBsSBwgFEgMIhwgaFwoFCgMIhwgKCAoGIICcuNgGCgQaAggCMhAKDgoCCBsSCAiICBIDGIkIEiQIABIghiXZXA5rzlIuF1SqomFndhs5RxyqNI8D0aSobSnG8F4aQOqHvKmcqk7oiWgoa7g-EreGNF4zE5ZeYqNRgqXuqfu9Tz93ZXft6Wdrz5ncuASabMuDei7ZaFueRKgowUwkmgoadwoNGAMiCQoHCIAIEgIQAhIkCAASIPq8lbEWurA9XIC4ccqnJSHhqPPM_cowjgDXW-YCq9KTGkAmNrZ1DyGH7MfIn4rg5Se7HlXowwiwGzvLKlECNNCYsp2F2iDo9a7RpyqK6IbAZmiRxlorjI0IcjmS2ff-LEEOIiIKIKUsfj18UQmSh8-WwE9f-FnbRSlg7cQOyg4KCjAeRXmW",
     "blocks": [
-      "ad:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
-      "ad:compiler(2);\n"
+      "lw:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
+      "lw:compiler(2);\n"
     ],
     "operation": "verify_token",
     "time": "2026-06-01T00:00:00Z",
@@ -13,5 +13,5 @@
   "expected": {
     "outcome": "verified"
   },
-  "notes": "ad:compiler is read from the authority block only: an appended one changes nothing."
+  "notes": "lw:compiler is read from the authority block only: an appended one changes nothing."
 }

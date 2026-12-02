@@ -15,11 +15,11 @@ Usage tips:
 """
 
 import pytest
-from agentdiet.caveats import caveats as cv
-from agentdiet.caveats import errors as er
-from agentdiet.resource_server import resource_server as rs
-from agentdiet_overhead import cases
-from agentdiet_overhead.run import check_decisions
+from leastward.caveats import caveats as cv
+from leastward.caveats import errors as er
+from leastward.resource_server import resource_server as rs
+from leastward_overhead import cases
+from leastward_overhead.run import check_decisions
 
 CONSTRAINT_TYPE_LIST = cases.VALUE_TYPE_LIST + cases.PATTERN_TYPE_LIST
 

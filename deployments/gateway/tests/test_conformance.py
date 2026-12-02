@@ -1,9 +1,9 @@
 """
 Intention:
-    Conformance of the two deployment shapes of AgentDiet: the same requests
+    Conformance of the two deployment shapes of Leastward: the same requests
     and tokens sent to the gateway (fronting an MCP (Model Context Protocol)
     server) and to the same server in embedded mode
-    (`agentdiet.mcp_server.ServerAuthorization`) must get the same answers:
+    (`leastward.mcp_server.ServerAuthorization`) must get the same answers:
     status codes, error codes, listed tools, refusal reasons, expiry,
     audience and catalog tokens, decisions and refusal texts of the typed
     string constraints, and the constraint-aware listing (description
@@ -34,11 +34,6 @@ Usage tips:
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from agentdiet.biscuit import BiscuitBuilder
-from agentdiet.caveats import caveats as cv
-from agentdiet.mcp_server.mcp_server import ServerAuthorization
-from agentdiet.resource_server.listing import DESCRIPTION_HEADER
-from agentdiet.resource_server.resource_server import TrustedIssuer
 from conftest import (
     AUTHORIZATION_SERVER,
     PROTOCOL_VERSION,
@@ -47,6 +42,11 @@ from conftest import (
     mcp_post,
     read_message,
 )
+from leastward.biscuit import BiscuitBuilder
+from leastward.caveats import caveats as cv
+from leastward.mcp_server.mcp_server import ServerAuthorization
+from leastward.resource_server.listing import DESCRIPTION_HEADER
+from leastward.resource_server.resource_server import TrustedIssuer
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.testclient import TestClient
 

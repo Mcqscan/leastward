@@ -1,4 +1,4 @@
-# AgentDiet load tests
+# Leastward load tests
 
 How the authorizer behaves when many calls arrive at once: whether calls a token allows get refused on a busy host or under a CPU quota, and how the gateway's latency and capacity hold up. The per-call costs, measured one call at a time on an idle host, are in [overhead](../overhead/README.md).
 
@@ -6,10 +6,10 @@ How the authorizer behaves when many calls arrive at once: whether calls a token
 
 The authorizer stops each evaluation at a time limit (`AUTHORIZER_MAX_TIME`, 20 ms; the gateway's `authorizer_max_time_ms`), measured in wall time. The compiler bounds the estimated pattern cost of each block at about 10 ms (profile, section 5.6), so a token it writes stays below the limit on an idle host. Two levels:
 
-- **Core level** (`agentdiet_load.core_load`): `decide_call` (the listing authorization, then the call's) in 1 to 24 threads at once, no network. Next to busy background processes (`--burners`), or inside a CPU quota (`systemd-run --user --scope -p CPUQuota=<n>%`, the CFS quota behind `docker --cpus` and Kubernetes `limits.cpu`). Per call: wall time, the thread's CPU time, and the decision.
-- **Service level** (`agentdiet_load.service_load`): the reference gateway (`ad-gateway`) in front of a stub MCP server that answers at once, both local processes, the gateway pinned to one CPU and optionally under a quota. Client classes send `tools/call` at fixed rates on a fixed schedule (open loop: a request never waits for earlier answers, and latency runs from its scheduled time, so time queued behind a busy event loop counts). A probe requests the gateway's protected resource metadata every 10 ms: it needs no token, so its latency is the time a request waits for the event loop.
+- **Core level** (`leastward_load.core_load`): `decide_call` (the listing authorization, then the call's) in 1 to 24 threads at once, no network. Next to busy background processes (`--burners`), or inside a CPU quota (`systemd-run --user --scope -p CPUQuota=<n>%`, the CFS quota behind `docker --cpus` and Kubernetes `limits.cpu`). Per call: wall time, the thread's CPU time, and the decision.
+- **Service level** (`leastward_load.service_load`): the reference gateway (`lw-gateway`) in front of a stub MCP server that answers at once, both local processes, the gateway pinned to one CPU and optionally under a quota. Client classes send `tools/call` at fixed rates on a fixed schedule (open loop: a request never waits for earlier answers, and latency runs from its scheduled time, so time queued behind a busy event loop counts). A probe requests the gateway's protected resource metadata every 10 ms: it needs no token, so its latency is the time a request waits for the event loop.
 
-Token cases (`agentdiet_load.cases`), all written by the compiler, one tool `send(to, cc, bcc)` with email checks on the three arrays:
+Token cases (`leastward_load.cases`), all written by the compiler, one tool `send(to, cc, bcc)` with email checks on the three arrays:
 
 | Case | Token | Call |
 |---|---|---|
@@ -29,15 +29,15 @@ cd benchmarks/load
 uv sync
 uv run pytest                                   # quick checks, about 5 s
 scripts/run_all.sh laptop                       # the whole suite, about 6 min, results/laptop/
-uv run python -m agentdiet_load.report results/laptop/*.json
+uv run python -m leastward_load.report results/laptop/*.json
 ```
 
 Single runs:
 
 ```bash
-uv run python -m agentdiet_load.core_load --cases budget,two_blocks --threads 1,4,12 --burners 12
-systemd-run --user --scope -p CPUQuota=50% uv run python -m agentdiet_load.core_load --cases budget
-taskset -c 1-5,7-11 uv run python -m agentdiet_load.service_load --gateway-cpus 0 \
+uv run python -m leastward_load.core_load --cases budget,two_blocks --threads 1,4,12 --burners 12
+systemd-run --user --scope -p CPUQuota=50% uv run python -m leastward_load.core_load --cases budget
+taskset -c 1-5,7-11 uv run python -m leastward_load.service_load --gateway-cpus 0 \
     --client light:50 --client budget:20 --cpu-quota 50 --duration 20
 ```
 
@@ -59,7 +59,7 @@ From three runs of the suite on the development laptop, 2026-11-27, 2026-11-30 a
 
 Development laptop: Intel Core i7-10750H (6 cores, 12 threads), 16 GB, Ubuntu 24.04, Python 3.11, `powersave` governor with turbo; commit `7e5959c`. Frequency scaling makes single timings vary by about 20 % between runs (see [overhead](../overhead/README.md), "Precision"); the shares of refusals vary more near their thresholds.
 
-Printed by `uv run python -m agentdiet_load.report` from `results/laptop/`, in the order of `scripts/run_all.sh`:
+Printed by `uv run python -m leastward_load.report` from `results/laptop/`, in the order of `scripts/run_all.sh`:
 
 Core level, laptop (Intel(R) Core(TM) i7-10750H CPU @ 2.60GHz, 12 CPUs), calls 30, burners 0, max_time_ms 20:
 

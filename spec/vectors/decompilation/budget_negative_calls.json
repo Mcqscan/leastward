@@ -1,7 +1,7 @@
 {
   "name": "budget_negative_calls",
   "input": {
-    "check": "ad:budget(\"example\", \"tool\", \"calls\", -1)",
+    "check": "lw:budget(\"example\", \"tool\", \"calls\", -1)",
     "schemas": [
       {
         "server": "example",

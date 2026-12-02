@@ -20,7 +20,7 @@ Implementation details:
       own URL in its configuration.
 
 Usage tips:
-    idp = FakeIdp("ad-issuer", "idp-secret")
+    idp = FakeIdp("lw-issuer", "idp-secret")
     server_thread = ServerThread(idp.app)
     server_thread.start()
     idp.issuer = server_thread.base_url
@@ -36,9 +36,9 @@ import time
 from urllib.parse import parse_qs
 
 import uvicorn
-from agentdiet_issuer.oauth import build_redirect_uri
 from joserfc import jwt
 from joserfc.jwk import RSAKey
+from leastward_issuer.oauth import build_redirect_uri
 from starlette.applications import Starlette
 from starlette.responses import JSONResponse, RedirectResponse
 from starlette.routing import Route

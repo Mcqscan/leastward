@@ -17,8 +17,8 @@ Usage tips:
 """
 
 import pytest
-from agentdiet_overhead import report
-from agentdiet_overhead.run import (
+from leastward_overhead import report
+from leastward_overhead.run import (
     MEASURE_LIST,
     get_dictionary_staleness,
     merge_results,

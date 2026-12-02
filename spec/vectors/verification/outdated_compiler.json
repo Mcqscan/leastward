@@ -1,9 +1,9 @@
 {
   "name": "outdated_compiler",
   "input": {
-    "token": "EqMBCjkKC2FkOmNvbXBpbGVyCgdleGFtcGxlCgR0b29sGAMiCQoHCIAIEgIQAiIOCgwIBBIDGIEIEgMYgggSJAgAEiCEsz67DkOOczQL0CEc1MjN-fUO3g7jbFZeSV0IQgFC0hpAqkAEBxkOsQsAOw_xULS2xVXy3_urjcgyF8awqtYxBEJCl1kLGxa9h3PGncd7daXjTo2pf-O0zQDEriv0lgDZBSIiCiBIBR_ejZUSAKl1woqFKximOJ0DAfgy8RrYHeguHxFdXw==",
+    "token": "EqMBCjkKC2x3OmNvbXBpbGVyCgdleGFtcGxlCgR0b29sGAMiCQoHCIAIEgIQAiIOCgwIBBIDGIEIEgMYgggSJAgAEiBzoSctHWOXBK8XJaTB4sUt5HoQ9IuhHrxBsbc_LQq8dhpAS0ljihvnoEIDkMs2hUx8PDDXKyG2Od5-wt7OiWfMXFrEm6gHyYQ_ps_BJcD8N2EDoXlNyQ_tF1QDS5C_MsBYDSIiCiAfoAW7F_xRBkB48RFSXUF14b2r7DFZnM7MIUpMvGB0pg==",
     "blocks": [
-      "ad:compiler(2);\nright(\"example\", \"tool\");\n"
+      "lw:compiler(2);\nright(\"example\", \"tool\");\n"
     ],
     "operation": "verify_token",
     "time": "2026-06-01T00:00:00Z",

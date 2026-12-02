@@ -1,9 +1,9 @@
 {
   "name": "user_appended_ignored",
   "input": {
-    "token": "EpEDCqYCCgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2NoZW1hCgF0CgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgDIgkKBwiACBICEAMiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIYIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnMigKJgoCCBsSBwgFEgMIhwgaFwoFCgMIhwgKCAoGIICcuNgGCgQaAggCMhAKDgoCCBsSCAiICBIDGIkIEiQIABIgZDxuZBJnb2vTB3Y_t-GZpfM1mkbPqsABLPCFLEYGbIEaQN1fycd3Ciq23uPmnAg0nDXI4puchEMzUL0RE1ZRJSr6G1mjLwaXAt29iksG9VMlASbOZdlhFeA5YiNYON8VdQwagAEKFgoHbWFsbG9yeRgDIgkKBwgKEgMYiggSJAgAEiAYuEZ5-3LQBQ8DoDMjeGDR8UVMyOImrhYUHh5Joxz7qBpAzuInfdAI0xGORAhaAboYMSl_NpVQjIbMMxroA9eB1PpXJqZxFil1pP5VZzRBNmaRIlhTwLpsffR3nIp-htSJBCIiCiBXvgU4-rhsyhI2RGSw4fXoFRgLs3MXfhKSTA3jb7Nbtw==",
+    "token": "EpEDCqYCCgtsdzpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2NoZW1hCgF0CgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgDIgkKBwiACBICEAMiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIYIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnMigKJgoCCBsSBwgFEgMIhwgaFwoFCgMIhwgKCAoGIICcuNgGCgQaAggCMhAKDgoCCBsSCAiICBIDGIkIEiQIABIg3F_LvQrv-w_B_ln-7-7Tm7CGD8F81LcWf6h3C9cLC1QaQJfI3oRdnoEXpPUQ681u2Z8dWeVuElM129gK7NRJ2Tpf2j1pu-yMFmgBEdX6UTvuciiDiQ2MLzc2EHZkJ8n8tgYagAEKFgoHbWFsbG9yeRgDIgkKBwgKEgMYiggSJAgAEiDgozHnZDFFKtFWmb-OJBNzHICrK08eADIn03iYGhIhcRpAfV69ZLc8961isPTIGgA_bq-uHGHSJE4L4w6nZZAotIJVy0ok3TMEFiMudUUyCrzKzl3slojGXBFdNjB8CB9XAiIiCiABgC6VLsIzmm4ja8pZk2AX96FELkW61egy6eygzm3n9g==",
     "blocks": [
-      "ad:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
+      "lw:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
       "user(\"mallory\");\n"
     ],
     "operation": "get_user"

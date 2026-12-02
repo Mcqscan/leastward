@@ -1,9 +1,9 @@
 {
   "name": "appended_with_expiry",
   "input": {
-    "token": "Et0ECvADCgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2NoZW1hCgptY3A6c2VydmVyCgFzCghtY3A6dG9vbAoBdAoHbWNwOmFyZwoFY291bnQKC21jcDpsaXN0aW5nCgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgGIgkKBwiACBICEAMiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIYIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnMpEBClIKAggbEggIhwgSAwiICBIICIkIEgMIiggaOAoFCgMIiAgKBQoDGIIICgQaAggWChYiFBIFCgMIiggSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBCiwKAggbEhEIiwgSB0oFCgMYjAgSAwiFCBoTCgUKAwiFCAoECgIQZAoEGgIIAgoNCgIIGxIHCI0IEgIwATIoCiYKAggbEgcIBRIDCIoIGhcKBQoDCIoICggKBiCAnLjYBgoEGgIIAjIQCg4KAggbEggIjggSAxiPCBIkCAASIJjnJNg2X5vichJhiVfT8x17mODghpiHJ4JPYGGl6RbHGkAsh7t7Abz7AH35CJ2R7QshT0UOTd1q8IpMxAToGwbZTmlGM3O4feD7hxJ7Zh0_RjKwGge0El9duQ_NAiPlvzcNKAEawAEKVBgDMiUKIwoCCBsSCAiECBIDCIUIGhMKBQoDCIUICgQKAhACCgQaAggDMikKJwoCCBsSIQiGCBIDGIIIEgMYgwgSEioQyluG8ZytT7caX7hwjPB55xIkCAASIC6MkueOuWw_Y-3Gslh1pnRfkOzbMxVPN2vXhSchJt0zGkDQnqNRmmynSkg5uRnb4rW2yrwf-Z7xhW1bRcAx8Wn9MemOtqUOTdy2z_U2zQNGWvdg80oYzByztn0jnNJfleMIKAEa_wIKkgIYBjIlCiMKAggbEggIhAgSAwiFCBoTCgUKAwiFCAoECgIQAgoEGgIIAzIpCicKAggbEiEIhggSAxiCCBIDGIMIEhIqEMpbhvGcrU-3Gl-4cIzweecykQEKUgoCCBsSCAiHCBIDCIgIEggIiQgSAwiKCBo4CgUKAwiICAoFCgMYgggKBBoCCBYKFiIUEgUKAwiKCBIFCgMYgwgSBBoCCBYKBBoCCBgKBBICCAEKLAoCCBsSEQiLCBIHSgUKAxiMCBIDCIUIGhMKBQoDCIUICgQKAhAKCgQaAggCCg0KAggbEgcIjQgSAjABMigKJgoCCBsSBwgFEgMIiggaFwoFCgMIiggKCAoGIJCz89AGCgQaAggCEiQIABIgjKjM_xziEBF-gJoOsLPGVCOdOQa_yaInveCaAPxE0GoaQFN-s07Q9BFsr6Fy93Ozzwk4Xeaf6jpZY8kkL63yTFb06HUCeky7QeMeS5lfQfONNjwd7mp9pO7VwevWqrBB7wsoASIiCiD0Q5smvPZfwfDNxciwbdM5MYH2DghzgJ_K4Qhc93E7pQ==",
+    "token": "Et0ECvADCgtsdzpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2NoZW1hCgptY3A6c2VydmVyCgFzCghtY3A6dG9vbAoBdAoHbWNwOmFyZwoFY291bnQKC21jcDpsaXN0aW5nCgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgGIgkKBwiACBICEAMiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIYIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnMpEBClIKAggbEggIhwgSAwiICBIICIkIEgMIiggaOAoFCgMIiAgKBQoDGIIICgQaAggWChYiFBIFCgMIiggSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBCiwKAggbEhEIiwgSB0oFCgMYjAgSAwiFCBoTCgUKAwiFCAoECgIQZAoEGgIIAgoNCgIIGxIHCI0IEgIwATIoCiYKAggbEgcIBRIDCIoIGhcKBQoDCIoICggKBiCAnLjYBgoEGgIIAjIQCg4KAggbEggIjggSAxiPCBIkCAASIKLUUGx3qjIBfgLIZ4khk7WJ2BSP2gW9mnw7JtNE8OpaGkBU3eYAUk-tnzYsMfEyOlQ8sHo9_Tyo1NRE4aJaWSb5XK4HsioLd8tLAh02i0XO8LT7oooC8eSgNHel-HKjByoFKAEawAEKVBgDMiUKIwoCCBsSCAiECBIDCIUIGhMKBQoDCIUICgQKAhACCgQaAggDMikKJwoCCBsSIQiGCBIDGIIIEgMYgwgSEioQyluG8ZytT7caX7hwjPB55xIkCAASIP6S1djEc8PtXv1DXZo0GHG83ArCF3Jd7DN7osMfmVthGkAnhs05oZvokYryhDgwFlWFN9qSObZu6FcQdjk3ZpzVmYsLiyM_unyPjWgBI-6R-F1kLUfj1OhR6XGzDURZ-9MJKAEa_wIKkgIYBjIlCiMKAggbEggIhAgSAwiFCBoTCgUKAwiFCAoECgIQAgoEGgIIAzIpCicKAggbEiEIhggSAxiCCBIDGIMIEhIqEMpbhvGcrU-3Gl-4cIzweecykQEKUgoCCBsSCAiHCBIDCIgIEggIiQgSAwiKCBo4CgUKAwiICAoFCgMYgggKBBoCCBYKFiIUEgUKAwiKCBIFCgMYgwgSBBoCCBYKBBoCCBgKBBICCAEKLAoCCBsSEQiLCBIHSgUKAxiMCBIDCIUIGhMKBQoDCIUICgQKAhAKCgQaAggCCg0KAggbEgcIjQgSAjABMigKJgoCCBsSBwgFEgMIiggaFwoFCgMIiggKCAoGIJCz89AGCgQaAggCEiQIABIgELtGQ0UaXnBF2iaSQpOg75pLcHZehazxuWveyFW7K-UaQJjrZ6dnpEnn7AnxREe0swF1GNDqpENvrG5OZ6emT9mlff6yjkqz1Q3fjrxnHFMgdaXYaZrgoh8XqZRVzNU8IgQoASIiCiAqTbLGV55qSObSBt0O2ZHuHM6Qk3MabBlkaIXjaIwZfA==",
     "blocks": [
-      "ad:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"count\"], $v), $v <= 100 or mcp:listing(true);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
+      "lw:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"count\"], $v), $v <= 100 or mcp:listing(true);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
       "check if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\n",
       "check if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"count\"], $v), $v <= 10 or mcp:listing(true);\ncheck if time($t), $t <= 2026-06-01T01:00:00Z;\n"
     ],
@@ -38,13 +38,13 @@
       "emitter": {
         "kind": "harness",
         "name": "planner",
-        "profile": "0.7"
+        "profile": "0.7.1"
       },
       "token": {
         "revocation_ids": [
-          "2c87bb7b01bcfb007df9089d91ed0b214f450e4ddd6af08a4cc404e81b06d94e69463373b87de0fb87127b661d3f4632b01a07b4125f5db90fcd0223e5bf370d",
-          "d09ea3519a6ca74a4839b919dbe2b5b6cabc1ff99ef1856d5b45c031f169fd31e98eb6a50e4ddcb6cff536cd03465af760f34a18cc1cb3b67d239cd25f95e308",
-          "537eb34ed0f4116cafa172f773b3cf09385de69fea3a5963c9242fadf24c56f4e875027a4cbb41e31e4b995f41f38d363c1dee6a7da4eed5c1ebd6aab041ef0b"
+          "54dde600524fad9f362c31f1323a543cb07a3dfd3ca8d4d444e1a25a5926f95cae07b22a0b77cb4b021d368b45cef0b4fba28a02f1e4a03477a5f872a3072a05",
+          "2786cd39a19be8918af284383016558537da9239b66ee85710763937669cd5998b0b8b233fba7c8f8d680123ee91f85d642d47e3d4e851e971b30d4459fbd309",
+          "98eb67a767a449e7ec09f14447b4b3017518d0eaa4436fac6e4e67a7a64fd9a57dfeb28e4ab3d50ddf8ebc671c532075a5d8699ae0a21f17a99455ccd53c2204"
         ],
         "user": "alice",
         "issuer_key_id": 7,

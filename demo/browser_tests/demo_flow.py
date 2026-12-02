@@ -1,6 +1,6 @@
 """
 Intention:
-    Shared steps of the browser tests of the AgentDiet demo: start an
+    Shared steps of the browser tests of the Leastward demo: start an
     authorization at the issuer as the pre-registered `demo-cli` client,
     sign in at Keycloak and drive the consent page (Studio) in a real
     browser, catch the redirect back to the client, exchange the code for a

@@ -16,9 +16,9 @@ Usage tips:
 """
 
 import pytest
-from agentdiet_issuer.app import create_app
-from agentdiet_issuer.config_loader import load_config
 from conftest import ISSUER_URL
+from leastward_issuer.app import create_app
+from leastward_issuer.config_loader import load_config
 from starlette.testclient import TestClient
 
 INDEX_HTML = "<!doctype html><title>consent</title><script src='/consent/assets/app.js'>"
@@ -68,7 +68,7 @@ def test_without_page_directory_is_503(config):
     with TestClient(create_app(config), base_url=ISSUER_URL) as client:
         response = client.get("/consent?request=abc")
     assert response.status_code == 503
-    assert "AD_ISSUER_STUDIO_DIR" in response.text
+    assert "LW_ISSUER_STUDIO_DIR" in response.text
 
 
 def test_directory_without_index_fails_at_startup(config, tmp_path):

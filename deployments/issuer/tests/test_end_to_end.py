@@ -8,7 +8,7 @@ Intention:
     calls within the approved constraints reach the upstream server, others
     are refused, and the token does not work on another server of the
     gateway. The same flow with an embedded server (resource server without
-    gateway, `agentdiet.mcp_server`): the issuer reads its tools from it
+    gateway, `leastward.mcp_server`): the issuer reads its tools from it
     directly with a catalog token, and the server enforces the token.
 
 Implementation details:
@@ -18,7 +18,7 @@ Implementation details:
       `query_orders(customer, amount)`, `delete_orders(customer)`,
       `count_orders(region)`, two broken tools the gateway drops; it
       requires the gateway's bearer token `UPSTREAM_SECRET`.
-    - the gateway (dev dependency `agentdiet-gateway`, editable) runs under
+    - the gateway (dev dependency `leastward-gateway`, editable) runs under
       uvicorn in a thread, on a socket bound first so its
       `public_base_url` is its real URL. It trusts the issuer's key
       (root key id 1) with `catalog: true` for servers `orders` and
@@ -41,12 +41,6 @@ from pathlib import Path
 
 import httpx
 import pytest
-from agentdiet.mcp_server.mcp_server import ServerAuthorization
-from agentdiet.resource_server.resource_server import TrustedIssuer
-from agentdiet_gateway.app import create_app as create_gateway_app
-from agentdiet_gateway.config_loader import load_config as load_gateway_config
-from agentdiet_issuer.app import create_app
-from agentdiet_issuer.config_loader import load_config
 from conftest import (
     ISSUER_URL,
     get_query_dict,
@@ -55,6 +49,12 @@ from conftest import (
     start_authorization,
 )
 from fake_idp import ServerThread, bind_free_socket
+from leastward.mcp_server.mcp_server import ServerAuthorization
+from leastward.resource_server.resource_server import TrustedIssuer
+from leastward_gateway.app import create_app as create_gateway_app
+from leastward_gateway.config_loader import load_config as load_gateway_config
+from leastward_issuer.app import create_app
+from leastward_issuer.config_loader import load_config
 from starlette.testclient import TestClient
 
 _GATEWAY_CONFTEST = Path(__file__).resolve().parents[2] / "gateway" / "tests" / "conftest.py"
@@ -62,7 +62,7 @@ _spec = importlib.util.spec_from_file_location("gateway_test_support", _GATEWAY_
 gateway_test_support = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(gateway_test_support)
 
-_UPSTREAM_TOKEN_ENV = "AD_ISSUER_E2E_UPSTREAM_TOKEN"
+_UPSTREAM_TOKEN_ENV = "LW_ISSUER_E2E_UPSTREAM_TOKEN"
 
 
 @pytest.fixture(scope="module")

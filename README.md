@@ -1,16 +1,18 @@
-# AgentDiet
+# Leastward
+
+(formerly AgentDiet)
 
 Fine-grained authorization for AI agent tool calls over MCP, with capability tokens that can only be narrowed.
 
-AgentDiet is an open specification, with software packages and recipes, for tokens that define what a holder (e.g. an agent) may do with its tools: "call `query_orders` on `orders.b.com`, only for `status` in {open, shipped} and `amount` at most 100". The token is a [Biscuit](https://www.biscuitsec.org/) token, an open format with Datalog policies: it is signed, so its holder can read the constraints and add stricter ones before handing it to a sub-agent, but cannot remove any.
+Leastward is an open specification, with software packages and recipes, for tokens that define what a holder (e.g. an agent) may do with its tools: "call `query_orders` on `orders.b.com`, only for `status` in {open, shipped} and `amount` at most 100". The token is a [Biscuit](https://www.biscuitsec.org/) token, an open format with Datalog policies: it is signed, so its holder can read the constraints and add stricter ones before handing it to a sub-agent, but cannot remove any.
 
-AgentDiet lets:
+Leastward lets:
 1. you express complex rights and constraints for tool calling;
 2. you sign and issue them to an agent;
 3. the agent to inspect them and add more constraints (but never remove existing ones) without calling the issuer;
 4. the MCP server, or its gateway, authorize a tool call: check that it is within the granted rights and satisfies the constraints.
 
-At its core, AgentDiet is a specification of:
+At its core, Leastward is a specification of:
 1. constraints on the arguments of MCP tools, typed by their input schemas;
 2. compilation of those constraints into Biscuit Datalog;
 3. authorization of a tool call as a function of the call's arguments and the constraints in the token;
@@ -18,12 +20,12 @@ At its core, AgentDiet is a specification of:
 5. listings: `tools/list` shows only the tools the token allows, with their constraints;
 6. audit events of issuance, attenuation, listings and decisions;
 
-AgentDiet's core library is implemented in Rust, with Python bindings. TypeScript is planned; suggestions for other languages are welcome.
+Leastward's core library is implemented in Rust, with Python bindings. TypeScript is planned; suggestions for other languages are welcome.
 
-AgentDiet also provides reference implementations:
+Leastward also provides reference implementations:
 
-- the issuer of Biscuit tokens: an OAuth 2.1 authorization server (AgentDiet Issuer), with its consent page (AgentDiet Studio);
-- a drop-in proxy gateway in front of existing MCP servers that verifies Biscuit tokens and authorizes the calls (AgentDiet Gateway);
+- the issuer of Biscuit tokens: an OAuth 2.1 authorization server (Leastward Issuer), with its consent page (Leastward Studio);
+- a drop-in proxy gateway in front of existing MCP servers that verifies Biscuit tokens and authorizes the calls (Leastward Gateway);
 - embedded mode: MCP servers authorize calls themselves, without the gateway;
 - integrations with agentic frameworks, including a delegation recipe, with an example for Google Agent Development Kit.
 
@@ -35,9 +37,9 @@ The repository holds several subprojects:
 
 | Directory | Contents |
 | --------- | -------- |
-| [spec](spec) | the AgentDiet profile: how tool calls are authorized with Biscuit tokens, with its conformance vectors |
-| [rust/agentdiet](rust/agentdiet) | Rust core, reference implementation of the profile on biscuit-rust: caveat compiler, tool schemas, token verification and call authorization, listings, refusals, compressed form |
-| [python/agentdiet](python/agentdiet) | core library `agentdiet`, the Python binding of the Rust core, with the embedded mode for MCP SDK servers |
+| [spec](spec) | the Leastward profile: how tool calls are authorized with Biscuit tokens, with its conformance vectors |
+| [rust/leastward](rust/leastward) | Rust core, reference implementation of the profile on biscuit-rust: caveat compiler, tool schemas, token verification and call authorization, listings, refusals, compressed form |
+| [python/leastward](python/leastward) | core library `leastward`, the Python binding of the Rust core, with the embedded mode for MCP SDK servers |
 | [deployments/issuer](deployments/issuer) | OAuth 2.1 authorization server that issues the tokens, with its consent page (React, [studio](deployments/issuer/studio)) |
 | [deployments/gateway](deployments/gateway) | MCP gateway: verifies and authorizes tokens, proxies to MCP servers |
 | [integrations](integrations) | integrations with agent frameworks (Google ADK) and an MCP server in embedded mode |
@@ -57,12 +59,12 @@ See [demo/README.md](demo/README.md).
 The packages are not published yet; to build them from source, see [CONTRIBUTING.md](CONTRIBUTING.md). Once they are on PyPI, they will install with pip:
 
 ```bash
-pip install agentdiet              # core library
-pip install "agentdiet[server]"    # with the embedded mode for MCP SDK servers
-pip install agentdiet-gateway      # gateway
-pip install agentdiet-issuer       # issuer
+pip install leastward              # core library
+pip install "leastward[server]"    # with the embedded mode for MCP SDK servers
+pip install leastward-gateway      # gateway
+pip install leastward-issuer       # issuer
 ```
 
 ## Acknowledgements
 
-AgentDiet is a laureate of the [HyperOpen X 2025](https://hyperopenx.fr/) call for projects, supported by [Cap Digital](https://www.capdigital.com/).
+Leastward is a laureate of the [HyperOpen X 2025](https://hyperopenx.fr/) call for projects, supported by [Cap Digital](https://www.capdigital.com/).

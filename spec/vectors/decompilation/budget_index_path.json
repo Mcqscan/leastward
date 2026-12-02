@@ -1,7 +1,7 @@
 {
   "name": "budget_index_path",
   "input": {
-    "check": "ad:budget(\"example\", \"tool\", [\"numbers\", 0], 5)",
+    "check": "lw:budget(\"example\", \"tool\", [\"numbers\", 0], 5)",
     "schemas": [
       {
         "server": "example",

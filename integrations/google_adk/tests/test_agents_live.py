@@ -1,7 +1,7 @@
 """
 Intention:
     Live tests of the three ADK (Agent Development Kit) agents against the
-    running AgentDiet demo, with a real Gemini model and no browser: the
+    running Leastward demo, with a real Gemini model and no browser: the
     gateway enforces the token, and every sub-agent gets a token narrowed
     (attenuated) from the root token where due.
 
@@ -50,14 +50,14 @@ import json
 from dataclasses import dataclass
 
 import pytest
-from agentdiet.biscuit import Biscuit
-from agentdiet.caveats import decompiler
 from google.adk.runners import InMemoryRunner
 from google.genai import types
+from leastward.biscuit import Biscuit
+from leastward.caveats import decompiler
 
 pytestmark = pytest.mark.live
 
-APP_NAME = "agentdiet_live_test"
+APP_NAME = "leastward_live_test"
 USER_ID = "alice"
 ALL_TOOL_LIST = ["notes_list", "notes_get", "notes_create", "notes_update", "notes_delete",
                  "notes_share"]
@@ -86,7 +86,7 @@ class SubAgentRun:
 
 def import_agent(name):
     """Import an agent module (after the demo fixture set up the environment)."""
-    return importlib.import_module(f"agentdiet_adk.{name}.agent")
+    return importlib.import_module(f"leastward_adk.{name}.agent")
 
 
 def record_sub_agent_runs(monkeypatch, agent_module):

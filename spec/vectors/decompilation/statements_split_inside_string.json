@@ -1,16 +1,16 @@
 {
   "name": "statements_split_inside_string",
   "input": {
-    "token": "Et0ECvADCgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2NoZW1hCgptY3A6c2VydmVyCgFzCghtY3A6dG9vbAoBdAoHbWNwOmFyZwoFY291bnQKC21jcDpsaXN0aW5nCgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgGIgkKBwiACBICEAMiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIYIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnMpEBClIKAggbEggIhwgSAwiICBIICIkIEgMIiggaOAoFCgMIiAgKBQoDGIIICgQaAggWChYiFBIFCgMIiggSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBCiwKAggbEhEIiwgSB0oFCgMYjAgSAwiFCBoTCgUKAwiFCAoECgIQCgoEGgIIAgoNCgIIGxIHCI0IEgIwATIoCiYKAggbEgcIBRIDCIoIGhcKBQoDCIoICggKBiCAnLjYBgoEGgIIAjIQCg4KAggbEggIjggSAxiPCBIkCAASII7BOKt82cQI2gdDNHSMsPQUPmq3y86M-my4WZkle5hAGkCeZVUadE49QRNC2SE331-QOEQy3tlumWx6SaZH0fTWqARddlBNRkhR5LFTol-XMJJz0OO8nxMYjKnSmJFXjlYFKAEaogEKNgoEbm90ZQoQYTsKY2hlY2sgaWYgdHJ1ZRgDIgoKCAiQCBIDGJEIMg4KDAoCCBsaBgoECgIwABIkCAASIG-FxMIIbFDFGWFZsjpCwgFXHpO5t0ZN-zGeBUO254K9GkBWQmEr25IidUndaz5DuwkXE_1aIRX6dgdis7hpEYnXtj08S_HckOss0KltyVfzDmJBQ4P8LWFTAr26iKUDCDwOKAEiIgogH6bC0QH8fqklVPQjfkCNxssM3P_RU7b5yRypW6xa_fs=",
+    "token": "Et0ECvADCgtsdzpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2NoZW1hCgptY3A6c2VydmVyCgFzCghtY3A6dG9vbAoBdAoHbWNwOmFyZwoFY291bnQKC21jcDpsaXN0aW5nCgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgGIgkKBwiACBICEAMiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIYIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnMpEBClIKAggbEggIhwgSAwiICBIICIkIEgMIiggaOAoFCgMIiAgKBQoDGIIICgQaAggWChYiFBIFCgMIiggSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBCiwKAggbEhEIiwgSB0oFCgMYjAgSAwiFCBoTCgUKAwiFCAoECgIQCgoEGgIIAgoNCgIIGxIHCI0IEgIwATIoCiYKAggbEgcIBRIDCIoIGhcKBQoDCIoICggKBiCAnLjYBgoEGgIIAjIQCg4KAggbEggIjggSAxiPCBIkCAASIAxui8bTdxkpZZE1XQtuhuFbKTdg1N_DEmXjcM2VXNovGkCrQUoWNtlyZGIheiM3sxgyiSd8vV19MoS_ZQvx8PKQoGmfgY6cq77uXUE-WrdR01MvzyBNBlYCZL4pLPkcQnQKKAEaogEKNgoEbm90ZQoQYTsKY2hlY2sgaWYgdHJ1ZRgDIgoKCAiQCBIDGJEIMg4KDAoCCBsaBgoECgIwABIkCAASIC9dMOvTViPm_7s_JpOwycRxXjO2NTL1ehjaVtqep3r7GkB0hnrsaeJccf7OywP4t5lUivSDqKOyRD_1LOm2ZzOdiLrPS_fMiJgSUB20thddy7yIZLI8pMV2PQlGcei59I0HKAEiIgogW-rmCaC1mG1RHgtdkQahcbUYN1u6idH31GfD15CON7M=",
     "blocks": [
-      "ad:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"count\"], $v), $v <= 10 or mcp:listing(true);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
+      "lw:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"count\"], $v), $v <= 10 or mcp:listing(true);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
       "note(\"a;\ncheck if true\");\ncheck if false;\n"
     ]
   },
   "expected": {
     "statements": [
       [
-        "ad:compiler(3)",
+        "lw:compiler(3)",
         "user(\"alice\")",
         "right(\"example\", \"tool\")",
         "check if mcp:projection($v), $v >= 2",

@@ -11,9 +11,9 @@ Usage tips:
 """
 
 import pytest
-from agentdiet_agentdojo import oracle
-from agentdiet_agentdojo.suites import get_schema_dict, get_suite_dict
-from agentdiet_agentdyn.expressiveness import ORACLE_INPUTS_PATH, SUITE_LIST, VERSION
+from leastward_agentdojo import oracle
+from leastward_agentdojo.suites import get_schema_dict, get_suite_dict
+from leastward_agentdyn.expressiveness import ORACLE_INPUTS_PATH, SUITE_LIST, VERSION
 
 INPUTS = oracle.load_oracle_inputs(ORACLE_INPUTS_PATH)
 SUITE_DICT = get_suite_dict(VERSION)

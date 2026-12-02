@@ -1,9 +1,9 @@
 {
   "name": "unreadable_limit",
   "input": {
-    "token": "EtoBCnAKC2FkOmNvbXBpbGVyCgdleGFtcGxlCgR0b29sCglhZDpidWRnZXQKBmFtb3VudAoDNTAwGAMiCQoHCIAIEgIQAyIOCgwIBBIDGIEIEgMYgggiHQobCIMIEgMYgQgSAxiCCBIHSgUKAxiECBIDGIUIEiQIABIgHY60Vh0q-rcnku-tr2nSWW_Kd2QkDlZQpmGp6ksTxO8aQDE8BsrnVyI71DyK68wPmK57vbbiXzlvkNCZzvCtZc5SVxnymjnaoY4YSgvzSUk9S6GQCW9Xk0c2d7l_4fznkgMiIgogdfIm0Gdc_NMTmujAQwuvrj0_5UN60iQjV7zw_LFmLzU=",
+    "token": "EtoBCnAKC2x3OmNvbXBpbGVyCgdleGFtcGxlCgR0b29sCglsdzpidWRnZXQKBmFtb3VudAoDNTAwGAMiCQoHCIAIEgIQAyIOCgwIBBIDGIEIEgMYgggiHQobCIMIEgMYgQgSAxiCCBIHSgUKAxiECBIDGIUIEiQIABIgiYc2yNQMU0IZhK9rYvwuCfPrXf2Y_atLXR3aSmKnOGoaQPjZ-d3Wq9s_1xB-08NNvtCDBWiVi_ZeVotnEdVvpg8DlmBdX-m9qVu9UVYN2CVKfnevvM_bZvYNVcNzV_3cqAYiIgogarQZoAyJVvawSJf-ESmH2_PvirRkxGUXUeyt42Czzbg=",
     "blocks": [
-      "ad:compiler(3);\nright(\"example\", \"tool\");\nad:budget(\"example\", \"tool\", [\"amount\"], \"500\");\n"
+      "lw:compiler(3);\nright(\"example\", \"tool\");\nlw:budget(\"example\", \"tool\", [\"amount\"], \"500\");\n"
     ],
     "server": "example",
     "tool": "tool",

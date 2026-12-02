@@ -24,8 +24,9 @@ from datetime import UTC, datetime
 
 import anyio
 import pytest
-from agentdiet import compression
-from agentdiet_issuer.catalog import (
+from conftest import SCHEMA_BY_TOOL_DICT, verify
+from leastward import compression
+from leastward_issuer.catalog import (
     Catalog,
     CatalogError,
     CatalogServerError,
@@ -33,8 +34,7 @@ from agentdiet_issuer.catalog import (
     make_catalog_index_token,
     make_catalog_token,
 )
-from agentdiet_issuer.config_loader import load_config
-from conftest import SCHEMA_BY_TOOL_DICT, verify
+from leastward_issuer.config_loader import load_config
 
 
 @pytest.fixture

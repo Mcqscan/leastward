@@ -1,7 +1,7 @@
 {
   "name": "without_compiler",
   "input": {
-    "token": "EooBCiAKB2NhdGFsb2cKB2V4YW1wbGUYAyIKCggIgAgSAxiBCBIkCAASIEZqI-rpHG0M34qBDxGkamrqATnWhV0B8IczQtaq2JwHGkDL5vV84mgqvJfioJc-V0CiK3WZXWYfHJTCydJddwgMt8tqr5qFEIZEpEyQwHgPciCOPyUckUu37VrG7GBRgKcOIiIKIIINkjhLVoxHiHoqD1VoBex8GrRqP8wKMfU-qGwn9RNo",
+    "token": "EooBCiAKB2NhdGFsb2cKB2V4YW1wbGUYAyIKCggIgAgSAxiBCBIkCAASIGGWdyboLlaIIUQR61PIAFcbI285lhyimVmLXtvUZOo7GkA73xlv4gtXMNG8Kp-QacrU2QbXwHRWusx_sECiLOey0dFRxpZFKtswpMnsn5E9fQ0m0CeSg6E1wglNT5vaeEANIiIKIGc85VCcXO54c-DeX_JRhb_-U9wNwGeZOagFRzUuwQ6z",
     "blocks": [
       "catalog(\"example\");\n"
     ],
@@ -12,5 +12,5 @@
   "expected": {
     "outcome": "verified"
   },
-  "notes": "A token without ad:compiler passes verification (e.g. a catalog token); its calls and listings are denied by the authorizer's compiler check."
+  "notes": "A token without lw:compiler passes verification (e.g. a catalog token); its calls and listings are denied by the authorizer's compiler check."
 }

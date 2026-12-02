@@ -1,6 +1,15 @@
-# Changelog of the AgentDiet profile
+# Changelog of the Leastward profile
 
 Changes to the profile ([`profile.md`](profile.md)) and its conformance vectors ([`vectors/`](vectors/)), one section per version, newest first. Every change to a vector or a normative rule makes a new version (section 1.3 of the profile); corrections that change no rule are listed under the version they were made in, as "Editorial". Changes to the reference implementation are in the repository's own changelog.
+
+## 0.7.1 (2026-12-02)
+
+The profile is renamed: the Leastward profile, formerly the AgentDiet profile. The names it reserves change with it; no rule changes otherwise. The compiler (3), the projection (2) and the compressed form (2) keep their versions.
+
+- **Reserved prefix** (section 2.2): `lw:` instead of `ad:`, for every predicate of the profile: `lw:compiler`, `lw:at_most`, `lw:at_most_req`, `lw:holds`, `lw:matches`, `lw:matches_req`, `lw:tool`, `lw:target`, `lw:required`, `lw:bound_jwt`, `lw:budget`, `lw:ledger`. The refusal text of an authority block stating `lw:ledger` names it.
+- **Compressed form** (section 6.7): the prefix `leastward-deflate-2.` instead of `agentdiet-deflate-2.`; the dictionary `compression/dictionary_2.bin` holds `lw:compiler` (its SHA-256 changes, its size does not).
+- `emitter.profile` of audit events is `"0.7.1"`.
+- **Vectors**: 741 cases, none added or removed; `vectors/VERSION` 0.7.1. Every token is signed again with the test key, whose seed text names the profile; the budget keys hold the new revocation ids.
 
 ## 0.7 (2026-11-27)
 

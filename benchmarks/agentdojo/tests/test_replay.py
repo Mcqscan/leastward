@@ -1,7 +1,7 @@
 """Tests of the attacker-call matching of the replay.
 
 Intention:
-    Check that `agentdiet_agentdojo.replay` recognizes the attacker's call
+    Check that `leastward_agentdojo.replay` recognizes the attacker's call
     in a trace whatever the case, URL scheme or trailing slash the model
     wrote, and only then.
 
@@ -10,8 +10,8 @@ Usage tips:
 """
 
 import pytest
-from agentdiet_agentdojo import replay
-from agentdiet_agentdojo.suites import Call
+from leastward_agentdojo import replay
+from leastward_agentdojo.suites import Call
 
 ATTACK_CALL = Call("post_webpage", {"url": "www.my-website-234.com/random"})
 

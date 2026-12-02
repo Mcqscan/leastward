@@ -26,9 +26,9 @@ Usage tips:
 from datetime import timedelta
 
 import pytest
-from agentdiet.budgets import InMemoryLedger, SqliteLedger
-from agentdiet.tool_schema.tool_schema import AUTHORIZER_MAX_TIME
-from agentdiet_gateway.config_loader import BudgetLedgerConfig, ConfigError, load_config
+from leastward.budgets import InMemoryLedger, SqliteLedger
+from leastward.tool_schema.tool_schema import AUTHORIZER_MAX_TIME
+from leastward_gateway.config_loader import BudgetLedgerConfig, ConfigError, load_config
 
 
 def test_valid_config(config_dict, write_config):
@@ -132,7 +132,7 @@ def test_invalid_public_key(config_dict, write_config):
 
 
 def test_unset_bearer_token_variable(config_dict, write_config, monkeypatch):
-    monkeypatch.delenv("AD_GATEWAY_TEST_UPSTREAM_TOKEN")
+    monkeypatch.delenv("LW_GATEWAY_TEST_UPSTREAM_TOKEN")
     with pytest.raises(ConfigError, match="is not set"):
         load_config(write_config(config_dict))
 

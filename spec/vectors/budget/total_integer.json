@@ -1,9 +1,9 @@
 {
   "name": "total_integer",
   "input": {
-    "token": "Eu8FCoIFCgthZDpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKCWFkOmJ1ZGdldAoFY291bnQKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2NoZW1hCgptY3A6c2VydmVyCgFzCghtY3A6dG9vbAoBdAoJYWQ6bGVkZ2VyCgttY3A6bGlzdGluZwoHbWNwOmFyZwoMbWNwOnJlc291cmNlChtodHRwczovL21jcC5leGFtcGxlLmNvbS9tY3AYBiIJCgcIgAgSAhADIgkKBwgKEgMYgQgiDgoMCAQSAxiCCBIDGIMIIhwKGgiECBIDGIIIEgMYgwgSB0oFCgMYhQgSAhBkMiUKIwoCCBsSCAiGCBIDCIcIGhMKBQoDCIcICgQKAhACCgQaAggDMikKJwoCCBsSIQiICBIDGIIIEgMYgwgSEioQyluG8ZytT7caX7hwjPB55zJyClIKAggbEggIiQgSAwiKCBIICIsIEgMIjAgaOAoFCgMIiggKBQoDGIIICgQaAggWChYiFBIFCgMIjAgSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBCg0KAggbEgcIjQgSAjABCg0KAggbEgcIjggSAjABMnwKUgoCCBsSCAiJCBIDCIoIEggIiwgSAwiMCBo4CgUKAwiKCAoFCgMYgggKBBoCCBYKFiIUEgUKAwiMCBIFCgMYgwgSBBoCCBYKBBoCCBgKBBICCAEKFwoCCBsSEQiPCBIHSgUKAxiFCBIDCIcICg0KAggbEgcIjggSAjABMigKJgoCCBsSBwgFEgMIjAgaFwoFCgMIjAgKCAoGIICcuNgGCgQaAggCMhAKDgoCCBsSCAiQCBIDGJEIEiQIABIgjjMtVmKI790mYxM4YCegjlC9ucHzcJmr3IKEzpL0INIaQHM2B3nVWxNcmTLu0N-PC0BtCBZ-M9dccAGuzX8O_AaumQ_8TakJpWDPrQPqcYIO6NpOFR55MIFQfnKtwD71dw8oASIiCiAIuFT_taz5kCTzQ8SwyUoZukPZlLNP1lw4XiY2bCZSjQ==",
+    "token": "Eu8FCoIFCgtsdzpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKCWx3OmJ1ZGdldAoFY291bnQKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2NoZW1hCgptY3A6c2VydmVyCgFzCghtY3A6dG9vbAoBdAoJbHc6bGVkZ2VyCgttY3A6bGlzdGluZwoHbWNwOmFyZwoMbWNwOnJlc291cmNlChtodHRwczovL21jcC5leGFtcGxlLmNvbS9tY3AYBiIJCgcIgAgSAhADIgkKBwgKEgMYgQgiDgoMCAQSAxiCCBIDGIMIIhwKGgiECBIDGIIIEgMYgwgSB0oFCgMYhQgSAhBkMiUKIwoCCBsSCAiGCBIDCIcIGhMKBQoDCIcICgQKAhACCgQaAggDMikKJwoCCBsSIQiICBIDGIIIEgMYgwgSEioQyluG8ZytT7caX7hwjPB55zJyClIKAggbEggIiQgSAwiKCBIICIsIEgMIjAgaOAoFCgMIiggKBQoDGIIICgQaAggWChYiFBIFCgMIjAgSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBCg0KAggbEgcIjQgSAjABCg0KAggbEgcIjggSAjABMnwKUgoCCBsSCAiJCBIDCIoIEggIiwgSAwiMCBo4CgUKAwiKCAoFCgMYgggKBBoCCBYKFiIUEgUKAwiMCBIFCgMYgwgSBBoCCBYKBBoCCBgKBBICCAEKFwoCCBsSEQiPCBIHSgUKAxiFCBIDCIcICg0KAggbEgcIjggSAjABMigKJgoCCBsSBwgFEgMIjAgaFwoFCgMIjAgKCAoGIICcuNgGCgQaAggCMhAKDgoCCBsSCAiQCBIDGJEIEiQIABIg1AsArK4RtFGxo9VcK7E1OQ75NIUPHfgVo6MuWjj4cagaQIvFR210G58zphmWtKEjoP9M634nW1Mj3tAhTIjvHiefm-1xW_rOkiAf8GPtQH5pm277C5Uf9pkiH3pfBukqag8oASIiCiCaBV3K3GYjtHqBKjfkfOhCOClZG9OEOrwtKkz_z8Yhuw==",
     "blocks": [
-      "ad:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\nad:budget(\"example\", \"tool\", [\"count\"], 100);\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or ad:ledger(true) or mcp:listing(true);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"count\"], $v) or mcp:listing(true);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n"
+      "lw:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\nlw:budget(\"example\", \"tool\", [\"count\"], 100);\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or lw:ledger(true) or mcp:listing(true);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"count\"], $v) or mcp:listing(true);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n"
     ],
     "server": "example",
     "tool": "tool",
@@ -100,7 +100,7 @@
     "entries": [
       {
         "block": 0,
-        "key": "[\"73360779d55b135c9932eed0df8f0b406d08167e33d75c7001aecd7f0efc06ae990ffc4da909a560cfad03ea71820ee8da4e151e793081507e72adc03ef5770f\",\"example\",\"tool\",[\"count\"]]",
+        "key": "[\"8bc5476d741b9f33a61996b4a123a0ff4ceb7e275b5323ded0214c88ef1e279f9bed715bface92201ff063ed407e699b6efb0b951ff699221f7a5f06e92a6a0f\",\"example\",\"tool\",[\"count\"]]",
         "amount": 7,
         "limit": 100,
         "expires_at": "2026-12-01T00:00:00Z"
