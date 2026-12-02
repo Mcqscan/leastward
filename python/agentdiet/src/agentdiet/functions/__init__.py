@@ -19,6 +19,7 @@ from agentdiet.functions.functions import (
     narrow_to,
     set_audit,
     set_ledger,
+    set_trusted_issuers,
     using,
 )
 
@@ -41,5 +42,6 @@ __all__ = [
     "narrow_to",
     "set_audit",
     "set_ledger",
+    "set_trusted_issuers",
     "using",
 ]

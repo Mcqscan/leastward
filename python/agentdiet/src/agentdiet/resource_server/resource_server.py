@@ -259,7 +259,8 @@ class TrustedIssuer:
 
     Attributes:
         name (str): Name of the issuer, for logs and errors.
-        root_key_id (int): `root_key_id` of the tokens it signs.
+        root_key_id (int | None): `root_key_id` of the tokens it signs;
+            None for tokens signed without one.
         public_key (PublicKey): Key verifying their signature.
         server_set (frozenset[str]): Servers it may grant tools of.
         catalog (bool): Whether its catalog facts (`catalog(server)`,
@@ -267,7 +268,7 @@ class TrustedIssuer:
     """
 
     name: str
-    root_key_id: int
+    root_key_id: int | None
     public_key: PublicKey
     server_set: frozenset
     catalog: bool = False

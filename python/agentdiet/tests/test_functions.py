@@ -5,7 +5,10 @@ Intention:
     resolved as `python -m` and as a run file, the `__qualname__` alone
     without a module), the schema derived from the signature, the registry (another
     source under a taken name refused, the same source accepted), argument
-    constraints checked when built, granting several functions, calls
+    constraints checked when built, granting several functions, a root
+    key id selecting the key that verifies a granted token, trusted
+    issuers (a token or its text verified on each call, other signers and
+    namespaces refused and audited, text refused without them), calls
     allowed and refused (defaults checked, reasons as the gateway gives
     them), `narrow_to` dropping unlisted functions, `narrow_by` keeping
     them, calls without a token, `using` scopes, `async def` functions,
@@ -41,6 +44,7 @@ from agentdiet.biscuit import KeyPair
 from agentdiet.budgets import InMemoryLedger
 from agentdiet.caveats import caveats as cv
 from agentdiet.caveats import errors
+from agentdiet.compression import compress_token
 from agentdiet.functions import (
     DEFAULT_NAMESPACE,
     DUPLICATE,
@@ -53,6 +57,7 @@ from agentdiet.functions import (
     narrow_to,
     set_audit,
     set_ledger,
+    set_trusted_issuers,
     using,
 )
 from agentdiet.resource_server import resource_server as rs
@@ -296,6 +301,91 @@ def test_grant_refuses_unregistered_functions():
         grant(cv.ToolPolicy(server="elsewhere", tool="other"), private_key=KEY_PAIR.private_key)
 
     assert error.value.code == UNREGISTERED
+
+
+def test_granted_token_verified_by_its_root_key_id():
+    transfer, _ = make_functions()
+    other_key_pair = KeyPair()
+    issuer_by_key_id_dict = {
+        1: rs.TrustedIssuer("first", 1, KEY_PAIR.public_key, frozenset({transfer.namespace})),
+        2: rs.TrustedIssuer("second", 2, other_key_pair.public_key,
+                            frozenset({transfer.namespace})),
+    }
+    token = grant(transfer.allow(), private_key=other_key_pair.private_key, root_key_id=2)
+
+    verified, issuer = rs.verify_token(token.to_base64(), issuer_by_key_id_dict,
+                                       transfer.namespace)
+
+    assert issuer.name == "second"
+    transfer.call(verified, amount=1)
+
+    forged = grant(transfer.allow(), private_key=KeyPair().private_key, root_key_id=2)
+    with pytest.raises(rs.TokenError, match="not signed by a trusted issuer"):
+        rs.verify_token(forged.to_base64(), issuer_by_key_id_dict, transfer.namespace)
+
+
+@pytest.fixture
+def trusted_issuers():
+    """Trust `KEY_PAIR` (root key id 1) for the test's functions; reset after."""
+
+    def trust(*namespace_list):
+        set_trusted_issuers([rs.TrustedIssuer("trusted", 1, KEY_PAIR.public_key,
+                                              frozenset(namespace_list))])
+
+    yield trust
+    set_trusted_issuers(None)
+
+
+def test_trusted_issuers_accept_their_tokens_and_text(trusted_issuers, event_list):
+    transfer, _ = make_functions()
+    trusted_issuers(transfer.namespace)
+    token = grant(transfer.allow(), private_key=KEY_PAIR.private_key, root_key_id=1)
+
+    transfer.call(token, amount=1)
+    with using(compress_token(token)):
+        transfer(amount=2)
+    transfer.call(token.to_base64(), amount=3)
+
+    assert [event["event"] for event in event_list] == [audit.CALL_DECIDED] * 3
+    assert {event["token"]["issuer_key_id"] for event in event_list} == {1}
+
+
+def test_trusted_issuers_refuse_other_signers(trusted_issuers, event_list):
+    transfer, _ = make_functions()
+    trusted_issuers(transfer.namespace)
+    forged = grant(transfer.allow(), private_key=KeyPair().private_key, root_key_id=1)
+
+    with pytest.raises(rs.TokenError, match="not signed by a trusted issuer"):
+        transfer.call(forged, amount=1)
+
+    assert [event["event"] for event in event_list] == [audit.TOKEN_REJECTED]
+    assert event_list[0]["class"] == rs.MALFORMED_OR_UNTRUSTED
+
+
+def test_trusted_issuers_refuse_other_namespaces(trusted_issuers):
+    transfer, _ = make_functions()
+    trusted_issuers("python:elsewhere")
+    token = grant(transfer.allow(), private_key=KEY_PAIR.private_key, root_key_id=1)
+
+    with pytest.raises(rs.TokenError) as error:
+        transfer.call(token, amount=1)
+
+    assert error.value.rejection_class == rs.UNTRUSTED_ISSUER
+
+
+def test_token_text_needs_trusted_issuers():
+    transfer, _ = make_functions()
+    token = grant(transfer.allow(), private_key=KEY_PAIR.private_key)
+
+    with pytest.raises(TypeError, match="set_trusted_issuers"):
+        transfer.call(token.to_base64(), amount=1)
+
+
+def test_trusted_issuers_refuse_duplicate_root_key_ids():
+    issuer = rs.TrustedIssuer("trusted", 1, KEY_PAIR.public_key, frozenset({"python:x"}))
+
+    with pytest.raises(ValueError, match="root key id 1"):
+        set_trusted_issuers([issuer, issuer])
 
 
 def test_call_without_token_is_refused():
