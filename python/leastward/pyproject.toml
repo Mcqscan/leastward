@@ -13,6 +13,10 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+client = [
+    "httpx2>=2.13.1",
+    "mcp>=2.3.0",
+]
 server = [
     "jsonschema>=4.26.0",
     "mcp>=2.3.0",

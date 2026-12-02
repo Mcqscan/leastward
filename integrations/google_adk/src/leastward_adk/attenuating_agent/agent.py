@@ -37,12 +37,13 @@ Implementation details:
       token allows; whether it grants the least is up to its instruction.
       An empty policy list is refused by the framework.
     - the root token comes from the MCP authorization flow
-      (`../gateway_login.py`), run on the first tool call; token handling
-      (verification with the issuer's JWKS keys, schemas, offline
-      attenuation, filtered toolsets, one-shot runs) is in
-      `../gateway_tokens.py`. Nothing is fetched at import.
+      (`leastward.holder.GatewayLogin`), run on the first tool call; token
+      handling (verification with the issuer's JWKS keys, schemas, offline
+      attenuation) is in `leastward.holder.TokenAttenuator`, filtered
+      toolsets and one-shot runs in `../gateway_tokens.py`. Nothing is
+      fetched at import.
     - each appended block emits a `block_appended` audit event (agent
-      `SUB_AGENT_NAME`, see `../gateway_tokens.py`) and is logged
+      `SUB_AGENT_NAME`, see `leastward.holder.attenuator`) and is logged
       (`logging`, INFO) as Datalog, to see what the model granted; the
       token itself never enters the models' context nor the log.
     - errors the model can fix (malformed policies, misspelled fields,
@@ -64,9 +65,9 @@ import logging
 from google.adk.agents import LlmAgent
 from google.adk.tools import FunctionTool, ToolContext
 from leastward.caveats import ToolConstraints, json_form
+from leastward.holder import TokenAttenuator, login_from_env
 
-from leastward_adk.gateway_login import login_from_env
-from leastward_adk.gateway_tokens import POLICIES_HELP, TokenAttenuator, run_sub_agent
+from leastward_adk.gateway_tokens import POLICIES_HELP, run_sub_agent
 
 MODEL = "gemini-3.5-flash"
 SUB_AGENT_NAME = "sub_agent"

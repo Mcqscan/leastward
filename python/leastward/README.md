@@ -57,8 +57,10 @@ uv sync
 ```
 
 `uv sync` builds the native module (`leastward._core`) with maturin, and
-builds it again when the Rust sources change. Extra: `leastward[server]`
-(embedded mode for MCP SDK servers: `mcp`, `jsonschema`).
+builds it again when the Rust sources change. Extras: `leastward[server]`
+(embedded mode for MCP SDK servers: `mcp`, `jsonschema`) and
+`leastward[client]` (the holder helpers of `leastward.holder`: `mcp`,
+`httpx2`).
 
 Biscuit tokens, keys and builders are in `leastward.biscuit`, under the
 names of biscuit-python (`Biscuit`, `KeyPair`, `BiscuitBuilder`,
@@ -114,6 +116,44 @@ token = token.append(block)
 
 A caveat block also denies every tool it does not list. A block can only
 restrict: it never widens what earlier blocks allow.
+
+### Holder: get a server's token and narrow it for sub-agents
+
+`leastward.holder` (extra `leastward[client]`) does the holder's work for an
+agent harness, without an agent framework: get the token of one MCP server
+(behind a gateway or embedded) through the MCP authorization flow, verify it
+with the issuer's keys, and append caveat blocks for sub-agents.
+
+```python
+from leastward.holder import TokenAttenuator, login_from_env
+
+# LW_GATEWAY_URL (the server's MCP URL), LW_OAUTH_CLIENT_ID (a client
+# pre-registered at the issuer), LW_OAUTH_REDIRECT_URI (loopback, optional)
+login = login_from_env()
+attenuator = TokenAttenuator(login)            # emitter=audit.Emitter(...)
+
+root = await attenuator.get_root_token()       # browser sign-in on first use
+policy_list = await attenuator.parse_policy_models(
+    [{"tool": "notes_get", "constraints": [{"type": "one_of", "path": ["note_id"],
+                                            "values": ["n1"]}]}])
+child = await attenuator.attenuate(root, policy_list, agent="reader")
+```
+
+- `GatewayLogin` runs the flow once and keeps the token in
+  `~/.cache/leastward/tokens/` (mode 0600) until a minute before it
+  expires; `get_access_token()` returns its text, for the `Authorization`
+  header of the agent's MCP client.
+- the root token is verified with the keys of the issuer's JWKS, found
+  through the server's protected resource metadata. The server it is for is
+  read from its `right(server, tool)` facts (`get_server_name`).
+- the tools' input schemas are fetched from the server with the root token,
+  once (`fetch_tool_list`).
+- `parse_policy_models` takes policies without `server`
+  (`ToolConstraints`, or dicts as a model writes them) and raises a
+  `ValueError` with a short message the model can act on.
+- `attenuate` emits a `block_appended` audit event naming the agent.
+- `get_unconstrained_argument_list(policy_list)` names the
+  sensitive-looking arguments the policies leave free.
 
 ### Token text: compressed or plain
 

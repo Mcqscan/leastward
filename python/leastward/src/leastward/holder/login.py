@@ -1,28 +1,25 @@
 """
 Intention:
-    Get the Biscuit token of one server behind an Leastward MCP (Model
-    Context Protocol) gateway through the standard MCP authorization flow,
-    inside the ADK (Agent Development Kit) agent process, instead of a token
-    pasted in `.env`: discovery from the gateway, sign-in and consent in the
-    browser, authorization code with PKCE (Proof Key for Code Exchange) and
-    a loopback redirect (RFC 8252). Also give the agents the issuer's public
-    key, read from its JWKS (JSON Web Key Set), to attenuate the token
-    offline.
+    Get the Biscuit token of one MCP (Model Context Protocol) server, behind
+    a Leastward gateway or in embedded mode, through the standard MCP
+    authorization flow, inside the process of the agent that holds it:
+    discovery from the server, sign-in and consent in the browser,
+    authorization code with PKCE (Proof Key for Code Exchange) and a
+    loopback redirect (RFC 8252). Also give the holder the issuer's public
+    keys, read from its JWKS (JSON Web Key Set), to verify the token and
+    attenuate it offline. No agent framework: integrations (e.g. Google
+    ADK's) send the token from `get_access_token` themselves.
 
 Implementation details:
-    - ADK 2.13's `McpToolset` does not run the MCP authorization flow (no
-      protected resource discovery, no `resource` parameter), and wraps the
-      MCP session creation in a short timeout that a browser sign-in cannot
-      fit in. So the flow runs before a toolset connects:
-      `GatewayLogin.header_provider` is an async ADK `header_provider` that
-      returns `Authorization: Bearer <token>`, running the flow first when
-      there is no valid token.
-    - the flow itself is the MCP SDK's `OAuthClientProvider` (an `httpx2`
-      auth): protected resource metadata (RFC 9728), authorization server
+    - needs the extra `leastward[client]` (`mcp`, `httpx2`).
+    - the flow is the MCP SDK's `OAuthClientProvider` (an `httpx2` auth):
+      protected resource metadata (RFC 9728), authorization server
       metadata (RFC 8414), PKCE S256, `resource` (RFC 8707), `state` and
       `iss` (RFC 9207) checks. It is driven by one `server/discover`
-      request to the gateway: the gateway answers 401, the provider
-      authorizes and retries the request with the token.
+      request to the server: the server answers 401, the provider
+      authorizes and retries the request with the token. It runs apart
+      from any MCP session, since a browser sign-in does not fit in the
+      short session start timeouts of some clients (ADK's).
     - client: pre-registered at the issuer (`client_id`, loopback
       `redirect_uri`; the issuer accepts any port on a registered loopback
       redirect URI). `FileTokenStorage` gives it to the SDK, so no dynamic
@@ -31,26 +28,26 @@ Implementation details:
       printed to stderr), listens on the redirect URI's host and port for
       the single authorization response, then closes; an `error` response
       (e.g. the user denied) raises `OAuthFlowError`.
-    - one token per gateway server (one resource URL), stored in
-      `$XDG_CACHE_HOME/leastward_adk/` (default `~/.cache`), one file per
-      gateway URL, mode 0600, with its expiry time. A token within
+    - one token per server (one resource URL), stored in
+      `$XDG_CACHE_HOME/leastward/tokens/` (default `~/.cache`), one file per
+      server URL, mode 0600, with its expiry time. A token within
       `_EXPIRY_MARGIN_SECONDS` of its expiry counts as expired: the next
       request runs the flow again (no refresh tokens in v1 of the issuer).
-    - issuer key: the gateway's protected resource metadata names the
+    - issuer key: the server's protected resource metadata names the
       issuer, whose metadata gives `jwks_uri`; the Ed25519 OKP keys
       (RFC 8037) are mapped by `kid` (the Biscuit `root_key_id`). The
-      harness verifies the root token with it before appending a block;
-      the gateway verifies every request anyway.
+      holder verifies the root token with it before appending a block;
+      the server verifies every request anyway.
 
 Usage tips:
+    from leastward.holder import login_from_env
     login = login_from_env()          # LW_GATEWAY_URL, LW_OAUTH_CLIENT_ID,
                                       # LW_OAUTH_REDIRECT_URI (optional)
-    McpToolset(connection_params=StreamableHTTPConnectionParams(url=...),
-               header_provider=login.header_provider)
     token_text = await login.get_access_token()     # compressed or plain
+    headers = {"Authorization": f"Bearer {token_text}"}
     Biscuit.from_bytes(compression.decompress_token(token_text),
                        await login.get_issuer_key_provider())
-    rm ~/.cache/leastward_adk/*.json  # forget the tokens
+    rm ~/.cache/leastward/tokens/*.json  # forget the tokens
 """
 
 import asyncio
@@ -65,7 +62,6 @@ from pathlib import Path
 from urllib.parse import parse_qsl, quote, urlsplit
 
 import httpx2
-from leastward.biscuit import Algorithm, PublicKey
 from mcp.client.auth import OAuthClientProvider, OAuthFlowError
 from mcp.shared.auth import (
     AuthorizationCodeResult,
@@ -74,9 +70,11 @@ from mcp.shared.auth import (
     OAuthToken,
 )
 
+from leastward.biscuit import Algorithm, PublicKey
+
 PROTOCOL_VERSION = "2026-07-28"
 DEFAULT_REDIRECT_URI = "http://127.0.0.1:8765/callback"
-CLIENT_NAME = "Leastward ADK agents"
+CLIENT_NAME = "Leastward agent"
 _EXPIRY_MARGIN_SECONDS = 60
 _CALLBACK_TIMEOUT_SECONDS = 300
 _HTTP_TIMEOUT_SECONDS = 30
@@ -85,7 +83,7 @@ _HTTP_TIMEOUT_SECONDS = 30
 def get_token_dir():
     """Return the folder of stored tokens."""
     cache_dir = os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache"
-    return Path(cache_dir) / "leastward_adk"
+    return Path(cache_dir) / "leastward" / "tokens"
 
 
 class FileTokenStorage:
@@ -194,7 +192,7 @@ class LoopbackCallback:
 
 
 class GatewayLogin:
-    """Gets and keeps the token of one gateway server (one MCP resource URL)."""
+    """Gets and keeps the token of one MCP server (one resource URL), behind a gateway or not."""
 
     def __init__(self, gateway_url, client_id, redirect_uri=DEFAULT_REDIRECT_URI):
         self.gateway_url = gateway_url
@@ -226,10 +224,6 @@ class GatewayLogin:
                     raise OAuthFlowError("the authorization flow gave no valid token")
             return token.access_token
 
-    async def header_provider(self, _readonly_context):
-        """ADK `header_provider`: the token as `Authorization` header."""
-        return {"Authorization": f"Bearer {await self.get_access_token()}"}
-
     async def _authorize(self):
         # the provider would otherwise send the expiring token it holds
         self.provider.context.clear_tokens()
@@ -243,7 +237,7 @@ class GatewayLogin:
             await client.post(self.gateway_url, json=body_dict, headers=header_dict)
 
     async def get_issuer_key_provider(self):
-        """Return a Biscuit root key provider (`root_key_id` -> PublicKey) from the issuer's JWKS."""
+        """Return a Biscuit root key provider (`root_key_id` -> PublicKey) from the JWKS."""
         parts = urlsplit(self.gateway_url)
         origin = f"{parts.scheme}://{parts.netloc}"
         async with httpx2.AsyncClient(timeout=_HTTP_TIMEOUT_SECONDS) as client:
@@ -285,7 +279,8 @@ def _get_public_key(jwk_dict):
 def login_from_env():
     """Return a GatewayLogin configured by the environment.
 
-    `LW_GATEWAY_URL` (`http://<gateway>/<server>/mcp`), `LW_OAUTH_CLIENT_ID`
+    `LW_GATEWAY_URL` (the server's MCP URL: `http://<gateway>/<server>/mcp`,
+    or an embedded server's), `LW_OAUTH_CLIENT_ID`
     and optionally `LW_OAUTH_REDIRECT_URI`.
     """
     return GatewayLogin(os.environ["LW_GATEWAY_URL"], os.environ["LW_OAUTH_CLIENT_ID"],
