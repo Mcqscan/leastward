@@ -10,8 +10,10 @@ Intention:
     - `function.arg("amount").at_most(10)` builds a constraint on one
       argument (string path, or a list for nested arguments);
     - `function.allow(*constraints)` is the function's `ToolPolicy`;
-    - `grant(*policies, private_key=...)` issues a token for several
-      functions; `narrow_to(token, *policies)` keeps only the listed
+    - `grant(*policies, private_key=..., root_key_id=None)` issues a token
+      for several functions; `root_key_id` lets a verifier that trusts
+      several keys (`resource_server.verify_token`) pick the one to check
+      it with; `narrow_to(token, *policies)` keeps only the listed
       functions; `narrow_by(token, *constraints)` keeps every granted
       function and adds the constraints;
     - `with using(token): transfer(amount=3)` authorizes the plain call;
@@ -95,8 +97,8 @@ Implementation details:
         (one server, a client, an expiry), and a grant here may span
         namespaces. The token's revocation ids identify it in every later
         event: a child's list starts with its parent's.
-      - `issuer_key_id` is None: `grant` signs without a root key id, and a
-        verified token does not expose one.
+      - `issuer_key_id` is None: a verified token does not expose its root
+        key id.
       - with `fail_closed`, a sink failure raises `AuditError` from the
         check or from `narrow_*`, so the body does not run and no token is
         returned. A call without a token emits nothing.
@@ -536,12 +538,14 @@ def diet(*, namespace=None, name=None, token_required=True):
     return decorate
 
 
-def grant(*policies, private_key, expires_at=None, user=None):
+def grant(*policies, private_key, root_key_id=None, expires_at=None, user=None):
     """Return a token granting the policies' functions, signed with `private_key`.
 
     Args:
         *policies (ToolPolicy): Policies of decorated functions (`allow`).
         private_key (PrivateKey): Root key of the token.
+        root_key_id (int | None): Id of the root key, written in the token;
+            None writes none.
         expires_at (datetime | None): Aware expiry of the token.
         user (str | None): The user the token acts for.
 
@@ -552,6 +556,8 @@ def grant(*policies, private_key, expires_at=None, user=None):
     """
     block = cv.compile_grant_block(list(policies), _get_schema_by_tool_dict(policies),
                                    expires_at=expires_at, user=user)
+    if root_key_id is not None:
+        block.set_root_key_id(root_key_id)
     return block.build(private_key)
 
 

@@ -5,7 +5,8 @@ Intention:
     resolved as `python -m` and as a run file, `name=` required without a
     module), the schema derived from the signature, the registry (another
     source under a taken name refused, the same source accepted), argument
-    constraints checked when built, granting several functions, calls
+    constraints checked when built, granting several functions, a root
+    key id selecting the key that verifies a granted token, calls
     allowed and refused (defaults checked, reasons as the gateway gives
     them), `narrow_to` dropping unlisted functions, `narrow_by` keeping
     them, calls without a token, `using` scopes, `async def` functions,
@@ -306,6 +307,27 @@ def test_grant_refuses_unregistered_functions():
         grant(cv.ToolPolicy(server="elsewhere", tool="other"), private_key=KEY_PAIR.private_key)
 
     assert error.value.code == UNREGISTERED
+
+
+def test_granted_token_verified_by_its_root_key_id():
+    transfer, _ = make_functions()
+    other_key_pair = KeyPair()
+    issuer_by_key_id_dict = {
+        1: rs.TrustedIssuer("first", 1, KEY_PAIR.public_key, frozenset({transfer.namespace})),
+        2: rs.TrustedIssuer("second", 2, other_key_pair.public_key,
+                            frozenset({transfer.namespace})),
+    }
+    token = grant(transfer.allow(), private_key=other_key_pair.private_key, root_key_id=2)
+
+    verified, issuer = rs.verify_token(token.to_base64(), issuer_by_key_id_dict,
+                                       transfer.namespace)
+
+    assert issuer.name == "second"
+    transfer.call(verified, amount=1)
+
+    forged = grant(transfer.allow(), private_key=KeyPair().private_key, root_key_id=2)
+    with pytest.raises(rs.TokenError, match="not signed by a trusted issuer"):
+        rs.verify_token(forged.to_base64(), issuer_by_key_id_dict, transfer.namespace)
 
 
 def test_call_without_token_is_refused():
