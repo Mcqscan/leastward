@@ -36,7 +36,7 @@ git config blame.ignoreRevsFile .git-blame-ignore-revs   # optional: blame skips
 | Stage | Checks |
 | ----- | ------ |
 | commit (staged files) | whitespace and final newline, YAML/TOML/JSON syntax, merge markers, large files, private keys, secrets (`gitleaks`), `ruff check` (settings in the root `pyproject.toml`), `uv.lock` in sync, `cargo fmt` |
-| push (touched subprojects) | `cargo clippy` and `cargo test` for the Rust crates; `pytest` in `python/agentdiet`, `deployments/gateway`, `deployments/issuer` (also when the Rust core changes); `tsc` and `eslint` in `deployments/issuer/studio/frontend` |
+| push (touched subprojects) | `pytest` in `python/agentdiet`, `deployments/gateway`, `deployments/issuer` (also when the Rust core changes; not for Markdown files); `tsc` and `eslint` in `deployments/issuer/studio/frontend` |
 
 `pre-commit run --all-files` runs the commit checks on everything;
 `git commit --no-verify` / `git push --no-verify` skip them.
