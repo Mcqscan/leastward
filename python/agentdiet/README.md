@@ -398,32 +398,36 @@ transfer(amount=3)                    # MissingTokenError: no token
   token = grant(transfer.allow(transfer.arg("amount").total_at_most(500)),
                 private_key=key_pair.private_key)
   ```
-- **Tokens from another process.** `using` and `call` accept any token, one
-  signed in the process with a key of its own as well. When the private key
-  stays in a service of its own, the process calling the functions gets the
-  token as text and verifies it first, with the public key only, as a
-  resource server does (see "Resource server: verify a presented token"):
+- **Trusted issuers.** `using` and `call` accept any token, one signed in the
+  process with a key of its own as well. When the private key stays in a
+  service of its own, `set_trusted_issuers` makes every call verify the
+  token's signature first, as a resource server does (see "Resource server:
+  verify a presented token"), with the public keys only:
 
   ```python
   from agentdiet.compression import compress_token
-  from agentdiet.resource_server.resource_server import TrustedIssuer, verify_token
+  from agentdiet.functions import set_trusted_issuers
+  from agentdiet.resource_server.resource_server import TrustedIssuer
 
   # the service holding the private key
   token_text = compress_token(grant(transfer.allow(), private_key=private_key,
                                     root_key_id=1))
 
-  # the process calling the functions
-  issuer_by_key_id_dict = {1: TrustedIssuer("billing", 1, public_key,
-                                            frozenset({transfer.namespace}))}
-  token, _ = verify_token(token_text, issuer_by_key_id_dict, transfer.namespace)
-  with using(token):
-      transfer(amount=3)
+  # the process calling the functions, at startup
+  set_trusted_issuers([TrustedIssuer("billing", 1, public_key,
+                                     frozenset({transfer.namespace}))])
+  with using(token_text):            # the text, or a token object
+      transfer(amount=3)             # TokenError if `billing` did not sign it
   ```
 
-  `root_key_id` selects the trusted key; a token without one (`grant`'s
-  default) is verified by the issuer keyed `None`. This keeps out tokens of
-  untrusted signers, not code running in the process: that code can call the
-  function's body itself (`transfer.function`).
+  - `root_key_id` selects the issuer's key; a token without one (`grant`'s
+    default) is verified by the issuer with `root_key_id=None`.
+  - An issuer must list the function's namespace in its `server_set`.
+  - Each call pays a signature verification. A token's text without trusted
+    issuers raises `TypeError`.
+  - This keeps out tokens of untrusted signers, not code running in the
+    process: that code can call `set_trusted_issuers` itself, or the
+    function's body (`transfer.function`).
 
 ### Budget ledgers
 

@@ -17,7 +17,11 @@ Intention:
       functions; `narrow_by(token, *constraints)` keeps every granted
       function and adds the constraints;
     - `with using(token): transfer(amount=3)` authorizes the plain call;
-      `transfer.call(token, amount=3)` is the explicit form. A refused call
+      `transfer.call(token, amount=3)` is the explicit form. Without trusted
+      issuers, any token is checked as it is, one signed in the process
+      with a key of its own as well. `set_trusted_issuers(issuer_list)`
+      makes every call verify the token's signature first (a token or its
+      text), so only tokens of those issuers pass. A refused call
       raises `CallDeniedError` with the reason for the caller, as the gateway
       refuses; a call without a token raises `MissingTokenError` unless the
       function is declared `token_required=False`.
@@ -79,6 +83,15 @@ Implementation details:
       an exhausted budget raises `CallDeniedError` with cause `budget`, an
       unavailable ledger with cause `ledger_unavailable`. Expired entries
       stay until the application calls the ledger's `delete_expired`.
+    - trusted issuers (`set_trusted_issuers`, process-wide, None by
+      default): each checked call verifies the token with
+      `resource_server.verify_token` before the decision, the namespace as
+      the server name (an issuer must list it in its `server_set`). A
+      token object is serialized for this (`to_base64`): a parsed token
+      does not expose the key that signed it. Each call pays a signature
+      verification. A failed verification emits `token_rejected` and
+      raises `TokenError`. A token's text without trusted issuers raises
+      `TypeError`: there is no key to read it with.
     - `async def` functions get an `AsyncDietFunction`, whose calls return a
       coroutine: the check runs when it is awaited, on the event loop.
       `inspect.iscoroutinefunction` is False for it.
@@ -97,8 +110,8 @@ Implementation details:
         (one server, a client, an expiry), and a grant here may span
         namespaces. The token's revocation ids identify it in every later
         event: a child's list starts with its parent's.
-      - `issuer_key_id` is None: a verified token does not expose its root
-        key id.
+      - `issuer_key_id` is the root key id of the trusted issuer that
+        verified the token; None without trusted issuers.
       - with `fail_closed`, a sink failure raises `AuditError` from the
         check or from `narrow_*`, so the body does not run and no token is
         returned. A call without a token emits nothing.
@@ -135,6 +148,11 @@ Usage tips:
         transfer(amount=3)          # runs
         transfer(amount=7)          # raises CallDeniedError
     transfer.call(token, amount=3)  # the same check, without `using`
+
+    set_trusted_issuers([TrustedIssuer("billing", 1, public_key,
+                                       frozenset({transfer.namespace}))])
+    with using(token_text):         # or a token; only tokens of `billing` pass
+        transfer(amount=3)
 
     set_audit("billing-worker", sink=queue.put_nowait, fail_closed=True)
 
@@ -203,6 +221,8 @@ def _make_audit_settings(name, sink, copy_arguments, fail_closed):
 _audit_settings = _make_audit_settings(DEFAULT_EMITTER_NAME, None, False, False)
 # the budget ledger of `set_ledger`; None refuses budgeted functions
 _ledger = None
+# root key id -> TrustedIssuer; None: tokens are checked as they are
+_issuer_by_key_id_dict = None
 
 
 class RegistryError(LookupError):
@@ -373,9 +393,15 @@ class DietFunction:
     def call(self, token, /, *args, **kwargs):
         """Authorize the call against `token`, then run the function.
 
+        Args:
+            token (Biscuit | str | None): The token, or its text (compressed
+                or plain) when trusted issuers are set.
+
         Raises:
             CallDeniedError: The token does not allow the call.
-            TokenError: The token expired.
+            TokenError: The token expired, or is not signed by a trusted
+                issuer of the function's namespace.
+            TypeError: The token is text and no trusted issuers are set.
         """
         instance_tuple, args = self._split_instance(args)
         return self._run(instance_tuple, token, args, kwargs)
@@ -427,6 +453,24 @@ class DietFunction:
         self._check(token, args, kwargs)
         return self.function(*instance_tuple, *args, **kwargs)
 
+    def _verify(self, token, emitter):
+        issuer_by_key_id_dict = _issuer_by_key_id_dict
+        if issuer_by_key_id_dict is None:
+            if isinstance(token, str):
+                raise TypeError(f"{self.name}: a token's text needs trusted issuers to verify "
+                                f"it (set_trusted_issuers)")
+            return token, None
+
+        token_text = token if isinstance(token, str) else token.to_base64()
+        try:
+            token, issuer = rs.verify_token(token_text, issuer_by_key_id_dict, self.namespace)
+        except rs.TokenError as error:
+            emitter.token_rejected(error.rejection_class, self.namespace, self.namespace,
+                                   error.token)
+            raise
+
+        return token, issuer.root_key_id
+
     def _check(self, token, args, kwargs):
         if token is None:
             if self.token_required:
@@ -439,15 +483,20 @@ class DietFunction:
         arguments_dict = to_jsonable_python(dict(bound.arguments))
         audit_settings = _audit_settings
         emitter = audit_settings.server_emitter
+        token, issuer_key_id = self._verify(token, emitter)
+
         try:
             decision = bd.decide_and_spend(token, self.namespace, self.name, arguments_dict,
                                            self.schema, self.namespace, _ledger, emitter,
+                                           issuer_key_id=issuer_key_id,
                                            copy_arguments=audit_settings.copy_arguments)
         except rs.TokenError as error:
-            emitter.token_rejected(error.rejection_class, self.namespace, self.namespace, token)
+            emitter.token_rejected(error.rejection_class, self.namespace, self.namespace, token,
+                                   issuer_key_id)
             raise
         except ts.InvalidRequestError as error:
-            emitter.request_rejected(token, None, error.code, self.namespace, self.namespace)
+            emitter.request_rejected(token, issuer_key_id, error.code, self.namespace,
+                                     self.namespace)
             raise
 
         if decision.is_allowed:
@@ -634,9 +683,38 @@ def set_ledger(ledger):
     _ledger = ledger
 
 
+def set_trusted_issuers(issuer_list):
+    """Set the issuers whose tokens the decorated functions accept, for the process.
+
+    Args:
+        issuer_list (list[TrustedIssuer] | None): The trusted issuers, one
+            per root key id; each call verifies the token's signature with
+            the key its root key id selects. None, the default, checks
+            tokens as they are, whoever signed them.
+
+    Raises:
+        ValueError: Two issuers have the same root key id.
+    """
+    global _issuer_by_key_id_dict
+    if issuer_list is None:
+        _issuer_by_key_id_dict = None
+        return
+
+    issuer_by_key_id_dict = {}
+    for issuer in issuer_list:
+        if issuer.root_key_id in issuer_by_key_id_dict:
+            raise ValueError(f"two trusted issuers have root key id {issuer.root_key_id}")
+        issuer_by_key_id_dict[issuer.root_key_id] = issuer
+
+    _issuer_by_key_id_dict = issuer_by_key_id_dict
+
+
 @contextlib.contextmanager
 def using(token):
-    """Authorize the decorated functions called in the block against `token`."""
+    """Authorize the decorated functions called in the block against `token`.
+
+    `token` is a `Biscuit`, or its text when trusted issuers are set.
+    """
     reset_token = _token_variable.set(token)
     try:
         yield token
