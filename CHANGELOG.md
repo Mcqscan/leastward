@@ -27,9 +27,8 @@ matters; the commits hold the implementation details.
   `AsyncWardFunction`, `BoundWardFunction`). The long tests' systemd unit
   is `leastward-long-tests`, its state in `~/.cache/leastward-long-tests`.
   Tokens of earlier versions are not read: profile 0.7.1.
-- `.git-blame-ignore-revs` lists the rename's commits; `git config
-  blame.ignoreRevsFile .git-blame-ignore-revs` makes local blame skip them,
-  as GitHub does.
+- `.git-blame-ignore-revs` lists the rename's commits that replace names
+  and re-sort imports, so blame shows the lines' earlier authors.
 
 ## 2026-12-01
 
