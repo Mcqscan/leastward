@@ -65,6 +65,22 @@ pip install leastward-gateway      # gateway
 pip install leastward-issuer       # issuer
 ```
 
-## Acknowledgements
+## Status
 
-Leastward is a laureate of the [HyperOpen X 2025](https://hyperopenx.fr/) call for projects, supported by [Cap Digital](https://www.capdigital.com/).
+Leastward is at version 0.7.1, the version of its profile: the packages and the profile share one version number. Before 1.0, the profile and the APIs can change from one version to the next; every change of the profile is recorded in [`spec/CHANGELOG.md`](spec/CHANGELOG.md).
+
+The conformance vectors and the tests check that an implementation follows the profile; they do not certify a deployment. A deployment's security also rests on how it keeps its keys, which issuers and upstream servers it trusts, and the grants it issues. To report a vulnerability, see [`SECURITY.md`](SECURITY.md).
+
+## Funding
+
+Leastward is a laureate of the [Hyper Open X](https://hyperopenx.fr/) call for projects of the France 2030 plan, funded by Bpifrance and supported by [Cap Digital](https://www.capdigital.com/).
+
+Leastward est lauréat de l'appel à projets [Hyper Open X](https://hyperopenx.fr/) du plan France 2030, financé par Bpifrance et accompagné par [Cap Digital](https://www.capdigital.com/).
+
+## Trademark
+
+"Leastward" is a trademark of MCQ SAS (SIREN 828 346 924). The licences below cover the code and the profile, not the name. Saying that a product implements, uses or works with Leastward is welcome; naming a fork or a derivative "Leastward", or presenting a product as endorsed by MCQ SAS or as conforming to the profile under the Leastward name, needs written permission.
+
+## Licence
+
+The code is licensed under the [Apache License 2.0](LICENSE); the profile (`spec/`) under [CC BY 4.0](spec/LICENSE). See [`NOTICE`](NOTICE).
