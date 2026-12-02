@@ -34,9 +34,9 @@ Implementation details:
       of `__main__` takes the module name its file would have once
       imported: `__spec__.name` under `python -m`, the file's stem when the
       file is run; without either (REPL, `python -c`, a script read from
-      standard input, notebooks) `name=` is
-      required (`RegistryError`, `NO_MODULE`). The default namespace is
-      `python:<top-level package>`, or `DEFAULT_NAMESPACE` without a module.
+      standard input, notebooks) the name is the `__qualname__` alone. The
+      default namespace is `python:<top-level package>`, or
+      `DEFAULT_NAMESPACE` without a module.
       Namespace and name are written in the token: renaming or moving a
       function retires the tokens that grant it.
     - the registry maps `(namespace, name)` to the registered function, under
@@ -174,8 +174,7 @@ DEFAULT_EMITTER_NAME = "agentdiet.functions"
 # codes of RegistryError
 DUPLICATE = "duplicate"
 UNREGISTERED = "unregistered"
-NO_MODULE = "no_module"
-CODE_LIST = [DUPLICATE, UNREGISTERED, NO_MODULE]
+CODE_LIST = [DUPLICATE, UNREGISTERED]
 
 _token_variable = contextvars.ContextVar("agentdiet_functions_token", default=None)
 _registry_lock = threading.Lock()
@@ -498,14 +497,14 @@ def diet(*, namespace=None, name=None, token_required=True):
         namespace (str | None): Namespace; None means
             `python:<top-level package>`.
         name (str | None): Name; None means the module and
-            `__qualname__`.
+            `__qualname__`, or the `__qualname__` alone when the module has
+            no name.
         token_required (bool): Whether a call without a token is refused;
             False runs it unchecked.
 
     Raises:
         RegistryError: Another function is registered under the same
-            namespace and name (`DUPLICATE`), or the function's module has no
-            name and `name` is None (`NO_MODULE`).
+            namespace and name (`DUPLICATE`).
         TypeError: The function takes `*args` or `**kwargs`, or is not a
             Python function.
     """
@@ -515,11 +514,13 @@ def diet(*, namespace=None, name=None, token_required=True):
             raise TypeError(f"diet decorates Python functions, not {function!r}")
 
         module_name = _get_module_name(function)
-        if name is None and module_name is None:
-            raise RegistryError(NO_MODULE, f"{function.__qualname__} has no module name "
-                                           f"(REPL, python -c): give it a name=")
+        if name is not None:
+            function_name = name
+        elif module_name is not None:
+            function_name = f"{module_name}.{function.__qualname__}"
+        else:
+            function_name = function.__qualname__
 
-        function_name = name if name is not None else f"{module_name}.{function.__qualname__}"
         if namespace is not None:
             namespace_name = namespace
         elif module_name is not None:

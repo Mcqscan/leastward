@@ -356,7 +356,8 @@ transfer(amount=3)                    # MissingTokenError: no token
 
 - **Names.** The name is the function's module and `__qualname__`; a function
   of `__main__` takes the name its module has once imported (`python -m`, or
-  the file's stem). `@diet(namespace=..., name=...)` sets them. Both are
+  the file's stem); without a module (REPL, `python -c`, notebooks), the name
+  is the `__qualname__` alone, in namespace `python`. `@diet(namespace=..., name=...)` sets them. Both are
   written in tokens, as the server and the tool of the profile: renaming or
   moving a function retires the tokens that grant it.
   Another function under a taken name raises `RegistryError`.
