@@ -7,8 +7,9 @@
 # Commit stage: fast checks on the staged files. Push stage: the Python tests
 # and the consent page's type check and lint, only for the subprojects touched
 # by the pushed commits (the Python packages built on the Rust core count a
-# change of the core as theirs; Markdown files trigger no tests). Clippy and
-# the Rust tests run in CI (rust_checks.yaml).
+# change of the core as theirs; Markdown files trigger no tests). CI runs them
+# again (python_checks.yaml, studio_checks.yaml), with clippy and the Rust
+# tests (rust_checks.yaml).
 
 default_install_hook_types: [pre-commit, pre-push]
 default_stages: [pre-commit]

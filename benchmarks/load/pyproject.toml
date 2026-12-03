@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Load tests of the Leastward authorizer: refusals under load and the cost one token holder imposes, on the core library and on the gateway"
 readme = "README.md"
 requires-python = ">=3.11"
+license = "Apache-2.0"
 dependencies = [
     "leastward",
     "leastward-gateway",

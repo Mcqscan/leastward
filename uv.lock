@@ -771,7 +771,7 @@ wheels = [
 
 [[package]]
 name = "leastward"
-version = "0.1.0"
+version = "0.7.1"
 source = { editable = "python/leastward" }
 dependencies = [
     { name = "pydantic" },
@@ -867,7 +867,7 @@ requires-dist = [
 
 [[package]]
 name = "leastward-gateway"
-version = "0.1.0"
+version = "0.7.1"
 source = { editable = "deployments/gateway" }
 dependencies = [
     { name = "anyio" },
@@ -900,7 +900,7 @@ dev = [{ name = "pytest", specifier = ">=9.1.1" }]
 
 [[package]]
 name = "leastward-issuer"
-version = "0.1.0"
+version = "0.7.1"
 source = { editable = "deployments/issuer" }
 dependencies = [
     { name = "authlib" },

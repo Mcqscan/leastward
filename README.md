@@ -65,6 +65,29 @@ pip install leastward-gateway      # gateway
 pip install leastward-issuer       # issuer
 ```
 
-## Acknowledgements
+## Status
 
-Leastward is a laureate of the [HyperOpen X 2025](https://hyperopenx.fr/) call for projects, supported by [Cap Digital](https://www.capdigital.com/).
+Leastward is at version 0.7.1, the version of its profile: the packages and the profile share one version number. Before 1.0, the profile and the APIs can change from one version to the next; every change of the profile is recorded in [`spec/CHANGELOG.md`](spec/CHANGELOG.md).
+
+The conformance vectors and the tests check that an implementation follows the profile; they do not certify a deployment. A deployment's security also rests on how it keeps its keys, which issuers and upstream servers it trusts, and the grants it issues. To report a vulnerability, see [`SECURITY.md`](SECURITY.md).
+
+## Funding
+
+<p>
+  <img src="assets/funding/france2030.png" alt="France 2030" height="56">
+  <img src="assets/funding/nextgenerationeu.png" alt="Funded by the European Union – NextGenerationEU" height="56">
+  <img src="assets/funding/capdigital.png" alt="Cap Digital" height="56">
+  <img src="assets/funding/hyperopenx.png" alt="Hyper Open X" height="56">
+</p>
+
+Leastward is a laureate of the second open call of [Hyper Open X](https://hyperopenx.fr/). This project was funded by the French Government as part of the France 2030 plan operated by Cap Digital, and by the European Union – NextGenerationEU.
+
+Leastward est lauréat du deuxième appel à projets de [Hyper Open X](https://hyperopenx.fr/). Ce projet a été financé par le Gouvernement dans le cadre du plan France 2030 opéré par Cap Digital, et par l'Union européenne – NextGenerationEU.
+
+## Trademark
+
+"Leastward" is a trademark of MCQ SAS (SIREN 828 346 924). The licences below cover the code and the profile, not the name. Saying that a product implements, uses or works with Leastward is welcome; naming a fork or a derivative "Leastward", or presenting a product as endorsed by MCQ SAS or as conforming to the profile under the Leastward name, needs written permission.
+
+## Licence
+
+The code is licensed under the [Apache License 2.0](LICENSE); the profile (`spec/`) under [CC BY 4.0](spec/LICENSE). See [`NOTICE`](NOTICE).

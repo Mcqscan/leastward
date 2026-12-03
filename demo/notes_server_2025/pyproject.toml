@@ -3,6 +3,7 @@ name = "leastward-demo-notes-server-2025"
 version = "0.1.0"
 description = "Sample notes MCP server on protocol revision 2025-11-25 for the Leastward demo"
 requires-python = ">=3.11"
+license = "Apache-2.0"
 # the last mcp 1.x, which offers at most 2025-11-25; outside the uv workspace
 dependencies = [
     "mcp==1.30.0",

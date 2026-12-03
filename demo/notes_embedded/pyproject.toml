@@ -3,6 +3,7 @@ name = "leastward-demo-notes-embedded"
 version = "0.1.0"
 description = "Notes MCP server of the Leastward demo in embedded mode (no gateway)"
 requires-python = ">=3.11"
+license = "Apache-2.0"
 dependencies = [
     "leastward[server]",
     "mcp>=2.3.0",

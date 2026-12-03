@@ -454,7 +454,7 @@ wheels = [
 
 [[package]]
 name = "leastward"
-version = "0.1.0"
+version = "0.7.1"
 source = { editable = "../../python/leastward" }
 dependencies = [
     { name = "pydantic" },
@@ -462,11 +462,13 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "httpx2", marker = "extra == 'client'", specifier = ">=2.13.1" },
     { name = "jsonschema", marker = "extra == 'server'", specifier = ">=4.26.0" },
+    { name = "mcp", marker = "extra == 'client'", specifier = ">=2.3.0" },
     { name = "mcp", marker = "extra == 'server'", specifier = ">=2.3.0" },
     { name = "pydantic", specifier = ">=2" },
 ]
-provides-extras = ["server"]
+provides-extras = ["client", "server"]
 
 [package.metadata.requires-dev]
 codegen = [
@@ -488,7 +490,7 @@ dev = [
 
 [[package]]
 name = "leastward-gateway"
-version = "0.1.0"
+version = "0.7.1"
 source = { editable = "../../deployments/gateway" }
 dependencies = [
     { name = "anyio" },

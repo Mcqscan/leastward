@@ -1,8 +1,9 @@
 [package]
 name = "leastward-python-macros"
-version = "0.0.0"
+version = "0.7.1"
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 description = "Attribute macros of the Python binding of the Leastward core library"
 publish = false
 

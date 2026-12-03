@@ -1,12 +1,13 @@
 [project]
 name = "leastward-gateway"
-version = "0.1.0"
+version = "0.7.1"
 description = "MCP (Model Context Protocol) gateway that authorizes tool calls with leastward Biscuit tokens"
 readme = "README.md"
 authors = [
     { name = "Konstantin Akhmadeev", email = "k.akhmadeev@mcq-scan.com" }
 ]
 requires-python = ">=3.11"
+license = "Apache-2.0"
 dependencies = [
     "leastward",
     "anyio>=4.15.1",

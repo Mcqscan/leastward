@@ -408,7 +408,8 @@ harnesses expect 403.
 
 ## Limitations
 
-See [TODO.md](../../TODO.md#gateway). In short: no revocation.
+No revocation yet ([#78](https://github.com/Mcqscan/leastward/issues/78)); other known issues carry the
+[`gateway`](https://github.com/Mcqscan/leastward/issues?q=is%3Aissue+is%3Aopen+label%3Agateway) label.
 
 ## Development
 

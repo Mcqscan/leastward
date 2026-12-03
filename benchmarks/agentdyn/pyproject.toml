@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Leastward on AgentDyn: oracle grants and offline replay of published traces"
 readme = "README.md"
 requires-python = ">=3.11"
+license = "Apache-2.0"
 dependencies = [
     "leastward-agentdojo",
     "agentdojo",
