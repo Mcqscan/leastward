@@ -1,0 +1,11 @@
+{
+  "name": "date_literal_after_year_9999",
+  "input": {
+    "check": "check if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"when\"], $v), $v <= 9999-12-31T23:59:59-01:00 or mcp:listing(true)",
+    "schemas": []
+  },
+  "expected": {
+    "recognized": null
+  },
+  "notes": "A date literal whose instant falls in year 10000 in UTC."
+}

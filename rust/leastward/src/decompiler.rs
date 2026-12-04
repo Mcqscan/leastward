@@ -224,8 +224,9 @@ fn parse_literal(text: &str) -> Option<Literal> {
         _ => {}
     }
     if text.contains('T') {
-        // the instant it names, in UTC: an invalid date is no literal
-        date::parse_rfc3339(text).ok()?;
+        // the instant it names, in UTC: a date naming no instant, or one
+        // Biscuit cannot hold (before 1970, after year 9999), is no literal
+        date::parse_datalog_date(text).ok()?;
         return Some(Literal::Date(text.to_owned()));
     }
     Some(Literal::Integer(canonical_integer(text)))
@@ -1182,6 +1183,21 @@ mod tests {
         let source = "check if mcp:server($s), mcp:tool($t), ($s != \"s\" || $t != \"t\") or \
                       mcp:arg([\"when\"], $v), $v >= 2026-13-01T00:00:00Z or mcp:listing(true)";
         assert_eq!(recognize_check(source, &[]), None);
+    }
+
+    #[test]
+    fn a_date_out_of_range_is_no_literal() {
+        for date in [
+            "0001-01-01T00:00:00Z",
+            "1969-12-31T23:59:59Z",
+            "9999-12-31T23:59:59-01:00",
+        ] {
+            let source = format!(
+                "reject if mcp:server(\"s\"), mcp:tool(\"t\"), mcp:arg([\"when\"], $v), \
+                 !($v == {date})"
+            );
+            assert_eq!(recognize_check(&source, &[]), None, "{date}");
+        }
     }
 
     #[test]

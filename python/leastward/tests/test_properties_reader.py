@@ -403,6 +403,8 @@ def literal_replaced_statements(draw):
                    "or mcp:listing(true)")
 @example(statement='check if mcp:server($s), mcp:tool($t), ($s != "s" || $t != "t") or '
                    'mcp:arg(["k"], $v), {1, true}.contains($v) or mcp:listing(true)')
+@example(statement='reject if mcp:server("s"), mcp:tool("t"), mcp:arg(["s"], $v), '
+                   '!($v == 0001-01-01T00:00:00Z)')
 @example(statement='check if mcp:server($s), mcp:tool($t), ($s != "s" || $t != "t") or '
                    'mcp:arg_container([true], $k), $k == "array" or mcp:listing(true)')
 def test_any_literal_is_read_without_error(statement):

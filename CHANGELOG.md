@@ -8,6 +8,17 @@ changes are grouped by subproject, then by type (Added, Changed, Removed,
 Fixed, Security). Each entry says what now behaves differently and why it
 matters; the commits hold the implementation details.
 
+## 2026-12-04
+
+### rust/leastward
+
+#### Fixed
+
+- Profile 0.7.3. A check holding a date literal before 1970 or after year
+  9999 is unrecognised: it was read as a constraint, and the Python
+  binding's `recognize_check` then raised `ValidationError` building it,
+  where it never raises on any text.
+
 ## 2026-12-02
 
 ### python/leastward
