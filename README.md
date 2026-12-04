@@ -131,6 +131,10 @@ The profile and the core library cover:
 - reading the constraints back, to give the agent context before a call and a clear reason when a call is refused;
 - emitting audit events of issuance, attenuation, listings and decisions.
 
+## Related work
+
+[`docs/related_work.md`](docs/related_work.md) compares Leastward with projects and proposals that solve neighbouring problems: Tenuo, the Attenuating Authorization Tokens draft, Biscuit, UCAN, CaMeL, OAuth for MCP and MCP gateways.
+
 ## Status
 
 Leastward is at version 0.7.1. The packages and the profile share this version number. Until 1.0, any version can change the profile and the APIs without keeping compatibility. [`spec/CHANGELOG.md`](spec/CHANGELOG.md) records every change to the profile.
