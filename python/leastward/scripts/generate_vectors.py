@@ -110,7 +110,7 @@ Implementation details:
         token). `audit_expect` (not written) is the part of the event the
         case is meant to show, and `hash_of` (not written) the canonical
         text whose SHA-256 the arguments hash must be.
-    - `spec/vectors/VERSION` (`0.7.1`), the version of the frozen case list,
+    - `spec/vectors/VERSION` (`0.7.3`), the version of the frozen case list,
       is written by hand, not by this script: once it is set, a change in
       any vector file is a profile change and bumps it.
     - files of a family that are not in the case list are deleted; the
@@ -1729,6 +1729,13 @@ def get_decompilation_case_list():
         ("invalid_date_literal", (f'check if {guard} or mcp:arg(["when"], $v), '
                                  f"$v >= 2026-13-01T00:00:00Z or mcp:listing(true)"),
          "A date literal naming no instant (month 13)."),
+        ("date_literal_before_1970", (f'check if {guard} or mcp:arg(["when"], $v), '
+                                     f"$v >= 0001-01-01T00:00:00Z or mcp:listing(true)"),
+         "A date literal before 1970: Biscuit dates hold no such instant."),
+        ("date_literal_after_year_9999", (f'check if {guard} or mcp:arg(["when"], $v), '
+                                         f"$v <= 9999-12-31T23:59:59-01:00 or "
+                                         f"mcp:listing(true)"),
+         "A date literal whose instant falls in year 10000 in UTC."),
         ("invalid_date_in_set", one_of_shape.replace(
             "VALUES", '{"a", 2026-13-01T00:00:00Z, "b"}'),
          ("A set rendered from one string holding quotes (Biscuit renders strings "

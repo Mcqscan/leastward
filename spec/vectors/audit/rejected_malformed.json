@@ -22,7 +22,7 @@
       "emitter": {
         "kind": "gateway",
         "name": "https://mcp.example.com",
-        "profile": "0.7.1"
+        "profile": "0.7.3"
       },
       "class": "malformed_or_untrusted",
       "server": "example",

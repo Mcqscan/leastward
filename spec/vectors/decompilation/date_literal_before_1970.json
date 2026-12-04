@@ -1,0 +1,11 @@
+{
+  "name": "date_literal_before_1970",
+  "input": {
+    "check": "check if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"when\"], $v), $v >= 0001-01-01T00:00:00Z or mcp:listing(true)",
+    "schemas": []
+  },
+  "expected": {
+    "recognized": null
+  },
+  "notes": "A date literal before 1970: Biscuit dates hold no such instant."
+}

@@ -280,6 +280,8 @@ def test_set_of_two_kinds_is_not_recognized(source):
 @pytest.mark.parametrize("date", [
     "2026-13-01T00:00:00Z", "2026-04-31T00:00:00Z", "2026-01-01T24:00:00Z",
     "2026-01-01T00:00:60Z", "0000-01-01T00:00:00Z",
+    # instants Biscuit cannot hold
+    "0001-01-01T00:00:00Z", "1969-12-31T23:59:59Z", "9999-12-31T23:59:59-01:00",
 ])
 def test_date_naming_no_instant_is_not_recognized(date):
     bound = f'reject if {_GUARD}, mcp:arg(["since"], $v), !($v >= {date})'

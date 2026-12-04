@@ -2,6 +2,14 @@
 
 Changes to the profile ([`profile.md`](profile.md)) and its conformance vectors ([`vectors/`](vectors/)), one section per version, newest first. Every change to a vector or a normative rule makes a new version (section 1.3 of the profile); corrections that change no rule are listed under the version they were made in, as "Editorial". Changes to the reference implementation are in the repository's own changelog.
 
+## 0.7.3 (2026-12-04)
+
+A reader rule for dates Biscuit cannot hold, found by the property tests. No compiled text, compiler, projection or compressed form changes. Version 0.7.2 is held by another change, not yet published.
+
+- **Dates out of range, read back** (section 8.2): a date literal whose instant is before 1970-01-01T00:00:00Z or in a UTC year after 9999 (section 2.5) is no literal, as a date naming no instant is, and a check holding one is unrecognised. Biscuit renders no such date, but a reader is given text: `$v == 0001-01-01T00:00:00Z` was read as an `equals` whose value no Biscuit date, and no JSON form, holds.
+- `emitter.profile` of audit events is `"0.7.3"`.
+- **Vectors**: 743 cases (`decompilation` 51, the others unchanged); `vectors/VERSION` 0.7.3. Added: `decompilation/date_literal_before_1970`, `decompilation/date_literal_after_year_9999`. The 48 `audit` cases that expect an event change with `emitter.profile`.
+
 ## 0.7.1 (2026-12-02)
 
 The profile is renamed: the Leastward profile, formerly the AgentDiet profile. The names it reserves change with it; no rule changes otherwise. The compiler (3), the projection (2) and the compressed form (2) keep their versions.
