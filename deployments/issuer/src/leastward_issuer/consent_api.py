@@ -7,50 +7,14 @@ Intention:
     authorization request.
 
 Implementation details:
-    - routes, all under `/consent/api/requests/{request_id}`:
-      - `GET`: `{"request_id", "client": {"client_id", "name",
-        "redirect_uri", "metadata_document"}, "server", "resource", "user",
-        "max_lifetime_seconds", "csrf_token", "tools": [{"name",
-        "description", "input_schema", "arguments"}]}`. Tools are the user's
-        rights on the server, `arguments` the constraint targets of
-        `json_form.get_argument_list` (kind, `format`, offered and suggested
-        constraint types). `redirect_uri` is where the code
-        goes, for the page to show its host (MCP requires it for metadata
-        document clients); `metadata_document` is true for a client the
-        operator did not register, identified by its metadata document.
-      - `POST .../compile` `{"policies"}` -> `{"datalog", "notices"}`: the
-        caveat block the policies (JSON form of `leastward.caveats.json_form`)
-        compile to, and the arguments of the allowed tools that look
-        sensitive (a recipient, a URL, a path, a branch, by `format` or
-        name) but are left unconstrained
-        (`json_form.get_unconstrained_argument_list`), for a notice before
-        approval.
-      - `POST .../dry-run` `{"policies", "call": {"tool", "arguments"}}` ->
-        `{"allowed", "reason", "policy_datalog", "authorizer_datalog"}`: the
-        call authorized as the gateway would
-        (`resource_server.authorize_call`: `mcp:resource`, compiler version
-        check, time limit) against the real root block (the user's rights,
-        maximum lifetime) plus the caveat block, signed by a throwaway key.
-        `reason` is the one the agent would get. A projection error is a
-        deny, as in production. Budgets are counted as for the token's
-        first call: the call is authorized as by a gateway keeping a budget
-        ledger, and spent in a new, empty one (an amount past a total is
-        refused, cause `budget`).
-      - `POST .../approve` `{"policies", "lifetime_seconds"}` ->
-        `{"redirect_uri"}`: the client redirect with `code`, `state`, `iss`
-        (see `oauth.AuthorizationStore.approve`); the page navigates to it.
-      - `POST .../deny` `{}` -> `{"redirect_uri"}` with `access_denied`.
-    - every route needs a login session (`login.get_session_login`, 401
-      otherwise) whose user the request is bound to (404 otherwise, also for
-      unknown or expired requests).
-    - same origin only: a request whose `Origin` differs from `public_url`'s
-      origin gets 403; POSTs must carry `Origin`, a JSON body
-      (`Content-Type: application/json`) and the session's CSRF token in
-      `X-CSRF-Token` (403 otherwise). The token is created by the first GET
-      of the session. The API sends no CORS headers.
-    - invalid JSON: 400; policies, calls or lifetimes that do not fit: 422.
-      Error bodies are `{"detail": "<message>"}`. Responses carry
-      `Cache-Control: no-store`.
+    - routes, all under `/consent/api/requests/{request_id}`: `GET`
+      (`handle_get`), `POST .../compile` (`handle_compile`), `POST
+      .../dry-run` (`handle_dry_run`), `POST .../approve`
+      (`handle_approve`), `POST .../deny` (`handle_deny`).
+    - every route needs a login session bound to the request's user, and
+      same-origin, CSRF-protected POSTs (`load`); errors and caching are
+      answered alike for all of them (`endpoint`). The API sends no CORS
+      headers.
 
 Usage tips:
     route_list = get_route_list(config, store)
@@ -105,7 +69,16 @@ def get_route_list(config, store):
     origin = f"{parts.scheme}://{parts.netloc}"
 
     async def load(request, is_post):
-        """Check origin, session, CSRF; return (pending, login, body)."""
+        """Check origin, session, CSRF; return (pending, login, body).
+
+        Needs a login session (`login.get_session_login`, 401 otherwise)
+        whose user the request is bound to (404 otherwise, also for unknown
+        or expired requests). Same origin only: a request whose `Origin`
+        differs from `public_url`'s origin gets 403; POSTs must carry
+        `Origin`, a JSON body (`Content-Type: application/json`) and the
+        session's CSRF token in `X-CSRF-Token` (403 otherwise). Invalid
+        JSON: 400.
+        """
         request_origin = request.headers.get("origin")
         if request_origin is not None and request_origin != origin:
             raise _ApiError(403, "cross-origin request")
@@ -138,7 +111,12 @@ def get_route_list(config, store):
         return pending, login_dict, body_dict
 
     def endpoint(handler, is_post):
-        """Wrap a handler with load() and error answers."""
+        """Wrap a handler with load() and error answers.
+
+        Error bodies are `{"detail": "<message>"}` (policies, calls or
+        lifetimes that do not fit: 422). Responses carry `Cache-Control:
+        no-store`.
+        """
         async def wrapped(request):
             try:
                 pending, login_dict, body_dict = await load(request, is_post)
@@ -150,6 +128,20 @@ def get_route_list(config, store):
         return wrapped
 
     async def handle_get(request, pending, login_dict, _body_dict):
+        """Answer `GET`: the request, the client and the user's rights.
+
+        `{"request_id", "client": {"client_id", "name", "redirect_uri",
+        "metadata_document"}, "server", "resource", "user",
+        "max_lifetime_seconds", "csrf_token", "tools": [{"name",
+        "description", "input_schema", "arguments"}]}`. Tools are the
+        user's rights on the server, `arguments` the constraint targets of
+        `json_form.get_argument_list` (kind, `format`, offered and
+        suggested constraint types). `redirect_uri` is where the code goes,
+        for the page to show its host (MCP requires it for metadata
+        document clients); `metadata_document` is true for a client the
+        operator did not register, identified by its metadata document. The
+        CSRF token is created by the first GET of the session.
+        """
         csrf_token = request.session.get(_CSRF_SESSION_KEY)
         if not csrf_token:
             csrf_token = secrets.token_urlsafe(32)
@@ -177,6 +169,15 @@ def get_route_list(config, store):
         }
 
     async def handle_compile(_request, pending, _login_dict, body_dict):
+        """Answer `POST .../compile` `{"policies"}` -> `{"datalog", "notices"}`.
+
+        The caveat block the policies (JSON form of
+        `leastward.caveats.json_form`) compile to, and the arguments of the
+        allowed tools that look sensitive (a recipient, a URL, a path, a
+        branch, by `format` or name) but are left unconstrained
+        (`json_form.get_unconstrained_argument_list`), for a notice before
+        approval.
+        """
         block = _compile_caveat_block(pending, body_dict)
         schema_by_tool_dict = get_schema_by_tool_dict(pending.server_name, pending.tool_list)
         notice_list = json_form.get_unconstrained_argument_list(_parse_policies(body_dict),
@@ -184,6 +185,19 @@ def get_route_list(config, store):
         return {"datalog": str(block), "notices": notice_list}
 
     async def handle_dry_run(_request, pending, login_dict, body_dict):
+        """Answer `POST .../dry-run` `{"policies", "call": {"tool", "arguments"}}`.
+
+        Returns `{"allowed", "reason", "policy_datalog",
+        "authorizer_datalog"}`: the call authorized as the gateway would
+        (`resource_server.authorize_call`: `mcp:resource`, compiler version
+        check, time limit) against the real root block (the user's rights,
+        maximum lifetime) plus the caveat block, signed by a throwaway key.
+        `reason` is the one the agent would get. A projection error is a
+        deny, as in production. Budgets are counted as for the token's
+        first call: the call is authorized as by a gateway keeping a budget
+        ledger, and spent in a new, empty one (an amount past a total is
+        refused, cause `budget`).
+        """
         schema_by_tool_dict = get_schema_by_tool_dict(pending.server_name, pending.tool_list)
         block = _compile_caveat_block(pending, body_dict)
         call_dict = body_dict.get("call")
@@ -233,6 +247,12 @@ def get_route_list(config, store):
         return result_dict
 
     async def handle_approve(_request, pending, login_dict, body_dict):
+        """Answer `POST .../approve` `{"policies", "lifetime_seconds"}`.
+
+        Returns `{"redirect_uri"}`: the client redirect with `code`,
+        `state`, `iss` (see `oauth.AuthorizationStore.approve`); the page
+        navigates to it.
+        """
         policy_list = _parse_policies(body_dict)
         try:
             redirect_uri = store.approve(pending.request_id, login_dict["user"], policy_list,
@@ -242,6 +262,7 @@ def get_route_list(config, store):
         return {"redirect_uri": redirect_uri}
 
     async def handle_deny(_request, pending, login_dict, _body_dict):
+        """Answer `POST .../deny` `{}`: `{"redirect_uri"}` with `access_denied`."""
         return {"redirect_uri": store.deny(pending.request_id, login_dict["user"])}
 
     return [

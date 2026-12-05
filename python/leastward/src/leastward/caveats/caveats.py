@@ -48,11 +48,6 @@ Implementation details:
       `TotalAtMost` path with an index (`errors.BUDGET_PATH`).
     - every value is written as a Biscuit term, never through Datalog text;
       strings holding a character of `UNSAFE_CHARACTERS` are refused.
-    - `describe(constraint)`, `explain_violation(constraint, value)` and
-      `to_schema_fragment(constraint)` give the plain words of listings and
-      refusals and the JSON Schema keywords of listings; `MISSING` stands
-      for an absent argument. `accepts(constraint, value)` and
-      `get_pattern(constraint)` give the grammar's decision and pattern.
 
 Usage tips:
     from decimal import Decimal

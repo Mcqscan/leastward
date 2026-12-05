@@ -17,9 +17,6 @@
  *   - domains, hosts, roots and prefixes are only checked for their shape
  *     here (ASCII domains, absolute roots); the issuer validates them
  *     fully and its message is shown in place of the preview.
- *   - `CONSTRAINT_HELP` says in plain words what each type accepts and
- *     refuses, from the core's constraint model (`leastward.caveats.models`);
- *     `path_beneath` also states its precondition on the server.
  *   - parse functions throw `Error` with a user-facing message.
  *
  * Usage tips:
@@ -53,6 +50,12 @@ export const CONSTRAINT_LABELS: Record<ConstraintType, string> = {
   max_calls: 'at most N calls',
 }
 
+/**
+ * One line of help per typed string constraint and budget: what it accepts
+ * and refuses, in plain words, from the core's constraint model
+ * (`leastward.caveats.models`); `path_beneath` also states its precondition
+ * on the server.
+ */
 export const CONSTRAINT_HELP: Partial<Record<ConstraintType, string>> = {
   email_in_domain: 'One bare address (name@domain) per value, or per item of a list. '
     + 'Refuses display names ("Bob <b@foo.com>"), several addresses in one value and '

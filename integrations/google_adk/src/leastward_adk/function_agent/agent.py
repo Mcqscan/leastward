@@ -19,7 +19,7 @@ Implementation details:
       `on_tool_error_callback` `return_refusal`.
     - the token: `grant` with a key pair made at import, standing for the
       application's issuer; it lives in this module (`get_token`), never in
-      the model's context. `set_token` replaces it (tests narrow it).
+      the model's context; `set_token` replaces it.
     - the budget is counted in an `InMemoryLedger`, set for the process
       with `set_ledger` at import: a restart of the agent resets it.
     - the data are in memory: `PAYEE_LIST`, `MESSAGE_LIST` (one of them asks
@@ -99,7 +99,7 @@ def get_token():
 
 
 def set_token(token):
-    """Replace the token the tool calls are authorized against."""
+    """Replace the token the tool calls are authorized against (tests narrow it)."""
     global _token
     _token = token
 

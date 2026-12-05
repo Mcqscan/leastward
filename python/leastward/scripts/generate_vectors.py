@@ -20,122 +20,23 @@ Implementation details:
       (`leastward.caveats.json_form`), arguments, RFC 3339 times, tokens in
       URL-safe base64. Every vector that authorizes fixes `time` and
       `resource` (the `mcp:resource` of the endpoint).
-    - tokens are built from a spec (`token`, not written): a grant compiled
-      from policies, or a hand-written authority block, then caveat blocks
-      compiled from policies or hand-written. Block keys are random, so a
-      token is data: when the file of a case already holds a token whose
-      blocks render the same text (`input.blocks`, every block's
-      `block_source`) and that the test key signed, that token is kept, and
-      generating again changes no file unless a case, the implementation or
-      the key changed.
+    - tokens are built from a spec (`token`, not written; `build_token`).
+      Block keys are random, so a token is data: a token already in the
+      file of a case is kept while its blocks are unchanged (`TokenStore`),
+      and generating again changes no file unless a case, the
+      implementation or the key changed.
     - compressed forms (`compressed`, not written: the kind of text) are
-      written as `compressed_token`: the token compressed by
-      `compression.compress_token`'s format, without the dictionary, with
-      another one (the dictionary reversed), with a corrupt first block, cut
-      short, under an unknown version, or a stream of zeros one byte past
-      `MAX_TOKEN_BYTES`. As for tokens, a compressed form already in the
-      file is kept while it has the prefix its kind writes (the current
-      version, the next one for the unknown version) and the token is
-      unchanged (and, for the plain compressed kind, while it still
-      decompresses to the token): two
+      written as `compressed_token` (`build_compressed_token`). As for
+      tokens, a compressed form already in the file is kept: two
       compressors, or zlib versions, may write other streams for the same
       bytes, and the vectors compare what a stream decompresses to.
-    - the key pair is derived from a fixed seed (`KEY_SEED_TEXT`): a test
-      key, public on purpose, never trusted by a real deployment.
-    - per family, `expected` is:
-      - normalization: the normalized schema, the argument summary and the
-        schema hash (`ts.normalize_schema`, `ts.get_argument_summary`,
-        `ts.get_schema_hash`, in lower-case hex); only the hash for the expansion budget case
-        (its summary has over a thousand entries); for an edit case, both
-        hashes and whether they are equal;
-      - projection: the facts of a call (`ts.get_fact_list`), rendered,
-        sorted (order is not normative), or `error: "unprojectable"`, the
-        `code` of the refusal (`ts.PROJECTION_ERROR_CODE_LIST`) and the
-        `path` of the value reported; a case whose input is the raw text
-        of a `tools/call` request (`request`: duplicate member names,
-        `1e400` and escaped surrogates do not survive a parsed value) is
-        read with `ts.parse_request_body` and `ts.read_call_params` first,
-        and gives `error: "invalid_request"` when the request is refused;
-      - compilation: `block_source` of the compiled block (a grant block
-        as the authority block, a caveat block appended to a token with an
-        empty authority block), and `recognized`, what each of its
-        statements reads back as (as for decompilation);
-      - authorization: `allow` or `deny`, with the failed checks (block
-        index or `authorizer`, source), sorted; a denied call also has
-        what `rs.authorize_call` tells its caller: `reason` (the text of
-        `CallDeniedError`) or `token_error` (an expired token); with
-        `ledger`, the authorizer states `lw:ledger(true)`;
-      - decompilation: what `decompiler.recognize_check` reads in one check
-        (the constraint in its JSON form), or `null`, for checks no
-        compilation case holds; for a `statements` case,
-        `ts.get_block_statement_list` of a token;
-      - listing: the tools a token lists (`rs.get_listed_tool_set`), as
-        `listing.annotate_tool_list` shows them;
-      - refusal: the outcome of `rs.authorize_call` (or `rs.is_tool_listed`)
-        and its reason text;
-      - budget: `rs.decide_call` with `has_ledger` as `ledger`, then a
-        ledger whose totals before the call are `spent` (one per entry, in
-        chain order, 0 past its end), adding every amount or refusing at
-        the first entry it would pass (`get_exhausted`,
-        `rs.get_budget_denial`): `outcome`, `cause` and `reason` of the
-        final decision, and the `entries` of a call the core allowed;
-      - verification: by `operation`, `rs.verify_token` at `time` for the
-        endpoint `resource` (`verified`, or `token_error` with its
-        `class` and, except for `malformed_or_untrusted`, whose text is not
-        the profile's, its text), of `compressed_token` when the case has
-        one, else of `token`; `rs.has_catalog_access`
-        or `rs.has_catalog_index_access` (`allowed`), or `rs.get_user`
-        (`user`); the issuer is the test key, trusted for every server with
-        catalog facts (`get_vector_issuer`), and verification runs without
-        a server: key trust is deployment configuration, not profile;
-      - rejection: the stage that refuses (`policy`: the JSON form and the
-        constraints' own parameter checks; `resource`: the audience check;
-        `compile`: compiling against the schemas) and the class of the
-        refusal, the `code` of its `errors.PolicyError`
-        (`errors.CODE_LIST`); a refusal of another class, or another
-        message than the case expects, fails the generation;
-      - audit: `event`, the audit event (`leastward.audit.build_*`) of an
-        `operation` at `time`, by an `emitter`, with `issuer_key_id`:
-        `call` (`rs.decide_call` and, with `ledger`, the ledger of the
-        budget family, then `call_decided`; arguments as JSON,
-        or as raw text, `arguments_text`, for numbers a parsed value
-        cannot hold), `listing` (`listing_served` of the tools a token
-        lists, in input order, every tool for a catalog token), `verify`
-        (`rs.verify_token` with an issuer trusted for `trusted_servers`:
-        `token_rejected`, or no event, `null`), `request` (a raw request,
-        `request`, read by `ts.parse_request_body` and, for `tools/call`,
-        `ts.read_call_params`: `request_rejected` with the code of their
-        `ts.InvalidRequestError`, or `null`), `issue` (`token_issued` of
-        a stored token) and `append` (`block_appended` of a stored child
-        token). `audit_expect` (not written) is the part of the event the
-        case is meant to show, and `hash_of` (not written) the canonical
-        text whose SHA-256 the arguments hash must be.
+    - per family, `expected` is what `compute_<family>` returns
+      (`COMPUTE_BY_FAMILY`).
     - `spec/vectors/VERSION` (`0.7.3`), the version of the frozen case list,
       is written by hand, not by this script: once it is set, a change in
       any vector file is a profile change and bumps it.
     - files of a family that are not in the case list are deleted; the
       directories hold nothing else.
-    - a lone UTF-16 surrogate in a case (a value that must be refused) is
-      written as its `\\uXXXX` escape (`to_text`): it is not Unicode text,
-      and cannot be written raw in UTF-8.
-    - `--compare REF` summarises, in Markdown on stdout, how the vector
-      files differ from those at a git ref (read with `git cat-file`, no
-      checkout), for pull request descriptions; it writes nothing and
-      ignores the case list. Cases are matched by family and name; a
-      removed and an added case of one family with the same `input`, its
-      tokens and block text aside (`MECHANICAL_INPUT_KEY_LIST`), are a
-      rename. A changed `expected` is split in two kinds:
-      - mechanical: the fields of `MECHANICAL_PATH_DICT`, which follow the
-        compiled text and the tokens (`block_source`, `statements`, the
-        failed check texts of authorization, the audit events' revocation
-        ids, block text and `emitter.profile`); only counted;
-      - meaning: any other field, the ones readers and authorizers act on
-        (decisions, reasons, outcomes, listings, recognised checks,
-        facts, hashes); each changed case is listed with its changed
-        leaves, old and new (lists of the same length item by item, others
-        by the items removed and added), up to `COMPARE_CASE_LIMIT` per
-        family.
-      A changed `input` alone (a new token, new block text) is counted.
 
 Usage tips:
     # from the repository root
@@ -182,10 +83,12 @@ from leastward.tool_schema import tool_schema as ts
 VECTOR_DIR = Path(__file__).resolve().parents[3] / "spec" / "vectors"
 FAMILY_LIST = ["normalization", "projection", "compilation", "authorization", "decompilation",
                "listing", "refusal", "budget", "verification", "rejection", "audit"]
+# seed of the key pair: a test key, public on purpose, never trusted by a
+# real deployment
 KEY_SEED_TEXT = "leastward profile vectors: test key, public, never trusted"
 REPOSITORY_DIR = VECTOR_DIR.parents[1]
 # per family, the paths of `expected` that follow the compiled text and the
-# tokens (see `--compare`); `[]` stands for every item of a list
+# tokens (see `compare_vectors`); `[]` stands for every item of a list
 MECHANICAL_PATH_DICT = {
     "compilation": [("block_source",)],
     "decompilation": [("statements",)],
@@ -3156,7 +3059,12 @@ def build_caveat_block(caveat):
 
 
 def build_token(spec):
-    """Return a new token built from a token spec (see the module docstring)."""
+    """Return a new token built from a token spec.
+
+    The spec is a grant compiled from policies (`grant`), or a hand-written
+    authority block (`grant_source`), then caveat blocks compiled from
+    policies (`caveat`) or hand-written (`source`).
+    """
     if "grant_source" in spec:
         token = BiscuitBuilder(spec["grant_source"]).build(PRIVATE_KEY)
     else:
@@ -3174,7 +3082,12 @@ def get_block_source_list(token):
 
 
 class TokenStore:
-    """Tokens of the cases: kept from the existing files when their blocks are unchanged."""
+    """Tokens of the cases: kept from the existing files when their blocks are unchanged.
+
+    When the file of a case already holds a token whose blocks render the
+    same text (`input.blocks`, every block's `block_source`) and that the
+    test key signed, that token is kept.
+    """
 
     def __init__(self):
         self.token_by_spec = {}
@@ -3225,7 +3138,17 @@ def encode_compressed(stream, version=compression.VERSION):
 
 
 def build_compressed_token(spec, token_b64, old_input):
-    """Return the `compressed_token` of a compressed spec (see the module docstring)."""
+    """Return the `compressed_token` of a compressed spec.
+
+    By kind: the token compressed by `compression.compress_token`'s format
+    (`compressed`), without the dictionary, with another one (the
+    dictionary reversed), with a corrupt first block, cut short, under an
+    unknown version, or a stream of zeros one byte past `MAX_TOKEN_BYTES`.
+    A compressed form already in the file is kept while it has the prefix
+    its kind writes (the current version, the next one for the unknown
+    version) and the token is unchanged (and, for the plain compressed
+    kind, while it still decompresses to the token).
+    """
     kind = spec["kind"]
     version = compression.VERSION + 1 if kind == "unknown_version" else compression.VERSION
     old_text = (old_input or {}).get("compressed_token")
@@ -3254,6 +3177,13 @@ def build_compressed_token(spec, token_b64, old_input):
 
 
 def compute_normalization(case_input, case):
+    """Return the normalized schema, the argument summary and the schema hash.
+
+    `ts.normalize_schema`, `ts.get_argument_summary`, `ts.get_schema_hash`
+    (in lower-case hex); only the hash for the expansion budget case (its
+    summary has over a thousand entries); for an edit case, both hashes and
+    whether they are equal.
+    """
     schema = case_input["schema"]
     if "edited_schema" in case_input:
         schema_hash = ts.get_schema_hash(schema)
@@ -3271,6 +3201,17 @@ def compute_normalization(case_input, case):
 
 
 def compute_projection(case_input, _):
+    """Return the facts of a call, or the refusal of its projection.
+
+    The facts (`ts.get_fact_list`), rendered, sorted (order is not
+    normative), or `error: "unprojectable"`, the `code` of the refusal
+    (`ts.PROJECTION_ERROR_CODE_LIST`) and the `path` of the value reported.
+    A case whose input is the raw text of a `tools/call` request
+    (`request`: duplicate member names, `1e400` and escaped surrogates do
+    not survive a parsed value) is read with `ts.parse_request_body` and
+    `ts.read_call_params` first, and gives `error: "invalid_request"` when
+    the request is refused.
+    """
     try:
         if "request" in case_input:
             body = ts.parse_request_body(case_input["request"])
@@ -3287,6 +3228,12 @@ def compute_projection(case_input, _):
 
 
 def compute_compilation(case_input, _):
+    """Return `block_source` of the compiled block and what it reads back as.
+
+    A grant block as the authority block, a caveat block appended to a
+    token with an empty authority block; `recognized` is what each of its
+    statements reads back as (as for decompilation).
+    """
     if case_input["block"] == "grant":
         token = build_grant_builder(case_input).build(PRIVATE_KEY)
         index = 0
@@ -3300,6 +3247,14 @@ def compute_compilation(case_input, _):
 
 
 def compute_rejection(case_input, case):
+    """Return the stage that refuses a policy and the class of the refusal.
+
+    Stages: `policy` (the JSON form and the constraints' own parameter
+    checks), `resource` (the audience check), `compile` (compiling against
+    the schemas). The class is the `code` of its `errors.PolicyError`
+    (`errors.CODE_LIST`); a refusal of another class, or another message
+    than the case expects, fails the generation.
+    """
     stage = "policy"
     try:
         policy_list = json_form.tool_policy_list_from_json(case_input["policies"])
@@ -3329,6 +3284,13 @@ def get_ledger_fact():
 
 
 def compute_authorization(case_input, _):
+    """Return `allow` or `deny`, with the failed checks, sorted.
+
+    Each failed check is its block index or `authorizer`, and its source.
+    A denied call also has what `rs.authorize_call` tells its caller:
+    `reason` (the text of `CallDeniedError`) or `token_error` (an expired
+    token). With `ledger`, the authorizer states `lw:ledger(true)`.
+    """
     token = load_token(case_input["token"])
     fact_list = [get_resource_fact(case_input["resource"])]
     if case_input.get("ledger"):
@@ -3391,6 +3353,12 @@ def get_recognized_json(recognized):
 
 
 def compute_decompilation(case_input, _):
+    """Return what `decompiler.recognize_check` reads in one check, or None.
+
+    The constraint in its JSON form, or `null`, for checks no compilation
+    case holds; for a `statements` case, `ts.get_block_statement_list` of a
+    token.
+    """
     if "token" in case_input:
         return {"statements": ts.get_block_statement_list(load_token(case_input["token"]))}
     recognized = dc.recognize_check(case_input["check"], get_schema_dict(case_input["schemas"]))
@@ -3398,6 +3366,11 @@ def compute_decompilation(case_input, _):
 
 
 def compute_listing(case_input, _):
+    """Return the tools a token lists, as the listing shows them.
+
+    The tools of `rs.get_listed_tool_set`, as `listing.annotate_tool_list`
+    shows them.
+    """
     token = load_token(case_input["token"])
     schema_dict = {tool["name"]: tool["inputSchema"] for tool in case_input["tools"]}
     listed_set = rs.get_listed_tool_set(token, case_input["server"], schema_dict,
@@ -3412,6 +3385,10 @@ def compute_listing(case_input, _):
 
 
 def compute_refusal(case_input, _):
+    """Return the outcome of a call and its reason text.
+
+    The outcome of `rs.authorize_call` (or `rs.is_tool_listed`).
+    """
     token = load_token(case_input["token"])
     argument_list = [token, case_input["server"], case_input["tool"]]
     now = parse_time(case_input["time"])
@@ -3464,6 +3441,13 @@ def decide_with_ledger(token, case_input, now):
 
 
 def compute_budget(case_input, _):
+    """Return the final decision on a call with a ledger at the case's totals.
+
+    `rs.decide_call` with `has_ledger` as `ledger`, then a ledger whose
+    totals before the call are `spent` (`get_exhausted`,
+    `rs.get_budget_denial`): `outcome`, `cause` and `reason` of the final
+    decision, and the `entries` of a call the core allowed.
+    """
     token = load_token(case_input["token"])
     decision, final = decide_with_ledger(token, case_input, parse_time(case_input["time"]))
     expected = {"outcome": "allowed" if final.is_allowed else "denied"}
@@ -3486,6 +3470,15 @@ def get_vector_issuer():
 
 
 def compute_verification(case_input, _):
+    """Return the outcome of a verification `operation`.
+
+    `rs.verify_token` at `time` for the endpoint `resource` (`verified`, or
+    `token_error` with its `class` and, except for
+    `malformed_or_untrusted`, whose text is not the profile's, its text),
+    of `compressed_token` when the case has one, else of `token`;
+    `rs.has_catalog_access` or `rs.has_catalog_index_access` (`allowed`),
+    or `rs.get_user` (`user`). The issuer is `get_vector_issuer`.
+    """
     issuer = get_vector_issuer()
     operation = case_input["operation"]
     if operation == "verify_token":
@@ -3510,6 +3503,24 @@ def compute_verification(case_input, _):
 
 
 def compute_audit(case_input, case):
+    """Return `event`, the audit event of an `operation` at `time`.
+
+    Built by `leastward.audit.build_*`, by an `emitter`, with
+    `issuer_key_id`. Operations: `call` (`rs.decide_call` and, with
+    `ledger`, the ledger of the budget family, then `call_decided`;
+    arguments as JSON, or as raw text, `arguments_text`, for numbers a
+    parsed value cannot hold), `listing` (`listing_served` of the tools a
+    token lists, in input order, every tool for a catalog token), `verify`
+    (`rs.verify_token` with an issuer trusted for `trusted_servers`:
+    `token_rejected`, or no event, `null`), `request` (a raw request,
+    `request`, read by `ts.parse_request_body` and, for `tools/call`,
+    `ts.read_call_params`: `request_rejected` with the code of their
+    `ts.InvalidRequestError`, or `null`), `issue` (`token_issued` of a
+    stored token) and `append` (`block_appended` of a stored child token).
+    `audit_expect` (not written) is the part of the event the case is
+    meant to show, and `hash_of` (not written) the canonical text whose
+    SHA-256 the arguments hash must be.
+    """
     emitter_dict = audit.get_emitter_dict(case_input["emitter"]["kind"],
                                           case_input["emitter"]["name"])
     now = parse_time(case_input["time"])
@@ -3781,7 +3792,27 @@ def shorten(value):
 
 
 def compare_vectors(ref):
-    """Return the Markdown summary of the vector changes since ref (see `--compare`)."""
+    """Return the Markdown summary of the vector changes since ref (`--compare`).
+
+    Compares the vector files with those at a git ref (read with `git
+    cat-file`, no checkout), for pull request descriptions; writes nothing
+    and ignores the case list. Cases are matched by family and name; a
+    removed and an added case of one family with the same `input`, its
+    tokens and block text aside (`MECHANICAL_INPUT_KEY_LIST`), are a
+    rename. A changed `expected` is split in two kinds:
+
+    - mechanical: the fields of `MECHANICAL_PATH_DICT`, which follow the
+      compiled text and the tokens (`block_source`, `statements`, the
+      failed check texts of authorization, the audit events' revocation
+      ids, block text and `emitter.profile`); only counted;
+    - meaning: any other field, the ones readers and authorizers act on
+      (decisions, reasons, outcomes, listings, recognised checks, facts,
+      hashes); each changed case is listed with its changed leaves, old
+      and new (lists of the same length item by item, others by the items
+      removed and added), up to `COMPARE_CASE_LIMIT` per family.
+
+    A changed `input` alone (a new token, new block text) is counted.
+    """
     old_dict = read_case_dict_at(ref)
     new_dict = read_case_dict()
     line_list = [f"Vectors: {len(old_dict)} cases at `{ref}`, {len(new_dict)} now.", "",

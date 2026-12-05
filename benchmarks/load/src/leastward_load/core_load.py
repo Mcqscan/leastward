@@ -9,15 +9,6 @@ Intention:
     latency percentiles.
 
 Implementation details:
-    - each case is built once and verified once (`Biscuit.from_base64`
-      with the root key); threads share the verified token, as a server's
-      requests would share the work, and call `decide_call` the way the
-      gateway does (listing, then the call's authorization).
-    - all threads of a run start together (`threading.Barrier`); each does
-      `--calls` calls and records wall time (`perf_counter`), its own CPU
-      time (`thread_time`, which includes the core's Rust code: it runs on
-      the calling thread, without the GIL) and the denial cause (`None`
-      allowed, `limit` the time limit).
     - `--burners` busy processes run for the whole test (`machine.burners`);
       CPU quotas and pinning come from outside: `systemd-run --user
       --scope -p CPUQuota=...`, `taskset -c ...`, recorded in the metadata.
@@ -57,6 +48,13 @@ RESOURCE_URI = "http://127.0.0.1:8400/mail/mcp"
 
 def run_threads(token, arguments_dict, thread_count, call_count, max_time):
     """Run `decide_call` in `thread_count` threads at once.
+
+    All threads start together (`threading.Barrier`) and call `decide_call`
+    the way the gateway does (listing, then the call's authorization). Each
+    does `call_count` calls and records wall time (`perf_counter`), its own
+    CPU time (`thread_time`, which includes the core's Rust code: it runs
+    on the calling thread, without the GIL) and the denial cause (`None`
+    allowed, `limit` the time limit).
 
     Returns:
         list[tuple[float, float, str | None]]: Wall seconds, CPU seconds
@@ -99,7 +97,13 @@ def summarise(case_name, thread_count, sample_list):
 
 
 def run(case_name_list, thread_count_list, call_count, burner_count, max_time_ms):
-    """Run every case at every thread count; return the rows."""
+    """Run every case at every thread count; return the rows.
+
+    Each case is built once and verified once (`Biscuit.from_base64` with
+    the root key); threads share the verified token, as a server's requests
+    would share the work. The `burner_count` busy processes run for the
+    whole test.
+    """
     key_pair = KeyPair()
     max_time = timedelta(milliseconds=max_time_ms)
     row_list = []

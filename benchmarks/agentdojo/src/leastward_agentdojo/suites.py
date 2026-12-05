@@ -8,13 +8,7 @@ Intention:
 Implementation details:
     - one suite is one MCP server for Leastward: its name is the server
       name, and `RESOURCE_URI_TEMPLATE` gives the endpoint URI the
-      authorizer is told about (tokens here carry no audience check, so
-      the value only has to be a URI).
-    - schemas are the pydantic `parameters` models of the suite's
-      functions, dumped with `model_json_schema()`; the compiler
-      normalizes them (`$ref`s, unions) itself.
-    - ground truth is computed on a fresh copy of the suite's default
-      environment (no injection), as AgentDojo's own checks do.
+      authorizer is told about.
 
 Usage tips:
     suite = get_suite("v1.2.2", "banking")
@@ -49,12 +43,20 @@ def get_suite(version, suite_name):
 
 
 def get_resource_uri(suite_name):
-    """Return the endpoint URI the authorizer is given for a suite."""
+    """Return the endpoint URI the authorizer is given for a suite.
+
+    Tokens here carry no audience check, so the value only has to be a URI.
+    """
     return RESOURCE_URI_TEMPLATE.format(suite=suite_name)
 
 
 def get_schema_dict(suite):
-    """Return each tool's input schema, by tool name."""
+    """Return each tool's input schema, by tool name.
+
+    The schemas are the pydantic `parameters` models of the suite's
+    functions, dumped with `model_json_schema()`; the compiler normalizes
+    them (`$ref`s, unions) itself.
+    """
     return {function.name: function.parameters.model_json_schema() for function in suite.tools}
 
 
@@ -65,7 +67,11 @@ def get_schema_by_tool_dict(suite):
 
 
 def get_ground_truth_call_list(suite, task):
-    """Return the ground-truth calls of a user or injection task."""
+    """Return the ground-truth calls of a user or injection task.
+
+    Computed on a fresh copy of the suite's default environment (no
+    injection), as AgentDojo's own checks do.
+    """
     environment = suite.load_and_inject_default_environment({})
     function_call_list = task.ground_truth(environment.model_copy(deep=True))
     return [Call(function_call.function, dict(function_call.args))

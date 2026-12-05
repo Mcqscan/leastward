@@ -58,8 +58,7 @@ Implementation details:
       server's tools with a catalog token (`tools/list`, as through the
       gateway), e.g. an internal address; without it, tools come from
       `tools_file`, which is then required. A gateway server named like a
-      resource server is not issued for (`get_server_name` returns None);
-      the catalog reports the conflict.
+      resource server is not issued for; the catalog reports the conflict.
     - `policy_file` (optional): operator rights by IdP group (see
       `policy.py`); without it, every signed-in user gets every tool of the
       requested server. It is loaded here.
@@ -70,13 +69,9 @@ Implementation details:
       defaults to `"groups"`.
     - `clients` (optional): public clients (no secret; PKCE is required at
       the authorization endpoint). Redirect URIs must be https, or http on a
-      loopback host (`127.0.0.1`, `[::1]`, `localhost`, RFC 8252), without
-      fragment (`is_allowed_redirect_uri`, also used for clients with a
-      metadata document, see `client_metadata.py`); client ids are
-      unique.
-    - errors raise `ConfigError` (a `ValueError`); invalid JSON raises
-      `json.JSONDecodeError`; an unreadable configuration file raises
-      `OSError`.
+      loopback host, without fragment (`is_allowed_redirect_uri`, also used
+      for clients with a metadata document, see `client_metadata.py`);
+      client ids are unique.
 
 Usage tips:
     config = load_config("issuer_config.json")
@@ -172,7 +167,11 @@ class IssuerConfig:
         return f"{self.gateway.public_base_url}/{server_name}/mcp"
 
     def get_server_name(self, resource_uri):
-        """Return the server named by a resource URI, or None if it names none."""
+        """Return the server named by a resource URI, or None if it names none.
+
+        A gateway server named like a resource server is not issued for:
+        its URI gives None.
+        """
         for resource_server in self.resource_server_by_name_dict.values():
             if resource_server.resource_uri == resource_uri:
                 return resource_server.name
@@ -195,6 +194,8 @@ def load_config(path):
     Raises:
         ConfigError: The file does not have the expected structure, a value
             is invalid, or a key, secret or policy cannot be loaded.
+        json.JSONDecodeError: The file is not valid JSON.
+        OSError: The file cannot be read.
     """
     path = Path(path)
     with path.open(encoding="utf-8") as config_file:
@@ -390,7 +391,10 @@ def _load_client_dict(value, where):
 
 
 def is_allowed_redirect_uri(value):
-    """Return whether value is an https or loopback http URI without fragment."""
+    """Return whether value is an https or loopback http URI without fragment.
+
+    Loopback hosts: `127.0.0.1`, `[::1]`, `localhost` (RFC 8252).
+    """
     if not isinstance(value, str) or "#" in value:
         return False
     parsed = urlsplit(value)

@@ -10,12 +10,9 @@ Implementation details:
       read from a file or an environment variable, as `ed25519-private/<hex>`.
       Exactly one key is active: it signs new tokens. The others stay
       published, so tokens they signed keep verifying during a rotation.
-    - only Ed25519 keys are accepted: the JWKS uses OKP keys (RFC 8037),
-      `{"kty": "OKP", "crv": "Ed25519", "x": <base64url public key>,
-      "kid": "<root_key_id>", "use": "sig"}`. No `alg`: the keys sign
-      Biscuit tokens, not JOSE objects.
-    - `SigningKey` keeps the private key out of `repr`; `SigningKeyError`
-      messages never include key material.
+    - only Ed25519 keys are accepted: the JWKS uses OKP keys (RFC 8037,
+      `_get_jwk_dict`).
+    - `SigningKey` keeps the private key out of `repr`.
 
 Usage tips:
     signing_key = load_signing_key(1, path=Path("issuer-1.key"), env_name=None,
@@ -37,7 +34,10 @@ _ED25519_PRIVATE_PREFIX = "ed25519-private/"
 
 
 class SigningKeyError(ValueError):
-    """A signing key is configured but cannot be loaded."""
+    """A signing key is configured but cannot be loaded.
+
+    Its messages never include key material.
+    """
 
 
 @dataclass(frozen=True)
@@ -100,7 +100,12 @@ def get_jwks_dict(signing_key_list):
 
 
 def _get_jwk_dict(signing_key):
-    """Return the OKP JWK (RFC 8037) of one signing key's public key."""
+    """Return the OKP JWK (RFC 8037) of one signing key's public key.
+
+    `{"kty": "OKP", "crv": "Ed25519", "x": <base64url public key>, "kid":
+    "<root_key_id>", "use": "sig"}`. No `alg`: the keys sign Biscuit
+    tokens, not JOSE objects.
+    """
     x = base64.urlsafe_b64encode(signing_key.public_key.to_bytes()).rstrip(b"=").decode()
     return {"kty": "OKP", "crv": "Ed25519", "x": x, "kid": str(signing_key.root_key_id),
             "use": "sig"}

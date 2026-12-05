@@ -11,24 +11,12 @@ Implementation details:
       does the OpenID Connect work: discovery
       (`<idp.issuer>/.well-known/openid-configuration`), state, nonce, PKCE
       (S256), client secret, and ID token validation (signature by the IdP
-      JWKS, `iss`, `aud`, `exp`, `nonce`). Scope `openid` only: the groups
-      claim must be in the ID token (e.g. a Keycloak group mapper with "Add
-      to ID token").
-    - `GET /login?request=<id>`: an unknown or expired authorization request
-      gets HTTP 400. A login session younger than `SESSION_LIFETIME_SECONDS`
-      is reused; otherwise the user is redirected to the IdP, with the
-      request id kept in the session.
-    - `GET /login/callback`: needs the request id in the session (400
-      otherwise). Any login failure (user refused at the IdP, state or ID
-      token mismatch, IdP unreachable, no `sub`) ends the authorization
-      request with `access_denied` for the client, and is logged. On
-      success the session holds only `{"user", "groups", "at"}`, the request
-      is bound to the user (rights computed), and the user goes to
-      `/consent?request=<id>`.
+      JWKS, `iss`, `aud`, `exp`, `nonce`).
+    - routes: `GET /login?request=<id>` (`handle_login`) and
+      `GET /login/callback` (`handle_callback`).
     - the session is Starlette's signed cookie (see `app.py`): HttpOnly,
       `SameSite=Lax` (the IdP redirect is a top-level GET back to the
       issuer), `Secure` when `public_url` is https.
-    - a groups claim that is not a list of strings counts as no groups.
 
 Usage tips:
     idp_client = create_idp_client(config)
@@ -52,7 +40,11 @@ _LOGIN_KEY = "login"
 
 
 def create_idp_client(config):
-    """Return the Authlib client of the configured IdP."""
+    """Return the Authlib client of the configured IdP.
+
+    Scope `openid` only: the groups claim must be in the ID token (e.g. a
+    Keycloak group mapper with "Add to ID token").
+    """
     oauth = OAuth()
     return oauth.register(
         "idp",
@@ -67,6 +59,13 @@ def get_route_list(config, store, idp_client):
     """Return the login routes."""
 
     async def handle_login(request):
+        """Serve `GET /login?request=<id>`: reuse the login or go to the IdP.
+
+        An unknown or expired authorization request gets HTTP 400. A login
+        session younger than `SESSION_LIFETIME_SECONDS` is reused;
+        otherwise the user is redirected to the IdP, with the request id
+        kept in the session.
+        """
         request_id = request.query_params.get("request")
         if not request_id or store.get_request(request_id) is None:
             return _bad_request("unknown or expired authorization request")
@@ -77,6 +76,16 @@ def get_route_list(config, store, idp_client):
         return await idp_client.authorize_redirect(request, f"{config.public_url}/login/callback")
 
     async def handle_callback(request):
+        """Serve `GET /login/callback`, where the IdP sends the user back.
+
+        Needs the request id in the session (400 otherwise). Any login
+        failure (user refused at the IdP, state or ID token mismatch, IdP
+        unreachable, no `sub`) ends the authorization request with
+        `access_denied` for the client, and is logged. On success the
+        session holds only `{"user", "groups", "at"}`, the request is bound
+        to the user (rights computed), and the user goes to
+        `/consent?request=<id>`.
+        """
         request_id = request.session.pop(_PENDING_REQUEST_KEY, None)
         if not request_id or store.get_request(request_id) is None:
             return _bad_request("no authorization request in progress")
@@ -121,7 +130,10 @@ def get_session_login(session):
 
 
 def _get_identity(claim_dict, groups_claim):
-    """Return (sub, groups) from validated ID token claims; raise if no sub."""
+    """Return (sub, groups) from validated ID token claims; raise if no sub.
+
+    A groups claim that is not a list of strings counts as no groups.
+    """
     if claim_dict is None:
         raise ValueError("the IdP returned no ID token")
     user = claim_dict.get("sub")

@@ -26,20 +26,9 @@ Implementation details:
         container at a scalar path, and, for `lw:required` paths, on a
         path absent from `mcp:arg_paths`. Listings carry no
         `mcp:arg_paths`, so no rule fires for them.
-    - part 1 runs Datalog cases through biscuit-cli (`biscuit` on PATH,
-      checked with 0.6.0), with `--max-time 20ms` like
-      `ts.AUTHORIZER_MAX_TIME`: the semantics of design B on calls,
-      listings, `null`, containers and other tools; the scope rule
-      (a holder's block forging `mcp:arg_paths`, looser `lw:at_most` facts
-      or rules); the authority block's facts being read by the fixed rules
-      of every later block; and design A's id collision with the
-      authority block, then the same case with block-unique ids.
-    - part 2 measures, with `leastward.biscuit`, the bytes a caveat block adds to
-      a token (first block, then a second identical block, which reuses the
-      token's symbol table) and the median authorization time of a call,
-      for four policy sets.
-    - part 3 checks whether facts of an appended block can be read back as
-      objects through an authorizer query (`trusting previous`).
+    - three parts: Datalog cases through biscuit-cli
+      (`run_cli_case_list`), sizes and times (`print_size_table`), read-back
+      of facts (`print_read_back`).
     - Datalog text written for biscuit-cli doubles the backslashes of
       patterns: the parser reads a doubled backslash as one and rejects a
       lone one before `.`, whereas `block_source` renders compiled patterns
@@ -135,7 +124,16 @@ def main():
 
 
 def run_cli_case_list(cli_path):
-    """Run every biscuit-cli case; return the number of unexpected outcomes."""
+    """Run every biscuit-cli case; return the number of unexpected outcomes.
+
+    biscuit-cli is `biscuit` on PATH, checked with 0.6.0, run with
+    `--max-time 20ms` like `ts.AUTHORIZER_MAX_TIME`. Cases: the semantics
+    of design B on calls, listings, `null`, containers and other tools;
+    the scope rule (a holder's block forging `mcp:arg_paths`, looser
+    `lw:at_most` facts or rules); the authority block's facts being read by
+    the fixed rules of every later block; and design A's id collision with
+    the authority block, then the same case with block-unique ids.
+    """
     grant = 'right("mail", "send");\nright("mail", "read");'
     design_b_block = get_design_b_text(required=True)
     ok_call = get_call_text(50, "a@foo.com")
@@ -338,7 +336,13 @@ def run_cli(cli_path, arg_list, stdin_text=None, last_line=True):
 
 
 def print_size_table():
-    """Print bytes added per caveat block and authorization time per design."""
+    """Print bytes added per caveat block and authorization time per design.
+
+    Measured with `leastward.biscuit`: the bytes a caveat block adds to a
+    token (first block, then a second identical block, which reuses the
+    token's symbol table) and the median authorization time of a call, for
+    four policy sets.
+    """
     policy_set_list = [
         ("AtMost", [("mail", "send", ["at_most"])]),
         ("EmailInDomain", [("mail", "send", ["matches"])]),
@@ -458,7 +462,11 @@ def build_design_a_block(spec_list, required, nonce):
 
 
 def print_read_back():
-    """Show what `leastward.biscuit` gives back of an appended block's facts."""
+    """Show what `leastward.biscuit` gives back of an appended block's facts.
+
+    Checks whether facts of an appended block can be read back as objects
+    through an authorizer query (`trusting previous`).
+    """
     key_pair = KeyPair()
     token = BiscuitBuilder('right("mail", "send");').build(key_pair.private_key)
     token = token.append(build_design_b_block([("mail", "send", ["at_most"])], True, 1))

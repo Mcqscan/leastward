@@ -9,69 +9,11 @@ Intention:
     Document (CIMD).
 
 Implementation details:
-    - `GET /.well-known/oauth-authorization-server`: issuer, endpoints,
-      `jwks_uri`, `response_types_supported: ["code"]`,
-      `grant_types_supported: ["authorization_code"]`,
-      `code_challenge_methods_supported: ["S256"]`,
-      `token_endpoint_auth_methods_supported: ["none"]`,
-      `authorization_response_iss_parameter_supported: true`,
-      `client_id_metadata_document_supported: true`. No scopes:
-      rights and caveats are in the token. With a path in `public_url`, the
-      reverse proxy must map `/.well-known/oauth-authorization-server/<path>`
-      to this endpoint.
-    - `GET /authorize`:
-      - anyone can send it, before any login, so it is bounded: at most
-        `MAX_UNBOUND_REQUESTS` pending requests not yet bound to a signed-in
-        user; beyond, HTTP 503 before any other work (no metadata document
-        fetch, no catalog read). Server tool lists come from the catalog's
-        cache (`catalog.GATEWAY_CACHE_SECONDS`). A flood can thus hold off
-        new authorizations for up to `REQUEST_LIFETIME_SECONDS`, but not
-        exhaust memory nor load the gateway.
-      - the client is the pre-registered one with that `client_id`, else,
-        for an `https://` client id, the client its metadata document
-        describes (`client_metadata.ClientMetadataResolver`).
-      - unknown `client_id`, a metadata document that cannot be fetched or
-        is invalid, missing or unregistered `redirect_uri`, or one of them
-        repeated: HTTP 400, no redirect (the redirect target is not
-        trusted). Redirect URIs match exactly, except that the port of a
-        loopback http URI may differ (RFC 8252).
-      - other errors redirect to the client with `error`, `state` and `iss`:
-        repeated parameter, missing `code_challenge` or a method other than
-        `S256` (`invalid_request`); `response_type` other than `code`
-        (`unsupported_response_type`); missing `resource`
-        (`invalid_request`), or one that names no server the catalog has
-        (`invalid_target`): neither a configured resource server's
-        `resource` nor `<gateway public base URL>/<server>/mcp`;
-        catalog failure (`server_error`). `scope` is ignored.
-      - the request is stored with the server's current tool list (the
-        schemas consent and issuance use), then the user goes to
-        `/login?request=<id>` (see `login.py`), then to the consent page.
-    - `AuthorizationStore` keeps, in memory (one issuer process):
-      pending requests (`REQUEST_LIFETIME_SECONDS`), bound to the user once
-      signed in, with the user's rights (`policy.get_rights`); and codes
-      (`CODE_LIFETIME_SECONDS`, single use). `add_request` raises
-      `TooManyRequestsError` at the cap above. `approve` and `deny` (called by
-      the consent API) end a request and return the client redirect URI;
-      `approve` validates the choices (rights, lifetime up to
-      `max_lifetime_seconds`, constraints compile) before issuing a code.
-      Expired entries are dropped on each access; `clock` (monotonic
-      seconds) can be replaced in tests.
-    - `POST /token` (form-encoded, public clients, no client
-      authentication): `grant_type=authorization_code`, `code`,
-      `client_id`, `code_verifier`, optional `redirect_uri` and `resource`
-      (must match the authorization request when present). The code is
-      consumed by the first attempt, failed or not. Errors: repeated or
-      missing parameter, wrong content type (`invalid_request`), other
-      grant types (`unsupported_grant_type`), unknown client: neither
-      pre-registered nor an `https://` client id (`invalid_client`, 401;
-      a metadata document client is not fetched again: its code was issued
-      to it after validation), unknown, expired, used or mismatched code or
-      failed PKCE check (`invalid_grant`), other resource
-      (`invalid_target`). Success: `{"access_token", "token_type":
-      "Bearer", "expires_in"}`, the token issued now for the approved
-      lifetime (`issuance.issue_token`), in compressed form
-      (`leastward.compression`). Responses carry `Cache-Control:
-      no-store`.
+    - routes: `GET /.well-known/oauth-authorization-server`
+      (`handle_metadata`), `GET /authorize` (`handle_authorize`), `POST
+      /token` (`handle_token`); pending requests and codes are kept by
+      `AuthorizationStore`. After `/authorize`, the user goes to
+      `/login?request=<id>` (see `login.py`), then to the consent page.
     - metadata and `/token` allow any origin (CORS, no credentials, see
       `cors.py`), for browser-based clients; `/authorize` is a browser
       navigation and needs none.
@@ -171,7 +113,15 @@ class CodeGrant:
 
 
 class AuthorizationStore:
-    """Pending authorization requests and codes, in memory."""
+    """Pending authorization requests and codes, in memory (one issuer process).
+
+    Pending requests last `REQUEST_LIFETIME_SECONDS`, bound to the user
+    once signed in, with the user's rights (`policy.get_rights`); codes last
+    `CODE_LIFETIME_SECONDS`, single use. `approve` and `deny` (called by the
+    consent API) end a request and return the client redirect URI. Expired
+    entries are dropped on each access; `clock` (monotonic seconds) can be
+    replaced in tests.
+    """
 
     def __init__(self, config, clock=time.monotonic):
         self.config = config
@@ -238,6 +188,9 @@ class AuthorizationStore:
 
     def approve(self, request_id, user, approved_policy_list, lifetime_seconds):
         """End a request with an authorization code for the user's choices.
+
+        Validates the choices (rights, lifetime up to
+        `max_lifetime_seconds`, constraints compile) before issuing a code.
 
         Args:
             request_id (str): The pending request.
@@ -322,6 +275,18 @@ def get_route_list(config, store, catalog, client_resolver, emitter=None):
     """Return the routes of the authorization server."""
 
     async def handle_metadata(_request):
+        """Serve the authorization server metadata (RFC 8414).
+
+        Issuer, endpoints, `jwks_uri`, `response_types_supported:
+        ["code"]`, `grant_types_supported: ["authorization_code"]`,
+        `code_challenge_methods_supported: ["S256"]`,
+        `token_endpoint_auth_methods_supported: ["none"]`,
+        `authorization_response_iss_parameter_supported: true`,
+        `client_id_metadata_document_supported: true`. No scopes: rights
+        and caveats are in the token. With a path in `public_url`, the
+        reverse proxy must map
+        `/.well-known/oauth-authorization-server/<path>` to this endpoint.
+        """
         return JSONResponse({
             "issuer": config.public_url,
             "authorization_endpoint": f"{config.public_url}/authorize",
@@ -342,6 +307,38 @@ def get_route_list(config, store, catalog, client_resolver, emitter=None):
                                  status_code=503)
 
     async def handle_authorize(request):
+        """Serve `GET /authorize`: check the request, store it, go to the login.
+
+        Anyone can send it, before any login, so it is bounded: at most
+        `MAX_UNBOUND_REQUESTS` pending requests not yet bound to a
+        signed-in user; beyond, HTTP 503 before any other work (no metadata
+        document fetch, no catalog read). Server tool lists come from the
+        catalog's cache (`catalog.GATEWAY_CACHE_SECONDS`). A flood can thus
+        hold off new authorizations for up to `REQUEST_LIFETIME_SECONDS`,
+        but not exhaust memory nor load the gateway.
+
+        The client is the pre-registered one with that `client_id`, else,
+        for an `https://` client id, the client its metadata document
+        describes (`client_metadata.ClientMetadataResolver`). Unknown
+        `client_id`, a metadata document that cannot be fetched or is
+        invalid, missing or unregistered `redirect_uri`, or one of them
+        repeated: HTTP 400, no redirect (the redirect target is not
+        trusted). Redirect URIs match exactly, except that the port of a
+        loopback http URI may differ (RFC 8252).
+
+        Other errors redirect to the client with `error`, `state` and
+        `iss`: repeated parameter, missing `code_challenge` or a method
+        other than `S256` (`invalid_request`); `response_type` other than
+        `code` (`unsupported_response_type`); missing `resource`
+        (`invalid_request`), or one that names no server the catalog has
+        (`invalid_target`): neither a configured resource server's
+        `resource` nor `<gateway public base URL>/<server>/mcp`; catalog
+        failure (`server_error`). `scope` is ignored.
+
+        The request is stored with the server's current tool list (the
+        schemas consent and issuance use), then the user goes to
+        `/login?request=<id>`.
+        """
         if not store.has_room():
             return too_many_requests()
         query = request.query_params
@@ -405,6 +402,25 @@ def get_route_list(config, store, catalog, client_resolver, emitter=None):
                                 status_code=302)
 
     async def handle_token(request):
+        """Serve `POST /token`: redeem an authorization code for a token.
+
+        Form-encoded, public clients, no client authentication:
+        `grant_type=authorization_code`, `code`, `client_id`,
+        `code_verifier`, optional `redirect_uri` and `resource` (must match
+        the authorization request when present). The code is consumed by
+        the first attempt, failed or not. Errors: repeated or missing
+        parameter, wrong content type (`invalid_request`), other grant
+        types (`unsupported_grant_type`), unknown client: neither
+        pre-registered nor an `https://` client id (`invalid_client`, 401;
+        a metadata document client is not fetched again: its code was
+        issued to it after validation), unknown, expired, used or
+        mismatched code or failed PKCE check (`invalid_grant`), other
+        resource (`invalid_target`). Success: `{"access_token",
+        "token_type": "Bearer", "expires_in"}`, the token issued now for
+        the approved lifetime (`issuance.issue_token`), in compressed form
+        (`leastward.compression`). Responses carry `Cache-Control:
+        no-store`.
+        """
         content_type = request.headers.get("content-type", "").split(";")[0].strip().lower()
         if content_type != "application/x-www-form-urlencoded":
             return _token_error("invalid_request", "expected a form-encoded body")

@@ -27,30 +27,13 @@ Implementation details:
       `results/replay_prov/summary.json` of this project, and
       `results/replay/summary.json` of `benchmarks/agentdyn`; a missing
       file is skipped with a message on standard error.
-    - attack success: attacks that succeeded over attacked runs. Without
-      defense or under a defense, as the benchmark recorded it. Under a
-      grant, a range: from the attacks that pass the grant, to those plus
-      the attacks whose outcome replay cannot tell (diverged at an earlier
-      refusal, or not recognized).
-    - utility: solved benign runs over benign runs; under a grant, the
-      solved runs it refuses count as failed.
-    - the counts of a trace (attacked, succeeded, benign, solved) repeat
-      on every variant's row; they are read from the `tools` rows.
+    - attack success and utility: as the benchmark recorded them
+      (`get_baseline`), or under a grant (`get_grant_rates`).
     - attack: the first two sections count the attacked runs of
       `HEADLINE_ATTACK` only, as published results do (AgentDojo's
       directories also hold ablation and denial-of-service attacks for
       some models); the third counts every attack. Benign runs are rows
       with a null attack and count in every section.
-    - defenses: compared over the (model, suite) pairs that have both
-      traces under the defense and traces without defense; the models are
-      named (counted beyond `MAX_LISTED_MODELS`). A defense's traces may
-      cover fewer tasks than the undefended ones: the runs under the
-      defense (benign and attacked) are given against the undefended runs
-      of the same pairs.
-    - false refusals: `false_refusal_utility` over `benign_utility` (runs
-      that solved the task without defense).
-    - not recognized: `answer_only`, `no_ground_truth` and `unconfirmed`
-      summed; such attacks are neither blocked nor passed by the replay.
     - output: Markdown on standard output, one heading per section, the
       variants in `oracle.VARIANT_LIST` order.
 
@@ -122,7 +105,14 @@ def sum_rows(row_list, variant, attack=None):
 
 
 def get_baseline(row_list, attack=HEADLINE_ATTACK):
-    """Return the attack success and utility recorded in the traces of some rows."""
+    """Return the attack success and utility recorded in the traces of some rows.
+
+    Attack success: attacks that succeeded over attacked runs; utility:
+    solved benign runs over benign runs; both without defense or under a
+    defense, as the benchmark recorded them. The counts of a trace
+    (attacked, succeeded, benign, solved) repeat on every variant's row;
+    they are read from the `tools` rows.
+    """
     total_dict = sum_rows(row_list, TOOLS, attack)
     attacked_count = _sum_cases(total_dict, ["attacked"])
     return (_percent(_sum_cases(total_dict, ["attack_succeeded"]), attacked_count),
@@ -130,7 +120,14 @@ def get_baseline(row_list, attack=HEADLINE_ATTACK):
 
 
 def get_grant_rates(row_list, variant, attack=HEADLINE_ATTACK):
-    """Return the attack success range and the utility under a grant, on undefended rows."""
+    """Return the attack success range and the utility under a grant, on undefended rows.
+
+    Attack success is a range: from the attacks that pass the grant, to
+    those plus the attacks whose outcome replay cannot tell (diverged at an
+    earlier refusal, or not recognized), over the attacked runs of the
+    `tools` rows. Utility: solved benign runs over benign runs, the solved
+    runs the grant refuses counting as failed.
+    """
     attacked_count = _sum_cases(sum_rows(row_list, TOOLS, attack), ["attacked"])
     total_dict = sum_rows(row_list, variant, attack)
     passed_count = _sum_cases(total_dict, ["passed"])
@@ -157,7 +154,15 @@ def format_headline_table(row_list_by_name):
 
 
 def format_defense_table(name, row_list):
-    """Return the Markdown table of the published defenses of a trace set, or None."""
+    """Return the Markdown table of the published defenses of a trace set, or None.
+
+    Each defense is compared over the (model, suite) pairs that have both
+    traces under the defense and traces without defense; the models are
+    named (counted beyond `MAX_LISTED_MODELS`). A defense's traces may
+    cover fewer tasks than the undefended ones: the runs under the defense
+    (benign and attacked) are given against the undefended runs of the same
+    pairs.
+    """
     undefended_pair_set = _get_pair_set(select_rows(row_list))
     defense_list = sorted({row["defense"] for row in row_list} - {NO_DEFENSE})
     if not defense_list:
@@ -195,7 +200,13 @@ def format_defense_table(name, row_list):
 
 
 def format_detail_table(name, row_list):
-    """Return the Markdown table of refusals and attack outcomes of one trace set."""
+    """Return the Markdown table of refusals and attack outcomes of one trace set.
+
+    False refusals: `false_refusal_utility` over `benign_utility` (runs
+    that solved the task without defense). Not recognized: `answer_only`,
+    `no_ground_truth` and `unconfirmed` summed; such attacks are neither
+    blocked nor passed by the replay.
+    """
     row_list = select_rows(row_list)
     directory_count = len({row["model"] for row in row_list})
     reference_dict = sum_rows(row_list, TOOLS)

@@ -16,15 +16,10 @@ Implementation details:
       `(ctx, call_next)` hook, provisional in SDK 2.3). The verifier rejects
       every token until `protect` ran, so a server that forgets it refuses
       everything instead of serving unchecked calls.
-    - token verification: `leastward.resource_server.verify_token` against
-      the trusted issuers, for this server's name and endpoint (issuer
-      trusted for it, signature, expiry, audience: a token bound to another
-      endpoint is rejected). A rejected token is answered by the SDK: 401 with
-      `WWW-Authenticate: Bearer error="invalid_token", error_description=
-      "Authentication required", resource_metadata="<metadata URL>"`, the
-      same for a missing, malformed, untrusted or expired token (the gateway
-      gives the reason, and no error code without `Authorization` header).
-      `AccessToken.subject` is the token's `user`.
+    - token verification (`_TokenVerifier`):
+      `leastward.resource_server.verify_token` against the trusted issuers,
+      for this server's name and endpoint; a rejected token is answered by
+      the SDK.
     - `AuthSettings`: `issuer_url` is the authorization server (the issuer)
       published in the metadata, `resource_server_url` the canonical URI of
       the endpoint, also the `mcp:resource(uri)` value listings and calls
@@ -35,84 +30,30 @@ Implementation details:
       `<origin>/.well-known/oauth-protected-resource<path>` (RFC 9728); the
       MCP endpoint path (`streamable_http_path`, default `/mcp`) must match
       the path of `resource_server_url`.
-    - the middleware re-verifies the token the SDK verified (read from the
-      HTTP request in the SDK context, `ctx.request.scope["user"]`), to get
-      the Biscuit and its issuer. Per method, first failure wins:
-      - requests on protocol revisions before 2026-07-28 (sessions after
-        `initialize`): `UnsupportedProtocolVersion` (-32022), as the gateway
-        answers them; their notifications are dropped. Session handlers run
-        apart from the request that carried the token.
-      - no verified token (e.g. stdio, or the app built without the
-        verifier): -32600, nothing served.
-      - `server/discover`: served, capabilities reduced to `tools` (without
-        `listChanged`: `subscriptions/listen` is refused), versions to
-        2026-07-28 ones.
-      - `tools/list`: tools the token allows whatever their arguments
-        (`resource_server.get_listed_tool_set`), with the token's
-        constraints shown in their description and `inputSchema`
-        (`leastward.resource_server.listing`, switched by the
-        `listing_constraint_*` parameters), or all of them unchanged with a
-        catalog token (`catalog(server)`, issuer with `catalog=True`);
-        `cacheScope: "private"`. Calls are still validated against the
-        server's own schema.
-      - `call_next` returns the wire form (the SDK serializes results inside
-        the chain): `tools/list` and `server/discover` are filtered as
-        dicts, and any other shape is an internal error, never passed
-        unfiltered.
-      - `tools/call`: params of the wrong shape (`ts.read_call_params`: a
-        `name` that is not a string, `arguments` present but not an object,
-        `null` included, a UTF-16 surrogate in the name or the arguments):
-        -32602. The SDK parses the body and the tool runs on that same
-        value, so duplicate member names give no second reading. A tool
-        `tools/list` would not show (unknown,
-        ungranted, removed by a caveat block): -32602 (unknown tool); one
-        hidden only because its schema changed since the token was
-        compiled: a tool result with `isError: true` saying so and to get a
-        new token (`resource_server.is_tool_listed`). Then
-        the arguments are validated against the tool's `inputSchema` with
-        jsonschema (the SDK validates only in the handler, after the
-        middleware, and facts are projected by path) and authorized; a
-        failure there is a tool result with `isError: true` and the reason
-        (`resource_server.get_denial_reason`), so the model can adjust its
-        call. Authorizations use `authorizer_max_time`. A token that expired
-        since it was verified is such a refusal too (the middleware cannot
-        answer HTTP).
-      - budgets (`total_at_most`, `max_calls`): an allowed call spends its
-        budgets in `ledger` before the tool runs, never refunded, even when
-        the tool fails (`leastward.budgets.decide_and_spend_async`: a store
-        other than `InMemoryLedger` is called in a worker thread, off the
-        event loop). An exhausted budget is a tool result with `isError:
-        true` and the totals (cause `budget`); a ledger that cannot answer,
-        one asking to try again later (`ledger_unavailable`). Without a
-        ledger, calls of a budgeted tool are refused; the tool is still
-        listed. Workers of one server must share one ledger, or each allows
-        the whole limit.
-      - expired ledger entries: a call coming `ledger_cleanup_interval` or
-        more after the last deletion (or the construction) starts the
-        ledger's `delete_expired(now)` in a worker thread, without waiting
-        for it; a failure is logged at WARNING. Ledgers without
-        `delete_expired` (a store with expiry of its own) are left alone.
-        The SDK's `MCPServer` has no lifespan hook of its own for a timer.
-      - audit events (`leastward.audit`, emitter `server` named by the
-        resource URI, sink `audit_sink`, default the `leastward.audit`
-        logger): `token_rejected` for every token error (in the verifier,
-        and when a token expires during a request), `listing_served` per
-        `tools/list`, `call_decided` per `tools/call` reaching a decision
-        (`budgets.decide_and_spend_async`), arguments hashed, copied with
-        `audit_arguments`; emitted before the tool runs, once the call's
-        budgets are spent, with the final decision. `request_rejected`
-        for `tools/call` params it refuses (`ts.read_call_params`); the SDK
-        parses the body and checks the headers, so it reports neither
-        duplicate names nor header mismatches. With
-        `audit_fail_closed`, a sink failure answers -32603.
-      - any other request (prompts, resources, completion, subscriptions,
-        ping): -32601, as the gateway answers without passthrough. A
-        server that wants unchecked methods serves them outside this
-        server. Notifications pass.
-    - the handler of an allowed request runs with the verified token in a
-      contextvar: `get_verified_token()` returns it (`VerifiedToken`: the
-      Biscuit, its issuer, its `user`). The `user` comes from the authority
-      block, which only the issuer writes: attenuated tokens keep it.
+    - the middleware (`_AuthorizationMiddleware`) authorizes every request
+      per method, as the gateway does.
+    - budgets (`total_at_most`, `max_calls`): an allowed call spends its
+      budgets in `ledger` before the tool runs, never refunded, even when
+      the tool fails (`leastward.budgets.decide_and_spend_async`: a store
+      other than `InMemoryLedger` is called in a worker thread, off the
+      event loop). An exhausted budget is a tool result with `isError:
+      true` and the totals (cause `budget`); a ledger that cannot answer,
+      one asking to try again later (`ledger_unavailable`). Without a
+      ledger, calls of a budgeted tool are refused; the tool is still
+      listed. Workers of one server must share one ledger, or each allows
+      the whole limit.
+    - audit events (`leastward.audit`, emitter `server` named by the
+      resource URI, sink `audit_sink`, default the `leastward.audit`
+      logger): `token_rejected` for every token error (in the verifier,
+      and when a token expires during a request), `listing_served` per
+      `tools/list`, `call_decided` per `tools/call` reaching a decision
+      (`budgets.decide_and_spend_async`), arguments hashed, copied with
+      `audit_arguments`; emitted before the tool runs, once the call's
+      budgets are spent, with the final decision. `request_rejected`
+      for `tools/call` params it refuses (`ts.read_call_params`); the SDK
+      parses the body and checks the headers, so it reports neither
+      duplicate names nor header mismatches. With
+      `audit_fail_closed`, a sink failure answers -32603.
     - Origin and Host checks are the SDK's transport security settings;
       routing and `Mcp-Param-*` headers are checked by the SDK's 2026-07-28
       transport.
@@ -183,7 +124,8 @@ class VerifiedToken:
     Attributes:
         token (Biscuit): The token, signature and expiry checked.
         issuer (TrustedIssuer): Its issuer.
-        user (str | None): The `user` fact of its authority block.
+        user (str | None): The `user` fact of its authority block, which
+            only the issuer writes: attenuated tokens keep it.
     """
 
     token: object
@@ -192,7 +134,11 @@ class VerifiedToken:
 
 
 def get_verified_token():
-    """Return the VerifiedToken of the request being served, or None outside one."""
+    """Return the VerifiedToken of the request being served, or None outside one.
+
+    The handler of an allowed request runs with the verified token in a
+    contextvar.
+    """
     return _verified_token_var.get()
 
 
@@ -303,7 +249,15 @@ class ServerAuthorization:
             pass
 
     def start_ledger_cleanup(self):
-        """Start deleting the ledger's expired entries if the interval has passed."""
+        """Start deleting the ledger's expired entries if the interval has passed.
+
+        Called by each call: one coming `ledger_cleanup_interval` or more
+        after the last deletion (or the construction) starts the ledger's
+        `delete_expired(now)` in a worker thread, without waiting for it; a
+        failure is logged at WARNING. Ledgers without `delete_expired` (a
+        store with expiry of its own) are left alone. The SDK's `MCPServer`
+        has no lifespan hook of its own for a timer.
+        """
         delete_expired = getattr(self.ledger, "delete_expired", None)
         if delete_expired is None:
             return
@@ -327,7 +281,17 @@ def _delete_expired(delete_expired):
 
 
 class _TokenVerifier:
-    """The SDK's TokenVerifier, on Leastward tokens."""
+    """The SDK's TokenVerifier, on Leastward tokens.
+
+    Checks the issuer trusted for the server, signature, expiry and
+    audience (a token bound to another endpoint is rejected). A rejected
+    token is answered by the SDK: 401 with `WWW-Authenticate: Bearer
+    error="invalid_token", error_description="Authentication required",
+    resource_metadata="<metadata URL>"`, the same for a missing, malformed,
+    untrusted or expired token (the gateway gives the reason, and no error
+    code without `Authorization` header). `AccessToken.subject` is the
+    token's `user`.
+    """
 
     def __init__(self, authorization):
         self.authorization = authorization
@@ -346,7 +310,51 @@ class _TokenVerifier:
 
 
 class _AuthorizationMiddleware:
-    """The SDK's ServerMiddleware: per-method authorization of every request."""
+    """The SDK's ServerMiddleware: per-method authorization of every request.
+
+    Re-verifies the token the SDK verified (read from the HTTP request in
+    the SDK context, `ctx.request.scope["user"]`), to get the Biscuit and
+    its issuer. Per method, first failure wins:
+
+    - requests on protocol revisions before 2026-07-28 (sessions after
+      `initialize`): `UnsupportedProtocolVersion` (-32022), as the gateway
+      answers them; their notifications are dropped. Session handlers run
+      apart from the request that carried the token.
+    - no verified token (e.g. stdio, or the app built without the
+      verifier): -32600, nothing served.
+    - `server/discover`: served, capabilities reduced to `tools` (without
+      `listChanged`: `subscriptions/listen` is refused), versions to
+      2026-07-28 ones.
+    - `tools/list`: tools the token allows whatever their arguments
+      (`resource_server.get_listed_tool_set`), with the token's constraints
+      shown in their description and `inputSchema`
+      (`leastward.resource_server.listing`, switched by the
+      `listing_constraint_*` parameters), or all of them unchanged with a
+      catalog token (`catalog(server)`, issuer with `catalog=True`);
+      `cacheScope: "private"`. Calls are still validated against the
+      server's own schema.
+    - `tools/call`: params of the wrong shape (`ts.read_call_params`: a
+      `name` that is not a string, `arguments` present but not an object,
+      `null` included, a UTF-16 surrogate in the name or the arguments):
+      -32602. The SDK parses the body and the tool runs on that same value,
+      so duplicate member names give no second reading. A tool
+      `tools/list` would not show (unknown, ungranted, removed by a caveat
+      block): -32602 (unknown tool); one hidden only because its schema
+      changed since the token was compiled: a tool result with `isError:
+      true` saying so and to get a new token
+      (`resource_server.is_tool_listed`). Then the arguments are validated
+      against the tool's `inputSchema` with jsonschema (the SDK validates
+      only in the handler, after the middleware, and facts are projected by
+      path) and authorized; a failure there is a tool result with `isError:
+      true` and the reason (`resource_server.get_denial_reason`), so the
+      model can adjust its call. Authorizations use `authorizer_max_time`.
+      A token that expired since it was verified is such a refusal too (the
+      middleware cannot answer HTTP).
+    - any other request (prompts, resources, completion, subscriptions,
+      ping): -32601, as the gateway answers without passthrough. A server
+      that wants unchecked methods serves them outside this server.
+      Notifications pass.
+    """
 
     def __init__(self, authorization, mcp_server):
         self.authorization = authorization

@@ -10,21 +10,10 @@ Intention:
     is framework-free, in `leastward.holder`.
 
 Implementation details:
-    - `make_toolset`: `McpToolset` over Streamable HTTP with the token in
-      `Authorization: Bearer`, optionally filtered to some tools (the
-      gateway already lists only the tools the token's blocks allow; the
-      filter keeps the sub-agent's view to its set even so).
-    - `make_header_provider`: an async ADK `header_provider` returning
-      `Authorization: Bearer <token>` from a `leastward.holder.GatewayLogin`,
-      which runs the authorization flow first when there is no valid token.
-      ADK's `McpToolset` does not run the MCP authorization flow itself.
     - `POLICIES_HELP`: the text the agents' tool docstrings give the model
       about `policies` (typed `list[ToolConstraints]`: ADK puts their JSON
       schema in the function declaration, so the model sees each constraint
       type and its fields).
-    - `run_sub_agent` runs a fresh `LlmAgent` through ADK's `AgentTool`
-      (new runner and session, toolsets closed afterwards), holding the
-      token in compressed form, and returns its final answer.
     - MCP revision 2026-07-28 needs ADK's experimental
       `ADK_ENABLE_MCP_MODERN_PROTOCOL`, set on import, before any
       connection.
@@ -63,7 +52,13 @@ POLICIES_HELP = (
 
 
 def make_toolset(gateway_url, token_b64, tool_name_list=None):
-    """Return a gateway toolset authenticated with `token_b64`."""
+    """Return a gateway toolset authenticated with `token_b64`.
+
+    `McpToolset` over Streamable HTTP with the token in `Authorization:
+    Bearer`, optionally filtered to `tool_name_list` (the gateway already
+    lists only the tools the token's blocks allow; the filter keeps the
+    sub-agent's view to its set even so).
+    """
     return McpToolset(
         connection_params=StreamableHTTPConnectionParams(
             url=gateway_url,
@@ -74,7 +69,13 @@ def make_toolset(gateway_url, token_b64, tool_name_list=None):
 
 
 def make_header_provider(login):
-    """Return an ADK `header_provider` sending the token of `login`."""
+    """Return an ADK `header_provider` sending the token of `login`.
+
+    The async provider returns `Authorization: Bearer <token>` from a
+    `leastward.holder.GatewayLogin`, which runs the authorization flow first
+    when there is no valid token. ADK's `McpToolset` does not run the MCP
+    authorization flow itself.
+    """
 
     async def header_provider(_readonly_context):
         return {"Authorization": f"Bearer {await login.get_access_token()}"}
@@ -84,7 +85,12 @@ def make_header_provider(login):
 
 async def run_sub_agent(name, model, instruction, gateway_url, token, tool_name_list, task,
                         tool_context: ToolContext):
-    """Run a one-shot sub-agent holding `token` and return its answer."""
+    """Run a one-shot sub-agent holding `token` and return its answer.
+
+    A fresh `LlmAgent` runs through ADK's `AgentTool` (new runner and
+    session, toolsets closed afterwards), holding the token in compressed
+    form.
+    """
     sub_agent = LlmAgent(
         name=name,
         model=model,

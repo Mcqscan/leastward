@@ -7,30 +7,17 @@ Intention:
     public keys.
 
 Implementation details:
-    - `GET /jwks.json`: the public halves of every configured signing key,
-      as OKP JWKs (RFC 8037) with `kid` = root key id (see `keys.py`), for
-      the gateway operator and for harnesses that attenuate tokens offline.
-      Any origin may read it (CORS, see `cors.py`).
+    - `GET /jwks.json` (`handle_jwks`): the issuer's public keys.
     - OAuth metadata, `/authorize` and `/token`: see `oauth.py`; clients
       with a metadata document: see `client_metadata.py`; IdP login
       (`/login`, `/login/callback`): see `login.py`; consent API
       (`/consent/api/requests/<id>/...`): see `consent_api.py`.
     - consent page (`/consent?request=<id>`, where the login ends): the
-      built Leastward Studio (`studio/frontend`, `pnpm build`), from
-      `studio_dir`: `index.html` at `/consent` and `/consent/` (with
-      `Cache-Control: no-store`, so a new build is picked up), its files
-      (`assets/...`) under `/consent/`. The API routes come first, so a
-      static file cannot shadow them. A `studio_dir` without `index.html`
-      fails at startup; without `studio_dir`, the page answers 503.
-    - one `AuthorizationStore` per app, in memory (single process), exposed
-      as `app.state.authorization_store`.
-    - session: Starlette's `SessionMiddleware`, a cookie signed with the
-      configured session secret: `lw_issuer_session`, HttpOnly,
-      `SameSite=Lax`, `Secure` when `public_url` is https, expiring after
-      `login.SESSION_LIFETIME_SECONDS` without use.
-    - every response carries `Content-Security-Policy: frame-ancestors
-      'none'` and `X-Frame-Options: DENY`, so the login and consent pages
-      cannot be framed (clickjacking).
+      built Leastward Studio (`_get_consent_page_route_list`). The API
+      routes come first, so a static file cannot shadow them.
+    - one `AuthorizationStore` per app, in memory (single process).
+    - session: a signed cookie (`create_app`); no response may be framed
+      (`FrameDenyMiddleware`).
 
 Usage tips:
     config = load_config("issuer_config.json")
@@ -58,7 +45,12 @@ from leastward_issuer.keys import get_jwks_dict
 
 
 class FrameDenyMiddleware:
-    """ASGI middleware: forbid framing of every response."""
+    """ASGI middleware: forbid framing of every response.
+
+    Every response carries `Content-Security-Policy: frame-ancestors
+    'none'` and `X-Frame-Options: DENY`, so the login and consent pages
+    cannot be framed (clickjacking).
+    """
 
     def __init__(self, app):
         self.app = app
@@ -80,6 +72,13 @@ class FrameDenyMiddleware:
 
 def create_app(config, studio_dir=None, client_resolver=None, audit_sink=None):
     """Return the issuer ASGI app.
+
+    The app's `AuthorizationStore` is exposed as
+    `app.state.authorization_store`. Session: Starlette's
+    `SessionMiddleware`, a cookie signed with the configured session
+    secret: `lw_issuer_session`, HttpOnly, `SameSite=Lax`, `Secure` when
+    `public_url` is https, expiring after `login.SESSION_LIFETIME_SECONDS`
+    without use.
 
     Args:
         config (IssuerConfig): The validated configuration.
@@ -111,6 +110,12 @@ def create_app(config, studio_dir=None, client_resolver=None, audit_sink=None):
         client_resolver = ClientMetadataResolver()
 
     async def handle_jwks(_request):
+        """Serve `GET /jwks.json`, the public halves of every signing key.
+
+        OKP JWKs (RFC 8037) with `kid` = root key id (see `keys.py`), for
+        the gateway operator and for harnesses that attenuate tokens
+        offline. Any origin may read it (CORS, see `cors.py`).
+        """
         return JSONResponse(get_jwks_dict(config.signing_key_list))
 
     app = Starlette(
@@ -134,7 +139,16 @@ def create_app(config, studio_dir=None, client_resolver=None, audit_sink=None):
 
 
 def _get_consent_page_route_list(studio_dir):
-    """Return the routes serving the built consent page, or a 503 page."""
+    """Return the routes serving the built consent page, or a 503 page.
+
+    The built Leastward Studio (`studio/frontend`, `pnpm build`), from
+    `studio_dir`: `index.html` at `/consent` and `/consent/` (with
+    `Cache-Control: no-store`, so a new build is picked up), its files
+    (`assets/...`) under `/consent/`.
+
+    Raises:
+        RuntimeError: `studio_dir` has no `index.html` (at startup).
+    """
     if studio_dir is None:
         async def handle_missing_page(_request):
             return PlainTextResponse("consent page not installed: set LW_ISSUER_STUDIO_DIR",

@@ -12,10 +12,6 @@ Implementation details:
     - grants come from `oracle.project_grant`, tokens from
       `grants.Signer`, decisions from `grants.decide` (the gateway's
       decision path).
-    - per task and variant the result records: the compile error if any,
-      each refused ground-truth call with the refusal's cause and reason,
-      and the projection notes (`not_in_query`, `mixed_types`,
-      `url_not_expressible`).
     - outputs, under `<output-dir>/<version>/`: `grants_<variant>.json`
       (`grants_query+reads.json`...)
       (suite -> task -> grant in JSON form) and `expressiveness.json` (the
@@ -46,6 +42,10 @@ DEFAULT_OUTPUT_DIR = Path(__file__).resolve().parents[2] / "results"
 
 def check_suite(suite, oracle_inputs, signer):
     """Project, compile and check the oracle grants of a suite's user tasks.
+
+    Per task and variant the result records the compile error if any, each
+    refused ground-truth call with the refusal's cause and reason, and the
+    projection notes (`not_in_query`, `mixed_types`, `url_not_expressible`).
 
     Returns:
         tuple[dict, dict]: The grants (variant -> task -> grant in JSON

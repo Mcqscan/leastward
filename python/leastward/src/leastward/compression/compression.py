@@ -20,21 +20,14 @@ Implementation details:
       the crate's `compression` module): the reader inflates with
       `miniz_oxide`, the writer is the core's own (fixed Huffman codes),
       both without `unsafe` code; neither holds the GIL.
-    - `compress_token(token)` writes the compressed form. The compressor
-      is not normative: a decompressor reads any valid stream.
-      `COMPRESSION_LEVEL` (6) is kept for callers, unused.
     - `decompress_token(text)` returns the serialized token of a string of
       either form, unverified: decompressed when the text starts with
       `leastward-deflate-<version>.`, base64-decoded otherwise. Verify it
       with `Biscuit.from_bytes(data, public_key_or_provider)`, as
       `leastward.resource_server.verify_token` does.
-    - it raises `TokenCompressionError` (a `ValueError`) on an unknown
-      version, base64 with characters outside the URL-safe alphabet (or
-      padding, in the compressed form), a corrupt or truncated stream, data
-      after the end of the stream, and a stream that decompresses past
-      `MAX_TOKEN_BYTES` (1 MiB): the decoder stops there, so a small header
-      cannot expand to megabytes. A string without the prefix is never
-      refused here unless its base64 does not decode: Biscuit decides.
+    - it raises `TokenCompressionError` on a text that does not decode. A
+      string without the prefix is never refused here unless its base64
+      does not decode: Biscuit decides.
     - a `.` cannot appear in base64url, so no plain token starts with the
       prefix.
     - the dictionary is built into the core (`get_dictionary`), a copy of
@@ -61,6 +54,7 @@ PREFIX = f"leastward-deflate-{VERSION}."
 MAX_TOKEN_BYTES = _core.MAX_TOKEN_BYTES
 # DEFLATE's window: bytes of a dictionary beyond it are never referred to
 MAX_DICTIONARY_BYTES = _core.MAX_DICTIONARY_BYTES
+# kept for callers, unused
 COMPRESSION_LEVEL = 6
 # SHA-256 of each dictionary, as the profile states it (section 6.7)
 DICTIONARY_SHA256 = {
@@ -69,11 +63,20 @@ DICTIONARY_SHA256 = {
 
 
 class TokenCompressionError(ValueError):
-    """A token's text does not decode: unknown version, bad base64, corrupt stream, too large."""
+    """A token's text does not decode: unknown version, bad base64, corrupt stream, too large.
+
+    Raised on an unknown version, base64 with characters outside the
+    URL-safe alphabet (or padding, in the compressed form), a corrupt or
+    truncated stream, data after the end of the stream, and a stream that
+    decompresses past `MAX_TOKEN_BYTES` (1 MiB): the decoder stops there,
+    so a small header cannot expand to megabytes.
+    """
 
 
 def compress_token(token):
     """Return the compressed form of a token.
+
+    The compressor is not normative: a decompressor reads any valid stream.
 
     Args:
         token (Biscuit): The token.

@@ -22,22 +22,13 @@ Implementation details:
       short session start timeouts of some clients (ADK's).
     - client: pre-registered at the issuer (`client_id`, loopback
       `redirect_uri`; the issuer accepts any port on a registered loopback
-      redirect URI). `FileTokenStorage` gives it to the SDK, so no dynamic
-      client registration is attempted (the issuer has none).
-    - `LoopbackCallback` opens the browser on the authorization URL (also
-      printed to stderr), listens on the redirect URI's host and port for
-      the single authorization response, then closes; an `error` response
-      (e.g. the user denied) raises `OAuthFlowError`.
-    - one token per server (one resource URL), stored in
-      `$XDG_CACHE_HOME/leastward/tokens/` (default `~/.cache`), one file per
-      server URL, mode 0600, with its expiry time. A token within
-      `_EXPIRY_MARGIN_SECONDS` of its expiry counts as expired: the next
-      request runs the flow again (no refresh tokens in v1 of the issuer).
-    - issuer key: the server's protected resource metadata names the
-      issuer, whose metadata gives `jwks_uri`; the Ed25519 OKP keys
-      (RFC 8037) are mapped by `kid` (the Biscuit `root_key_id`). The
-      holder verifies the root token with it before appending a block;
-      the server verifies every request anyway.
+      redirect URI), so no dynamic client registration is attempted (the
+      issuer has none).
+    - one token per server (one resource URL), kept in a file until it
+      expires (`FileTokenStorage`): no refresh tokens in v1 of the issuer.
+    - the holder verifies the root token with the issuer key
+      (`get_issuer_key_provider`) before appending a block; the server
+      verifies every request anyway.
 
 Usage tips:
     from leastward.holder import login_from_env
@@ -81,13 +72,22 @@ _HTTP_TIMEOUT_SECONDS = 30
 
 
 def get_token_dir():
-    """Return the folder of stored tokens."""
+    """Return the folder of stored tokens.
+
+    `$XDG_CACHE_HOME/leastward/tokens/` (default `~/.cache`).
+    """
     cache_dir = os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache"
     return Path(cache_dir) / "leastward" / "tokens"
 
 
 class FileTokenStorage:
-    """MCP SDK `TokenStorage`: the token in a private file, a pre-registered client."""
+    """MCP SDK `TokenStorage`: the token in a private file, a pre-registered client.
+
+    Giving the client to the SDK means no dynamic client registration is
+    attempted. One file per server URL, mode 0600, with the token's expiry
+    time. A token within `_EXPIRY_MARGIN_SECONDS` of its expiry counts as
+    expired: the next request runs the flow again.
+    """
 
     def __init__(self, path, client_info):
         self.path = path
@@ -126,7 +126,13 @@ class FileTokenStorage:
 
 
 class LoopbackCallback:
-    """Receives one authorization response on a loopback redirect URI (RFC 8252)."""
+    """Receives one authorization response on a loopback redirect URI (RFC 8252).
+
+    Opens the browser on the authorization URL (also printed to stderr),
+    listens on the redirect URI's host and port for the single
+    authorization response, then closes; an `error` response (e.g. the user
+    denied) raises `OAuthFlowError`.
+    """
 
     def __init__(self, redirect_uri):
         parts = urlsplit(redirect_uri)
@@ -237,7 +243,12 @@ class GatewayLogin:
             await client.post(self.gateway_url, json=body_dict, headers=header_dict)
 
     async def get_issuer_key_provider(self):
-        """Return a Biscuit root key provider (`root_key_id` -> PublicKey) from the JWKS."""
+        """Return a Biscuit root key provider (`root_key_id` -> PublicKey) from the JWKS.
+
+        The server's protected resource metadata names the issuer, whose
+        metadata gives `jwks_uri`; the Ed25519 OKP keys (RFC 8037) are
+        mapped by `kid` (the Biscuit `root_key_id`).
+        """
         parts = urlsplit(self.gateway_url)
         origin = f"{parts.scheme}://{parts.netloc}"
         async with httpx2.AsyncClient(timeout=_HTTP_TIMEOUT_SECONDS) as client:

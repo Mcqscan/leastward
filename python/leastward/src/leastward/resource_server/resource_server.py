@@ -17,29 +17,8 @@ Implementation details:
       `CallDeniedError`, `CallDecision`) are Python's.
     - trusted issuers are `TrustedIssuer`s keyed by root key id: the token's
       `root_key_id` selects the issuer, whose public key verifies the
-      signature. `verify_token` takes the token's text itself (e.g. from the
-      MCP SDK's `TokenVerifier`); `verify_authorization` first reads it from
-      the request's `Authorization` headers (exactly one, `Bearer <token>`).
-      The text is either form of `leastward.compression` (compressed, or
-      plain base64), read by `compression.decompress_token`, then verified
-      by `Biscuit.from_bytes`.
-      A missing or malformed header, an unknown key id, a bad signature, an
-      issuer not trusted for the called server, an expired token, a token
-      bound to another endpoint, or a
-      token whose authority block names only compiler versions older than
-      `ts.MIN_COMPILER_VERSION` (`OUTDATED_COMPILER_TEXT`: get a new token)
-      raise `TokenError` (HTTP 401 for the caller); no `Authorization` header at
-      all raises its subclass `MissingTokenError`, answered without an error
-      code (RFC 6750, section 3.1). Requests not aimed at one server (a
-      gateway's server list) skip the issuer trust check. A `TokenError`
-      names its `rejection_class` for audit events (`REJECTION_CLASS_LIST`:
-      `malformed_or_untrusted` for a header, decoding (decompression
-      included) or signature failure,
-      `untrusted_issuer`, `expired`, `other_audience`,
-      `outdated_compiler`, `reserved_predicate` for an authority block
-      stating `lw:ledger`, which only a resource server keeping a budget
-      ledger may state; None for `MissingTokenError`), and carries the
-      token and its issuer once the signature is verified.
+      signature (`verify_token`, `verify_authorization`). Every rejected
+      token raises `TokenError` (HTTP 401 for the caller).
     - expiry: a token is expired when an authorization fails on a check that
       `leastward.caveats.is_expiry_check` recognizes, in any block (a holder
       may shorten the lifetime of a delegated token). Verification runs an
@@ -48,22 +27,11 @@ Implementation details:
       expire in between. Expiry written as raw Datalog in another shape is
       a plain denial. A holder can forge an expiry failure in their own
       block (see `ts.get_failed_check_list`), which only gets their own
-      token a 401. `is_expired` runs the same check on a verified token
-      (e.g. to close server sessions of expired tokens).
-    - granted tools are the `right(server, tool)` facts of the authority
-      block: authorizer queries only see the authority block and the
-      authorizer, so facts of appended blocks cannot widen the list.
-    - listed tools (`get_listed_tool_set`) are the granted tools that also
-      pass `leastward.tool_schema.authorize_listing`, so tools removed by a
-      caveat block, and tools whose schema changed since the token was
-      compiled (binding check, `ts.get_schema_hash`), are left out.
-    - `is_tool_listed` answers the same for the tool of a call, before the
-      call is authorized: a tool the token does not list is an unknown
-      tool for its holder. When the only checks hiding it are binding
-      checks that name the tool (with another hash: its schema changed),
-      it raises `CallDeniedError` instead, saying the tool's schema
-      changed and to get a new token; a binding check that does not name
-      the tool (a caveat block removed it) keeps it unknown.
+      token a 401.
+    - grants (`right(server, tool)`, `catalog(server)`,
+      `catalog_index(true)`, `user(<user>)`) are read from the authority
+      block only: authorizer queries only see the authority block and the
+      authorizer, so facts of appended blocks cannot widen them.
     - every listing and call authorization gets `mcp:resource(uri)`, the
       canonical URI of the called endpoint, so a token can be bound to one
       server with `check if mcp:resource("<uri>")`. A failed check of
@@ -80,40 +48,6 @@ Implementation details:
       `ts.MIN_COMPILER_VERSION`, or without `lw:compiler`, are denied, so a
       compiler security fix can retire the tokens compiled with the flaw.
       Catalog access does not need it (it grants no call).
-    - non-tool methods (`may_use_passthrough`, for gateway servers with
-      passthrough): the token cannot restrict them one by one, but must list
-      at least one tool of the server, so its rights and its caveat blocks
-      still decide whether it reaches the server (its audience is checked
-      first, as a token error).
-    - catalog access is a `catalog(server)` fact of the authority block, for
-      the same reason as rights. It lets the holder list every tool of the
-      server (e.g. an issuer reading tool schemas), but grants no call:
-      calls still need `right(server, tool)`.
-    - server list access is a `catalog_index(true)` fact of the authority
-      block, also for the same reason. It lets the holder see the names of
-      the servers its issuer is trusted for.
-    - catalog facts count only for issuers trusted with `catalog=True`.
-    - `get_user` reads the `user(<user>)` fact of the authority block, which
-      only the issuer can write: attenuated tokens keep it, appended blocks
-      cannot change it. Only a string counts, and only when it is the one
-      user of the block.
-    - `authorize_call` runs `leastward.tool_schema.authorize_call` with the
-      default policies. A denial, or an argument that cannot be projected
-      into facts, raises `CallDeniedError` with a reason for the agent (its
-      message), its `cause` (`DENIAL_CAUSE_LIST`), the failed checks read
-      back (`FailedCheck`: origin, type, path, message without its origin)
-      and, for an unprojectable argument, its code and path; the raw
-      Biscuit error is logged at DEBUG (logger of this module).
-    - `decide_call` is the whole decision on a call, as the gateway and
-      the embedded server take it: whether the token lists the tool
-      (`unknown_tool`, keeping the failed checks of the listing question,
-      or `schema_changed`), the deployment's own validation (`validate`,
-      `validation`), then `authorize_call`. It returns a `CallDecision`
-      (allowed, or the cause, reason and failed checks of the denial), the
-      input of a `call_decided` audit event (`leastward.audit`). The
-      projection checks the JSON type of every typed argument, so no
-      validation against the tool's `inputSchema` is needed first; a
-      server may still run one (e.g. for `enum` or `pattern`).
     - budgets (`total_at_most`, `max_calls`): a resource server keeping a
       budget ledger passes `has_ledger=True` to `authorize_call` and
       `decide_call`; an allowed call then returns the `BudgetEntry`s it
@@ -129,43 +63,6 @@ Implementation details:
       fails. A negative budgeted argument is refused before the ledger
       (`budget`), a `null` one as a check meeting `null`
       (`evaluation_error`).
-    - an argument that cannot be projected gets one fixed text per cause
-      (`ts.ProjectionError.code`), naming its path: `argument rejected:
-      `<path>` must be of type <types>, as the tool's schema says`, `...
-      has more than 6 decimals`, `... is out of the range the token's
-      checks can compare` (beyond +-(2^53 - 1), the int64 range once
-      scaled, or a date before 1970), `... must be an RFC 3339 date-time
-      with an offset, e.g. 2026-01-01T12:00:00Z`. A value of no JSON type
-      gets `argument rejected: an argument is not a JSON value`.
-    - the reason explains each failed check in plain words
-      (`leastward.caveats.decompiler`): what the argument must be, its
-      value, how to fix the call, and where the check comes from (`issuer
-      grant` for the authority block, `attenuation block N` for an
-      appended one, `server` for the authorizer's own checks), so the
-      model knows what it may change. Checks the decompiler does not
-      recognize are quoted. Messages are deduplicated and joined by
-      newlines, at most `REASON_LENGTH` characters (`(and N more)` for the
-      rest). A refusal at the authorizer's limits (the time limit of
-      `max_time`) says the call is too large for the token's checks
-      (`LIMIT_REASON`); one where a check met a value it cannot compare
-      (a `null` against a bound or a pattern, or a value of another type
-      than the check's) says so (`TYPE_ERROR_REASON`: Biscuit aborts, so no
-      failed check is reported); both are told by the error's whole message
-      (`ts.is_limit_error`, `ts.is_type_error`), which a failed check
-      holding the same text in a string cannot equal; one without a
-      message says the token does not grant the tool. A failed binding
-      check reads by the called tool: named, its schema changed since the
-      token was compiled; not named, the block does not allow it ("only
-      the tools ... are allowed") when the token grants the tool (the
-      allow policy matched, `ts.is_allow_policy_matched`), and no message
-      otherwise, so that a tool without a right is refused as not granted.
-      A block whose binding check names the tool and failed was compiled
-      against another schema: its argument checks would be read in the
-      wrong units (a bound of 100 on an integer reads 0.0001 once the
-      argument is a number), so they are left out and the schema change
-      is the reason. Values
-      and parameters are quoted (`cv.quote_value`): a block written by
-      another holder cannot turn the reason into instructions.
     - `max_time` (calls, listings, passthrough) is the authorizer's time
       limit; None means `ts.AUTHORIZER_MAX_TIME`. The expiry check keeps the
       default: it runs no argument check.
@@ -277,9 +174,16 @@ class TrustedIssuer:
 class TokenError(Exception):
     """The request carries no token the resource server accepts for this server.
 
+    Answered with HTTP 401.
+
     Attributes:
-        rejection_class (str | None): Why, one of `REJECTION_CLASS_LIST`;
-            None for `MissingTokenError`.
+        rejection_class (str | None): Why, for audit events, one of
+            `REJECTION_CLASS_LIST`: `malformed_or_untrusted` for a header,
+            decoding (decompression included) or signature failure,
+            `untrusted_issuer`, `expired`, `other_audience`,
+            `outdated_compiler`, `reserved_predicate` for an authority block
+            stating `lw:ledger`, which only a resource server keeping a
+            budget ledger may state; None for `MissingTokenError`.
         token (Biscuit | None): The token, once its signature is verified.
         issuer (TrustedIssuer | None): Its issuer, likewise.
     """
@@ -293,7 +197,10 @@ class TokenError(Exception):
 
 
 class MissingTokenError(TokenError):
-    """The request carries no Authorization header."""
+    """The request carries no Authorization header.
+
+    Answered without an error code (RFC 6750, section 3.1).
+    """
 
     def __init__(self, message):
         super().__init__(message, rejection_class=None)
@@ -418,6 +325,9 @@ def verify_authorization(authorization_list, issuer_by_key_id_dict, server_name=
                          resource_uri=None):
     """Verify the token of a request's Authorization headers.
 
+    The request must carry exactly one header, `Bearer <token>`; the token
+    is then verified by `verify_token`.
+
     Args:
         authorization_list (list[str]): Values of the `Authorization`
             headers of the request.
@@ -445,6 +355,11 @@ def verify_token(token_b64, issuer_by_key_id_dict, server_name=None, resource_ur
                  now=None):
     """Verify a token's text and check its issuer may grant the server.
 
+    Takes the token's text itself (e.g. from the MCP SDK's
+    `TokenVerifier`). The text is read by `compression.decompress_token`,
+    then verified by `Biscuit.from_bytes` with the public key of the issuer
+    its `root_key_id` selects.
+
     Args:
         token_b64 (str): The token as in a Bearer header: compressed
             (`leastward.compression`) or plain (URL-safe base64).
@@ -461,16 +376,23 @@ def verify_token(token_b64, issuer_by_key_id_dict, server_name=None, resource_ur
         tuple[Biscuit, TrustedIssuer]: The verified token and its issuer.
 
     Raises:
-        TokenError: The token is malformed, not signed by a trusted issuer,
-            expired, bound to another endpoint, compiled by an outdated
-            compiler, or its issuer is not trusted for `server_name`.
+        TokenError: The token is malformed (unknown key id, bad
+            signature), not signed by a trusted issuer, expired, bound to
+            another endpoint, its authority block names only compiler
+            versions older than `ts.MIN_COMPILER_VERSION`
+            (`OUTDATED_COMPILER_TEXT`: get a new token), or its issuer is
+            not trusted for `server_name`. Carries the token and its issuer
+            once the signature is verified.
     """
     return _core.rs_verify_token(token_b64, issuer_by_key_id_dict, server_name, resource_uri,
                                  now)
 
 
 def get_granted_tool_set(token, server_name):
-    """Return the tools of server_name the authority block grants (`right`)."""
+    """Return the tools of server_name the authority block grants (`right`).
+
+    Facts of appended blocks cannot widen the set.
+    """
     return _core.rs_get_granted_tool_set(token, server_name)
 
 
@@ -490,7 +412,9 @@ def get_listed_tool_set(token, server_name, schema_by_tool_name_dict, resource_u
 
     Returns:
         set[str]: The candidates granted by the authority block and passing
-        the checks of every block, for a listing.
+        `leastward.tool_schema.authorize_listing`: tools removed by a
+        caveat block, and tools whose schema changed since the token was
+        compiled (binding check, `ts.get_schema_hash`), are left out.
 
     Raises:
         TokenError: The token expired, or is bound to another endpoint.
@@ -503,10 +427,16 @@ def is_tool_listed(token, server_name, tool_name, schema_dict, resource_uri, max
                    now=None):
     """Return whether the token lists one tool (see `get_listed_tool_set`).
 
+    Asked for the tool of a call, before the call is authorized: a tool
+    the token does not list is an unknown tool for its holder. A binding
+    check that does not name the tool (a caveat block removed it) keeps it
+    unknown.
+
     Raises:
         TokenError: The token expired, or is bound to another endpoint.
-        CallDeniedError: Only binding checks naming the tool hide it; the
-            schema changed since the token was issued (`SCHEMA_CHANGED`).
+        CallDeniedError: Only binding checks naming the tool (with another
+            hash) hide it; the schema changed since the token was issued
+            (`SCHEMA_CHANGED`), and the reason says to get a new token.
     """
     return _core.rs_is_tool_listed(token, server_name, tool_name, schema_dict, resource_uri,
                                    max_time, now)
@@ -515,6 +445,15 @@ def is_tool_listed(token, server_name, tool_name, schema_dict, resource_uri, max
 def decide_call(token, server_name, tool_name, arguments_dict, schema_dict, resource_uri,
                 max_time=None, now=None, validate=None, has_ledger=False):
     """Decide one tools/call: listed, valid, then authorized.
+
+    The whole decision on a call, as the gateway and the embedded server
+    take it: whether the token lists the tool (`UNKNOWN_TOOL`, keeping the
+    failed checks of the listing question, or `SCHEMA_CHANGED`), the
+    deployment's own validation, then `authorize_call`. The decision is
+    the input of a `call_decided` audit event (`leastward.audit`). The
+    projection checks the JSON type of every typed argument, so no
+    validation against the tool's `inputSchema` is needed first; a server
+    may still run one (e.g. for `enum` or `pattern`).
 
     Args:
         token (Biscuit): Verified token of the request.
@@ -565,7 +504,13 @@ def decide_call(token, server_name, tool_name, arguments_dict, schema_dict, reso
 
 def may_use_passthrough(token, server_name, schema_by_tool_name_dict, resource_uri,
                         max_time=None, now=None):
-    """Return whether the token lists every tool of the server and constrains none."""
+    """Return whether the token may use the server's non-tool methods.
+
+    For gateway servers with passthrough. The token cannot restrict these
+    methods one by one, but must list at least one tool of the server, so
+    its rights and its caveat blocks still decide whether it reaches the
+    server (its audience is checked first, as a token error).
+    """
     return _core.rs_may_use_passthrough(token, server_name, schema_by_tool_name_dict,
                                         resource_uri, max_time, now)
 
@@ -574,7 +519,9 @@ def has_catalog_access(token, issuer, server_name):
     """Return whether the token may list every tool of server_name.
 
     True when the issuer is trusted with `catalog=True` and the token's
-    authority block holds `catalog(server_name)`.
+    authority block holds `catalog(server_name)`. Lets the holder list
+    every tool of the server (e.g. an issuer reading tool schemas), but
+    grants no call: calls still need `right(server, tool)`.
     """
     return _core.rs_has_catalog_access(token, issuer, server_name)
 
@@ -583,19 +530,28 @@ def has_catalog_index_access(token, issuer):
     """Return whether the token may list the servers of its issuer.
 
     True when the issuer is trusted with `catalog=True` and the token's
-    authority block holds `catalog_index(true)`.
+    authority block holds `catalog_index(true)`: the holder sees the names
+    of the servers its issuer is trusted for.
     """
     return _core.rs_has_catalog_index_access(token, issuer)
 
 
 def get_user(token):
-    """Return the `user` of the authority block, or None unless it is exactly one string."""
+    """Return the `user` of the authority block, or None unless it is exactly one string.
+
+    Only the issuer can write the fact: attenuated tokens keep it, appended
+    blocks cannot change it.
+    """
     return _core.rs_get_user(token)
 
 
 def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict, resource_uri,
                    max_time=None, now=None, has_ledger=False):
     """Authorize one tools/call; raise with the reason for the agent when denied.
+
+    Runs `leastward.tool_schema.authorize_call` with the default policies.
+    The raw Biscuit error of a denial is logged at DEBUG (logger of this
+    module).
 
     Returns:
         list[BudgetEntry]: With a ledger (`has_ledger`), the budgets the
@@ -605,7 +561,9 @@ def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict, r
         TokenError: The token expired, or is bound to another endpoint.
         CallDeniedError: The call is denied (checks, no right, a limit, an
             evaluation error, an unprojectable argument, a negative budgeted
-            argument).
+            argument), with the reason for the agent (`get_denial_reason`,
+            `get_projection_reason`), its cause, the failed checks read back
+            and, for an unprojectable argument, its code and path.
         InvalidRequestError: The arguments are not an object, are nested too
             deep, or hold a surrogate.
     """
@@ -637,9 +595,41 @@ def get_ledger_unavailable_denial():
 def get_denial_reason(error, token, server_name, tool_name, arguments_dict, schema_dict):
     """Return the reason for the agent of a denied call (`ts.authorize_call`'s error).
 
+    The reason explains each failed check in plain words
+    (`leastward.caveats.decompiler`): what the argument must be, its value,
+    how to fix the call, and where the check comes from (`issuer grant` for
+    the authority block, `attenuation block N` for an appended one,
+    `server` for the authorizer's own checks), so the model knows what it
+    may change. Checks the decompiler does not recognize are quoted.
+    Messages are deduplicated and joined by newlines (`(and N more)` for
+    the rest).
+
+    A refusal at the authorizer's limits (the time limit of `max_time`)
+    says the call is too large for the token's checks (`LIMIT_REASON`); one
+    where a check met a value it cannot compare (a `null` against a bound
+    or a pattern, or a value of another type than the check's) says so
+    (`TYPE_ERROR_REASON`: Biscuit aborts, so no failed check is reported);
+    both are told by the error's whole message (`ts.is_limit_error`,
+    `ts.is_type_error`), which a failed check holding the same text in a
+    string cannot equal; one without a message says the token does not
+    grant the tool.
+
+    A failed binding check reads by the called tool: named, its schema
+    changed since the token was compiled; not named, the block does not
+    allow it ("only the tools ... are allowed") when the token grants the
+    tool (the allow policy matched, `ts.is_allow_policy_matched`), and no
+    message otherwise, so that a tool without a right is refused as not
+    granted. A block whose binding check names the tool and failed was
+    compiled against another schema: its argument checks would be read in
+    the wrong units (a bound of 100 on an integer reads 0.0001 once the
+    argument is a number), so they are left out and the schema change is
+    the reason. Values and parameters are quoted (`cv.quote_value`): a
+    block written by another holder cannot turn the reason into
+    instructions.
+
     Returns:
-        str: One message per failed check (see the module docstring), at
-        most `REASON_LENGTH` characters.
+        str: One message per failed check, at most `REASON_LENGTH`
+        characters.
     """
     return _core.rs_get_denial_reason(error, server_name, tool_name, arguments_dict,
                                       schema_dict)
@@ -652,10 +642,23 @@ def get_failed_check_list(error, token, server_name, tool_name, arguments_dict, 
 
 
 def get_projection_reason(error):
-    """Return the reason for the agent of a call with an unprojectable argument."""
+    """Return the reason for the agent of a call with an unprojectable argument.
+
+    One fixed text per cause (`ts.ProjectionError.code`), naming its path:
+    `argument rejected: `<path>` must be of type <types>, as the tool's
+    schema says`, `... has more than 6 decimals`, `... is out of the range
+    the token's checks can compare` (beyond +-(2^53 - 1), the int64 range
+    once scaled, or a date before 1970), `... must be an RFC 3339
+    date-time with an offset, e.g. 2026-01-01T12:00:00Z`. A value of no
+    JSON type gets `argument rejected: an argument is not a JSON value`.
+    """
     return _core.rs_get_projection_reason(error)
 
 
 def is_expired(token, now=None):
-    """Return whether an expiry check of a verified token fails (now: the current time)."""
+    """Return whether an expiry check of a verified token fails (now: the current time).
+
+    The same check as verification's, e.g. to close server sessions of
+    expired tokens.
+    """
     return _core.rs_is_expired(token, now)

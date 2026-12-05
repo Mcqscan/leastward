@@ -17,13 +17,10 @@ Implementation details:
       requests and codes), `login` (OpenID Connect login at the IdP),
       `consent_api` (JSON API of the consent page), `app` (HTTP endpoints,
       session, framing protection).
-    - `main` is the `lw-issuer` console script: it loads the configuration
-      from `LW_ISSUER_CONFIG`, serves the built consent page from
-      `LW_ISSUER_STUDIO_DIR` (`studio/frontend/dist`; without it, the
-      page answers 503) and runs uvicorn, host and port from
-      `LW_ISSUER_HOST` / `LW_ISSUER_PORT` (defaults 127.0.0.1:8200). It
-      sends the issuer's own logs (audit events of issued tokens, failed
-      logins) to stderr at INFO level.
+    - `main` is the `lw-issuer` console script. Environment:
+      `LW_ISSUER_CONFIG` (configuration file), `LW_ISSUER_STUDIO_DIR` (the
+      built consent page, `studio/frontend/dist`), `LW_ISSUER_HOST` /
+      `LW_ISSUER_PORT` (defaults 127.0.0.1:8200).
     - runtime dependencies: `leastward`, installed editable from
       `../../python/leastward` (Biscuit tokens included); the `mcp` SDK (client for
       catalog reads); `starlette` and `uvicorn`; `authlib` with `httpx`
@@ -46,7 +43,14 @@ from leastward_issuer.config_loader import load_config
 
 
 def main():
-    """Load the configuration and run the issuer."""
+    """Load the configuration and run the issuer.
+
+    Loads the configuration from `LW_ISSUER_CONFIG`, serves the built
+    consent page from `LW_ISSUER_STUDIO_DIR` (without it, the page answers
+    503) and runs uvicorn on `LW_ISSUER_HOST` / `LW_ISSUER_PORT`. Sends the
+    issuer's own logs (audit events of issued tokens, failed logins) to
+    stderr at INFO level.
+    """
     path = os.environ.get("LW_ISSUER_CONFIG")
     if not path:
         raise SystemExit("LW_ISSUER_CONFIG is not set: path to the issuer configuration file")

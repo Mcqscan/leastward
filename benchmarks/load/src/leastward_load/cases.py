@@ -7,20 +7,10 @@ Intention:
     with the same work.
 
 Implementation details:
-    - `light`: one email check per array, one item each.
-    - `half`, `budget`: email checks on three arrays, with the item bound
-      that puts the block at half and at all of the compiler's pattern cost
-      budget (`MAX_PATTERN_COST`), and calls filling the arrays to it; the
-      same shape as the core library's `test_limits.py`.
-    - `two_blocks`: `budget`'s grant, then the same policy appended as an
-      attenuation: each block passes the compiler, their sum is twice the
-      budget.
+    - the cases (`CASE_NAME_LIST`) are built by `build_case`.
     - tokens are signed with the caller's key pair and `ROOT_KEY_ID`, and
       sent in the compressed form (`compress_token`), which readers accept
       like the plain one.
-    - the schema is a parameter: the service level compiles against the
-      `inputSchema` the stub upstream publishes, which carries titles the
-      fixed `SCHEMA` does not.
 
 Usage tips:
     from leastward.biscuit import KeyPair
@@ -97,10 +87,22 @@ def _build_arguments(item_count):
 def build_case(name, key_pair, schema=SCHEMA):
     """Build one token case.
 
+    The cases:
+    - `light`: one email check per array, one item each.
+    - `half`, `budget`: email checks on three arrays, with the item bound
+      that puts the block at half and at all of the compiler's pattern cost
+      budget (`MAX_PATTERN_COST`), and calls filling the arrays to it; the
+      same shape as the core library's `test_limits.py`.
+    - `two_blocks`: `budget`'s grant, then the same policy appended as an
+      attenuation: each block passes the compiler, their sum is twice the
+      budget.
+
     Args:
         name (str): One of `CASE_NAME_LIST`.
         key_pair (KeyPair): Root key pair of the issuer the reader trusts.
-        schema (dict): `inputSchema` of `send`, as the reader knows it.
+        schema (dict): `inputSchema` of `send`, as the reader knows it. The
+            service level passes the `inputSchema` the stub upstream
+            publishes, which carries titles the fixed `SCHEMA` does not.
 
     Returns:
         Case: The token and a call it allows.

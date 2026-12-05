@@ -8,23 +8,16 @@ Intention:
     constraints.
 
 Implementation details:
-    - the tables replace what lies between `<!-- results:start -->` and
-      `<!-- results:end -->` in the README, so a rerun updates them and
-      leaves the text around them (the conclusions) as written.
-    - times are medians, written in µs below 1 ms and in ms above; the
-      spread (interquartile range) is in the JSON. A single authorization
-      (`ts.authorize_call`, `rs.authorize_call`) over the default
-      authorizer limit (20 ms) is marked `!`, not `rs.decide_call`, which
-      runs two; a header line over 8190 bytes too.
-    - sizes are given plain and compressed (`leastward.compression`): the
-      token's bytes and its header line in each form.
-    - measures run again later (`reruns` of the JSON) are named under the
-      run's description, with their commit and date.
-    - plots (`--plots`) need the `plots` dependency group (matplotlib);
-      PNGs next to the JSON, light background, log scales, the 20 ms and
-      8190-byte limits drawn as dashed lines. Small multiples for the
-      constraint types (one series per panel), two series at most
-      elsewhere, colors in fixed order.
+    - the tables go between markers in the README (`update_readme`), so a
+      rerun updates them and leaves the text around them (the conclusions)
+      as written.
+    - times are medians (`format_time`); the spread (interquartile range)
+      is in the JSON. `!` marks a value over its limit: a single
+      authorization over the default authorizer limit (20 ms), a header
+      line over 8190 bytes.
+    - sizes are given plain and compressed (`format_sizes`).
+    - plots (`--plots`, `write_plots`) need the `plots` dependency group
+      (matplotlib).
 
 Usage tips:
     uv run python -m leastward_overhead.report --machine laptop-i7-10750h
@@ -58,7 +51,7 @@ LIMIT_COLOR = "#8a8984"
 
 
 def format_time(stats, limit_us=None):
-    """Return a median as µs or ms, marked `!` over limit_us."""
+    """Return a median as µs below 1 ms, else as ms, marked `!` over limit_us."""
     median_us = stats["median_us"]
     text = f"{median_us:.0f} µs" if median_us < 1000 else f"{median_us / 1000:.2f} ms"
     if limit_us is not None and median_us > limit_us:
@@ -77,7 +70,10 @@ def format_size(size_dict, header_limit, prefix=""):
 
 
 def format_sizes(size_dict, header_limit):
-    """Return the plain bytes and header line, then the compressed ones."""
+    """Return the plain bytes and header line, then the compressed ones.
+
+    The compressed form is `leastward.compression`'s.
+    """
     return [*format_size(size_dict, header_limit),
             *format_size(size_dict, header_limit, "compressed_")]
 
@@ -99,7 +95,12 @@ SINGLE_AUTHORIZATION_SET = {"authorize_allowed", "authorize_denied",
 
 
 def _authorization_cells(row, limit_us):
-    """Return the timing cells of an authorization row, `!` on single authorizations."""
+    """Return the timing cells of an authorization row, `!` on single authorizations.
+
+    A single authorization (`ts.authorize_call`, `rs.authorize_call`) over
+    the default authorizer limit is marked, not `rs.decide_call`, which
+    runs two.
+    """
     return [format_time(row["timings"][name],
                         limit_us if name in SINGLE_AUTHORIZATION_SET else None)
             for name, _ in AUTHORIZATION_COLUMN_LIST]
@@ -111,7 +112,11 @@ def _authorization_headers():
 
 
 def render_metadata(result):
-    """Return the description of the run: machine, versions, settings."""
+    """Return the description of the run: machine, versions, settings.
+
+    Measures run again later (`reruns` of the JSON) are named after it,
+    with their commit and date.
+    """
     metadata = result["metadata"]
     machine = metadata["machine"]
     version_dict = metadata["versions"]
@@ -380,7 +385,11 @@ def render_tables(result):
 
 
 def update_readme(table_text, readme_path=README_PATH):
-    """Replace the README's text between the markers by table_text."""
+    """Replace the README's text between the markers by table_text.
+
+    The markers are `START_MARKER` and `END_MARKER`; the text around them
+    is left as written.
+    """
     text = readme_path.read_text()
     start = text.index(START_MARKER) + len(START_MARKER)
     end = text.index(END_MARKER)
@@ -422,7 +431,12 @@ def _plot_series(axes, point_list, color, label):
 
 
 def write_plots(result, output_dir):
-    """Write the three PNG plots next to the JSON."""
+    """Write the three PNG plots next to the JSON.
+
+    Light background, log scales, the 20 ms and 8190-byte limits drawn as
+    dashed lines. Small multiples for the constraint types (one series per
+    panel), two series at most elsewhere, colors in fixed order.
+    """
     import matplotlib
 
     matplotlib.use("Agg")

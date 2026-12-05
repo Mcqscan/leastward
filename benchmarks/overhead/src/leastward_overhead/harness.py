@@ -6,22 +6,9 @@ Intention:
     versions a run was made on, so results can be published and compared.
 
 Implementation details:
-    - `measure`: the loop count is calibrated first (1, 2, 5, 10, 20, ...
-      calls until one run lasts `min_time`), which also warms the function
-      up; one more run is discarded; then `repeat` runs are timed with
-      `timeit.Timer` (garbage collector off during a run, timeit's
-      default). Each run's time is divided by its loop count. Reported in
-      microseconds per call: median, first and third quartiles
-      (`statistics.quantiles`, inclusive method), min and max, with the
-      loop count and the number of runs.
-    - quick settings use a fixed loop count and no calibration, for the
-      smoke run of the tests.
-    - `get_metadata`: CPU model (`/proc/cpuinfo`, else `platform`), logical
-      CPUs, memory, CPU frequency governor when Linux exposes it, OS and
-      kernel, Python and leastward versions, the biscuit-rust version the
-      core is built on (read from the repository's `Cargo.lock`, None when
-      it is not found), the repository's git commit and whether the tree had changes, the
-      date, and the harness settings.
+    - `measure` times a function, `get_metadata` describes the run; the
+      settings (`FULL_SETTINGS`, `QUICK_SETTINGS`) say how each function is
+      timed.
 
 Usage tips:
     from leastward_overhead.harness import FULL_SETTINGS, measure
@@ -61,6 +48,7 @@ class Settings:
 
 
 FULL_SETTINGS = Settings(repeat=11, min_time=0.05)
+# fixed loop count and no calibration, for the smoke run of the tests
 QUICK_SETTINGS = Settings(repeat=3, min_time=0.0, number=2)
 
 
@@ -76,7 +64,16 @@ def _calibrate(timer, min_time):
 
 
 def measure(function, settings):
-    """Time function and return its statistics, in microseconds per call."""
+    """Time function and return its statistics, in microseconds per call.
+
+    The loop count is calibrated first (1, 2, 5, 10, 20, ... calls until
+    one run lasts `min_time`), which also warms the function up, unless the
+    settings fix it; one more run is discarded; then `repeat` runs are
+    timed with `timeit.Timer` (garbage collector off during a run, timeit's
+    default). Each run's time is divided by its loop count. Reported: the
+    median, first and third quartiles (`statistics.quantiles`, inclusive
+    method), min and max, with the loop count and the number of runs.
+    """
     timer = timeit.Timer(function)
     if settings.number is None:
         number = _calibrate(timer, settings.min_time)
@@ -150,7 +147,15 @@ def _get_git_state():
 
 
 def get_metadata(machine_name, settings):
-    """Return the description of the machine, the versions and the settings."""
+    """Return the description of the machine, the versions and the settings.
+
+    CPU model (`/proc/cpuinfo`, else `platform`), logical CPUs, memory, CPU
+    frequency governor when Linux exposes it, OS and kernel, Python and
+    leastward versions, the biscuit-rust version the core is built on (read
+    from the repository's `Cargo.lock`, None when it is not found), the
+    repository's git commit and whether the tree had changes, the date, and
+    the harness settings.
+    """
     commit, is_dirty = _get_git_state()
     return {
         "machine": {

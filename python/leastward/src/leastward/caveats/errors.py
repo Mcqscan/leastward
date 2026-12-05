@@ -8,13 +8,8 @@ Intention:
     message, which is free text for people.
 
 Implementation details:
-    - `PolicyError` is a `ValueError`: callers catching `ValueError` keep
-      working, and the message is unchanged.
     - the codes are part of the profile: each conformance vector of the
       `rejection` family names one as its `class`.
-    - `INVALID_PARAMETER` is for checks the JSON form makes first (a
-      non-boolean flag, a negative count or path index, an empty name):
-      only policies built in Python reach it.
 
 Usage tips:
     from leastward.caveats import errors
@@ -27,7 +22,10 @@ Usage tips:
 
 # the JSON form is malformed (json_form)
 JSON_FORM = "json_form"
-# a parameter of a Python-built constraint has the wrong type or is empty
+# a parameter of a Python-built constraint has the wrong type or is empty;
+# the JSON form makes these checks first (a non-boolean flag, a negative
+# count or path index, an empty name), so only policies built in Python
+# reach it
 INVALID_PARAMETER = "invalid_parameter"
 # a string written into a block holds `"`, `\` or a line break
 PARAMETER_RULE = "parameter_rule"
@@ -69,7 +67,11 @@ CODE_LIST = [JSON_FORM, INVALID_PARAMETER, PARAMETER_RULE, PARAMETER_GRAMMAR, NO
 
 
 class PolicyError(ValueError):
-    """A policy the compiler refuses; `code` (one of `CODE_LIST`) says why."""
+    """A policy the compiler refuses; `code` (one of `CODE_LIST`) says why.
+
+    A `ValueError`, so that callers catching `ValueError` keep working; the
+    message is unchanged.
+    """
 
     def __init__(self, code, message):
         super().__init__(message)

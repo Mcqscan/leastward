@@ -11,18 +11,6 @@ Implementation details:
       `make_ledger()` for the ledger(s) it needs and raises `AssertionError`
       when the ledger misbehaves. Each case uses keys of its own (a random
       suffix), so the ledgers it is given may share one store.
-    - `CASE_LIST`: every store. Totals at, below and above the limit, a
-      zero amount, all or nothing across entries, the first exhausted entry
-      reported with its total, independent keys, entries with an expiry,
-      totals past 2^62, and no limit passed under concurrent threads.
-    - `PROCESS_CASE_LIST`: stores shared by several processes. No limit
-      passed under concurrent processes (`spawn` start method): `make_ledger`
-      must be picklable (a module-level function, a `functools.partial`),
-      and the ledgers it makes in each process must share one store.
-    - `EXPIRY_CASE_LIST`: stores with `delete_expired(now)`: an entry is
-      deleted at its expiry, not before; entries without one stay.
-    - `ENTRY_KEY_PREFIX` starts every key, so a store's operator can tell
-      the suite's entries from real ones.
 
 Usage tips:
     import pytest
@@ -40,7 +28,8 @@ from datetime import UTC, datetime, timedelta
 
 from leastward.resource_server import resource_server as rs
 
-# first characters of every key the suite spends against
+# first characters of every key the suite spends against, so a store's
+# operator can tell the suite's entries from real ones
 ENTRY_KEY_PREFIX = "leastward-conformance:"
 
 THREAD_COUNT = 8
@@ -205,6 +194,10 @@ def _spend_in_process(make_ledger, key):
                for _ in range(ATTEMPT_COUNT))
 
 
+# cases for every store: totals at, below and above the limit, a zero
+# amount, all or nothing across entries, the first exhausted entry reported
+# with its total, independent keys, entries with an expiry, totals past
+# 2^62, and no limit passed under concurrent threads
 CASE_LIST = [
     check_spends_up_to_the_limit,
     check_a_zero_amount_passes_at_the_limit,
@@ -215,5 +208,11 @@ CASE_LIST = [
     check_large_totals,
     check_threads_never_overspend,
 ]
+# cases for stores shared by several processes: no limit passed under
+# concurrent processes (`spawn` start method); `make_ledger` must be
+# picklable (a module-level function, a `functools.partial`), and the
+# ledgers it makes in each process must share one store
 PROCESS_CASE_LIST = [check_processes_never_overspend]
+# cases for stores with `delete_expired(now)`: an entry is deleted at its
+# expiry, not before; entries without one stay
 EXPIRY_CASE_LIST = [check_an_entry_is_deleted_at_its_expiry, check_an_entry_without_expiry_stays]

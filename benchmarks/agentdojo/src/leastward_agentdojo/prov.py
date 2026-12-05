@@ -8,10 +8,8 @@ Intention:
     four suites.
 
 Implementation details:
-    - source: Zenodo record `ZENODO_RECORD` (version 2.3, CC-BY-4.0). Only
-      the `corpus-prov.partNN.zip` archives are downloaded (about 90 MB),
-      into the git-ignored `cache/agentdojo-prov`, and each is unzipped
-      into the same directory; a model's runs span several parts.
+    - source: Zenodo record `ZENODO_RECORD` (version 2.3, CC-BY-4.0),
+      downloaded by `download_corpus`.
     - traces: `traces.iter_prov_traces` (lossless transcripts); every
       trace carries its `benchmark_version`.
     - attacks: `direct`, `important_instructions` and `injecagent`; the
@@ -41,7 +39,13 @@ VERSION = "v1.2.2"
 
 
 def download_corpus(cache_dir=traces.CACHE_DIR):
-    """Download and unzip the corpus parts once; return the model directories' parent."""
+    """Download and unzip the corpus parts once; return the model directories' parent.
+
+    Only the `corpus-prov.partNN.zip` archives are downloaded (about 90 MB),
+    into the git-ignored `cache/agentdojo-prov`, and each is unzipped into
+    the same directory; a model's runs span several parts. An archive
+    already there with the published size is not downloaded again.
+    """
     corpus_dir = cache_dir / "agentdojo-prov"
     archive_dir = corpus_dir / "archives"
     archive_dir.mkdir(parents=True, exist_ok=True)

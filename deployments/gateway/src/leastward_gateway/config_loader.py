@@ -46,11 +46,6 @@ Implementation details:
       9728). Clients compare it byte for byte with the authorization
       server's metadata, so the same canonical form is required. Its
       signing keys still need an entry in `issuers`.
-    - the protected resource metadata of a server is at
-      `<origin>/.well-known/oauth-protected-resource<path>/<server>/mcp`
-      (`GatewayConfig.get_resource_metadata_url`), where `<origin>` and
-      `<path>` split `public_base_url` (RFC 9728 inserts the well-known
-      segment between host and path).
     - `authorizer_max_time_ms` (optional, default 20, from
       `leastward.tool_schema.AUTHORIZER_MAX_TIME`): time limit of one
       authorization (a call, or one tool of a listing), a positive integer
@@ -134,8 +129,6 @@ Implementation details:
       - the session keys are validated for 2026-07-28 servers too, where
         they have no effect, so a mistake is caught before the revision
         changes.
-    - errors raise `ConfigError` (a `ValueError`); invalid JSON raises
-      `json.JSONDecodeError`; an unreadable file raises `OSError`.
 
 Usage tips:
     config = load_config("gateway.json")
@@ -253,11 +246,19 @@ class GatewayConfig:
     budget_ledger: BudgetLedgerConfig | None = None
 
     def get_resource_uri(self, server_name):
-        """Return the canonical resource URI of a server's endpoint."""
+        """Return the canonical resource URI of a server's endpoint.
+
+        `<public_base_url>/<server>/mcp` (RFC 8707).
+        """
         return f"{self.public_base_url}/{server_name}/mcp"
 
     def get_resource_metadata_url(self, server_name):
-        """Return the URL of a server's protected resource metadata."""
+        """Return the URL of a server's protected resource metadata.
+
+        `<origin>/.well-known/oauth-protected-resource<path>/<server>/mcp`,
+        where `<origin>` and `<path>` split `public_base_url` (RFC 9728
+        inserts the well-known segment between host and path).
+        """
         parts = urlsplit(self.public_base_url)
         return (f"{parts.scheme}://{parts.netloc}/.well-known/oauth-protected-resource"
                 f"{parts.path}/{server_name}/mcp")
@@ -275,6 +276,8 @@ def load_config(path):
     Raises:
         ConfigError: The file does not have the expected structure, a key
             is invalid, or a `bearer_token_env` variable is not set.
+        json.JSONDecodeError: The file is not valid JSON.
+        OSError: The file cannot be read.
     """
     path = Path(path)
     with path.open(encoding="utf-8") as config_file:

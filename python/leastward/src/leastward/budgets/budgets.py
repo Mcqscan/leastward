@@ -27,48 +27,14 @@ Implementation details:
       against it any more. Totals are compared in Python integers, so a
       total plus an amount never overflows; a stored total never passes its
       limit, which fits an int64.
-    - entries of one call with the same key (not produced by the core,
-      which keys each budget of a block once) are summed before the check.
     - the amount is spent when the call is allowed, before the tool runs,
       and never refunded, even when the tool fails: a crash in between
       costs budget, the safe direction. A client that retries a timed-out
       call spends twice.
-    - `InMemoryLedger`: totals in a dict under a lock.
-    - `SqliteLedger`: table `budget_ledger(key, spent, expires_at)`, WAL
-      journal (a new file is switched to it when opened, retried within
-      `timeout`: concurrent switches fail at once, without waiting); each
-      spend is one `BEGIN IMMEDIATE` transaction, which
-      serializes spends across threads and processes; one connection per
-      thread (`threading.local`), so the gateway and the embedded server
-      can call it from worker threads. `timeout` (seconds) is how long a
-      spend waits for the write lock (`sqlite3.connect`). An
-      `sqlite3.OperationalError` (locked past the timeout, an I/O error, a
-      file that cannot be opened) raises `LedgerUnavailableError`; any
-      other `sqlite3.DatabaseError` (a corrupt file, another table of the
-      same name) propagates, as a fault of the deployment. `expires_at` is
-      stored in whole seconds since the epoch, rounded up, so an entry is
-      never deleted before its expiry.
     - expired entries are deleted only by `delete_expired(now)` of each
       shipped store, never during a spend; it is not part of `Ledger`, as a
       store with expiry of its own (e.g. Redis keys) needs none.
       Deployments call it from time to time.
-    - `spend` skips the ledger for denied calls and for calls of tools
-      without a budget; it turns `Exhausted` into the core's refusal
-      (`rs.get_budget_denial`, cause `budget`) and
-      `LedgerUnavailableError` into `rs.get_ledger_unavailable_denial()`
-      (cause `ledger_unavailable`), logged at WARNING. Other exceptions of
-      the store propagate.
-    - `decide_and_spend` runs `rs.decide_call` (with `has_ledger` when a
-      ledger is given), `spend`, then emits one `call_decided` with the
-      final decision, so a call the ledger refuses is never logged as
-      allowed. `TokenError` and `InvalidRequestError` of `decide_call`
-      propagate: each mode reports them its own way.
-    - `decide_and_spend_async` is the same for the modes on an event loop
-      (the gateway, the embedded server): the decision on the loop, as
-      before budgets, then `try_spend` called directly for an
-      `InMemoryLedger` and in a worker thread (`asyncio.to_thread`) for
-      any other store, so a SQLite or network store never blocks the loop.
-      A request cancelled while its spend runs in the thread still spends.
 
 Usage tips:
     from leastward.budgets import InMemoryLedger, SqliteLedger, decide_and_spend
@@ -134,6 +100,9 @@ class Ledger(Protocol):
     def try_spend(self, entry_list):
         """Add every entry's amount to its total, or none if a total would pass its limit.
 
+        Entries of one call with the same key (not produced by the core,
+        which keys each budget of a block once) are summed before the check.
+
         Args:
             entry_list (list[rs.BudgetEntry]): The entries of one call.
 
@@ -148,7 +117,10 @@ class Ledger(Protocol):
 
 
 class InMemoryLedger:
-    """Totals in this process's memory: one process checks every call; a restart resets them."""
+    """Totals in this process's memory: one process checks every call; a restart resets them.
+
+    Totals are kept in a dict under a lock.
+    """
 
     def __init__(self):
         self._lock = threading.Lock()
@@ -187,7 +159,21 @@ class InMemoryLedger:
 
 
 class SqliteLedger:
-    """Totals in an SQLite database file, shared by the processes of one host."""
+    """Totals in an SQLite database file, shared by the processes of one host.
+
+    Table `budget_ledger(key, spent, expires_at)`, WAL journal (a new file
+    is switched to it when opened, retried within `timeout`: concurrent
+    switches fail at once, without waiting); each spend is one `BEGIN
+    IMMEDIATE` transaction, which serializes spends across threads and
+    processes; one connection per thread (`threading.local`), so the
+    gateway and the embedded server can call it from worker threads. An
+    `sqlite3.OperationalError` (locked past the timeout, an I/O error, a
+    file that cannot be opened) raises `LedgerUnavailableError`; any other
+    `sqlite3.DatabaseError` (a corrupt file, another table of the same
+    name) propagates, as a fault of the deployment. `expires_at` is stored
+    in whole seconds since the epoch, rounded up, so an entry is never
+    deleted before its expiry.
+    """
 
     def __init__(self, path, timeout=DEFAULT_SQLITE_TIMEOUT):
         """Open (or create) the ledger at `path`.
@@ -195,7 +181,7 @@ class SqliteLedger:
         Args:
             path (str | os.PathLike): The database file.
             timeout (float): Seconds a spend waits for the write lock
-                before the ledger is unavailable.
+                (`sqlite3.connect`) before the ledger is unavailable.
 
         Raises:
             LedgerUnavailableError: The database cannot be opened.
@@ -310,6 +296,12 @@ class _UnavailableOnError:
 def spend(decision, ledger):
     """Return the final decision on a call once its budgets are spent in `ledger`.
 
+    Skips the ledger for denied calls and for calls of tools without a
+    budget. `Exhausted` becomes the core's refusal (`rs.get_budget_denial`,
+    cause `budget`) and `LedgerUnavailableError`
+    `rs.get_ledger_unavailable_denial()` (cause `ledger_unavailable`),
+    logged at WARNING. Other exceptions of the store propagate.
+
     Args:
         decision (rs.CallDecision): The core's decision (`rs.decide_call`).
         ledger (Ledger | None): The ledger; None when the checker keeps
@@ -338,6 +330,12 @@ def decide_and_spend(token, server_name, tool_name, arguments_dict, schema_dict,
                      ledger, emitter, issuer_key_id=None, copy_arguments=False, max_time=None,
                      now=None, validate=None):
     """Decide one tools/call, spend its budgets, and emit its `call_decided` event.
+
+    Runs `rs.decide_call` (with `has_ledger` when a ledger is given),
+    `spend`, then emits one `call_decided` with the final decision, so a
+    call the ledger refuses is never logged as allowed. `TokenError` and
+    `InvalidRequestError` of `decide_call` propagate: each mode reports
+    them its own way.
 
     Args:
         token (Biscuit): Verified token of the request.
@@ -381,6 +379,13 @@ async def decide_and_spend_async(token, server_name, tool_name, arguments_dict, 
                                  resource_uri, ledger, emitter, issuer_key_id=None,
                                  copy_arguments=False, max_time=None, now=None, validate=None):
     """`decide_and_spend` on an event loop: a store other than `InMemoryLedger` runs in a thread.
+
+    For the modes on an event loop (the gateway, the embedded server): the
+    decision on the loop, as before budgets, then `try_spend` called
+    directly for an `InMemoryLedger` and in a worker thread
+    (`asyncio.to_thread`) for any other store, so a SQLite or network store
+    never blocks the loop. A request cancelled while its spend runs in the
+    thread still spends.
 
     Arguments, return value and exceptions are those of `decide_and_spend`.
     """

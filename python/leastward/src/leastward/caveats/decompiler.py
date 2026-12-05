@@ -42,24 +42,12 @@ Implementation details:
       hold one kind: strings and dates, integers or booleans. Other
       literals (`null`, arrays, a string bound, a date with an integer, a
       set of two kinds) are not compiled shapes, so the check is not
-      recognized. With the tool's `inputSchema`,
-      they are converted back to real units (`Decimal`); without it, they
-      stay projected.
+      recognized.
     - every path read back, the one of `required_array` included, follows
       the path rules of the constraints (`cv._check_path`): string steps
       under the parameter rule, integer steps from 0 to 2^53 - 1; a path
       with any other step (`[true]`, `[-1]`) leaves the check unrecognized,
       so a path that cannot name an argument is never reported.
-    - `Absent` compiles to two checks; each reads back as the whole
-      constraint. A `url_host_in` pattern with an optional scheme reads
-      back with its first scheme as `default_scheme`.
-    - an `items` variant (every item of an array) comes back with
-      `required=False`: whether the array itself is required is a separate
-      check (`required_array`).
-    - the binding check of a block (`cv.get_binding_check`) reads back as
-      its `(server, tool, hash)` alternatives, in order, each hash a
-      `hex:` literal of `ts.SCHEMA_HASH_LENGTH` bytes in lower-case
-      digits; any other literal there leaves it unrecognized.
 
 Usage tips:
     from leastward.caveats import decompiler
@@ -100,9 +88,18 @@ class RecognizedCheck:
             checks.
         tool (str | None): Tool the check applies to, likewise.
         path (list | None): Argument path, for argument checks.
-        constraint (object | None): The constraint, for `constraint`.
+        constraint (object | None): The constraint, for `constraint`. An
+            `items` variant (every item of an array) comes back with
+            `required=False`: whether the array itself is required is a
+            separate check (`required_array`). `Absent` compiles to two
+            checks; each reads back as the whole constraint. A
+            `url_host_in` pattern with an optional scheme reads back with
+            its first scheme as `default_scheme`.
         binding_list (list | None): `(server, tool, hash)` alternatives,
-            in order, the hash as `bytes`, for `schema_binding`.
+            in order, the hash as `bytes`, for `schema_binding`. Each hash
+            must be a `hex:` literal of `ts.SCHEMA_HASH_LENGTH` bytes in
+            lower-case digits; any other literal there leaves the check
+            unrecognized.
     """
 
     kind: str
@@ -120,8 +117,10 @@ def recognize_check(check_source, schema_by_tool_dict=None):
         check_source (str): A check as Biscuit renders it.
         schema_by_tool_dict (dict | None): `(server, tool)` -> the tool's
             `inputSchema`: values at a `number` path are read back in real
-            units, and a check is read as a constraint only when compiling
-            that constraint on the schema writes it back (the round trip).
+            units (`Decimal`), and a check is read as a constraint only
+            when compiling that constraint on the schema writes it back
+            (the round trip). Without it, values stay projected (numbers of
+            `number` arguments in millionths).
 
     Returns:
         RecognizedCheck | None: None for a check of another shape; never

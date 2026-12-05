@@ -9,36 +9,10 @@ Intention:
 
 Implementation details:
     - a client id starting with `https://` that is not pre-registered is a
-      metadata document URL (`is_metadata_document_client_id`). It must have
-      a host and a path other than `/`, and no user info, invalid port,
-      query, fragment, or `.` / `..` path segment.
-    - fetch: one `GET` with `Accept: application/json`, through an httpcore2
-      connection pool (no proxy from the environment, no redirects followed:
-      any status other than 200 is a refusal). The body is read up to
-      `MAX_DOCUMENT_BYTES`; the whole fetch must end within
-      `FETCH_TIMEOUT_SECONDS`. TLS certificates are verified against the
-      URL's host and the system trust store.
-    - SSRF guard (`GuardedNetworkBackend`): the host is resolved once, every
-      address it resolves to must be public (`is_global`, not multicast;
-      IPv4-mapped IPv6 addresses are checked as IPv4), and the connection
-      goes to the checked address, so a DNS answer changed between check
-      and connect (DNS rebinding) cannot reach an internal address. Unix
-      sockets are refused.
-    - document checks: a JSON object; `client_id` equal to the URL (string
-      comparison); `client_name` a non-empty string; `redirect_uris` a
-      non-empty list of https or loopback http URIs without fragment (as for
-      pre-registered clients); no `client_secret` /
-      `client_secret_expires_at`; `token_endpoint_auth_method`, when
-      present, `none` (public clients only, so no `private_key_jwt`);
-      `grant_types` and `response_types`, when present, must include
-      `authorization_code` and `code`. Other fields are ignored.
-    - cache: valid documents are kept per client id for the `max-age` of
-      `Cache-Control` (capped at `MAX_CACHE_SECONDS`),
-      `DEFAULT_CACHE_SECONDS` without one, not at all with `no-store`,
-      `no-cache` or `max-age=0`. At most `MAX_CACHE_ENTRIES` entries, the
-      oldest dropped first. Failures are not cached.
-    - failures raise `ClientMetadataError` with a reason meant for the
-      error page (it names no internal address).
+      metadata document URL. `ClientMetadataResolver.get_client` checks the
+      URL (`_check_client_id_url`), fetches it (`_fetch`) through the SSRF
+      guard (`GuardedNetworkBackend`), checks the document
+      (`_load_document`) and caches it (`_get_cache_seconds`, `_store`).
 
 Usage tips:
     resolver = ClientMetadataResolver()
@@ -72,16 +46,30 @@ _HTTPCORE_ERROR_TUPLE = (httpcore2.NetworkError, httpcore2.TimeoutException,
 
 
 class ClientMetadataError(Exception):
-    """The client metadata document cannot be fetched or is invalid."""
+    """The client metadata document cannot be fetched or is invalid.
+
+    Its reason is meant for the error page: it names no internal address.
+    """
 
 
 def is_metadata_document_client_id(client_id):
-    """Return whether a client id names a client metadata document."""
+    """Return whether a client id names a client metadata document.
+
+    Only for client ids that are not pre-registered: those starting with
+    `https://` are metadata document URLs.
+    """
     return client_id.startswith("https://")
 
 
 class GuardedNetworkBackend(httpcore2.AsyncNetworkBackend):
-    """httpcore2 network backend that connects to public addresses only."""
+    """httpcore2 network backend that connects to public addresses only.
+
+    The host is resolved once, every address it resolves to must be public
+    (`is_global`, not multicast; IPv4-mapped IPv6 addresses are checked as
+    IPv4), and the connection goes to the checked address, so a DNS answer
+    changed between check and connect (DNS rebinding) cannot reach an
+    internal address. Unix sockets are refused.
+    """
 
     def __init__(self, inner=None):
         self.inner = inner or httpcore2.AnyIOBackend()
@@ -114,6 +102,8 @@ class ClientMetadataResolver:
     async def get_client(self, client_id):
         """Return the client a metadata document URL describes.
 
+        Failures are not cached.
+
         Raises:
             ClientMetadataError: The URL is not a valid client id, or its
                 document cannot be fetched or is invalid.
@@ -130,7 +120,15 @@ class ClientMetadataResolver:
         return client
 
     async def _fetch(self, url):
-        """GET url; return (status, header list, body), body size-limited."""
+        """GET url; return (status, header list, body), body size-limited.
+
+        One `GET` with `Accept: application/json`, through the connection
+        pool (no proxy from the environment, no redirects followed: the
+        caller refuses any status other than 200). The body is read up to
+        `MAX_DOCUMENT_BYTES`; the whole fetch must end within
+        `FETCH_TIMEOUT_SECONDS`. TLS certificates are verified against the
+        URL's host and the system trust store.
+        """
         timeout_dict = {name: FETCH_TIMEOUT_SECONDS
                         for name in ("connect", "read", "write", "pool")}
         try:
@@ -150,7 +148,10 @@ class ClientMetadataResolver:
             raise ClientMetadataError(f"cannot fetch the document: {error}") from None
 
     def _store(self, client, cache_seconds):
-        """Cache a client for cache_seconds, within the entry limit."""
+        """Cache a client for cache_seconds, within the entry limit.
+
+        At most `MAX_CACHE_ENTRIES` entries, the oldest dropped first.
+        """
         if cache_seconds <= 0:
             return
         now = self.clock()
@@ -189,7 +190,11 @@ def _is_public_address(address):
 
 
 def _check_client_id_url(client_id):
-    """Raise unless client_id is a valid client metadata document URL."""
+    """Raise unless client_id is a valid client metadata document URL.
+
+    It must have a host and a path other than `/`, and no user info,
+    invalid port, query, fragment, or `.` / `..` path segment.
+    """
     message = ("client_id must be an https URL with a path, without user info, query, "
                "fragment or dot segments")
     parts = urlsplit(client_id)
@@ -204,7 +209,17 @@ def _check_client_id_url(client_id):
 
 
 def _load_document(client_id, body):
-    """Validate a client metadata document; return its client."""
+    """Validate a client metadata document; return its client.
+
+    A JSON object; `client_id` equal to the URL (string comparison);
+    `client_name` a non-empty string; `redirect_uris` a non-empty list of
+    https or loopback http URIs without fragment (as for pre-registered
+    clients); no `client_secret` / `client_secret_expires_at`;
+    `token_endpoint_auth_method`, when present, `none` (public clients
+    only, so no `private_key_jwt`); `grant_types` and `response_types`,
+    when present, must include `authorization_code` and `code`. Other
+    fields are ignored.
+    """
     try:
         document_dict = json.loads(body.decode("utf-8"))
     except (UnicodeDecodeError, ValueError):
@@ -242,7 +257,12 @@ def _includes_or_absent(document_dict, key, value):
 
 
 def _get_cache_seconds(header_list):
-    """Return how long to cache a document, from its Cache-Control header."""
+    """Return how long to cache a document, from its Cache-Control header.
+
+    The `max-age` of `Cache-Control` (capped at `MAX_CACHE_SECONDS`),
+    `DEFAULT_CACHE_SECONDS` without one, 0 (not cached) with `no-store`,
+    `no-cache` or `max-age=0`.
+    """
     cache_seconds = DEFAULT_CACHE_SECONDS
     for name, value in header_list:
         if name.lower() != b"cache-control":

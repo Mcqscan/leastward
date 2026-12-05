@@ -11,32 +11,19 @@ Intention:
 
 Implementation details:
     - two steps, so that the analysis can be rerun without the network:
-      - `fetch`: pages through `GET /v0/servers` of the registry, keeps the
-        latest version of each server with a `streamable-http` remote whose
-        URL has no template variable and that declares no required header,
-        shuffles them with a fixed seed and probes them, 16 at a time, until
-        `--target` servers returned at least one tool (or `--max-attempts`
-        probes). A probe is the start of an MCP session without credentials:
-        `initialize`, `notifications/initialized`, `tools/list` (at most
-        `MAX_PAGE_COUNT` pages). Responses may be JSON or an event stream;
-        each probe has a deadline and a size cap. Servers that need
-        authorization answer 401 and are recorded as `auth`. One JSON line
-        per probed server is written to the output file, tools included.
+      - `fetch`: samples the registry's remote servers and probes them
+        (`get_candidate_list`, `probe_server`). One JSON line per probed
+        server is written to the output file, tools included.
       - `analyze`: reads that file and prints the counts as Markdown.
-    - keyword counts walk each schema through the keywords that hold
-      sub-schemas (`properties`, `items`, `anyOf`, `$defs`, ...), so property
-      names are never counted as keywords. Counts are by tool and by server
+    - keyword counts walk each schema (`_walk_schema`). Counts are by tool
+      and by server
       (a server counts once if any of its tools has the keyword): a few
       servers expose hundreds of generated tools.
-    - argument nodes are the paths the compiler can target: from the root,
-      through `properties`, `additionalProperties` (a dict) and `items` (a
-      dict), the root excluded. They are counted on the raw schema and on
-      `ts.normalize_schema(schema)`; a node is typed when its `type` is set.
-      The untyped nodes after normalisation are classified by the first
-      matching cause: a union with several typed branches, a union with an
-      untyped branch, a `$ref` left as is, `const` / `enum` only, a tuple
-      `items` or `prefixItems`, no keyword at all (`{}`), other; untyped
-      unions are also counted by the types of their branches.
+    - argument nodes (`_iter_argument_nodes`) are counted on the raw schema
+      and on `ts.normalize_schema(schema)`; a node is typed when its `type`
+      is set. The untyped nodes after normalisation are classified by cause
+      (`_get_untyped_cause`); untyped unions are also counted by the types
+      of their branches.
     - the report also gives the registry namespaces with the most servers,
       since one publisher may register many generated servers.
     - only remote servers that answer without credentials are reached:
@@ -112,7 +99,12 @@ def main():
 
 
 def fetch(output_path, target_count, max_attempt_count, seed):
-    """Probe a random sample of the registry's remote servers."""
+    """Probe a random sample of the registry's remote servers.
+
+    The candidates are shuffled with a fixed seed and probed, 16 at a time,
+    until `target_count` servers returned at least one tool (or
+    `max_attempt_count` probes).
+    """
     candidate_list = get_candidate_list()
     random.Random(seed).shuffle(candidate_list)
     candidate_list = candidate_list[:max_attempt_count]
@@ -145,7 +137,12 @@ def fetch(output_path, target_count, max_attempt_count, seed):
 
 
 def get_candidate_list():
-    """Return the latest remote servers of the registry that need no setup."""
+    """Return the latest remote servers of the registry that need no setup.
+
+    Pages through `GET /v0/servers` of the registry and keeps the latest
+    version of each server with a `streamable-http` remote whose URL has no
+    template variable and that declares no required header.
+    """
     candidate_by_name_dict = {}
     cursor = None
     with httpx.Client(timeout=60, headers={"User-Agent": USER_AGENT}) as client:
@@ -166,7 +163,14 @@ def get_candidate_list():
 
 
 def probe_server(candidate):
-    """Return the record of one probe: status, and tools when it succeeded."""
+    """Return the record of one probe: status, and tools when it succeeded.
+
+    A probe is the start of an MCP session without credentials:
+    `initialize`, `notifications/initialized`, `tools/list` (at most
+    `MAX_PAGE_COUNT` pages). Responses may be JSON or an event stream; each
+    probe has a deadline and a size cap. Servers that need authorization
+    answer 401 and are recorded as `auth`.
+    """
     record = {"name": candidate["name"], "url": candidate["url"], "status": "ok",
               "detail": "", "tools": []}
     deadline = time.monotonic() + PROBE_DEADLINE_S
@@ -370,7 +374,12 @@ def _read_event_stream(response, request_id, deadline):
 
 
 def _walk_schema(node):
-    """Yield every schema node below and including node."""
+    """Yield every schema node below and including node.
+
+    Walks through the keywords that hold sub-schemas (`properties`,
+    `items`, `anyOf`, `$defs`, ...), so property names are never counted as
+    keywords.
+    """
     if not isinstance(node, dict):
         return
     yield node
@@ -474,7 +483,12 @@ def _analyze_arguments(tool_list, server_count):
 
 
 def _iter_argument_nodes(schema_dict, path_list=()):
-    """Yield (path, node) for every argument node below the root."""
+    """Yield (path, node) for every argument node below the root.
+
+    Argument nodes are the paths the compiler can target: from the root,
+    through `properties`, `additionalProperties` (a dict) and `items` (a
+    dict), the root excluded.
+    """
     for key, node in (schema_dict.get("properties") or {}).items():
         if isinstance(node, dict):
             yield path_list + (key,), node
@@ -487,7 +501,12 @@ def _iter_argument_nodes(schema_dict, path_list=()):
 
 
 def _get_untyped_cause(node):
-    """Return why an argument node has no type after normalisation."""
+    """Return why an argument node has no type after normalisation.
+
+    The first matching cause: a union with several typed branches, a union
+    with an untyped branch, a `$ref` left as is, `const` / `enum` only, a
+    tuple `items` or `prefixItems`, no keyword at all (`{}`), other.
+    """
     for union_key in _UNION_KEY_LIST:
         branch_list = node.get(union_key)
         if isinstance(branch_list, list):

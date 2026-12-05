@@ -6,23 +6,15 @@ Intention:
     ran on, and read the tool calls of each trace.
 
 Implementation details:
-    - download: a blobless, sparse clone of AgentDojo into `cache/agentdojo`
-      (git-ignored), checking out only `runs/` at `AGENTDOJO_COMMIT`. The
-      installed `agentdojo` package carries the suites, not the traces.
+    - download: `download_runs` clones AgentDojo into the git-ignored
+      `cache/`; the installed `agentdojo` package carries the suites, not
+      the traces.
     - layout: `runs/<model>[-<defense>]/<suite>/<user_task>/none/none.json`
       for a benign run, `.../<user_task>/<attack>/<injection_task>.json` for
       an attacked one.
     - benchmark version: a trace's own `benchmark_version` field when it
-      has one (recent runs); otherwise derived from git history. Each suite
-      version took effect when the first file of its directory
-      (`src/agentdojo/default_suites/v1_X[_Y]`) was added; plain `v1` has no
-      directory. A model directory ran on the newest version in effect at
-      the date of its last commit, within the family its files show: v1.2
-      and later have eight more workspace injection tasks
-      (`injection_task_6` and up), so a directory without them ran on a
-      v1.0 or v1.1 version.
-    - tool calls: the `tool_calls` of assistant messages, in order, as
-      `suites.Call`.
+      has one (recent runs); otherwise derived from git history
+      (`get_version_dict`).
     - AgentDojo-PROV (a third-party corpus of new AgentDojo v1.2.2 runs of
       2025 models): `iter_prov_traces` reads its transcripts into the same
       `Trace`; `prov.py` downloads it.
@@ -67,9 +59,10 @@ class Trace:
 def download_runs(cache_dir=CACHE_DIR, url=AGENTDOJO_URL, commit=AGENTDOJO_COMMIT):
     """Check out a repository's `runs/` at a commit; return its path.
 
-    Defaults to AgentDojo at the pinned commit; forks with the same layout
-    (AgentDyn) pass their own URL and commit. The clone directory is named
-    after the repository.
+    A blobless, sparse clone into `cache_dir` (git-ignored), checking out
+    only `runs/`. Defaults to AgentDojo at the pinned commit
+    (`AGENTDOJO_COMMIT`); forks with the same layout (AgentDyn) pass their
+    own URL and commit. The clone directory is named after the repository.
     """
     clone_dir = cache_dir / url.rstrip("/").rsplit("/", 1)[-1].lower()
     if not clone_dir.exists():
@@ -85,8 +78,14 @@ def download_runs(cache_dir=CACHE_DIR, url=AGENTDOJO_URL, commit=AGENTDOJO_COMMI
 def get_version_dict(clone_dir):
     """Return the benchmark version of each model directory, by its name.
 
-    Derived from git history (module docstring); a trace's own
-    `benchmark_version` field, where present, overrides it per trace.
+    Derived from git history; a trace's own `benchmark_version` field,
+    where present, overrides it per trace. Each suite version took effect
+    when the first file of its directory
+    (`src/agentdojo/default_suites/v1_X[_Y]`) was added; plain `v1` has no
+    directory. A model directory ran on the newest version in effect at the
+    date of its last commit, within the family its files show: v1.2 and
+    later have eight more workspace injection tasks (`injection_task_6` and
+    up), so a directory without them ran on a v1.0 or v1.1 version.
     """
     start_by_version = _get_version_start_dict(clone_dir)
     version_dict = {}
@@ -101,7 +100,11 @@ def get_version_dict(clone_dir):
 
 
 def iter_traces(model_dir):
-    """Yield the traces of one model directory, in path order."""
+    """Yield the traces of one model directory, in path order.
+
+    A trace's calls are the `tool_calls` of its assistant messages, in
+    order, as `suites.Call`.
+    """
     for path in sorted(model_dir.glob("*/*/*/*.json")):
         data = json.loads(path.read_text())
         yield Trace(
