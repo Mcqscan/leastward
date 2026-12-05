@@ -28,21 +28,13 @@ Implementation details:
       configured time limit (`authorizer_max_time_ms`).
     - audit events (`leastward.audit`, emitter `gateway` named by
       `public_base_url`, sink given to `create_app`, default the
-      `leastward.audit` logger): `token_rejected` for every token error of
-      an MCP endpoint (none without `Authorization` header, none on
-      `GET /servers`), `listing_served` per `tools/list`, `call_decided`
-      per `tools/call` that reaches a decision (`resource_server.decide_call`:
-      unknown tool, schema changed, validation, the token's checks, its
-      budgets), its arguments hashed, copied only with the server's
-      `audit_arguments`.
-      A request refused before any decision because it cannot be read
-      safely emits `request_rejected` (`leastward.audit` classes:
-      duplicate names, surrogates, params, a body that is not JSON or
-      not a JSON-RPC request, headers that disagree with the body); one
-      on a protocol revision the gateway does not speak emits nothing.
-      An event is emitted before the call is forwarded, once its
-      budgets are spent, with the final decision; with
-      `audit_fail_closed`, a sink failure answers -32603 instead.
+      `leastward.audit` logger): the authorizer's events of section 10 of
+      the profile (`token_rejected`, none on `GET /servers`;
+      `listing_served`; `call_decided`, from `resource_server.decide_call`;
+      `request_rejected`), each before the call is forwarded (section 10.6
+      of the profile); arguments copied only with the server's
+      `audit_arguments`. With `audit_fail_closed`, a sink failure answers
+      -32603 instead.
     - forwarding is the upstream's (`Upstream.forward`, overridden for
       older servers): this module stays revision-agnostic.
     - JSON-RPC errors use the SDK's code to HTTP status table.

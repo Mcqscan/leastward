@@ -2,13 +2,12 @@
 Intention:
     Generate the conformance vectors of the Leastward profile from the
     Python reference implementation: one JSON file per case in
-    `spec/vectors/<family>/<case>.json`, with `name`, `input`, `expected`
-    and `notes`, plus `spec/vectors/keys.json`, the fixed test key pair the
-    tokens are signed with. Families: `normalization`, `projection`,
-    `compilation`, `authorization`, `decompilation`, `listing`, `refusal`,
-    `budget`, `verification`, `rejection`, `audit`. The case list below is the source;
-    `expected` is what the reference computes for each input. The runner,
-    `tests/test_vectors.py`, checks the files with no other knowledge.
+    `spec/vectors/<family>/<case>.json`, plus `spec/vectors/keys.json`,
+    the fixed test key pair the tokens are signed with, in the layout and
+    families of section 1.4 of the profile. The case list below is the
+    source; `expected` is what the reference computes for each input. The
+    runner, `tests/test_vectors.py`, checks the files with no other
+    knowledge.
 
 Implementation details:
     - cases are plain dicts built by one function per family, in the order
@@ -33,8 +32,8 @@ Implementation details:
     - per family, `expected` is what `compute_<family>` returns
       (`COMPUTE_BY_FAMILY`).
     - `spec/vectors/VERSION` (`0.7.3`), the version of the frozen case list,
-      is written by hand, not by this script: once it is set, a change in
-      any vector file is a profile change and bumps it.
+      is written by hand, not by this script; section 1.3 of the profile
+      says when it changes.
     - files of a family that are not in the case list are deleted; the
       directories hold nothing else.
 

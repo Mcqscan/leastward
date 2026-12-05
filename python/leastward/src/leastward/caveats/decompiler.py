@@ -5,7 +5,8 @@ Intention:
     refusal, `ts.get_failed_check_list`), and give back what they mean: the
     constraint with its type, path and parameters, the tool it applies to,
     or the kind of check (binding check, expiry, compiler version,
-    projection version, audience, required array).
+    projection version, audience, required array), as section 8.3 of the
+    profile reads them.
     Authorizers use it to tell a model why a call was refused and how to fix
     it, instead of quoting Datalog.
 
@@ -16,37 +17,29 @@ Implementation details:
       changes both. Each placeholder becomes a group matching one Biscuit
       literal; a placeholder used twice must have the same text twice.
     - Biscuit renders string literals without escaping (`"a"b"` for the
-      string `a"b`). The compiler refuses `"`, `\\` and line breaks in the
-      strings it writes (`cv.UNSAFE_CHARACTERS`), so a string literal of a
-      compiled check is exactly `"[^"]*"`, which is how it is matched. A
-      hand-written check with `"` in a string does not match (generic
-      message), and one with `\\` or a line break matches but its
-      constraint refuses the value, so it is not recognized either: never
-      misread. Any text can thus reach a literal's position (a string
+      string `a"b`); a string literal of a compiled check is exactly
+      `"[^"]*"` (section 8.2 of the profile), which is how it is matched.
+      Any text can thus reach a literal's position (a string
       `a", 2026-13-01T00:00:00Z, "b` in a set renders as a set of three
-      items): `recognize_check` never raises, a literal naming no value (a
-      date naming no instant: month 13, hour 24, second 60, year 0000)
-      leaves the check unrecognized.
-    - a recognized shape says what the check does, not who wrote it: any
-      holder can append a block with the same Datalog. Callers render the
-      parameters as quoted data (`cv.quote_value`) and name the block.
+      items): `recognize_check` never raises, and a literal section 8.2
+      does not read (a date naming no instant) leaves the check
+      unrecognized.
+    - a recognized shape says what the check does, not who wrote it
+      (section 8.3). Callers render the parameters as quoted data
+      (`cv.quote_value`) and name the block.
     - typed string constraints are rebuilt from their pattern
       (`grammars.parse_*_pattern`, which re-renders the pattern and
-      compares), so only patterns the compiler writes are recognized.
-    - values of value and bound constraints are projected values (numbers
-      of `number` arguments in millionths). A value must be a string, an
-      integer, a boolean or a date, and a set must not be empty; bounds
-      must be integers or dates, both of one kind. A set literal is read
-      with its items as written, duplicates of one kind and value removed
-      (`true` and `1` stay two items, unlike in a Python set), and must
-      hold one kind: strings and dates, integers or booleans. Other
-      literals (`null`, arrays, a string bound, a date with an integer, a
-      set of two kinds) are not compiled shapes, so the check is not
-      recognized.
+      compares), so only patterns the compiler writes are recognized
+      (section 8.3).
+    - values of value and bound constraints are read in units as section
+      8.3 says (real units with the tool's schema, projected units
+      without); values, sets and bounds of other kinds than section 8.3
+      reads leave the check unrecognized. A
+      set literal is read with its items as written, duplicates of one
+      kind and value removed (`true` and `1` stay two items, unlike in a
+      Python set).
     - every path read back, the one of `required_array` included, follows
-      the path rules of the constraints (`cv._check_path`): string steps
-      under the parameter rule, integer steps from 0 to 2^53 - 1; a path
-      with any other step (`[true]`, `[-1]`) leaves the check unrecognized,
+      the path rules of the constraints (`cv._check_path`, section 8.3),
       so a path that cannot name an argument is never reported.
 
 Usage tips:

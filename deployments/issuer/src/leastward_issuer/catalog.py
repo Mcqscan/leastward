@@ -2,9 +2,8 @@
 Intention:
     Provide the MCP (Model Context Protocol) tool descriptions of the servers
     the issuer grants: read through the gateway, or from embedded servers
-    directly, with short-lived catalog tokens the issuer signs and never
-    hands out, or, for development and tests, from a file of inline
-    `tools/list` results.
+    directly, with the catalog tokens of section 9.1 of the profile, or,
+    for development and tests, from a file of inline `tools/list` results.
 
 Implementation details:
     - moved from Studio's `tool_catalog.py`, without the
@@ -12,10 +11,10 @@ Implementation details:
       credential able to call tools, and reads servers only through the
       gateway.
     - gateway source (`gateway_url`, the gateway's internal base URL):
-      `GET <gateway>/servers` with a fresh `catalog_index(true)` token gives
-      the servers the gateway trusts the issuer for; `tools/list` on
-      `<gateway>/<server>/mcp` with a fresh `catalog(server)` token gives
-      every tool of a server (the gateway allows no call with it). Both
+      `GET <gateway>/servers` with a fresh server list token gives the
+      servers the gateway trusts the issuer for; `tools/list` on
+      `<gateway>/<server>/mcp` with a fresh catalog token gives every tool
+      of a server. Both
       tokens are signed with the active signing key (`make_catalog_token`,
       `make_catalog_index_token`). The gateway must list the issuer with
       `"catalog": true` and the servers.

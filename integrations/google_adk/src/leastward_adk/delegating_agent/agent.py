@@ -24,9 +24,10 @@ Implementation details:
       `leastward.holder.TokenAttenuator`, filtered toolsets in
       `../gateway_tokens.py`. Nothing is fetched at import.
     - a caveat block denies every tool it does not list and can only
-      restrict, so policies chosen by the model can never widen a
-      sub-agent's rights. Task policies naming a tool outside the
-      sub-agent's set are refused before compiling, as a hint to the model.
+      restrict (sections 6.4 and 7.3 of the profile), so policies chosen by
+      the model can never widen a sub-agent's rights. Task policies naming
+      a tool outside the sub-agent's set are refused before compiling, as a
+      hint to the model.
     - `subagents.json` policies all name one server, which the root
       instruction names; it is checked against the server of the root token
       (`Delegator.get_agent_token`).

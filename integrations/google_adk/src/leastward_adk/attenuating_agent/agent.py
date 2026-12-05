@@ -33,9 +33,10 @@ Implementation details:
       authorizer's reason), and the sub-agent's answer usually carries it
       back to the root agent.
     - a caveat block denies every tool it does not list and can only
-      restrict, so the model cannot grant a sub-agent more than the root
-      token allows; whether it grants the least is up to its instruction.
-      An empty policy list is refused by the framework.
+      restrict (sections 6.4 and 7.3 of the profile), so the model cannot
+      grant a sub-agent more than the root token allows; whether it grants
+      the least is up to its instruction. An empty policy list is refused
+      (section 6.3 of the profile).
     - the root token comes from the MCP authorization flow
       (`leastward.holder.GatewayLogin`), run on the first tool call; token
       handling (verification with the issuer's JWKS keys, schemas, offline

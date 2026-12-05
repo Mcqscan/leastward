@@ -1,33 +1,30 @@
 """
 Intention:
-    Audit events of the Leastward profile: one structured record per token
-    issued, caveat block appended, listing served, call decided, token
-    rejected and request rejected, the same shape from every emitter (issuer, gateway, embedded
-    server, harness), so that the delegation chain and every decision can
-    be read back from the events alone. Events are plain JSON objects
-    handed to a callback (the sink) the operator chooses; the default
-    writes one JSON line per event to a logger.
+    Audit events of the Leastward profile (chapter 10): one structured
+    record per token issued, caveat block appended, listing served, call
+    decided, token rejected and request rejected, the same shape from
+    every emitter (issuer, gateway, embedded server, harness), so that the
+    delegation chain and every decision can be read back from the events
+    alone. Events are plain JSON objects handed to a callback (the sink)
+    the operator chooses; the default writes one JSON line per event to a
+    logger.
 
 Implementation details:
-    - every event has `event` (its kind), `at` (RFC 3339 UTC with `Z`, in
-      milliseconds, truncated), `emitter` (`kind`: `issuer`, `gateway`,
-      `server` or `harness`; `name`; `profile`: `PROFILE_VERSION`) and,
-      when a verified token is known, `token`: `revocation_ids` (one per
-      block, in block order, lower-case hex: a child's list starts with
-      its parent's), `user` (the authority block's `user` when it is
-      exactly one string, else None), `issuer_key_id` (the root key id
-      the token was verified or signed with, passed by the emitter:
-      a verified `Biscuit` does not expose it) and `mode`
-      (`issuer`; the JWT-bound mode will add `jti`).
-    - kinds: `token_issued`, `block_appended`, `listing_served`,
-      `call_decided`, `token_rejected`, `request_rejected`, each built by
-      its `build_*` function, which gives its fields.
+    - every event has the common members of section 10.2 (`event`, `at`,
+      `emitter`, and `token` when a verified token is known), with
+      `emitter.profile` the core's `PROFILE_VERSION`; `token.issuer_key_id`
+      is passed by the emitter: a verified `Biscuit` does not expose it.
+    - kinds (section 10.1): `token_issued`, `block_appended`,
+      `listing_served`, `call_decided`, `token_rejected`,
+      `request_rejected`, each built by its `build_*` function, which gives
+      its fields.
     - the events are built by the core library, in Rust (`leastward._core`,
       the crate's `audit` module); `PROFILE_VERSION` is the core's.
     - `build_*` functions are pure (they take `now`), so that the profile's
       audit vectors pin them; `Emitter` builds with the current time and
       hands each event to its sink. Callers emit before forwarding a call
-      or returning a token, so that fail-closed can stop it.
+      or returning a token (section 10.10), so that fail-closed can stop
+      it.
 
 Usage tips:
     from leastward.audit import audit

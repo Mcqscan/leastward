@@ -36,8 +36,8 @@ Intention:
       number of failed constraints;
     - listing: `listing.annotate_tool_list` against tools and constraints;
     - cost model: the measured cost of pattern constraints against the
-      profile's estimate (`PATTERN_BASE_COST`, `PATTERN_CHARACTER_COST`,
-      `MAX_PATTERN_COST`).
+      profile's estimate (section 5.6 of the profile: `PATTERN_BASE_COST`,
+      `PATTERN_CHARACTER_COST`, `MAX_PATTERN_COST`).
 
 Implementation details:
     - inputs come from `cases`, timing from `harness.measure`.

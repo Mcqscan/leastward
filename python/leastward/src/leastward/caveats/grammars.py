@@ -1,25 +1,21 @@
 """
 Intention:
-    Strict grammars of the typed string constraints of `leastward.caveats`:
-    one bare email address in a domain, a comma-separated list of such
-    addresses, a URL on a host, an absolute POSIX path beneath a root, a
-    name under a prefix. Validate their parameters, build the regular
-    expressions that Biscuit's `.matches()` evaluates, test them against
-    Biscuit before use, read the parameters back from a pattern (for the
-    decompiler), and give a Python predicate with the same decision (for
-    refusal messages and tests).
+    Strict grammars of the typed string constraints of `leastward.caveats`
+    (section 5.5 of the profile): one bare email address in a domain, a
+    comma-separated list of such addresses, a URL on a host, an absolute
+    POSIX path beneath a root, a name under a prefix. Validate their
+    parameters, build the regular expressions that Biscuit's `.matches()`
+    evaluates, test them against Biscuit before use, read the parameters
+    back from a pattern (for the decompiler), and give a Python predicate
+    with the same decision (for refusal messages and tests).
 
 Implementation details:
-    - patterns are written for Rust's `regex` crate, which biscuit uses:
-      - anchored `^...$` (`.matches()` searches); Rust's `$` matches at the
-        end of text only, so `"a\\n"` does not match `^a$`;
-      - ASCII classes only (`[0-9]`, never `\\d`, which is Unicode in Rust);
-      - no `(?i)`: Unicode case folding makes the Kelvin sign match `k`, so
-        letters are written as `[Kk]`;
-      - no lookaround (Rust has none) and no counted repetition (it costs
-        about twice as much as `+`);
-      - only characters validated beforehand reach a pattern, so escaping
-        is limited to `.` and `+`.
+    - patterns are written for Rust's `regex` crate, which biscuit uses,
+      with the constructs section 5.5 allows (anchored `^...$`, ASCII
+      classes, letters as `[Kk]` rather than `(?i)`); no counted repetition
+      either (it costs about twice as much as `+`). Only characters
+      validated beforehand reach a pattern, so escaping is limited to `.`
+      and `+`.
     - an invalid pattern makes `.matches()` return false instead of raising
       an error: `check_pattern` runs every new pattern against a sample that
       must match, and raises an error if the regex engine refuses either.
@@ -28,19 +24,15 @@ Implementation details:
       function takes raises `TypeError`.
     - `matches(pattern, value)` is the decision of `.matches()`: the same
       engine, the whole value matched.
-    - domains are ASCII only: international domains are given in A-labels
-      (`xn--...`), Unicode is refused (no IDNA conversion, which would need
-      a dependency: the standard library only has IDNA 2003, which maps
-      `straße.de` to `strasse.de`, another domain). They are lowered and
-      checked as LDH labels (letters, digits, hyphens; 1 to 63 bytes, 253
-      in total). The last label must start with a letter: WHATWG URL
-      parsers read a numeric (or `0x...`) last label as an IPv4 address.
-      No trailing dot. A-labels are not decoded: a malformed `xn--` label
-      only restricts to a name nobody can use.
+    - domains follow the grammar of section 5.5: ASCII only, Unicode
+      refused (no IDNA conversion, which would need a dependency: the
+      standard library only has IDNA 2003, which maps `straße.de` to
+      `strasse.de`, another domain). A-labels are not decoded: a malformed
+      `xn--` label only restricts to a name nobody can use.
     - a URL pattern built with `optional_scheme` also accepts the URL
-      without `scheme://` (`host[:port]` and the rest), for tools that add
-      a default scheme; `parse_url_pattern` then gives the first scheme as
-      the default.
+      without `scheme://`, for tools that add a default scheme
+      (`default_scheme`, section 5.5); `parse_url_pattern` then gives the
+      first scheme as the default.
     - `parse_*_pattern` read the parameters back from a pattern and return
       them only if building the pattern again from them gives the same
       text, so a pattern this module did not write is never misread.

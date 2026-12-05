@@ -1,17 +1,14 @@
 """
 Intention:
-    Compressed text form of Leastward tokens, so that a grant fits the
-    usual 8190-byte header line far longer. A token travels as a string
-    (`Authorization: Bearer`, the issuer's token response, a harness's
-    configuration) in one of two forms:
+    Compressed text form of Leastward tokens (section 6.7 of the profile),
+    so that a grant fits the usual 8190-byte header line far longer. A
+    token travels as a string (`Authorization: Bearer`, the issuer's token
+    response, a harness's configuration) in one of two forms:
     - plain: the URL-safe base64 of the serialized Biscuit token, as
       `Biscuit.to_base64` writes it;
-    - compressed: `leastward-deflate-2.` followed by the URL-safe base64,
-      without padding, of a raw DEFLATE stream of the serialized token,
-      compressed with a fixed dictionary that ships with the profile
-      (`spec/compression/dictionary_2.bin`). `2` is the version of the
-      compressed form, which names its dictionary; version 1, built for
-      the blocks of compiler 2, is no longer read.
+    - compressed: `leastward-deflate-2.` followed by the base64 of a raw
+      DEFLATE stream of the serialized token, compressed with the
+      dictionary of the profile (`spec/compression/dictionary_2.bin`).
     Compression is a text form only: the blocks, their signatures and
     their verification are Biscuit's, unchanged.
 
@@ -25,11 +22,10 @@ Implementation details:
       `leastward-deflate-<version>.`, base64-decoded otherwise. Verify it
       with `Biscuit.from_bytes(data, public_key_or_provider)`, as
       `leastward.resource_server.verify_token` does.
-    - it raises `TokenCompressionError` on a text that does not decode. A
+    - it raises `TokenCompressionError` on a text that does not decode
+      (section 6.7 gives the order of the checks and the size cap). A
       string without the prefix is never refused here unless its base64
       does not decode: Biscuit decides.
-    - a `.` cannot appear in base64url, so no plain token starts with the
-      prefix.
     - the dictionary is built into the core (`get_dictionary`), a copy of
       the profile's file with the hash it states (`DICTIONARY_SHA256`); a
       test checks the copy and the profile's file are the same bytes.

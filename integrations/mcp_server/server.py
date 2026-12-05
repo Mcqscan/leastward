@@ -16,7 +16,8 @@ Implementation details:
       with the same name and `resource` URI, and the server trusts the
       issuer's key with catalog access so the issuer can read the tools.
     - `user` comes from the token's authority block, which only the issuer
-      writes: a narrowed (attenuated) token keeps it.
+      writes (section 7.2 of the profile): a narrowed (attenuated) token
+      keeps it.
     - to-dos live in memory, lost on restart.
     - configuration from the environment: `TODOS_ISSUER_PUBLIC_KEY`
       (`ed25519/<hex>`), `TODOS_ISSUER_KEY_ID` (default 1),

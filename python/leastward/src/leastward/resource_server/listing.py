@@ -4,11 +4,10 @@ Intention:
     Context Protocol) servers that authorize their own calls (embedded
     mode): `tools/list` shows the constraints the token puts on each listed
     tool, so that the model's first call already satisfies them, instead of
-    learning them from a refusal. Two parts, switched separately by the
-    operator, both on by default: a suffix to the tool's description in
-    plain words, and JSON Schema keywords added to a copy of its
-    `inputSchema`. Informational only: calls are still validated against
-    the server's own schema and authorized against the token.
+    learning them from a refusal: the two parts of section 8.5 of the
+    profile, a suffix to the tool's description in plain words and JSON
+    Schema keywords added to a copy of its `inputSchema`, each switched
+    separately by the operator. Informational only.
 
 Implementation details:
     - wraps the core library, in Rust (`leastward._core`, the crate's
@@ -17,14 +16,12 @@ Implementation details:
       (`ts.get_block_statement_list`), read by
       `leastward.caveats.decompiler.recognize_check` with the tool's
       `inputSchema` (values in real units). Only checks guarded to a listed
-      tool of the server count: `constraint`, and `required_array` for the
-      `required` keyword.
-    - checks are used from the authority block (written by the issuer) and
-      from appended blocks made of checks only, as `compile_caveat_block`
-      writes them; the checks of any other appended block count as
-      unrecognized. Reading also the blocks whose facts look harmless
-      (no fact or rule head with an `mcp:` or `time` predicate) was
-      considered and left out:
+      tool of the server count (section 8.5).
+    - blocks are read as section 8.5 says: the authority block, and
+      appended blocks made of checks and declarations only, as
+      `compile_caveat_block` writes them. Reading also the blocks whose
+      facts look harmless (no fact or rule head with an `mcp:` or `time`
+      predicate) was considered and left out:
       - a block's checks see its own facts and rules (and those of the
         authority block and the authorizer, never those of other appended
         blocks). A fact `mcp:listing(true)` or `mcp:arg(["limit"], 3)`

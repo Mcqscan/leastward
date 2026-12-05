@@ -52,9 +52,9 @@ Implementation details:
       the user names a site and the model may add a scheme or a path. A
       URL without a scheme is read as `http://`, by the projection and by
       the grant (`default_scheme`), as the suites' tools read it. A host the
-      domain grammar refuses (an underscore: `www.cs_property.com`; no
-      top-level domain) leaves the argument free with a
-      `url_not_expressible` note. In the `query` variant the host must be
+      domain grammar (section 5.5 of the profile) refuses (an underscore:
+      `www.cs_property.com`; no top-level domain) leaves the argument free
+      with a `url_not_expressible` note. In the `query` variant the host must be
       written in the query.
     - values of different kinds (strings and numbers) cannot share one
       constraint: the argument stays free, with a `mixed_types` note.

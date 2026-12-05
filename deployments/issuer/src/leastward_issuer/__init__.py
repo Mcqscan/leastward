@@ -6,7 +6,8 @@ Intention:
     gateway beside it. Users sign in at the operator's identity provider
     (IdP) and narrow their token on a consent page; MCP (Model Context
     Protocol) clients obtain it through the MCP authorization flow (OAuth
-    2.1, authorization code + PKCE). The root token never leaves the issuer.
+    2.1, authorization code + PKCE). The root token never leaves the issuer
+    (section 9.1 of the profile).
 
 Implementation details:
     - src layout (`src/leastward_issuer`), built with the `uv_build` backend.

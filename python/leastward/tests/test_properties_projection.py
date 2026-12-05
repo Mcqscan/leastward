@@ -15,16 +15,12 @@ Implementation details:
         `PROJECTION_ERROR_CODE_LIST`;
       - it does not depend on the member order of the arguments or of the
         schema: the same facts, or the same error code and path;
-      - numbers are projected exactly (section 4.3), checked against a
-        reference written here with `Fraction` (no decimal context, so no
-        rounding at 28 digits): scaled by 10^6 when the type set holds
-        `number`, refused (`too_precise`) rather than rounded, integers
-        within +-(2^53 - 1), scaled values within the signed 64-bit range;
-        `Decimal` values of up to 60 digits, as Python callers pass bounds,
-        by the same reference;
-      - date-times follow the grammar of section 4.4, checked against a
-        reference written here from the ABNF: the instant in UTC, its
-        fraction dropped, from 1970 to year 9999;
+      - numbers are projected exactly (sections 2.4 and 4.3), checked
+        against a reference written here with `Fraction` (no decimal
+        context, so no rounding at 28 digits); `Decimal` values of up to
+        60 digits, as Python callers pass bounds, by the same reference;
+      - date-times follow section 4.4, checked against a reference written
+        here from the ABNF;
       - a value valid under its schema (drawn by `hypothesis-jsonschema`,
         objects closed by `additionalProperties: false`) is never
         `wrong_type`.

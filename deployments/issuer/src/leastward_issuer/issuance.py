@@ -3,7 +3,8 @@ Intention:
     Issue the tokens handed to MCP (Model Context Protocol) clients: a root
     block with the operator's rights for one user on one gateway server,
     plus a caveat block with the choices the user approved on the consent
-    page. The token without the caveat block never leaves the issuer.
+    page. The token without the caveat block never leaves the issuer
+    (section 9.1 of the profile).
 
 Implementation details:
     - root block (`build_root_block`), caveat block (`build_caveat_block`),

@@ -71,7 +71,7 @@ Implementation details:
       - no `token_issued` for `grant`: that event is the OAuth issuer's
         (one server, a client, an expiry), and a grant here may span
         namespaces. The token's revocation ids identify it in every later
-        event: a child's list starts with its parent's.
+        event (section 10.2 of the profile).
       - `issuer_key_id` is the root key id of the trusted issuer that
         verified the token; None without trusted issuers.
       - with `fail_closed`, a sink failure raises `AuditError` from the

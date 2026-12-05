@@ -1,8 +1,8 @@
 """
 Intention:
-    Tests for the parameter rule of the caveat compiler: every string it
-    writes into a block is refused when created if it holds `"`, `\\` or a
-    line break.
+    Tests for the parameter rule of the caveat compiler (section 5.2 of the
+    profile): every string it writes into a block is refused when created
+    if it breaks the rule.
 
 Implementation details:
     - one schema with a string, an integer and an array of strings; the

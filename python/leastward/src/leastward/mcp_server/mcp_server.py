@@ -33,15 +33,14 @@ Implementation details:
     - the middleware (`_AuthorizationMiddleware`) authorizes every request
       per method, as the gateway does.
     - budgets (`total_at_most`, `max_calls`): an allowed call spends its
-      budgets in `ledger` before the tool runs, never refunded, even when
-      the tool fails (`leastward.budgets.decide_and_spend_async`: a store
+      budgets in `ledger` as section 7.6 of the profile says
+      (`leastward.budgets.decide_and_spend_async`: a store
       other than `InMemoryLedger` is called in a worker thread, off the
       event loop). An exhausted budget is a tool result with `isError:
       true` and the totals (cause `budget`); a ledger that cannot answer,
       one asking to try again later (`ledger_unavailable`). Without a
       ledger, calls of a budgeted tool are refused; the tool is still
-      listed. Workers of one server must share one ledger, or each allows
-      the whole limit.
+      listed. Workers of one server must share one ledger (section 7.6).
     - audit events (`leastward.audit`, emitter `server` named by the
       resource URI, sink `audit_sink`, default the `leastward.audit`
       logger): `token_rejected` for every token error (in the verifier,

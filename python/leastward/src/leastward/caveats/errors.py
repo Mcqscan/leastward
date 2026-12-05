@@ -8,8 +8,8 @@ Intention:
     message, which is free text for people.
 
 Implementation details:
-    - the codes are part of the profile: each conformance vector of the
-      `rejection` family names one as its `class`.
+    - the codes are part of the profile (section 5.7): each conformance
+      vector of the `rejection` family names one as its `class`.
 
 Usage tips:
     from leastward.caveats import errors

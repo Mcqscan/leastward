@@ -3,10 +3,10 @@ Intention:
     Budget ledgers of Leastward: the running totals of the budgets a token
     declares (`TotalAtMost`, `MaxCalls`), which the token itself cannot
     carry. The token holds each limit; the checker of the calls keeps the
-    totals here and spends them before the tool runs, all of a call's
-    entries or none. One interface any store can implement, two stores
-    shipped, and the helper the modes share to decide a call, spend its
-    budgets and emit its audit event.
+    totals here and spends a call's entries all or none, before the tool
+    runs (section 7.6 of the profile). One interface any store can
+    implement, two stores shipped, and the helper the modes share to
+    decide a call, spend its budgets and emit its audit event.
     - `Ledger`: the interface, one method `try_spend(entry_list)`, all or
       nothing, returning the first exhausted entry (`Exhausted`) or None;
     - `InMemoryLedger`: one process checks every call; a restart resets
@@ -21,16 +21,13 @@ Intention:
 
 Implementation details:
     - entries come from the core (`rs.decide_call` with `has_ledger`): each
-      `rs.BudgetEntry` has its ledger `key`, this call's `amount` (>= 0),
-      the `limit` (integers, millionths for a `number` argument, 1 per call
-      for `MaxCalls`) and `expires_at`, when no valid token can spend
-      against it any more. Totals are compared in Python integers, so a
+      `rs.BudgetEntry` has the `key`, `amount`, `limit` and `expires_at` of
+      an entry of section 7.6. Totals are compared in Python integers, so a
       total plus an amount never overflows; a stored total never passes its
       limit, which fits an int64.
     - the amount is spent when the call is allowed, before the tool runs,
-      and never refunded, even when the tool fails: a crash in between
-      costs budget, the safe direction. A client that retries a timed-out
-      call spends twice.
+      and never refunded (section 7.6): a crash in between costs budget,
+      the safe direction.
     - expired entries are deleted only by `delete_expired(now)` of each
       shipped store, never during a spend; it is not part of `Ledger`, as a
       store with expiry of its own (e.g. Redis keys) needs none.

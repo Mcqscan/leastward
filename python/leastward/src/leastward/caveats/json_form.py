@@ -4,56 +4,29 @@ Intention:
     Define a JSON format for tool policies, so clients in any language can
     send them to a Python service (e.g. the Studio API), which parses
     them here; and tell those clients which constraints make sense for each
-    argument of a tool's `inputSchema`, which ones are suggested, and which
-    arguments look sensitive but are left unconstrained.
+    argument of a tool's `inputSchema`, which ones are suggested (the
+    argument list, section 11.4 of the profile), and which arguments look
+    sensitive but are left unconstrained.
 
 Implementation details:
     - every function wraps the core library, in Rust (`leastward._core`,
       the crate's `model` and `json_form` modules): reading refuses
       exactly what the core refuses, and the classes are built from the
       core's normalised JSON form.
-    - A tool policy is
-      `{"server": str, "tool": str, "constraints": [constraint, ...]}`.
-    - A constraint is an object with a `type` and type-specific fields;
-      `path` is an `mcp:arg` path (list of keys / indexes from 0 to
-      2^53 - 1) and `required` defaults to true where it applies:
-        equals                {path, value, required?}
-        one_of                {path, values, required?}
-        at_most               {path, max, required?}
-        at_least              {path, min, required?}
-        between               {path, min, max, required?}
-        date_range            {path, after?, before?, required?}   (RFC 3339)
-        all_items_in          {path, values}
-        forbid                {path, value}
-        email_in_domain       {path, domains, include_subdomains?, required?}
-        email_list_in_domain  {path, domains, include_subdomains?, required?}
-        url_host_in           {path, hosts, include_subdomains?, schemes?,
-                               ports?, default_scheme?, required?}
-        path_beneath          {path, root, required?}
-        name_prefix           {path, prefix, required?}
-        max_length            {path, max, required?}   (UTF-8 bytes)
-        max_items             {path, max}
-        absent                {path}
+    - The format is the JSON form of chapter 11 of the profile: a tool
+      policy `{"server": str, "tool": str, "constraints": [constraint,
+      ...]}` (section 11.1), a constraint an object with a `type`, a `path`
+      (an `mcp:arg` path) and the members of its type (section 11.2).
     - Numeric bounds (`min`, `max`) are parsed as `Decimal` from a JSON
-      number or a decimal string, so `"0.1"` stays exact. A decimal string
-      is ASCII digits with an optional leading `-` and an optional
-      fraction (`.` then ASCII digits): no spaces, `_`, exponent, other
-      digits, `NaN` or `Infinity`; it is read by its exact value
-      (`"1.0000000"` is integral). Counts (the `max` of `max_length` and
-      `max_items`, from 0 to 2^53 - 1), path indexes and ports are
-      integral JSON numbers, read by value: `5.0` is 5, as a parser
-      reading numbers as doubles sees it; booleans are refused. Other
+      number or a decimal string (section 5.2), so `"0.1"` stays exact.
+      Counts, path indexes and ports are read as section 5.2 says. Other
       values are passed as decoded; unit conversion against the schema
       happens when the policy is compiled, as for Python-built
-      constraints. `values` holding more than one kind of value (strings,
-      numbers, booleans) is refused, before any schema is read: a Biscuit
-      set holds one type of term, and a Python set would merge `true`
-      with `1`.
-    - Keys other than the ones above are refused
-      (`TOOL_POLICY_KEY_SET`, `CONSTRAINT_KEY_SET_BY_TYPE`): a typo such as
-      `"constriants"` or `"maximum"` would otherwise drop a restriction
-      silently. The generated classes (`leastward.caveats.models`) have the
-      same keys.
+      constraints. `values` holding more than one kind of value is
+      refused, before any schema is read (section 5.2).
+    - Keys other than the ones of sections 11.1 and 11.2 are refused
+      (`TOOL_POLICY_KEY_SET`, `CONSTRAINT_KEY_SET_BY_TYPE`). The generated
+      classes (`leastward.caveats.models`) have the same keys.
     - Malformed input raises `PolicyFormatError`. Schema-level validation
       still happens at compile time. This module is the authority on validity:
       services may describe the format with their own typed models (e.g.
@@ -73,7 +46,7 @@ Usage tips:
     block = cv.compile_caveat_block(policy_list, schema_by_tool_dict)
 
     json_form.constraint_to_json(cv.AtMost(path=["amount"], max=Decimal("12.5")))
-    # {"type": "at_most", "path": ["amount"], "max": 12.5, "required": True}
+    # {"type": "at_most", "path": ["amount"], "max": "12.5", "required": True}
 
     json_form.get_argument_list(input_schema_dict)
     # [{"path": ["to"], "kind": "array", "item_kind": "string",

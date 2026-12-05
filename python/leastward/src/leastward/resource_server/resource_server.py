@@ -19,50 +19,38 @@ Implementation details:
       `root_key_id` selects the issuer, whose public key verifies the
       signature (`verify_token`, `verify_authorization`). Every rejected
       token raises `TokenError` (HTTP 401 for the caller).
-    - expiry: a token is expired when an authorization fails on a check that
-      `leastward.caveats.is_expiry_check` recognizes, in any block (a holder
-      may shorten the lifetime of a delegated token). Verification runs an
-      authorizer with only `time(now)` and `allow if true` to find them, so
-      every method gets 401; listings and calls check again, for tokens that
-      expire in between. Expiry written as raw Datalog in another shape is
-      a plain denial. A holder can forge an expiry failure in their own
-      block (see `ts.get_failed_check_list`), which only gets their own
-      token a 401.
+    - expiry (sections 7.1 and 7.3 of the profile): a token is expired
+      when a check of the expiry shape (`leastward.caveats.is_expiry_check`)
+      fails, in any block. Verification runs an authorizer with only
+      `time(now)` and `allow if true` to find them, so every method gets
+      401; listings and calls check again, for tokens that expire in
+      between.
     - grants (`right(server, tool)`, `catalog(server)`,
       `catalog_index(true)`, `user(<user>)`) are read from the authority
-      block only: authorizer queries only see the authority block and the
-      authorizer, so facts of appended blocks cannot widen them.
+      block only, with authorizer queries (section 7.2).
     - every listing and call authorization gets `mcp:resource(uri)`, the
-      canonical URI of the called endpoint, so a token can be bound to one
-      server with `check if mcp:resource("<uri>")`. A failed check of
-      exactly that shape (`cv.is_resource_check`), in any block, is a token
-      error (`OTHER_AUDIENCE_TEXT`, HTTP 401), as MCP authorization
-      answers a token for another audience, so that the client gets a new
-      token; expiry is reported first. Verification checks it too when
-      given the endpoint's URI (`resource_uri`), with
-      `time(now)` and `mcp:resource(uri)` only. A holder can append an
-      audience check of their own, which only gets their own token a 401.
-    - every listing and call authorization also gets the compiler version
-      check (`ts.get_compiler_check()`, added by `leastward.tool_schema`):
-      tokens whose authority block was compiled before
-      `ts.MIN_COMPILER_VERSION`, or without `lw:compiler`, are denied, so a
-      compiler security fix can retire the tokens compiled with the flaw.
-      Catalog access does not need it (it grants no call).
+      canonical URI of the called endpoint. A failed audience check
+      (`cv.is_resource_check`), in any block, is a token error
+      (`OTHER_AUDIENCE_TEXT`, HTTP 401), expiry reported first (sections
+      7.1 and 7.3). Verification checks it too when given the endpoint's
+      URI (`resource_uri`).
+    - every listing and call authorization also gets the compiler check of
+      section 7.3 (`ts.get_compiler_check()`, added by
+      `leastward.tool_schema`). Catalog access does not need it (it grants
+      no call).
     - budgets (`total_at_most`, `max_calls`): a resource server keeping a
       budget ledger passes `has_ledger=True` to `authorize_call` and
       `decide_call`; an allowed call then returns the `BudgetEntry`s it
       spends (`CallDecision.budget_entry_list`, the authority block's
-      first), each with its ledger `key`, this call's `amount`, the
-      `limit` (integers, in millionths for a `number` argument) and when
-      the ledger may delete it (`expires_at`). The caller spends them all
-      or none before the tool runs; for the first entry whose limit would
-      be passed, `get_budget_denial(entry, spent)` gives the
-      `CallDeniedError` (cause `budget`), and `get_ledger_unavailable_denial()`
-      the one of a ledger that cannot be reached (`ledger_unavailable`).
-      Without a ledger, a budgeted tool is refused: its presence check
-      fails. A negative budgeted argument is refused before the ledger
-      (`budget`), a `null` one as a check meeting `null`
-      (`evaluation_error`).
+      first), each with the `key`, `amount`, `limit` and `expires_at` of
+      section 7.6. The caller spends them all or none before the tool
+      runs; for the first entry whose limit would be passed,
+      `get_budget_denial(entry, spent)` gives the `CallDeniedError` (cause
+      `budget`), and `get_ledger_unavailable_denial()` the one of a ledger
+      that cannot be reached (`ledger_unavailable`). Without a ledger, a
+      budgeted tool is refused by its presence check (section 5.4); a
+      negative or `null` budgeted argument is refused before the ledger,
+      as section 7.6 says.
     - `max_time` (calls, listings, passthrough) is the authorizer's time
       limit; None means `ts.AUTHORIZER_MAX_TIME`. The expiry check keeps the
       default: it runs no argument check.

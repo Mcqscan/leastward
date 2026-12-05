@@ -13,18 +13,13 @@ Implementation details:
       instants truncated to the second, strings as they are.
     - an argument is found by its path (object members by key, array
       items by index); absent when a step is missing.
-    - per constraint (section 5.4): an absent argument passes an optional
-      constraint, `forbid`, `all_items_in`, `max_items` and `absent`, and
-      fails a required one; an explicit `null` fails every constraint but
-      `forbid`, `max_items` and `absent` (an inequality, or an evaluation
-      error, both deny). `absent` fails on any other value, object or
-      array.
+    - per constraint, absent arguments and explicit `null`s are decided as
+      section 5.4 says (an inequality, or an evaluation error, both deny).
     - typed strings are decided by the reference predicates of
       `reference_grammars.py` (written without regular expressions), with the
       parameters normalised as section 5.5 says (domains in lower case).
     - arrays of strings under a typed string constraint get the item bound
-      of section 5.6: the smallest `max_items` of the same policy on that
-      path, else `DEFAULT_MAX_ITEMS`.
+      of section 5.6.
     - unprojectable calls (section 4.5) are not decided here: callers
       check them with the projection first.
 
