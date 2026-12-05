@@ -8,8 +8,7 @@ Intention:
     operator, both on by default: a suffix to the tool's description in
     plain words, and JSON Schema keywords added to a copy of its
     `inputSchema`. Informational only: calls are still validated against
-    the server's own schema and authorized against the token
-    (docs/development/constraint_aware_listing_plan.md).
+    the server's own schema and authorized against the token.
 
 Implementation details:
     - wraps the core library, in Rust (`leastward._core`, the crate's

@@ -11,8 +11,7 @@ Implementation details:
       caveat block (`cv.compile_caveat_block`), so any denial comes from it.
     - `is_allowed()` maps `AuthorizationError` to False only.
     - golden texts are the compiler's output as reviewed on 2026-11-09; any
-      change to them must be reviewed again (typed_constraints_plan.md,
-      Phase 2).
+      change to them must be reviewed again.
 
 Usage tips:
     uv run pytest tests/test_typed_constraints.py -v

@@ -10,8 +10,7 @@ Intention:
     refusal messages and tests).
 
 Implementation details:
-    - patterns are written for Rust's `regex` crate, which biscuit uses
-      (findings of Phase 0, typed_constraints_plan.md):
+    - patterns are written for Rust's `regex` crate, which biscuit uses:
       - anchored `^...$` (`.matches()` searches); Rust's `$` matches at the
         end of text only, so `"a\\n"` does not match `^a$`;
       - ASCII classes only (`[0-9]`, never `\\d`, which is Unicode in Rust);
