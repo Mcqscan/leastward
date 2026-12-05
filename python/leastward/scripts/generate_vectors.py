@@ -1,13 +1,10 @@
-"""
-Intention:
-    Generate the conformance vectors of the Leastward profile from the
-    Python reference implementation: one JSON file per case in
-    `spec/vectors/<family>/<case>.json`, plus `spec/vectors/keys.json`,
-    the fixed test key pair the tokens are signed with, in the layout and
-    families of section 1.4 of the profile. The case list below is the
-    source; `expected` is what the reference computes for each input. The
-    runner, `tests/test_vectors.py`, checks the files with no other
-    knowledge.
+"""Generate the conformance vectors of the Leastward profile.
+
+Writes one JSON file per case, `spec/vectors/<family>/<case>.json`, and
+`spec/vectors/keys.json`, the test key pair the tokens are signed with (section
+1.4 of the profile). The case list here is the source; `expected` is what the
+Python reference implementation computes for each input. The runner,
+`tests/test_vectors.py`, checks the files with no other knowledge.
 
 Implementation details:
     - cases are plain dicts built by one function per family, in the order

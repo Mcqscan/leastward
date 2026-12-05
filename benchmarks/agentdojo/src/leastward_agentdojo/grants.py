@@ -1,9 +1,8 @@
 """Grants as Leastward tokens, and decisions on calls under them.
 
-Intention:
-    Turn a grant in JSON form into a signed Leastward token, in-process,
-    without issuer or gateway, and decide on a tool call under it exactly
-    as the gateway does.
+Turns a grant in JSON form into a signed Leastward token in-process, without
+issuer or gateway, and decides on a tool call under it exactly as the gateway
+does.
 
 Implementation details:
     - one throwaway key pair per process signs every token; tokens are

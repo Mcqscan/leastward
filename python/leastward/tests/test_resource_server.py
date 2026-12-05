@@ -1,9 +1,8 @@
-"""
-Intention:
-    Unit tests for `leastward.resource_server.resource_server`, the token side
-    shared by the gateway and embedded MCP (Model Context Protocol) servers.
-    The gateway's own tests check the same behaviour end to end, through
-    HTTP.
+"""Unit tests for `leastward.resource_server.resource_server`.
+
+The token side shared by the gateway and embedded MCP (Model Context
+Protocol) servers. The gateway's own tests check the same behaviour end to
+end, through HTTP.
 
 Implementation details:
     - throwaway `KeyPair()`s sign the tokens: `issuer` (root key id 1,

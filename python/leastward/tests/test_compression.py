@@ -1,7 +1,4 @@
-"""
-Intention:
-    Unit tests for `leastward.compression`, the compressed text form of
-    tokens.
+"""Unit tests for `leastward.compression`, the compressed form of tokens.
 
 Implementation details:
     - frozen files: every `spec/compression/dictionary_<N>.bin` has the

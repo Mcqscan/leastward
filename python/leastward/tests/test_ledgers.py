@@ -1,8 +1,8 @@
-"""
-Intention:
-    Unit tests for `leastward.budgets`: the shipped ledgers, against the
-    conformance suite and on their own, and `spend`, `decide_and_spend` and
-    `decide_and_spend_async`, which give the final decision of a call.
+"""Unit tests for `leastward.budgets`: the shipped ledgers and spending.
+
+The ledgers are tested against the conformance suite and on their own;
+`spend`, `decide_and_spend` and `decide_and_spend_async` give the final
+decision of a call.
 
 Implementation details:
     - the SQLite ledgers of a test share one file in `tmp_path`; the process

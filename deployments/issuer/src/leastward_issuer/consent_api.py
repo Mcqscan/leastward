@@ -1,10 +1,9 @@
-"""
-Intention:
-    JSON API of the consent page (Leastward Studio, served by the issuer at
-    `/consent`): show the signed-in user what a client asks for and what
-    the operator grants them, let them narrow it (tools, argument
-    constraints, lifetime), preview the result, and approve or deny the
-    authorization request.
+"""JSON API of the consent page.
+
+The consent page (Leastward Studio, served by the issuer at `/consent`) uses it
+to show the signed-in user what a client asks for and what the operator grants
+them, let them narrow it (tools, argument constraints, lifetime), preview the
+result, and approve or deny the authorization request.
 
 Implementation details:
     - routes, all under `/consent/api/requests/{request_id}`: `GET`

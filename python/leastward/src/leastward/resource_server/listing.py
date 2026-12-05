@@ -1,13 +1,10 @@
-"""
-Intention:
-    Constraint-aware tool listing, shared by the gateway and by MCP (Model
-    Context Protocol) servers that authorize their own calls (embedded
-    mode): `tools/list` shows the constraints the token puts on each listed
-    tool, so that the model's first call already satisfies them, instead of
-    learning them from a refusal: the two parts of section 8.5 of the
-    profile, a suffix to the tool's description in plain words and JSON
-    Schema keywords added to a copy of its `inputSchema`, each switched
-    separately by the operator. Informational only.
+"""Constraint-aware tool listing (section 8.5 of the profile).
+
+Shared by the gateway and by MCP (Model Context Protocol) servers in embedded
+mode: `tools/list` shows the constraints the token puts on each listed tool, as
+a plain-words suffix to its description and JSON Schema keywords added to a
+copy of its `inputSchema`, each switched separately by the operator, so that
+the model's first call already satisfies them. Informational only.
 
 Implementation details:
     - wraps the core library, in Rust (`leastward._core`, the crate's

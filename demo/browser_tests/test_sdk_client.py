@@ -1,13 +1,11 @@
-"""
-Intention:
-    Check that a standard MCP (Model Context Protocol) client, the official
-    Python SDK's, finds and runs the authorization by itself against each
-    demo server, the way MCP Inspector or Claude Code do: 401 with
-    `resource_metadata`, protected resource and authorization server
-    metadata, PKCE (Proof Key for Code Exchange) S256 with `resource`,
-    sign-in and consent in the browser, token, then the listing showing
-    the user's constraint, and calls allowed and refused by what the user
-    chose.
+"""Tests of a standard client, the official Python SDK's, against the demo.
+
+The MCP (Model Context Protocol) client must find and run the authorization by
+itself against each demo server, the way MCP Inspector or Claude Code do: 401
+with `resource_metadata`, protected resource and authorization server metadata,
+PKCE (Proof Key for Code Exchange) S256 with `resource`, sign-in and consent in
+the browser, token. The listing then shows the user's constraint, and calls are
+allowed or refused by what the user chose.
 
 Implementation details:
     - the client is the SDK's `Client` over Streamable HTTP, with

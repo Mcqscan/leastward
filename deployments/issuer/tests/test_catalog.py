@@ -1,7 +1,4 @@
-"""
-Intention:
-    Tests for the catalog's sources, its cache of gateway answers, and the
-    internal catalog tokens.
+"""Tests for the catalog's sources, gateway cache and catalog tokens.
 
 Implementation details:
     - reads through the gateway are tested end to end, with a live gateway,

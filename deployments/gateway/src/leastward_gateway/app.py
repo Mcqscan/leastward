@@ -1,16 +1,10 @@
-"""
-Intention:
-    HTTP entry point of the Leastward gateway: the only entry point to the MCP
-    (Model Context Protocol) servers behind it. Each configured server gets
-    its own Streamable HTTP endpoint, `/<server>/mcp`. The gateway verifies
-    the Biscuit token presented with every request, shows the agent only the
-    tools its token grants, authorizes each tool call against the token
-    (server, tool, arguments, date) and forwards authorized calls with its
-    own credentials for that server. The token never reaches the servers.
-    `GET /servers` lets an issuer discover the servers it is trusted for, to
-    list their tools with catalog tokens. Each server publishes OAuth 2.0
-    protected resource metadata (RFC 9728) naming the authorization server
-    (the issuer), so standard MCP clients find where to get a token.
+"""HTTP entry point of the Leastward gateway.
+
+The gateway is the only entry point to the MCP (Model Context Protocol) servers
+behind it, one Streamable HTTP endpoint per server (`/<server>/mcp`). It
+verifies the Biscuit token of every request, lists only the tools the token
+grants, authorizes each call against it and forwards authorized calls with its
+own credentials: the token never reaches the servers.
 
 Implementation details:
     - protocol revision 2026-07-28 only towards clients (stateless: no
@@ -38,6 +32,10 @@ Implementation details:
     - forwarding is the upstream's (`Upstream.forward`, overridden for
       older servers): this module stays revision-agnostic.
     - JSON-RPC errors use the SDK's code to HTTP status table.
+    - `GET /servers` lets an issuer discover the servers it is trusted for, to
+      list their tools with catalog tokens; each server publishes OAuth 2.0
+      protected resource metadata (RFC 9728) naming the authorization server
+      (the issuer), so standard MCP clients find where to get a token.
 
 Usage tips:
     config = load_config("gateway.json")

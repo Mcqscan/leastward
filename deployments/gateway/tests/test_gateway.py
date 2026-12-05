@@ -1,7 +1,4 @@
-"""
-Intention:
-    End-to-end tests of the gateway in front of a live MCP (Model Context
-    Protocol) server.
+"""End-to-end tests of the gateway in front of a live upstream server.
 
 Implementation details:
     - fixtures and helpers come from `tests/conftest.py`: the upstream server

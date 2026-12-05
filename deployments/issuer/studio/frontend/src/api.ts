@@ -1,9 +1,9 @@
 /**
- * Intention:
- *   Typed client for the consent API of the issuer: load one authorization
- *   request (client, server, signed-in user, the tools the operator grants
- *   them), compile the user's choices into a caveat block, dry-run a tool
- *   call against them, and approve or deny the request.
+ * Typed client for the issuer's consent API.
+ *
+ * Loads one authorization request (client, server, signed-in user, the tools
+ * the operator grants them), compiles the user's choices into a caveat block,
+ * dry-runs a tool call against them, and approves or denies the request.
  *
  * Implementation details:
  *   - all calls go to `/consent/api/requests/<request id>/...` on the page's

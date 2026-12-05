@@ -1,7 +1,7 @@
 /**
- * Intention:
- *   Vite config of the Leastward consent page (React + TypeScript), served
- *   by the issuer at `/consent` and talking to its consent API.
+ * Vite config of the Leastward consent page (React + TypeScript).
+ *
+ * The page is served by the issuer at `/consent` and talks to its consent API.
  *
  * Implementation details:
  *   - `base: '/consent/'`: the build (`dist/`) references its assets under

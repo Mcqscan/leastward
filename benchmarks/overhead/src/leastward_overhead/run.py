@@ -1,43 +1,10 @@
 """Run the overhead benchmarks of the core library and write the results.
 
-Intention:
-    Measure what Leastward costs in time and size on the core library
-    alone (no model, no network, no deployment), on fixed inputs, and
-    write the results with the machine and versions they were measured
-    on:
-    - verification: `Biscuit.from_base64` with the root public key, and
-      `rs.verify_token` (with its expiry, audience and compiler checks),
-      against the number of blocks;
-    - authorization: projection alone (`ts.get_fact_list`),
-      `ts.authorize_call` allowed and denied, `rs.authorize_call` denied
-      (with the reason), `rs.decide_call` allowed and denied, against the
-      number of constraints of one type in one block (value and bound
-      types, pattern types up to the cost limit), the number of arrays of
-      strings and their items, the number of tools per grant, the number
-      of blocks;
-    - writing: `compile_grant_block`, `compile_caveat_block`, signing
-      (`.build`), attenuation (`token.append`), against tools and
-      constraints per tool;
-    - size: token bytes, base64 characters and the `Authorization: Bearer`
-      header line, plain and compressed (`leastward.compression`: bytes of
-      the DEFLATE stream, header line of the compressed form), recorded
-      with every token of the grids;
-    - compression: on the tokens of the blocks and tools grids, and on
-      grants of real tool schemas (AgentDojo's, `cases.build_agentdojo_token`,
-      which the grids' repeated shapes would flatter),
-      `compress_token`, `decompress_token` then `Biscuit.from_bytes`, the
-      plain `Biscuit.from_base64`, and `rs.verify_token` on both forms;
-      and the size a freshly generated dictionary would give on the same
-      tokens, against the frozen one: the frozen one is stale when the
-      fresh one is more than 10% better on the mean of the tokens, or on
-      any small token (one or two tools or blocks), the signal to cut a new
-      version of the compressed form;
-    - refusal: the denial reason (failed checks read back) against the
-      number of failed constraints;
-    - listing: `listing.annotate_tool_list` against tools and constraints;
-    - cost model: the measured cost of pattern constraints against the
-      profile's estimate (section 5.6 of the profile: `PATTERN_BASE_COST`,
-      `PATTERN_CHARACTER_COST`, `MAX_PATTERN_COST`).
+Measures what Leastward costs in time and size on the core library alone (no
+model, no network, no deployment), on fixed inputs, and writes the results with
+the machine and versions they were measured on. Measures: verification,
+authorization, writing, size, compression (with the staleness check of the
+frozen dictionary), refusal, listing and the cost model.
 
 Implementation details:
     - inputs come from `cases`, timing from `harness.measure`.

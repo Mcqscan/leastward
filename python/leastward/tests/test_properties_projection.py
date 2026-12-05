@@ -1,8 +1,6 @@
-"""
-Intention:
-    Property tests of the projection of a call into authorizer facts
-    (chapter 4 of the profile): `ts.get_fact_list` on generated schemas and
-    arguments.
+"""Property tests of the projection of a call (chapter 4 of the profile).
+
+`ts.get_fact_list` on generated schemas and arguments drawn from them.
 
 Implementation details:
     - arguments for a drawn schema are drawn from it (`object_values`):

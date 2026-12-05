@@ -1,13 +1,10 @@
-"""
-Intention:
-    Strict grammars of the typed string constraints of `leastward.caveats`
-    (section 5.5 of the profile): one bare email address in a domain, a
-    comma-separated list of such addresses, a URL on a host, an absolute
-    POSIX path beneath a root, a name under a prefix. Validate their
-    parameters, build the regular expressions that Biscuit's `.matches()`
-    evaluates, test them against Biscuit before use, read the parameters
-    back from a pattern (for the decompiler), and give a Python predicate
-    with the same decision (for refusal messages and tests).
+"""Strict grammars of the typed string constraints of `leastward.caveats`.
+
+The grammars of section 5.5 of the profile: an email address in a domain, a
+comma-separated list of them, a URL on a host, an absolute POSIX path beneath a
+root, a name under a prefix. Validates their parameters, builds the regular
+expressions Biscuit's `.matches()` evaluates, reads the parameters back from a
+pattern, and gives a Python predicate with the same decision.
 
 Implementation details:
     - patterns are written for Rust's `regex` crate, which biscuit uses,

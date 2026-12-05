@@ -1,9 +1,8 @@
-"""
-Intention:
-    The operator's rights policy: which tools of which gateway server a
-    signed-in user may be granted, from their identity provider (IdP)
-    groups. The issuer keeps no user database: users and their groups stay
-    in the IdP.
+"""The operator's rights policy, by identity provider (IdP) group.
+
+Decides which tools of which gateway server a signed-in user may be granted,
+from their IdP groups. The issuer keeps no user database: users and their
+groups stay in the IdP.
 
 Implementation details:
     - JSON file, entries in the JSON form of the framework

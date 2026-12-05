@@ -1,13 +1,12 @@
-"""
-Intention:
-    ADK (Agent Development Kit) helpers for agents that delegate to
-    sub-agents holding Biscuit tokens narrowed (attenuated) from a root
-    token, for one MCP (Model Context Protocol) server, behind a Leastward
-    gateway or in embedded mode: toolsets, the `header_provider` sending the
-    login's token, the policy help shown to the model, and running a
-    one-shot sub-agent with a given token. The holder work itself (login,
-    verification, tool schemas, server name, policy parsing, attenuation)
-    is framework-free, in `leastward.holder`.
+"""ADK helpers: token-holding toolsets and one-shot sub-agents.
+
+Helpers for Google ADK (Agent Development Kit) agents holding Biscuit tokens
+for one MCP (Model Context Protocol) server, behind a Leastward gateway or in
+embedded mode: toolsets, the `header_provider` sending the login's token, the
+policy help shown to the model, and one-shot sub-agents run with a token
+narrowed (attenuated) from the root token. The holder work itself (login,
+verification, tool schemas, policy parsing, attenuation) is framework-free, in
+`leastward.holder`.
 
 Implementation details:
     - `POLICIES_HELP`: the text the agents' tool docstrings give the model

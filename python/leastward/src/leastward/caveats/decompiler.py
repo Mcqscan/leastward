@@ -1,14 +1,10 @@
-"""
-Intention:
-    Recognize the checks that `leastward.caveats` compiles, from their
-    Datalog source as Biscuit renders it (e.g. the failed checks of a
-    refusal, `ts.get_failed_check_list`), and give back what they mean: the
-    constraint with its type, path and parameters, the tool it applies to,
-    or the kind of check (binding check, expiry, compiler version,
-    projection version, audience, required array), as section 8.3 of the
-    profile reads them.
-    Authorizers use it to tell a model why a call was refused and how to fix
-    it, instead of quoting Datalog.
+"""Recognize the checks `leastward.caveats` compiles, from their Datalog.
+
+Takes a check as Biscuit renders it (e.g. a failed check of a refusal,
+`ts.get_failed_check_list`) and gives back what it means, as section 8.3 of the
+profile reads it: the constraint with its path and parameters and the tool it
+applies to, or the kind of fixed check. Authorizers use it to tell a model why
+a call was refused and how to fix it, instead of quoting Datalog.
 
 Implementation details:
     - one regular expression per compiled shape, generated from the

@@ -1,8 +1,7 @@
-"""
-Intention:
-    Tests for `leastward.resource_server.listing`, the constraint-aware tool
-    listing, and the `to_schema_fragment()` of each constraint type; and,
-    property-based, that the keywords are never stricter than the token.
+"""Tests for the constraint-aware tool listing (`resource_server.listing`).
+
+Also the `to_schema_fragment()` of each constraint type, and,
+property-based, that the keywords are never stricter than the token.
 
 Implementation details:
     - tokens are built with the compiler, as the issuer and attenuating

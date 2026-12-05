@@ -1,7 +1,4 @@
-"""
-Intention:
-    Tests of client metadata documents (CIMD) on their own: resolution,
-    fetch, cache and the SSRF guard.
+"""Tests of client metadata documents (CIMD) on their own.
 
 Implementation details:
     - fixtures and helpers come from `tests/conftest.py`: `make_resolver`

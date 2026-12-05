@@ -1,8 +1,7 @@
-"""
-Intention:
-    ADK agent package: exposes `agent.root_agent`, the root agent that
-    decides the Biscuit token attenuation of each sub-agent it spawns, so
-    `adk run` / `adk web` can load it.
+"""ADK agent package of the attenuating agent, for `adk run` / `adk web`.
+
+Exposes `agent.root_agent`, the root agent that decides the Biscuit token
+attenuation of each sub-agent it spawns.
 
 Implementation details:
     - ADK loads `<package>.agent.root_agent`; importing `agent` here is the

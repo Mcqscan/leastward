@@ -1,8 +1,7 @@
-"""Tests for the constraint classes as typed models (`ToolPolicy`, `ToolConstraints`).
+"""Tests for the generated constraint classes as typed models.
 
-Intention:
-    Check the classes generated from the core's JSON Schema as typed models:
-    validation (`model_validate`), dumps, and the JSON schema they produce.
+`ToolPolicy`, `ToolConstraints` and the constraints: validation
+(`model_validate`), dumps, and the JSON Schema they produce.
 
 Implementation details:
     - the classes are generated from the core's model, so their types and

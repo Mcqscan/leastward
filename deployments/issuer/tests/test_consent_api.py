@@ -1,7 +1,6 @@
-"""
-Intention:
-    Tests of the consent API and its protections. The dry run decides
-    against the user's real rights plus the caveat block.
+"""Tests of the consent API and its protections.
+
+The dry run decides against the user's real rights plus the caveat block.
 
 Implementation details:
     - fixtures and helpers come from `tests/conftest.py`: `issuer`,

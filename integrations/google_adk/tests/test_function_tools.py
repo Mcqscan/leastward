@@ -1,8 +1,4 @@
-"""
-Intention:
-    Offline tests of `leastward_adk.function_tools`, without a model: ADK
-    (Agent Development Kit) tools over functions decorated with
-    `leastward.functions.ward`.
+"""Offline tests of `leastward_adk.function_tools`, without a model.
 
 Implementation details:
     - tools are built as the agents build them (`FunctionTool` over

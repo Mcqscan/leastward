@@ -1,9 +1,8 @@
 """Timing harness and run metadata of the overhead benchmarks.
 
-Intention:
-    Time one function the same way for every measure, with a warm-up,
-    repeated runs and robust statistics, and describe the machine and the
-    versions a run was made on, so results can be published and compared.
+Times one function the same way for every measure, with a warm-up, repeated
+runs and robust statistics, and describes the machine and the versions a run
+was made on, so results can be published and compared.
 
 Implementation details:
     - `measure` times a function, `get_metadata` describes the run; the

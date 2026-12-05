@@ -1,19 +1,9 @@
-"""
-Intention:
-    Property-based tests of the strict grammars behind the typed string
-    constraints (`leastward.caveats.grammars`, used by `caveats`):
-    - differential: for generated strings, the decision of the compiled
-      Datalog check (Biscuit's Rust regex) equals a reference predicate of
-      the same grammar written by hand in Python, without regular
-      expressions, and equals the core's own predicate (`cv.accepts`,
-      used in refusal messages);
-    - parser agreement: every accepted string means the same to real
-      parsers: `email.utils.getaddresses` and `email.headerregistry` find
-      exactly the accepted addresses, all in an allowed domain;
-      `urllib.parse.urlsplit` and a WHATWG parser (`ada_url`) find the same
-      allowed host and port and no user info (a URL without a scheme,
-      once its default scheme is added); `posixpath.normpath` leaves
-      an accepted path unchanged and under the root.
+"""Property-based tests of the strict grammars of typed string constraints.
+
+Differential: the compiled Datalog check (Biscuit's Rust regex) agrees with
+a hand-written reference predicate and with the core's own predicate
+(`cv.accepts`, used in refusal messages). Parser agreement: an accepted
+string means the same to real parsers.
 
 Implementation details:
     - strategies mix structured strings (near-valid: an address, a URL, a
@@ -27,6 +17,13 @@ Implementation details:
     - 300 examples per property in the normal run, the long profile's
       count in the long run (`conftest.py`).
     - needs the dev dependencies `hypothesis` and `ada-url`.
+    - parser agreement: `email.utils.getaddresses` and
+      `email.headerregistry` find exactly the accepted addresses, all in an
+      allowed domain; `urllib.parse.urlsplit` and a WHATWG parser
+      (`ada_url`) find the same allowed host and port and no user info (a
+      URL without a scheme, once its default scheme is added);
+      `posixpath.normpath` leaves an accepted path unchanged and under the
+      root.
 
 Usage tips:
     uv run pytest tests/test_grammars.py

@@ -1,7 +1,4 @@
-"""
-Intention:
-    Shared pytest configuration of the `leastward` tests: the Hypothesis
-    settings profiles of the property tests.
+"""Shared pytest configuration: Hypothesis profiles of the property tests.
 
 Implementation details:
     - `default`: 100 examples per property, no deadline (Biscuit

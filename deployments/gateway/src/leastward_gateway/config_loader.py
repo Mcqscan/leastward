@@ -1,10 +1,9 @@
-"""
-Intention:
-    Load and validate the gateway configuration: the gateway's public base URL,
-    the OAuth authorization server MCP (Model Context Protocol) clients get
-    tokens from, the Biscuit token issuers the gateway trusts, the MCP
-    servers it protects, and the ledger that keeps the totals of the
-    tokens' budgets.
+"""Load and validate the gateway configuration.
+
+The configuration names the gateway's public base URL, the OAuth authorization
+server MCP (Model Context Protocol) clients get tokens from, the Biscuit token
+issuers it trusts, the MCP servers it protects and the ledger that keeps the
+totals of the tokens' budgets.
 
 Implementation details:
     - JSON file:

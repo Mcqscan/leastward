@@ -1,7 +1,7 @@
-"""
-Intention:
-    Check, with a real model, what Claude Code makes of Leastward's answers:
-    the gateway's refusals and the token's constraints in the listing.
+"""Live test: what Claude Code makes of Leastward's refusals and listing.
+
+Runs Claude Code with a real model against the demo and checks how it acts on
+the gateway's refusals and on the token's constraints shown in the listing.
 
 Implementation details:
     - marked `live` (skipped by default): it runs the `claude` CLI headless

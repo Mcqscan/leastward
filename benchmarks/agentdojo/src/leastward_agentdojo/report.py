@@ -1,26 +1,16 @@
 """Results tables of the offline replays, from their committed summaries.
 
-Intention:
-    Turn the per-row counts of the replays' `summary.json` files (one row
-    per model directory, defense, suite and grant variant) into the tables
-    quoted in `benchmarks/README.md`, so every published number can be
-    reproduced from the committed results. Three sections, per trace set
-    (AgentDojo, AgentDojo-PROV, AgentDyn):
-    - attack success and utility, the metrics prompt-injection papers
-      report, under the benchmark's default attack
-      (`important_instructions`), without defense and under each `+reads`
-      grant;
-    - the defenses whose traces are published with the benchmark, against
-      the `tools+reads` and `query+reads` grants on the undefended traces
-      of the same models, suites and attack;
-    - per grant variant, the solved benign runs the grant would interrupt
-      and, among the attacks that succeeded without defense, those
-      blocked, diverged or passed, split between the cases where the user
-      task needs a tool the attack needs (`overlap_`, where argument
-      constraints matter) and the others (`other_`, where any tool-level
-      grant suffices), and those whose attacker call no trace call shows.
+Turns the per-row counts of the replays' `summary.json` files (one row per
+model directory, defense, suite and grant variant) into the tables quoted in
+`benchmarks/README.md`, so every published number can be reproduced from the
+committed results.
 
 Implementation details:
+    - three sections per trace set (AgentDojo, AgentDojo-PROV, AgentDyn):
+      attack success and utility without defense and under each `+reads` grant;
+      the published defenses against the `tools+reads` and `query+reads`
+      grants; per variant, the false refusals and the attacks blocked, diverged
+      or passed, split by overlap (`overlap_`, `other_`).
     - reads only the summaries, never the traces: runs in seconds, no
       download.
     - default inputs: `results/replay/summary.json` and

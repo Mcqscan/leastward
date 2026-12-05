@@ -1,30 +1,10 @@
-"""
-Intention:
-    Authorize calls to plain Python functions with Leastward tokens, without
-    MCP (Model Context Protocol), a gateway or a server: a decorator makes a
-    function a tool of the profile, so that tokens can grant it, holders can
-    narrow it, and each call is authorized before the function's body runs.
-    - `@ward(namespace=None, name=None, token_required=True)` registers the
-      function under `(namespace, name)` and derives its `inputSchema` from
-      its signature;
-    - `function.arg("amount").at_most(10)` builds a constraint on one
-      argument (string path, or a list for nested arguments);
-    - `function.allow(*constraints)` is the function's `ToolPolicy`;
-    - `grant(*items, private_key=...)` issues a token for the functions
-      named by its items (policies, constraints or decorated functions);
-      `narrow_to(token, *items)` keeps only the functions named by items of
-      the same three kinds; `narrow_by(token, *constraints)` keeps every
-      granted function and adds the constraints;
-    - `with using(token): transfer(amount=3)` authorizes the plain call;
-      `transfer.call(token, amount=3)` is the explicit form;
-      `set_trusted_issuers(issuer_list)` makes every call verify the
-      token's signature first. A refused call raises `CallDeniedError` with
-      the reason for the caller, as the gateway refuses.
-    - audit events of the checked calls and of the narrowings, in the shape
-      the gateway emits them, to a sink `set_audit` chooses.
-    - budgets: `function.arg("amount").total_at_most(500)` and
-      `function.max_calls(3)` limit a function across calls; `set_ledger`
-      sets the ledger that keeps the totals, for the whole process.
+"""Leastward tokens for plain Python functions, without a gateway or server.
+
+Authorizes calls to plain Python functions without MCP (Model Context
+Protocol): the `@ward` decorator makes a function a tool of the profile, so
+that tokens can grant it, holders can narrow it, and each call is authorized
+before the function's body runs, with the audit events and budgets of the other
+modes.
 
 Implementation details:
     - the profile's vocabulary is MCP's: a token grants `right(server,

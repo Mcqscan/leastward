@@ -1,13 +1,11 @@
-"""
-Intention:
-    A Google ADK (Agent Development Kit) root agent that decides, per task,
-    what each sub-agent may do: agent-driven attenuation, with no
-    pre-configured sub-agents. For one MCP (Model Context Protocol) server,
-    behind an Leastward gateway (`../../../../../deployments/gateway`) or in embedded
-    mode, the root agent reads the server's tools, splits the user's request into tasks
-    and spawns a one-shot sub-agent per task, with the root Biscuit token
-    narrowed to the tools and argument constraints the root agent chose for
-    that task.
+"""Google ADK root agent that attenuates each sub-agent's token per task.
+
+A Google ADK (Agent Development Kit) root agent for one MCP (Model Context
+Protocol) server, behind a Leastward gateway or in embedded mode, with no
+pre-configured sub-agents: it reads the server's tools, splits the user's
+request into tasks and spawns a one-shot sub-agent per task, with the root
+Biscuit token narrowed to the tools and argument constraints it chose for that
+task.
 
 Implementation details:
     - the root agent has no MCP tools. Its tools:

@@ -1,10 +1,8 @@
-"""
-Intention:
-    Fixtures for the live tests of the ADK (Agent Development Kit) agents
-    (`test_agents_live.py`): they run the real agents, with a real Gemini
-    model, against the running Leastward demo (`../../../demo`), and
-    check that every sub-agent gets a token narrowed (attenuated) from the
-    root token, as due.
+"""Fixtures of the live tests of the ADK agents against the Leastward demo.
+
+The live tests run the real ADK (Agent Development Kit) agents, with a real
+Gemini model, against the running demo (`../../../demo`), and check that every
+sub-agent gets a token narrowed (attenuated) from the root token, as due.
 
 Implementation details:
     - `.env` of the recipe (`google_adk/.env`) is loaded here, as the `adk`

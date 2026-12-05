@@ -1,9 +1,9 @@
-"""
-Intention:
-    Tests for `leastward.mcp_server.mcp_server` (embedded mode): an MCP (Model
-    Context Protocol) SDK `MCPServer` protected by `ServerAuthorization`,
-    reached over Streamable HTTP. The annotated listing itself is tested in
-    tests/test_listing.py and the gateway's conformance tests.
+"""Tests for the embedded mode (`leastward.mcp_server.mcp_server`).
+
+An MCP (Model Context Protocol) SDK `MCPServer` protected by
+`ServerAuthorization`, reached over Streamable HTTP. The annotated listing
+itself is tested in `tests/test_listing.py` and the gateway's conformance
+tests.
 
 Implementation details:
     - the server `orders` has tools `query_orders(customer, amount)`,

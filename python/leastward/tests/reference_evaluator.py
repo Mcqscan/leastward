@@ -1,10 +1,9 @@
-"""
-Intention:
-    A second reading of chapter 5 of the Leastward profile, for the property
-    tests: decide whether a call passes a list of tool policies, from the
-    policies' JSON form and the call's JSON arguments, without compiling
-    anything. `test_properties_compiler.py` compares it with Biscuit's
-    decision on the compiled blocks.
+"""Reference evaluator of tool policies, from chapter 5 of the profile.
+
+Decides whether a call passes a list of tool policies, from the policies'
+JSON form and the call's JSON arguments, without compiling anything.
+`test_properties_compiler.py` compares it with Biscuit's decision on the
+compiled blocks.
 
 Implementation details:
     - written from the profile's text (sections 2.4, 4.3, 4.4, 5.4, 5.6),

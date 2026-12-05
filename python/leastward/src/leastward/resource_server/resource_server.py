@@ -1,11 +1,10 @@
-"""
-Intention:
-    Resource server side of Leastward, shared by the gateway and by MCP (Model
-    Context Protocol) servers that authorize their own calls (embedded mode):
-    verify the Biscuit token presented with a request, list the tools it
-    allows, tell whether it may read a server's whole tool catalog or a
-    gateway's server list, and authorize tool calls against it. No web
-    framework: callers parse HTTP and shape responses themselves.
+"""Resource server side of Leastward: token verification and authorization.
+
+Shared by the gateway and by MCP (Model Context Protocol) servers in embedded
+mode: verifies the Biscuit token presented with a request, lists the tools it
+allows, tells whether it may read a server's whole tool catalog or a gateway's
+server list, and authorizes tool calls against it. No web framework: callers
+parse HTTP and shape responses themselves.
 
 Implementation details:
     - every function wraps the core library, in Rust (`leastward._core`,

@@ -1,6 +1,4 @@
-"""
-Intention:
-    Tests for loading the gateway configuration and for its `ConfigError`s.
+"""Tests for loading the gateway configuration and its `ConfigError`s.
 
 Implementation details:
     - starts from the `config_dict` fixture of `tests/conftest.py` (which

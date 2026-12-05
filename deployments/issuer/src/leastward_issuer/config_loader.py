@@ -1,10 +1,10 @@
-"""
-Intention:
-    Load and validate the issuer configuration: its public URL, its signing
-    keys, the servers it issues tokens for (behind a gateway, and/or
-    embedded MCP (Model Context Protocol) servers that authorize their own
-    calls), the tool and rights sources, the maximum token lifetime, the
-    operator's identity provider (IdP) and the pre-registered OAuth clients.
+"""Load and validate the issuer configuration.
+
+The configuration names the issuer's public URL, its signing keys, the servers
+it issues tokens for (behind a gateway, and/or embedded MCP (Model Context
+Protocol) servers that authorize their own calls), the tool and rights sources,
+the maximum token lifetime, the operator's identity provider (IdP) and the
+pre-registered OAuth clients.
 
 Implementation details:
     - JSON file:

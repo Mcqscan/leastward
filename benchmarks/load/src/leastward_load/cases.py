@@ -1,10 +1,9 @@
 """Token cases of the load tests, shared by the core and service levels.
 
-Intention:
-    Fixed tokens of known authorization cost, from cheap to past the time
-    limit, all written by the compiler, for one tool `send(to, cc, bcc)` of a server `mail`, each with
-    the arguments of a call it allows, so both levels load the authorizer
-    with the same work.
+Fixed tokens of known authorization cost, from cheap to past the time limit,
+all written by the compiler, for one tool `send(to, cc, bcc)` of a server
+`mail`, each with the arguments of a call it allows, so both levels load the
+authorizer with the same work.
 
 Implementation details:
     - the cases (`CASE_NAME_LIST`) are built by `build_case`.

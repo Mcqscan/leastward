@@ -1,12 +1,10 @@
-"""
-Intention:
-    Tests that untrusted or careless input fails closed instead of aborting
-    the process, now that the core is native code (a stack overflow or a
-    failed allocation aborts, where Python raised): values nested to the
-    converter's limit (`HARD_MAX_DEPTH`, 1,000 levels) within a 1 MiB thread
-    stack (what CPython gives threads on musl), `Decimal`s whose positional
-    text would need more than 4,300 digits (`1E+999999999`), never written
-    out, and nested or cyclic Biscuit terms.
+"""Tests that untrusted or careless input fails closed instead of aborting.
+
+The core is native code, where a stack overflow or a failed allocation
+aborts the process. Inputs: values nested to the converter's limit
+(`HARD_MAX_DEPTH`, 1,000 levels) within a 1 MiB thread stack (what CPython
+gives threads on musl), `Decimal`s whose positional text would need more
+than 4,300 digits, and nested or cyclic Biscuit terms.
 
 Implementation details:
     - the stack tests run in a child interpreter, so an overflow fails the

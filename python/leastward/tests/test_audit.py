@@ -1,8 +1,8 @@
-"""
-Intention:
-    Tests for `leastward.audit.audit` and the RFC 8785 serializer it hashes
-    arguments with (`ts.to_canonical_json`). The event shapes themselves are
-    pinned by the `audit` vectors (tests/test_vectors.py).
+"""Tests for `leastward.audit.audit` and the RFC 8785 serializer.
+
+The serializer (`ts.to_canonical_json`) is the one audit events hash
+arguments with. The event shapes themselves are pinned by the `audit`
+vectors (`tests/test_vectors.py`).
 
 Implementation details:
     - tokens are signed with a fresh key pair, with one tool whose schema

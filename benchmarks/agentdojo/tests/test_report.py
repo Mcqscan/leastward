@@ -1,9 +1,5 @@
 """Tests of the results tables built from replay summaries.
 
-Intention:
-    Check the tables `leastward_agentdojo.report` builds from the rows of
-    replay summaries.
-
 Implementation details:
     - the rows are written in the shape of the replays' `summary.json`:
       benign counts on rows with a null attack, attacked counts on rows of

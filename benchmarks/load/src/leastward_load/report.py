@@ -1,10 +1,8 @@
 """Statistics and Markdown tables of the load tests.
 
-Intention:
-    Summarise the samples of a run into the figures the README publishes,
-    and print them as Markdown tables, from a run just made or from the
-    JSON files saved in `results/`, so the README's tables stay this
-    module's output.
+Summarises the samples of a run into the figures the README publishes and
+prints them as Markdown tables, from a run just made or from the JSON files
+saved in `results/`, so the README's tables stay this module's output.
 
 Implementation details:
     - outcomes are counted per name (`allowed`, `limit`, `refused`,

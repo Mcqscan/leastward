@@ -1,7 +1,4 @@
-"""
-Intention:
-    Smoke test that every script in `examples/` still runs against the
-    current API, so usage examples cannot silently go stale.
+"""Smoke test that every script in `examples/` still runs against the API.
 
 Implementation details:
     - each `examples/*.py` is executed with `runpy.run_path` as `__main__`;

@@ -1,10 +1,9 @@
 """Fixed inputs of the overhead benchmarks: schemas, policies, calls, tokens.
 
-Intention:
-    Build, for every grid point of the overhead benchmarks, the inputs a
-    measure needs, the same on every run so that reruns are comparable:
-    tool schemas, tool policies, an allowed and a denied call, and the
-    signed token, as the reference issuer builds it.
+Builds, for every grid point of the overhead benchmarks, the inputs a measure
+needs, the same on every run so that reruns are comparable: tool schemas, tool
+policies, an allowed and a denied call, and the signed token, as the reference
+issuer builds it.
 
 Implementation details:
     - the root key comes from fixed bytes, the time of the calls and the

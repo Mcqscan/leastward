@@ -1,10 +1,8 @@
-"""
-Intention:
-    End-to-end tests of the issuer's authorization server with a fake MCP
-    client and a fake identity provider (IdP): the authorization code +
-    PKCE flow (authorize, IdP login, consent decision, token) and its
-    refusals at each step, clients identified by a client metadata document
-    (CIMD), and the headers of the public endpoints.
+"""End-to-end tests of the issuer's authorization server.
+
+A fake MCP (Model Context Protocol) client and a fake identity provider (IdP)
+run the authorization code + PKCE flow: authorize, IdP login, consent decision,
+token.
 
 Implementation details:
     - fixtures and helpers come from `tests/conftest.py`: `issuer` (app in a

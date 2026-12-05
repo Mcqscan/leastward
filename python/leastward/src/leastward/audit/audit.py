@@ -1,13 +1,10 @@
-"""
-Intention:
-    Audit events of the Leastward profile (chapter 10): one structured
-    record per token issued, caveat block appended, listing served, call
-    decided, token rejected and request rejected, the same shape from
-    every emitter (issuer, gateway, embedded server, harness), so that the
-    delegation chain and every decision can be read back from the events
-    alone. Events are plain JSON objects handed to a callback (the sink)
-    the operator chooses; the default writes one JSON line per event to a
-    logger.
+"""Audit events of the Leastward profile (chapter 10).
+
+One structured record per token issued, caveat block appended, listing served,
+call decided, token rejected and request rejected, the same shape from every
+emitter (issuer, gateway, embedded server, harness), so that the delegation
+chain and every decision can be read back from the events alone. Events are
+plain JSON objects handed to a callback (the sink) the operator chooses.
 
 Implementation details:
     - every event has the common members of section 10.2 (`event`, `at`,
@@ -25,6 +22,7 @@ Implementation details:
       hands each event to its sink. Callers emit before forwarding a call
       or returning a token (section 10.10), so that fail-closed can stop
       it.
+    - the default sink writes one JSON line per event to a logger.
 
 Usage tips:
     from leastward.audit import audit

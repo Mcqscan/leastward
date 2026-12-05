@@ -1,8 +1,7 @@
-"""
-Intention:
-    Property tests of schema reading (chapter 3 of the profile) and of the
-    canonical JSON (section 2.6): `ts.normalize_schema`,
-    `ts.get_argument_summary`, `ts.get_schema_hash`, `ts.to_canonical_json`.
+"""Property tests of schema reading and of the canonical JSON.
+
+Chapter 3 and section 2.6 of the profile: `ts.normalize_schema`,
+`ts.get_argument_summary`, `ts.get_schema_hash`, `ts.to_canonical_json`.
 
 Implementation details:
     - properties:

@@ -1,7 +1,6 @@
 """Tests of the fixed inputs of the overhead benchmarks.
 
-Intention:
-    Check that every grid point is what it claims to be.
+Checks that every grid point is what it claims to be.
 
 Implementation details:
     - decisions through `rs.decide_call`, as the benchmarks check them.

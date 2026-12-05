@@ -1,11 +1,10 @@
-"""
-Intention:
-    Tests for the cost bounds of authorization: authorizers built by
-    `leastward.tool_schema` get the explicit time limit
-    `ts.AUTHORIZER_MAX_TIME` instead of biscuit's 1 ms default, and a block
-    at the compiler's regex cost budget (`cv.MAX_PATTERN_COST`, three arrays
-    of addresses) must stay within it, with margin, so the compiler's cost
-    estimate is not too optimistic.
+"""Tests for the cost bounds of authorization.
+
+Authorizers built by `leastward.tool_schema` get the explicit time limit
+`ts.AUTHORIZER_MAX_TIME` instead of Biscuit's 1 ms default, and a block at
+the compiler's regex cost budget (`cv.MAX_PATTERN_COST`, three arrays of
+addresses) stays within it, with margin, so the compiler's cost estimate
+is not too optimistic.
 
 Implementation details:
     - the worst-case test measures wall-clock time, so it tolerates a busy

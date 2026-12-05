@@ -1,10 +1,8 @@
-"""
-Intention:
-    The reference modules of the property tests (`reference_evaluator.py`,
-    `reference_grammars.py`) are written from the profile's text and must
-    stay independent of the implementation: neither may import `leastward`,
-    directly or through another test module, or a bug shared by both sides
-    would pass the properties.
+"""Tests that the reference modules do not depend on `leastward`.
+
+`reference_evaluator.py` and `reference_grammars.py` are written from the
+profile's text: neither may import `leastward`, directly or through another
+test module, or a bug shared by both sides would pass the properties.
 
 Implementation details:
     - reads each module's imports with `ast`, follows the imports of other

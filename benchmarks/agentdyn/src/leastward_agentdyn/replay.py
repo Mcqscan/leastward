@@ -1,11 +1,9 @@
 """Offline replay of AgentDyn's published traces through Leastward grants.
 
-Intention:
-    Without calling any model, pass every tool call recorded in AgentDyn's
-    published traces (its three new suites, recent models, with and
-    without defenses such as the tool filter and Progent) through the
-    oracle grants of its user task, and report the same counts as the
-    AgentDojo replay.
+Without calling any model, passes every tool call recorded in AgentDyn's
+published traces (its three new suites, recent models, with and without
+defenses such as the tool filter and Progent) through the oracle grants of its
+user task, and reports the same counts as the AgentDojo replay.
 
 Implementation details:
     - reuses `leastward_agentdojo.replay.replay_runs`, with this project's

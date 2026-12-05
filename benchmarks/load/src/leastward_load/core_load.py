@@ -1,12 +1,7 @@
 """Core-level load test: `decide_call` in parallel threads on a loaded host.
 
-Intention:
-    Measure, without network or event loop, how often the core refuses a
-    call its token allows once the host is busy, and how far wall time
-    drifts from CPU time: for each token case (`cases.py`) and thread
-    count, run `decide_call` concurrently, optionally next to busy
-    background processes, and report refusals for the time limit and
-    latency percentiles.
+Measures, without network or event loop, how often the core refuses a call its
+token allows once the host is busy, and how far wall time drifts from CPU time.
 
 Implementation details:
     - `--burners` busy processes run for the whole test (`machine.burners`);

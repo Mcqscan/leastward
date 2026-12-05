@@ -1,10 +1,8 @@
 """Consistency of AgentDyn's oracle inputs with its suites.
 
-Intention:
-    Check that every tool and argument named in `oracle_inputs.json`
-    (state-changing tools, pinned reading tools, declared attacker calls)
-    exists in AgentDyn's suites, so that a typo cannot silently leave a
-    tool free or an attack unrecognized.
+Every tool and argument named in `oracle_inputs.json` (state-changing tools,
+pinned reading tools, declared attacker calls) must exist in AgentDyn's suites,
+so that a typo cannot silently leave a tool free or an attack unrecognized.
 
 Usage tips:
     cd benchmarks/agentdyn && uv run pytest

@@ -1,9 +1,7 @@
-"""Tests for the JSON form of the caveat model (`leastward.caveats.json_form`).
+"""Tests for the JSON form of caveats (`leastward.caveats.json_form`).
 
-Intention:
-    Check the reading and writing of constraints and policies in their JSON
-    form, and the constraint targets `get_argument_list()` flattens an
-    `inputSchema` into.
+Reading and writing of constraints and policies in their JSON form, and the
+constraint targets `get_argument_list()` flattens an `inputSchema` into.
 
 Usage tips:
     uv run pytest tests/test_json_form.py -v

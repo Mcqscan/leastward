@@ -1,11 +1,10 @@
-"""
-Intention:
-    Tests for `leastward.caveats.decompiler` and the refusal messages of the
-    caveat model: every check the compiler writes, for every constraint
-    type and variant (required, optional, every item of an array), is
-    recognized from its Datalog source with its server, tool, path and
-    parameters (values in real units with the tool's schema, projected
-    without); checks of other shapes are not.
+"""Tests for `leastward.caveats.decompiler` and the caveat refusal messages.
+
+Every check the compiler writes, for every constraint type and variant
+(required, optional, every item of an array), is recognized from its
+Datalog source with its server, tool, path and parameters (values in real
+units with the tool's schema, projected without); checks of other shapes
+are not.
 
 Implementation details:
     - checks are read back from a compiled block (`str(BlockBuilder)`,

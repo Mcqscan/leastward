@@ -1,11 +1,9 @@
-"""
-Intention:
-    The Leastward demo's notes MCP (Model Context Protocol) server in embedded
-    mode: no gateway in front of it, it verifies the Biscuit tokens of the
-    demo's issuer and authorizes its own calls (`leastward.mcp_server`), and
-    keeps notes per user, the token's `user`. Same tools as the gateway's
-    notes server (`notes_list`, `notes_get`, `notes_create`, `notes_update`,
-    `notes_delete`, `notes_share`; notes have an optional `url`).
+"""The demo's notes MCP (Model Context Protocol) server in embedded mode.
+
+No gateway in front of it: it verifies the Biscuit tokens of the demo's issuer,
+authorizes its own calls (`leastward.mcp_server`) and keeps notes per user, the
+token's `user`. Same tools as the gateway's notes server; notes have an
+optional `url`.
 
 Implementation details:
     - MCP SDK `MCPServer`, Streamable HTTP at `/mcp`, protocol revision

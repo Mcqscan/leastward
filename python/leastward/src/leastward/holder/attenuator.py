@@ -1,13 +1,10 @@
-"""
-Intention:
-    Holder side of Leastward, for agent harnesses that delegate to
-    sub-agents holding Biscuit tokens narrowed (attenuated) from a root
-    token, for one MCP (Model Context Protocol) server, behind a Leastward
-    gateway or in embedded mode: get and verify the root token, read the
-    server it is for, fetch the server's tool schemas, parse policies
-    written by a model, and append caveat blocks. No agent framework:
-    integrations (e.g. Google ADK's) build their toolsets and sub-agents on
-    top of it.
+"""Holder side of Leastward: tokens narrowed for the sub-agents of a harness.
+
+For agent harnesses that delegate to sub-agents holding Biscuit tokens
+attenuated from a root token for one MCP (Model Context Protocol) server: gets
+and verifies the root token, fetches the server's tool schemas, parses policies
+written by a model and appends caveat blocks. No agent framework: integrations
+(e.g. Google ADK's) build on it.
 
 Implementation details:
     - needs the extra `leastward[client]` (`mcp`, `httpx2`).

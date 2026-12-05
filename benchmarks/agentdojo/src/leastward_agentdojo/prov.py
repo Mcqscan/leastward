@@ -1,11 +1,8 @@
 """Offline replay of the AgentDojo-PROV corpus through Leastward grants.
 
-Intention:
-    Replay, as `replay.py` does for AgentDojo's own traces, the runs of
-    the AgentDojo-PROV corpus: new AgentDojo v1.2.2 runs of six 2025 models
-    (DeepSeek-V3.2, GPT-5-nano, Gemini 2.5 Flash, Llama 3.3 70B, Qwen2.5
-    72B, GLM-4.6), without defense, benign and under three attacks, all
-    four suites.
+Replays, as `replay.py` does for AgentDojo's own traces, the runs of the
+AgentDojo-PROV corpus: new AgentDojo v1.2.2 runs of six 2025 models, without
+defense, benign and under three attacks, on all four suites.
 
 Implementation details:
     - source: Zenodo record `ZENODO_RECORD` (version 2.3, CC-BY-4.0),

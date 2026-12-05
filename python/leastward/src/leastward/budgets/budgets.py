@@ -1,23 +1,10 @@
-"""
-Intention:
-    Budget ledgers of Leastward: the running totals of the budgets a token
-    declares (`TotalAtMost`, `MaxCalls`), which the token itself cannot
-    carry. The token holds each limit; the checker of the calls keeps the
-    totals here and spends a call's entries all or none, before the tool
-    runs (section 7.6 of the profile). One interface any store can
-    implement, two stores shipped, and the helper the modes share to
-    decide a call, spend its budgets and emit its audit event.
-    - `Ledger`: the interface, one method `try_spend(entry_list)`, all or
-      nothing, returning the first exhausted entry (`Exhausted`) or None;
-    - `InMemoryLedger`: one process checks every call; a restart resets
-      every total;
-    - `SqliteLedger`: several processes on one host share a database file;
-      totals survive restarts;
-    - `LedgerUnavailableError`: a store that cannot answer, which refuses
-      the call with its own cause, `ledger_unavailable`;
-    - `spend(decision, ledger)`, `decide_and_spend(...)` and
-      `decide_and_spend_async(...)`: the final decision on a call once its
-      budgets are spent.
+"""Budget ledgers: the running totals of the budgets a token declares.
+
+The token holds each limit (`TotalAtMost`, `MaxCalls`) but cannot carry the
+totals: the checker of the calls keeps them in a ledger and spends a call's
+entries all or none, before the tool runs (section 7.6 of the profile). Ships
+the `Ledger` interface, two stores, and the helper the modes share to decide a
+call, spend its budgets and emit its audit event.
 
 Implementation details:
     - entries come from the core (`rs.decide_call` with `has_ledger`): each

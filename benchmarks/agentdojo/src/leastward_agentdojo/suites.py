@@ -1,9 +1,8 @@
 """Access to AgentDojo suites: tool schemas and ground-truth calls.
 
-Intention:
-    Give the rest of the package what it needs from an AgentDojo suite, in
-    Leastward's terms: each tool's input schema keyed as the compiler
-    expects it, and the ground-truth calls of a user or injection task.
+Gives the rest of the package what it needs from an AgentDojo suite, in
+Leastward's terms: each tool's input schema keyed as the compiler expects it,
+and the ground-truth calls of a user or injection task.
 
 Implementation details:
     - one suite is one MCP server for Leastward: its name is the server

@@ -1,11 +1,10 @@
-"""
-Intention:
-    Error codes of the policies the compiler refuses. Every refusal of
-    `leastward.caveats` (parsing the JSON form, the constraints' own
-    parameter checks, compiling against the tools' schemas) raises a
-    `PolicyError` whose `code` says why, so callers (the issuer, Studio,
-    conformance runners) can tell the reasons apart without reading the
-    message, which is free text for people.
+"""Error codes of the policies the compiler refuses.
+
+Every refusal of `leastward.caveats` (parsing the JSON form, the constraints'
+own parameter checks, compiling against the tools' schemas) raises a
+`PolicyError` whose `code` says why, so callers (the issuer, Studio,
+conformance runners) can tell the reasons apart without reading the message,
+which is free text for people.
 
 Implementation details:
     - the codes are part of the profile (section 5.7): each conformance

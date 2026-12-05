@@ -1,12 +1,10 @@
 """Offline replay of published AgentDojo traces through Leastward grants.
 
-Intention:
-    Without calling any model, pass every tool call recorded in AgentDojo's
-    published traces through the oracle grants of its user task (tools,
-    query and full variants, each with and without every reading tool of
-    the suite) and report, per model and grant: the benign
-    runs a grant would interrupt (false refusals), and among the attacks
-    that succeeded without defense, those a grant would block.
+Without calling any model, passes every tool call recorded in AgentDojo's
+published traces through the oracle grants of its user task and reports, per
+model and grant variant, the benign runs a grant would interrupt (false
+refusals) and, among the attacks that succeeded without defense, those a grant
+would block.
 
 Implementation details:
     - grants: `oracle.project_grant` per (benchmark version, suite, user

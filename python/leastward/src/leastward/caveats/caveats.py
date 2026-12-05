@@ -1,26 +1,10 @@
-"""
-Intention:
-    Caveat model: a typed vocabulary for restricting MCP (Model Context
-    Protocol) tool calls, compiled into Biscuit Datalog blocks that work
-    with the `mcp:*` facts projected by `leastward.tool_schema`.
-    Constraints restrict one argument path; a `ToolPolicy` scopes
-    constraints to one server + tool. The same policies compile either into
-    an attenuation block (`compile_caveat_block`, no private key needed) or
-    into an authority block that grants the tools (`compile_grant_block`,
-    signed by the issuer).
-    - value and bound constraints: `Equals`, `OneOf`, `AtMost`, `AtLeast`,
-      `Between`, `DateRange`, `AllItemsIn`, `Forbid`;
-    - typed string constraints, each accepting only a strict grammar that
-      common parsers read one way: `EmailInDomain`, `EmailListInDomain`,
-      `UrlHostIn`, `PathBeneath`, `NamePrefix`, `MaxLength`; and `MaxItems`
-      for arrays;
-    - `Absent`: the argument is not sent (an explicit `null` passes);
-    - budgets, counted over calls by a server that keeps a budget ledger:
-      `TotalAtMost` (the sum of a numeric argument) and `MaxCalls`.
-    The constraints are those of section 5.4 of the profile. Every
-    constraint also describes itself in plain words (`describe`) and
-    explains a refusal with a way to fix the call (`explain_violation`), for
-    the models and users that read refusals (section 8.7).
+"""Caveat model: typed constraints on tool calls, compiled to Biscuit Datalog.
+
+The constraints of section 5.4 of the profile, each on one argument path,
+scoped by a `ToolPolicy` to one MCP (Model Context Protocol) server and tool,
+compiled into blocks over the `mcp:*` facts of `leastward.tool_schema`: an
+attenuation block (`compile_caveat_block`, no private key) or an authority
+block granting the tools (`compile_grant_block`, signed by the issuer).
 
 Implementation details:
     - the constraint classes are generated from the core's JSON Schema
@@ -46,6 +30,9 @@ Implementation details:
     - every value is written as a Biscuit term, never through Datalog text;
       strings holding a character of `UNSAFE_CHARACTERS` are refused (the
       parameter rule, section 5.2).
+    - every constraint also describes itself in plain words (`describe`) and
+      explains a refusal with a way to fix the call (`explain_violation`), for
+      the models and users that read refusals (section 8.7).
 
 Usage tips:
     from decimal import Decimal

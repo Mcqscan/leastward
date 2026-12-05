@@ -1,8 +1,7 @@
-"""
-Intention:
-    Let browser-based MCP (Model Context Protocol) clients (e.g. MCP
-    Inspector) call the issuer's public OAuth endpoints from any origin:
-    server metadata, JWKS and the token endpoint.
+"""Cross-origin access to the issuer's public OAuth endpoints.
+
+Lets browser-based MCP (Model Context Protocol) clients (e.g. MCP Inspector)
+call server metadata, JWKS and the token endpoint from any origin.
 
 Implementation details:
     - `allow_any_origin(handler, method)` wraps a Starlette endpoint.

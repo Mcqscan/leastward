@@ -1,11 +1,10 @@
-"""
-Intention:
-    Accept OAuth clients the operator did not register: MCP (Model Context
-    Protocol) clients identified by a Client ID Metadata Document (CIMD,
-    draft-ietf-oauth-client-id-metadata-document-00), an HTTPS URL that
-    serves the client's metadata. The issuer fetches and validates the
-    document, guarding against server-side request forgery (SSRF), and
-    caches it.
+"""OAuth clients identified by a Client ID Metadata Document (CIMD).
+
+Accepts MCP (Model Context Protocol) clients the operator did not register,
+identified by an HTTPS URL that serves their metadata
+(draft-ietf-oauth-client-id-metadata-document-00). The issuer fetches and
+validates the document, guarding against server-side request forgery (SSRF),
+and caches it.
 
 Implementation details:
     - a client id starting with `https://` that is not pre-registered is a

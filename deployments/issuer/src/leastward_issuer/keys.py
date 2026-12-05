@@ -1,8 +1,8 @@
-"""
-Intention:
-    Load the issuer's Biscuit signing keys and publish their public halves as
-    a JWKS (JSON Web Key Set), so the gateway operator and agent harnesses
-    can fetch the key that verifies issued tokens.
+"""Issuer signing keys and their JSON Web Key Set (JWKS).
+
+Loads the issuer's Biscuit signing keys and publishes their public halves, so
+the gateway operator and agent harnesses can fetch the key that verifies issued
+tokens.
 
 Implementation details:
     - each signing key has a `root_key_id` (u32, written in every token it

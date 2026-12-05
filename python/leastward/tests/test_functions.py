@@ -1,7 +1,4 @@
-"""
-Intention:
-    Unit tests for `leastward.functions.functions`, tokens for plain Python
-    functions.
+"""Unit tests for `leastward.functions.functions`, tokens for Python functions.
 
 Implementation details:
     - functions are defined inside each test, so their `__qualname__`

@@ -1,11 +1,10 @@
-"""
-Intention:
-    Tests for the schema binding: the argument summary of a tool's
-    `inputSchema` (`ts.get_argument_summary`), its hash
-    (`ts.get_schema_hash`), the `mcp:schema` fact of calls and listings, the
-    binding check of grant and caveat blocks (one alternative per
-    `ToolPolicy`), and drift: a token compiled against one schema denies
-    calls and listings of the tool once the schema changes.
+"""Tests for the schema binding of tools in tokens.
+
+The argument summary of a tool's `inputSchema`
+(`ts.get_argument_summary`), its hash (`ts.get_schema_hash`), the
+`mcp:schema` fact of calls and listings, the binding check of grant and
+caveat blocks (one alternative per `ToolPolicy`), and drift: a token
+compiled against one schema denies the tool once the schema changes.
 
 Implementation details:
     - drift is simulated by compiling against one schema and authorizing

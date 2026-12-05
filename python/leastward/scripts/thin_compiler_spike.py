@@ -1,16 +1,15 @@
-"""
-Intention:
-    Evaluate the "thinner compiler" for the Leastward profile: instead of
-    one generated Datalog check per constraint, a block carries data facts
-    (one per constraint) plus a fixed rule text per constraint kind, the
-    same in every block and every language. Spike on two kinds, `AtMost`
-    and `EmailInDomain`, required and optional. Answer, with runnable
-    evidence: does the scope rule hold (a later block cannot add facts an
-    earlier block's rules read), does every case authorize as the current
-    compiler does, what does it cost in token size and authorization time,
-    and can a block be read back as facts rather than matched as text.
+"""Spike: evaluate a "thinner compiler" for the Leastward profile.
+
+Instead of one generated Datalog check per constraint, a block carries one data
+fact per constraint plus a fixed rule text per constraint kind; tried on
+`AtMost` and `EmailInDomain`, required and optional. Answers with runnable
+evidence: does the scope rule hold, does every case authorize as the current
+compiler does, at what cost in token size and time, can a block be read back as
+facts.
 
 Implementation details:
+    - the scope rule: a later block cannot add facts an earlier block's rules
+      read.
     - two fixed-text designs are compared with the current compiler
       (`cv.compile_caveat_block`):
       - design A, no projection change: facts carry a constraint id;

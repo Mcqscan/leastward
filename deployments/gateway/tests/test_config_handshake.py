@@ -1,9 +1,8 @@
-"""
-Intention:
-    Tests for loading the handshake revision settings of a server (servers
-    on revisions before 2026-07-28): the accepted protocol revisions
-    (`protocol_versions`) and the agent session settings. The session
-    settings are validated on 2026-07-28 servers too, which ignore them.
+"""Tests for the handshake revision settings of a server.
+
+These settings, for servers on revisions before 2026-07-28, are the accepted
+protocol revisions (`protocol_versions`) and the agent session settings; the
+session settings are validated on 2026-07-28 servers too, which ignore them.
 
 Implementation details:
     - starts from the `config_dict` fixture of `tests/conftest.py` and

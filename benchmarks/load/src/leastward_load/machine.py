@@ -1,9 +1,7 @@
 """Background CPU load and run metadata of the load tests.
 
-Intention:
-    Load the host on demand, without external tools, and describe the
-    machine, the CPU limits and the versions a run was made on, so results
-    can be compared.
+Loads the host on demand, without external tools, and describes the machine,
+the CPU limits and the versions a run was made on, so results can be compared.
 
 Implementation details:
     - `burners` loads the host, `get_metadata` describes the run; both use

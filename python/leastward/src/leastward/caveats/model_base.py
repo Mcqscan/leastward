@@ -1,9 +1,8 @@
-"""Base class of the generated constraint classes (`leastward.caveats.models`).
+"""Base of the generated constraint classes (`leastward.caveats.models`).
 
-Intention:
-    The constraint classes are generated from the core's JSON Schema; this
-    hand-written base gives them what a schema cannot say: validation and
-    normalisation by the core, at construction.
+The constraint classes are generated from the core's JSON Schema; this
+hand-written base gives them what a schema cannot say: validation and
+normalisation by the core, at construction.
 
 Implementation details:
     - the JSON Schema of the classes (`model_json_schema`, a function

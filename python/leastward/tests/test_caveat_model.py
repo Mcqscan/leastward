@@ -1,10 +1,8 @@
-"""
-Intention:
-    Tests for the caveat model `leastward.caveats.caveats`: every constraint
-    type compiles into Datalog that allows a conforming call and denies a
-    violating one, both as an attenuation block (`compile_caveat_block`) and
-    as an authority block (`compile_grant_block`). The cases of the
-    parametrized tables are named by their ids.
+"""Tests for the caveat model `leastward.caveats.caveats`.
+
+Every constraint type compiles into Datalog that allows a conforming call
+and denies a violating one, both as an attenuation block
+(`compile_caveat_block`) and as an authority block (`compile_grant_block`).
 
 Implementation details:
     - one throwaway `KeyPair()`; the base token grants both tools with no

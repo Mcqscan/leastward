@@ -1,10 +1,9 @@
-"""
-Intention:
-    Conformance suite of budget ledgers: the behaviour every store must have
-    to implement `leastward.budgets.Ledger`, as plain functions a store's
-    tests run against it, whatever the test runner. The shipped stores
-    (`InMemoryLedger`, `SqliteLedger`) run it; a deployment runs it against
-    a store of its own (PostgreSQL, Redis, a service).
+"""Conformance suite of budget ledgers.
+
+The behaviour every store must have to implement `leastward.budgets.Ledger`, as
+plain functions a store's tests run against it, whatever the test runner. The
+shipped stores (`InMemoryLedger`, `SqliteLedger`) run it; a deployment runs it
+against a store of its own (PostgreSQL, Redis, a service).
 
 Implementation details:
     - each case is a function `check_*(make_ledger)`, which calls

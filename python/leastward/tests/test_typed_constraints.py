@@ -1,10 +1,9 @@
-"""
-Intention:
-    Tests for the typed string constraints of `leastward.caveats.caveats`
-    (`EmailInDomain`, `EmailListInDomain`, `UrlHostIn`, `PathBeneath`,
-    `NamePrefix`, `MaxLength`, `MaxItems`) and of `Absent`, compiled and
-    authorized for real, with accept and refuse tables of adversarial inputs
-    per type.
+"""Tests for the typed string constraints and `Absent` of the caveat model.
+
+`EmailInDomain`, `EmailListInDomain`, `UrlHostIn`, `PathBeneath`,
+`NamePrefix`, `MaxLength`, `MaxItems` and `Absent` of
+`leastward.caveats.caveats`, compiled and authorized for real, with accept
+and refuse tables of adversarial inputs per type.
 
 Implementation details:
     - the base token grants the tool with no caveats; each test appends one

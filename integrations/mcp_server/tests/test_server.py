@@ -1,6 +1,4 @@
-"""
-Intention:
-    Tests of the embedded-mode recipe (`server.py`), a to-do server.
+"""Tests of the embedded-mode recipe (`server.py`), a to-do server.
 
 Implementation details:
     - a throwaway `KeyPair()` stands for the issuer; tokens are built as the

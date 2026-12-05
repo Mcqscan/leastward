@@ -1,13 +1,9 @@
-"""Service-level load test: the gateway under open-loop load from token holders.
+"""Service-level load test: the gateway under open-loop load of token holders.
 
-Intention:
-    Measure what token holders cost the reference gateway when it serves
-    many calls: start the stub upstream (`upstream.py`) and the real gateway
-    (`lw-gateway`) as local processes, the gateway optionally under a CPU
-    quota or pinned to CPUs, then send `tools/call` requests from one or
-    more client classes, each with its own token case (`cases.py`) and
-    fixed rate, while a probe measures the gateway's event-loop delay; and
-    report per class the outcomes and latencies.
+Measures what token holders cost the reference gateway when it serves many
+calls: client classes, each with its own token case (`cases.py`) and fixed
+rate, send `tools/call` requests while a probe measures the gateway's
+event-loop delay; outcomes and latencies are reported per class.
 
 Implementation details:
     - processes: `start_services` runs the upstream and the gateway as

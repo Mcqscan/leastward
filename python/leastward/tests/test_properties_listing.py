@@ -1,9 +1,8 @@
-"""
-Intention:
-    Property tests of constraint-aware listings (sections 7.4 and 8.5 of
-    the profile), widening `test_listing.py` to every constraint kind of
-    `test_properties_compiler.py`: nested and nullable arguments, arrays of
-    objects, typed strings, a grant block and a caveat block.
+"""Property tests of constraint-aware listings (sections 7.4 and 8.5).
+
+Widens `test_listing.py` to every constraint kind of
+`test_properties_compiler.py`: nested and nullable arguments, arrays of
+objects, typed strings, a grant block and a caveat block.
 
 Implementation details:
     - properties:

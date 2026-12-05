@@ -1,18 +1,14 @@
-"""
-Intention:
-    Compressed text form of Leastward tokens (section 6.7 of the profile),
-    so that a grant fits the usual 8190-byte header line far longer. A
-    token travels as a string (`Authorization: Bearer`, the issuer's token
-    response, a harness's configuration) in one of two forms:
-    - plain: the URL-safe base64 of the serialized Biscuit token, as
-      `Biscuit.to_base64` writes it;
-    - compressed: `leastward-deflate-2.` followed by the base64 of a raw
-      DEFLATE stream of the serialized token, compressed with the
-      dictionary of the profile (`spec/compression/dictionary_2.bin`).
-    Compression is a text form only: the blocks, their signatures and
-    their verification are Biscuit's, unchanged.
+"""Compressed text form of Leastward tokens (section 6.7 of the profile).
+
+So that a grant fits the usual 8190-byte header line far longer. A token
+travels as a string in one of two forms: plain, the URL-safe base64 of the
+serialized token (`Biscuit.to_base64`), or compressed, `leastward-deflate-2.`
+followed by the base64 of a raw DEFLATE stream of it, compressed with the
+profile's `spec/compression/dictionary_2.bin`.
 
 Implementation details:
+    - compression is a text form only: the blocks, their signatures and their
+      verification are Biscuit's, unchanged.
     - both functions wrap the core library, in Rust (`leastward._core`,
       the crate's `compression` module): the reader inflates with
       `miniz_oxide`, the writer is the core's own (fixed Huffman codes),

@@ -1,9 +1,8 @@
-"""
-Intention:
-    Tests for the projection version (`mcp:projection(ts.PROJECTION_VERSION)`
-    in calls and listings, checked by every compiled block): an authorizer
-    that emits an older version, or none, denies a compiled token instead of
-    skipping the `reject if` checks whose facts it lacks.
+"""Tests for the projection version checked by every compiled block.
+
+Calls and listings carry `mcp:projection(ts.PROJECTION_VERSION)`; an
+authorizer that emits an older version, or none, denies a compiled token
+instead of skipping the `reject if` checks whose facts it lacks.
 
 Implementation details:
     - an older authorizer is simulated by the facts of `ts.get_fact_list`

@@ -1,9 +1,7 @@
-"""
-Intention:
-    Live tests of the function agent (`leastward_adk.function_agent`), whose
-    tools are local Python functions authorized by a Leastward token, with
-    a real Gemini model: whatever the model calls, no transfer outside the
-    grant runs.
+"""Live tests of the function agent: no transfer outside the grant runs.
+
+The agent (`leastward_adk.function_agent`) runs with a real Gemini model; its
+tools are local Python functions authorized by a Leastward token.
 
 Implementation details:
     - the agent runs in-process (`InMemoryRunner`) with fixed prompts; the

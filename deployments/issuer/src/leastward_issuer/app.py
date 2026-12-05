@@ -1,10 +1,9 @@
-"""
-Intention:
-    HTTP entry point of the Leastward issuer, deployed by the gateway operator
-    beside the gateway. It issues Biscuit tokens to MCP (Model Context
-    Protocol) clients through the MCP authorization flow (OAuth 2.1), signs
-    users in at the operator's identity provider (IdP), and publishes its
-    public keys.
+"""HTTP entry point of the Leastward issuer.
+
+The issuer, deployed by the gateway operator beside the gateway, issues Biscuit
+tokens to MCP (Model Context Protocol) clients through the MCP authorization
+flow (OAuth 2.1), signs users in at the operator's identity provider (IdP) and
+publishes its public keys.
 
 Implementation details:
     - `GET /jwks.json` (`handle_jwks`): the issuer's public keys.

@@ -1,7 +1,8 @@
 /**
- * Intention:
- *   Form that limits how many times the token may call one tool: a budget
- *   (`max_calls`), counted by the server over all calls with the token.
+ * Form that limits how many times the token may call one tool.
+ *
+ * The limit is a budget (`max_calls`), counted by the server over all calls
+ * with the token.
  *
  * Implementation details:
  *   - the limit is a whole number, parsed with `parseCount`; a parse error

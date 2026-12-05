@@ -1,17 +1,16 @@
-"""
-Intention:
-    A Google ADK (Agent Development Kit) root agent that delegates work to
-    pre-configured sub-agents, each holding a Biscuit token narrowed
-    (attenuated) from the root's token, for one server behind an Leastward
-    MCP (Model Context Protocol) gateway (`../../../../../deployments/gateway`).
-    - static narrowing: the sub-agents and their tool policies are defined
-      in `subagents.json` (reader / writer for the `notes` server); each gets
-      the root token with one caveat block appended.
+"""Google ADK root agent delegating to sub-agents with attenuated tokens.
+
+A Google ADK (Agent Development Kit) root agent for one server behind a
+Leastward MCP (Model Context Protocol) gateway; each of its pre-configured
+sub-agents holds a Biscuit token narrowed (attenuated) from the root's.
+
+Implementation details:
+    - static narrowing: the sub-agents and their tool policies are defined in
+      `subagents.json` (reader / writer for the `notes` server); each gets the
+      root token with one caveat block appended.
     - dynamic narrowing: when delegating, the root agent may pass extra
       policies; one more caveat block is appended on top of the sub-agent's
       token, for that task only.
-
-Implementation details:
     - the root agent has no MCP tools: its only tool is
       `delegate(agent_name, task, policies)`, which runs the sub-agent once
       (`gateway_tokens.run_sub_agent`) and returns its final answer.

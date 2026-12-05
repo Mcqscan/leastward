@@ -1,10 +1,9 @@
-"""
-Intention:
-    Sign users in at the operator's identity provider (IdP) during an
-    authorization request: the issuer is an OpenID Connect client
-    (authorization code, confidential client) of the IdP, maps the ID
-    token's `sub` to the token's `user` fact and a configurable groups claim
-    to the groups of the rights policy, and keeps no IdP token.
+"""Sign users in at the operator's identity provider (IdP).
+
+Runs during an authorization request: the issuer is an OpenID Connect client
+(authorization code, confidential client) of the IdP, maps the ID token's `sub`
+to the token's `user` fact and a configurable groups claim to the groups of the
+rights policy, and keeps no IdP token.
 
 Implementation details:
     - Authlib's Starlette client (`authlib.integrations.starlette_client`)

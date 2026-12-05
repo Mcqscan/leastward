@@ -1,8 +1,7 @@
-"""
-Intention:
-    Unit tests for budgets (`TotalAtMost`, `MaxCalls`) on the resource
-    server's side (`rs.decide_call` with `has_ledger`), across a token's
-    descendants, and in the compiler, the JSON form and listings.
+"""Unit tests for budgets (`TotalAtMost`, `MaxCalls`).
+
+On the resource server's side (`rs.decide_call` with `has_ledger`), across
+a token's descendants, and in the compiler, the JSON form and listings.
 
 Implementation details:
     - a throwaway `KeyPair()` signs the tokens, as the issuer builds them

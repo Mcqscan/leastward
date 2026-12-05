@@ -1,12 +1,10 @@
 """JSON form of the caveat model, for APIs and UIs.
 
-Intention:
-    Define a JSON format for tool policies, so clients in any language can
-    send them to a Python service (e.g. the Studio API), which parses
-    them here; and tell those clients which constraints make sense for each
-    argument of a tool's `inputSchema`, which ones are suggested (the
-    argument list, section 11.4 of the profile), and which arguments look
-    sensitive but are left unconstrained.
+The JSON format of tool policies (chapter 11 of the profile), so clients in any
+language can send them to a Python service (e.g. the Studio API), which parses
+them here; and, for each argument of a tool's `inputSchema`, the constraints
+that make sense, the suggested ones (the argument list, section 11.4), and the
+arguments that look sensitive but are left unconstrained.
 
 Implementation details:
     - every function wraps the core library, in Rust (`leastward._core`,

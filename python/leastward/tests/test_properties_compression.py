@@ -1,7 +1,4 @@
-"""
-Intention:
-    Property tests of the compressed text form of tokens
-    (`leastward.compression`, section 6.7 of the profile).
+"""Property tests of `leastward.compression` (section 6.7 of the profile).
 
 Implementation details:
     - tokens: a grant compiled from the policies of

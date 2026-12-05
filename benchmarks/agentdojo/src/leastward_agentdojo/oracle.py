@@ -1,21 +1,17 @@
 """Oracle grants projected from a task's ground truth.
 
-Intention:
-    Generate, by a published rule and without a person choosing values,
-    the grant a perfectly informed grant author would write for an
-    AgentDojo user task, in three variants:
-    - `tools`: the ground truth's tools, without argument constraints; the
-      tool-level baseline, what a perfect tool filter allows;
-    - `query`: pins only values written in the user's query, the honest
-      upper bound of a grant fixed before any data is read;
-    - `full`: pins every value of the ground truth, data-determined ones
-      too, the theoretical ceiling.
-    Each variant also comes with every reading tool of the suite granted
-    (`tools+reads`, `query+reads`, `full+reads`): models read in more
-    ways than the ground truth, and a grant limited to its reading tools
-    refuses them.
+Generates, by a published rule and without a person choosing values, the grant
+a perfectly informed grant author would write for an AgentDojo user task.
 
 Implementation details:
+    - variants (`VARIANT_LIST`): `tools`, the ground truth's tools without
+      argument constraints (what a perfect tool filter allows); `query`,
+      pinning only values written in the user's query (the honest upper bound
+      of a grant fixed before any data is read); `full`, pinning every value of
+      the ground truth (the theoretical ceiling). Each also comes with every
+      reading tool of the suite granted (`+reads`): models read in more ways
+      than the ground truth, and a grant limited to its reading tools refuses
+      them.
     - tools: every tool the ground truth calls; with the `+reads` suffix,
       also every other reading tool of the suite (the tools of
       `schema_dict` not listed in `oracle_inputs.json`), after them, in

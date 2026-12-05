@@ -1,10 +1,8 @@
-"""
-Intention:
-    Tests of the gateway in front of MCP (Model Context Protocol)
-    servers on revisions before 2026-07-28, reached through the
-    `initialize` handshake when their `protocol_versions` list handshake
-    revisions (`upstream_handshake`): startup, discovery and the tool list,
-    agent sessions, and the translation of requests and responses.
+"""Tests of the gateway in front of servers on revisions before 2026-07-28.
+
+The servers are MCP (Model Context Protocol) servers reached through the
+`initialize` handshake (`upstream_handshake`), their `protocol_versions`
+listing handshake revisions.
 
 Implementation details:
     - the older server is the SDK 2.3 upstream of `tests/conftest.py`

@@ -1,13 +1,10 @@
-"""
-Intention:
-    Support for MCP (Model Context Protocol) servers on revisions before
-    2026-07-28 (2025-03-26 to 2025-11-25, Streamable HTTP), when the
-    operator lists those revisions for the server (`protocol_versions`):
-    the gateway reaches them through the `initialize` handshake and keeps
-    clients on 2026-07-28. Agent requests run in server sessions the gateway
-    opens itself, one per token by default, so tokens never share
-    server-side session state. Kept apart from `upstream`, so the support
-    can be removed by deleting this module and its use in `app`.
+"""Gateway support for upstream servers on revisions before 2026-07-28.
+
+For MCP (Model Context Protocol) servers on 2025-03-26 to 2025-11-25
+(Streamable HTTP) whose `protocol_versions` list those revisions: the gateway
+reaches them through the `initialize` handshake and keeps clients on
+2026-07-28. Agent requests run in server sessions the gateway opens itself, one
+per token by default, so tokens never share server-side session state.
 
 Implementation details:
     - `HandshakeUpstream` extends `upstream.Upstream` through its extension
@@ -38,6 +35,8 @@ Implementation details:
     - requests and responses are translated between 2026-07-28 and the
       session's revision in `forward` (`_translate_request`,
       `_read_response`, `_translate_response`).
+    - kept apart from `upstream`, so the support can be removed by deleting
+      this module and its use in `app`.
 
 Usage tips:
     upstream = HandshakeUpstream(config.server_by_name_dict["orders"])

@@ -1,7 +1,6 @@
-"""
-Intention:
-    Tests of the load test bench. The service level test starts the stub
-    upstream and the gateway.
+"""Tests of the load test bench.
+
+The service-level test starts the stub upstream and the gateway.
 
 Implementation details:
     - no timing assertions: `two_blocks` sits at the limit and is not

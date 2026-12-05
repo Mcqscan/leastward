@@ -1,7 +1,4 @@
-"""
-Intention:
-    Tests of `generate_vectors.py --compare`, the summary of vector changes
-    for pull request descriptions.
+"""Tests of `generate_vectors.py --compare`, the summary of vector changes.
 
 Implementation details:
     - the script is loaded by path (`scripts/` is not a package).

@@ -5,15 +5,13 @@
 # [tool.uv.sources]
 # leastward = { path = "../../python/leastward", editable = true }
 # ///
-"""
-Intention:
-    Check that a running Leastward demo works end to end, the way an MCP
-    (Model Context Protocol) client and a user would use it: discovery at
-    the server's endpoint, sign-in at Keycloak, consent, token, then calls
-    the token allows and calls it refuses, against one notes server of the
-    demo: `notes` (2026-07-28) or `notes_2025` (2025-11-25, behind the
-    gateway's translation), both through the gateway, or `notes_embedded`
-    (embedded mode, no gateway).
+"""End-to-end check of a running Leastward demo.
+
+Uses the demo as an MCP (Model Context Protocol) client and a user would:
+discovery at the server's endpoint, sign-in at Keycloak, consent, token, then
+calls the token allows and calls it refuses, against one notes server: `notes`
+(2026-07-28) or `notes_2025` (2025-11-25, behind the gateway's translation),
+both through the gateway, or `notes_embedded` (embedded mode, no gateway).
 
 Implementation details:
     - the checks and their expected results are listed in `run`; the
@@ -29,12 +27,9 @@ Implementation details:
 
 Usage tips:
     # from the repository root, with the demo running
-    uv run demo/scripts/smoke_test.py
-    uv run demo/scripts/smoke_test.py --user bob   # bob may also be granted
-                                                      # notes_list and notes_get
+    uv run demo/scripts/smoke_test.py --wait 180   # right after compose up
     uv run demo/scripts/smoke_test.py --server notes_2025   # the older server
     uv run demo/scripts/smoke_test.py --server notes_embedded   # no gateway
-    uv run demo/scripts/smoke_test.py --wait 180   # right after compose up
 """
 
 import argparse

@@ -1,13 +1,10 @@
-"""
-Intention:
-    Embedded mode: let an MCP (Model Context Protocol) server built with the
-    MCP Python SDK (`MCPServer`) verify Leastward Biscuit tokens and authorize
-    its own tool calls, without a gateway in front of it, with the same
-    behaviour as the gateway. The server is the OAuth resource server: it
-    publishes protected resource metadata naming the issuer, verifies the
-    token of every request, lists only the tools the token allows, refuses
-    calls the token denies before the tool runs, and gives tool handlers the
-    verified token and its `user` (e.g. to serve that user's data).
+"""Embedded mode: Leastward authorization inside the server, without a gateway.
+
+Lets an MCP (Model Context Protocol) server built with the MCP Python SDK
+(`MCPServer`) authorize its own tool calls as the gateway does. The server is
+the OAuth resource server: it publishes protected resource metadata, verifies
+every request's token, lists only the tools the token allows, refuses denied
+calls before the tool runs, and gives tool handlers the verified token.
 
 Implementation details:
     - built on the SDK's resource server support: `ServerAuthorization`

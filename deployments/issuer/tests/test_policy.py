@@ -1,6 +1,4 @@
-"""
-Intention:
-    Tests for the operator rights policy and its `RightsPolicyError`s.
+"""Tests for the operator rights policy and its `RightsPolicyError`s.
 
 Implementation details:
     - policy files are written to the pytest `tmp_path`.

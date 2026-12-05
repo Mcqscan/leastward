@@ -1,11 +1,9 @@
-"""
-Intention:
-    Shared steps of the browser tests of the Leastward demo: start an
-    authorization at the issuer as the pre-registered `demo-cli` client,
-    sign in at Keycloak and drive the consent page (Studio) in a real
-    browser, catch the redirect back to the client, exchange the code for a
-    token, and call a demo MCP (Model Context Protocol) server directly
-    with that token.
+"""Shared steps of the browser tests of the Leastward demo.
+
+Starts an authorization at the issuer as the pre-registered `demo-cli` client,
+signs in at Keycloak and drives the consent page (Studio) in a real browser,
+catches the redirect back to the client, exchanges the code for a token, and
+calls a demo MCP (Model Context Protocol) server directly with that token.
 
 Implementation details:
     - the demo's public URLs are fixed by `demo/compose.yaml`: issuer

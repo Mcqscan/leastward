@@ -1,9 +1,6 @@
 """Tests of the oracle projection.
 
-Intention:
-    Check the projection rules of `leastward_agentdojo.oracle`, and the
-    notes it writes, on small hand-made ground truths, without loading
-    AgentDojo suites.
+Runs on small hand-made ground truths, without loading AgentDojo suites.
 
 Implementation details:
     - schemas are minimal JSON Schemas of the shape AgentDojo's pydantic

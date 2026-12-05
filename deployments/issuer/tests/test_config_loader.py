@@ -1,6 +1,4 @@
-"""
-Intention:
-    Tests for loading the issuer configuration and for its `ConfigError`s.
+"""Tests for loading the issuer configuration and its `ConfigError`s.
 
 Implementation details:
     - starts from the `config_dict` fixture of `tests/conftest.py` and breaks

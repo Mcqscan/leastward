@@ -1,10 +1,9 @@
 """leastward_gateway package root.
 
-Intention:
-    Root package of the `leastward-gateway` Python project, managed with uv:
-    an MCP (Model Context Protocol) gateway that authorizes tool calls with
-    `leastward` Biscuit tokens. It is deployed by the operator of one or
-    several MCP servers, in front of them, as their only entry point.
+Root package of the `leastward-gateway` uv project: an MCP (Model Context
+Protocol) gateway that authorizes tool calls with `leastward` Biscuit tokens.
+The operator of one or several MCP servers deploys it in front of them, as
+their only entry point.
 
 Implementation details:
     - src layout (`src/leastward_gateway`), built with the `uv_build` backend.

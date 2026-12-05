@@ -1,10 +1,8 @@
-"""
-Intention:
-    Tests that a defect of the native core cannot get past the callers'
-    `except Exception` handlers: a Rust panic in any call of the package
-    raises `leastward.InternalError`, an `Exception` (pyo3's own
-    `PanicException` is a `BaseException`); and inputs that used to panic or
-    crash no longer do.
+"""Tests that a panic of the native core cannot escape `except Exception`.
+
+A Rust panic in any call of the package raises `leastward.InternalError`,
+an `Exception` (pyo3's own `PanicException` is a `BaseException`); inputs
+that used to panic or crash no longer do.
 
 Implementation details:
     - `_core._panic_for_tests` panics inside a guarded entry point: the

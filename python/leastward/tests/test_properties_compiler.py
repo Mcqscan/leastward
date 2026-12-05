@@ -1,8 +1,7 @@
-"""
-Intention:
-    Property tests of the JSON form of policies and of the compiler
-    (chapters 5, 6 and 11 of the profile): generated policies, compiled
-    into blocks, authorized by Biscuit against generated calls.
+"""Property tests of the JSON form of policies and of the compiler.
+
+Generated policies (chapters 5, 6 and 11 of the profile), compiled into
+blocks and authorized by Biscuit against generated calls.
 
 Implementation details:
     - one tool with a schema holding every kind of argument (strings,

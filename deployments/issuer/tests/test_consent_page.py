@@ -1,6 +1,4 @@
-"""
-Intention:
-    Tests for serving the built consent page.
+"""Tests for serving the built consent page.
 
 Implementation details:
     - a fake build (`index.html`, `assets/app.js`) is written to the pytest

@@ -1,9 +1,7 @@
-"""
-Intention:
-    A small sample MCP (Model Context Protocol) server for the Leastward
-    demo: in-memory notes behind the gateway, with the tool names the
-    recipes use (`notes_list`, `notes_get`, `notes_create`,
-    `notes_update`, `notes_delete`, `notes_share`).
+"""Sample MCP (Model Context Protocol) server of the demo, behind the gateway.
+
+In-memory notes, with the tool names the integrations use (`notes_list`,
+`notes_get`, `notes_create`, `notes_update`, `notes_delete`, `notes_share`).
 
 Implementation details:
     - MCP SDK `MCPServer`, Streamable HTTP at `/mcp`, protocol revision

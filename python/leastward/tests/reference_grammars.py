@@ -1,10 +1,9 @@
-"""
-Intention:
-    Reference predicates of the strict grammars behind the typed string
-    constraints (email addresses and lists, URLs, paths beneath a root,
-    names under a prefix), written from the profile's text without regular
-    expressions, for the differential tests (`test_grammars.py`,
-    `test_properties_grammars.py`) and the reference evaluator.
+"""Reference predicates of the strict grammars of typed string constraints.
+
+Email addresses and lists, URLs, paths beneath a root and names under a
+prefix, written from the profile's text without regular expressions, for
+the differential tests (`test_grammars.py`, `test_properties_grammars.py`)
+and the reference evaluator.
 
 Implementation details:
     - independent of the implementation: nothing here imports `leastward`

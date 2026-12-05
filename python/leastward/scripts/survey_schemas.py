@@ -1,15 +1,14 @@
-"""
-Intention:
-    Survey the `inputSchema`s of public MCP (Model Context Protocol)
-    servers, to check that the schema normalisation of `leastward` (local
-    `$ref` inlining, nullable unions collapsed) types the arguments of the
-    tools in use, and which JSON Schema keywords it ignores appear in them.
-    The official MCP registry lists servers but not their tools, so the
-    script samples the registry's remote servers and asks each one for
-    `tools/list`; then it counts the keywords present and how many
-    arguments are typed before and after normalisation.
+"""Survey the `inputSchema`s of public MCP (Model Context Protocol) servers.
+
+Checks that the schema normalisation of `leastward` (local `$ref` inlining,
+nullable unions collapsed) types the arguments of the tools in use: counts the
+JSON Schema keywords present, those it ignores included, and how many arguments
+are typed before and after normalisation.
 
 Implementation details:
+    - the official MCP registry lists servers but not their tools, so the
+      script samples the registry's remote servers and asks each one for
+      `tools/list`.
     - two steps, so that the analysis can be rerun without the network:
       - `fetch`: samples the registry's remote servers and probes them
         (`get_candidate_list`, `probe_server`). One JSON line per probed

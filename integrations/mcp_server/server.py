@@ -1,9 +1,8 @@
-"""
-Intention:
-    Recipe: an MCP (Model Context Protocol) server built with the MCP Python
-    SDK that verifies Leastward Biscuit tokens and authorizes its own calls
-    (embedded mode, no gateway), and serves each user their own data: a
-    to-do list per token `user`.
+"""Recipe: an embedded-mode MCP server serving each user their own to-dos.
+
+Built with the MCP (Model Context Protocol) Python SDK, it verifies Leastward
+Biscuit tokens and authorizes its own calls, without a gateway; each token
+`user` has its own to-do list.
 
 Implementation details:
     - the Leastward wiring is `make_server`'s first and last lines:

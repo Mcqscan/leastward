@@ -1,6 +1,4 @@
-"""
-Intention:
-    Tests for `leastward.sessions.sessions.get_session_key`.
+"""Tests for `leastward.sessions.sessions.get_session_key`.
 
 Implementation details:
     - tokens are raw Datalog signed with a throwaway `KeyPair()`.

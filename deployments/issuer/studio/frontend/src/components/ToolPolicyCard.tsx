@@ -1,9 +1,10 @@
 /**
- * Intention:
- *   Card for one tool the user is granted: allow or disallow it for the
- *   client (caveat block of the issued token), and when allowed, list its
- *   constraints (removable), offer the form to add more, and the form that
- *   limits the number of calls (`max_calls`, a budget).
+ * Card for one tool the user is granted.
+ *
+ * Allows or disallows the tool for the client (caveat block of the issued
+ * token); when allowed, lists its constraints (removable) and offers the form
+ * to add more and the form that limits the number of calls (`max_calls`, a
+ * budget).
  *
  * Implementation details:
  *   - the policy (or null when the tool is not allowed) lives in the

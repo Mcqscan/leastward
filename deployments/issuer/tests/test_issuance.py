@@ -1,6 +1,4 @@
-"""
-Intention:
-    Tests for token issuance.
+"""Tests for token issuance.
 
 Implementation details:
     - calls are authorized as the gateway does: `ts.authorize_call` /

@@ -1,12 +1,10 @@
-"""
-Intention:
-    The issuer's OAuth 2.1 authorization server, as MCP (Model Context
-    Protocol) clients expect it: authorization code + PKCE for public clients,
-    one token per server, behind the gateway or embedded (RFC 8707
-    `resource`), `iss` in the
-    authorization response (RFC 9207), server metadata (RFC 8414), and
-    clients that are pre-registered or identified by a Client ID Metadata
-    Document (CIMD).
+"""The issuer's OAuth 2.1 authorization server.
+
+Built as MCP (Model Context Protocol) clients expect it: authorization code +
+PKCE for public clients, one token per server, behind the gateway or embedded
+(RFC 8707 `resource`), `iss` in the authorization response (RFC 9207), server
+metadata (RFC 8414), and clients that are pre-registered or identified by a
+Client ID Metadata Document (CIMD).
 
 Implementation details:
     - routes: `GET /.well-known/oauth-authorization-server`

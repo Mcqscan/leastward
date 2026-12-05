@@ -1,4 +1,11 @@
-"""
+"""Tool schemas, argument projection and the authorizer of tool calls.
+
+Projects the arguments of an MCP (Model Context Protocol) `tools/call` into the
+`mcp:*` Datalog facts of the profile (chapters 2 to 4), against the tool's
+`inputSchema`, and authorizes calls and listings of a verified Biscuit token
+with them (chapter 7). Key selection and revocation belong to the request
+layer.
+
 Implementation details:
     - public API, defined first in decreasing order of expected use:
       `parse_request_body`, `read_call_params`, `holds_surrogate`,

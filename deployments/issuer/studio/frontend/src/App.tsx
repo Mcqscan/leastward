@@ -1,12 +1,11 @@
 /**
- * Intention:
- *   Consent page of Leastward, served by the issuer at `/consent?request=<id>`
- *   during the OAuth authorization of an MCP (Model Context Protocol)
- *   client: show who asks for what (client, gateway server, signed-in
- *   user), let the user choose which of the tools their organisation grants
- *   them the client may call, with which argument constraints and budgets
- *   (a total over calls, a number of calls) and for how long, preview and
- *   dry-run the result, then approve or deny.
+ * Consent page of Leastward, served by the issuer at `/consent?request=<id>`.
+ *
+ * Shown during the OAuth authorization of an MCP (Model Context Protocol)
+ * client: shows who asks for what (client, gateway server, signed-in user),
+ * lets the user choose which of the tools their organisation grants them the
+ * client may call, with which argument constraints and budgets and for how
+ * long, previews and dry-runs the result, then approves or denies.
  *
  * Implementation details:
  *   - the request comes from the consent API (`fetchConsentRequest`); when

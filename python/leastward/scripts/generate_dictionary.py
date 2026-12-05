@@ -1,11 +1,10 @@
-"""
-Intention:
-    Build the preset dictionary of the compressed token form
-    (`leastward.compression`): the bytes a raw DEFLATE stream of a token
-    is compressed against, a file of the profile,
-    `spec/compression/dictionary_<N>.bin`. Built once per version of the
-    compressed form, then frozen (section 6.7 of the profile): the script
-    writes a new version only and refuses to overwrite an existing file.
+"""Build the preset dictionary of the compressed token form.
+
+Writes `spec/compression/dictionary_<N>.bin`, a file of the profile: the bytes
+a raw DEFLATE stream of a token is compressed against
+(`leastward.compression`). Built once per version of the compressed form, then
+frozen (section 6.7 of the profile): the script writes a new version only and
+refuses to overwrite an existing file.
 
 Implementation details:
     - content: the serialized blocks of a skeleton token

@@ -1,9 +1,9 @@
 /**
- * Intention:
- *   Test the user's choices against one tool call before approving: pick
- *   any tool the user is granted (including tools not ticked), enter its
- *   arguments as JSON, and see whether the call would be allowed or denied,
- *   why, and which facts were projected from the call.
+ * Dry run of the user's choices on one tool call, before approving.
+ *
+ * The user picks any tool they are granted (ticked or not), enters its
+ * arguments as JSON, and sees whether the call would be allowed or denied,
+ * why, and which facts were projected from the call.
  *
  * Implementation details:
  *   - the issuer authorizes the call as the gateway would, against the real

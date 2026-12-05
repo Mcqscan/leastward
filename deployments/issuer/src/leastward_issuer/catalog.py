@@ -1,9 +1,9 @@
-"""
-Intention:
-    Provide the MCP (Model Context Protocol) tool descriptions of the servers
-    the issuer grants: read through the gateway, or from embedded servers
-    directly, with the catalog tokens of section 9.1 of the profile, or,
-    for development and tests, from a file of inline `tools/list` results.
+"""Tool descriptions of the servers the issuer grants.
+
+The MCP (Model Context Protocol) tool descriptions are read through the
+gateway, or from embedded servers directly, with the catalog tokens of section
+9.1 of the profile, or, for development and tests, from a file of inline
+`tools/list` results.
 
 Implementation details:
     - moved from Studio's `tool_catalog.py`, without the

@@ -1,11 +1,10 @@
-"""
-Intention:
-    Use functions decorated with `leastward.functions.ward` as Google ADK
-    (Agent Development Kit) tools: each call the model makes is authorized
-    against a Biscuit token held by the harness, never by the model, and a
-    refused call comes back to the model as a tool result with the reason,
-    so it can correct the call or explain the refusal, as with the gateway's
-    `isError` results.
+"""Leastward functions as Google ADK (Agent Development Kit) tools.
+
+Wraps functions decorated with `leastward.functions.ward`: each call the model
+makes is authorized against a Biscuit token held by the harness, never by the
+model, and a refused call comes back to the model as a tool result with the
+reason, so it can correct the call or explain the refusal, as with the
+gateway's `isError` results.
 
 Implementation details:
     - `bind_token(function, get_token)` wraps a decorated function as an

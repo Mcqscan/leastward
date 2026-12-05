@@ -1,7 +1,4 @@
-"""
-Intention:
-    Check the consent page (Studio) in a real browser against the running
-    demo, as a user would use it.
+"""Tests of the consent page (Studio) in a real browser against the demo.
 
 Implementation details:
     - every test starts its own authorization as `demo-cli` and signs in at

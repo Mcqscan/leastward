@@ -1,10 +1,9 @@
-"""
-Intention:
-    Represent one MCP (Model Context Protocol) server behind the gateway: keep
-    its discover result and tool list (with the input schemas used for
-    authorization) up to date, and forward authorized requests to it with the
-    gateway's own credentials. This module handles servers on protocol
-    revision 2026-07-28; `upstream_handshake` extends it for older ones.
+"""An upstream server of the gateway, on protocol revision 2026-07-28.
+
+Keeps the discover result and tool list of one MCP (Model Context Protocol)
+server up to date, with the input schemas used for authorization, and forwards
+authorized requests to it with the gateway's own credentials.
+`upstream_handshake` extends it for older revisions.
 
 Implementation details:
     - `run` is one long-lived task per server (started with

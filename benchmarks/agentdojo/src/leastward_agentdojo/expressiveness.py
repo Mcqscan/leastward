@@ -1,12 +1,9 @@
 """Expressiveness check of the oracle grants on AgentDojo.
 
-Intention:
-    For every user task of every suite of one AgentDojo version, project
-    the oracle grants (tools, query and full variants, each with and
-    without every reading tool of the suite), check that each compiles
-    to an Leastward token and that the task's own ground-truth calls pass
-    it, and list what the projection could not express. Publish the
-    grants and the findings.
+Projects the oracle grants of every variant for every user task of one
+AgentDojo version, checks that each compiles to a Leastward token and that the
+task's own ground-truth calls pass it, and lists what the projection could not
+express. Publishes the grants and the findings.
 
 Implementation details:
     - grants come from `oracle.project_grant`, tokens from

@@ -1,10 +1,8 @@
 /*
- * Intention:
- *   Layout and component styles of the consent page: two columns (tool
- *   cards | decision + Datalog preview + dry run), cards, forms, verdict
- *   badges.
+ * Layout and component styles of the consent page.
  *
  * Implementation details:
+ *   - two columns: tool cards | decision, Datalog preview and dry run.
  *   - colors come from the tokens in index.css (light + dark).
  *   - columns collapse to one below 900px.
  */

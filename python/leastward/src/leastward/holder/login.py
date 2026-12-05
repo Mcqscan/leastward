@@ -1,14 +1,10 @@
-"""
-Intention:
-    Get the Biscuit token of one MCP (Model Context Protocol) server, behind
-    a Leastward gateway or in embedded mode, through the standard MCP
-    authorization flow, inside the process of the agent that holds it:
-    discovery from the server, sign-in and consent in the browser,
-    authorization code with PKCE (Proof Key for Code Exchange) and a
-    loopback redirect (RFC 8252). Also give the holder the issuer's public
-    keys, read from its JWKS (JSON Web Key Set), to verify the token and
-    attenuate it offline. No agent framework: integrations (e.g. Google
-    ADK's) send the token from `get_access_token` themselves.
+"""Holder sign-in: get a server's Biscuit token in the agent's own process.
+
+Gets the token of one MCP (Model Context Protocol) server through the standard
+MCP authorization flow (browser sign-in and consent, authorization code with
+PKCE, Proof Key for Code Exchange, loopback redirect of RFC 8252), and the
+issuer's public keys from its JWKS (JSON Web Key Set), to verify and attenuate
+the token offline. Integrations send the token themselves.
 
 Implementation details:
     - needs the extra `leastward[client]` (`mcp`, `httpx2`).

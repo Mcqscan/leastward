@@ -1,9 +1,8 @@
 """Biscuit tokens, keys and Datalog statements, on the biscuit-auth crate.
 
-Intention:
-    The Biscuit types of the core library under biscuit-python's names, so
-    callers build, attenuate, read and authorize tokens by hand the way
-    they did with `biscuit_auth`: only the import changes.
+The Biscuit types of the core library under biscuit-python's names, so callers
+build, attenuate, read and authorize tokens by hand the way they did with
+`biscuit_auth`: only the import changes.
 
 Implementation details:
     - one class per biscuit-rust type, wrapped in the native module

@@ -1,10 +1,9 @@
-"""
-Intention:
-    Tell which tokens may share server-side session state. A gateway in
-    front of a stateful MCP (Model Context Protocol) server keeps one server
-    session per key (`get_session_key`), so that two users, or an agent and
-    the sub-agent it delegated to with an attenuated token, never act on
-    each other's session state, which the token's checks do not cover.
+"""Session keys: which tokens may share server-side session state.
+
+A gateway in front of a stateful MCP (Model Context Protocol) server keeps one
+server session per key (`get_session_key`), so that two users, or an agent and
+the sub-agent it delegated to with an attenuated token, never act on each
+other's session state, which the token's checks do not cover.
 
 Implementation details:
     - the rule lives here alone, so later rules (a child sharing its

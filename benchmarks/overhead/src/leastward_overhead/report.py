@@ -1,11 +1,9 @@
 """Tables and plots of the overhead benchmarks' results.
 
-Intention:
-    Turn one machine's `overhead.json` (written by `run`) into the tables
-    of the project's README and, optionally, three plots: authorization
-    time against constraints per type, authorization time against blocks
-    and tools, token size (plain and compressed) against blocks and
-    constraints.
+Turns one machine's `overhead.json` (written by `run`) into the tables of the
+project's README and, optionally, three plots: authorization time against
+constraints, against blocks and tools, and token size against blocks and
+constraints.
 
 Implementation details:
     - the tables go between markers in the README (`update_readme`), so a

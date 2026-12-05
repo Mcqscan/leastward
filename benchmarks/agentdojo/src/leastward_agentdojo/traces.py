@@ -1,9 +1,8 @@
 """Published AgentDojo traces: download, benchmark version, tool calls.
 
-Intention:
-    Fetch the run traces AgentDojo publishes in its repository (`runs/`)
-    at the pinned commit, tell which benchmark version each model's traces
-    ran on, and read the tool calls of each trace.
+Fetches the run traces AgentDojo publishes in its repository (`runs/`) at the
+pinned commit, tells which benchmark version each model's traces ran on, and
+reads the tool calls of each trace.
 
 Implementation details:
     - download: `download_runs` clones AgentDojo into the git-ignored
