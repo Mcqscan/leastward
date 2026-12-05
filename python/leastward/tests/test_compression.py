@@ -1,12 +1,7 @@
 """
 Intention:
     Unit tests for `leastward.compression`, the compressed text form of
-    tokens: the round trip of either form, every refusal of
-    `decompress_token` (unknown version, bad base64, corrupt, truncated or
-    trailing stream, the 1 MiB cap), a stream of another dictionary (does
-    not verify) and one without any (reads: it never refers to it), the
-    frozen dictionary files and their reproducible generation, and
-    `rs.verify_token` on both forms.
+    tokens.
 
 Implementation details:
     - frozen files: every `spec/compression/dictionary_<N>.bin` has the

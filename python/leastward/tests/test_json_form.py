@@ -1,17 +1,9 @@
 """Tests for the JSON form of the caveat model (`leastward.caveats.json_form`).
 
 Intention:
-    Check that every constraint type parses from JSON into the matching
-    caveat object, that malformed JSON raises `ValueError` (parameters the
-    typed string constraints refuse as `PolicyFormatError`), that numeric
-    bounds stay exact, that `get_argument_list()` flattens an `inputSchema`
-    into constraint targets with the right kinds, offered types (per kind,
-    item types for arrays of strings, no `forbid` on strings), `format` and
-    suggested types (by format, then name, then kind), and that
-    `get_unconstrained_argument_list()` reports the arguments with a format
-    or name suggestion and no constraint. `constraint_to_json()` gives back
-    the JSON form, with every key of the type. Refusal messages quote values,
-    keys and paths as Python's `repr` writes them.
+    Check the reading and writing of constraints and policies in their JSON
+    form, and the constraint targets `get_argument_list()` flattens an
+    `inputSchema` into.
 
 Usage tips:
     uv run pytest tests/test_json_form.py -v
@@ -137,6 +129,7 @@ def test_constraint_from_json(json_dict, expected):
     ],
 )
 def test_constraint_to_json(constraint, expected):
+    """Write every key of the type."""
     assert json_form.constraint_to_json(constraint) == expected
 
 
@@ -333,6 +326,7 @@ def get_suggestion_list(argument):
 
 
 def test_offered_types_by_kind():
+    """Item types for arrays of strings, no `forbid` on strings."""
     argument_by_path = get_argument_by_path(MAIL_SCHEMA)
     assert argument_by_path[("subject",)]["constraint_types"] == [
         "equals", "one_of", "email_in_domain", "email_list_in_domain", "url_host_in",
@@ -372,6 +366,7 @@ def test_format_is_reported():
     (("ids",), [("all_items_in", "kind"), ("max_items", "kind")]),
 ])
 def test_suggested_types(path, expected):
+    """Suggest by format, then name, then kind."""
     assert get_suggestion_list(get_argument_by_path(MAIL_SCHEMA)[path]) == expected
 
 

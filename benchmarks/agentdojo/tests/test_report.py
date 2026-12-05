@@ -1,11 +1,8 @@
 """Tests of the results tables built from replay summaries.
 
 Intention:
-    Check that `leastward_agentdojo.report` sums the rows of one grant
-    variant over models and suites, leaves out rows under a defense where
-    it should, counts attack success and utility under the default attack
-    only, and compares a defense over the models it shares with the
-    undefended traces.
+    Check the tables `leastward_agentdojo.report` builds from the rows of
+    replay summaries.
 
 Implementation details:
     - the rows are written in the shape of the replays' `summary.json`:

@@ -2,11 +2,8 @@
 Intention:
     Tests for loading the handshake revision settings of a server (servers
     on revisions before 2026-07-28): the accepted protocol revisions
-    (`protocol_versions`: default 2026-07-28, so no `handshake` settings;
-    handshake revisions kept newest first; refused when mixed, 2024-11-05,
-    unknown or empty) and the agent session settings (`session`, limits:
-    positive integers, per-user limit at most the server limit, validated
-    for 2026-07-28 servers too).
+    (`protocol_versions`) and the agent session settings. The session
+    settings are validated on 2026-07-28 servers too, which ignore them.
 
 Implementation details:
     - starts from the `config_dict` fixture of `tests/conftest.py` and

@@ -1,14 +1,7 @@
 """
 Intention:
-    Tests of the consent API: request details (client, server, user, the
-    user's rights with their constraint targets, formats and suggested
-    types, CSRF token), compile (with notices for sensitive arguments left
-    unconstrained), dry run against the real rights plus the caveat block
-    (typed constraints, the agent's reason, budgets counted as for a first
-    call), approve (code
-    redeemable at `/token`) and deny, and the protections: login session
-    required, request bound to its user, same origin only, CSRF token and
-    JSON body required on POSTs, invalid input answered with 422 / 400.
+    Tests of the consent API and its protections. The dry run decides
+    against the user's real rights plus the caveat block.
 
 Implementation details:
     - fixtures and helpers come from `tests/conftest.py`: `issuer`,

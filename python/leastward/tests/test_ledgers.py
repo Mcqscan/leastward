@@ -1,17 +1,8 @@
 """
 Intention:
-    Unit tests for `leastward.budgets`: the shipped ledgers pass the
-    conformance suite (`InMemoryLedger`: every store's cases and expiry;
-    `SqliteLedger`: those and concurrent processes), `SqliteLedger` keeps
-    its totals across instances, is unavailable when locked past its
-    timeout or unopenable, and lets other database errors propagate; and
-    `spend` / `decide_and_spend` give the final decision of a call (spent,
-    exhausted with cause `budget`, an unavailable ledger with cause
-    `ledger_unavailable`, a store's other errors propagated, calls without
-    budget or denied skipping the ledger) with one `call_decided` event
-    carrying it; `decide_and_spend_async` gives the same, spending an
-    `InMemoryLedger` on the event loop's thread and any other store in a
-    worker thread.
+    Unit tests for `leastward.budgets`: the shipped ledgers, against the
+    conformance suite and on their own, and `spend`, `decide_and_spend` and
+    `decide_and_spend_async`, which give the final decision of a call.
 
 Implementation details:
     - the SQLite ledgers of a test share one file in `tmp_path`; the process
@@ -249,6 +240,7 @@ class ThreadRecordingInMemoryLedger(InMemoryLedger):
 
 @pytest.mark.parametrize("ledger_kind", ["memory", "other"])
 def test_decide_and_spend_async_emits_the_final_decision(ledger_kind):
+    """Spend an `InMemoryLedger` on the loop's thread, others in a worker."""
     event_list = []
     emitter = audit.Emitter(audit.SERVER, "test", event_list.append)
     if ledger_kind == "memory":

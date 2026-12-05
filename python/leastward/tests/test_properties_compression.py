@@ -1,10 +1,7 @@
 """
 Intention:
     Property tests of the compressed text form of tokens
-    (`leastward.compression`, section 6.7 of the profile): any token reads
-    back from either form, `decompress_token` refuses every other string
-    with `TokenCompressionError` only, and the 1 MiB cap holds on every
-    side of it.
+    (`leastward.compression`, section 6.7 of the profile).
 
 Implementation details:
     - tokens: a grant compiled from the policies of

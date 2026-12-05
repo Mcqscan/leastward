@@ -1,13 +1,6 @@
 """
 Intention:
-    Tests for loading the issuer configuration: a valid file (keys, paths
-    resolved against the config directory, resource URI <-> server name
-    mapping, IdP secret kept out of `repr`), and the `ConfigError`s for
-    unknown keys, non-canonical URLs, signing key mistakes (none or two
-    active, duplicate ids, both or neither key source, unset variable,
-    non-Ed25519 or unreadable key), missing tool sources, invalid lifetimes,
-    unset or short session secret, unset IdP secret, bad redirect URIs,
-    duplicate clients and an invalid rights policy.
+    Tests for loading the issuer configuration and for its `ConfigError`s.
 
 Implementation details:
     - starts from the `config_dict` fixture of `tests/conftest.py` and breaks

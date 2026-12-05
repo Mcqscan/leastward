@@ -1,19 +1,11 @@
 """
 Intention:
     Tests for the schema binding: the argument summary of a tool's
-    `inputSchema` (`ts.get_argument_summary`: every path through
-    `properties`, `additionalProperties` and `items` of the normalized
-    schema, with its type set and `format`), its hash (`ts.get_schema_hash`:
-    changed by any change of a path, a type set or a format, not by
-    descriptions, `enum`, `required`, bounds or property order), the
-    `mcp:schema` fact of calls and listings, the binding check of grant
-    and caveat blocks (one alternative per `ToolPolicy`) and its
-    recognition; and drift:
-    a token compiled against one schema denies calls and listings of the
-    tool once the schema changes (other tools unaffected), the refusal
-    names the cause, `rs.is_tool_listed` raises it only when the binding
-    alone hides the tool; the argument list for planners is derived from
-    the summary.
+    `inputSchema` (`ts.get_argument_summary`), its hash
+    (`ts.get_schema_hash`), the `mcp:schema` fact of calls and listings, the
+    binding check of grant and caveat blocks (one alternative per
+    `ToolPolicy`), and drift: a token compiled against one schema denies
+    calls and listings of the tool once the schema changes.
 
 Implementation details:
     - drift is simulated by compiling against one schema and authorizing

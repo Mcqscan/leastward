@@ -4,12 +4,10 @@ Intention:
     MCP (Model Context Protocol) server: the issuer reads the server's tools
     through the gateway with its internal catalog tokens, a fake MCP client
     obtains a token through the authorization flow (fake IdP login, consent
-    API), and the gateway enforces it: only the approved tools are listed,
-    calls within the approved constraints reach the upstream server, others
-    are refused, and the token does not work on another server of the
-    gateway. The same flow with an embedded server (resource server without
-    gateway, `leastward.mcp_server`): the issuer reads its tools from it
-    directly with a catalog token, and the server enforces the token.
+    API), and the gateway enforces it. The same flow with an embedded
+    server (resource server without gateway, `leastward.mcp_server`): the
+    issuer reads its tools from it directly with a catalog token, and the
+    server enforces the token.
 
 Implementation details:
     - the upstream server and its helpers come from the gateway's

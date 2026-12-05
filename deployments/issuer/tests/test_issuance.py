@@ -1,13 +1,6 @@
 """
 Intention:
-    Tests for token issuance: the issued token verifies with the active key
-    and carries its root key id, holds the `user` fact, works only on the
-    server its resource URI names, allows calls within the user's approved
-    choices and denies the rest, lists only the approved tools, expires,
-    refuses inconsistent input (no rights, approvals outside the rights,
-    nothing approved, past or naive expiry), and emits `token_issued` audit
-    events (catalog tokens included; no token when a fail-closed sink
-    fails).
+    Tests for token issuance.
 
 Implementation details:
     - calls are authorized as the gateway does: `ts.authorize_call` /

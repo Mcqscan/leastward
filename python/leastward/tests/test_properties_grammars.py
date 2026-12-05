@@ -5,8 +5,7 @@ Intention:
     compiled pattern (Rust's `regex`), Python's `re.fullmatch` of the same
     pattern (`constraint.accepts`) and the reference predicates of
     `test_grammars.py` (written without regular expressions) agree on
-    strings mutated with arbitrary Unicode; the parameters of a pattern
-    read back from it.
+    strings mutated with arbitrary Unicode.
 
 Implementation details:
     - mutations: valid strings of `test_grammars.py` with characters

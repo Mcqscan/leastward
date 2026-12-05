@@ -1,9 +1,7 @@
 """
 Intention:
     Tests of `generate_vectors.py --compare`, the summary of vector changes
-    for pull request descriptions: mechanical fields left out, changed
-    leaves found, renames told from removals, and a run against the
-    repository's own history.
+    for pull request descriptions.
 
 Implementation details:
     - the script is loaded by path (`scripts/` is not a package).

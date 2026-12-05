@@ -13,11 +13,7 @@ Intention:
       `urllib.parse.urlsplit` and a WHATWG parser (`ada_url`) find the same
       allowed host and port and no user info (a URL without a scheme,
       once its default scheme is added); `posixpath.normpath` leaves
-      an accepted path unchanged and under the root;
-    - pattern parsers: `parse_*_pattern` reads back the parameters of every
-      pattern `build_*_pattern` writes, and nothing else;
-    - `check_pattern` refuses an invalid pattern and a sample it does not
-      match; `normalize_domain` accepts and refuses as documented.
+      an accepted path unchanged and under the root.
 
 Implementation details:
     - strategies mix structured strings (near-valid: an address, a URL, a

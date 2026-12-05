@@ -3,12 +3,7 @@ Intention:
     Verify that the main kinds of Biscuit caveats can be written against the
     `mcp:arg` facts projected by `leastward.tool_schema.tool_schema` and are
     enforced by `authorize_call()`. Each caveat type has at least one allowed
-    and one denied call: tool restriction, exact value, enum on a single
-    value, per-call integer and number caps (incl. boundary and missing
-    argument), date range, every-list-item constraint, prohibition
-    (`reject if`), expiration, stacked attenuation blocks, a conditional
-    grant in the authority block, and a cumulative budget backed by
-    server-side `spent(...)` state.
+    and one denied call.
 
 Implementation details:
     - caveats are appended as real attenuation blocks

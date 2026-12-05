@@ -1,17 +1,10 @@
 """
 Intention:
     End-to-end tests of the issuer's authorization server with a fake MCP
-    client and a fake identity provider (IdP): metadata, the full
-    authorization code + PKCE flow (authorize, IdP login, consent decision,
-    token), login session reuse, rights from IdP groups, and refusals at
-    each step: invalid client or redirect URI (no redirect), clients
-    identified by a client metadata document (CIMD: full flow, refused
-    documents and redirect URIs, token endpoint), invalid
-    authorization parameters (error redirect with `state` and `iss`), IdP
-    login failures, consent refusal, expired requests and codes, the cap on
-    requests waiting for a login (503), and token endpoint errors. Also checks the session cookie flags, the framing
-    protection headers, and CORS on the public endpoints (metadata, JWKS,
-    token).
+    client and a fake identity provider (IdP): the authorization code +
+    PKCE flow (authorize, IdP login, consent decision, token) and its
+    refusals at each step, clients identified by a client metadata document
+    (CIMD), and the headers of the public endpoints.
 
 Implementation details:
     - fixtures and helpers come from `tests/conftest.py`: `issuer` (app in a

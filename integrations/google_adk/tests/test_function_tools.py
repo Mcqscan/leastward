@@ -1,11 +1,8 @@
 """
 Intention:
     Offline tests of `leastward_adk.function_tools`, without a model: ADK
-    (Agent Development Kit) declares functions decorated with
-    `leastward.functions.ward` as their own (name, docstring, parameters,
-    `self` left out of methods), runs the calls the token allows, sync and
-    async, and turns the token's refusals into the tool's response; a
-    budget on a tool refuses the calls past its total (cause `budget`).
+    (Agent Development Kit) tools over functions decorated with
+    `leastward.functions.ward`.
 
 Implementation details:
     - tools are built as the agents build them (`FunctionTool` over
@@ -87,6 +84,7 @@ def test_declaration_of_a_method_leaves_self_out():
 
 
 def test_allowed_calls_run():
+    """Sync and async functions and methods alike."""
     assert run(transfer, {"to": "bob", "amount": 3}) == "3 to bob"
     assert run(send_report, {"email": "a@example.com"}) == "sent to a@example.com"
     assert run(Account("a").withdraw, {"amount": 5}) == "a: 5"

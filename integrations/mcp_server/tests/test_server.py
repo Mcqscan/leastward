@@ -1,8 +1,6 @@
 """
 Intention:
-    Tests of the embedded-mode recipe (`server.py`): the to-do server serves
-    each token's user their own list, lists only granted tools, refuses
-    calls the token denies and requests without a token.
+    Tests of the embedded-mode recipe (`server.py`), a to-do server.
 
 Implementation details:
     - a throwaway `KeyPair()` stands for the issuer; tokens are built as the

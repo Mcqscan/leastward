@@ -1,8 +1,6 @@
 """
 Intention:
-    Tests for `leastward.sessions.sessions.get_session_key`: the same token
-    (also decoded again) has the same key, an attenuated token and a token
-    issued separately with the same rights have other keys.
+    Tests for `leastward.sessions.sessions.get_session_key`.
 
 Implementation details:
     - tokens are raw Datalog signed with a throwaway `KeyPair()`.
@@ -28,6 +26,7 @@ def token(key_pair):
 
 
 def test_same_token_has_same_key(token, key_pair):
+    """The same token decoded again has the same key."""
     decoded = Biscuit.from_base64(token.to_base64(), key_pair.public_key)
     assert sessions.get_session_key(decoded) == sessions.get_session_key(token)
 

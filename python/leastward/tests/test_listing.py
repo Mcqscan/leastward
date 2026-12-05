@@ -1,19 +1,8 @@
 """
 Intention:
     Tests for `leastward.resource_server.listing`, the constraint-aware tool
-    listing, and the `to_schema_fragment()` of each constraint type: the
-    description suffix and the schema keywords for every type, intersected
-    across blocks and with the server's own keywords; arguments off plain
-    `properties` get the description only; unrecognized checks and blocks
-    holding facts give the warning line instead of their constraints; the
-    audience, expiry and compiler checks of real tokens do not; parameters
-    reach the description quoted; a string value that could carry a fake
-    check is refused by the compiler, and the known limit of one carried
-    by a hand-written check; the settings (description, keywords,
-    length cap); input tools left untouched; compiling against an
-    annotated schema gives the same block; and, property-based, the
-    keywords are never stricter than the token: every call the token
-    allows validates against the annotated schema.
+    listing, and the `to_schema_fragment()` of each constraint type; and,
+    property-based, that the keywords are never stricter than the token.
 
 Implementation details:
     - tokens are built with the compiler, as the issuer and attenuating

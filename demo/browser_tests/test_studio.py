@@ -1,13 +1,7 @@
 """
 Intention:
     Check the consent page (Studio) in a real browser against the running
-    demo, as a user would use it: the tools the operator grants each user,
-    typed constraint suggestions and the notice for unconstrained sensitive
-    arguments, the refusal to approve with a constraint filled in but not
-    added, budgets (a total over calls, a call limit), the dry run, and
-    approve / deny. An approved token is then used on each demo server, to
-    see that it carries exactly what was chosen on the page, its call limit
-    counted by the server's budget ledger.
+    demo, as a user would use it.
 
 Implementation details:
     - every test starts its own authorization as `demo-cli` and signs in at
@@ -145,6 +139,7 @@ def test_dry_run_shows_the_agent_refusal(page):
 
 @pytest.mark.parametrize("server_name", SERVER_NAME_LIST)
 def test_approved_token_carries_the_choices(page, server_name):
+    """The token does exactly what was chosen, its call limit counted by the server's ledger."""
     consent, code_verifier, captured_list = open_consent(page, server_name=server_name)
     consent.allow("notes_list")
     consent.add_constraint("notes_list", "limit (integer)", "at_most", max_text="5")

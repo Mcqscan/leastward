@@ -1,9 +1,7 @@
 """Tests of the fixed inputs of the overhead benchmarks.
 
 Intention:
-    Check that every grid point is what it claims to be: the policies
-    compile (or are refused at the cost limit where expected), the allowed
-    call is allowed and the denied call denied by its last constraint.
+    Check that every grid point is what it claims to be.
 
 Implementation details:
     - decisions through `rs.decide_call`, as the benchmarks check them.

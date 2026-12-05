@@ -3,13 +3,8 @@ Intention:
     Conformance of the two deployment shapes of Leastward: the same requests
     and tokens sent to the gateway (fronting an MCP (Model Context Protocol)
     server) and to the same server in embedded mode
-    (`leastward.mcp_server.ServerAuthorization`) must get the same answers:
-    status codes, error codes, listed tools, refusal reasons, expiry,
-    audience and catalog tokens, decisions and refusal texts of the typed
-    string constraints, and the constraint-aware listing (description
-    suffix and schema keywords, none for catalog tokens, calls still
-    decided by the token). A token that works through one works through
-    the other.
+    (`leastward.mcp_server.ServerAuthorization`) must get the same answers.
+    A token that works through one works through the other.
 
 Implementation details:
     - lives with the gateway's tests because the gateway depends on the

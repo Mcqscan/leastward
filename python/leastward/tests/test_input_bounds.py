@@ -3,13 +3,10 @@ Intention:
     Tests that untrusted or careless input fails closed instead of aborting
     the process, now that the core is native code (a stack overflow or a
     failed allocation aborts, where Python raised): values nested to the
-    converter's limit (`HARD_MAX_DEPTH`, 1,000 levels) convert within a
-    1 MiB thread stack (what CPython gives threads on musl), the date search
-    of a constraint class's input included, and deeper ones are refused; a `Decimal` whose positional text would need more than
-    4,300 digits (`1E+999999999`) is refused as a bound or a constraint
-    value, and projected as an argument by its value (`out_of_range` or
-    `too_precise`), without being written out; a Biscuit term nested past
-    `MAX_TERM_DEPTH`, or cyclic, is refused.
+    converter's limit (`HARD_MAX_DEPTH`, 1,000 levels) within a 1 MiB thread
+    stack (what CPython gives threads on musl), `Decimal`s whose positional
+    text would need more than 4,300 digits (`1E+999999999`), never written
+    out, and nested or cyclic Biscuit terms.
 
 Implementation details:
     - the stack tests run in a child interpreter, so an overflow fails the
@@ -65,6 +62,7 @@ def run_in_small_thread(body):
 
 
 def test_values_at_the_depth_limit_convert_in_a_small_thread():
+    """The date search of a constraint's JSON form included."""
     output = run_in_small_thread(f"""
         for wrap in (lambda value: [value], lambda value: {{"a": value}},
                      lambda value: (value,)):

@@ -1,13 +1,8 @@
 """
 Intention:
     Tests for the parameter rule of the caveat compiler: every string it
-    writes into a block (server and tool names, argument path steps, string
-    values of `Equals`, `OneOf`, `AllItemsIn` and `Forbid`, the grant's
-    `user`, the audience URI) is refused when created if it holds `"`, `\\`
-    or a line break, also through the JSON form; with the rule, every
-    statement of a compiled block renders as one line and the block's text
-    splits exactly into its statements; and a hand-written check whose
-    string holds such a character is not recognized by the decompiler.
+    writes into a block is refused when created if it holds `"`, `\\` or a
+    line break.
 
 Implementation details:
     - one schema with a string, an integer and an array of strings; the
@@ -104,6 +99,7 @@ def test_json_form_reports_unsafe_strings_as_format_errors():
 
 
 def test_compiled_statements_render_one_per_line():
+    """Every statement is one line; the block's text splits into exactly them."""
     policy = cv.ToolPolicy(server=SERVER_NAME, tool=TOOL_NAME, constraints=[
         cv.Equals(path=["status"], value="it's; done"),
         cv.OneOf(path=["status"], values=["open", "a;b"], required=False),

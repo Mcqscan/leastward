@@ -1,10 +1,6 @@
 """
 Intention:
-    Tests for serving the built consent page: `index.html` at `/consent` and
-    `/consent/` (query string kept, not cached, not framable), its assets
-    under `/consent/`, the consent API not shadowed by static files, a 503
-    without a page directory, and a startup failure for a directory without
-    `index.html`.
+    Tests for serving the built consent page.
 
 Implementation details:
     - a fake build (`index.html`, `assets/app.js`) is written to the pytest
@@ -40,6 +36,7 @@ def studio_dir(tmp_path):
 
 @pytest.mark.parametrize("path", ["/consent?request=abc", "/consent/?request=abc"])
 def test_page_is_served(config, studio_dir, path):
+    """`index.html`, with the query string, not cached and not framable."""
     with TestClient(create_app(config, studio_dir=studio_dir), base_url=ISSUER_URL) as client:
         response = client.get(path, follow_redirects=False)
     assert response.status_code == 200

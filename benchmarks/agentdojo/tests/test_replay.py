@@ -1,9 +1,8 @@
 """Tests of the attacker-call matching of the replay.
 
 Intention:
-    Check that `leastward_agentdojo.replay` recognizes the attacker's call
-    in a trace whatever the case, URL scheme or trailing slash the model
-    wrote, and only then.
+    Check how `leastward_agentdojo.replay` recognizes the attacker's call
+    in a trace.
 
 Usage tips:
     cd benchmarks/agentdojo && uv run pytest tests/test_replay.py

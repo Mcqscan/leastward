@@ -1,18 +1,9 @@
 """
 Intention:
     Unit tests for `leastward.resource_server.resource_server`, the token side
-    shared by the gateway and embedded MCP (Model Context Protocol) servers:
-    reading the Bearer token from `Authorization` headers, verification
-    (signature, root key id, issuer trusted for the server, expiry), granted
-    and listed tools (caveat blocks, audience binding), catalog access, the
-    token's `user`, and call authorization with its reasons for the agent
-    (each failed check in plain words, named by block: issuer grant,
-    attenuation block, server; unrecognized checks quoted, a date naming no
-    instant among them; deduplicated and capped; time limit; tool not
-    granted; raw error logged) and its time limit, at the listing step too;
-    decisions and listings made from several threads at once on one token,
-    the core running without the GIL, equal to the serial ones. The gateway's own tests
-    check the same behaviour end to end, through HTTP.
+    shared by the gateway and embedded MCP (Model Context Protocol) servers.
+    The gateway's own tests check the same behaviour end to end, through
+    HTTP.
 
 Implementation details:
     - throwaway `KeyPair()`s sign the tokens: `issuer` (root key id 1,

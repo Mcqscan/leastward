@@ -1,15 +1,7 @@
 """
 Intention:
     Check, with a real model, what Claude Code makes of Leastward's answers:
-    - it reads a refusal of the gateway and adjusts its call: given a token
-      that may share notes only with addresses in `foo.com`, and asked to
-      share a note with "x@other.org, bob@foo.com", it first gets the
-      refusal, then shares the note with the address the reason allows;
-    - it reads the token's constraints in the listing: given a token that
-      allows `notes_list` only with `limit` at most 5 (required), and asked
-      to list the notes without a word about the limit, its first
-      `notes_list` call already carries a `limit` of at most 5 and is not
-      refused.
+    the gateway's refusals and the token's constraints in the listing.
 
 Implementation details:
     - marked `live` (skipped by default): it runs the `claude` CLI headless
@@ -138,6 +130,7 @@ def get_tool_call_list(output, tool_name):
 
 
 def test_claude_code_retries_within_the_allowed_domain(page, claude_path, tmp_path):
+    """Asked to share outside `foo.com` too: refused, then shares within it, as the reason says."""
     token = get_token(page, choose_share_within_domain)
     result_dict = call_tool(get_resource_uri(SERVER_NAME), token, "notes_list", {})
     note_id = result_dict["structuredContent"]["result"][0]["id"]
@@ -162,6 +155,7 @@ def test_claude_code_retries_within_the_allowed_domain(page, claude_path, tmp_pa
 
 
 def test_claude_code_first_call_fits_the_listed_limit(page, claude_path, tmp_path):
+    """`limit` at most 5 required by the token, not named in the prompt: the first call has it."""
     token = get_token(page, choose_limited_list)
 
     output = run_claude(claude_path, tmp_path, token,

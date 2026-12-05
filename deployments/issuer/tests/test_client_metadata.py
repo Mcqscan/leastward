@@ -1,10 +1,7 @@
 """
 Intention:
-    Tests of client metadata documents (CIMD) on their own: a valid document
-    becomes a client, invalid client id URLs and documents are refused, the
-    fetch refuses other statuses (redirects included) and oversized bodies,
-    the cache follows `Cache-Control`, and the SSRF guard connects only to
-    public addresses, to the address it checked.
+    Tests of client metadata documents (CIMD) on their own: resolution,
+    fetch, cache and the SSRF guard.
 
 Implementation details:
     - fixtures and helpers come from `tests/conftest.py`: `make_resolver`
