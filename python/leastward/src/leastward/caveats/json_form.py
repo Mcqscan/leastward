@@ -89,7 +89,8 @@ Implementation details:
       arrays of objects and untyped arguments are left out. The summary
       reads the normalized schema, as for compiling, so optional
       arguments rendered as nullable unions (`int | None`) and fields of
-      nested models (`$ref`) are offered.
+      nested models (`$ref`) are offered. A schema whose summary paths hold
+      more than 4,000 steps in all lists no arguments.
     - offers depend on the kind only (`CONSTRAINT_TYPES_BY_KIND`; arrays of
       strings also get `ITEM_CONSTRAINT_TYPES_BY_KIND["string"]`, checked on
       every item). `forbid` is not offered for strings: it is bypassed by a
