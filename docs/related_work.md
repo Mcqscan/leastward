@@ -11,7 +11,7 @@ This page places Leastward among projects and proposals that solve neighbouring 
 | Limits tool arguments | yes | yes | if you write the Datalog | yes, policy predicates | no | yes, CEL rules |
 | Narrowed offline by any holder | yes | yes | yes | yes | no | no |
 | Why narrowing cannot widen | every block's checks must pass | the verifier checks each child is contained in its parent | every block's checks must pass | every delegation's policy must pass | n/a | n/a |
-| Holder must prove a key per call | no, bearer token (key binding specified, not implemented) | yes, mandatory | optional, by convention | yes, the invoker signs | DPoP, if deployed | no |
+| Holder must prove a key per call | no, bearer tokens | yes, mandatory | optional, by convention | yes, the invoker signs | DPoP, if deployed | no |
 | Works with unmodified MCP clients | yes, standard MCP authorization | no, the agent signs each call with an SDK | no MCP integration | no MCP integration | yes | yes |
 | The model sees its limits before calling | yes, in the tool listing | no | no | no | no | lists filtered by tool |
 | Refusal reasons for the model | yes, defined by the profile | yes, with the value sent and the value needed | no | no | no | rule-dependent |
@@ -32,7 +32,7 @@ They narrow differently. A Tenuo child warrant must be contained in its parent: 
 
 | | Tenuo | Leastward |
 | --- | --- | --- |
-| Holder's key | a proof per call: a signature over the warrant, the tool, the arguments and a time window | bearer tokens; binding to a key specified, not implemented |
+| Holder's key | a proof per call: a signature over the warrant, the tool, the arguments and a time window | bearer tokens |
 | Delegation between agents | issuer and execution warrants, depth limit, handoffs over A2A, Temporal and MCP | narrowing by any holder; no handoff protocol |
 | Constraint types | ranges, sets, patterns, paths, URLs (SSRF checks), shell command lines, IP networks, regexes, `All`/`AnyOf`/`Not`, CEL | ranges, sets, dates, paths, URL hosts, email domains, name prefixes, list items, absence; budgets across calls (number of calls, total of an argument) |
 | Budgets | model tokens | calls and argument totals |
@@ -85,13 +85,15 @@ Gateways such as [agentgateway](https://github.com/agentgateway/agentgateway) (L
 - [AIP, Agent Identity Protocol](https://arxiv.org/abs/2603.24775): invocation-bound capability tokens for MCP and A2A.
 - [AgentCap](https://arxiv.org/abs/2611.00729): short-lived capability tokens with budgets, checked at the tool boundary through an MCP wrapper.
 
-## Model-level defences
+## Prompt-injection defences in the model
 
-Instruction hierarchies, prompt-injection classifiers and alignment training lower the chance that a model follows injected instructions. They act on whether the model follows an injection; Leastward acts on what a call may do, whether or not the model followed one. The two combine. In an offline replay of the published AgentDojo traces, task grants derived from each task's reference solution bring attack success from 17.9 % to 1.5–3.4 %, for 3 points of utility; the method and its limits (oracle grants, replay rather than live runs) are in the [benchmarks](../benchmarks/README.md).
+These defences make a model less likely to follow injected instructions:
 
-## Not done yet
+- training the model to rank instructions by their source: [the instruction hierarchy](https://arxiv.org/abs/2404.13208) (Wallace et al., 2024);
+- separating untrusted data from instructions: in the prompt, as in [Spotlighting](https://arxiv.org/abs/2403.14720) (Hines et al., 2024), or with a model fine-tuned to follow only the instruction part, as in [StruQ](https://arxiv.org/abs/2402.06363) (Chen et al., 2024) and [SecAlign](https://arxiv.org/abs/2410.05451) (Chen et al., 2024);
+- classifiers that flag injected text, such as Meta's [Llama Prompt Guard 2](https://developer.meta.com/ai/docs/model-cards-and-prompt-formats/prompt-guard/);
+- detection from the agent's behaviour: [MELON](https://arxiv.org/abs/2502.05174) (Masked re-Execution and TooL comparisON, Zhu et al., 2025) runs the agent again with the user's request masked and flags the tool calls that remain.
 
-- Tokens are bearer tokens: whoever copies one can use it until it expires. Binding to the holder's key is specified, not implemented; it is planned, with delegation between agents.
-- No revocation beyond expiry ([#78](https://github.com/Mcqscan/leastward/issues/78)).
-- Python and Rust only; a TypeScript binding is planned ([#73](https://github.com/Mcqscan/leastward/issues/73)).
-- No external security review yet.
+They act on whether the model follows an injection; Leastward acts on what a call may do, whether or not the model followed one. The two combine.
+
+[AgentDojo](https://arxiv.org/abs/2406.13352) (Debenedetti et al., 2024) is a benchmark on which many of these defences are evaluated, with baselines of its own (a tool filter, an injection detector, delimiters). In an offline replay of its published traces, task grants derived from each task's reference solution bring attack success from 17.9 % to 1.5–3.4 %, for 3 points of utility; the method and its limits (oracle grants, replay rather than live runs) are in the [benchmarks](../benchmarks/README.md).

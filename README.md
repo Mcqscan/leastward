@@ -133,7 +133,7 @@ The profile and the core library cover:
 
 ## Related work
 
-[`docs/related_work.md`](docs/related_work.md) compares Leastward with projects and proposals that solve neighbouring problems: Tenuo, the Attenuating Authorization Tokens draft, Biscuit, UCAN, CaMeL, OAuth for MCP and MCP gateways.
+[`docs/related_work.md`](docs/related_work.md) compares Leastward with projects and proposals that solve neighbouring problems: Tenuo, TokenCrumb, the Attenuating Authorization Tokens draft, Biscuit, Macaroons, UCAN, CaMeL, FIDES, OAuth for MCP, MCP gateways (agentgateway, ContextForge), and prompt-injection defences in the model (instruction hierarchy, Spotlighting, StruQ, SecAlign, Prompt Guard, MELON), with results on AgentDojo.
 
 ## Status
 
