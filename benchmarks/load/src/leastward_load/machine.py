@@ -1,19 +1,11 @@
 """Background CPU load and run metadata of the load tests.
 
-Intention:
-    Load the host on demand, without external tools, and describe the
-    machine, the CPU limits and the versions a run was made on, so results
-    can be compared.
+Loads the host on demand, without external tools, and describes the machine,
+the CPU limits and the versions a run was made on, so results can be compared.
 
 Implementation details:
-    - `burners(count)`: a context manager running `count` processes that
-      spin in a loop until it exits; with as many burners as logical CPUs,
-      every authorization competes for a core.
-    - `get_metadata`: CPU model (`/proc/cpuinfo`, else `platform`), logical
-      CPUs and the CPUs this process may run on (`sched_getaffinity`), the
-      quota of its cgroup (`cpu.max`, cgroup v2), the frequency governor,
-      OS, Python and leastward versions, the repository's commit and
-      whether its tree had changes, the date, and the caller's settings.
+    - `burners` loads the host, `get_metadata` describes the run; both use
+      the standard library only.
 
 Usage tips:
     with burners(4):
@@ -41,7 +33,11 @@ def _burn(stop_event):
 
 @contextmanager
 def burners(count):
-    """Run `count` busy processes for the duration of the block."""
+    """Run `count` busy processes for the duration of the block.
+
+    Each process spins in a loop until the block exits; with as many
+    burners as logical CPUs, every authorization competes for a core.
+    """
     stop_event = multiprocessing.Event()
     process_list = [multiprocessing.Process(target=_burn, args=(stop_event,), daemon=True)
                     for _ in range(count)]
@@ -91,7 +87,14 @@ def _get_git_state():
 
 
 def get_metadata(machine_name, settings_dict):
-    """Return the description of a run: machine, limits, versions, settings."""
+    """Return the description of a run: machine, limits, versions, settings.
+
+    CPU model (`/proc/cpuinfo`, else `platform`), logical CPUs and the CPUs
+    this process may run on (`sched_getaffinity`), the quota of its cgroup
+    (`cpu.max`, cgroup v2), the frequency governor, OS, Python and
+    leastward versions, the repository's commit and whether its tree had
+    changes, the date, and the caller's settings.
+    """
     return {
         "machine": machine_name,
         "cpu_model": _get_cpu_model(),

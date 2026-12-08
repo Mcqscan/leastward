@@ -1,30 +1,18 @@
-"""
-Intention:
-    Build the preset dictionary of the compressed token form
-    (`leastward.compression`): the bytes a raw DEFLATE stream of a token
-    is compressed against, a file of the profile,
-    `spec/compression/dictionary_<N>.bin`. Built once per version of the
-    compressed form, then frozen: the script writes a new version only and
-    refuses to overwrite an existing file.
+"""Build the preset dictionary of the compressed token form.
+
+Writes `spec/compression/dictionary_<N>.bin`, a file of the profile: the bytes
+a raw DEFLATE stream of a token is compressed against
+(`leastward.compression`). Built once per version of the compressed form, then
+frozen (section 6.7 of the profile): the script writes a new version only and
+refuses to overwrite an existing file.
 
 Implementation details:
-    - content: the serialized blocks (the `block` bytes of Biscuit's
-      `SignedBlock`, without signatures and keys, which are random) of a
-      skeleton grant block and a skeleton caveat block appended to it, for
-      one tool holding an argument of every type, with one constraint of
-      every type of the profile's catalogue, required and optional where
-      the type has the choice, an expiry, an audience check and a user.
-    - order: the caveat block first, then the grant block. DEFLATE codes
-      nearer matches shorter, and every token has a grant block.
+    - content: the serialized blocks of a skeleton token
+      (`build_dictionary`).
     - deterministic: block bytes hold no key or signature, and the values
       are fixed, so the same compiler writes the same bytes; a test
       regenerates the dictionary into a temporary directory twice and
       compares.
-    - the bytes are read from the serialized token with a minimal protocol
-      buffers reader (`get_block_bytes_list`): `Biscuit.authority` (field
-      2) and `Biscuit.blocks` (field 3) are `SignedBlock`s whose field 1 is
-      the block.
-    - at most 32 KiB, DEFLATE's window (`cp.MAX_DICTIONARY_BYTES`).
 
 Usage tips:
     # from the repository root: writes the next version, prints its SHA-256
@@ -126,7 +114,12 @@ def get_constraint_list(required):
 
 
 def build_skeleton_token():
-    """Return the skeleton token: the grant block, then one caveat block."""
+    """Return the skeleton token: the grant block, then one caveat block.
+
+    For one tool holding an argument of every type, with one constraint of
+    every type of the profile's catalogue, required and optional where the
+    type has the choice, an expiry, an audience check and a user.
+    """
     schema_by_tool_dict = {(SERVER_NAME, TOOL_NAME): SKELETON_SCHEMA}
     policy_list = [cv.ToolPolicy(server=SERVER_NAME, tool=TOOL_NAME,
                                  constraints=(get_constraint_list(True)
@@ -179,7 +172,12 @@ def _read_field_list(data):
 
 
 def get_block_bytes_list(token_bytes):
-    """Return the serialized blocks of a serialized token, authority block first."""
+    """Return the serialized blocks of a serialized token, authority block first.
+
+    A minimal protocol buffers reader: `Biscuit.authority` (field 2) and
+    `Biscuit.blocks` (field 3) are `SignedBlock`s whose field 1 is the
+    block (the `block` bytes, without signatures and keys).
+    """
     block_list = []
     for number, value in _read_field_list(token_bytes):
         if number in (2, 3):
@@ -189,7 +187,17 @@ def get_block_bytes_list(token_bytes):
 
 
 def build_dictionary():
-    """Return the dictionary bytes the current compiler writes."""
+    """Return the dictionary bytes the current compiler writes.
+
+    The serialized blocks of the skeleton token (`build_skeleton_token`),
+    without signatures and keys, which are random: the caveat block first,
+    then the grant block. DEFLATE codes nearer matches shorter, and every
+    token has a grant block.
+
+    Raises:
+        ValueError: The dictionary is over 32 KiB, DEFLATE's window
+            (`cp.MAX_DICTIONARY_BYTES`).
+    """
     grant_bytes, caveat_bytes = get_block_bytes_list(build_skeleton_token().to_bytes())
     dictionary = caveat_bytes + grant_bytes
     if len(dictionary) > cp.MAX_DICTIONARY_BYTES:

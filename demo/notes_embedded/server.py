@@ -1,11 +1,9 @@
-"""
-Intention:
-    The Leastward demo's notes MCP (Model Context Protocol) server in embedded
-    mode: no gateway in front of it, it verifies the Biscuit tokens of the
-    demo's issuer and authorizes its own calls (`leastward.mcp_server`), and
-    keeps notes per user, the token's `user`. Same tools as the gateway's
-    notes server (`notes_list`, `notes_get`, `notes_create`, `notes_update`,
-    `notes_delete`, `notes_share`; notes have an optional `url`).
+"""The demo's notes MCP (Model Context Protocol) server in embedded mode.
+
+No gateway in front of it: it verifies the Biscuit tokens of the demo's issuer,
+authorizes its own calls (`leastward.mcp_server`) and keeps notes per user, the
+token's `user`. Same tools as the gateway's notes server; notes have an
+optional `url`.
 
 Implementation details:
     - MCP SDK `MCPServer`, Streamable HTTP at `/mcp`, protocol revision
@@ -23,9 +21,7 @@ Implementation details:
     - budgets of the tokens (`max_calls`, `total_at_most`) are counted in
       an `InMemoryLedger`: one process, totals lost on restart.
     - notes per user: a dict of note dicts per token `user` (the Keycloak
-      user id in the demo), lost on restart; each user's first request
-      creates one sample note. Ids are per user. A token without `user`
-      gets an error.
+      user id in the demo), lost on restart.
     - optional arguments are `int | None` / `str | None`, as in the
       gateway's notes server.
     - the bind host (`NOTES_HOST`, default `0.0.0.0`) is passed to the SDK,
@@ -58,7 +54,11 @@ def make_server(authorization):
     note_dict_by_user_dict = {}
 
     def get_note_dict():
-        """Return the notes of the token's user, creating their sample note."""
+        """Return the notes of the token's user, creating their sample note.
+
+        Each user's first request creates one sample note; ids are per
+        user. A token without `user` gets an error.
+        """
         user = get_verified_token().user
         if user is None:
             raise ValueError("the token names no user")

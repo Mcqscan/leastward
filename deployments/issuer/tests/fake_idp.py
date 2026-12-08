@@ -1,8 +1,8 @@
-"""
-Intention:
-    An in-process OpenID Connect provider standing in for the operator's
-    identity provider (IdP) in the issuer tests, served over real HTTP so the
-    issuer's OIDC client (Authlib, httpx) talks to it as to a real IdP.
+"""In-process OpenID Connect provider for the issuer tests.
+
+Stands in for the operator's identity provider (IdP), served over real HTTP so
+the issuer's OpenID Connect client (Authlib, httpx) talks to it as to a real
+IdP.
 
 Implementation details:
     - endpoints: discovery (`/.well-known/openid-configuration`), `/authorize`

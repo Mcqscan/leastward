@@ -1,82 +1,24 @@
 """Run the overhead benchmarks of the core library and write the results.
 
-Intention:
-    Measure what Leastward costs in time and size on the core library
-    alone (no model, no network, no deployment), on fixed inputs, and
-    write the results with the machine and versions they were measured
-    on:
-    - verification: `Biscuit.from_base64` with the root public key, and
-      `rs.verify_token` (with its expiry, audience and compiler checks),
-      against the number of blocks;
-    - authorization: projection alone (`ts.get_fact_list`),
-      `ts.authorize_call` allowed and denied, `rs.authorize_call` denied
-      (with the reason), `rs.decide_call` allowed and denied, against the
-      number of constraints of one type in one block (value and bound
-      types, pattern types up to the cost limit), the number of arrays of
-      strings and their items, the number of tools per grant, the number
-      of blocks;
-    - writing: `compile_grant_block`, `compile_caveat_block`, signing
-      (`.build`), attenuation (`token.append`), against tools and
-      constraints per tool;
-    - size: token bytes, base64 characters and the `Authorization: Bearer`
-      header line, plain and compressed (`leastward.compression`: bytes of
-      the DEFLATE stream, header line of the compressed form), recorded
-      with every token of the grids;
-    - compression: on the tokens of the blocks and tools grids, and on
-      grants of real tool schemas (AgentDojo's, `cases.build_agentdojo_token`,
-      which the grids' repeated shapes would flatter),
-      `compress_token`, `decompress_token` then `Biscuit.from_bytes`, the
-      plain `Biscuit.from_base64`, and `rs.verify_token` on both forms;
-      and the size a freshly generated dictionary would give on the same
-      tokens, against the frozen one: the frozen one is stale when the
-      fresh one is more than 10% better on the mean of the tokens, or on
-      any small token (one or two tools or blocks), the signal to cut a new
-      version of the compressed form;
-    - refusal: the denial reason (failed checks read back) against the
-      number of failed constraints;
-    - listing: `listing.annotate_tool_list` against tools and constraints;
-    - cost model: the measured cost of pattern constraints against the
-      profile's estimate (`PATTERN_BASE_COST`, `PATTERN_CHARACTER_COST`,
-      `MAX_PATTERN_COST`).
+Measures what Leastward costs in time and size on the core library alone (no
+model, no network, no deployment), on fixed inputs, and writes the results with
+the machine and versions they were measured on. Measures: verification,
+authorization, writing, size, compression (with the staleness check of the
+frozen dictionary), refusal, listing and the cost model.
 
 Implementation details:
     - inputs come from `cases`, timing from `harness.measure`.
-    - before timing a point, its decisions are checked: the allowed call
-      is allowed, the denied one denied by a failed check (`checks`);
-      otherwise the run stops, since its numbers would measure something
-      else.
+    - before timing a point, its decisions are checked
+      (`check_decisions`).
     - authorizations run with a time limit of 1 s (`MAX_TIME`) so the
-      curves continue past the default 20 ms (`ts.AUTHORIZER_MAX_TIME`);
-      a point whose allowed or denied `ts.authorize_call` median exceeds
-      the default is flagged `over_default_limit` (the limit bounds each
-      authorization; `rs.decide_call` runs two).
-    - pattern grids go up to the largest count the compiler accepts (its
-      cost model), add that count, then record the next one as refused
-      (`cost_limit`). Array grids stop at the first array count the
-      compiler refuses.
-    - cost model (`get_cost_model`), from the allowed `ts.authorize_call`
-      medians, slopes by least squares. Per pattern type on strings: the
-      slope against the constraint count minus the slope of `equals` (a
-      check without pattern, its projection included), against the
-      model's cost of one constraint; and, for the largest block that
-      compiles, the measured time minus the `equals` line extrapolated to
-      the same count, against the block's model cost. Per array type: the
-      slope against the items of one array minus the projection's slope,
-      against the model's cost of one item (the model charges the item
-      bound, 20, whatever the call holds). Ratios are measured over
-      model.
-    - the fresh dictionary is built by the library's generator
-      (`python/leastward/scripts/generate_dictionary.py`, loaded by path:
-      it is a script, not part of the package).
+      curves continue past the default 20 ms (`ts.AUTHORIZER_MAX_TIME`).
+    - pattern and array grids stop at the compiler's cost limit.
     - `--quick`: the first two values of each grid, `QUICK_SETTINGS`, no
       limit points; for the tests.
     - output: `<output-dir>/<machine>/overhead.json` (`metadata` and one
       list of rows per measure, plus `cost_model`); progress on stderr.
       With `--only`, the measures run are merged into the existing file of
-      the machine: they replace their earlier rows, the others are kept,
-      and `reruns` records which measures were run again, with the
-      metadata of that run (the cost model is computed again when
-      `constraints` is rerun).
+      the machine (`merge_results`).
 
 Usage tips:
     uv run python -m leastward_overhead.run --machine laptop-i7-10750h
@@ -207,6 +149,8 @@ def _decide(case, arguments_dict):
 def check_decisions(case):
     """Check the allowed call is allowed and the denied one denied by a check.
 
+    A failure stops the run, since its numbers would measure something else.
+
     Raises:
         RuntimeError: A decision is not the expected one.
     """
@@ -220,7 +164,12 @@ def check_decisions(case):
 
 
 def time_authorization(run, case):
-    """Return the authorization timings of a case whose token is built."""
+    """Return the authorization timings of a case whose token is built.
+
+    The decisions are checked first (`check_decisions`). A point whose
+    allowed or denied `ts.authorize_call` median exceeds the default limit
+    (`ts.AUTHORIZER_MAX_TIME`) is flagged `over_default_limit`.
+    """
     check_decisions(case)
 
     def authorize_denied():
@@ -265,7 +214,9 @@ def _try_build(case):
 def _get_pattern_count_list(run, constraint_type):
     """Return the counts of a pattern type: the grid up to the largest that compiles.
 
-    Then that largest count and the next one (refused), in full runs.
+    Then that largest count and the next one, in full runs; the largest is
+    computed from the compiler's cost model, and the next one is recorded
+    as refused (`cost_limit`).
     """
     max_count = cv.MAX_PATTERN_COST // cases.get_model_cost(constraint_type)
     count_list = [count for count in run.grid(CONSTRAINT_COUNT_LIST) if count <= max_count]
@@ -299,7 +250,10 @@ def measure_constraints(run):
 
 
 def measure_arrays(run):
-    """Authorization against arrays of strings (and address lists) and their items."""
+    """Authorization against arrays of strings (and address lists) and their items.
+
+    Each type's grid stops at the first array count the compiler refuses.
+    """
     row_list = []
     for constraint_type in cases.ARRAY_TYPE_LIST:
         for array_count in run.grid(ARRAY_COUNT_LIST):
@@ -464,7 +418,11 @@ def measure_listing(run):
 
 
 def load_fresh_dictionary():
-    """Return the dictionary the library's generator writes for the current compiler."""
+    """Return the dictionary the library's generator writes for the current compiler.
+
+    The generator (`python/leastward/scripts/generate_dictionary.py`) is
+    loaded by path: it is a script, not part of the package.
+    """
     spec = importlib.util.spec_from_file_location("generate_dictionary",
                                                   DICTIONARY_GENERATOR_PATH)
     module = importlib.util.module_from_spec(spec)
@@ -576,7 +534,19 @@ def _divide(numerator, denominator):
 
 
 def get_cost_model(constraint_row_list, array_row_list):
-    """Compare the measured cost of patterns with the profile's cost model."""
+    """Compare the measured cost of patterns with the profile's cost model.
+
+    From the allowed `ts.authorize_call` medians, slopes by least squares.
+    Per pattern type on strings: the slope against the constraint count
+    minus the slope of `equals` (a check without pattern, its projection
+    included), against the model's cost of one constraint; and, for the
+    largest block that compiles, the measured time minus the `equals` line
+    extrapolated to the same count, against the block's model cost. Per
+    array type: the slope against the items of one array minus the
+    projection's slope, against the model's cost of one item (the model
+    charges the item bound, 20, whatever the call holds). Ratios are
+    measured over model.
+    """
     baseline_line = _get_line(_get_points(constraint_row_list, "constraints",
                                           "authorize_allowed", type="equals"))
     row_list = []
@@ -676,8 +646,10 @@ def add_derived_results(result_dict):
 def merge_results(old_dict, new_dict):
     """Return old_dict with the measures of new_dict in place of its own.
 
-    `reruns` lists the measures run again, each time with the metadata of
-    that run; the derived results are computed again.
+    The measures of old_dict not in new_dict are kept. `reruns` lists the
+    measures run again, each time with the metadata of that run; the
+    derived results are computed again (the cost model when `constraints`
+    is rerun).
     """
     merged_dict = dict(old_dict)
     merged_dict["measures"] = {**old_dict["measures"], **new_dict["measures"]}

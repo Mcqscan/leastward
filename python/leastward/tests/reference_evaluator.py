@@ -1,10 +1,9 @@
-"""
-Intention:
-    A second reading of chapter 5 of the Leastward profile, for the property
-    tests: decide whether a call passes a list of tool policies, from the
-    policies' JSON form and the call's JSON arguments, without compiling
-    anything. `test_properties_compiler.py` compares it with Biscuit's
-    decision on the compiled blocks.
+"""Reference evaluator of tool policies, from chapter 5 of the profile.
+
+Decides whether a call passes a list of tool policies, from the policies'
+JSON form and the call's JSON arguments, without compiling anything.
+`test_properties_compiler.py` compares it with Biscuit's decision on the
+compiled blocks.
 
 Implementation details:
     - written from the profile's text (sections 2.4, 4.3, 4.4, 5.4, 5.6),
@@ -13,18 +12,13 @@ Implementation details:
       instants truncated to the second, strings as they are.
     - an argument is found by its path (object members by key, array
       items by index); absent when a step is missing.
-    - per constraint (section 5.4): an absent argument passes an optional
-      constraint, `forbid`, `all_items_in`, `max_items` and `absent`, and
-      fails a required one; an explicit `null` fails every constraint but
-      `forbid`, `max_items` and `absent` (an inequality, or an evaluation
-      error, both deny). `absent` fails on any other value, object or
-      array.
+    - per constraint, absent arguments and explicit `null`s are decided as
+      section 5.4 says (an inequality, or an evaluation error, both deny).
     - typed strings are decided by the reference predicates of
       `reference_grammars.py` (written without regular expressions), with the
       parameters normalised as section 5.5 says (domains in lower case).
     - arrays of strings under a typed string constraint get the item bound
-      of section 5.6: the smallest `max_items` of the same policy on that
-      path, else `DEFAULT_MAX_ITEMS`.
+      of section 5.6.
     - unprojectable calls (section 4.5) are not decided here: callers
       check them with the projection first.
 

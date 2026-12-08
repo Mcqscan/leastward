@@ -1,10 +1,9 @@
-"""
-Intention:
-    Load and validate the gateway configuration: the gateway's public base URL,
-    the OAuth authorization server MCP (Model Context Protocol) clients get
-    tokens from, the Biscuit token issuers the gateway trusts, the MCP
-    servers it protects, and the ledger that keeps the totals of the
-    tokens' budgets.
+"""Load and validate the gateway configuration.
+
+The configuration names the gateway's public base URL, the OAuth authorization
+server MCP (Model Context Protocol) clients get tokens from, the Biscuit token
+issuers it trusts, the MCP servers it protects and the ledger that keeps the
+totals of the tokens' budgets.
 
 Implementation details:
     - JSON file:
@@ -46,17 +45,12 @@ Implementation details:
       9728). Clients compare it byte for byte with the authorization
       server's metadata, so the same canonical form is required. Its
       signing keys still need an entry in `issuers`.
-    - the protected resource metadata of a server is at
-      `<origin>/.well-known/oauth-protected-resource<path>/<server>/mcp`
-      (`GatewayConfig.get_resource_metadata_url`), where `<origin>` and
-      `<path>` split `public_base_url` (RFC 9728 inserts the well-known
-      segment between host and path).
     - `authorizer_max_time_ms` (optional, default 20, from
       `leastward.tool_schema.AUTHORIZER_MAX_TIME`): time limit of one
       authorization (a call, or one tool of a listing), a positive integer
       of milliseconds. Authorization runs on the event loop, so it pauses
       every other request meanwhile; a call that reaches it is refused
-      with a message asking for fewer items. Loaded as
+      (section 7.5 of the profile). Loaded as
       `GatewayConfig.authorizer_max_time` (a `timedelta`).
     - constraint-aware listing (`leastward.resource_server.listing`), for
       every server: `listing_constraint_description` (optional boolean,
@@ -76,15 +70,16 @@ Implementation details:
     - `budget_ledger` (optional): the ledger of the tokens' budgets
       (`total_at_most`, `max_calls`; `leastward.budgets`), one for every
       server of the gateway (its keys name the server). Without it, calls
-      of budgeted tools are refused: no in-memory ledger is chosen
-      silently. `type` is `"memory"` (`InMemoryLedger`: one gateway
-      process, totals lost on restart) or `"sqlite"` (`SqliteLedger`:
-      gateway processes of one host share the file at `path`, relative to
-      the working directory, and totals survive restarts; `timeout_seconds`,
-      optional positive number, default 5, is how long a spend waits for
-      the write lock before the ledger is unavailable). Replicas of the
-      gateway behind one URL must share one ledger, or each allows the
-      whole limit. `cleanup_seconds` (optional positive integer, default
+      of budgeted tools are refused (section 7.6 of the profile): no
+      in-memory ledger is chosen silently. `type` is `"memory"`
+      (`InMemoryLedger`: one gateway process, totals lost on restart) or
+      `"sqlite"` (`SqliteLedger`: gateway processes of one host share the
+      file at `path`, relative to the working directory, and totals
+      survive restarts; `timeout_seconds`, optional positive number,
+      default 5, is how long a spend waits for the write lock before the
+      ledger is unavailable). Replicas of the
+      gateway behind one URL must share one ledger (section 7.6 of the
+      profile). `cleanup_seconds` (optional positive integer, default
       3600) is the interval between two deletions of expired entries.
       Loaded as `GatewayConfig.budget_ledger` (`BudgetLedgerConfig`, None
       without the key); `BudgetLedgerConfig.open()` opens the ledger, at
@@ -94,10 +89,9 @@ Implementation details:
       may only grant the servers it lists, which must all be configured.
       Issuers load as `leastward.resource_server.TrustedIssuer`, the type
       the framework's token verification reads.
-    - `catalog` (optional, default false) lets the issuer's tokens use
-      `catalog(server)` and `catalog_index(true)` facts (full tool lists,
-      server list). Only issuers that need them to read tool schemas should
-      have it.
+    - `catalog` (optional, default false) trusts the issuer with catalog
+      access (section 7.2 of the profile). Only issuers that need it to
+      read tool schemas should have it.
     - the server name is the `mcp:server` value tokens are checked against and
       the first segment of its endpoint path (`/<server>/mcp`), so it is
       limited to URL-path-safe characters.
@@ -106,8 +100,9 @@ Implementation details:
       translation). It is read here, so an unset variable fails at startup.
       The token is kept out of `repr`.
     - `passthrough` (optional, default false) forwards non-tool methods
-      (resources, prompts, completion, subscriptions) to the server for any
-      verified token, unrestricted by the token's checks.
+      (resources, prompts, completion, subscriptions) to the server for a
+      token that lists at least one of its tools (section 7.4 of the
+      profile), not restricted method by method.
     - handshake revisions: servers on revisions before 2026-07-28 (the
       code in the sections marked "handshake revisions"; removing it means
       deleting those sections, `_HANDSHAKE_KEY_SET` in `_load_server` and
@@ -134,8 +129,6 @@ Implementation details:
       - the session keys are validated for 2026-07-28 servers too, where
         they have no effect, so a mistake is caught before the revision
         changes.
-    - errors raise `ConfigError` (a `ValueError`); invalid JSON raises
-      `json.JSONDecodeError`; an unreadable file raises `OSError`.
 
 Usage tips:
     config = load_config("gateway.json")
@@ -253,11 +246,19 @@ class GatewayConfig:
     budget_ledger: BudgetLedgerConfig | None = None
 
     def get_resource_uri(self, server_name):
-        """Return the canonical resource URI of a server's endpoint."""
+        """Return the canonical resource URI of a server's endpoint.
+
+        `<public_base_url>/<server>/mcp` (RFC 8707).
+        """
         return f"{self.public_base_url}/{server_name}/mcp"
 
     def get_resource_metadata_url(self, server_name):
-        """Return the URL of a server's protected resource metadata."""
+        """Return the URL of a server's protected resource metadata.
+
+        `<origin>/.well-known/oauth-protected-resource<path>/<server>/mcp`,
+        where `<origin>` and `<path>` split `public_base_url` (RFC 9728
+        inserts the well-known segment between host and path).
+        """
         parts = urlsplit(self.public_base_url)
         return (f"{parts.scheme}://{parts.netloc}/.well-known/oauth-protected-resource"
                 f"{parts.path}/{server_name}/mcp")
@@ -275,6 +276,8 @@ def load_config(path):
     Raises:
         ConfigError: The file does not have the expected structure, a key
             is invalid, or a `bearer_token_env` variable is not set.
+        json.JSONDecodeError: The file is not valid JSON.
+        OSError: The file cannot be read.
     """
     path = Path(path)
     with path.open(encoding="utf-8") as config_file:

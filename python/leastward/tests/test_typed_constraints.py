@@ -1,27 +1,16 @@
-"""
-Intention:
-    Tests for the typed string constraints of `leastward.caveats.caveats`
-    (`EmailInDomain`, `EmailListInDomain`, `UrlHostIn`, with and without a
-    default scheme, `PathBeneath`, `NamePrefix`, `MaxLength`, `MaxItems`),
-    and of `Absent` (any argument, `null` passing), compiled and authorized for
-    real: accept and refuse tables per type with adversarial inputs (comma
-    lists, display names, CR/LF, NUL, look-alike domains, confusables, user
-    info, IP literals, dot segments, sibling roots, `..` in names,
-    multi-byte strings at a byte bound, containers at an item index),
-    fail-closed behaviour (missing, `null`, numbers, containers, nested
-    arrays, a scalar in place of an array), two blocks intersecting,
-    listings unaffected, the Datalog of each type pinned (golden text), the
-    polarity of `.matches()` in compiled checks, the regex cost budget with
-    its automatic `MaxItems`, compile-time refusals (paths of the
-    wrong type, bad parameters), and the compiler version fact and check.
+"""Tests for the typed string constraints and `Absent` of the caveat model.
+
+`EmailInDomain`, `EmailListInDomain`, `UrlHostIn`, `PathBeneath`,
+`NamePrefix`, `MaxLength`, `MaxItems` and `Absent` of
+`leastward.caveats.caveats`, compiled and authorized for real, with accept
+and refuse tables of adversarial inputs per type.
 
 Implementation details:
     - the base token grants the tool with no caveats; each test appends one
       caveat block (`cv.compile_caveat_block`), so any denial comes from it.
     - `is_allowed()` maps `AuthorizationError` to False only.
     - golden texts are the compiler's output as reviewed on 2026-11-09; any
-      change to them must be reviewed again (typed_constraints_plan.md,
-      Phase 2).
+      change to them must be reviewed again.
 
 Usage tips:
     uv run pytest tests/test_typed_constraints.py -v

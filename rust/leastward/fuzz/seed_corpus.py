@@ -1,13 +1,12 @@
-"""
-Intention:
-    Seed the corpora of the fuzz targets from the profile's conformance
-    vectors, so that fuzzing starts from inputs the core reads in full
-    instead of random bytes that rarely parse: the statements of compiled
-    blocks for `decompiler`, the schemas of the vectors for `schema`, the
-    schemas with their arguments for `projection`, and the numbers of the
-    vectors as decimal text for `decimal`.
+"""Seed the corpora of the fuzz targets from the profile's conformance vectors.
+
+Fuzzing then starts from inputs the core reads in full instead of random bytes
+that rarely parse.
 
 Implementation details:
+    - targets: the statements of compiled blocks for `decompiler`, the vectors'
+      schemas for `schema`, schemas with their arguments for `projection`,
+      numbers as decimal text for `decimal`.
     - reads every `spec/vectors/<family>/<case>.json`; standard library only.
     - statements: every string that holds `check if`, split at `;` followed
       by a line feed, as blocks render; schemas: every `schema` member that

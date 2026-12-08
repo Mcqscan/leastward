@@ -1,11 +1,9 @@
-"""
-Intention:
-    Shared steps of the browser tests of the Leastward demo: start an
-    authorization at the issuer as the pre-registered `demo-cli` client,
-    sign in at Keycloak and drive the consent page (Studio) in a real
-    browser, catch the redirect back to the client, exchange the code for a
-    token, and call a demo MCP (Model Context Protocol) server directly
-    with that token.
+"""Shared steps of the browser tests of the Leastward demo.
+
+Starts an authorization at the issuer as the pre-registered `demo-cli` client,
+signs in at Keycloak and drives the consent page (Studio) in a real browser,
+catches the redirect back to the client, exchanges the code for a token, and
+calls a demo MCP (Model Context Protocol) server directly with that token.
 
 Implementation details:
     - the demo's public URLs are fixed by `demo/compose.yaml`: issuer
@@ -13,16 +11,7 @@ Implementation details:
       `/notes_2025/mcp`), `notes_embedded` `localhost:8300/mcp`.
     - nothing listens on the client's redirect URI
       (`http://127.0.0.1:8765/callback`): `catch_redirects` routes it in the
-      Playwright page, records the URL and answers a blank page.
-    - Keycloak's login form (26.x): inputs `#username` and `#password`,
-      button `#kc-login`.
-    - `ConsentPage` finds the page's parts by role, label and placeholder,
-      as a user would; the placeholders and labels are the ones of
-      `deployments/issuer/studio/frontend/src/components/AddConstraintForm.tsx`
-      and `CallLimitForm.tsx` (the call limit, `max_calls`).
-    - `call` speaks revision 2026-07-28 (sessionless, `_meta` envelope and
-      `Mcp-*` headers), as `demo/scripts/smoke_test.py` does; a stream
-      answer keeps its last `data:` line.
+      Playwright page.
 
 Usage tips:
     verifier, captured_list = start_authorization(page, "notes")
@@ -90,7 +79,10 @@ def make_pkce_pair():
 
 
 def catch_redirects(page):
-    """Route the client's redirect URI in page; return the list of URLs it receives."""
+    """Route the client's redirect URI in page; return the list of URLs it receives.
+
+    Each request to it is recorded and answered with a blank page.
+    """
     captured_list = []
 
     def handle(route):
@@ -114,7 +106,11 @@ def start_authorization(page, server_name, state="browser-test"):
 
 
 def sign_in(page, user, password=None):
-    """Fill Keycloak's login form; wait for the consent page."""
+    """Fill Keycloak's login form; wait for the consent page.
+
+    The form of Keycloak 26.x: inputs `#username` and `#password`, button
+    `#kc-login`.
+    """
     page.locator("#username").fill(user)
     page.locator("#password").fill(password or user)
     page.locator("#kc-login").click()
@@ -140,7 +136,12 @@ def exchange_code(code, code_verifier, server_name):
 
 
 def call(resource_uri, token, method, params_dict):
-    """Send one MCP request with the token; return (HTTP status, JSON-RPC message)."""
+    """Send one MCP request with the token; return (HTTP status, JSON-RPC message).
+
+    Speaks revision 2026-07-28 (sessionless, `_meta` envelope and `Mcp-*`
+    headers), as `demo/scripts/smoke_test.py` does; a stream answer keeps
+    its last `data:` line.
+    """
     body_dict = {"jsonrpc": "2.0", "id": 1, "method": method, "params": {
         **params_dict, "_meta": {"io.modelcontextprotocol/protocolVersion": PROTOCOL_VERSION,
                                  "io.modelcontextprotocol/clientCapabilities": {}}}}
@@ -173,7 +174,13 @@ def get_result_text(result_dict):
 
 
 class ConsentPage:
-    """The consent page (Studio) of one authorization request, in a Playwright page."""
+    """The consent page (Studio) of one authorization request, in a Playwright page.
+
+    Finds the page's parts by role, label and placeholder, as a user would;
+    the placeholders and labels are the ones of
+    `deployments/issuer/studio/frontend/src/components/AddConstraintForm.tsx`
+    and `CallLimitForm.tsx` (the call limit, `max_calls`).
+    """
 
     def __init__(self, page):
         self.page = page

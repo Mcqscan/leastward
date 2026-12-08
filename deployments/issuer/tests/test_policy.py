@@ -1,9 +1,4 @@
-"""
-Intention:
-    Tests for the operator rights policy: every tool without a policy file,
-    the union of `default` and the user's groups, tools the server does not
-    have, and the `RightsPolicyError`s for a malformed file and for entries
-    with argument constraints (not in v1).
+"""Tests for the operator rights policy and its `RightsPolicyError`s.
 
 Implementation details:
     - policy files are written to the pytest `tmp_path`.

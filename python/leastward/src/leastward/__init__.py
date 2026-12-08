@@ -1,8 +1,5 @@
 """leastward package root.
 
-Intention:
-    Root package of the `leastward` Python project, managed with uv.
-
 Implementation details:
     - src layout (`src/leastward`), built with maturin: the native module
       `leastward._core` is the core library, in Rust (`rust/leastward`),

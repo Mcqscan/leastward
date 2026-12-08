@@ -1,10 +1,9 @@
-"""
-Intention:
-    Shared pytest fixtures for the issuer tests: a valid configuration
-    written to a temporary directory (signing key file, inline tools file),
-    the tool schemas of that file, a fake identity provider (IdP), the
-    issuer app wired to it, helpers that play an MCP client through the
-    authorization flow, and a fake network for client metadata documents.
+"""Shared pytest fixtures of the issuer tests.
+
+They write a valid configuration to a temporary directory and run the issuer
+app against a fake identity provider (IdP); helpers play an MCP (Model Context
+Protocol) client through the authorization flow, and a fake network serves
+client metadata documents.
 
 Implementation details:
     - the configuration has one active signing key (root key id 1) read from

@@ -1,63 +1,25 @@
-"""
-Intention:
-    Authorize calls to plain Python functions with Leastward tokens, without
-    MCP (Model Context Protocol), a gateway or a server: a decorator makes a
-    function a tool of the profile, so that tokens can grant it, holders can
-    narrow it, and each call is authorized before the function's body runs.
-    - `@ward(namespace=None, name=None, token_required=True)` registers the
-      function under `(namespace, name)` and derives its `inputSchema` from
-      its signature;
-    - `function.arg("amount").at_most(10)` builds a constraint on one
-      argument (string path, or a list for nested arguments);
-    - `function.allow(*constraints)` is the function's `ToolPolicy`;
-    - `grant(*items, private_key=..., root_key_id=None)` issues a token
-      for the functions named by its items: policies, constraints (which
-      allow their function implicitly: `grant(f.arg("x").at_most(5),
-      private_key=...)`) or decorated functions (allowed without
-      constraints); `root_key_id` lets a verifier that trusts several keys
-      (`resource_server.verify_token`) pick the one to check it with;
-      `narrow_to(token, *items)` keeps only the functions named by items of
-      the same three kinds; `narrow_by(token, *constraints)` keeps every
-      granted function and adds the constraints;
-    - `with using(token): transfer(amount=3)` authorizes the plain call;
-      `transfer.call(token, amount=3)` is the explicit form. Without trusted
-      issuers, any token is checked as it is, one signed in the process
-      with a key of its own as well. `set_trusted_issuers(issuer_list)`
-      makes every call verify the token's signature first (a token or its
-      text), so only tokens of those issuers pass. A refused call
-      raises `CallDeniedError` with the reason for the caller, as the gateway
-      refuses; a call without a token raises `MissingTokenError` unless the
-      function is declared `token_required=False`.
-    - audit events of the checked calls and of the narrowings, in the shape
-      the gateway emits them, to a sink `set_audit` chooses.
-    - budgets: `function.arg("amount").total_at_most(500)` and
-      `function.max_calls(3)` limit a function across calls; `set_ledger`
-      sets the ledger that keeps the totals, for the whole process.
+"""Leastward tokens for plain Python functions, without a gateway or server.
+
+Authorizes calls to plain Python functions without MCP (Model Context
+Protocol): the `@ward` decorator makes a function a tool of the profile, so
+that tokens can grant it, holders can narrow it, and each call is authorized
+before the function's body runs, with the audit events and budgets of the other
+modes.
 
 Implementation details:
     - the profile's vocabulary is MCP's: a token grants `right(server,
       tool)`. Here the namespace is written as the server and the name as
       the tool; `allow` returns the profile's `ToolPolicy`, with those
       fields.
-    - the name is the function's module and `__qualname__`. A function
-      of `__main__` takes the module name its file would have once
-      imported: `__spec__.name` under `python -m`, the file's stem when the
-      file is run; without either (REPL, `python -c`, a script read from
-      standard input, notebooks) the name is the `__qualname__` alone. The
-      default namespace is `python:<top-level package>`, or
-      `DEFAULT_NAMESPACE` without a module.
-      Namespace and name are written in the token: renaming or moving a
-      function retires the tokens that grant it.
+    - namespace and name (`ward`) are written in the token: renaming or
+      moving a function retires the tokens that grant it.
     - the registry maps `(namespace, name)` to the registered function, under
       a lock. A function with the same key but another source (real path of
       `co_filename`, `co_firstlineno`) is refused (`DUPLICATE`); the same
       source registered again (a module imported both as `__main__` and by
       name) replaces the entry. The schema hash cannot tell two functions
       apart: two functions with one signature have the same schema.
-    - the schema is the JSON Schema of a pydantic model built from the
-      signature (`create_model`, annotations evaluated with `eval_str`, an
-      unannotated parameter typed `Any`, defaults kept); `*args` and
-      `**kwargs` have no name to constrain and raise `TypeError`. The
+    - the schema is built from the signature (`_build_schema`). The
       schema hash covers the whole schema, so the MCP SDK's schema of the
       same function (titles, model name) differs: a token for one does not
       authorize the other.
@@ -68,23 +30,6 @@ Implementation details:
       projection refuses a value of another JSON type than the schema's.
       The decision is `resource_server.decide_call`, with the server name as
       the resource URI.
-    - `using` sets a `ContextVar`: each thread and asyncio task sees its own
-      token, and the previous one is restored on exit. A token set there is
-      checked even for `token_required=False` functions.
-    - constraints are checked against the function's schema when built
-      (`cv.compile_constraint`): an unknown argument or a constraint of
-      another type raises `PolicyError` on that line, not when the token is
-      compiled. `arg` refuses an unknown top-level argument at once.
-    - `grant` and `narrow_to` merge the constraints of a function into its
-      first policy among the items, or into one new policy at the place of
-      its first constraint. Every constraint is a check of its own, guarded
-      by its tool, in the authority block as in a caveat block, so merging
-      and the order of the items change the token's bytes, never what it
-      allows.
-    - `narrow_by` reads the granted functions from the authority block's
-      `right` facts, in every namespace; one not registered in this process
-      raises `RegistryError` (`UNREGISTERED`), since a caveat block that
-      does not list it would drop it.
     - budgets (`leastward.budgets`): the ledger of `set_ledger` (None by
       default: budgeted functions are refused, never counted in a ledger
       chosen silently) spends a call's budgets after the decision and
@@ -92,18 +37,6 @@ Implementation details:
       an exhausted budget raises `CallDeniedError` with cause `budget`, an
       unavailable ledger with cause `ledger_unavailable`. Expired entries
       stay until the application calls the ledger's `delete_expired`.
-    - trusted issuers (`set_trusted_issuers`, process-wide, None by
-      default): each checked call verifies the token with
-      `resource_server.verify_token` before the decision, the namespace as
-      the server name (an issuer must list it in its `server_set`). A
-      token object is serialized for this (`to_base64`): a parsed token
-      does not expose the key that signed it. Each call pays a signature
-      verification. A failed verification emits `token_rejected` and
-      raises `TokenError`. A token's text without trusted issuers raises
-      `TypeError`: there is no key to read it with.
-    - `async def` functions get an `AsyncWardFunction`, whose calls return a
-      coroutine: the check runs when it is awaited, on the event loop.
-      `inspect.iscoroutinefunction` is False for it.
     - audit events (`leastward.audit`), to the sink of `set_audit` (default:
       one JSON line per event on the `leastward.audit` logger, at INFO):
       - `call_decided` for each checked call, before the body runs (kind
@@ -118,26 +51,15 @@ Implementation details:
       - no `token_issued` for `grant`: that event is the OAuth issuer's
         (one server, a client, an expiry), and a grant here may span
         namespaces. The token's revocation ids identify it in every later
-        event: a child's list starts with its parent's.
+        event (section 10.2 of the profile).
       - `issuer_key_id` is the root key id of the trusted issuer that
         verified the token; None without trusted issuers.
       - with `fail_closed`, a sink failure raises `AuditError` from the
         check or from `narrow_*`, so the body does not run and no token is
         returned. A call without a token emits nothing.
-    - methods: `__set_name__`, called when the class is created, drops the
-      first parameter (`self`) from the signature and the schema and
-      registers the function again (same key and source); `__get__` binds
-      the instance (`BoundWardFunction`), passed to the body but not to the
-      check: a token for `Account.transfer` allows it on every instance.
-      The bound method shows the method's name and docstring, and its
-      signature without `self` (`__signature__`), as agent frameworks read
-      them to declare a tool.
-      `Account.transfer(account, ...)` takes the instance first, as a plain
-      function would. `@staticmethod` over `@ward()` is a function (no
-      `__set_name__` reaches it); `@classmethod` over `@ward()` raises
-      `TypeError` when accessed on Python 3.11 and 3.12, which chain its
-      `__get__` (3.13 does not: the class then reaches the check and is
-      refused as no JSON value).
+    - methods (`WardFunction.__set_name__`, `WardFunction.__get__`): the
+      instance is passed to the body but not to the check, so a token for
+      `Account.transfer` allows it on every instance.
 
 Usage tips:
     from leastward.biscuit import KeyPair
@@ -258,7 +180,10 @@ class Argument:
     """One argument of a decorated function; its methods build constraints on it.
 
     Each method builds the constraint of `leastward.caveats` of the same
-    name, checked against the function's schema at once.
+    name, checked against the function's schema at once
+    (`cv.compile_constraint`): an unknown argument or a constraint of
+    another type raises `PolicyError` on that line, not when the token is
+    compiled.
     """
 
     def __init__(self, function, path):
@@ -381,6 +306,11 @@ class WardFunction:
         return f"<WardFunction {self.name} in {self.namespace}>"
 
     def __set_name__(self, owner, name):
+        """Make the function a method of `owner`, when the class is created.
+
+        Drops the first parameter (`self`) from the signature and the schema
+        and registers the function again (same key and source).
+        """
         self.signature = self.signature.replace(
             parameters=list(self.signature.parameters.values())[1:])
         self.schema = _build_schema(self.function, self.signature)
@@ -388,6 +318,15 @@ class WardFunction:
         _register(self)
 
     def __get__(self, instance, owner=None):
+        """Bind the method to `instance` (`BoundWardFunction`).
+
+        `Account.transfer(account, ...)` takes the instance first, as a
+        plain function would. `@staticmethod` over `@ward()` is a function
+        (no `__set_name__` reaches it); `@classmethod` over `@ward()` raises
+        `TypeError` when accessed on Python 3.11 and 3.12, which chain its
+        `__get__` (3.13 does not: the class then reaches the check and is
+        refused as no JSON value).
+        """
         if instance is None:
             return self
         if not self.is_method:
@@ -407,6 +346,8 @@ class WardFunction:
 
         Raises:
             CallDeniedError: The token does not allow the call.
+            MissingTokenError: `token` is None and the function is declared
+                with `token_required=True`.
             TokenError: The token expired, or is not signed by a trusted
                 issuer of the function's namespace.
             TypeError: The token is text and no trusted issuers are set.
@@ -516,7 +457,11 @@ class WardFunction:
 
 
 class AsyncWardFunction(WardFunction):
-    """A decorated `async def` function; calls are authorized when awaited."""
+    """A decorated `async def` function; calls are authorized when awaited.
+
+    Its calls return a coroutine: the check runs when it is awaited, on the
+    event loop. `inspect.iscoroutinefunction` is False for it.
+    """
 
     async def _run(self, instance_tuple, token, args, kwargs):
         self._check(token, args, kwargs)
@@ -526,7 +471,8 @@ class AsyncWardFunction(WardFunction):
 class BoundWardFunction:
     """A decorated method bound to its instance, which the check does not see.
 
-    It has the method's name and docstring, and its signature without `self`.
+    It has the method's name and docstring, and its signature without `self`
+    (`__signature__`), as agent frameworks read them to declare a tool.
     Other attributes (`arg`, `allow`, `name`, ...) are the method's.
     """
 
@@ -557,8 +503,12 @@ def ward(*, namespace=None, name=None, token_required=True):
         namespace (str | None): Namespace; None means
             `python:<top-level package>`.
         name (str | None): Name; None means the module and
-            `__qualname__`, or the `__qualname__` alone when the module has
-            no name.
+            `__qualname__`. A function of `__main__` takes the module name
+            its file would have once imported: `__spec__.name` under
+            `python -m`, the file's stem when the file is run; without
+            either (REPL, `python -c`, a script read from standard input,
+            notebooks) the name is the `__qualname__` alone, and the default
+            namespace is `DEFAULT_NAMESPACE`.
         token_required (bool): Whether a call without a token is refused;
             False runs it unchecked.
 
@@ -615,7 +565,9 @@ def grant(*policies, private_key, root_key_id=None, expires_at=None, user=None):
         *policies (ToolPolicy | ArgumentConstraint | WardFunction): The
             granted functions and their constraints.
         private_key (PrivateKey): Root key of the token.
-        root_key_id (int | None): Id of the root key, written in the token;
+        root_key_id (int | None): Id of the root key, written in the token,
+            so that a verifier trusting several keys
+            (`resource_server.verify_token`) picks the one to check it with;
             None writes none.
         expires_at (datetime | None): Aware expiry of the token.
         user (str | None): The user the token acts for.
@@ -675,7 +627,8 @@ def narrow_to(token, *policies, expires_at=None, agent=None):
 def narrow_by(token, *argument_constraints, expires_at=None, agent=None):
     """Return the token attenuated by the constraints, every granted function kept.
 
-    Emits `block_appended`, as `narrow_to`.
+    The granted functions are read from the authority block's `right`
+    facts, in every namespace. Emits `block_appended`, as `narrow_to`.
 
     Raises:
         RegistryError: The token grants a function not registered in this
@@ -730,11 +683,21 @@ def set_ledger(ledger):
 def set_trusted_issuers(issuer_list):
     """Set the issuers whose tokens the decorated functions accept, for the process.
 
+    Each checked call then verifies the token (a token or its text) with
+    `resource_server.verify_token` before the decision, the namespace as
+    the server name (an issuer must list it in its `server_set`), so only
+    tokens of those issuers pass. A token object is serialized for this
+    (`to_base64`): a parsed token does not expose the key that signed it.
+    Each call pays a signature verification. A failed verification emits
+    `token_rejected` and raises `TokenError`.
+
     Args:
         issuer_list (list[TrustedIssuer] | None): The trusted issuers, one
             per root key id; each call verifies the token's signature with
             the key its root key id selects. None, the default, checks
-            tokens as they are, whoever signed them.
+            tokens as they are, whoever signed them (one signed in the
+            process with a key of its own as well); a token's text then
+            raises `TypeError`: there is no key to read it with.
 
     Raises:
         ValueError: Two issuers have the same root key id.
@@ -757,7 +720,10 @@ def set_trusted_issuers(issuer_list):
 def using(token):
     """Authorize the decorated functions called in the block against `token`.
 
-    `token` is a `Biscuit`, or its text when trusted issuers are set.
+    `token` is a `Biscuit`, or its text when trusted issuers are set. It
+    is held in a `ContextVar`: each thread and asyncio task sees its own
+    token, and the previous one is restored on exit. A token set here is
+    checked even for `token_required=False` functions.
     """
     reset_token = _token_variable.set(token)
     try:
@@ -867,6 +833,12 @@ def _get_source(function):
 
 
 def _build_schema(function, signature):
+    """Return the JSON Schema of a pydantic model built from the signature.
+
+    The model comes from `create_model`, annotations evaluated with
+    `eval_str`, an unannotated parameter typed `Any`, defaults kept.
+    `*args` and `**kwargs` have no name to constrain and raise `TypeError`.
+    """
     field_dict = {}
     for parameter in signature.parameters.values():
         if parameter.kind in (parameter.VAR_POSITIONAL, parameter.VAR_KEYWORD):

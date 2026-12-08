@@ -1,52 +1,24 @@
-"""
-Intention:
-    Holder side of Leastward, for agent harnesses that delegate to
-    sub-agents holding Biscuit tokens narrowed (attenuated) from a root
-    token, for one MCP (Model Context Protocol) server, behind a Leastward
-    gateway or in embedded mode: get and verify the root token, read the
-    server it is for, fetch the server's tool schemas, parse policies
-    written by a model, and append caveat blocks. No agent framework:
-    integrations (e.g. Google ADK's) build their toolsets and sub-agents on
-    top of it.
+"""Holder side of Leastward: tokens narrowed for the sub-agents of a harness.
+
+For agent harnesses that delegate to sub-agents holding Biscuit tokens
+attenuated from a root token for one MCP (Model Context Protocol) server: gets
+and verifies the root token, fetches the server's tool schemas, parses policies
+written by a model and appends caveat blocks. No agent framework: integrations
+(e.g. Google ADK's) build on it.
 
 Implementation details:
     - needs the extra `leastward[client]` (`mcp`, `httpx2`).
     - `TokenAttenuator` gets the root token from a `GatewayLogin`
-      (`login.py`: MCP authorization flow, token kept until it expires),
-      reads either text form of it (`leastward.compression`: compressed,
-      as the issuer hands it out, or plain) and verifies it with the
-      issuer's public keys from its JWKS. When the login hands out a new
-      token (the previous one expired), the keys are fetched again, so key
-      rotation is followed.
-    - the server's tools are fetched with the root token on first use and
-      cached (`fetch_tool_list`: the MCP SDK's `Client` over Streamable
-      HTTP, every page of `tools/list`): their `inputSchema`s are needed to
-      compile policies.
+      (`login.py`: MCP authorization flow, token kept until it expires).
     - attenuation is offline: `leastward.audit.append_caveat_block`
-      compiles the caveat block, appends it and emits a `block_appended`
-      audit event naming the agent that asked (`agent`), the policies and
-      the child token's revocation ids, through the attenuator's emitter
-      (`harness` kind, named `HARNESS_NAME` unless one is given; default
-      sink: the `leastward.audit` logger). The root key id of the event is
-      the one the root token was verified with.
+      compiles the caveat block and appends it.
     - the server name (the `mcp:server` value of the checks) comes from the
-      root token: the `right(server, tool)` facts of its authority block,
-      which the issuer writes for the one server the token is for
-      (`get_server_name`). A URL does not carry it (an embedded server is at
-      `.../mcp`). It is read again with each new root token; a token with
-      rights on no server or on several is refused (`ValueError`).
+      root token (`get_server_name`): a URL does not carry it (an embedded
+      server is at `.../mcp`).
     - policies written by a model are `ToolConstraints`
       (`leastward.caveats.caveats`, a policy without `server`).
-      `parse_policy_models` validates them again, so items may also be raw
-      dicts (some frameworks pass arguments they could not convert through
-      as dicts, which `json_form` would read with unknown fields ignored).
       Validation, parsing and compiling errors are `ValueError`s with a
       short message, so callers can return them to the model.
-    - `get_unconstrained_argument_list` reports the arguments of granted
-      tools that look sensitive (a recipient, a URL, a path, a branch, by
-      schema `format` or name) and have no constraint
-      (`json_form.get_unconstrained_argument_list`), for the harness to log
-      or give back to the model.
 
 Usage tips:
     from leastward.holder import TokenAttenuator, login_from_env
@@ -76,7 +48,8 @@ def get_server_name(token):
     """Return the server a verified token grants tools on.
 
     Reads the `right(server, tool)` facts of the authority block (queries
-    see no facts of appended blocks).
+    see no facts of appended blocks), which the issuer writes for the one
+    server the token is for.
 
     Raises:
         ValueError: The token grants tools on no server or on several.
@@ -89,7 +62,10 @@ def get_server_name(token):
 
 
 async def fetch_tool_list(server_url, token_text):
-    """Return the tools (MCP `Tool`s) the server lists for the token, every page."""
+    """Return the tools (MCP `Tool`s) the server lists for the token, every page.
+
+    Uses the MCP SDK's `Client` over Streamable HTTP.
+    """
     http_client = create_mcp_http_client(headers={"Authorization": f"Bearer {token_text}"})
     async with http_client, Client(streamable_http_client(server_url,
                                                           http_client=http_client)) as client:
@@ -104,7 +80,11 @@ async def fetch_tool_list(server_url, token_text):
 
 
 class TokenAttenuator:
-    """Narrows the root token to tool policies on the login's server."""
+    """Narrows the root token to tool policies on the login's server.
+
+    Audit events go through `emitter`: `harness` kind, named `HARNESS_NAME`
+    unless one is given; default sink: the `leastward.audit` logger.
+    """
 
     def __init__(self, login, emitter=None):
         self.login = login
@@ -117,7 +97,18 @@ class TokenAttenuator:
         self._mcp_tool_list = None
 
     async def get_root_token(self):
-        """Return the root token, verified; the same object until it is renewed."""
+        """Return the root token, verified; the same object until it is renewed.
+
+        Reads either text form of the login's token (`leastward.compression`:
+        compressed, as the issuer hands it out, or plain) and verifies it
+        with the issuer's public keys from its JWKS. When the login hands
+        out a new token (the previous one expired), the keys are fetched
+        again, so key rotation is followed, and the server name is read
+        again.
+
+        Raises:
+            ValueError: The token grants tools on no server or on several.
+        """
         token_b64 = await self.login.get_access_token()
         if token_b64 != self._root_token_b64:
             key_provider = await self.login.get_issuer_key_provider()
@@ -141,7 +132,11 @@ class TokenAttenuator:
         return self._server_name
 
     async def get_mcp_tool_list(self):
-        """Return the server's tools the root token can list (MCP `Tool`s)."""
+        """Return the server's tools the root token can list (MCP `Tool`s).
+
+        Fetched with the root token on first use and cached: their
+        `inputSchema`s are needed to compile policies.
+        """
         if self._mcp_tool_list is None:
             self._mcp_tool_list = await fetch_tool_list(self.gateway_url,
                                                         await self.login.get_access_token())
@@ -156,7 +151,9 @@ class TokenAttenuator:
     async def parse_policy_models(self, policy_list):
         """Return ToolPolicy objects on this server from ToolConstraints.
 
-        Items may also be dicts, validated here.
+        Items may also be raw dicts, validated here (some frameworks pass
+        arguments they could not convert through as dicts, which `json_form`
+        would read with unknown fields ignored).
         """
         try:
             model_list = _POLICY_MODEL_LIST_ADAPTER.validate_python(policy_list)
@@ -170,14 +167,22 @@ class TokenAttenuator:
                 for model in model_list]
 
     async def get_unconstrained_argument_list(self, policy_list):
-        """Return the sensitive-looking arguments policy_list leaves unconstrained."""
+        """Return the sensitive-looking arguments policy_list leaves unconstrained.
+
+        Arguments of granted tools that look sensitive (a recipient, a URL, a
+        path, a branch, by schema `format` or name) and have no constraint
+        (`json_form.get_unconstrained_argument_list`), for the harness to
+        log or give back to the model.
+        """
         return json_form.get_unconstrained_argument_list(policy_list,
                                                          await self.get_schema_by_tool_dict())
 
     async def attenuate(self, token, policy_list, agent=None):
         """Return `token` with a caveat block allowing only `policy_list`.
 
-        Emits `block_appended` with `agent`, the sub-agent the block is for.
+        Emits `block_appended` with `agent`, the sub-agent the block is for,
+        the policies and the child token's revocation ids; its root key id
+        is the one the root token was verified with.
         """
         return audit.append_caveat_block(token, policy_list,
                                          await self.get_schema_by_tool_dict(), self.emitter,

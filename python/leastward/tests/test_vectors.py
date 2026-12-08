@@ -1,11 +1,10 @@
-"""
-Intention:
-    Conformance runner of the Leastward profile vectors: load every case of
-    `spec/vectors/<family>/<case>.json` and check that the implementation
-    gives its `expected` result, using nothing but the vector files and the
-    public API of `leastward`. It is the model for the runners of other
-    implementations (TypeScript first): each family below says which
-    operation of the profile it calls and how it compares.
+"""Conformance runner of the Leastward profile vectors.
+
+Loads every case of `spec/vectors/<family>/<case>.json` and checks that the
+implementation gives its `expected` result, using nothing but the vector
+files and the public API of `leastward`. It is the model for the runners of
+other implementations: the per-family bullets below say which operation of
+the profile each family calls and how it compares.
 
 Implementation details:
     - keys: `keys.json` holds the test key pair (Ed25519, raw bytes in hex).

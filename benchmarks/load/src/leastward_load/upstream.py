@@ -1,10 +1,9 @@
 """Stub MCP server behind the gateway in the service-level load test.
 
-Intention:
-    An MCP (Model Context Protocol) server that answers at once, so the
-    service-level test measures the gateway and not the server behind it:
-    one tool, `send(to, cc, bcc)`, the shape of the token cases
-    (`cases.py`), which does nothing and returns a short text.
+An MCP (Model Context Protocol) server that answers at once, so the
+service-level test measures the gateway and not the server behind it. Its one
+tool, `send(to, cc, bcc)`, has the shape of the token cases (`cases.py`), does
+nothing and returns a short text.
 
 Implementation details:
     - MCP SDK `MCPServer`, Streamable HTTP at `/mcp`, protocol revision

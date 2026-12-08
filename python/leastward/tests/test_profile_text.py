@@ -1,9 +1,9 @@
-"""
-Intention:
-    Keep the profile's text and its vectors in step: every vector case of
-    `spec/vectors/` is cited by `spec/profile.md`, and every case the
-    profile or `spec/rationale.md` cites exists, so a rule never points at
-    a removed case and no case pins behaviour the text does not state.
+"""Tests that the profile's text and its vectors stay in step.
+
+Every vector case of `spec/vectors/` is cited by `spec/profile.md`, and
+every case the profile or `spec/rationale.md` cites exists, so a rule never
+points at a removed case and no case pins behaviour the text does not
+state.
 
 Implementation details:
     - a citation is a vector name in backticks, `family/case`, with a

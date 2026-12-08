@@ -1,144 +1,41 @@
-"""
-Intention:
-    HTTP entry point of the Leastward gateway: the only entry point to the MCP
-    (Model Context Protocol) servers behind it. Each configured server gets
-    its own Streamable HTTP endpoint, `/<server>/mcp`. The gateway verifies
-    the Biscuit token presented with every request, shows the agent only the
-    tools its token grants, authorizes each tool call against the token
-    (server, tool, arguments, date) and forwards authorized calls with its
-    own credentials for that server. The token never reaches the servers.
-    `GET /servers` lets an issuer discover the servers it is trusted for, to
-    list their tools with catalog tokens. Each server publishes OAuth 2.0
-    protected resource metadata (RFC 9728) naming the authorization server
-    (the issuer), so standard MCP clients find where to get a token.
+"""HTTP entry point of the Leastward gateway.
+
+The gateway is the only entry point to the MCP (Model Context Protocol) servers
+behind it, one Streamable HTTP endpoint per server (`/<server>/mcp`). It
+verifies the Biscuit token of every request, lists only the tools the token
+grants, authorizes each call against it and forwards authorized calls with its
+own credentials: the token never reaches the servers.
 
 Implementation details:
-    - `GET /.well-known/oauth-protected-resource/<server>/mcp`: `{"resource":
-      <canonical URI>, "authorization_servers": [<authorization_server>],
-      "bearer_methods_supported": ["header"]}`; no `scopes_supported` (no
-      scopes: rights and caveats are in the token); unknown server: 404.
-      Public, no token needed. Any origin may read it, for browser-based
-      clients: `Access-Control-Allow-Origin: *` (no credentials), and an
-      `OPTIONS` preflight allowing GET and the requested headers (e.g.
-      `MCP-Protocol-Version`). The MCP endpoints send no CORS headers.
-      With a path in `public_base_url`, the reverse proxy must map
-      `/.well-known/oauth-protected-resource<path>/<server>/mcp` to this
-      endpoint (see `GatewayConfig.get_resource_metadata_url`).
-    - `GET /servers`: `Origin` header: 403; token verified as below, without
-      the per-server trust check (401); a token without `catalog_index(true)`
-      in its authority block, or from an issuer without `catalog: true`: 403
-      with `insufficient_scope`. Answers `{"servers": [...]}`, the
-      configured servers the token's issuer is trusted for, in
-      configuration order. Not an MCP endpoint: its 401 names no resource
-      metadata.
     - protocol revision 2026-07-28 only towards clients (stateless: no
       sessions, no `initialize`, no GET stream); other revisions get
       `UnsupportedProtocolVersion`. The server behind may speak an older
       revision when its `protocol_versions` allow it: it is then a
       `HandshakeUpstream` (`upstream_handshake`), else an `Upstream`.
-    - request pipeline, first failure wins:
-      1. unknown server: 404; methods other than POST: 405;
-      2. `Origin` header present: 403 (DNS rebinding protection; the spec
-         requires validating it, and agents are not browsers);
-      3. token (see `leastward.resource_server`): 401 with `WWW-Authenticate: Bearer
-         resource_metadata="<metadata URL>", error="invalid_token"`, also
-         for an expired token and a token bound to another endpoint (its
-         audience check fails against the endpoint's URI), any method;
-         without `Authorization` header, `resource_metadata` only (no
-         error code, RFC 6750);
-      4. body: one JSON-RPC request object, read by
-         `ts.parse_request_body`: NaN / Infinity are a parse error (-32700);
-         two members of the same name in one object, or a string holding a
-         UTF-16 surrogate, are an invalid request (-32600), so the gateway
-         and the server cannot read different values from the same bytes;
-      5. routing headers (`MCP-Protocol-Version`, `Mcp-Method`, `Mcp-Name`)
-         against the body and the `_meta` envelope, with the SDK's
-         validation ladder;
-      6. dispatch on the method.
-    - methods:
-      - `server/discover`: answered from the server's discover result (for
-        an older server, the one `upstream_handshake` builds from its
-        `initialize` result), versions limited to the ones the gateway accepts. Without
-        passthrough, capabilities are reduced to `tools`, without
-        `listChanged` (`subscriptions/listen` is not forwarded then).
-      - `tools/list`: answered from the cached list. Only tools the token
-        allows whatever their arguments are listed (granted by the
-        authority block, not removed by a caveat block, and with the
-        schema the token was compiled against, see
-        `resource_server.get_listed_tool_set`), with the token's
-        constraints added to their description and `inputSchema`
-        (`leastward.resource_server.listing`, switched by the
-        `listing_constraint_*` settings; keywords never stricter than the
-        token), or all of them unchanged if it grants `catalog(server)` and
-        its issuer has `catalog: true`, in one page, with `cacheScope:
-        "private"` since the list depends on the token. Calls are still
-        checked against the cached, unannotated schemas.
-      - `tools/call`: params of the wrong shape (`ts.read_call_params`: a
-        `name` that is not a string, `arguments` present but not an
-        object, `null` included) get -32602 (invalid params). An unknown
-        tool, or one `tools/list` would not show
-        (ungranted, removed by a caveat block), gets JSON-RPC error -32602
-        (unknown tool); one hidden only because its schema changed since
-        the token was compiled gets a tool result with `isError: true`
-        saying so and to get a new token (`resource_server.decide_call`).
-        Then `Mcp-Param-*` headers must match the
-        arguments (400 otherwise), the arguments must validate against
-        the `inputSchema` and pass the token's checks; a failure there is
-        a tool result with `isError: true` and the reason, so the model can
-        adjust its call. Schema validation comes first because the
-        framework projects facts by path: `{"amount": [20]}` would not
-        match an optional `amount` limit. Allowed calls are forwarded,
-        including multi round-trip retries (re-authorized each time).
-      - budgets (`total_at_most`, `max_calls`): an allowed call spends its
-        budgets in the configured ledger (`budget_ledger`) before it is
-        forwarded, never refunded, even when the server fails
-        (`leastward.budgets.decide_and_spend_async`: an SQLite ledger is
-        called in a worker thread, off the event loop). An exhausted budget
-        is a tool result with `isError: true` and the totals, cause
-        `budget`; a ledger that cannot answer is one asking to try again
-        later, cause `ledger_unavailable`. Without a ledger, calls of a
-        budgeted tool are refused; the tool is still listed.
-      - listing and call authorizations get `mcp:resource(<uri>)`, the
-        endpoint's canonical URI (`<public_base_url>/<server>/mcp`), and the
-        configured time limit (`authorizer_max_time_ms`).
-      - audit events (`leastward.audit`, emitter `gateway` named by
-        `public_base_url`, sink given to `create_app`, default the
-        `leastward.audit` logger): `token_rejected` for every token error of
-        an MCP endpoint (none without `Authorization` header, none on
-        `GET /servers`), `listing_served` per `tools/list`, `call_decided`
-        per `tools/call` that reaches a decision (`resource_server.decide_call`:
-        unknown tool, schema changed, validation, the token's checks, its
-        budgets), its arguments hashed, copied only with the server's
-        `audit_arguments`.
-        A request refused before any decision because it cannot be read
-        safely emits `request_rejected` (`leastward.audit` classes:
-        duplicate names, surrogates, params, a body that is not JSON or
-        not a JSON-RPC request, headers that disagree with the body); one
-        on a protocol revision the gateway does not speak emits nothing.
-        An event is emitted before the call is forwarded, once its
-        budgets are spent, with the final decision; with
-        `audit_fail_closed`, a sink failure answers -32603 instead.
-      - any other method: forwarded when the server has `passthrough` and
-        the token lists at least one of its tools
-        (`resource_server.may_use_passthrough`: rights, caveat blocks;
-        catalog facts do not count), else 404 with -32601 (method
-        not found, or not allowed by the token). The token cannot restrict
-        the forwarded methods themselves.
+    - routes: `GET /.well-known/oauth-protected-resource/<server>/mcp`
+      (`handle_resource_metadata`), `GET /servers` (`handle_servers`) and
+      `POST /<server>/mcp` (`handle_mcp`, which dispatches `tools/list` and
+      `tools/call` to `_handle_tools_list` and `_handle_tools_call`); the
+      request pipeline and each method's behaviour are in their docstrings.
+    - listing and call authorizations get `mcp:resource(<uri>)`, the
+      endpoint's canonical URI (`<public_base_url>/<server>/mcp`), and the
+      configured time limit (`authorizer_max_time_ms`).
+    - audit events (`leastward.audit`, emitter `gateway` named by
+      `public_base_url`, sink given to `create_app`, default the
+      `leastward.audit` logger): the authorizer's events of section 10 of
+      the profile (`token_rejected`, none on `GET /servers`;
+      `listing_served`; `call_decided`, from `resource_server.decide_call`;
+      `request_rejected`), each before the call is forwarded (section 10.6
+      of the profile); arguments copied only with the server's
+      `audit_arguments`. With `audit_fail_closed`, a sink failure answers
+      -32603 instead.
     - forwarding is the upstream's (`Upstream.forward`, overridden for
-      older servers): this module stays revision-agnostic. A request the
-      upstream does not forward, or the server failed (`ForwardError`),
-      gets a JSON-RPC error with the status it names (502 for an
-      unreachable server or rejected credentials).
+      older servers): this module stays revision-agnostic.
     - JSON-RPC errors use the SDK's code to HTTP status table.
-    - lifespan: one `Upstream.run` task per server (see `upstream`), started
-      in configuration order; a server unreachable at startup fails the
-      startup. Later connection losses are handled by that task, which
-      reconnects. With a ledger, one more task deletes its expired entries
-      every `cleanup_seconds` (in a worker thread for SQLite; a failure is
-      logged and retried at the next interval).
-    - the ledger is opened by `create_app` (an SQLite file that cannot be
-      opened fails it) and kept in `app.state.budget_ledger` (None without
-      `budget_ledger`).
+    - `GET /servers` lets an issuer discover the servers it is trusted for, to
+      list their tools with catalog tokens; each server publishes OAuth 2.0
+      protected resource metadata (RFC 9728) naming the authorization server
+      (the issuer), so standard MCP clients find where to get a token.
 
 Usage tips:
     config = load_config("gateway.json")
@@ -214,6 +111,10 @@ class _RequestRejected(Exception):
 def create_app(config, audit_sink=None):
     """Return the gateway ASGI app for a validated GatewayConfig.
 
+    The budget ledger is opened here (an SQLite file that cannot be opened
+    fails it) and kept in `app.state.budget_ledger` (None without
+    `budget_ledger`).
+
     Args:
         config (GatewayConfig): The configuration.
         audit_sink (Callable[[dict], None] | None): Receives each audit
@@ -230,6 +131,13 @@ def create_app(config, audit_sink=None):
 
     @asynccontextmanager
     async def lifespan(_app):
+        """Run one `Upstream.run` task per server, and the ledger cleanup.
+
+        Upstreams are started in configuration order; a server unreachable
+        at startup fails the startup. Later connection losses are handled
+        by that task, which reconnects. With a ledger, one more task
+        deletes its expired entries every `cleanup_seconds`.
+        """
         async with anyio.create_task_group() as task_group:
             for upstream in upstream_by_name_dict.values():
                 await task_group.start(upstream.run)
@@ -240,6 +148,40 @@ def create_app(config, audit_sink=None):
             task_group.cancel_scope.cancel()
 
     async def handle_mcp(request):
+        """Serve `POST /<server>/mcp`, the server's MCP endpoint.
+
+        Request pipeline, first failure wins:
+
+        1. unknown server: 404 (methods other than POST: 405, from the
+           route);
+        2. `Origin` header present: 403 (DNS rebinding protection; the spec
+           requires validating it, and agents are not browsers);
+        3. token (see `leastward.resource_server`): 401 with
+           `WWW-Authenticate: Bearer resource_metadata="<metadata URL>",
+           error="invalid_token"`, also for an expired token and a token
+           bound to another endpoint (its audience check fails against the
+           endpoint's URI), any method; without `Authorization` header,
+           `resource_metadata` only (no error code, RFC 6750);
+        4. body: one JSON-RPC request object, read by
+           `ts.parse_request_body` (see `_parse_body`): NaN / Infinity are
+           a parse error (-32700); two members of the same name in one
+           object, or a string holding a UTF-16 surrogate, are an invalid
+           request (-32600), so the gateway and the server cannot read
+           different values from the same bytes;
+        5. routing headers (`MCP-Protocol-Version`, `Mcp-Method`,
+           `Mcp-Name`) against the body and the `_meta` envelope, with the
+           SDK's validation ladder;
+        6. dispatch on the method: `server/discover`
+           (`_get_discover_result`), `tools/list` (`_handle_tools_list`),
+           `tools/call` (`_handle_tools_call`).
+
+        Any other method is forwarded when the server has `passthrough` and
+        the token lists at least one of its tools
+        (`resource_server.may_use_passthrough`: rights, caveat blocks;
+        catalog facts do not count), else 404 with -32601 (method not
+        found, or not allowed by the token). The token cannot restrict the
+        forwarded methods themselves.
+        """
         upstream = upstream_by_name_dict.get(request.path_params["server_name"])
         if upstream is None:
             return Response(status_code=404)
@@ -308,6 +250,20 @@ def create_app(config, audit_sink=None):
             METHOD_NOT_FOUND, f"Method not found: {method}"))
 
     async def handle_resource_metadata(request):
+        """Serve the server's OAuth protected resource metadata (RFC 9728).
+
+        `GET /.well-known/oauth-protected-resource/<server>/mcp` answers
+        `{"resource": <canonical URI>, "authorization_servers":
+        [<authorization_server>], "bearer_methods_supported": ["header"]}`;
+        no `scopes_supported` (no scopes: rights and caveats are in the
+        token); unknown server: 404. Public, no token needed. Any origin
+        may read it, for browser-based clients: `Access-Control-Allow-Origin:
+        *` (no credentials), and an `OPTIONS` preflight allowing GET and the
+        requested headers (e.g. `MCP-Protocol-Version`). The MCP endpoints
+        send no CORS headers. With a path in `public_base_url`, the reverse
+        proxy must map `/.well-known/oauth-protected-resource<path>/<server>/mcp`
+        to this endpoint (see `GatewayConfig.get_resource_metadata_url`).
+        """
         if request.method == "OPTIONS":
             return Response(status_code=204, headers={
                 **_ANY_ORIGIN_HEADER_DICT,
@@ -326,6 +282,16 @@ def create_app(config, audit_sink=None):
         }, headers=_ANY_ORIGIN_HEADER_DICT)
 
     async def handle_servers(request):
+        """Serve `GET /servers`, the servers the token's issuer is trusted for.
+
+        `Origin` header: 403; token verified as on the MCP endpoints,
+        without the per-server trust check (401); a token without
+        `catalog_index(true)` in its authority block, or from an issuer
+        without `catalog: true`: 403 with `insufficient_scope`. Answers
+        `{"servers": [...]}`, the configured servers the token's issuer is
+        trusted for, in configuration order. Not an MCP endpoint: its 401
+        names no resource metadata.
+        """
         if "origin" in request.headers:
             return Response(status_code=403)
         try:
@@ -356,7 +322,11 @@ def create_app(config, audit_sink=None):
 
 
 async def _delete_expired_periodically(ledger, interval_seconds):
-    """Delete the ledger's expired entries every interval, until cancelled."""
+    """Delete the ledger's expired entries every interval, until cancelled.
+
+    An SQLite ledger is cleaned in a worker thread; a failure is logged and
+    retried at the next interval.
+    """
     while True:
         await anyio.sleep(interval_seconds)
         now = datetime.now(tz=UTC)
@@ -373,7 +343,14 @@ async def _delete_expired_periodically(ledger, interval_seconds):
 
 
 def _get_discover_result(upstream):
-    """Return the server's discover result as the gateway exposes it."""
+    """Return the server's discover result as the gateway exposes it.
+
+    For an older server, the result is the one `upstream_handshake` builds
+    from its `initialize` result. Versions are limited to the ones the
+    gateway accepts. Without passthrough, capabilities are reduced to
+    `tools`, without `listChanged` (`subscriptions/listen` is not forwarded
+    then).
+    """
     result_dict = dict(upstream.discover_dict)
     result_dict["supportedVersions"] = [version
                                         for version in result_dict.get("supportedVersions", [])
@@ -392,6 +369,18 @@ def _get_schema_by_tool_name_dict(upstream):
 def _handle_tools_list(request_id, body_dict, upstream, token, issuer, resource_uri, config,
                        emitter):
     """Answer tools/list with the cached tools the token allows or catalogs.
+
+    Only tools the token allows whatever their arguments are listed
+    (granted by the authority block, not removed by a caveat block, and
+    with the schema the token was compiled against, see
+    `resource_server.get_listed_tool_set`), with the token's constraints
+    added to their description and `inputSchema`
+    (`leastward.resource_server.listing`, switched by the
+    `listing_constraint_*` settings; keywords never stricter than the
+    token), or all of them unchanged if it grants `catalog(server)` and its
+    issuer has `catalog: true`, in one page, with `cacheScope: "private"`
+    since the list depends on the token. Calls are still checked against
+    the cached, unannotated schemas.
 
     Raises:
         TokenError: The token expired, or is bound to another endpoint.
@@ -426,6 +415,31 @@ def _handle_tools_list(request_id, body_dict, upstream, token, issuer, resource_
 async def _handle_tools_call(request, request_id, body_dict, upstream, token, issuer,
                              resource_uri, max_time, ledger, emitter, reject):
     """Authorize a tools/call, spend its budgets and forward it, or refuse it.
+
+    Params of the wrong shape (`ts.read_call_params`: a `name` that is not
+    a string, `arguments` present but not an object, `null` included) get
+    -32602 (invalid params). An unknown tool, or one `tools/list` would not
+    show (ungranted, removed by a caveat block), gets JSON-RPC error -32602
+    (unknown tool); one hidden only because its schema changed since the
+    token was compiled gets a tool result with `isError: true` saying so
+    and to get a new token (`resource_server.decide_call`). Then
+    `Mcp-Param-*` headers must match the arguments (400 otherwise), the
+    arguments must validate against the `inputSchema` and pass the token's
+    checks; a failure there is a tool result with `isError: true` and the
+    reason, so the model can adjust its call. Schema validation comes first
+    because the framework projects facts by path: `{"amount": [20]}` would
+    not match an optional `amount` limit. Allowed calls are forwarded,
+    including multi round-trip retries (re-authorized each time).
+
+    Budgets (`total_at_most`, `max_calls`): an allowed call spends its
+    budgets in the configured ledger (`budget_ledger`) before it is
+    forwarded, never refunded, even when the server fails
+    (`leastward.budgets.decide_and_spend_async`: an SQLite ledger is called
+    in a worker thread, off the event loop). An exhausted budget is a tool
+    result with `isError: true` and the totals, cause `budget`; a ledger
+    that cannot answer is one asking to try again later, cause
+    `ledger_unavailable`. Without a ledger, calls of a budgeted tool are
+    refused; the tool is still listed.
 
     `reject(request_id, rejection, request_class, method)` answers an
     invalid request and emits its `request_rejected` event.
@@ -509,7 +523,12 @@ def _emit_rejection(emitter, error, server_name, resource_uri, token=None, issue
 
 
 async def _forward(request, body_dict, upstream, token):
-    """Forward the request through its upstream, or answer its refusal."""
+    """Forward the request through its upstream, or answer its refusal.
+
+    A request the upstream does not forward, or the server failed
+    (`ForwardError`), gets a JSON-RPC error with the status it names (502
+    for an unreachable server or rejected credentials).
+    """
     try:
         return await upstream.forward(request, body_dict, token)
     except ForwardError as error:

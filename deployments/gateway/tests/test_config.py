@@ -1,18 +1,4 @@
-"""
-Intention:
-    Tests for loading the gateway configuration: a valid file (including
-    the issuer `catalog` flag, and the resource URIs and resource metadata
-    URLs built from `public_base_url`), and the `ConfigError`s for shared
-    root key ids,
-    issuers naming unknown servers, unknown keys, invalid root key ids,
-    path-unsafe server names, invalid public keys, unset bearer token
-    variables, a non-boolean `catalog`, a missing or non-canonical
-    `public_base_url` or `authorization_server`, an invalid
-    `authorizer_max_time_ms` (its default and a set value are loaded), and
-    the `listing_constraint_*` settings (defaults, set values, invalid
-    types), and `budget_ledger` (absent, in memory, SQLite with its
-    defaults and set values, opened as the matching store; invalid types,
-    paths, timeouts, intervals, keys of SQLite on a memory ledger).
+"""Tests for loading the gateway configuration and its `ConfigError`s.
 
 Implementation details:
     - starts from the `config_dict` fixture of `tests/conftest.py` (which

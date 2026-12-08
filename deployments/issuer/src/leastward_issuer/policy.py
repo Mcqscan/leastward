@@ -1,9 +1,8 @@
-"""
-Intention:
-    The operator's rights policy: which tools of which gateway server a
-    signed-in user may be granted, from their identity provider (IdP)
-    groups. The issuer keeps no user database: users and their groups stay
-    in the IdP.
+"""The operator's rights policy, by identity provider (IdP) group.
+
+Decides which tools of which gateway server a signed-in user may be granted,
+from their IdP groups. The issuer keeps no user database: users and their
+groups stay in the IdP.
 
 Implementation details:
     - JSON file, entries in the JSON form of the framework
@@ -16,10 +15,6 @@ Implementation details:
       is rejected when the file is loaded.
     - without a policy file (`rights_policy` None), every signed-in user gets
       every tool of the requested server, as existing MCP servers behave.
-    - entries naming tools the server does not have are ignored: rights
-      are computed against the server's current tool list.
-    - errors raise `RightsPolicyError` (a `ValueError`); invalid JSON raises
-      `json.JSONDecodeError`, an unreadable file `OSError`.
 
 Usage tips:
     rights_policy = load_rights_policy(Path("rights.json"))
@@ -36,7 +31,7 @@ from leastward.caveats import json_form
 
 
 class RightsPolicyError(ValueError):
-    """The rights policy file does not have the expected structure."""
+    """The rights policy file does not have the expected structure (a `ValueError`)."""
 
 
 @dataclass(frozen=True)
@@ -59,6 +54,8 @@ def load_rights_policy(path):
     Raises:
         RightsPolicyError: The file does not have the expected structure, or
             an entry carries argument constraints.
+        json.JSONDecodeError: The file is not valid JSON.
+        OSError: The file cannot be read.
     """
     with path.open(encoding="utf-8") as policy_file:
         data_dict = json.load(policy_file)
@@ -80,6 +77,10 @@ def load_rights_policy(path):
 
 def get_rights(rights_policy, group_list, server_name, tool_name_list):
     """Return the tools of a server a user may be granted.
+
+    A user gets the union of `default` and the entries of their groups.
+    Entries naming tools the server does not have are ignored: rights are
+    computed against the server's current tool list.
 
     Args:
         rights_policy (RightsPolicy | None): Operator policy; None grants

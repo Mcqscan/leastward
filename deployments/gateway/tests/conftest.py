@@ -1,8 +1,7 @@
-"""
-Intention:
-    Shared pytest fixtures for the gateway tests: a live MCP (Model Context
-    Protocol) server behind the gateway, Biscuit issuer keys, the gateway
-    itself, and helpers to build tokens and send MCP requests.
+"""Shared pytest fixtures of the gateway tests.
+
+They run a live MCP (Model Context Protocol) server and the gateway in front of
+it, with Biscuit issuer keys; helpers build tokens and send MCP requests.
 
 Implementation details:
     - the upstream server is an SDK `MCPServer` (protocol 2026-07-28) with

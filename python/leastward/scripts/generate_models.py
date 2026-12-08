@@ -1,10 +1,8 @@
-"""Generate the constraint classes of `leastward.caveats` from the core's JSON Schema.
+"""Generate the constraint classes of `leastward.caveats` from JSON Schema.
 
-Intention:
-    One constraint model, in the Rust core: its JSON Schema
-    (`rust/leastward/schema/policy.schema.json`, derived from the Rust
-    types) is the source of the Python classes, which are generated, never
-    written by hand.
+The constraint model lives in the Rust core: its JSON Schema
+(`rust/leastward/schema/policy.schema.json`, derived from the Rust types) is
+the source of the Python classes, which are generated, never written by hand.
 
 Implementation details:
     - runs datamodel-code-generator, pinned in the `codegen` dependency

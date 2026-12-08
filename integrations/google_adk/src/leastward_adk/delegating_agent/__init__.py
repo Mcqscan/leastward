@@ -1,8 +1,7 @@
-"""
-Intention:
-    ADK agent package: exposes `agent.root_agent`, the root agent that
-    delegates work to sub-agents holding attenuated Biscuit tokens, so
-    `adk run` / `adk web` can load it.
+"""ADK agent package of the delegating agent, for `adk run` / `adk web`.
+
+Exposes `agent.root_agent`, the root agent that delegates work to sub-agents
+holding attenuated Biscuit tokens.
 
 Implementation details:
     - ADK loads `<package>.agent.root_agent`; importing `agent` here is the

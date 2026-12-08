@@ -1,15 +1,10 @@
-"""
-Intention:
-    Constraint-aware tool listing, shared by the gateway and by MCP (Model
-    Context Protocol) servers that authorize their own calls (embedded
-    mode): `tools/list` shows the constraints the token puts on each listed
-    tool, so that the model's first call already satisfies them, instead of
-    learning them from a refusal. Two parts, switched separately by the
-    operator, both on by default: a suffix to the tool's description in
-    plain words, and JSON Schema keywords added to a copy of its
-    `inputSchema`. Informational only: calls are still validated against
-    the server's own schema and authorized against the token
-    (docs/development/constraint_aware_listing_plan.md).
+"""Constraint-aware tool listing (section 8.5 of the profile).
+
+Shared by the gateway and by MCP (Model Context Protocol) servers in embedded
+mode: `tools/list` shows the constraints the token puts on each listed tool, as
+a plain-words suffix to its description and JSON Schema keywords added to a
+copy of its `inputSchema`, each switched separately by the operator, so that
+the model's first call already satisfies them. Informational only.
 
 Implementation details:
     - wraps the core library, in Rust (`leastward._core`, the crate's
@@ -18,14 +13,12 @@ Implementation details:
       (`ts.get_block_statement_list`), read by
       `leastward.caveats.decompiler.recognize_check` with the tool's
       `inputSchema` (values in real units). Only checks guarded to a listed
-      tool of the server count: `constraint`, and `required_array` for the
-      `required` keyword.
-    - checks are used from the authority block (written by the issuer) and
-      from appended blocks made of checks only, as `compile_caveat_block`
-      writes them; the checks of any other appended block count as
-      unrecognized. Reading also the blocks whose facts look harmless
-      (no fact or rule head with an `mcp:` or `time` predicate) was
-      considered and left out:
+      tool of the server count (section 8.5).
+    - blocks are read as section 8.5 says: the authority block, and
+      appended blocks made of checks and declarations only, as
+      `compile_caveat_block` writes them. Reading also the blocks whose
+      facts look harmless (no fact or rule head with an `mcp:` or `time`
+      predicate) was considered and left out:
       - a block's checks see its own facts and rules (and those of the
         authority block and the authorizer, never those of other appended
         blocks). A fact `mcp:listing(true)` or `mcp:arg(["limit"], 3)`
@@ -56,37 +49,6 @@ Implementation details:
       holding `"`, the blocks above) cannot be tied to a tool: when the
       token has one, the description of every listed tool ends with
       `OTHER_CHECKS_LINE`.
-    - description: `DESCRIPTION_HEADER`, then one line per constraint
-      (`describe()`, with `is_array=True` for a string type whose argument
-      the schema types as an array), grouped by argument in order of first
-      appearance,
-      duplicates removed; a line for an argument whose `const` / `enum`
-      values have no value in common; at most `description_max_length`
-      characters, the lines left out counted as `(and N more)`. Appended to
-      the tool's description after a blank line, or the whole description
-      if the tool has none. Parameters are quoted by `describe()`, so a
-      block cannot write free text into a tool description.
-    - keywords (`to_schema_fragment()` of each constraint), never stricter
-      than the token:
-      - written only where the argument's path goes through `properties`
-        of plain object schemas (`type: object`, no `$ref`, `anyOf`,
-        `oneOf`, `allOf`); at the argument itself, next to whatever is
-        there (a nullable `anyOf` included: `maximum` and `maxItems` apply
-        to numbers and arrays only, and the token denies `null`);
-      - a required constraint adds the name to `required` at every step of
-        the path (the check needs the leaf, so its parents too);
-      - a string type on an array reads back optional: its item check is a
-        `reject if`, and "required" is a separate `required_array` check.
-        Such a constraint is described as required when its array is;
-      - several constraints on one argument, and the server's own
-        keywords, are intersected: smallest `maximum` and `maxItems`,
-        largest `minimum`, `const` / `enum` values in common (JSON
-        equality: `1` equals `1.0`, not `true`), written as `const` when
-        one is left; none left writes no `const` / `enum`.
-    - tools the token puts no recognized constraint on, with no
-      unrecognized check either, are returned as they are (same object);
-      an annotated copy keeps the tool's other members as they are (the
-      `inputSchema` too when no keyword is added).
 
 Usage tips:
     from leastward.resource_server import listing
@@ -113,14 +75,49 @@ def annotate_tool_list(token, server_name, tool_dict_list, description=True, key
         server_name (str): Name of the called server.
         tool_dict_list (list[dict]): The tools the token allows, as the
             server lists them (`name`, `description`, `inputSchema`, ...).
-        description (bool): Append the constraints to each description.
-        keywords (bool): Add JSON Schema keywords to each `inputSchema`.
-        description_max_length (int): Characters of the description suffix.
+        description (bool): Append the constraints to each description:
+            `DESCRIPTION_HEADER`, then one line per constraint (`describe()`,
+            with `is_array=True` for a string type whose argument the
+            schema types as an array), grouped by argument in order of
+            first appearance, duplicates removed; a line for an argument
+            whose `const` / `enum` values have no value in common. Appended
+            to the tool's description after a blank line, or the whole
+            description if the tool has none. Parameters are quoted by
+            `describe()`, so a block cannot write free text into a tool
+            description. When the token has an unrecognized check, every
+            description ends with `OTHER_CHECKS_LINE`.
+        keywords (bool): Add JSON Schema keywords to each `inputSchema`
+            (`to_schema_fragment()` of each constraint), never stricter
+            than the token:
+
+            - written only where the argument's path goes through
+              `properties` of plain object schemas (`type: object`, no
+              `$ref`, `anyOf`, `oneOf`, `allOf`); at the argument itself,
+              next to whatever is there (a nullable `anyOf` included:
+              `maximum` and `maxItems` apply to numbers and arrays only,
+              and the token denies `null`);
+            - a required constraint adds the name to `required` at every
+              step of the path (the check needs the leaf, so its parents
+              too);
+            - a string type on an array reads back optional: its item
+              check is a `reject if`, and "required" is a separate
+              `required_array` check. Such a constraint is described as
+              required when its array is;
+            - several constraints on one argument, and the server's own
+              keywords, are intersected: smallest `maximum` and `maxItems`,
+              largest `minimum`, `const` / `enum` values in common (JSON
+              equality: `1` equals `1.0`, not `true`), written as `const`
+              when one is left; none left writes no `const` / `enum`.
+        description_max_length (int): Characters of the description suffix,
+            the lines left out counted as `(and N more)`.
 
     Returns:
         list[dict]: One tool per input tool, in the same order: annotated
-        copies, or the input tools themselves when there is nothing to show.
-        The input tools are never modified.
+        copies, or the input tools themselves (same object) when the token
+        puts no recognized constraint on them and has no unrecognized
+        check. An annotated copy keeps the tool's other members as they
+        are (the `inputSchema` too when no keyword is added). The input
+        tools are never modified.
     """
     tool_dict_list = list(tool_dict_list)
     annotated_list = _core.annotate_tool_list_core(token, server_name, tool_dict_list,

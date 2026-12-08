@@ -1,17 +1,16 @@
-"""
-Intention:
-    A Google ADK (Agent Development Kit) root agent that delegates work to
-    pre-configured sub-agents, each holding a Biscuit token narrowed
-    (attenuated) from the root's token, for one server behind an Leastward
-    MCP (Model Context Protocol) gateway (`../../../../../deployments/gateway`).
-    - static narrowing: the sub-agents and their tool policies are defined
-      in `subagents.json` (reader / writer for the `notes` server); each gets
-      the root token with one caveat block appended.
+"""Google ADK root agent delegating to sub-agents with attenuated tokens.
+
+A Google ADK (Agent Development Kit) root agent for one server behind a
+Leastward MCP (Model Context Protocol) gateway; each of its pre-configured
+sub-agents holds a Biscuit token narrowed (attenuated) from the root's.
+
+Implementation details:
+    - static narrowing: the sub-agents and their tool policies are defined in
+      `subagents.json` (reader / writer for the `notes` server); each gets the
+      root token with one caveat block appended.
     - dynamic narrowing: when delegating, the root agent may pass extra
       policies; one more caveat block is appended on top of the sub-agent's
       token, for that task only.
-
-Implementation details:
     - the root agent has no MCP tools: its only tool is
       `delegate(agent_name, task, policies)`, which runs the sub-agent once
       (`gateway_tokens.run_sub_agent`) and returns its final answer.
@@ -22,18 +21,15 @@ Implementation details:
       handling (verification with the issuer's JWKS keys, schemas fetched
       through the gateway, offline attenuation) is in
       `leastward.holder.TokenAttenuator`, filtered toolsets in
-      `../gateway_tokens.py`. Sub-agent tokens are computed on the first
-      delegation and cached until the root token is renewed; nothing is
-      fetched at import.
+      `../gateway_tokens.py`. Nothing is fetched at import.
     - a caveat block denies every tool it does not list and can only
-      restrict, so policies chosen by the model can never widen a
-      sub-agent's rights. Task policies naming a tool outside the
-      sub-agent's set are refused before compiling, as a hint to the model.
+      restrict (sections 6.4 and 7.3 of the profile), so policies chosen by
+      the model can never widen a sub-agent's rights. Task policies naming
+      a tool outside the sub-agent's set are refused before compiling, as a
+      hint to the model.
     - `subagents.json` policies all name one server, which the root
-      instruction names. On the first delegation it is checked against the
-      server of the root token (its `right(server, tool)` facts, see
-      `leastward.holder.attenuator`): a mismatch is a configuration error and
-      raises `SubAgentConfigError`, not an error for the model.
+      instruction names; it is checked against the server of the root token
+      (`Delegator.get_agent_token`).
     - tokens travel only in the `Authorization` header, never in the
       models' context. Each appended block emits a `block_appended` audit
       event naming its sub-agent (see `leastward.holder.attenuator`); each task
@@ -118,6 +114,12 @@ class Delegator:
 
     async def get_agent_token(self, spec):
         """Return the root token narrowed to the sub-agent's policies.
+
+        Sub-agent tokens are computed on the first delegation and cached
+        until the root token is renewed. A new root token is first checked
+        against the server `subagents.json` names (its `right(server,
+        tool)` facts, see `leastward.holder.attenuator`): a mismatch is a
+        configuration error, not an error for the model.
 
         Raises:
             SubAgentConfigError: The root token is for another server than

@@ -1,57 +1,22 @@
-"""
-Intention:
-    Represent one MCP (Model Context Protocol) server behind the gateway: keep
-    its discover result and tool list (with the input schemas used for
-    authorization) up to date, and forward authorized requests to it with the
-    gateway's own credentials. This module handles servers on protocol
-    revision 2026-07-28; `upstream_handshake` extends it for older ones.
+"""An upstream server of the gateway, on protocol revision 2026-07-28.
+
+Keeps the discover result and tool list of one MCP (Model Context Protocol)
+server up to date, with the input schemas used for authorization, and forwards
+authorized requests to it with the gateway's own credentials.
+`upstream_handshake` extends it for older revisions.
 
 Implementation details:
     - `run` is one long-lived task per server (started with
-      `TaskGroup.start`). It owns an `httpx2` client that carries the
-      gateway's bearer token for that server (if configured) and forwards
-      agent requests, and an SDK `Client` over it (the control connection),
-      for discovery, the tool list and change notifications.
+      `TaskGroup.start`), holding the forwarding HTTP client and the control
+      connection (an SDK `Client`, for discovery, the tool list and change
+      notifications).
     - supervision: the SDK runs each request (the `subscriptions/listen`
       stream included) in its transport task group without catching
       transport errors, so a server that drops a connection crashes that
       group and cancels the task holding the `Client`. Holding it in a task
       per server keeps the crash away from the gateway's lifespan and the
-      other servers. After a crash, or a failed reconnection, `run` logs a
-      one-line warning with the reason (the traceback at DEBUG), waits
-      `_RECONNECT_DELAY_S` and connects again (discovery and
-      tool list refetched); the previous discover result and tool list
-      stay in use meanwhile, and `forward` keeps its HTTP client.
-    - the first connection must succeed: before `task_status.started()`,
-      failures raise `UpstreamError` from `TaskGroup.start`, so the gateway
-      fails to start. Each connection is logged (INFO).
-    - the server must speak protocol revision 2026-07-28: connecting fails
-      when the SDK's version negotiation falls back to the `initialize`
-      handshake, so an older server is never used silently.
-    - tools are fetched page by page (SDK response cache off), at most
-      `_MAX_TOOL_PAGES` pages; more pages, or a cursor returned twice, fail
-      the refresh. A tool name listed twice leaves that tool out, so the
-      schema calls are checked against is the one the server runs. Tools
-      whose `inputSchema` is not a valid JSON Schema, or whose
-      `x-mcp-header` annotations are invalid (the spec says clients MUST
-      drop them), are left out, so they can be neither listed nor called.
-      Each kept tool has a compiled validator; `$ref` resolves only within
-      the schema (empty registry, no network fetch).
-    - when the server declares `tools.listChanged`, `run` keeps a
-      `subscriptions/listen` stream open and refetches the list on each
-      change notification; after a failure it waits `_RELISTEN_DELAY_S` and
-      listens again. A failed refresh keeps the previous list.
-    - `forward` posts an authorized request (the parsed body re-serialized,
-      so the server receives exactly what was authorized) with the MCP
-      routing headers and `Mcp-Param-*` headers of the agent's request, and
-      the gateway's credentials, and returns a Starlette response streaming
-      the server's answer (JSON or SSE) back. When the agent closes its
-      stream, the server's stream is closed too (cancellation). It raises
-      `ForwardError` (JSON-RPC error code, message for the agent, HTTP
-      status) when the request cannot be forwarded: an unreachable server,
-      or one answering 401/403 (it rejected the gateway's credentials),
-      gives 502. `forward` is revision-specific, so the HTTP layer
-      (`app`) is not.
+      other servers; `run` then reconnects.
+    - `forward` is revision-specific, so the HTTP layer (`app`) is not.
     - extension points for `upstream_handshake.HandshakeUpstream`, each
       with the 2026-07-28 behavior here: `_get_client_options` (SDK
       `Client` options), `_get_discover_dict` (from the connected client),
@@ -156,8 +121,12 @@ class Upstream:
     async def run(self, *, task_status=anyio.TASK_STATUS_IGNORED):
         """Connect, then keep the server's state up to date until cancelled.
 
-        Reports started once the first connection has the discover result
-        and the tool list; reconnects after later failures.
+        Owns an `httpx2` client that carries the gateway's bearer token for
+        the server (if configured) and forwards agent requests, and an SDK
+        `Client` over it (the control connection). Reports started once the
+        first connection has the discover result and the tool list: before
+        that, failures raise `UpstreamError` from `TaskGroup.start`, so the
+        gateway fails to start. Reconnects after later failures.
 
         Raises:
             UpstreamError: The first connection fails: the server cannot be
@@ -173,7 +142,15 @@ class Upstream:
                 await self._close()
 
     async def _connect_forever(self, task_status):
-        """Hold the control connection, reconnecting after failures."""
+        """Hold the control connection, reconnecting after failures.
+
+        Each connection is logged (INFO). After a crash, or a failed
+        reconnection, logs a one-line warning with the reason (the
+        traceback at DEBUG), waits `_RECONNECT_DELAY_S` and connects again
+        (discovery and tool list refetched); the previous discover result
+        and tool list stay in use meanwhile, and `forward` keeps its HTTP
+        client.
+        """
         is_started = False
         while True:
             try:
@@ -236,6 +213,10 @@ class Upstream:
     def _get_discover_dict(self, client):
         """Return the server's discover result, checking its revision.
 
+        Connecting fails when the SDK's version negotiation falls back to
+        the `initialize` handshake, so an older server is never used
+        silently.
+
         Raises:
             UpstreamError: The server does not speak 2026-07-28.
         """
@@ -251,6 +232,15 @@ class Upstream:
 
     async def refresh_tools(self):
         """Fetch the full tool list and replace the cached one.
+
+        Tools are fetched page by page (SDK response cache off), at most
+        `_MAX_TOOL_PAGES` pages. A tool name listed twice leaves that tool
+        out, so the schema calls are checked against is the one the server
+        runs. Tools whose `inputSchema` is not a valid JSON Schema, or
+        whose `x-mcp-header` annotations are invalid (the spec says clients
+        MUST drop them), are left out, so they can be neither listed nor
+        called. Each kept tool has a compiled validator; `$ref` resolves
+        only within the schema (empty registry, no network fetch).
 
         Raises:
             UpstreamError: The tools cannot be listed: the server failed, or
@@ -319,7 +309,10 @@ class Upstream:
     async def _watch(self):
         """Refetch the tool list on each change notification, until cancelled.
 
-        Without change notifications, just wait.
+        When the server declares `tools.listChanged`, keeps a
+        `subscriptions/listen` stream open; after a failure, waits
+        `_RELISTEN_DELAY_S` and listens again. A failed refresh keeps the
+        previous list. Without change notifications, just wait.
         """
         if not self.notifies_tool_changes:
             await anyio.sleep_forever()
@@ -342,6 +335,12 @@ class Upstream:
     async def forward(self, request, body_dict, token):
         """Forward an authorized request and stream the server's answer back.
 
+        Posts the request with the MCP routing headers and `Mcp-Param-*`
+        headers of the agent's request, and the gateway's credentials, and
+        streams the server's answer (JSON or SSE) back. When the agent
+        closes its stream, the server's stream is closed too
+        (cancellation).
+
         Args:
             request (starlette.requests.Request): The agent's request, for
                 its headers.
@@ -354,7 +353,7 @@ class Upstream:
 
         Raises:
             ForwardError: The server cannot be reached, or rejected the
-                gateway's credentials.
+                gateway's credentials (401/403): 502.
         """
         header_list = [(key, value) for key, value in request.headers.items()
                        if key.lower() in _FORWARDED_HEADER_SET

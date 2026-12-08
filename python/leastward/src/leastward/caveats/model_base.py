@@ -1,30 +1,17 @@
-"""Base class of the generated constraint classes (`leastward.caveats.models`).
+"""Base of the generated constraint classes (`leastward.caveats.models`).
 
-Intention:
-    The constraint classes are generated from the core's JSON Schema; this
-    hand-written base gives them what a schema cannot say: validation and
-    normalisation by the core, at construction.
+The constraint classes are generated from the core's JSON Schema; this
+hand-written base gives them what a schema cannot say: validation and
+normalisation by the core, at construction.
 
 Implementation details:
-    - a `before` validator hands the input, as its JSON form, to the core
-      (`_core.normalize_json_form`), which refuses what the compiler
-      would refuse of the constraint alone (parameter rules, grammars,
-      empty lists, ...) and returns the normalised JSON form (domains
-      lower-cased and deduplicated, default schemes, ...); the model is
-      built from that.
-    - a refusal raises the core's `PolicyError` (or `PolicyFormatError`),
-      with its code, from the constructor; `model_validate` wraps it in
-      pydantic's `ValidationError`, as pydantic does for any validator.
-    - frozen: a field changed after construction would skip the core's
-      validation.
     - the JSON Schema of the classes (`model_json_schema`, a function
       declaration built from them) says what the core's schema says, which
-      `tests/test_policy_models.py` checks: the `type` tag, defaulted for
-      keyword construction, is required in it (the core refuses a
-      constraint without it); the types the generator is told to replace
-      (`ArgumentPath`, `Bound`, `DateBound`, `Scalar`) are defined here with
-      the core's keywords and descriptions, the date of `Scalar` left out (a
-      JSON value is never one).
+      `tests/test_policy_models.py` checks: the `type` tag is required in
+      it (`PolicyModel.__get_pydantic_json_schema__`); the types the
+      generator is told to replace (`ArgumentPath`, `Bound`, `DateBound`,
+      `Scalar`) are defined here with the core's keywords and descriptions,
+      the date of `Scalar` left out (a JSON value is never one).
     - a `datetime` among the values of `Equals`, `OneOf`, `AllItemsIn` and
       `Forbid` is a date of the core (compared as an instant, listed after
       strings) and stays a `datetime` in the model; it crosses to the core
@@ -102,13 +89,25 @@ def to_json_form(value):
 
 
 class PolicyModel(BaseModel):
-    """A class of the JSON form, validated and normalised by the core."""
+    """A class of the JSON form, validated and normalised by the core.
+
+    Frozen: a field changed after construction would skip the core's
+    validation.
+    """
 
     model_config = ConfigDict(use_attribute_docstrings=True, frozen=True)
 
     @model_validator(mode="before")
     @classmethod
     def _normalize(cls, data):
+        """Return the input as the core normalises it (`before` validator).
+
+        The input, as its JSON form, goes to `_core.normalize_json_form`,
+        which refuses what the compiler would refuse of the constraint alone
+        (parameter rules, grammars, empty lists, ...) and returns the
+        normalised JSON form (domains lower-cased and deduplicated, default
+        schemes, ...); the model is built from that.
+        """
         if not isinstance(data, dict):
             return data
         kind = cls.__name__
@@ -116,6 +115,11 @@ class PolicyModel(BaseModel):
 
     @classmethod
     def __get_pydantic_json_schema__(cls, core_schema, handler):
+        """Return pydantic's JSON Schema with the `type` tag required.
+
+        The tag is defaulted for keyword construction, but the core refuses
+        a constraint without it.
+        """
         schema = handler(core_schema)
         definition = handler.resolve_ref_schema(schema)
         tag = definition.get("properties", {}).get("type")
@@ -126,6 +130,12 @@ class PolicyModel(BaseModel):
         return schema
 
     def __init__(self, /, **data):
+        """Build the model, raising the core's refusal as it is.
+
+        A refusal raises the core's `PolicyError` (or `PolicyFormatError`),
+        with its code, from the constructor; `model_validate` wraps it in
+        pydantic's `ValidationError`, as pydantic does for any validator.
+        """
         try:
             super().__init__(**data)
         except ValidationError as error:

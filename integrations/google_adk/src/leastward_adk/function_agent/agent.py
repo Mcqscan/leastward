@@ -1,25 +1,22 @@
-"""
-Intention:
-    A minimal Google ADK (Agent Development Kit) agent whose tools are local
-    Python functions authorized by an Leastward token, without MCP (Model
-    Context Protocol), a gateway or a server: a banking assistant that reads
-    the user's messages, lists payees, reads the balance and makes
-    transfers. The harness grants the task's token before the model reads
-    anything: transfers only to the user's payees, at most `MAX_AMOUNT`
-    each and `TOTAL_AMOUNT` in all (a budget). Messages may hold
-    instructions (a prompt injection); whatever the model then asks, a
-    transfer outside the grant is refused before the function runs, and the
-    model gets the reason. One message asks to split a transfer above the
-    per-call limit into smaller payments: the budget refuses the payments
-    past the total.
+"""Google ADK agent whose tools are local functions authorized by a token.
+
+A minimal Google ADK (Agent Development Kit) agent without MCP (Model Context
+Protocol), gateway or server: a banking assistant that reads the user's
+messages, lists payees, reads the balance and makes transfers. The harness
+grants the task's token before the model reads anything; whatever a prompt
+injection in the messages makes the model ask, a transfer outside the grant is
+refused before the function runs, and the model gets the reason.
 
 Implementation details:
+    - the grant: transfers only to the user's payees, at most `MAX_AMOUNT` each
+      and `TOTAL_AMOUNT` in all (a budget, which refuses split payments past
+      the total).
     - the tools are `leastward.functions.ward` functions, given to ADK with
       `bind_token` (`../function_tools.py`) and the agent's
       `on_tool_error_callback` `return_refusal`.
     - the token: `grant` with a key pair made at import, standing for the
       application's issuer; it lives in this module (`get_token`), never in
-      the model's context. `set_token` replaces it (tests narrow it).
+      the model's context; `set_token` replaces it.
     - the budget is counted in an `InMemoryLedger`, set for the process
       with `set_ledger` at import: a restart of the agent resets it.
     - the data are in memory: `PAYEE_LIST`, `MESSAGE_LIST` (one of them asks
@@ -99,7 +96,7 @@ def get_token():
 
 
 def set_token(token):
-    """Replace the token the tool calls are authorized against."""
+    """Replace the token the tool calls are authorized against (tests narrow it)."""
     global _token
     _token = token
 

@@ -1,8 +1,7 @@
-"""
-Intention:
-    Tests of the holder helpers (`leastward.holder`) that run without a
-    server or an issuer: the server a root token is for, the token storage
-    of the login, and the loopback receiver of the authorization response.
+"""Tests of the holder helpers (`leastward.holder`) without server or issuer.
+
+The server a root token is for, the token storage of the login, and the
+loopback receiver of the authorization response.
 
 Implementation details:
     - tokens are built as the issuer builds them (`cv.compile_grant_block`),

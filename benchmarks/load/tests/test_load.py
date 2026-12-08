@@ -1,10 +1,6 @@
-"""
-Intention:
-    Tests of the load test bench: every token case compiles and its call is
-    decided as expected without load (`light`, `budget` allowed), the core
-    level runs and summarises its samples, the percentiles are nearest-rank,
-    and the service level starts the stub upstream and the gateway and gets
-    `light` calls allowed through them.
+"""Tests of the load test bench.
+
+The service-level test starts the stub upstream and the gateway.
 
 Implementation details:
     - no timing assertions: `two_blocks` sits at the limit and is not

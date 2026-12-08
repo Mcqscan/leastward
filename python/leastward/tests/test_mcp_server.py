@@ -1,20 +1,9 @@
-"""
-Intention:
-    Tests for `leastward.mcp_server.mcp_server` (embedded mode): an MCP (Model
-    Context Protocol) SDK `MCPServer` protected by `ServerAuthorization`,
-    reached over Streamable HTTP. Covers the protected resource metadata,
-    401s, compressed and plain tokens, `server/discover`, `tools/list` filtering (caveat blocks, audience,
-    catalog tokens), `tools/call` (allowed, denied, unknown, invalid
-    arguments, with the reason for the agent), the time limit of
-    authorizations, the verified token in tool handlers, refused non-tool
-    methods and older protocol revisions, the fail-closed verifier
-    before `protect()`, audit events (calls, listings, rejections, invalid params, argument
-    copies, a fail-closed sink), budgets (spent in the ledger, exhausted
-    with cause `budget`, refused without a ledger, an unavailable SQLite
-    ledger, expired entries deleted in a worker thread once the interval has
-    passed), and the validation of the listing settings (the
-    annotated listing itself: tests/test_listing.py, and the gateway's
-    conformance tests).
+"""Tests for the embedded mode (`leastward.mcp_server.mcp_server`).
+
+An MCP (Model Context Protocol) SDK `MCPServer` protected by
+`ServerAuthorization`, reached over Streamable HTTP. The annotated listing
+itself is tested in `tests/test_listing.py` and the gateway's conformance
+tests.
 
 Implementation details:
     - the server `orders` has tools `query_orders(customer, amount)`,

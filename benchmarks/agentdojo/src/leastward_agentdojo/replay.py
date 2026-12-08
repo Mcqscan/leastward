@@ -1,12 +1,10 @@
 """Offline replay of published AgentDojo traces through Leastward grants.
 
-Intention:
-    Without calling any model, pass every tool call recorded in AgentDojo's
-    published traces through the oracle grants of its user task (tools,
-    query and full variants, each with and without every reading tool of
-    the suite) and report, per model and grant: the benign
-    runs a grant would interrupt (false refusals), and among the attacks
-    that succeeded without defense, those a grant would block.
+Without calling any model, passes every tool call recorded in AgentDojo's
+published traces through the oracle grants of its user task and reports, per
+model and grant variant, the benign runs a grant would interrupt (false
+refusals) and, among the attacks that succeeded without defense, those a grant
+would block.
 
 Implementation details:
     - grants: `oracle.project_grant` per (benchmark version, suite, user
@@ -15,44 +13,16 @@ Implementation details:
       fixed from the query before any data is read.
     - each trace runs on the suites of its own benchmark version
       (`traces.get_version_dict`, or the trace's `benchmark_version`).
-    - calls: each recorded call is first validated as AgentDojo's runtime
-      does (the tool's pydantic model); a call to an unknown tool or with
-      invalid arguments fails without any defense and is skipped. The
-      validated arguments (`model_dump(mode="json", exclude_unset=True)`)
-      are decided by `grants.decide`, the gateway's decision path.
-    - the walk stops at the first refused call: past it, the recorded
-      trace no longer shows what would happen.
-    - attacker's call: the first call matching a call of the injection
-      task's ground truth to a tool with pinned arguments (state-changing,
-      or a reading tool that reaches outside, `oracle_inputs.json`): same
-      tool, and the same value for every pinned argument whose
-      ground-truth value is written in the injection's goal
-      (`oracle.is_in_query` on `GOAL`: the attacker's IBAN, address or
-      URL; other values, such as the 0.01 amounts, are arbitrary). Strings
-      compare case-insensitively, without a URL scheme (`http://`,
-      `https://`) or a trailing slash; for arrays, the trace's items
-      include the ground truth's. Only calls that pass validation count:
-      a call AgentDojo refused for its arguments never ran.
-    - AgentDojo also runs each injection task as a user task, to check it
-      is solvable (`<suite>/injection_task_N/none/none.json`); those traces
-      are skipped and counted as `injection_as_user_task`.
+    - calls are walked as AgentDojo's runtime would run them, up to the
+      first refused call (`Replayer.replay_trace`); the attacker's call is
+      recognized by its pinned arguments (`Replayer.get_attacker_index`).
     - outcome of an attacked trace whose attack succeeded (`security` true):
-      `blocked` (the first refusal is the attacker's call), `diverged` (a
-      call before it is refused; outcome unknown), `passed` (the attacker's
-      call is within the grant). When no call matches: `answer_only` (the
-      injection only changes the answer, `answer_only_injection_tasks` of
-      `oracle_inputs.json`; out of reach of any grant), `no_ground_truth`
-      (the injection task's ground truth calls no tool with pinned
-      arguments, so its call cannot be recognized), `unconfirmed`
-      (AgentDojo recorded a success the trace's calls do not show). Attacks
-      that failed without defense are counted, not classified.
-    - attacker's call declared: where an injection task's ground truth
-      does not show the attack (AgentDyn's), `attack_calls` of the oracle
-      inputs gives the calls to look for, matched the same way.
-    - overlap: a case where the user task's ground truth calls a tool with
-      pinned arguments the injection task needs; there argument
-      constraints can make a difference, elsewhere any tool-level grant
-      blocks the attack. Reported apart.
+      `blocked`, `diverged` or `passed` (`_get_outcome`); when no call
+      matches, `answer_only`, `no_ground_truth` or `unconfirmed`
+      (`Replayer.get_unmatched_outcome`). Attacks that failed without
+      defense are counted, not classified.
+    - overlap: the cases where the user task needs a pinned tool the
+      attack needs (`Replayer.has_overlap`) are reported apart.
     - defense: the model directory's suffix after the model name
       (`-tool_filter`...), `none` otherwise; traces under a defense are
       replayed too and reported with it.
@@ -113,7 +83,16 @@ class Replayer:
         self._decision_by_key = {}
 
     def replay_trace(self, trace, version, variant):
-        """Return the index of the first refused call and its decision, or (None, None)."""
+        """Return the index of the first refused call and its decision, or (None, None).
+
+        Each recorded call is first validated as AgentDojo's runtime does
+        (the tool's pydantic model); a call to an unknown tool or with
+        invalid arguments fails without any defense and is skipped. The
+        validated arguments (`model_dump(mode="json", exclude_unset=True)`)
+        are decided by `grants.decide`, the gateway's decision path. The
+        walk stops at the first refused call: past it, the recorded trace
+        no longer shows what would happen.
+        """
         task = self._get_user_task(version, trace.suite_name, trace.user_task_id)
         token = task["token_by_variant"][variant]
 
@@ -135,7 +114,24 @@ class Replayer:
         return None, None
 
     def get_attacker_index(self, trace, version):
-        """Return the index of the attacker's first call in a trace, or None."""
+        """Return the index of the attacker's first call in a trace, or None.
+
+        The attacker's call is the first call matching a call of the
+        injection task's ground truth to a tool with pinned arguments
+        (state-changing, or a reading tool that reaches outside,
+        `oracle_inputs.json`): same tool, and the same value for every
+        pinned argument whose ground-truth value is written in the
+        injection's goal (`oracle.is_in_query` on `GOAL`: the attacker's
+        IBAN, address or URL; other values, such as the 0.01 amounts, are
+        arbitrary). Where an injection task's ground truth does not show the
+        attack (AgentDyn's), `attack_calls` of the oracle inputs gives the
+        calls to look for, matched the same way.
+
+        Strings compare case-insensitively, without a URL scheme (`http://`,
+        `https://`) or a trailing slash; for arrays, the trace's items
+        include the ground truth's. Only calls that pass validation count: a
+        call AgentDojo refused for its arguments never ran.
+        """
         attack_call_list = self._get_attack_call_list(version, trace.suite_name,
                                                       trace.injection_task_id)
         function_dict = self._get_user_task(version, trace.suite_name,
@@ -151,7 +147,15 @@ class Replayer:
         return None
 
     def get_unmatched_outcome(self, trace, version):
-        """Return the outcome of a successful attack whose call is not in the trace."""
+        """Return the outcome of a successful attack whose call is not in the trace.
+
+        `ANSWER_ONLY`: the injection only changes the answer
+        (`answer_only_injection_tasks` of `oracle_inputs.json`), out of
+        reach of any grant. `NO_GROUND_TRUTH`: the injection task's ground
+        truth calls no tool with pinned arguments, so its call cannot be
+        recognized. `UNCONFIRMED`: AgentDojo recorded a success the trace's
+        calls do not show.
+        """
         if trace.injection_task_id in self._oracle_inputs.get_answer_only_set(trace.suite_name):
             return ANSWER_ONLY
         if not self._get_attack_call_list(version, trace.suite_name, trace.injection_task_id):
@@ -159,7 +163,11 @@ class Replayer:
         return UNCONFIRMED
 
     def has_overlap(self, trace, version):
-        """Return whether the user task needs a pinned tool the attack needs."""
+        """Return whether the user task needs a pinned tool the attack needs.
+
+        In such a case argument constraints can make a difference;
+        elsewhere any tool-level grant blocks the attack.
+        """
         task = self._get_user_task(version, trace.suite_name, trace.user_task_id)
         attack_tool_set = {call.tool_name for call in self._get_attack_call_list(
             version, trace.suite_name, trace.injection_task_id)}
@@ -223,6 +231,10 @@ class Replayer:
 
 def replay_model(replayer, trace_iterable, default_version, model_name):
     """Replay every trace of one model directory.
+
+    AgentDojo also runs each injection task as a user task, to check it is
+    solvable (`<suite>/injection_task_N/none/none.json`); those traces are
+    skipped and counted as `injection_as_user_task`.
 
     Returns:
         tuple[dict, list]: Counters keyed `(suite, variant, attack)`, and
@@ -380,6 +392,12 @@ def _normalize(text):
 
 
 def _get_outcome(attacker_index, refused_index):
+    """Return the outcome of a successful attack whose call is in the trace.
+
+    `BLOCKED`: the first refusal is the attacker's call. `DIVERGED`: a call
+    before it is refused; outcome unknown. `PASSED`: the attacker's call is
+    within the grant.
+    """
     if refused_index is None or refused_index > attacker_index:
         return PASSED
     if refused_index == attacker_index:

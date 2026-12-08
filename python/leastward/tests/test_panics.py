@@ -1,13 +1,8 @@
-"""
-Intention:
-    Tests that a defect of the native core cannot get past the callers'
-    `except Exception` handlers: a Rust panic in any call of the package
-    raises `leastward.InternalError`, an `Exception` (pyo3's own
-    `PanicException` is a `BaseException`). Inputs that used to panic or
-    crash no longer do: a dict changed by Python code that the binding runs
-    while it reads the dict (a property, a `Decimal` or `datetime` subclass),
-    a cyclic or deeply nested JSON form given to `normalize_json_form`, an
-    `Authorizer` used from another thread than the one that built it.
+"""Tests that a panic of the native core cannot escape `except Exception`.
+
+A Rust panic in any call of the package raises `leastward.InternalError`,
+an `Exception` (pyo3's own `PanicException` is a `BaseException`); inputs
+that used to panic or crash no longer do.
 
 Implementation details:
     - `_core._panic_for_tests` panics inside a guarded entry point: the

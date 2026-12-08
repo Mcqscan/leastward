@@ -1,12 +1,4 @@
-"""
-Intention:
-    Tests for the catalog's tools file source, its cache of gateway answers,
-    and the internal catalog tokens: server and tool lists from the file,
-    unknown servers, malformed entries, gateway answers kept for
-    `cache_seconds` (failures not kept), resource servers read at their own
-    URL (cached too), a server name in two sources, and the content of
-    `catalog(server)` / `catalog_index(true)` tokens (active key, root key
-    id, short expiry).
+"""Tests for the catalog's sources, gateway cache and catalog tokens.
 
 Implementation details:
     - reads through the gateway are tested end to end, with a live gateway,

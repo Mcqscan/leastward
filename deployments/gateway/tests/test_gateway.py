@@ -1,31 +1,4 @@
-"""
-Intention:
-    End-to-end tests of the gateway in front of a live MCP (Model Context
-    Protocol) server: discovery filtering (by the authority block and by
-    caveat blocks), catalog access (`catalog(server)` lists every tool but
-    grants no call; only for issuers with `catalog: true`), the server list
-    (`GET /servers`, `catalog_index(true)`, per issuer), tool list refresh,
-    authorized and refused tool calls (with the reason for the agent), the
-    configured authorizer time limit, the listing settings (description
-    and keywords switched separately), the audience fact (`mcp:resource`),
-    protected resource metadata (RFC 9728, readable from any origin) and its
-    URL in 401 challenges,
-    audit events (call decisions, listings, token rejections, invalid
-    requests, argument
-    copies on opt-in, a failing sink logged or, fail-closed, refusing the
-    call), budgets (`max_calls`, `total_at_most`: spent in the configured
-    ledger before forwarding, exhausted budgets refused with cause
-    `budget`, an SQLite ledger shared by two gateways and unavailable when
-    locked, budgeted tools refused without a ledger, expired entries
-    deleted periodically, past a failure),
-    token verification (either text form of the token: compressed
-    or plain), expiry (401 on every method) and
-    issuer trust, attenuation, protocol validation (including `Mcp-Param-*`
-    headers), passthrough of non-tool methods (only for tokens listing a
-    tool of the server: audience, rights, caveats; not catalog tokens),
-    credential translation, and
-    upstream failures (unreachable at startup, unreachable later, restarted:
-    the gateway reconnects and refetches the tools).
+"""End-to-end tests of the gateway in front of a live upstream server.
 
 Implementation details:
     - fixtures and helpers come from `tests/conftest.py`: the upstream server

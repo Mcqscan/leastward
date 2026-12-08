@@ -1,7 +1,7 @@
-"""
-Intention:
-    The constraint classes (`leastward.caveats.models`) are generated from
-    the core's JSON Schema; fail when the committed module is out of date.
+"""Tests that the generated constraint classes are up to date.
+
+The classes of `leastward.caveats.models` are generated from the core's
+JSON Schema.
 
 Implementation details:
     - reruns `scripts/generate_models.py --check` (datamodel-code-generator

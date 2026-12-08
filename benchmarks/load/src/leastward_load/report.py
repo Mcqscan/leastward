@@ -1,17 +1,10 @@
 """Statistics and Markdown tables of the load tests.
 
-Intention:
-    Summarise the samples of a run into the figures the README publishes,
-    and print them as Markdown tables, from a run just made or from the
-    JSON files saved in `results/`, so the README's tables stay this
-    module's output.
+Summarises the samples of a run into the figures the README publishes and
+prints them as Markdown tables, from a run just made or from the JSON files
+saved in `results/`, so the README's tables stay this module's output.
 
 Implementation details:
-    - `get_percentiles`: nearest-rank percentiles (50, 95, 99) and the
-      maximum of a list of durations, in milliseconds; None for no sample.
-    - a core result holds `rows`, one per case and thread count; a service
-      result holds `clients`, one per client class, and `probe`; both hold
-      `metadata` (`machine.get_metadata`). The kind is read from the keys.
     - outcomes are counted per name (`allowed`, `limit`, `refused`,
       `unknown_tool`, `http_<status>`, `jsonrpc_error`, `timeout`); the
       tables show the share of each outcome other than `allowed`.
@@ -29,7 +22,10 @@ PERCENTILE_LIST = [50, 95, 99]
 
 
 def get_percentiles(duration_list):
-    """Return p50, p95, p99 and max of durations in seconds, in milliseconds."""
+    """Return p50, p95, p99 and max of durations in seconds, in milliseconds.
+
+    Nearest-rank percentiles; every value None for no sample.
+    """
     if not duration_list:
         return {"p50": None, "p95": None, "p99": None, "max": None}
 
@@ -121,7 +117,12 @@ def format_service(result_dict):
 
 
 def format_result(result_dict):
-    """Return the Markdown table of a core or service result."""
+    """Return the Markdown table of a core or service result.
+
+    A core result holds `rows`, one per case and thread count; a service
+    result holds `clients`, one per client class, and `probe`; both hold
+    `metadata` (`machine.get_metadata`). The kind is read from the keys.
+    """
     return format_core(result_dict) if "rows" in result_dict else format_service(result_dict)
 
 

@@ -1,10 +1,9 @@
 """leastward_gateway package root.
 
-Intention:
-    Root package of the `leastward-gateway` Python project, managed with uv:
-    an MCP (Model Context Protocol) gateway that authorizes tool calls with
-    `leastward` Biscuit tokens. It is deployed by the operator of one or
-    several MCP servers, in front of them, as their only entry point.
+Root package of the `leastward-gateway` uv project: an MCP (Model Context
+Protocol) gateway that authorizes tool calls with `leastward` Biscuit tokens.
+The operator of one or several MCP servers deploys it in front of them, as
+their only entry point.
 
 Implementation details:
     - src layout (`src/leastward_gateway`), built with the `uv_build` backend.
@@ -12,11 +11,9 @@ Implementation details:
       behind the gateway), `app` (HTTP endpoints and request pipeline).
       Token verification and call authorization come from the framework
       (`leastward.resource_server`), shared with embedded servers.
-    - `main` is the `lw-gateway` console script: it loads the configuration
-      from `LW_GATEWAY_CONFIG` and runs uvicorn, host and port from
-      `LW_GATEWAY_HOST` / `LW_GATEWAY_PORT` (defaults 127.0.0.1:8100). It
-      sends the gateway's own logs (e.g. one line per `tools/call`
-      decision) to stderr at INFO level.
+    - `main` is the `lw-gateway` console script. Environment:
+      `LW_GATEWAY_CONFIG` (configuration file), `LW_GATEWAY_HOST` /
+      `LW_GATEWAY_PORT` (defaults 127.0.0.1:8100).
     - runtime dependencies: `leastward`, installed editable from
       `../../python/leastward` (Biscuit tokens included); the `mcp` SDK (client,
       header validation, types); `starlette` and `uvicorn`; `httpx2`;
@@ -38,7 +35,12 @@ from leastward_gateway.config_loader import load_config
 
 
 def main():
-    """Load the configuration and run the gateway."""
+    """Load the configuration and run the gateway.
+
+    Loads the configuration from `LW_GATEWAY_CONFIG` and runs uvicorn on
+    `LW_GATEWAY_HOST` / `LW_GATEWAY_PORT`. Sends the gateway's own logs
+    (e.g. one line per `tools/call` decision) to stderr at INFO level.
+    """
     path = os.environ.get("LW_GATEWAY_CONFIG")
     if not path:
         raise SystemExit("LW_GATEWAY_CONFIG is not set: path to the gateway configuration file")

@@ -1,11 +1,9 @@
-"""
-Intention:
-    Property tests of budgets (sections 5.4 and 7.6 of the profile): a
-    family of tokens narrowed from one grant, each block with its own
-    `total_at_most` and `max_calls` budgets, called in any order, with any
-    arguments, through copies too; the decisions of the core and the
-    ledger compared with a model of the budget step, and what they spend
-    held within every limit.
+"""Property tests of budgets (sections 5.4 and 7.6 of the profile).
+
+A family of tokens narrowed from one grant, each block with its own
+budgets, called in any order, with any arguments, through copies too; the
+decisions of the core and the ledger are compared with a model of the
+budget step.
 
 Implementation details:
     - one tool whose schema has a nullable integer `i`, a nullable number
@@ -21,11 +19,8 @@ Implementation details:
       totals keyed by (declaring block, path), so that sharing follows
       from the family: a member spends against the budgets of every block
       of its chain. Per call: a required `total_at_most` whose argument is
-      absent denies (the authorization); then, in chain order, a `null`
-      amount denies as an evaluation error and a negative one with cause
-      `budget`; then the entries are spent all or none, the first one past
-      its limit denying with cause `budget`. Amounts on `number` arguments
-      are counted in millionths, absent ones as 0, calls as 1.
+      absent denies (the authorization); then the steps of section 7.6, in
+      chain order.
     - the real decision is `rs.decide_call(..., has_ledger=True)`, spent by
       `budgets.spend` in an `InMemoryLedger`.
     - properties:

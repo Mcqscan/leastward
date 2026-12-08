@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Intention:
-#     Run the whole load test suite on one machine and save each run's JSON
-#     in results/<machine>/, from which the README's tables are printed
-#     (`python -m leastward_load.report`).
+# Run the whole load test suite on one machine.
+#
+# Saves each run's JSON in `results/<machine>/`, from which the README's
+# tables are printed (`python -m leastward_load.report`).
 #
 # Implementation details:
 #     - core level: every case at 1 to 24 threads, idle and next to one busy

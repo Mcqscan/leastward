@@ -1,27 +1,18 @@
 /**
- * Intention:
- *   Typed client for the consent API of the issuer: load one authorization
- *   request (client, server, signed-in user, the tools the operator grants
- *   them), compile the user's choices into a caveat block, dry-run a tool
- *   call against them, and approve or deny the request.
+ * Typed client for the issuer's consent API.
+ *
+ * Loads one authorization request (client, server, signed-in user, the tools
+ * the operator grants them), compiles the user's choices into a caveat block,
+ * dry-runs a tool call against them, and approves or denies the request.
  *
  * Implementation details:
  *   - all calls go to `/consent/api/requests/<request id>/...` on the page's
  *     own origin, with the issuer's session cookie (same-origin fetch); the
  *     request id comes from the page URL (`?request=<id>`).
- *   - POSTs send the session's CSRF token (from the GET answer) in
- *     `X-CSRF-Token`, with a JSON body; the browser adds `Origin`.
+ *   - POSTs send the session's CSRF token (`post`).
  *   - types mirror the issuer's responses and the JSON form of the caveat
- *     model (`leastward.caveats.json_form`). Policies keep their `server`,
- *     which the issuer checks against the request's server.
- *   - arguments come with their schema `format` and the constraint types
- *     the framework suggests for them (by format, name, then kind); compile
- *     answers also list the arguments that look sensitive but are left
- *     unconstrained (`notices`).
- *   - budgets are constraints too: `total_at_most` on a numeric argument,
- *     `max_calls` without a path.
- *   - non-2xx responses throw `ApiError` with the issuer's `detail` and the
- *     HTTP status.
+ *     model (`leastward.caveats.json_form`).
+ *   - non-2xx responses throw `ApiError`.
  *
  * Usage tips:
  *   const requestId = getRequestId()
@@ -49,6 +40,10 @@ export interface SuggestedType {
 export type PathStep = string | number
 export type Scalar = string | number | boolean
 
+/**
+ * An argument of a tool, with its schema `format` and the constraint types
+ * the framework suggests for it (by format, name, then kind).
+ */
 export interface ToolArgument {
   path: PathStep[]
   kind: ArgumentKind
@@ -81,6 +76,11 @@ export interface ConsentRequest {
   tools: Tool[]
 }
 
+/**
+ * A constraint, in the JSON form of the caveat model. Budgets are
+ * constraints too: `total_at_most` on a numeric argument, `max_calls`
+ * without a path.
+ */
 export interface Constraint {
   type: ConstraintType
   // absent for max_calls, which limits the tool
@@ -112,6 +112,7 @@ export interface Notice {
   suggested_types: SuggestedType[]
 }
 
+/** A tool's policy; its `server` is checked by the issuer against the request's. */
 export interface ToolPolicy {
   server: string
   tool: string
@@ -130,6 +131,7 @@ export interface DryRunResult {
   authorizer_datalog: string | null
 }
 
+/** A non-2xx response: the issuer's `detail` and the HTTP status. */
 export class ApiError extends Error {
   readonly status: number
 
@@ -159,6 +161,10 @@ function getPath(requestId: string, action?: string): string {
   return action ? `${path}/${action}` : path
 }
 
+/**
+ * POST a JSON body with the session's CSRF token (from the GET answer) in
+ * `X-CSRF-Token`; the browser adds `Origin`.
+ */
 function post<T>(consent: ConsentRequest, action: string, body: unknown): Promise<T> {
   return request(getPath(consent.request_id, action), {
     method: 'POST',
@@ -171,6 +177,10 @@ export function fetchConsentRequest(requestId: string): Promise<ConsentRequest> 
   return request(getPath(requestId))
 }
 
+/**
+ * Compile policies into a caveat block; the answer also lists the arguments
+ * that look sensitive but are left unconstrained (`notices`).
+ */
 export function compilePolicies(
   consent: ConsentRequest, policies: ToolPolicy[],
 ): Promise<{ datalog: string, notices: Notice[] }> {

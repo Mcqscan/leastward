@@ -1,40 +1,21 @@
-"""Service-level load test: the gateway under open-loop load from token holders.
+"""Service-level load test: the gateway under open-loop load of token holders.
 
-Intention:
-    Measure what token holders cost the reference gateway when it serves
-    many calls: start the stub upstream (`upstream.py`) and the real gateway
-    (`lw-gateway`) as local processes, the gateway optionally under a CPU
-    quota or pinned to CPUs, then send `tools/call` requests from one or
-    more client classes, each with its own token case (`cases.py`) and
-    fixed rate, while a probe measures the gateway's event-loop delay; and
-    report per class the outcomes and latencies.
+Measures what token holders cost the reference gateway when it serves many
+calls: client classes, each with its own token case (`cases.py`) and fixed
+rate, send `tools/call` requests while a probe measures the gateway's
+event-loop delay; outcomes and latencies are reported per class.
 
 Implementation details:
-    - processes: the upstream on a free loopback port, then the gateway
-      with a generated configuration (one issuer with a fresh key pair and
-      `root_key_id` 1, one server `mail`, `authorizer_max_time_ms` from
-      `--max-time-ms`), its output in `<work dir>/gateway.log`. With
-      `--cpu-quota`, the gateway runs under `systemd-run --user --scope -p
-      CPUQuota=<n>%` (the CFS quota of `docker --cpus` and Kubernetes
-      `limits.cpu`); with `--gateway-cpus`, under `taskset -c`. Both are
-      stopped (SIGTERM) when the run ends.
-    - tokens are compiled against the `inputSchema` the upstream publishes
-      (read with `tools/list` from the upstream itself), so the schema hash
-      matches what the gateway sees.
-    - open loop: each client class sends at its rate on a fixed schedule
-      (request i at start + i / rate), each request in its own task, never
-      waiting for earlier answers. Latency runs from the scheduled time,
-      so time spent queued behind a blocked event loop counts. How late
-      the driver itself started each request is reported (`late`): when
-      its p99 is not small next to the latencies, the driver was the
-      bottleneck, and the run says nothing about the gateway.
-    - outcomes: `allowed`; `limit` (a tool error holding the core's
-      `LIMIT_REASON`); `refused` (another tool error); `unknown_tool` (the
-      gateway's JSON-RPC error for a tool the token does not list);
-      `jsonrpc_<code>`; `http_<status>`; `timeout`; `connection_error`.
-    - the probe requests the gateway's protected resource metadata, which
-      needs no token and costs next to nothing, every 10 ms on the same open
-      schedule: its latency is how long a request waits for the loop.
+    - processes: `start_services` runs the upstream and the gateway as
+      local processes, the gateway optionally under a CPU quota or pinned
+      to CPUs.
+    - open loop (`drive`): latency runs from the scheduled time, so time
+      spent queued behind a blocked event loop counts. How late the driver
+      itself started each request is reported (`late`): when its p99 is
+      not small next to the latencies, the driver was the bottleneck, and
+      the run says nothing about the gateway.
+    - outcomes of a call: `classify`, plus `timeout` and
+      `connection_error`.
     - results: one JSON file (`--output`) with the metadata (the gateway's
       cgroup `cpu.max` included), one summary per client class and the
       probe's; the table (`report.format_service`) printed.
@@ -142,7 +123,17 @@ def _stop(process):
 
 @contextmanager
 def start_services(work_path, key_pair, max_time_ms, cpu_quota=None, gateway_cpus=None):
-    """Start the upstream, then the gateway in front of it; stop both on exit."""
+    """Start the upstream, then the gateway in front of it; stop both on exit.
+
+    The upstream listens on a free loopback port; the gateway gets a
+    generated configuration (one issuer with the public key of `key_pair`
+    and `root_key_id` 1, one server `mail`, `authorizer_max_time_ms` from
+    `max_time_ms`), its output in `<work_path>/gateway.log`. With
+    `cpu_quota`, the gateway runs under `systemd-run --user --scope -p
+    CPUQuota=<n>%` (the CFS quota of `docker --cpus` and Kubernetes
+    `limits.cpu`); with `gateway_cpus`, under `taskset -c`. Both are stopped
+    (SIGTERM) when the block exits.
+    """
     upstream_port = _get_free_port()
     gateway_port = _get_free_port()
     upstream_url = f"http://127.0.0.1:{upstream_port}/mcp"
@@ -205,7 +196,11 @@ def _read_message(response):
 
 
 def fetch_schema(upstream_url):
-    """Return the `inputSchema` of `send`, as the upstream publishes it."""
+    """Return the `inputSchema` of `send`, as the upstream publishes it.
+
+    Read with `tools/list` from the upstream itself; tokens compiled
+    against it carry the schema hash the gateway sees.
+    """
     body_dict, header_dict = _build_request("tools/list", {})
     response = httpx.post(upstream_url, json=body_dict, headers=header_dict)
     response.raise_for_status()
@@ -214,7 +209,13 @@ def fetch_schema(upstream_url):
 
 
 def classify(response):
-    """Return the outcome name of a gateway's answer to `tools/call`."""
+    """Return the outcome name of a gateway's answer to `tools/call`.
+
+    `allowed`; `limit` (a tool error holding the core's `LIMIT_REASON`);
+    `refused` (another tool error); `unknown_tool` (the gateway's JSON-RPC
+    error for a tool the token does not list); `jsonrpc_<code>`;
+    `http_<status>`.
+    """
     try:
         message_dict = _read_message(response)
     except (ValueError, IndexError):
@@ -295,7 +296,16 @@ def _summarise(sample_list, start):
 
 
 async def drive(services, spec_list, case_by_name_dict, duration):
-    """Run the client classes and the probe together; return their summaries."""
+    """Run the client classes and the probe together; return their summaries.
+
+    Open loop: each client class sends at its rate on a fixed schedule
+    (request i at start + i / rate), each request in its own task, never
+    waiting for earlier answers. A request that fails ends as `timeout` or
+    `connection_error`. The probe requests the gateway's protected resource
+    metadata, which needs no token and costs next to nothing, every 10 ms
+    (`PROBE_INTERVAL_S`) on the same open schedule: its latency is how long
+    a request waits for the loop.
+    """
     limits = httpx.Limits(max_connections=None, max_keepalive_connections=None)
     probe_url = (f"{services.gateway_url}/.well-known/oauth-protected-resource/"
                  f"{SERVER_NAME}/mcp")

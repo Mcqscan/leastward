@@ -1,10 +1,8 @@
-"""
-Intention:
-    Hypothesis strategies shared by the property tests of `leastward`
-    (`test_properties_*.py`): JSON values with the edges the profile cares
-    about, request bodies as raw text (duplicate member names, escapes,
-    surrogates, number spellings), JSON Schemas of the shapes chapter 3 of
-    the profile reads, and the inputs of the conformance vectors as seeds.
+"""Hypothesis strategies shared by the property tests.
+
+JSON values with the edges the profile cares about, request bodies as raw
+text, JSON Schemas of the shapes chapter 3 of the profile reads, and the
+inputs of the conformance vectors as seeds, for `test_properties_*.py`.
 
 Implementation details:
     - JSON trees: a request body is drawn as a tree whose objects are lists

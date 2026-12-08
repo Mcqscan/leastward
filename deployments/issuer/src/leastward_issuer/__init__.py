@@ -1,12 +1,11 @@
 """leastward_issuer package root.
 
-Intention:
-    Root package of the `leastward-issuer` Python project, managed with uv:
-    the issuer of Leastward Biscuit tokens, deployed by the operator of a
-    gateway beside it. Users sign in at the operator's identity provider
-    (IdP) and narrow their token on a consent page; MCP (Model Context
-    Protocol) clients obtain it through the MCP authorization flow (OAuth
-    2.1, authorization code + PKCE). The root token never leaves the issuer.
+Root package of the `leastward-issuer` uv project: the issuer of Leastward
+Biscuit tokens, deployed by a gateway operator beside the gateway. Users sign
+in at the operator's identity provider (IdP) and narrow their token on a
+consent page; MCP (Model Context Protocol) clients obtain it through the MCP
+authorization flow (OAuth 2.1, authorization code + PKCE). The root token never
+leaves the issuer (section 9.1 of the profile).
 
 Implementation details:
     - src layout (`src/leastward_issuer`), built with the `uv_build` backend.
@@ -17,13 +16,10 @@ Implementation details:
       requests and codes), `login` (OpenID Connect login at the IdP),
       `consent_api` (JSON API of the consent page), `app` (HTTP endpoints,
       session, framing protection).
-    - `main` is the `lw-issuer` console script: it loads the configuration
-      from `LW_ISSUER_CONFIG`, serves the built consent page from
-      `LW_ISSUER_STUDIO_DIR` (`studio/frontend/dist`; without it, the
-      page answers 503) and runs uvicorn, host and port from
-      `LW_ISSUER_HOST` / `LW_ISSUER_PORT` (defaults 127.0.0.1:8200). It
-      sends the issuer's own logs (audit events of issued tokens, failed
-      logins) to stderr at INFO level.
+    - `main` is the `lw-issuer` console script. Environment:
+      `LW_ISSUER_CONFIG` (configuration file), `LW_ISSUER_STUDIO_DIR` (the
+      built consent page, `studio/frontend/dist`), `LW_ISSUER_HOST` /
+      `LW_ISSUER_PORT` (defaults 127.0.0.1:8200).
     - runtime dependencies: `leastward`, installed editable from
       `../../python/leastward` (Biscuit tokens included); the `mcp` SDK (client for
       catalog reads); `starlette` and `uvicorn`; `authlib` with `httpx`
@@ -46,7 +42,14 @@ from leastward_issuer.config_loader import load_config
 
 
 def main():
-    """Load the configuration and run the issuer."""
+    """Load the configuration and run the issuer.
+
+    Loads the configuration from `LW_ISSUER_CONFIG`, serves the built
+    consent page from `LW_ISSUER_STUDIO_DIR` (without it, the page answers
+    503) and runs uvicorn on `LW_ISSUER_HOST` / `LW_ISSUER_PORT`. Sends the
+    issuer's own logs (audit events of issued tokens, failed logins) to
+    stderr at INFO level.
+    """
     path = os.environ.get("LW_ISSUER_CONFIG")
     if not path:
         raise SystemExit("LW_ISSUER_CONFIG is not set: path to the issuer configuration file")

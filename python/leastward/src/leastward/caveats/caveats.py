@@ -1,25 +1,10 @@
-"""
-Intention:
-    Caveat model: a typed vocabulary for restricting MCP (Model Context
-    Protocol) tool calls, compiled into Biscuit Datalog blocks that work
-    with the `mcp:*` facts projected by `leastward.tool_schema`.
-    Constraints restrict one argument path; a `ToolPolicy` scopes
-    constraints to one server + tool. The same policies compile either into
-    an attenuation block (`compile_caveat_block`, no private key needed) or
-    into an authority block that grants the tools (`compile_grant_block`,
-    signed by the issuer).
-    - value and bound constraints: `Equals`, `OneOf`, `AtMost`, `AtLeast`,
-      `Between`, `DateRange`, `AllItemsIn`, `Forbid`;
-    - typed string constraints, each accepting only a strict grammar that
-      common parsers read one way: `EmailInDomain`, `EmailListInDomain`,
-      `UrlHostIn`, `PathBeneath`, `NamePrefix`, `MaxLength`; and `MaxItems`
-      for arrays;
-    - `Absent`: the argument is not sent (an explicit `null` passes);
-    - budgets, counted over calls by a server that keeps a budget ledger:
-      `TotalAtMost` (the sum of a numeric argument) and `MaxCalls`.
-    Every constraint also describes itself in plain words (`describe`) and
-    explains a refusal with a way to fix the call (`explain_violation`), for
-    the models and users that read refusals.
+"""Caveat model: typed constraints on tool calls, compiled to Biscuit Datalog.
+
+The constraints of section 5.4 of the profile, each on one argument path,
+scoped by a `ToolPolicy` to one MCP (Model Context Protocol) server and tool,
+compiled into blocks over the `mcp:*` facts of `leastward.tool_schema`: an
+attenuation block (`compile_caveat_block`, no private key) or an authority
+block granting the tools (`compile_grant_block`, signed by the issuer).
 
 Implementation details:
     - the constraint classes are generated from the core's JSON Schema
@@ -32,27 +17,22 @@ Implementation details:
       crate's `compiler` and `messages` modules); constraints and policies
       cross as their JSON form. Compilation releases the GIL.
     - constraints are checked against the tool's `inputSchema` at compile
-      time and raise `errors.PolicyError` instead of producing a check that
-      would deny every call at runtime, or one whose meaning is unclear.
-    - every block starts with the projection check (`get_projection_check`)
-      and the binding check (`get_binding_check`): one alternative
-      `mcp:schema(server, tool, hash)` per policy, which also denies the
-      tools the block does not name; then the guarded conditions of each
-      policy, then the expiry check. Grant blocks also hold
-      `lw:compiler(COMPILER_VERSION)`, the user and one `right` per policy.
-    - a budget compiles to a declaration, `lw:budget(server, tool, path,
-      max)` (`"calls"` for `MaxCalls`), and to the ledger presence check of
-      its policy, which only a server keeping a ledger passes; a required
-      `TotalAtMost` also requires its argument. Two budgets of one block on
-      the same tool and path are refused (`errors.DUPLICATE_BUDGET`), and a
+      time (section 5.3) and raise `errors.PolicyError` instead of
+      producing a check that would deny every call at runtime, or one whose
+      meaning is unclear.
+    - blocks are laid out as sections 6.1 (grant) and 6.2 (caveat) say,
+      with the fixed checks of section 6.4 (`get_projection_check`,
+      `get_binding_check`) and the guarded conditions of section 6.5.
+    - a budget compiles to a declaration and to the ledger presence check
+      of its policy (section 5.4). Two budgets of one block on the same
+      tool and path are refused (`errors.DUPLICATE_BUDGET`), and a
       `TotalAtMost` path with an index (`errors.BUDGET_PATH`).
     - every value is written as a Biscuit term, never through Datalog text;
-      strings holding a character of `UNSAFE_CHARACTERS` are refused.
-    - `describe(constraint)`, `explain_violation(constraint, value)` and
-      `to_schema_fragment(constraint)` give the plain words of listings and
-      refusals and the JSON Schema keywords of listings; `MISSING` stands
-      for an absent argument. `accepts(constraint, value)` and
-      `get_pattern(constraint)` give the grammar's decision and pattern.
+      strings holding a character of `UNSAFE_CHARACTERS` are refused (the
+      parameter rule, section 5.2).
+    - every constraint also describes itself in plain words (`describe`) and
+      explains a refusal with a way to fix the call (`explain_violation`), for
+      the models and users that read refusals (section 8.7).
 
 Usage tips:
     from decimal import Decimal

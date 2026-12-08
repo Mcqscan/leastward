@@ -5,66 +5,31 @@
 # [tool.uv.sources]
 # leastward = { path = "../../python/leastward", editable = true }
 # ///
-"""
-Intention:
-    Check that a running Leastward demo works end to end, the way an MCP
-    (Model Context Protocol) client and a user would use it: discovery at
-    the server's endpoint, sign-in at Keycloak, consent, token, then calls
-    the token allows and calls it refuses, against one notes server of the
-    demo: `notes` (2026-07-28) or `notes_2025` (2025-11-25, behind the
-    gateway's translation), both through the gateway, or `notes_embedded`
-    (embedded mode, no gateway).
+"""End-to-end check of a running Leastward demo.
+
+Uses the demo as an MCP (Model Context Protocol) client and a user would:
+discovery at the server's endpoint, sign-in at Keycloak, consent, token, then
+calls the token allows and calls it refuses, against one notes server: `notes`
+(2026-07-28) or `notes_2025` (2025-11-25, behind the gateway's translation),
+both through the gateway, or `notes_embedded` (embedded mode, no gateway).
 
 Implementation details:
-    - steps and expected results:
-      1. MCP request without token: 401 with `resource_metadata`;
-      2. protected resource metadata names the issuer;
-      the endpoint is `<gateway>/<server>/mcp`, or `<embedded>/mcp` for
-      `notes_embedded`, and its metadata URL inserts
-      `/.well-known/oauth-protected-resource` before the path (RFC 9728);
-      3. /authorize as `demo-cli` (PKCE S256, `resource` = the server's
-         endpoint),
-         redirects followed to the Keycloak login form, signed in as the
-         given user (default `alice`);
-      4. consent API: the request lists the user's tools; approves
-         `notes_list` with `limit` at most 5, and `notes_get` with at most
-         2 calls (`max_calls`, a budget), for 10 min;
-      5. /token: a token for the code;
-      6. server: `tools/list` shows exactly the approved tools, and the
-         token's constraint on `notes_list` (default listing settings):
-         `limit` at most 5 in its description, `maximum: 5` and `limit` in
-         `required` in its `inputSchema`;
-         `notes_list(limit=3)` is allowed, `notes_list(limit=9)` is a tool
-         error, `notes_delete` gets JSON-RPC -32602 (unknown tool);
-         `notes_get(note_id=1)` (every demo server has a note 1) is allowed
-         twice, then a tool error saying its budget is exhausted: the
-         server's budget ledger counts the calls of the token;
-      7. a token compiled before the current compiler version (`lw:compiler(2)`,
-         signed with the demo issuer's made-up key of `demo/compose.yaml`) is
-         refused with 401; through the gateway, its `error_description` says
-         to get a new token (the embedded server answers through the MCP
-         SDK, whose 401 carries no reason of ours).
-    - Keycloak marks its cookies `Secure`. Browsers send them to
-      `http://localhost` (a secure context); `http.cookiejar` does not, so
-      the flag is cleared before the login form is posted.
+    - the checks and their expected results are listed in `run`; the
+      endpoint is `<gateway>/<server>/mcp`, or `<embedded>/mcp` for
+      `notes_embedded`.
     - the client side always speaks 2026-07-28, whichever server is chosen:
       the same checks pass against both.
     - prints one line per check; exits 1 on the first failure, with the
       reason.
     - `--wait SECONDS` first waits until the demo is ready, for a demo just
-      started: the server's endpoint answers 401, the issuer serves its
-      authorization server metadata and Keycloak its OpenID configuration
-      (`--keycloak-url`), each polled every 2 seconds; exits 1 if one is
-      still not ready after SECONDS.
+      started (`wait_until_ready`, Keycloak at `--keycloak-url`); exits 1
+      if one part is still not ready after SECONDS.
 
 Usage tips:
     # from the repository root, with the demo running
-    uv run demo/scripts/smoke_test.py
-    uv run demo/scripts/smoke_test.py --user bob   # bob may also be granted
-                                                      # notes_list and notes_get
+    uv run demo/scripts/smoke_test.py --wait 180   # right after compose up
     uv run demo/scripts/smoke_test.py --server notes_2025   # the older server
     uv run demo/scripts/smoke_test.py --server notes_embedded   # no gateway
-    uv run demo/scripts/smoke_test.py --wait 180   # right after compose up
 """
 
 import argparse
@@ -131,7 +96,12 @@ def get_approved_policy_list(server_name):
 
 
 def get_token(client, issuer_url, server_name, resource_uri, user, password):
-    """Run the authorization code flow with consent; return the token."""
+    """Run the authorization code flow with consent; return the token.
+
+    Keycloak marks its cookies `Secure`. Browsers send them to
+    `http://localhost` (a secure context); `http.cookiejar` does not, so
+    the flag is cleared before the login form is posted.
+    """
     code_verifier = secrets.token_urlsafe(48)
     digest = hashlib.sha256(code_verifier.encode()).digest()
     code_challenge = base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
@@ -216,7 +186,12 @@ def get_resource_uri(gateway_url, embedded_url, server_name):
 
 
 def wait_until_ready(resource_uri, issuer_url, keycloak_url, timeout_s):
-    """Poll the server, the issuer and Keycloak until each answers, or raise CheckError."""
+    """Poll the server, the issuer and Keycloak until each answers, or raise CheckError.
+
+    Ready: the server's endpoint answers 401, the issuer serves its
+    authorization server metadata and Keycloak its OpenID configuration;
+    each is polled every `_WAIT_INTERVAL_S` seconds.
+    """
     probe_list = [
         ("the server", lambda client: client.post(resource_uri, json={}).status_code == 401),
         ("the issuer", lambda client: client.get(
@@ -241,7 +216,35 @@ def wait_until_ready(resource_uri, issuer_url, keycloak_url, timeout_s):
 
 
 def run(gateway_url, embedded_url, issuer_url, server_name, user, password):
-    """Run every check against server_name of the running demo."""
+    """Run every check against server_name of the running demo.
+
+    Steps and expected results:
+
+    1. MCP request without token: 401 with `resource_metadata`;
+    2. protected resource metadata names the issuer; its URL inserts
+       `/.well-known/oauth-protected-resource` before the endpoint's path
+       (RFC 9728);
+    3. /authorize as `demo-cli` (PKCE S256, `resource` = the server's
+       endpoint), redirects followed to the Keycloak login form, signed in
+       as the given user (default `alice`);
+    4. consent API: the request lists the user's tools; approves
+       `notes_list` with `limit` at most 5, and `notes_get` with at most 2
+       calls (`max_calls`, a budget), for 10 min;
+    5. /token: a token for the code;
+    6. server: `tools/list` shows exactly the approved tools, and the
+       token's constraint on `notes_list` (default listing settings):
+       `limit` at most 5 in its description, `maximum: 5` and `limit` in
+       `required` in its `inputSchema`; `notes_list(limit=3)` is allowed,
+       `notes_list(limit=9)` is a tool error, `notes_delete` gets JSON-RPC
+       -32602 (unknown tool); `notes_get(note_id=1)` (every demo server has
+       a note 1) is allowed twice, then a tool error saying its budget is
+       exhausted: the server's budget ledger counts the calls of the token;
+    7. a token compiled before the current compiler version
+       (`lw:compiler(2)`, signed with the demo issuer's made-up key of
+       `demo/compose.yaml`) is refused with 401; through the gateway, its
+       `error_description` says to get a new token (the embedded server
+       answers through the MCP SDK, whose 401 carries no reason of ours).
+    """
     resource_uri = get_resource_uri(gateway_url, embedded_url, server_name)
     client = httpx.Client(follow_redirects=False, timeout=20)
 

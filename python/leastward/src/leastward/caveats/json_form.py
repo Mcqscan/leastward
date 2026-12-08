@@ -1,116 +1,34 @@
 """JSON form of the caveat model, for APIs and UIs.
 
-Intention:
-    Define a JSON format for tool policies, so clients in any language can
-    send them to a Python service (e.g. the Studio API), which parses
-    them here; and tell those clients which constraints make sense for each
-    argument of a tool's `inputSchema`, which ones are suggested, and which
-    arguments look sensitive but are left unconstrained.
+The JSON format of tool policies (chapter 11 of the profile), so clients in any
+language can send them to a Python service (e.g. the Studio API), which parses
+them here; and, for each argument of a tool's `inputSchema`, the constraints
+that make sense, the suggested ones (the argument list, section 11.4), and the
+arguments that look sensitive but are left unconstrained.
 
 Implementation details:
     - every function wraps the core library, in Rust (`leastward._core`,
       the crate's `model` and `json_form` modules): reading refuses
       exactly what the core refuses, and the classes are built from the
       core's normalised JSON form.
-    - A tool policy is
-      `{"server": str, "tool": str, "constraints": [constraint, ...]}`.
-    - A constraint is an object with a `type` and type-specific fields;
-      `path` is an `mcp:arg` path (list of keys / indexes from 0 to
-      2^53 - 1) and `required` defaults to true where it applies:
-        equals                {path, value, required?}
-        one_of                {path, values, required?}
-        at_most               {path, max, required?}
-        at_least              {path, min, required?}
-        between               {path, min, max, required?}
-        date_range            {path, after?, before?, required?}   (RFC 3339)
-        all_items_in          {path, values}
-        forbid                {path, value}
-        email_in_domain       {path, domains, include_subdomains?, required?}
-        email_list_in_domain  {path, domains, include_subdomains?, required?}
-        url_host_in           {path, hosts, include_subdomains?, schemes?,
-                               ports?, default_scheme?, required?}
-        path_beneath          {path, root, required?}
-        name_prefix           {path, prefix, required?}
-        max_length            {path, max, required?}   (UTF-8 bytes)
-        max_items             {path, max}
-        absent                {path}
+    - The format is the JSON form of chapter 11 of the profile: a tool
+      policy `{"server": str, "tool": str, "constraints": [constraint,
+      ...]}` (section 11.1), a constraint an object with a `type`, a `path`
+      (an `mcp:arg` path) and the members of its type (section 11.2).
     - Numeric bounds (`min`, `max`) are parsed as `Decimal` from a JSON
-      number or a decimal string, so `"0.1"` stays exact. A decimal string
-      is ASCII digits with an optional leading `-` and an optional
-      fraction (`.` then ASCII digits): no spaces, `_`, exponent, other
-      digits, `NaN` or `Infinity`; it is read by its exact value
-      (`"1.0000000"` is integral). Counts (the `max` of `max_length` and
-      `max_items`, from 0 to 2^53 - 1), path indexes and ports are
-      integral JSON numbers, read by value: `5.0` is 5, as a parser
-      reading numbers as doubles sees it; booleans are refused. Other
+      number or a decimal string (section 5.2), so `"0.1"` stays exact.
+      Counts, path indexes and ports are read as section 5.2 says. Other
       values are passed as decoded; unit conversion against the schema
       happens when the policy is compiled, as for Python-built
-      constraints. `values` holding more than one kind of value (strings,
-      numbers, booleans) is refused, before any schema is read: a Biscuit
-      set holds one type of term, and a Python set would merge `true`
-      with `1`.
-    - Keys other than the ones above are refused
-      (`TOOL_POLICY_KEY_SET`, `CONSTRAINT_KEY_SET_BY_TYPE`): a typo such as
-      `"constriants"` or `"maximum"` would otherwise drop a restriction
-      silently. The generated classes (`leastward.caveats.models`) have the
-      same keys.
-    - Malformed input raises `PolicyFormatError` (an `errors.PolicyError`,
-      so a `ValueError`: it is bad input data, not a programming error)
-      with a message naming the field, also for parameters the constraints
-      refuse (a domain that is not ASCII, a relative root). Its `code` is
-      `json_form`, or the constraint's own code for a parameter it refuses
-      (`parameter_rule`, `parameter_grammar`). Schema-level validation still
-      happens at compile time. This module is the authority on validity:
+      constraints. `values` holding more than one kind of value is
+      refused, before any schema is read (section 5.2).
+    - Keys other than the ones of sections 11.1 and 11.2 are refused
+      (`TOOL_POLICY_KEY_SET`, `CONSTRAINT_KEY_SET_BY_TYPE`). The generated
+      classes (`leastward.caveats.models`) have the same keys.
+    - Malformed input raises `PolicyFormatError`. Schema-level validation
+      still happens at compile time. This module is the authority on validity:
       services may describe the format with their own typed models (e.g.
       for OpenAPI), but must still parse here.
-    - `constraint_to_json()` is the inverse of `constraint_from_json()`, e.g.
-      to show or compare a constraint read back from a block
-      (`leastward.caveats.decompiler`): every key of its type, defaults
-      included (`ports`, `default_scheme` and the bounds of `date_range`
-      only when set);
-      `values` in the order of refusals and listings (`cv.sort_values`:
-      booleans, numbers by value, strings by code point, date-times by
-      time); bounds (`min`, `max`) as an int
-      when integral, otherwise as a canonical decimal string, exact
-      (`"12.5"`, and `"7.5"` for `"007.50"`); values as JSON numbers (a
-      decimal string would read as a string value: on a number argument,
-      the compiler refuses it); dates as RFC 3339 strings, UTC ones with
-      `Z`. `tool_policy_to_json()` does the same for a tool policy
-      (`server`, `tool`, `constraints`), e.g. for audit events, and
-      `get_constraint_type()` gives the `type` of a constraint object.
-    - `get_argument_list()` lists the argument paths a constraint can
-      target, each with a `kind`, its `format` (and `item_format` for
-      arrays) when the schema declares one, the constraint types offered
-      for it, the suggested ones, and its `description`. It is derived
-      from the argument summary (`ts.get_argument_summary`, the paths the
-      schema hash binds), keeping the paths of named properties whose
-      parents are objects: nested objects are walked; arrays of scalars
-      are one `array` argument; `additionalProperties` paths, items of
-      arrays of objects and untyped arguments are left out. The summary
-      reads the normalized schema, as for compiling, so optional
-      arguments rendered as nullable unions (`int | None`) and fields of
-      nested models (`$ref`) are offered. A schema whose summary paths hold
-      more than 4,000 steps in all lists no arguments.
-    - offers depend on the kind only (`CONSTRAINT_TYPES_BY_KIND`; arrays of
-      strings also get `ITEM_CONSTRAINT_TYPES_BY_KIND["string"]`, checked on
-      every item). `forbid` is not offered for strings: it is bypassed by a
-      variant of the value (letter case, spaces); it is still parsed.
-      `absent` is not offered (no kind lists it): a grant
-      writer that knows an argument must stay unset writes it directly.
-      The budget `total_at_most` is offered on numbers; `max_calls` limits
-      the tool, not an argument, and is offered on none.
-    - `suggested_types` lists, in order and without duplicates, the types
-      suggested by the argument's `format` (`email`, `idn-email`; `uri`,
-      `iri`, `url`), by its name (`to`, `cc`, `bcc`, `recipient*`, `email`;
-      `url`, `uri`, `link`, `endpoint`, `webhook*`; `path`, `file*`, `dir`,
-      `directory`, `folder`; `branch`, `ref`, `head`, `base`), then by its
-      kind. Names are split into words (`snake_case`, `camelCase`). Each
-      entry is `{"type", "reason"}` with `reason` one of `format`, `name`,
-      `kind`. Suggestions never apply a constraint by themselves.
-    - `get_unconstrained_argument_list()` reports the arguments with a
-      `format` or `name` suggestion and no constraint on their path but a
-      size bound (`max_items`, `max_length`), for a notice before approval ("`cc` looks like a recipient and is not
-      limited") or a planner's grant check.
 
 Usage tips:
     from leastward.caveats import caveats as cv, json_form
@@ -126,7 +44,7 @@ Usage tips:
     block = cv.compile_caveat_block(policy_list, schema_by_tool_dict)
 
     json_form.constraint_to_json(cv.AtMost(path=["amount"], max=Decimal("12.5")))
-    # {"type": "at_most", "path": ["amount"], "max": 12.5, "required": True}
+    # {"type": "at_most", "path": ["amount"], "max": "12.5", "required": True}
 
     json_form.get_argument_list(input_schema_dict)
     # [{"path": ["to"], "kind": "array", "item_kind": "string",
@@ -150,8 +68,11 @@ from leastward.caveats.model_base import to_json_form
 class PolicyFormatError(er.PolicyError):
     """The JSON form of a tool policy is malformed, or a constraint refuses a parameter.
 
-    `code` is `json_form`, or the code of the constraint's own refusal
-    (`parameter_rule`, `parameter_grammar`).
+    A `ValueError` (through `errors.PolicyError`): it is bad input data,
+    not a programming error. The message names the field, also for
+    parameters the constraints refuse (a domain that is not ASCII, a
+    relative root). `code` is `json_form`, or the code of the constraint's
+    own refusal (`parameter_rule`, `parameter_grammar`).
     """
 
     def __init__(self, message, code=er.JSON_FORM):
@@ -206,7 +127,11 @@ def constraint_from_json(json_dict):
 
 
 def tool_policy_to_json(tool_policy):
-    """Return the JSON form of one ToolPolicy (see the module docstring)."""
+    """Return the JSON form of one ToolPolicy (see the module docstring).
+
+    `server`, `tool`, and `constraints` as `constraint_to_json` writes
+    them, e.g. for audit events.
+    """
     return _core.read_tool_policy(to_json_form(tool_policy))
 
 
@@ -218,18 +143,66 @@ def get_constraint_type(constraint):
 
 
 def constraint_to_json(constraint):
-    """Return the JSON form of one constraint (see the module docstring)."""
+    """Return the JSON form of one constraint (see the module docstring).
+
+    The inverse of `constraint_from_json()`, e.g. to show or compare a
+    constraint read back from a block (`leastward.caveats.decompiler`):
+    every key of its type, defaults included (`ports`, `default_scheme` and
+    the bounds of `date_range` only when set); `values` in the order of
+    refusals and listings (`cv.sort_values`: booleans, numbers by value,
+    strings by code point, date-times by time); bounds (`min`, `max`) as
+    an int when integral, otherwise as a canonical decimal string, exact
+    (`"12.5"`, and `"7.5"` for `"007.50"`); values as JSON numbers (a
+    decimal string would read as a string value: on a number argument, the
+    compiler refuses it); dates as RFC 3339 strings, UTC ones with `Z`.
+    """
     get_constraint_type(constraint)
     return _core.read_constraint(to_json_form(constraint))
 
 
 def get_argument_list(schema_dict):
-    """Return the constraint targets of a tool's inputSchema (see the module docstring)."""
+    """Return the constraint targets of a tool's inputSchema.
+
+    Lists the argument paths a constraint can target, each with a `kind`,
+    its `format` (and `item_format` for arrays) when the schema declares
+    one, the constraint types offered for it, the suggested ones, and its
+    `description`. Derived from the argument summary
+    (`ts.get_argument_summary`, the paths the schema hash binds), keeping
+    the paths of named properties whose parents are objects: nested
+    objects are walked; arrays of scalars are one `array` argument;
+    `additionalProperties` paths, items of arrays of objects and untyped
+    arguments are left out. The summary reads the normalized schema, as
+    for compiling, so optional arguments rendered as nullable unions
+    (`int | None`) and fields of nested models (`$ref`) are offered. A
+    schema whose summary paths hold more than 4,000 steps in all lists no
+    arguments (section 11.4 of the profile).
+
+    Offers depend on the kind only (`CONSTRAINT_TYPES_BY_KIND`; arrays of
+    strings also get `ITEM_CONSTRAINT_TYPES_BY_KIND["string"]`, checked on
+    every item). `forbid` is not offered for strings: it is bypassed by a
+    variant of the value (letter case, spaces); it is still parsed.
+    `absent` is not offered (no kind lists it): a grant writer that knows
+    an argument must stay unset writes it directly. The budget
+    `total_at_most` is offered on numbers; `max_calls` limits the tool, not
+    an argument, and is offered on none.
+
+    `suggested_types` lists, in order and without duplicates, the types
+    suggested by the argument's `format` (`email`, `idn-email`; `uri`,
+    `iri`, `url`), by its name (`to`, `cc`, `bcc`, `recipient*`, `email`;
+    `url`, `uri`, `link`, `endpoint`, `webhook*`; `path`, `file*`, `dir`,
+    `directory`, `folder`; `branch`, `ref`, `head`, `base`), then by its
+    kind. Names are split into words (`snake_case`, `camelCase`). Each
+    entry is `{"type", "reason"}` with `reason` one of `format`, `name`,
+    `kind`. Suggestions never apply a constraint by themselves.
+    """
     return _core.get_argument_list(schema_dict)
 
 
 def get_unconstrained_argument_list(tool_policy_list, schema_by_tool_dict):
     """Return the arguments that look sensitive and have no constraint.
+
+    For a notice before approval ("`cc` looks like a recipient and is not
+    limited") or a planner's grant check.
 
     Args:
         tool_policy_list (list[ToolPolicy]): Policies to check.

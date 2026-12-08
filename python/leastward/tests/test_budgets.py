@@ -1,16 +1,7 @@
-"""
-Intention:
-    Unit tests for budgets (`TotalAtMost`, `MaxCalls`) on the resource
-    server's side: the entries an allowed call spends (`rs.decide_call` with
-    `has_ledger`), and the rules a budget follows across a token's
-    descendants: a narrowed token spends against its parent's budgets, copies
-    of a token share every count, siblings narrowed from one budget block
-    share it and siblings with a block each do not, a holder's higher limit
-    never extends an inherited one, and a holder's budget counts from its
-    block on. Also the refusals around them: without a ledger, a negative
-    amount, an exhausted budget, an unavailable ledger, an authority block
-    stating `lw:ledger`; the compiler's refusals of budgets; their JSON
-    form; and listings, where a budgeted tool stays listed.
+"""Unit tests for budgets (`TotalAtMost`, `MaxCalls`).
+
+On the resource server's side (`rs.decide_call` with `has_ledger`), across
+a token's descendants, and in the compiler, the JSON form and listings.
 
 Implementation details:
     - a throwaway `KeyPair()` signs the tokens, as the issuer builds them

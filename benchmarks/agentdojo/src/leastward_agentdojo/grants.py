@@ -1,19 +1,12 @@
 """Grants as Leastward tokens, and decisions on calls under them.
 
-Intention:
-    Turn a grant in JSON form into a signed Leastward token, in-process,
-    without issuer or gateway, and decide on a tool call under it exactly
-    as the gateway does.
+Turns a grant in JSON form into a signed Leastward token in-process, without
+issuer or gateway, and decides on a tool call under it exactly as the gateway
+does.
 
 Implementation details:
     - one throwaway key pair per process signs every token; tokens are
       only read back in the same process.
-    - `compile_grant_block` compiles the grant against the suite's
-      schemas; `decide_call` makes the decision, so a refusal carries the
-      same cause and reason the gateway would send the agent.
-    - an empty grant (a task whose ground truth calls no tool) has no
-      token: the compiler refuses an empty block, and every call is
-      refused with cause `EMPTY_GRANT`.
 
 Usage tips:
     signer = Signer()
@@ -55,6 +48,10 @@ class Signer:
     def sign(self, policy_list, schema_by_tool_dict):
         """Compile and sign a grant in JSON form.
 
+        The grant is compiled by `compile_grant_block` against the suite's
+        schemas. An empty grant (a task whose ground truth calls no tool)
+        has no token, since the compiler refuses an empty block.
+
         Args:
             policy_list (list[dict]): The grant, in the JSON form of
                 `json_form`.
@@ -77,6 +74,10 @@ class Signer:
 
 def decide(token, suite_name, tool_name, arguments_dict, schema_dict):
     """Decide on one call under a token, as the gateway does.
+
+    `decide_call` makes the decision, so a refusal carries the same cause
+    and reason the gateway would send the agent. Under an empty grant every
+    call is refused with cause `EMPTY_GRANT`.
 
     Args:
         token (Biscuit | None): The grant's token; None for an empty grant.

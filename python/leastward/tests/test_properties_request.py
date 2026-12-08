@@ -1,8 +1,7 @@
-"""
-Intention:
-    Property tests of how a request is read before any projection (section
-    4.6 of the profile): `ts.parse_request_body` and `ts.read_call_params`
-    on generated request texts.
+"""Property tests of reading a request before projection (section 4.6).
+
+`ts.parse_request_body` and `ts.read_call_params` on generated request
+texts.
 
 Implementation details:
     - bodies are drawn as JSON trees (`strategies.json_trees`) with

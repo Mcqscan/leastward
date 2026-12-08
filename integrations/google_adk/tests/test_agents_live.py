@@ -1,9 +1,8 @@
-"""
-Intention:
-    Live tests of the three ADK (Agent Development Kit) agents against the
-    running Leastward demo, with a real Gemini model and no browser: the
-    gateway enforces the token, and every sub-agent gets a token narrowed
-    (attenuated) from the root token where due.
+"""Live tests of the three ADK agents against the Leastward demo.
+
+The ADK (Agent Development Kit) agents run with a real Gemini model and no
+browser: the gateway enforces the token, and every sub-agent gets a token
+narrowed (attenuated) from the root token where due.
 
 Implementation details:
     - each test gets a root token for the grant it needs (`Demo` in

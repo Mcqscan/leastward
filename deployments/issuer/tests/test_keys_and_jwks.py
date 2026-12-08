@@ -1,9 +1,8 @@
-"""
-Intention:
-    Tests for the published signing keys: `GET /jwks.json` lists every
-    configured key as an Ed25519 OKP JWK (RFC 8037) with `kid` = root key id,
-    the active key and the retired ones alike, and a verifier can rebuild
-    the Biscuit public key from it.
+"""Tests for the published signing keys (`GET /jwks.json`).
+
+Every configured key, active or retired, is listed as an Ed25519 OKP JWK (RFC
+8037) with `kid` = root key id, from which a verifier can rebuild the Biscuit
+public key.
 
 Implementation details:
     - the app runs in a Starlette `TestClient`; the second key comes from an

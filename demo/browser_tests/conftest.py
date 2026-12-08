@@ -1,7 +1,7 @@
-"""
-Intention:
-    Fixtures of the browser tests of the Leastward demo: stop the run at
-    once, with the command to start it, when the demo is not running.
+"""Fixtures of the browser tests of the Leastward demo.
+
+Stops the run at once, with the command to start the demo, when the demo is not
+running.
 
 Implementation details:
     - one request to the issuer's authorization server metadata, once per

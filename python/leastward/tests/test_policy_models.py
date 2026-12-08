@@ -1,12 +1,7 @@
-"""Tests for the constraint classes as typed models (`ToolPolicy`, `ToolConstraints`).
+"""Tests for the generated constraint classes as typed models.
 
-Intention:
-    Check that the classes generated from the core's JSON Schema validate
-    input as models (`model_validate`), reject malformed input (unknown
-    fields included, which `json_form` refuses too), keep exact decimal
-    strings, dump to a JSON form that `json_form` parses (the typed string
-    constraints included), and produce a JSON schema with a discriminated
-    union of constraints whose models describe what they accept and refuse.
+`ToolPolicy`, `ToolConstraints` and the constraints: validation
+(`model_validate`), dumps, and the JSON Schema they produce.
 
 Implementation details:
     - the classes are generated from the core's model, so their types and

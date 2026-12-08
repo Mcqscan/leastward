@@ -1,7 +1,7 @@
-"""
-Intention:
-    ADK agent package: exposes `agent.root_agent`, the agent connected to an
-    Leastward MCP gateway, so `adk run` / `adk web` can load it.
+"""ADK agent package of the gateway agent, for `adk run` / `adk web`.
+
+Exposes `agent.root_agent`, the agent connected to a Leastward MCP (Model
+Context Protocol) gateway.
 
 Implementation details:
     - ADK loads `<package>.agent.root_agent`; importing `agent` here is the

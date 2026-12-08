@@ -1,23 +1,10 @@
-"""
-Intention:
-    Tests for `leastward.tool_schema.tool_schema`: issue a Biscuit token
-    granting one MCP (Model Context Protocol) tool, project an example
-    `tools/call` into authorizer facts, and check both the projected
-    `mcp:arg` and `mcp:arg_container` facts (empty and nested containers
-    included) and the outcome of `authorize_call()` (allowed tool,
-    tool without a right, custom policy list). Number projection is checked
-    separately: scaled integers (`NUMBER_SCALE`), integer schemas, list
-    schema types, nullable unions (`normalize_schema`), and rejection of
-    values that cannot be scaled exactly, decimals of more than 28 digits
-    included (no rounding first). Failed checks are read back with
-    their origin (authorizer or block index), and a string literal that
-    reads as failed checks (a forged expired authorizer check, an entry of
-    its own block) stays part of its check; the time limit passed as
-    `max_time` stops an authorization, and the defaults of
-    `authorize_call()` / `authorize_listing()` deny a token without a recent
-    enough `lw:compiler` fact.
-    Caveat enforcement is tested in `tests/test_caveats.py`; the readable
-    usage example lives in `examples/tool_schema_demo.py`.
+"""Tests for `leastward.tool_schema.tool_schema`.
+
+Issue a token granting one MCP (Model Context Protocol) tool, project an
+example `tools/call` into authorizer facts, and check the projected
+`mcp:arg` and `mcp:arg_container` facts and the outcome of
+`authorize_call()`; also number projection, schema normalization and the
+reading of failed checks.
 
 Implementation details:
     - a throwaway `KeyPair()` signs the token; real deployments load the
@@ -29,6 +16,8 @@ Implementation details:
       the null case is checked with a rule that matches `null` literally.
     - the `token` fixture is an already verified `Biscuit`, as
       `authorize_call()` expects; deny is asserted as `AuthorizationError`.
+    - caveat enforcement is tested in `tests/test_caveats.py`; the readable
+      usage example lives in `examples/tool_schema_demo.py`.
 
 Usage tips:
     uv sync                                  # installs pytest (dev group)

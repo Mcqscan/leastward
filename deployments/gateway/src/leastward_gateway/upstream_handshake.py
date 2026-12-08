@@ -1,53 +1,25 @@
-"""
-Intention:
-    Support for MCP (Model Context Protocol) servers on revisions before
-    2026-07-28 (2025-03-26 to 2025-11-25, Streamable HTTP), when the
-    operator lists those revisions for the server (`protocol_versions`):
-    the gateway reaches them through the `initialize` handshake and keeps
-    clients on 2026-07-28. Agent requests run in server sessions the gateway
-    opens itself, one per token by default, so tokens never share
-    server-side session state. Kept apart from `upstream`, so the support
-    can be removed by deleting this module and its use in `app`.
+"""Gateway support for upstream servers on revisions before 2026-07-28.
+
+For MCP (Model Context Protocol) servers on 2025-03-26 to 2025-11-25
+(Streamable HTTP) whose `protocol_versions` list those revisions: the gateway
+reaches them through the `initialize` handshake and keeps clients on
+2026-07-28. Agent requests run in server sessions the gateway opens itself, one
+per token by default, so tokens never share server-side session state.
 
 Implementation details:
     - `HandshakeUpstream` extends `upstream.Upstream` through its extension
       points; everything else (supervision, reconnection, paging limits,
       schema checks) is the base class's.
     - control connection (discovery, tool list, change notifications):
-      - `mode="legacy"` (no `server/discover` probe) over its own HTTP
-        client, created per connection; the revision the server answers to
-        `initialize` must be in `protocol_versions`, otherwise connecting
-        fails, and so does a server that only speaks 2026-07-28.
-      - the discover result is built from the `initialize` result:
-        `supportedVersions` are the gateway's (2026-07-28), `instructions`
-        are kept and `serverInfo` goes to `_meta`. Capabilities keep the
-        2026-07-28 ones without `listChanged`, `subscribe` (no
-        `subscriptions/listen` before 2026-07-28) and `logging` (log
-        messages of older servers are not relayed); `tasks` (2025-11-25
-        only) is dropped.
-      - change notifications reach the `Client`'s `message_handler` (on the
-        GET stream the SDK opens); each `notifications/tools/list_changed`
-        triggers a refetch, whatever `capabilities.tools.listChanged` says
-        (SDKs send it while declaring `false`). A failed refresh keeps the
-        previous list. A stateless server opens no GET stream: its tool
-        changes are seen on reconnect only.
-      - a ping every `_PING_INTERVAL_S` (answered within `_PING_TIMEOUT_S`)
-        detects a dead session, which the SDK's GET stream does not report;
-        a failed ping makes `run` reconnect.
-      - the connection log says whether the server keeps a session: an
-        `Mcp-Session-Id` in a response, seen by a response hook on the
-        control HTTP client.
-      - tools: `execution` (2025-11-25 only, not in the 2026-07-28 `Tool`)
-        is dropped, and tools with `execution.taskSupport: "required"` are
-        left out (the gateway runs no tasks).
-    - agent sessions, on the forwarding HTTP client (gateway credentials):
-      - opened at the first forwarded request of a key: `initialize`
-        offering the control connection's revision (no client
-        capabilities: no sampling, elicitation or roots), then
-        `notifications/initialized`. The answered revision is the
-        session's; one not in `protocol_versions` refuses the request
-        (502, WARNING). The `Mcp-Session-Id` of the answer is the session
-        (none for a stateless server). No GET stream.
+      `mode="legacy"` (no `server/discover` probe) over its own HTTP
+      client, created per connection. The discover result is built from
+      the `initialize` result (`_get_discover_dict`); change notifications
+      trigger refetches (`_watch`); a periodic ping detects a dead session
+      (`_ping_forever`).
+    - agent sessions, on the forwarding HTTP client (gateway credentials),
+      opened at the first forwarded request of a key (`_open_session`,
+      `_initialize`), with the session limits, and re-opened once when the
+      server lost them (`_send_in_session`):
       - key: `leastward.sessions.get_session_key(token)` with `"session":
         "per_token"`, one key for every token with `"shared"`. Concurrent
         first requests of a key open one session (a lock per key).
@@ -58,55 +30,13 @@ Implementation details:
         finish first: a closed session takes no new request, and is deleted
         when its last one ends. A session without an id (stateless server) is
         only forgotten: no DELETE. Each opening and closing is logged (INFO)
-        with the token's `user` and the reason.
-      - limits, for sessions with an id under `"per_token"`: a user (the
-        token's `user` fact; tokens without one count as one user) at
-        `max_sessions_per_user` gets their least recently used session
-        evicted; then, at `max_sessions` (openings in progress included), a
-        new session is refused (503, -32000, WARNING) rather than evicting
-        another user's. `"shared"` has no limits and no closing but at
-        shutdown or loss.
-      - loss: a 404 or 400 answer to a request carrying a session id means
-        the server dropped the session (both SDKs answer 400 at the
-        transport level only, before dispatching): the session is
-        forgotten (WARNING), a new one is opened and the request is sent
-        once more. A second loss, and other statuses than 200, give 502
-        (401/403: the server rejected the gateway's credentials).
-        Concurrent failures for one key forget the session once, so one
-        new session is opened.
-    - request translation (`forward`):
-      - refused: methods 2026-07-28 removed or the gateway owns
-        (`initialize`, `ping`, `logging/setLevel`, `resources/subscribe`,
-        `resources/unsubscribe`) and `subscriptions/listen` (-32601);
-        `params.inputResponses` and `params.requestState` (-32602): an older
-        server never asks for input this way.
-      - the id becomes a gateway id (`"lw-<n>"`, unique per server, disjoint
-        from the SDK client's integer ids): clients may reuse ids, older
-        revisions forbid it within a session.
-      - `params._meta` loses the `io.modelcontextprotocol/*` envelope (it
-        describes the agent's client, not the session) and `progressToken`
-        (progress is not relayed); other keys stay. Name and arguments are
-        unchanged: what was authorized.
-      - headers: `MCP-Protocol-Version` with the session's revision (an SDK
-        2.3 server routes on it alone), `Mcp-Session-Id`; no `Mcp-Method`,
-        `Mcp-Name` or `Mcp-Param-*` (the server reads the body only, the
-        part the gateway authorized).
-    - response translation: only the POST response stream of the request is
-      read, and only a response carrying its gateway id is relayed, with
-      the client's id and `resultType: "complete"` added to a result
-      without one. Notifications (progress, log messages) and responses
-      with other ids are dropped; server requests on the stream are
-      answered by the gateway (`ping`: empty result; anything else:
-      -32601), never relayed. JSON in, JSON out; SSE in, SSE out with the
-      response as the only event. A stream ending without the response
-      gives a JSON-RPC error (-32000) in the body, the status being sent.
-    - cancellation: an agent closing its request (before the server
-      answered, or while its stream is open) sends `notifications/cancelled`
-      with the gateway id in the session, then the gateway closes the
-      server's stream itself (a TS server never answers a cancelled
-      request). The session stays open. Before the server's response
-      headers, the agent's disconnect is watched on the request's ASGI
-      channel; afterwards Starlette's `StreamingResponse` cancels the relay.
+        with the token's `user` and the reason. `"shared"` has no limits and
+        no closing but at shutdown or loss.
+    - requests and responses are translated between 2026-07-28 and the
+      session's revision in `forward` (`_translate_request`,
+      `_read_response`, `_translate_response`).
+    - kept apart from `upstream`, so the support can be removed by deleting
+      this module and its use in `app`.
 
 Usage tips:
     upstream = HandshakeUpstream(config.server_by_name_dict["orders"])
@@ -178,7 +108,13 @@ class _AgentSession:
 
     @property
     def header_list(self):
-        """Headers of a request in this session."""
+        """Headers of a request in this session.
+
+        `MCP-Protocol-Version` with the session's revision (an SDK 2.3
+        server routes on it alone) and `Mcp-Session-Id`; no `Mcp-Method`,
+        `Mcp-Name` or `Mcp-Param-*` (the server reads the body only, the
+        part the gateway authorized).
+        """
         header_list = [(MCP_PROTOCOL_VERSION_HEADER, self.protocol_version)]
         if self.session_id is not None:
             header_list.append((MCP_SESSION_ID, self.session_id))
@@ -217,6 +153,16 @@ class HandshakeUpstream(Upstream):
     def _get_discover_dict(self, client):
         """Check the negotiated revision; build a discover result from `initialize`.
 
+        The revision the server answers to `initialize` must be in
+        `protocol_versions`, otherwise connecting fails, and so does a
+        server that only speaks 2026-07-28. In the discover result,
+        `supportedVersions` are the gateway's (2026-07-28), `instructions`
+        are kept and `serverInfo` goes to `_meta`. Capabilities keep the
+        2026-07-28 ones without `listChanged`, `subscribe` (no
+        `subscriptions/listen` before 2026-07-28) and `logging` (log
+        messages of older servers are not relayed); `tasks` (2025-11-25
+        only) is dropped.
+
         Raises:
             UpstreamError: The server answered a revision not listed in
                 `protocol_versions`.
@@ -248,10 +194,21 @@ class HandshakeUpstream(Upstream):
         return discover_dict
 
     def _describe_connection(self):
+        """Return the revision and whether the server keeps a session.
+
+        A session is seen as an `Mcp-Session-Id` in a response of the
+        control HTTP client (`_record_session_id`).
+        """
         return (f"{super()._describe_connection()}, "
                 f"{'stateful' if self._is_control_stateful else 'stateless'}")
 
     def _prepare_tool(self, tool):
+        """Check one listed tool and return its wire dict, without `execution`.
+
+        `execution` is 2025-11-25 only, not in the 2026-07-28 `Tool`; tools
+        with `execution.taskSupport: "required"` are left out (the gateway
+        runs no tasks).
+        """
         if tool.execution is not None and tool.execution.task_support == "required":
             return None, "requires task execution"
         tool_dict, reason = super()._prepare_tool(tool)
@@ -261,6 +218,13 @@ class HandshakeUpstream(Upstream):
 
     async def _watch(self):
         """Ping, close stale agent sessions, refetch tools on changes, until cancelled.
+
+        Change notifications reach the `Client`'s `message_handler` (on the
+        GET stream the SDK opens); each `notifications/tools/list_changed`
+        triggers a refetch, whatever `capabilities.tools.listChanged` says
+        (SDKs send it while declaring `false`). A failed refresh keeps the
+        previous list. A stateless server opens no GET stream: its tool
+        changes are seen on reconnect only.
 
         Raises:
             UpstreamError: A ping failed: the connection must be renewed.
@@ -280,6 +244,10 @@ class HandshakeUpstream(Upstream):
 
     async def _ping_forever(self):
         """Ping the server every `_PING_INTERVAL_S`.
+
+        Detects a dead session, which the SDK's GET stream does not report:
+        a ping not answered within `_PING_TIMEOUT_S`, or failed, makes `run`
+        reconnect.
 
         Raises:
             UpstreamError: The server did not answer in time, or failed.
@@ -308,6 +276,25 @@ class HandshakeUpstream(Upstream):
 
     async def forward(self, request, body_dict, token):
         """Forward an authorized request in the token's agent session.
+
+        Refused: methods 2026-07-28 removed or the gateway owns
+        (`initialize`, `ping`, `logging/setLevel`, `resources/subscribe`,
+        `resources/unsubscribe`) and `subscriptions/listen` (-32601);
+        `params.inputResponses` and `params.requestState` (-32602): an older
+        server never asks for input this way.
+
+        Only the POST response stream of the request is read. JSON in, JSON
+        out; SSE in, SSE out with the response as the only event. A stream
+        ending without the response gives a JSON-RPC error (-32000) in the
+        body, the status being sent.
+
+        An agent closing its request (before the server answered, or while
+        its stream is open) sends `notifications/cancelled` with the gateway
+        id in the session, then the gateway closes the server's stream
+        itself (a TS server never answers a cancelled request). The session
+        stays open. Before the server's response headers, the agent's
+        disconnect is watched on the request's ASGI channel; afterwards
+        Starlette's `StreamingResponse` cancels the relay.
 
         Args:
             request (starlette.requests.Request): The agent's request, watched
@@ -365,12 +352,25 @@ class HandshakeUpstream(Upstream):
         return _RelayResponse(relay(), close, headers=header_dict)
 
     def _make_request_id(self):
-        """Return a new gateway id."""
+        """Return a new gateway id.
+
+        `"lw-<n>"`, unique per server, disjoint from the SDK client's
+        integer ids: clients may reuse ids, older revisions forbid it within
+        a session.
+        """
         self._request_count += 1
         return f"lw-{self._request_count}"
 
     async def _send_in_session(self, body_dict, token):
         """Post a translated request in the token's session, re-opening a lost one once.
+
+        A 404 or 400 answer to a request carrying a session id means the
+        server dropped the session (both SDKs answer 400 at the transport
+        level only, before dispatching): the session is forgotten
+        (WARNING), a new one is opened and the request is sent once more. A
+        second loss, and other statuses than 200, give 502 (401/403: the
+        server rejected the gateway's credentials). Concurrent failures for
+        one key forget the session once, so one new session is opened.
 
         Returns:
             tuple[_AgentSession, httpx2.Response]: The session (released by
@@ -413,7 +413,8 @@ class HandshakeUpstream(Upstream):
         """Read a POST response stream until the response to request_id.
 
         Server requests on the stream are answered (in the session of
-        header_list); notifications and other responses are dropped.
+        header_list), never relayed; notifications (progress, log messages)
+        and responses with other ids are dropped.
 
         Returns:
             dict | None: The JSON-RPC response, or None if the stream ended
@@ -503,6 +504,13 @@ class HandshakeUpstream(Upstream):
     async def _open_session(self, key, token):
         """Open an agent session within the limits.
 
+        Limits, for sessions with an id under `"per_token"`: a user (the
+        token's `user` fact; tokens without one count as one user) at
+        `max_sessions_per_user` gets their least recently used session
+        evicted; then, at `max_sessions` (openings in progress included), a
+        new session is refused (503, -32000, WARNING) rather than evicting
+        another user's.
+
         Raises:
             ForwardError: The server cap is reached (503), or the server
                 failed or answered an unlisted revision (502).
@@ -537,6 +545,13 @@ class HandshakeUpstream(Upstream):
 
     async def _initialize(self, key, user):
         """Run the handshake of a new session.
+
+        `initialize` offering the control connection's revision (no client
+        capabilities: no sampling, elicitation or roots), then
+        `notifications/initialized`. The answered revision is the
+        session's; one not in `protocol_versions` refuses the request (502,
+        WARNING). The `Mcp-Session-Id` of the answer is the session (none
+        for a stateless server). No GET stream.
 
         Raises:
             ForwardError: The server failed, or answered an unlisted revision.
@@ -720,7 +735,13 @@ def _raise_for_status(response):
 
 
 def _translate_request(body_dict, request_id):
-    """Return a 2026-07-28 request as sent to an older server, with request_id."""
+    """Return a 2026-07-28 request as sent to an older server, with request_id.
+
+    `params._meta` loses the `io.modelcontextprotocol/*` envelope (it
+    describes the agent's client, not the session) and `progressToken`
+    (progress is not relayed); other keys stay. Name and arguments are
+    unchanged: what was authorized.
+    """
     upstream_body_dict = {"jsonrpc": "2.0", "id": request_id, "method": body_dict["method"]}
     if "params" in body_dict:
         params_dict = dict(body_dict["params"])
@@ -737,7 +758,11 @@ def _translate_request(body_dict, request_id):
 
 
 def _translate_response(message, client_id):
-    """Return the server's response for the client, or an error if there is none."""
+    """Return the server's response for the client, or an error if there is none.
+
+    The response gets the client's id, and `resultType: "complete"` is
+    added to a result without one; no response gives -32000.
+    """
     if message is None:
         return {"jsonrpc": "2.0", "id": client_id,
                 "error": {"code": UPSTREAM_ERROR_CODE, "message": "server sent no response"}}

@@ -1,11 +1,9 @@
 """Expressiveness check of the oracle grants on AgentDyn's own suites.
 
-Intention:
-    For every user task of AgentDyn's three new suites (shopping, github,
-    dailylife), project the oracle grants of every variant, check that each
-    compiles to an Leastward token and that the task's own ground-truth
-    calls pass it, and list what the projection could not express.
-    Publish the grants and the findings.
+Projects the oracle grants of every variant for every user task of AgentDyn's
+three new suites (shopping, github, dailylife), checks that each compiles to a
+Leastward token and that the task's own ground-truth calls pass it, and lists
+what the projection could not express. Publishes the grants and the findings.
 
 Implementation details:
     - reuses `leastward_agentdojo.expressiveness.check_suite` with this

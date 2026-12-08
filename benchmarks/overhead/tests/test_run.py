@@ -1,9 +1,7 @@
 """Smoke test of the overhead benchmarks and their report.
 
-Intention:
-    Run every measure in quick mode and check the results have every
-    measure, sane values and a cost model; render the README tables from
-    them. No assertion on time.
+Runs every measure in quick mode and checks the results and the README tables
+rendered from them; no assertion on time.
 
 Implementation details:
     - quick mode: the first two values of each grid, few repeats, a few

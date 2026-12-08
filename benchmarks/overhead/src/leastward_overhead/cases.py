@@ -1,44 +1,25 @@
 """Fixed inputs of the overhead benchmarks: schemas, policies, calls, tokens.
 
-Intention:
-    Build, for every grid point of the overhead benchmarks, the inputs a
-    measure needs, the same on every run so that reruns are comparable:
-    tool schemas, tool policies, an allowed and a denied call, and the
-    signed token, as the reference issuer builds it.
+Builds, for every grid point of the overhead benchmarks, the inputs a measure
+needs, the same on every run so that reruns are comparable: tool schemas, tool
+policies, an allowed and a denied call, and the signed token, as the reference
+issuer builds it.
 
 Implementation details:
     - the root key comes from fixed bytes, the time of the calls and the
       expiry of the tokens are fixed; nothing is drawn at random here.
       Biscuit draws a fresh key pair for the block after each block, so
       token bytes change between runs; their sizes do not.
-    - one constraint type per `ConstraintType`: the argument schema it
-      needs, the constraint on a path, an allowed and a denied value.
-      Value and bound types (`VALUE_TYPE_LIST`), pattern types on strings
+    - the constraint types (`ConstraintType`) come in three lists: value
+      and bound types (`VALUE_TYPE_LIST`), pattern types on strings
       (`PATTERN_TYPE_LIST`), pattern types on arrays of strings and the
-      comma-separated `email_list_in_domain` (`ARRAY_TYPE_LIST`, the
-      values built for a number of items).
-    - a case with n constraints has one tool with arguments `arg_0` to
-      `arg_<n-1>`, one constraint per argument. Its allowed call passes
-      every constraint; its denied call fails only the last one (or the
-      last `failed_count` ones), so every check is evaluated either way.
-    - tokens are built as the issuer builds them: `compile_grant_block`
-      with the expiry and a user, the resource check, the root key id;
-      caveat blocks by `compile_caveat_block`.
-    - a policy whose patterns cost more than `MAX_PATTERN_COST` raises
-      `PolicyError` (`cost_limit`) when its token is built; callers record
-      it as the end of that grid.
+      comma-separated `email_list_in_domain` (`ARRAY_TYPE_LIST`).
+    - tokens are built as the issuer builds them (`build_token`).
     - the grids repeat one shape (same schema, constraints and values on
       every tool or block), which DEFLATE compresses far better than a real
-      grant. `build_agentdojo_case` is the realistic counterpart for sizes:
-      the first n tools of AgentDojo's four suites (real tool schemas,
-      `data/agentdojo_tools.json`, MIT, notice in `data/agentdojo_LICENSE`),
-      taken in turn from each suite, one server per suite, with up to two
-      constraints per tool chosen from each argument's type and name, with
-      values that differ by argument (`_get_realistic_constraint`): a
-      recipient-like string gets `email_in_domain`, a URL `url_host_in`, a
-      date-time `date_range`, a file name `name_prefix`, another string
-      `one_of`, a number `at_most`, an array `max_items`. A constraint the
-      compiler refuses on its argument is left out.
+      grant. `build_agentdojo_token` is the realistic counterpart for
+      sizes, on real tool schemas (`data/agentdojo_tools.json`, MIT, notice
+      in `data/agentdojo_LICENSE`).
 
 Usage tips:
     from leastward_overhead import cases
@@ -217,7 +198,9 @@ class Case:
         """Sign the token of the case, as the issuer does, and append its caveats.
 
         Raises:
-            PolicyError: The policies do not compile (`cost_limit` among others).
+            PolicyError: The policies do not compile (`cost_limit` among
+                others: patterns costing more than `MAX_PATTERN_COST`);
+                callers record it as the end of that grid.
         """
         self.token = build_token(self.policy_list, self.schema_by_tool_dict,
                                  self.caveat_policy_list_list)
@@ -225,7 +208,11 @@ class Case:
 
 
 def build_grant_builder(policy_list, schema_by_tool_dict):
-    """Return the unsigned authority block, as the issuer builds it."""
+    """Return the unsigned authority block, as the issuer builds it.
+
+    `compile_grant_block` with the expiry and a user, then the resource
+    check and the root key id.
+    """
     builder = cv.compile_grant_block(policy_list, schema_by_tool_dict, expires_at=EXPIRES_AT,
                                      user=USER)
     builder.add_check(cv.get_resource_check(RESOURCE_URI))
@@ -234,7 +221,11 @@ def build_grant_builder(policy_list, schema_by_tool_dict):
 
 
 def build_token(policy_list, schema_by_tool_dict, caveat_policy_list_list=()):
-    """Return a signed token with its caveat blocks appended."""
+    """Return a signed token with its caveat blocks appended.
+
+    The authority block comes from `build_grant_builder`, each caveat block
+    from `compile_caveat_block`.
+    """
     token = build_grant_builder(policy_list, schema_by_tool_dict).build(
         ROOT_KEY_PAIR.private_key)
     for caveat_policy_list in caveat_policy_list_list:
@@ -258,7 +249,10 @@ def _set_argument(arguments_dict, name, value):
 def build_constraint_case(constraint_type, constraint_count, failed_count=1):
     """Return the case of one tool with `constraint_count` constraints of one type.
 
-    The denied call fails the last `failed_count` constraints.
+    The tool has arguments `arg_0` to `arg_<n-1>`, one constraint per
+    argument. The allowed call passes every constraint; the denied call
+    fails only the last `failed_count` ones, so every check is evaluated
+    either way.
     """
     tool_name = "tool_0"
     schema_dict = _make_schema([constraint_type.schema_dict] * constraint_count)
@@ -391,7 +385,13 @@ def get_pattern_length(constraint_type):
 
 
 def _get_realistic_constraint(name, sub_schema_dict):
-    """Return a constraint for an argument of a real schema, from its type and name, or None."""
+    """Return a constraint for an argument of a real schema, from its type and name, or None.
+
+    A recipient-like string gets `email_in_domain`, a URL `url_host_in`, a
+    date-time `date_range`, a file name `name_prefix`, another string
+    `one_of`, a number `at_most`, an array `max_items`; values differ by
+    argument.
+    """
     type_name = sub_schema_dict.get("type")
     lower_name = name.lower()
     if type_name == "string":
@@ -446,7 +446,13 @@ def get_agentdojo_tool_list():
 
 
 def build_agentdojo_token(tool_count):
-    """Return the signed token of a grant of the first tool_count AgentDojo tools."""
+    """Return the signed token of a grant of the first `tool_count` AgentDojo tools.
+
+    The tools of AgentDojo's four suites are taken in turn from each suite,
+    one server per suite, with up to two constraints per tool chosen from
+    each argument's type and name (`_get_realistic_constraint`). A
+    constraint the compiler refuses on its argument is left out.
+    """
     tool_list = get_agentdojo_tool_list()[:tool_count]
     policy_list = [_get_realistic_policy(suite_name, tool_name, schema_dict)
                    for suite_name, tool_name, schema_dict in tool_list]

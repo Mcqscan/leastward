@@ -1,11 +1,10 @@
-"""
-Intention:
-    Readable, runnable usage example for `leastward.tool_schema.tool_schema`:
-    issue a Biscuit token granting one MCP (Model Context Protocol) tool,
-    verify it, print the Datalog projected from an example `tools/call`, and
-    authorize the call with `ts.authorize_call()` for an allowed tool and for
-    a tool without a right. Linear and assertion-free; behaviour is verified
-    in `tests/test_tool_schema.py`.
+"""Runnable usage example of `leastward.tool_schema.tool_schema`.
+
+Issues a Biscuit token granting one MCP (Model Context Protocol) tool, verifies
+it, prints the Datalog projected from an example `tools/call`, and authorizes
+the call with `ts.authorize_call()` for an allowed tool and for a tool without
+a right. Linear and assertion-free; behaviour is verified in
+`tests/test_tool_schema.py`.
 
 Implementation details:
     - a throwaway `KeyPair()` signs the token; real deployments load the

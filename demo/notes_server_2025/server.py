@@ -1,11 +1,8 @@
-"""
-Intention:
-    The demo's notes MCP (Model Context Protocol) server on an older
-    protocol revision: the same five tools as `demo/notes_server`
-    (`notes_list`, `notes_get`, `notes_create`, `notes_update`,
-    `notes_delete`, `notes_share`) on the last `mcp` 1.x, so the gateway fronts it with
-    `"protocol_versions": ["2025-11-25"]` and the smoke test runs against
-    either server.
+"""The demo's notes MCP server on an older protocol revision.
+
+Same tools as `demo/notes_server`, on the last `mcp` 1.x (the Model Context
+Protocol SDK), so the gateway fronts it with `"protocol_versions":
+["2025-11-25"]` and the smoke test runs against either server.
 
 Implementation details:
     - `mcp` 1.30.0 `FastMCP`, Streamable HTTP at `/mcp`, stateful
@@ -20,9 +17,9 @@ Implementation details:
       the demo a URL and a recipient argument, for typed constraints
       (`url_host_in`, `email_in_domain`), suggested from the argument names.
     - notes live in a dict, shared by every session and lost on restart; ids
-      are increasing integers. Two notes are created at startup.
+      are increasing integers.
     - every request must carry `Authorization: Bearer <NOTES_TOKEN>`, the
-      gateway's credential for this server (401 otherwise).
+      gateway's credential for this server.
     - the bind host (`NOTES_HOST`, default `0.0.0.0`) is passed to `FastMCP`,
       which checks the `Host` header (DNS rebinding protection) only for
       loopback binds: in the compose network the gateway calls
@@ -42,7 +39,7 @@ from mcp.server.fastmcp import FastMCP
 
 
 class RequireBearer:
-    """ASGI wrapper: refuse HTTP requests without the expected bearer token."""
+    """ASGI wrapper: refuse HTTP requests without the expected bearer token (401)."""
 
     def __init__(self, app, token):
         self.app = app

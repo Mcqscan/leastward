@@ -1,9 +1,7 @@
-"""
-Intention:
-    A small sample MCP (Model Context Protocol) server for the Leastward
-    demo: in-memory notes behind the gateway, with the tool names the
-    recipes use (`notes_list`, `notes_get`, `notes_create`,
-    `notes_update`, `notes_delete`, `notes_share`).
+"""Sample MCP (Model Context Protocol) server of the demo, behind the gateway.
+
+In-memory notes, with the tool names the integrations use (`notes_list`,
+`notes_get`, `notes_create`, `notes_update`, `notes_delete`, `notes_share`).
 
 Implementation details:
     - MCP SDK `MCPServer`, Streamable HTTP at `/mcp`, protocol revision
@@ -13,13 +11,12 @@ Implementation details:
       the demo a URL and a recipient argument, for typed constraints
       (`url_host_in`, `email_in_domain`), suggested from the argument names.
     - notes live in a dict, lost on restart; ids are increasing integers.
-      Two notes are created at startup so listing shows something.
     - optional arguments are `int | None` / `str | None`, which Pydantic
       renders as `anyOf` with `null`, as most Python MCP servers do; the
       leastward framework types them like their non-null branch.
     - every request must carry `Authorization: Bearer <NOTES_TOKEN>`, the
-      gateway's credential for this server (401 otherwise), so only the
-      gateway can call it.
+      gateway's credential for this server, so only the gateway can call
+      it.
     - the bind host (`NOTES_HOST`, default `0.0.0.0`) is passed to the SDK,
       which checks the `Host` header (DNS rebinding protection) only for
       loopback binds: in the compose network the gateway calls
@@ -37,7 +34,7 @@ from mcp.server.mcpserver import MCPServer
 
 
 class RequireBearer:
-    """ASGI wrapper: refuse HTTP requests without the expected bearer token."""
+    """ASGI wrapper: refuse HTTP requests without the expected bearer token (401)."""
 
     def __init__(self, app, token):
         self.app = app
@@ -53,7 +50,7 @@ class RequireBearer:
 
 
 def make_server():
-    """Return the notes MCP server, with two sample notes."""
+    """Return the notes MCP server, with two sample notes so listing shows something."""
     server = MCPServer("notes")
     note_by_id_dict = {}
     next_id_list = [1]

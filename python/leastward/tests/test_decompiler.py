@@ -1,23 +1,10 @@
-"""
-Intention:
-    Tests for `leastward.caveats.decompiler` and the refusal messages of the
-    caveat model: every check the compiler writes, for every constraint
-    type and variant (required, optional, every item of an array), is
-    recognized from its Datalog source with its server, tool, path and
-    parameters (values in real units with the tool's schema, projected
-    without); binding checks (their tools and hashes), expiry, compiler version, projection
-    version, audience and required arrays are recognized too; checks of
-    other shapes (raw Datalog, a foreign pattern, a string containing `"`,
-    values and bounds no compiler writes, such as `null`, an array, a
-    string bound or a date with an integer) are not; neither are sets of two
-    kinds (`{1, true}`, which a Python set would merge), dates naming no
-    instant (as a bound, or in a set rendered from a string holding `"`)
-    nor `required_array` paths whose steps are no key or index (`[true]`,
-    `[-1]`); a set of strings and dates lists the strings in code point
-    order, then the dates; a recognized shape from a forged block renders
-    its values as quoted data. Every violation of
-    every type, in a real refusal, gives its recognized message, and values
-    are quoted within `QUOTE_LENGTH`.
+"""Tests for `leastward.caveats.decompiler` and the caveat refusal messages.
+
+Every check the compiler writes, for every constraint type and variant
+(required, optional, every item of an array), is recognized from its
+Datalog source with its server, tool, path and parameters (values in real
+units with the tool's schema, projected without); checks of other shapes
+are not.
 
 Implementation details:
     - checks are read back from a compiled block (`str(BlockBuilder)`,

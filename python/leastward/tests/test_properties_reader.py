@@ -1,10 +1,8 @@
-"""
-Intention:
-    Property tests of reading a block back (chapter 8 of the profile):
-    `ts.get_block_statement_list` and `decompiler.recognize_check` on
-    compiled statements, mutated statements and crafted blocks, whose
-    strings hold `"`, `;`, line breaks and other characters the compiler
-    refuses.
+"""Property tests of reading a block back (chapter 8 of the profile).
+
+`ts.get_block_statement_list` and `decompiler.recognize_check` on compiled
+statements, mutated statements and crafted blocks, whose strings hold `"`,
+`;`, line breaks and other characters the compiler refuses.
 
 Implementation details:
     - statements come from blocks compiled from the policies of

@@ -1,28 +1,13 @@
-"""
-Intention:
-    Issue the tokens handed to MCP (Model Context Protocol) clients: a root
-    block with the operator's rights for one user on one gateway server,
-    plus a caveat block with the choices the user approved on the consent
-    page. The token without the caveat block never leaves the issuer.
+"""Issue the tokens handed to clients.
+
+A token handed to an MCP (Model Context Protocol) client is a root block with
+the operator's rights for one user on one server, plus a caveat block with the
+choices the user approved on the consent page. The token without the caveat
+block never leaves the issuer (section 9.1 of the profile).
 
 Implementation details:
-    - root block (`build_root_block`): `compile_grant_block` of the rights
-      (one `right(server, tool)` per tool, no constraints in v1), the
-      `user(<sub>)` fact, the fixed-shape expiry check, and an audience check
-      `check if mcp:resource(<resource URI>)` (`cv.get_resource_check`, a
-      shape the framework's decompiler recognizes): the gateway adds the called
-      endpoint's canonical URI as `mcp:resource`, so the token works on that
-      server only (RFC 8707, MCP audience validation).
-    - caveat block (`build_caveat_block`): `compile_caveat_block` of the
-      approved policies. Every approved tool must be one of the rights (a
-      caveat block cannot widen a token, but a mismatch is a caller bug);
-      at least one tool must be approved.
-    - `issue_token` signs the root block with the active key, sets its root
-      key id, appends the caveat block and emits a `token_issued` audit event
-      (`leastward.audit`: client, server, resource, the granted tools, the
-      approved policies, expiry, revocation ids, user) before returning the
-      token; a fail-closed emitter whose sink fails raises `AuditError`, and
-      no token is handed out.
+    - root block (`build_root_block`), caveat block (`build_caveat_block`),
+      both signed by `issue_token`.
     - the same builders serve the consent page's dry run, signed by a
       throwaway key.
     - errors raise `ValueError` (from the framework's compiler, or for
@@ -43,6 +28,14 @@ from leastward.caveats import caveats as cv
 
 def build_root_block(user, resource_uri, right_list, schema_by_tool_dict, expires_at):
     """Return the unsigned root block granting right_list to user.
+
+    `compile_grant_block` of the rights (one `right(server, tool)` per
+    tool, no constraints in v1), the `user(<sub>)` fact, the fixed-shape
+    expiry check, and an audience check `check if mcp:resource(<resource
+    URI>)` (`cv.get_resource_check`, a shape the framework's decompiler
+    recognizes): the gateway adds the called endpoint's canonical URI as
+    `mcp:resource`, so the token works on that server only (RFC 8707, MCP
+    audience validation).
 
     Args:
         user (str): Subject of the token (the IdP `sub`).
@@ -68,6 +61,10 @@ def build_root_block(user, resource_uri, right_list, schema_by_tool_dict, expire
 def build_caveat_block(approved_policy_list, right_list, schema_by_tool_dict):
     """Return the caveat block of the user's approved policies.
 
+    `compile_caveat_block` of the approved policies. Every approved tool
+    must be one of the rights (a caveat block cannot widen a token, but a
+    mismatch is a caller bug).
+
     Args:
         approved_policy_list (list[ToolPolicy]): Tools the user approved,
             with the constraints they chose.
@@ -92,6 +89,13 @@ def build_caveat_block(approved_policy_list, right_list, schema_by_tool_dict):
 def issue_token(signing_key, client_id, user, server_name, resource_uri, right_list,
                 approved_policy_list, schema_by_tool_dict, expires_at, emitter=None):
     """Sign a token for one user, one client and one server.
+
+    Signs the root block with the active key, sets its root key id, appends
+    the caveat block and emits a `token_issued` audit event
+    (`leastward.audit`: client, server, resource, the granted tools, the
+    approved policies, expiry, revocation ids, user) before returning the
+    token; a fail-closed emitter whose sink fails raises `AuditError`, and
+    no token is handed out.
 
     Args:
         signing_key (SigningKey): The active signing key.

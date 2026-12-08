@@ -1,9 +1,6 @@
-"""leastward_adk package root.
+"""Leastward integration with Google ADK (Agent Development Kit).
 
-Intention:
-    Root package of the `leastward-adk` Python project, managed with uv:
-    integration of the `leastward` framework with Google ADK (Agent
-    Development Kit).
+Root package of the `leastward-adk` uv project.
 
 Implementation details:
     - src layout (`src/leastward_adk`), built with the `uv_build` backend.

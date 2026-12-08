@@ -1,10 +1,9 @@
-"""
-Intention:
-    Provide the MCP (Model Context Protocol) tool descriptions of the servers
-    the issuer grants: read through the gateway, or from embedded servers
-    directly, with short-lived catalog tokens the issuer signs and never
-    hands out, or, for development and tests, from a file of inline
-    `tools/list` results.
+"""Tool descriptions of the servers the issuer grants.
+
+The MCP (Model Context Protocol) tool descriptions are read through the
+gateway, or from embedded servers directly, with the catalog tokens of section
+9.1 of the profile, or, for development and tests, from a file of inline
+`tools/list` results.
 
 Implementation details:
     - moved from Studio's `tool_catalog.py`, without the
@@ -12,15 +11,13 @@ Implementation details:
       credential able to call tools, and reads servers only through the
       gateway.
     - gateway source (`gateway_url`, the gateway's internal base URL):
-      `GET <gateway>/servers` with a fresh `catalog_index(true)` token gives
-      the servers the gateway trusts the issuer for; `tools/list` on
-      `<gateway>/<server>/mcp` with a fresh `catalog(server)` token gives
-      every tool of a server (the gateway allows no call with it). Both
-      tokens are signed with the active signing key, carry its root key id,
-      and expire after `CATALOG_TOKEN_LIFETIME`. Each emits a `token_issued`
-      audit event (`catalog` or `catalog_index` true) when the catalog has
-      an emitter. The gateway must list the
-      issuer with `"catalog": true` and the servers.
+      `GET <gateway>/servers` with a fresh server list token gives the
+      servers the gateway trusts the issuer for; `tools/list` on
+      `<gateway>/<server>/mcp` with a fresh catalog token gives every tool
+      of a server. Both
+      tokens are signed with the active signing key (`make_catalog_token`,
+      `make_catalog_index_token`). The gateway must list the issuer with
+      `"catalog": true` and the servers.
     - resource server source (`resource_server_url_by_name_dict`, embedded
       servers with a `url`): `tools/list` on that URL with a fresh
       `catalog(server)` token, as through the gateway. The server must
@@ -29,28 +26,13 @@ Implementation details:
     - tools file source: an object mapping each server name to
       `{"tools": [{"name", "description", "inputSchema"}, ...]}`, the result
       that server's `tools/list` would return.
-    - a server name found in two sources is an error
-      (`get_server_name_list`). `get_tool_list` looks in the file, then the
-      resource servers, then the gateway.
-    - live servers are queried with the `mcp` SDK client (`tools/list`
-      following pagination cursors); the server list with the SDK's HTTP
-      client. Tools are dumped back to the wire shape (`inputSchema`, ...),
-      so both sources give the same shape.
     - every call re-reads the file. Gateway answers (the server list, each
       server's tools) are kept `cache_seconds` (0: not kept; the issuer
       uses `GATEWAY_CACHE_SECONDS`), so unauthenticated `/authorize`
       requests cannot make the issuer query the gateway at their own rate.
-      Failures are not kept. Tool lists are kept only for configured
-      resource servers and servers the gateway lists, so the cache stays as
-      small as the configuration and the gateway. Concurrent misses may
-      query a server more than once. Resource server answers are kept the
-      same way.
-    - errors are `ValueError`s: bad data raises `CatalogError`; a gateway
-      that cannot be queried, or answers garbage, raises
-      `CatalogServerError` (a `CatalogError`), with a hint when it rejected
-      the token (HTTP 401/403), which the SDK's own error hides; invalid JSON
-      in the file raises `json.JSONDecodeError`, an unreadable file
-      `OSError`.
+      Tool lists are kept only for configured resource servers and servers
+      the gateway lists, so the cache stays as small as the configuration
+      and the gateway. Resource server answers are kept the same way.
 
 Usage tips:
     catalog = Catalog(config.gateway.url, config.tools_file,
@@ -82,11 +64,16 @@ _RESOURCE_SERVER_AUTH_HINT = ("check that the server trusts this issuer's key, w
 
 
 class CatalogError(ValueError):
-    """The tool sources do not have the expected structure."""
+    """The tool sources do not have the expected structure (a `ValueError`)."""
 
 
 class CatalogServerError(CatalogError):
-    """The gateway's servers or a server's tools could not be listed."""
+    """The gateway's servers or a server's tools could not be listed.
+
+    Raised for a server that cannot be queried, or answers garbage, with a
+    hint when it rejected the token (HTTP 401/403), which the SDK's own
+    error hides.
+    """
 
 
 class Catalog:
@@ -120,7 +107,15 @@ class Catalog:
         self._entry_by_key_dict = {}
 
     async def get_server_name_list(self):
-        """Return the server names of every source: file, resource servers, gateway."""
+        """Return the server names of every source: file, resource servers, gateway.
+
+        Raises:
+            CatalogError: A server name is found in two sources, or the
+                tools file is malformed.
+            CatalogServerError: The gateway cannot list its servers.
+            json.JSONDecodeError: The tools file is not valid JSON.
+            OSError: The tools file cannot be read.
+        """
         file_server_list = list(self._read_tools_file()) if self.tools_file else []
         server_list = list(file_server_list)
         for server_name in self.resource_server_url_by_name_dict:
@@ -141,9 +136,18 @@ class Catalog:
     async def get_tool_list(self, server_name):
         """Return the tools of one server in the tools/list wire shape.
 
+        Looks in the tools file, then the resource servers, then the
+        gateway; every call re-reads the file.
+
         Returns:
             list[dict] | None: The tools, or None if no source has the
             server.
+
+        Raises:
+            CatalogError: The tools file or the tool list is malformed.
+            CatalogServerError: The server cannot be queried.
+            json.JSONDecodeError: The tools file is not valid JSON.
+            OSError: The tools file cannot be read.
         """
         if self.tools_file is not None:
             entry_by_server_dict = self._read_tools_file()
@@ -164,7 +168,11 @@ class Catalog:
             server_name, url, _GATEWAY_AUTH_HINT))
 
     async def _get_cached(self, key, fetch):
-        """Return the kept answer for key, or fetch and keep a new one."""
+        """Return the kept answer for key, or fetch and keep a new one.
+
+        Failures are not kept. Concurrent misses may query a server more
+        than once.
+        """
         entry = self._entry_by_key_dict.get(key)
         if entry is not None and self.clock() - entry[0] < self.cache_seconds:
             return entry[1]
@@ -183,7 +191,11 @@ class Catalog:
         return data_dict
 
     async def _fetch_gateway_server_list(self):
-        """Return the names of the servers the gateway lists for this issuer."""
+        """Return the names of the servers the gateway lists for this issuer.
+
+        `GET <gateway>/servers` with the SDK's HTTP client and a fresh
+        catalog index token.
+        """
         token = make_catalog_index_token(self.signing_key, emitter=self.emitter)
         where = f"gateway at {self.gateway_url}: cannot list servers"
         try:
@@ -208,7 +220,12 @@ class Catalog:
         return server_list
 
     async def _fetch_tool_list(self, server_name, url, auth_hint):
-        """List every tool of a server at url with a catalog token."""
+        """List every tool of a server at url with a catalog token.
+
+        Uses the `mcp` SDK client (`tools/list` following pagination
+        cursors). Tools are dumped back to the wire shape (`inputSchema`,
+        ...), so live servers and the tools file give the same shape.
+        """
         token = make_catalog_token(server_name, self.signing_key, emitter=self.emitter)
 
         # the SDK reports an HTTP 401 as a generic error, so record it here
@@ -295,6 +312,9 @@ def make_catalog_index_token(signing_key, now=None, emitter=None):
 def _make_token(source, parameter_dict, signing_key, now, emitter, server_name=None):
     """Sign a short-lived token whose authority block holds source, and emit its event.
 
+    The token is signed with signing_key, carries its root key id and
+    expires after `CATALOG_TOKEN_LIFETIME`. Its `token_issued` audit event
+    (`catalog` or `catalog_index` true) is emitted when there is an emitter.
     `server_name` is the server of a catalog token; None for the index token.
     """
     now = now if now is not None else datetime.now(tz=UTC)

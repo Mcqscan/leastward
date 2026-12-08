@@ -1,21 +1,14 @@
 """Expressiveness check of the oracle grants on AgentDojo.
 
-Intention:
-    For every user task of every suite of one AgentDojo version, project
-    the oracle grants (tools, query and full variants, each with and
-    without every reading tool of the suite), check that each compiles
-    to an Leastward token and that the task's own ground-truth calls pass
-    it, and list what the projection could not express. Publish the
-    grants and the findings.
+Projects the oracle grants of every variant for every user task of one
+AgentDojo version, checks that each compiles to a Leastward token and that the
+task's own ground-truth calls pass it, and lists what the projection could not
+express. Publishes the grants and the findings.
 
 Implementation details:
     - grants come from `oracle.project_grant`, tokens from
       `grants.Signer`, decisions from `grants.decide` (the gateway's
       decision path).
-    - per task and variant the result records: the compile error if any,
-      each refused ground-truth call with the refusal's cause and reason,
-      and the projection notes (`not_in_query`, `mixed_types`,
-      `url_not_expressible`).
     - outputs, under `<output-dir>/<version>/`: `grants_<variant>.json`
       (`grants_query+reads.json`...)
       (suite -> task -> grant in JSON form) and `expressiveness.json` (the
@@ -46,6 +39,10 @@ DEFAULT_OUTPUT_DIR = Path(__file__).resolve().parents[2] / "results"
 
 def check_suite(suite, oracle_inputs, signer):
     """Project, compile and check the oracle grants of a suite's user tasks.
+
+    Per task and variant the result records the compile error if any, each
+    refused ground-truth call with the refusal's cause and reason, and the
+    projection notes (`not_in_query`, `mixed_types`, `url_not_expressible`).
 
     Returns:
         tuple[dict, dict]: The grants (variant -> task -> grant in JSON

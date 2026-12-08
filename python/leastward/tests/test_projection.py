@@ -1,12 +1,8 @@
-"""
-Intention:
-    Tests for the projection version: the authorizer adds
-    `mcp:projection(ts.PROJECTION_VERSION)` to calls and listings, every
-    compiled block (grant and caveat) checks it, so an authorizer that emits
-    an older version, or none, denies a compiled token (calls and listings)
-    instead of skipping the `reject if` checks whose facts it lacks; the
-    check is recognized by `cv.is_projection_check` and the decompiler, and
-    the refusal says the server's authorizer is too old.
+"""Tests for the projection version checked by every compiled block.
+
+Calls and listings carry `mcp:projection(ts.PROJECTION_VERSION)`; an
+authorizer that emits an older version, or none, denies a compiled token
+instead of skipping the `reject if` checks whose facts it lacks.
 
 Implementation details:
     - an older authorizer is simulated by the facts of `ts.get_fact_list`
@@ -59,6 +55,7 @@ def test_projection_fact_is_in_every_projection():
 
 
 def test_every_compiled_block_checks_the_projection():
+    """The check is recognized by `cv.is_projection_check` and the decompiler."""
     token = _make_token(with_caveat=True)
 
     for index in range(token.block_count()):

@@ -1,26 +1,8 @@
-"""
-Intention:
-    Tests of the gateway in front of MCP (Model Context Protocol)
-    servers on revisions before 2026-07-28, reached through the
-    `initialize` handshake when their `protocol_versions` list handshake
-    revisions (`upstream_handshake`): startup checks (an older server with
-    the default `protocol_versions`, a handshake list against a
-    2026-07-28-only server, a server answering an unlisted revision), the
-    discover result built from `initialize`, the tool list (2026-07-28
-    shape, refreshed on `notifications/tools/list_changed`, tools requiring
-    tasks and duplicated names left out, paging limits), the connection log
-    and the ping that finds a dead control connection. Agent sessions: one
-    per token (attenuated tokens included) or one shared, closed when idle,
-    when their token expires (or its expiry cannot be read), on eviction
-    (`max_sessions_per_user`) and at shutdown, refused at `max_sessions`,
-    opened again once when lost (404 or 400), refused when answering an
-    unlisted revision, absent on a
-    stateless server. Translation: ids, `_meta` envelope and
-    `progressToken` removed, headers, `resultType`, JSON and SSE responses,
-    foreign ids dropped, server requests answered and not relayed, log
-    messages dropped, concurrent calls with one client id, cancellation on
-    client disconnect (before and after the response headers), refused
-    methods and multi round-trip retries, passthrough.
+"""Tests of the gateway in front of servers on revisions before 2026-07-28.
+
+The servers are MCP (Model Context Protocol) servers reached through the
+`initialize` handshake (`upstream_handshake`), their `protocol_versions`
+listing handshake revisions.
 
 Implementation details:
     - the older server is the SDK 2.3 upstream of `tests/conftest.py`

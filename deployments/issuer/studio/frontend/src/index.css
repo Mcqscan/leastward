@@ -1,7 +1,7 @@
 /*
- * Intention:
- *   Global styles and color tokens of the consent page, with light and
- *   dark variants following the system preference.
+ * Global styles and color tokens of the consent page.
+ *
+ * Light and dark variants follow the system preference.
  */
 
 :root {

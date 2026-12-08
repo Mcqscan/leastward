@@ -1,9 +1,9 @@
 /**
- * Intention:
- *   Helpers shared by the constraint editor: labels and one-line help for
- *   constraint types, a one-line human-readable rendering of a constraint,
- *   the order in which types are offered (suggested first), and parsing of
- *   form text into typed JSON values for a given argument kind.
+ * Helpers shared by the constraint editor.
+ *
+ * Labels and one-line help for constraint types, a one-line rendering of a
+ * constraint, the order in which types are offered (suggested first), and
+ * parsing of form text into typed JSON values for an argument kind.
  *
  * Implementation details:
  *   - numeric bounds (`min`, `max`, the `max` of `total_at_most`) are kept
@@ -17,9 +17,6 @@
  *   - domains, hosts, roots and prefixes are only checked for their shape
  *     here (ASCII domains, absolute roots); the issuer validates them
  *     fully and its message is shown in place of the preview.
- *   - `CONSTRAINT_HELP` says in plain words what each type accepts and
- *     refuses, from the core's constraint model (`leastward.caveats.models`);
- *     `path_beneath` also states its precondition on the server.
  *   - parse functions throw `Error` with a user-facing message.
  *
  * Usage tips:
@@ -53,6 +50,12 @@ export const CONSTRAINT_LABELS: Record<ConstraintType, string> = {
   max_calls: 'at most N calls',
 }
 
+/**
+ * One line of help per typed string constraint and budget: what it accepts
+ * and refuses, in plain words, from the core's constraint model
+ * (`leastward.caveats.models`); `path_beneath` also states its precondition
+ * on the server.
+ */
 export const CONSTRAINT_HELP: Partial<Record<ConstraintType, string>> = {
   email_in_domain: 'One bare address (name@domain) per value, or per item of a list. '
     + 'Refuses display names ("Bob <b@foo.com>"), several addresses in one value and '

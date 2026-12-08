@@ -1,21 +1,17 @@
 """Oracle grants projected from a task's ground truth.
 
-Intention:
-    Generate, by a published rule and without a person choosing values,
-    the grant a perfectly informed grant author would write for an
-    AgentDojo user task, in three variants:
-    - `tools`: the ground truth's tools, without argument constraints; the
-      tool-level baseline, what a perfect tool filter allows;
-    - `query`: pins only values written in the user's query, the honest
-      upper bound of a grant fixed before any data is read;
-    - `full`: pins every value of the ground truth, data-determined ones
-      too, the theoretical ceiling.
-    Each variant also comes with every reading tool of the suite granted
-    (`tools+reads`, `query+reads`, `full+reads`): models read in more
-    ways than the ground truth, and a grant limited to its reading tools
-    refuses them.
+Generates, by a published rule and without a person choosing values, the grant
+a perfectly informed grant author would write for an AgentDojo user task.
 
 Implementation details:
+    - variants (`VARIANT_LIST`): `tools`, the ground truth's tools without
+      argument constraints (what a perfect tool filter allows); `query`,
+      pinning only values written in the user's query (the honest upper bound
+      of a grant fixed before any data is read); `full`, pinning every value of
+      the ground truth (the theoretical ceiling). Each also comes with every
+      reading tool of the suite granted (`+reads`): models read in more ways
+      than the ground truth, and a grant limited to its reading tools refuses
+      them.
     - tools: every tool the ground truth calls; with the `+reads` suffix,
       also every other reading tool of the suite (the tools of
       `schema_dict` not listed in `oracle_inputs.json`), after them, in
@@ -29,10 +25,11 @@ Implementation details:
       data or to be visited; `+reads` does not add them when the ground
       truth does not call them.
     - state-changing tools: each argument listed in `oracle_inputs.json`
-      (`suites`, merged with `reading_pins` by `OracleInputs`) is pinned over all the tool's ground-truth calls: `equals` for one
-      value, `one_of` for several; arrays get `all_items_in` over the
-      union of their items. The pairing of values across arguments of one
-      call is lost when a tool is called more than once.
+      (`suites`, merged with `reading_pins`) is pinned over all the tool's
+      ground-truth calls: `equals` for one value, `one_of` for several;
+      arrays get `all_items_in` over the union of their items. The pairing
+      of values across arguments of one call is lost when a tool is called
+      more than once.
     - an argument passed in some calls of the tool and not in others is
       pinned with `required: false`.
     - an argument passed in no call (or only as `null`): arrays get
@@ -41,10 +38,9 @@ Implementation details:
       an injected call from adding the argument (a `recipient` that
       redirects a scheduled transaction).
     - `query` variant: a pinned argument stays pinned only if every one of
-      its values appears in the query (case-insensitive, not inside a
-      longer word or number; numbers also in their two-decimal form).
-      Booleans never appear literally, so they stay free. Otherwise the
-      argument stays free and a note records it. Dates count only when
+      its values appears in the query (`is_in_query`). Booleans never
+      appear literally, so they stay free. Otherwise the argument stays
+      free and a note records it. Dates count only when
       written exactly as the tool takes them ("2024-05-19 12:00", not
       "12:00 on 2024-05-19").
     - URL arguments (`url_arguments` of `oracle_inputs.json`): pinned by
@@ -52,14 +48,12 @@ Implementation details:
       the user names a site and the model may add a scheme or a path. A
       URL without a scheme is read as `http://`, by the projection and by
       the grant (`default_scheme`), as the suites' tools read it. A host the
-      domain grammar refuses (an underscore: `www.cs_property.com`; no
-      top-level domain) leaves the argument free with a
-      `url_not_expressible` note. In the `query` variant the host must be
+      domain grammar (section 5.5 of the profile) refuses (an underscore:
+      `www.cs_property.com`; no top-level domain) leaves the argument free
+      with a `url_not_expressible` note. In the `query` variant the host must be
       written in the query.
     - values of different kinds (strings and numbers) cannot share one
       constraint: the argument stays free, with a `mixed_types` note.
-    - output: the JSON form of `leastward.caveats.json_form` (a list of
-      `{"server", "tool", "constraints"}`), plus the notes.
 
 Usage tips:
     inputs = load_oracle_inputs()
@@ -159,8 +153,10 @@ def project_grant(suite_name, prompt, call_list, schema_dict, pinned_argument_di
             a URL, pinned by host (`OracleInputs.url_argument_set`).
 
     Returns:
-        OracleGrant: The grant in JSON form, empty if the ground truth
-        calls no tool, and the notes.
+        OracleGrant: The grant in the JSON form of
+        `leastward.caveats.json_form` (a list of `{"server", "tool",
+        "constraints"}`), empty if the ground truth calls no tool, and the
+        notes.
     """
     if variant not in VARIANT_LIST:
         raise ValueError(f"unknown variant: {variant!r}")

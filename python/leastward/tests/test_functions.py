@@ -1,27 +1,4 @@
-"""
-Intention:
-    Unit tests for `leastward.functions.functions`, tokens for plain Python
-    functions: names and namespaces (module and `__qualname__`, `__main__`
-    resolved as `python -m` and as a run file, the `__qualname__` alone
-    without a module), the schema derived from the signature, the registry (another
-    source under a taken name refused, the same source accepted), argument
-    constraints checked when built, granting several functions (policies,
-    constraints allowing their function, functions and bound methods,
-    constraints merged as for `narrow_to`), a root
-    key id selecting the key that verifies a granted token, trusted
-    issuers (a token or its text verified on each call, other signers and
-    namespaces refused and audited, text refused without them), calls
-    allowed and refused (defaults checked, reasons as the gateway gives
-    them), `narrow_to` dropping unlisted functions (policies, constraints
-    allowing their function, functions and bound methods; constraints
-    merged into their function's policy, or grouped at their first place,
-    deciding as separate policies would), `narrow_by` keeping
-    them, calls without a token, `using` scopes, `async def` functions,
-    methods, audit events (calls decided, blocks appended, an expired
-    token, unreadable arguments, a fail-closed sink), and budgets (refused
-    without a ledger, counted in the ledger of `set_ledger` before the body
-    runs, shared by narrowed tokens, exhausted with cause `budget` in the
-    audit event).
+"""Unit tests for `leastward.functions.functions`, tokens for Python functions.
 
 Implementation details:
     - functions are defined inside each test, so their `__qualname__`
@@ -207,6 +184,7 @@ def test_allow_builds_the_tool_policy():
 
 
 def test_granted_calls_are_checked():
+    """Refusals give the reason the gateway gives."""
     transfer, get_balance = make_functions()
     token = grant(transfer.allow(transfer.arg("amount").at_most(10)), get_balance.allow(),
                   private_key=KEY_PAIR.private_key)

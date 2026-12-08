@@ -1,83 +1,28 @@
-"""
-Intention:
-    Audit events of the Leastward profile: one structured record per token
-    issued, caveat block appended, listing served, call decided, token
-    rejected and request rejected, the same shape from every emitter (issuer, gateway, embedded
-    server, harness), so that the delegation chain and every decision can
-    be read back from the events alone. Events are plain JSON objects
-    handed to a callback (the sink) the operator chooses; the default
-    writes one JSON line per event to a logger.
+"""Audit events of the Leastward profile (chapter 10).
+
+One structured record per token issued, caveat block appended, listing served,
+call decided, token rejected and request rejected, the same shape from every
+emitter (issuer, gateway, embedded server, harness), so that the delegation
+chain and every decision can be read back from the events alone. Events are
+plain JSON objects handed to a callback (the sink) the operator chooses.
 
 Implementation details:
-    - every event has `event` (its kind), `at` (RFC 3339 UTC with `Z`, in
-      milliseconds, truncated), `emitter` (`kind`: `issuer`, `gateway`,
-      `server` or `harness`; `name`; `profile`: `PROFILE_VERSION`) and,
-      when a verified token is known, `token`: `revocation_ids` (one per
-      block, in block order, lower-case hex: a child's list starts with
-      its parent's), `user` (the authority block's `user` when it is
-      exactly one string, else None), `issuer_key_id` (the root key id
-      the token was verified or signed with, passed by the emitter:
-      a verified `Biscuit` does not expose it) and `mode`
-      (`issuer`; the JWT-bound mode will add `jti`).
-    - kinds and their fields:
-      - `token_issued` (issuer): `client`, `server`, `resource`, `tools`
-        (the grant's rights, in order), `policies` (the issuer's caveat
-        block in the JSON form of `leastward.caveats.json_form`; the
-        issuer's own caveat block emits no `block_appended`),
-        `expires_at` (whole seconds, `Z`). Catalog tokens: `client`,
-        `resource` None, `tools` and `policies` empty, and `catalog`
-        true (`server` the server) or `catalog_index` true (`server`
-        None).
-      - `block_appended` (harness): `block` (index of the appended block
-        in the child token, whose ids are `token.revocation_ids`; the
-        parent's ids are the first `block` of them), `policies`, `agent`
-        (who asked, or None), `expires_at` when the block expires.
-      - `listing_served`: `server`, `resource`, `tools` (listed, in the
-        server's order), `catalog` (every tool listed by catalog access).
-      - `call_decided`: `call` (`server`, `tool`, `resource`,
-        `arguments_hash`, and `arguments` when the operator opted in),
-        `decision` (`allow` or `deny`); a denial adds `cause`
-        (`leastward.resource_server.DENIAL_CAUSE_LIST`), `reason` (the
-        text the agent got, without a deployment's prefix; absent for
-        `unknown_tool`, answered as an unknown tool), `failed_checks`
-        (`origin`, `type`, `path` where it applies, `reason`: the check's
-        own message, uncapped, absent for argument checks of a block
-        whose binding check names the called tool and failed, and for a
-        binding check that does not name a tool the token does not
-        grant) and, for `unprojectable`, `code` and
-        `path`.
-      - `token_rejected`: `class`
-        (`leastward.resource_server.REJECTION_CLASS_LIST`), `server`,
-        `resource`; no `token` for `malformed_or_untrusted`.
-      - `request_rejected`: a request with a verified token, refused
-        before any decision because it cannot be read safely: `class`
-        (`REQUEST_REJECTION_CLASS_LIST`: `duplicate_name`, `surrogate`,
-        `invalid_params`, the codes of `ts.InvalidRequestError`;
-        `parse_error` for a body that is not JSON, `invalid_request` for
-        JSON that is not an acceptable JSON-RPC request, `header_mismatch`
-        for routing or `Mcp-Param-*` headers that disagree with the body),
-        `server`, `resource`, `method` (None when the body could not be
-        read). Nothing of the body is copied.
-    - `arguments_hash`: SHA-256, lower-case hex, of the arguments as RFC
-      8785 canonical JSON in UTF-8 (`ts.to_canonical_json`); None when an
-      argument is a number beyond binary64, which RFC 8785 cannot write
-      (such a call is always refused as `out_of_range`). Plain, not keyed:
-      a low-entropy argument (a yes/no, a small id) can be found by
-      hashing the candidates.
+    - every event has the common members of section 10.2 (`event`, `at`,
+      `emitter`, and `token` when a verified token is known), with
+      `emitter.profile` the core's `PROFILE_VERSION`; `token.issuer_key_id`
+      is passed by the emitter: a verified `Biscuit` does not expose it.
+    - kinds (section 10.1): `token_issued`, `block_appended`,
+      `listing_served`, `call_decided`, `token_rejected`,
+      `request_rejected`, each built by its `build_*` function, which gives
+      its fields.
     - the events are built by the core library, in Rust (`leastward._core`,
       the crate's `audit` module); `PROFILE_VERSION` is the core's.
     - `build_*` functions are pure (they take `now`), so that the profile's
       audit vectors pin them; `Emitter` builds with the current time and
-      hands each event to its sink. A sink that raises is logged (ERROR,
-      logger `leastward.audit`) and the request goes on, unless
-      `fail_closed`: then `AuditError` is raised, for the caller to refuse
-      the request. Callers emit before forwarding a call or returning a
-      token, so that fail-closed can stop it.
-    - the default sink (`log_sink`) writes each event as one line of JSON
-      (no spaces, non-ASCII as is) at INFO on the `leastward.audit`
-      logger.
-    - `append_caveat_block` is the harness helper: it compiles a caveat
-      block, appends it and emits `block_appended`.
+      hands each event to its sink. Callers emit before forwarding a call
+      or returning a token (section 10.10), so that fail-closed can stop
+      it.
+    - the default sink writes one JSON line per event to a logger.
 
 Usage tips:
     from leastward.audit import audit
@@ -150,12 +95,22 @@ class AuditError(Exception):
 
 
 def log_sink(event_dict):
-    """Write an event as one JSON line at INFO on the `leastward.audit` logger."""
+    """Write an event as one JSON line at INFO on the `leastward.audit` logger.
+
+    The default sink: no spaces, non-ASCII as is.
+    """
     logger.info(json.dumps(event_dict, ensure_ascii=False, separators=(",", ":")))
 
 
 def get_arguments_hash(arguments_dict):
-    """Return the SHA-256 of the arguments' canonical JSON, hex, or None beyond binary64."""
+    """Return the SHA-256 of the arguments' canonical JSON, hex, or None beyond binary64.
+
+    The arguments as RFC 8785 canonical JSON in UTF-8
+    (`ts.to_canonical_json`), lower-case hex; None when an argument is a
+    number beyond binary64, which RFC 8785 cannot write (such a call is
+    always refused as `out_of_range`). Plain, not keyed: a low-entropy
+    argument (a yes/no, a small id) can be found by hashing the candidates.
+    """
     return _core.audit_get_arguments_hash(arguments_dict)
 
 def format_time(moment):
@@ -193,7 +148,13 @@ def build_token_issued(emitter_dict, now, token, issuer_key_id, client_id, serve
         catalog_index (bool): A token listing the issuer's servers.
 
     Returns:
-        dict: The event.
+        dict: The event, with `client`, `server`, `resource`, `tools` (the
+        grant's rights, in order), `policies` (the issuer's caveat block in
+        the JSON form of `leastward.caveats.json_form`; the issuer's own
+        caveat block emits no `block_appended`), `expires_at` (whole
+        seconds, `Z`). Catalog tokens: `client`, `resource` None, `tools`
+        and `policies` empty, and `catalog` true (`server` the server) or
+        `catalog_index` true (`server` None).
     """
     return _core.audit_build_token_issued(
         *_emitter(emitter_dict), now, token, issuer_key_id, client_id, server_name,
@@ -214,7 +175,10 @@ def build_block_appended(emitter_dict, now, token, issuer_key_id, policy_list, a
         expires_at (datetime | None): Aware expiry of the block, if any.
 
     Returns:
-        dict: The event.
+        dict: The event, with `block` (index of the appended block in the
+        child token, whose ids are `token.revocation_ids`; the parent's ids
+        are the first `block` of them), `policies`, `agent` (or None),
+        `expires_at` when the block expires.
     """
     return _core.audit_build_block_appended(
         *_emitter(emitter_dict), now, token, issuer_key_id, _policies(policy_list),
@@ -235,7 +199,8 @@ def build_listing_served(emitter_dict, now, token, issuer_key_id, server_name, r
         catalog (bool): Listed by catalog access (every tool).
 
     Returns:
-        dict: The event.
+        dict: The event, with `server`, `resource`, `tools` (listed, in the
+        server's order), `catalog`.
     """
     return _core.audit_build_listing_served(
         *_emitter(emitter_dict), now, token, issuer_key_id, server_name, resource_uri,
@@ -259,7 +224,17 @@ def build_call_decided(emitter_dict, now, token, issuer_key_id, server_name, too
             operator's opt-in, per server).
 
     Returns:
-        dict: The event.
+        dict: The event, with `call` (`server`, `tool`, `resource`,
+        `arguments_hash`, and `arguments` when the operator opted in),
+        `decision` (`allow` or `deny`); a denial adds `cause`
+        (`leastward.resource_server.DENIAL_CAUSE_LIST`), `reason` (the text
+        the agent got, without a deployment's prefix; absent for
+        `unknown_tool`, answered as an unknown tool), `failed_checks`
+        (`origin`, `type`, `path` where it applies, `reason`: the check's
+        own message, uncapped, absent for argument checks of a block whose
+        binding check names the called tool and failed, and for a binding
+        check that does not name a tool the token does not grant) and, for
+        `unprojectable`, `code` and `path`.
     """
     return _core.audit_build_call_decided(
         *_emitter(emitter_dict), now, token, issuer_key_id, server_name, tool_name,
@@ -281,7 +256,8 @@ def build_token_rejected(emitter_dict, now, rejection_class, server_name, resour
         issuer_key_id (int | None): Root key id it was verified with.
 
     Returns:
-        dict: The event.
+        dict: The event, with `class`, `server`, `resource`; no `token` for
+        `malformed_or_untrusted`.
     """
     return _core.audit_build_token_rejected(
         *_emitter(emitter_dict), now, rejection_class, server_name, resource_uri,
@@ -291,12 +267,20 @@ def build_request_rejected(emitter_dict, now, token, issuer_key_id, request_clas
                            server_name, resource_uri, method=None):
     """Return a `request_rejected` event.
 
+    For a request with a verified token, refused before any decision
+    because it cannot be read safely. Nothing of the body is copied.
+
     Args:
         emitter_dict (dict): `get_emitter_dict` of the resource server.
         now (datetime): Aware time of the event.
         token (Biscuit): Verified token of the request.
         issuer_key_id (int): Root key id it was verified with.
-        request_class (str): Why, one of `REQUEST_REJECTION_CLASS_LIST`.
+        request_class (str): Why, one of `REQUEST_REJECTION_CLASS_LIST`:
+            `duplicate_name`, `surrogate`, `invalid_params`, the codes of
+            `ts.InvalidRequestError`; `parse_error` for a body that is not
+            JSON, `invalid_request` for JSON that is not an acceptable
+            JSON-RPC request, `header_mismatch` for routing or
+            `Mcp-Param-*` headers that disagree with the body.
         server_name (str): Name of the called server.
         resource_uri (str): Canonical URI of the endpoint.
         method (str | None): The request's method; None when the body
@@ -311,6 +295,10 @@ def build_request_rejected(emitter_dict, now, token, issuer_key_id, request_clas
 
 class Emitter:
     """Builds audit events at the current time and hands them to a sink.
+
+    A sink that raises is logged (ERROR, logger `leastward.audit`) and the
+    request goes on, unless `fail_closed`: then `AuditError` is raised, for
+    the caller to refuse the request.
 
     Attributes:
         kind (str): `ISSUER`, `GATEWAY`, `SERVER` or `HARNESS`.

@@ -1,12 +1,9 @@
-"""
-Intention:
-    Property tests of the typed string grammars (section 5.5 of the
-    profile), widening `test_grammars.py`: Biscuit's decision on the
-    compiled pattern (Rust's `regex`), Python's `re.fullmatch` of the same
-    pattern (`constraint.accepts`) and the reference predicates of
-    `test_grammars.py` (written without regular expressions) agree on
-    strings mutated with arbitrary Unicode; the parameters of a pattern
-    read back from it.
+"""Property tests of the typed string grammars (section 5.5 of the profile).
+
+Differential, widening `test_grammars.py`: Biscuit's decision on the
+compiled pattern (Rust's `regex`), Python's `re.fullmatch` of the same
+pattern (`constraint.accepts`) and the reference predicates of
+`reference_grammars.py` agree on strings mutated with arbitrary Unicode.
 
 Implementation details:
     - mutations: valid strings of `test_grammars.py` with characters

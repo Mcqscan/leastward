@@ -1,17 +1,15 @@
 /**
- * Intention:
- *   Consent page of Leastward, served by the issuer at `/consent?request=<id>`
- *   during the OAuth authorization of an MCP (Model Context Protocol)
- *   client: show who asks for what (client, gateway server, signed-in
- *   user), let the user choose which of the tools their organisation grants
- *   them the client may call, with which argument constraints and budgets
- *   (a total over calls, a number of calls) and for how long, preview and
- *   dry-run the result, then approve or deny.
+ * Consent page of Leastward, served by the issuer at `/consent?request=<id>`.
+ *
+ * Shown during the OAuth authorization of an MCP (Model Context Protocol)
+ * client: shows who asks for what (client, gateway server, signed-in user),
+ * lets the user choose which of the tools their organisation grants them the
+ * client may call, with which argument constraints and budgets and for how
+ * long, previews and dry-runs the result, then approves or denies.
  *
  * Implementation details:
- *   - the request comes from the consent API (`fetchConsentRequest`); a
- *     missing request id, an expired sign-in (401) or an unknown or expired
- *     request (404) is shown instead of the page.
+ *   - the request comes from the consent API (`fetchConsentRequest`); when
+ *     it cannot be loaded, the reason is shown instead of the page.
  *   - policy state: `tool name -> constraint list | absent`; a tool is
  *     allowed iff it has an entry. No tool is allowed at first (least
  *     privilege): the user ticks what the client needs. The request body is
@@ -30,8 +28,7 @@
  *     warns when the redirect URI is on a loopback host: any local program
  *     can claim such a client (MCP authorization, security
  *     considerations).
- *   - lifetime: presets up to the operator maximum, plus the maximum itself;
- *     default one hour, or the maximum if shorter.
+ *   - lifetime: default one hour, or the operator maximum if shorter.
  *   - approve / deny: the issuer answers with the client's redirect URI
  *     (code or `access_denied`), which the page navigates to. Buttons stay
  *     disabled while a decision is in flight.
@@ -70,11 +67,17 @@ function formatDuration(seconds: number): string {
   return `${count} ${unit}${count === 1 ? '' : 's'}`
 }
 
+/** The lifetime options: the presets below the operator maximum, then the maximum. */
 function getLifetimeOptionList(maxSeconds: number): number[] {
   const optionList = LIFETIME_PRESET_LIST.filter((seconds) => seconds < maxSeconds)
   return [...optionList, maxSeconds]
 }
 
+/**
+ * Describe why the request could not be loaded: an expired sign-in (401),
+ * an unknown or expired request (404), or another error. A missing request
+ * id is described by the page itself.
+ */
 function describeLoadError(error: Error): string {
   if (error instanceof ApiError && error.status === 401) {
     return `You are not signed in, or your sign-in expired. ${RESTART_HINT}`

@@ -1,9 +1,9 @@
 /**
- * Intention:
- *   Form that adds one constraint to a tool policy: pick an argument of the
- *   tool, a constraint type offered for that argument's kind (the suggested
- *   ones first), fill in its parameters, and choose whether the argument is
- *   required.
+ * Form that adds one constraint to a tool policy.
+ *
+ * The user picks an argument of the tool, a constraint type offered for that
+ * argument's kind (the suggested ones first), fills in its parameters and
+ * chooses whether the argument is required.
  *
  * Implementation details:
  *   - arguments, their allowed constraint types and the suggested ones come
