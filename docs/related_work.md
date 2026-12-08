@@ -80,6 +80,7 @@ Gateways such as [agentgateway](https://github.com/agentgateway/agentgateway) (L
 
 ## Other proposals
 
+- [TokenCrumb](https://github.com/vado-innovation-tech/tokencrumb-mcp-proxy) (Vado Innovation, Apache-2.0, Rust, compared at `2c40bd1`, 2026-10-30): an MCP proxy checking Biscuit tokens, which holders narrow offline by tool, resource prefix, lifetime, upstream and call budget. The operator's policy maps call arguments to facts (a path as the resource, scalar arguments matched against facts the issuer signed); each call is signed by the agent's key, with a nonce. It adds endorsements and grants by third-party authorities, human approval of single calls, signed revocation lists and a signed audit chain; refusals reach the client as a generic message with a correlation id. A [Keycloak plugin](https://github.com/vado-innovation-tech/TokenCrumb---keycloak-Plugin) exchanges Keycloak access tokens for its tokens.
 - [cortex9-attenuable-mcp](https://github.com/federiconbaez/cortex9-attenuable-mcp): Biscuit checks over MCP `tools/call` arguments, tokens bound to a DPoP key, delegation signed by the holder (Rust).
 - [AIP, Agent Identity Protocol](https://arxiv.org/abs/2603.24775): invocation-bound capability tokens for MCP and A2A.
 - [AgentCap](https://arxiv.org/abs/2611.00729): short-lived capability tokens with budgets, checked at the tool boundary through an MCP wrapper.
