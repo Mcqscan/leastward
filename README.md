@@ -4,7 +4,7 @@ Fine-grained authorization for AI agent tool calls over MCP, with capability tok
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/hero_dark.svg">
-  <img src="assets/readme/hero_light.svg" alt="An issuer signs a token granting tool query_orders on the orders server, with status in {open, shipped} and amount at most 100; the agent narrows it offline to amount at most 20; the sub-agent calls query_orders with amount 50; the MCP server or gateway refuses it and the LLM gets the reason: attenuation block 1: `amount` = 50 is not at most 20.">
+  <img src="assets/readme/hero_light.svg" alt="An issuer signs a Biscuit token granting tool query_orders on the orders server, with status in {open, shipped} and amount at most 100; the agent narrows it offline to amount at most 20; the sub-agent calls query_orders with amount 50; the MCP server or gateway refuses it and the LLM gets the reason: attenuation block 1: `amount` = 50 is not at most 20.">
 </picture>
 
 Leastward defines a token that states which tools its holder (e.g. an agent) may call, and with what arguments. It is built on [Biscuit](https://www.biscuitsec.org/), an open token format with Datalog policies. The token is readable, so the agent knows its constraints before calling a tool. The agent may add stricter constraints to the token before handing it to a sub-agent, but cannot remove or relax any.
