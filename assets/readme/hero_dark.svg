@@ -2,19 +2,19 @@
   <rect width="100%" height="100%" rx="6" fill="#0d1117"/>
   <text x="18" y="24" xml:space="preserve"><tspan fill="#e6edf3" font-weight="700">Issuer</tspan><tspan fill="#9198a1">  your backend, or any program holding the signing key</tspan></text>
   <text x="46" y="48" xml:space="preserve"><tspan fill="#9198a1">signs a token:</tspan></text>
-  <text x="46" y="72" xml:space="preserve"><tspan fill="#9198a1">    grant: tool </tspan><tspan fill="#79c0ff">query_orders</tspan><tspan fill="#9198a1"> on the </tspan><tspan fill="#79c0ff">orders</tspan><tspan fill="#9198a1"> server</tspan></text>
-  <text x="46" y="96" xml:space="preserve"><tspan fill="#9198a1">    constraints: </tspan><tspan fill="#79c0ff">status</tspan><tspan fill="#d2a8ff"> in </tspan><tspan fill="#ffa657">{open, shipped}</tspan><tspan fill="#9198a1">, </tspan><tspan fill="#79c0ff">amount</tspan><tspan fill="#d2a8ff"> at most </tspan><tspan fill="#ffa657">100</tspan></text>
+  <text x="46" y="72" xml:space="preserve"><tspan fill="#e6edf3">    grant: tool </tspan><tspan fill="#79c0ff">query_orders</tspan><tspan fill="#e6edf3"> on the </tspan><tspan fill="#79c0ff">orders</tspan><tspan fill="#e6edf3"> server</tspan></text>
+  <text x="46" y="96" xml:space="preserve"><tspan fill="#e6edf3">    constraints: </tspan><tspan fill="#79c0ff">status</tspan><tspan fill="#d2a8ff"> in </tspan><tspan fill="#ffa657">{open, shipped}</tspan><tspan fill="#e6edf3">, </tspan><tspan fill="#79c0ff">amount</tspan><tspan fill="#d2a8ff"> at most </tspan><tspan fill="#ffa657">100</tspan></text>
   <path d="M658 60 H664 V101 H658" stroke="#6e7681" stroke-width="1.5" fill="none"/>
   <text x="672" y="86" xml:space="preserve"><tspan fill="#9198a1">block 0</tspan></text>
   <path d="M23 32 V114 M19 108 L23 114 L27 108" stroke="#6e7681" stroke-width="1.5" fill="none"/>
   <text x="18" y="132" xml:space="preserve"><tspan fill="#e6edf3" font-weight="700">Agent</tspan></text>
   <text x="46" y="156" xml:space="preserve"><tspan fill="#9198a1">narrows offline:</tspan></text>
-  <text x="46" y="180" xml:space="preserve"><tspan fill="#9198a1">    constraints: tool </tspan><tspan fill="#79c0ff">query_orders</tspan><tspan fill="#9198a1">, </tspan><tspan fill="#79c0ff">amount</tspan><tspan fill="#d2a8ff"> at most </tspan><tspan fill="#f85149" font-weight="700">20</tspan></text>
+  <text x="46" y="180" xml:space="preserve"><tspan fill="#e6edf3">    constraints: tool </tspan><tspan fill="#79c0ff">query_orders</tspan><tspan fill="#e6edf3">, </tspan><tspan fill="#79c0ff">amount</tspan><tspan fill="#d2a8ff"> at most </tspan><tspan fill="#f85149" font-weight="700">20</tspan></text>
   <path d="M658 167 H664 V185 H658" stroke="#6e7681" stroke-width="1.5" fill="none"/>
   <text x="672" y="180" xml:space="preserve"><tspan fill="#9198a1">block 1</tspan></text>
   <path d="M23 140 V198 M19 192 L23 198 L27 192" stroke="#6e7681" stroke-width="1.5" fill="none"/>
   <text x="18" y="216" xml:space="preserve"><tspan fill="#e6edf3" font-weight="700">Sub-agent</tspan></text>
-  <text x="46" y="240" xml:space="preserve"><tspan fill="#9198a1">tools/call </tspan><tspan fill="#79c0ff">query_orders</tspan><tspan fill="#9198a1"> {&quot;</tspan><tspan fill="#79c0ff">status</tspan><tspan fill="#9198a1">&quot;: &quot;</tspan><tspan fill="#ffa657">open</tspan><tspan fill="#9198a1">&quot;, &quot;</tspan><tspan fill="#79c0ff">amount</tspan><tspan fill="#9198a1">&quot;: </tspan><tspan fill="#f85149" font-weight="700">50</tspan><tspan fill="#9198a1">}</tspan></text>
+  <text x="46" y="240" xml:space="preserve"><tspan fill="#e6edf3">tools/call </tspan><tspan fill="#79c0ff">query_orders</tspan><tspan fill="#e6edf3"> {&quot;</tspan><tspan fill="#79c0ff">status</tspan><tspan fill="#e6edf3">&quot;: &quot;</tspan><tspan fill="#ffa657">open</tspan><tspan fill="#e6edf3">&quot;, &quot;</tspan><tspan fill="#79c0ff">amount</tspan><tspan fill="#e6edf3">&quot;: </tspan><tspan fill="#f85149" font-weight="700">50</tspan><tspan fill="#e6edf3">}</tspan></text>
   <path d="M23 224 V258 M19 252 L23 258 L27 252" stroke="#6e7681" stroke-width="1.5" fill="none"/>
   <text x="18" y="276" xml:space="preserve"><tspan fill="#e6edf3" font-weight="700">MCP server or gateway</tspan></text>
   <text x="46" y="300" xml:space="preserve"><tspan fill="#9198a1">verifies the signature, checks the call against every block before the tool runs</tspan></text>
