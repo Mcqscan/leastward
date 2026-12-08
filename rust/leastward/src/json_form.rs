@@ -16,7 +16,9 @@
 //! `kind`, `format` (`item_kind` and `item_format` for arrays), the
 //! constraint types offered for it, the suggested ones (by `format`, by
 //! name, then by kind) and its `description`; `total_at_most` is offered on
-//! numbers, `max_calls`, which limits the tool, on no argument.
+//! numbers, `max_calls`, which limits the tool, on no argument. A schema
+//! whose summary holds more than `MAX_ARGUMENT_LIST_STEPS` path steps lists
+//! no arguments.
 //! `get_unconstrained_argument_list`
 //! reports the arguments with a `format` or name suggestion and no
 //! constraint on their path but a size bound.
@@ -30,6 +32,12 @@ use crate::grammars;
 use crate::json::{get_member, JsonString, Members, Number, NumberKind, Value};
 use crate::model::{ArgumentPath, Bound, Constraint, Scalar, ToolPolicy};
 use crate::schema::{self, PathStep};
+
+/// Most path steps, summed over the argument summary, of a schema whose
+/// arguments `get_argument_list` lists. Its lookups grow with the square of
+/// the summary: a schema past this lists none rather than holding the
+/// caller for seconds.
+pub const MAX_ARGUMENT_LIST_STEPS: usize = 4_000;
 
 /// Constraint types offered per argument kind.
 pub fn constraint_types(kind: &str) -> &'static [&'static str] {
@@ -555,10 +563,20 @@ fn get_argument(entry: &Value, summary: &[Value], normalized: &Value) -> Option<
     Some(Value::Object(members))
 }
 
-/// The constraint targets of a tool's `inputSchema`.
+/// The constraint targets of a tool's `inputSchema`; none when its summary
+/// paths hold more than `MAX_ARGUMENT_LIST_STEPS` steps in all.
 pub fn get_argument_list(schema: &Value) -> Vec<Value> {
     let normalized = &schema::get_normalized(schema).value;
     let summary = schema::summarize(normalized);
+    let step_count: usize = summary
+        .iter()
+        .filter_map(|entry| entry.get("path").and_then(Value::as_array))
+        .map(Vec::len)
+        .sum();
+    if step_count > MAX_ARGUMENT_LIST_STEPS {
+        return Vec::new();
+    }
+
     summary
         .iter()
         .filter_map(|entry| get_argument(entry, &summary, normalized))
@@ -905,5 +923,31 @@ mod tests {
                 "suggested_types": [{"type": "email_in_domain", "reason": "name"}]}"#,
         );
         assert!(get_unconstrained_argument_list(&policy_list, &[]).is_empty());
+    }
+
+    /// An object schema of `count` string properties.
+    fn object_schema(count: usize) -> String {
+        let property_list: Vec<String> = (0..count)
+            .map(|index| format!(r#""p{index}": {{"type": "string"}}"#))
+            .collect();
+        format!(
+            r#"{{"type": "object", "properties": {{{}}}}}"#,
+            property_list.join(", ")
+        )
+    }
+
+    #[test]
+    fn argument_list_step_limit() {
+        let argument_list = get_argument_list(&read(&object_schema(MAX_ARGUMENT_LIST_STEPS)));
+        assert_eq!(argument_list.len(), MAX_ARGUMENT_LIST_STEPS);
+        assert!(get_argument_list(&read(&object_schema(MAX_ARGUMENT_LIST_STEPS + 1))).is_empty());
+
+        // steps, not entries: 2,000 properties two steps deep and their
+        // parent hold 4,001 steps
+        let nested = format!(
+            r#"{{"type": "object", "properties": {{"outer": {}}}}}"#,
+            object_schema(MAX_ARGUMENT_LIST_STEPS / 2)
+        );
+        assert!(get_argument_list(&read(&nested)).is_empty());
     }
 }
