@@ -1,27 +1,28 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="820" height="386" viewBox="0 0 820 386" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'DejaVu Sans Mono', monospace" font-size="15" font-weight="500" role="img" aria-label="Leastward flow: issuer grant, offline narrowing, authorization of each tool call">
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="314" viewBox="0 0 820 314" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'DejaVu Sans Mono', monospace" font-size="15" font-weight="500" role="img" aria-label="Leastward flow: issuer grant, offline narrowing, authorization of each tool call">
   <rect width="100%" height="100%" rx="6" fill="#ffffff"/>
-  <text x="18" y="24" xml:space="preserve"><tspan fill="#1f2328" font-weight="700">Issuer</tspan><tspan fill="#59636e">  your backend, or any program holding the signing key</tspan></text>
-  <text x="46" y="48" xml:space="preserve"><tspan fill="#59636e">signs a Biscuit token (block 0):</tspan></text>
-  <text x="46" y="72" xml:space="preserve"><tspan fill="#59636e">    grant: tool </tspan><tspan fill="#0550ae">query_orders</tspan><tspan fill="#59636e"> on the </tspan><tspan fill="#0550ae">orders</tspan><tspan fill="#59636e"> server</tspan></text>
-  <text x="46" y="96" xml:space="preserve"><tspan fill="#59636e">    constraints: </tspan><tspan fill="#0550ae">status</tspan><tspan fill="#8250df"> in </tspan><tspan fill="#953800">{open, shipped}</tspan><tspan fill="#59636e">, </tspan><tspan fill="#0550ae">amount</tspan><tspan fill="#8250df"> at most </tspan><tspan fill="#953800">100</tspan></text>
-  <path d="M23 32 V114 M19 108 L23 114 L27 108" stroke="#6e7781" stroke-width="1.5" fill="none"/>
-  <text x="18" y="132" xml:space="preserve"><tspan fill="#1f2328" font-weight="700">Agent</tspan></text>
-  <text x="46" y="156" xml:space="preserve"><tspan fill="#59636e">narrows offline (block 1):</tspan></text>
-  <text x="46" y="180" xml:space="preserve"><tspan fill="#59636e">    constraints: tool </tspan><tspan fill="#0550ae">query_orders</tspan><tspan fill="#59636e">, </tspan><tspan fill="#0550ae">amount</tspan><tspan fill="#8250df"> at most </tspan><tspan fill="#a40e26" font-weight="700">20</tspan></text>
-  <path d="M23 140 V198 M19 192 L23 198 L27 192" stroke="#6e7781" stroke-width="1.5" fill="none"/>
-  <text x="18" y="216" xml:space="preserve"><tspan fill="#1f2328" font-weight="700">Sub-agent</tspan></text>
-  <text x="46" y="240" xml:space="preserve"><tspan fill="#59636e">tools/call </tspan><tspan fill="#0550ae">query_orders</tspan><tspan fill="#59636e"> {&quot;</tspan><tspan fill="#0550ae">status</tspan><tspan fill="#59636e">&quot;: &quot;</tspan><tspan fill="#953800">open</tspan><tspan fill="#59636e">&quot;, &quot;</tspan><tspan fill="#0550ae">amount</tspan><tspan fill="#59636e">&quot;: </tspan><tspan fill="#a40e26" font-weight="700">50</tspan><tspan fill="#59636e">}</tspan></text>
-  <path d="M23 224 V258 M19 252 L23 258 L27 252" stroke="#6e7781" stroke-width="1.5" fill="none"/>
-  <text x="18" y="276" xml:space="preserve"><tspan fill="#1f2328" font-weight="700">MCP server or gateway</tspan></text>
-  <text x="46" y="300" xml:space="preserve"><tspan fill="#59636e">verifies the signature, checks the call against every block before the tool runs</tspan></text>
-  <path d="M52 319.0 H66" stroke="#6e7781" stroke-width="1.5" fill="none"/>
-  <text x="72" y="324" xml:space="preserve"><tspan fill="#116329">within the grant</tspan></text>
-  <path d="M226.4 319.0 H292 M286 314.0 L292 319.0 L286 324.0" fill="none" stroke="#116329" stroke-width="1.5"/>
-  <text x="300" y="324" xml:space="preserve"><tspan fill="#1f2328">the tool runs</tspan></text>
-  <path d="M52 343.0 H66" stroke="#6e7781" stroke-width="1.5" fill="none"/>
-  <path d="M52 307 V343.0" stroke="#6e7781" stroke-width="1.5" fill="none"/>
-  <text x="72" y="348" xml:space="preserve"><tspan fill="#a40e26">outside the grant</tspan></text>
-  <path d="M235.54999999999998 343.0 H292 M286 338.0 L292 343.0 L286 348.0" fill="none" stroke="#a40e26" stroke-width="1.5"/>
-  <text x="300" y="348" xml:space="preserve"><tspan fill="#1f2328">refused; the LLM gets the reason:</tspan></text>
-  <text x="300" y="372" xml:space="preserve"><tspan fill="#a40e26">attenuation block 1: `amount` = 50 is not at most 20</tspan></text>
+  <text x="18" y="24" xml:space="preserve"><tspan fill="#1f2328" font-weight="700">Issuer</tspan><tspan fill="#59636e"> signs a Biscuit token:</tspan></text>
+  <text x="46" y="48" xml:space="preserve"><tspan fill="#1f2328">grant: tool </tspan><tspan fill="#0550ae">query_orders</tspan><tspan fill="#1f2328"> on the </tspan><tspan fill="#0550ae">orders</tspan><tspan fill="#1f2328"> server</tspan></text>
+  <text x="46" y="72" xml:space="preserve"><tspan fill="#1f2328">constraints: </tspan><tspan fill="#0550ae">status</tspan><tspan fill="#8250df"> in </tspan><tspan fill="#953800">{open, shipped}</tspan><tspan fill="#1f2328">, </tspan><tspan fill="#0550ae">amount</tspan><tspan fill="#8250df"> at most </tspan><tspan fill="#953800">100</tspan></text>
+  <path d="M622 36 H628 V77 H622" stroke="#6e7781" stroke-width="1.5" fill="none"/>
+  <text x="636" y="62" xml:space="preserve"><tspan fill="#59636e">block 0</tspan></text>
+  <path d="M23 32 V90 M19 84 L23 90 L27 84" stroke="#6e7781" stroke-width="1.5" fill="none"/>
+  <text x="18" y="108" xml:space="preserve"><tspan fill="#1f2328" font-weight="700">Agent</tspan><tspan fill="#59636e"> narrows offline:</tspan></text>
+  <text x="46" y="132" xml:space="preserve"><tspan fill="#1f2328">constraints: tool </tspan><tspan fill="#0550ae">query_orders</tspan><tspan fill="#1f2328">, </tspan><tspan fill="#0550ae">amount</tspan><tspan fill="#8250df"> at most </tspan><tspan fill="#a40e26" font-weight="700">20</tspan></text>
+  <path d="M622 120 H628 V137 H622" stroke="#6e7781" stroke-width="1.5" fill="none"/>
+  <text x="636" y="132" xml:space="preserve"><tspan fill="#59636e">block 1</tspan></text>
+  <path d="M23 116 V150 M19 144 L23 150 L27 144" stroke="#6e7781" stroke-width="1.5" fill="none"/>
+  <text x="18" y="168" xml:space="preserve"><tspan fill="#1f2328" font-weight="700">Sub-agent</tspan><tspan fill="#59636e"> calls the tool:</tspan></text>
+  <text x="46" y="192" xml:space="preserve"><tspan fill="#1f2328">tools/call </tspan><tspan fill="#0550ae">query_orders</tspan><tspan fill="#1f2328"> {&quot;</tspan><tspan fill="#0550ae">status</tspan><tspan fill="#1f2328">&quot;: &quot;</tspan><tspan fill="#953800">open</tspan><tspan fill="#1f2328">&quot;, &quot;</tspan><tspan fill="#0550ae">amount</tspan><tspan fill="#1f2328">&quot;: </tspan><tspan fill="#a40e26" font-weight="700">50</tspan><tspan fill="#1f2328">}</tspan></text>
+  <path d="M23 176 V210 M19 204 L23 210 L27 204" stroke="#6e7781" stroke-width="1.5" fill="none"/>
+  <text x="18" y="228" xml:space="preserve"><tspan fill="#1f2328" font-weight="700">MCP server</tspan><tspan fill="#59636e"> verifies the signature, checks the call against every block:</tspan></text>
+  <path d="M52 247 H66" stroke="#6e7781" stroke-width="1.5" fill="none"/>
+  <text x="72" y="252" xml:space="preserve"><tspan fill="#116329">within the grant</tspan></text>
+  <path d="M226.4 247 H292 M286 242 L292 247 L286 252" fill="none" stroke="#116329" stroke-width="1.5"/>
+  <text x="300" y="252" xml:space="preserve"><tspan fill="#1f2328">the tool runs</tspan></text>
+  <path d="M52 271 H66" stroke="#6e7781" stroke-width="1.5" fill="none"/>
+  <path d="M52 235 V271" stroke="#6e7781" stroke-width="1.5" fill="none"/>
+  <text x="72" y="276" xml:space="preserve"><tspan fill="#a40e26">outside the grant</tspan></text>
+  <path d="M235.55 271 H292 M286 266 L292 271 L286 276" fill="none" stroke="#a40e26" stroke-width="1.5"/>
+  <text x="300" y="276" xml:space="preserve"><tspan fill="#1f2328">refused; the LLM gets the reason:</tspan></text>
+  <text x="300" y="300" xml:space="preserve"><tspan fill="#a40e26">attenuation block 1: `amount` = 50 is not at most 20</tspan></text>
 </svg>
