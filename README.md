@@ -23,11 +23,9 @@ git clone https://github.com/Mcqscan/leastward && cd leastward
 uv sync --package leastward      # builds the Rust core into the Python package
 ```
 
-Then run the examples below with `uv run python`.
-
 ### MCP tool calls
 
-The issuer grants a tool with constraints, an agent narrows the token for a sub-agent without calling the issuer, and the server (or the gateway) authorizes each call:
+The issuer grants a tool with constraints, an agent narrows the token for a sub-agent without calling the issuer, and the server (or the gateway) authorizes each call. Run it with `uv run python python/leastward/examples/mcp_tool_call.py`:
 
 ```python
 from leastward.biscuit import KeyPair
@@ -80,7 +78,7 @@ In a deployment, the [issuer](deployments/issuer) and the [gateway](deployments/
 
 ### Plain Python functions
 
-The same tokens work for Python functions, without MCP:
+The same tokens work for Python functions, without MCP. Run it with `uv run python python/leastward/examples/python_functions.py`:
 
 ```python
 from leastward.biscuit import KeyPair
