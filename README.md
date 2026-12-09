@@ -7,12 +7,12 @@ Fine-grained authorization for AI agent tool calls over MCP, with capability tok
   <img src="assets/readme/hero_light.svg" alt="An issuer signs a Biscuit token granting tool query_orders on the orders server, with status in {open, shipped} and amount at most 100; the agent narrows it offline to amount at most 20; the sub-agent calls query_orders with amount 50; the MCP server refuses it and the LLM gets the reason: attenuation block 1: `amount` = 50 is not at most 20.">
 </picture>
 
-Leastward defines a token that states which tools its holder (e.g. an agent) may call, and with what arguments. It is built on [Biscuit](https://www.biscuitsec.org/), an open token format with Datalog policies. The token is readable, so the agent knows its constraints before calling a tool. The agent may add stricter constraints to the token before handing it to a sub-agent, but cannot remove or relax any.
+Leastward defines a token that states which tools its holder (e.g. an agent) may call, and with what arguments. It is built on [Biscuit](https://www.biscuitsec.org/), an open token format with Datalog policies.
 
-Leastward lets:
-1. the **issuer** express fine-grained rights and constraints, typed by the tools' input schemas, and sign them;
-2. the **agent** inspect them and add more constraints (but never relax existing ones) without calling the issuer;
-3. the **MCP server**, or its gateway, authorize a tool call: check that it is within the granted rights and satisfies the constraints.
+Leastward allows:
+1. the **issuer** to express fine-grained rights and constraints, typed by the tools' input schemas, and sign them;
+2. the **agent** to inspect them and add more constraints (but never relax existing ones) without calling the issuer;
+3. the **MCP server**, or its gateway, to authorize a tool call: check that it is within the granted rights and satisfies the constraints.
 
 ## Quickstart
 
