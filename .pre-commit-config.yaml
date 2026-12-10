@@ -69,6 +69,13 @@ repos:
         files: ^(python/leastward/pyproject\.toml|integrations/mcp_server/(pyproject\.toml|uv\.lock))$
         exclude: \.md$
         pass_filenames: false
+      - id: uv-lock-check-pydantic-ai
+        name: uv.lock of the Pydantic AI integration in sync
+        entry: uv lock --check --project integrations/pydantic_ai
+        language: system
+        files: ^(python/leastward/pyproject\.toml|integrations/pydantic_ai/(pyproject\.toml|uv\.lock))$
+        exclude: \.md$
+        pass_filenames: false
 
       - id: pytest-framework
         name: framework tests

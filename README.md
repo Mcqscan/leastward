@@ -117,7 +117,7 @@ See [demo/README.md](demo/README.md).
 | Issuer | OAuth 2.1 authorization server that signs and issues the tokens, with its consent page (Studio), where the user narrows a token before it is issued | [deployments/issuer](deployments/issuer) |
 | Gateway | drop-in proxy in front of existing MCP servers: verifies the tokens and authorizes each call | [deployments/gateway](deployments/gateway) |
 | Embedded mode | MCP SDK servers authorize calls themselves, without the gateway | [python/leastward](python/leastward/README.md#embedded-mode-an-mcp-sdk-server-without-a-gateway) |
-| Integrations | agent frameworks: Google Agent Development Kit (ADK), with a delegation recipe; an MCP server in embedded mode | [integrations](integrations) |
+| Integrations | agent frameworks: Google Agent Development Kit (ADK), with a delegation recipe; Pydantic AI in code mode; an MCP server in embedded mode | [integrations](integrations) |
 | Benchmarks | overhead of the core library (time and token size); expressiveness of the constraints on real tool schemas; offline replay of published prompt-injection traces, with results | [benchmarks](benchmarks/README.md) |
 | Demo | Docker Compose demo of the whole flow | [demo](demo) |
 

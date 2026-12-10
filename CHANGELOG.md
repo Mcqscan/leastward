@@ -28,6 +28,30 @@ matters; the commits hold the implementation details.
   operation without operands): the Python binding raised `InternalError`
   instead of verifying the token.
 
+### integrations/pydantic_ai
+
+#### Added
+
+- Pydantic AI agents in code mode (`CodeMode` of `pydantic-ai-harness`),
+  where the model writes a program that calls the tools from Monty's
+  sandbox: a banking assistant over `@ward` functions, the token bound with
+  `using(token)` around the run, and a notes assistant over an MCP server
+  behind the gateway or in embedded mode, the token sent as a header. Each
+  call the program makes is authorized as a direct call is, and the token
+  never enters the sandbox. `report_refusals()` turns a refusal into a
+  failed tool result: the program can catch it, and the model gets the
+  reason and the calls that already ran, instead of the run ending or a
+  retry being spent.
+
+### Repository
+
+#### Added
+
+- A "Code mode" section in `integrations/README.md`: where each call of a
+  program is authorized, the condition (tools run on the host, outside the
+  sandbox), and where a gateway goes in front of a server exposing a single
+  "run code" tool.
+
 ## 2026-12-04
 
 ### rust/leastward

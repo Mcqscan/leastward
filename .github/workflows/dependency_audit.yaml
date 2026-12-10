@@ -59,6 +59,8 @@ jobs:
             export_flags: --no-emit-project --no-emit-package leastward
           - project: integrations/mcp_server
             export_flags: --no-emit-project --no-emit-package leastward
+          - project: integrations/pydantic_ai
+            export_flags: --no-emit-project --no-emit-package leastward
           - project: demo/browser_tests
             export_flags: --no-emit-project
           - project: demo/notes_server_2025
