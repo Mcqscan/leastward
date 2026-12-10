@@ -29,6 +29,16 @@ The agents take any Pydantic AI model name with `--model`; the default,
 extra of `pydantic-ai-slim` (`uv add "pydantic-ai-slim[anthropic]==2.80.0"`)
 and its key.
 
+The agents read their variables from `pydantic_ai/.env` (gitignored; see
+`.env_example`); shell variables take precedence. The same file as
+`../google_adk/.env` works: copy it.
+
+```bash
+GOOGLE_API_KEY=<gemini api key>
+LW_GATEWAY_URL=http://localhost:8100/notes/mcp   # gateway agent only
+LW_OAUTH_CLIENT_ID=demo-cli                      # gateway agent only
+```
+
 ## Tests
 
 ```bash
@@ -122,8 +132,6 @@ carrying the token, which the gateway authorizes one by one.
 With the demo running (`../../demo`):
 
 ```bash
-LW_GATEWAY_URL=http://localhost:8100/notes/mcp \
-LW_OAUTH_CLIENT_ID=demo-cli \
 uv run python -m leastward_pydantic_ai.gateway_agent "list my notes and summarize the first two"
 ```
 

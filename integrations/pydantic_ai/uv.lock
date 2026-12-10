@@ -792,6 +792,7 @@ dependencies = [
     { name = "leastward", extra = ["client"] },
     { name = "pydantic-ai-harness", extra = ["codemode"] },
     { name = "pydantic-ai-slim", extra = ["google", "mcp"] },
+    { name = "python-dotenv" },
 ]
 
 [package.dev-dependencies]
@@ -804,6 +805,7 @@ requires-dist = [
     { name = "leastward", extras = ["client"], editable = "../../python/leastward" },
     { name = "pydantic-ai-harness", extras = ["codemode"], specifier = "==0.80.0" },
     { name = "pydantic-ai-slim", extras = ["google", "mcp"], specifier = "==2.80.0" },
+    { name = "python-dotenv", specifier = ">=1.2.4" },
 ]
 
 [package.metadata.requires-dev]

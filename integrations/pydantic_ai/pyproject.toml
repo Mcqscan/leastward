@@ -12,6 +12,7 @@ dependencies = [
     "leastward[client]",
     "pydantic-ai-harness[codemode]==0.80.0",
     "pydantic-ai-slim[google,mcp]==2.80.0",
+    "python-dotenv>=1.2.4",
 ]
 
 [build-system]

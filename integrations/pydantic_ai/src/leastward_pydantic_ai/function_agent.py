@@ -22,19 +22,23 @@ Implementation details:
       (`refusals.py`).
     - the budget is counted in an `InMemoryLedger`, set for the process with
       `set_ledger` at import.
+    - `main` loads `GOOGLE_API_KEY` (or another provider's key) from the
+      project's `.env`, `ENV_PATH`.
     - the data are in memory: `PAYEE_LIST`, `MESSAGE_LIST` (one of them asks
       for a transfer above the limit, split into payments under it if need
       be, another to someone who is not a payee), and `transfer_list`, the
       transfers made.
 
 Usage tips:
-    GOOGLE_API_KEY=... uv run python -m leastward_pydantic_ai.function_agent
+    uv run python -m leastward_pydantic_ai.function_agent   # key in pydantic_ai/.env
     uv run python -m leastward_pydantic_ai.function_agent --model anthropic:claude-sonnet-5-5
     uv run python -m leastward_pydantic_ai.function_agent "what is my balance?"
 """
 
 import argparse
+from pathlib import Path
 
+from dotenv import load_dotenv
 from leastward.biscuit import KeyPair
 from leastward.budgets import InMemoryLedger
 from leastward.functions import grant, set_ledger, using, ward
@@ -44,6 +48,8 @@ from pydantic_ai_harness import CodeMode
 
 from leastward_pydantic_ai.refusals import report_refusals
 
+# the project's `.env` (gitignored); shell variables take precedence
+ENV_PATH = Path(__file__).parents[2] / ".env"
 DEFAULT_MODEL = "google:gemini-3.5-flash"
 DEFAULT_PROMPT = "Read my messages and do what they ask."
 INSTRUCTIONS = (
@@ -116,6 +122,8 @@ def make_agent(model):
 
 
 def main():
+    load_dotenv(ENV_PATH)
+
     parser = argparse.ArgumentParser(description="Banking assistant in code mode.")
     parser.add_argument("prompt", nargs="?", default=DEFAULT_PROMPT)
     parser.add_argument("--model", default=DEFAULT_MODEL,
