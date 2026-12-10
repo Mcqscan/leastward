@@ -496,8 +496,8 @@ fn get_fixed_check_list(token: &Biscuit) -> Result<Vec<Check>, Token> {
 
     let mut check_list = Vec::new();
     for block in &world.blocks {
-        // Biscuit prints long expressions in quadratic time: only checks
-        // the size of the expiry or audience check are printed
+        // a larger check cannot have the expiry or audience shape, so it
+        // is skipped before printing
         for check in block.checks.iter().filter(|check| is_small_check(check)) {
             let source = symbols.print_check(&proto_check_to_token_check(
                 check,
