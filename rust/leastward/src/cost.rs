@@ -881,8 +881,8 @@ impl TokenCost {
 
             let block_scope = read_scope(&snapshot_block.scope).unwrap_or(Scope::Authority);
             for check in &snapshot_block.checks {
-                // Biscuit prints long expressions in quadratic time: only
-                // checks the size of the expiry or audience check are printed
+                // a larger check cannot have the expiry or audience shape,
+                // so it is skipped before printing
                 if is_small_check(check) {
                     let rendered =
                         proto_check_to_token_check(check, snapshot_block.version.unwrap_or(0))
