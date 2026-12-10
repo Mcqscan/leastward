@@ -1,0 +1,19 @@
+{
+  "name": "expired_and_expression_past_cap",
+  "input": {
+    "token": "EpEDCqYCCgtsdzpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2NoZW1hCgF0CgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgDIgkKBwiACBICEAMiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIYIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnMigKJgoCCBsSBwgFEgMIhwgaFwoFCgMIhwgKCAoGIICcuNgGCgQaAggCMhAKDgoCCBsSCAiICBIDGIkIEiQIABIgRPEtxG-6Pr5ZxyZ0MkiRk2THemRE6805BaExSl8TGjEaQImkAbyFEsn3GlEoJIUdq1oM11zZ-n3xgGEwx7uPyWexalCdPhTY1Loe-BcCrLGhW68B64NklnlSYkNJ27PsigMakQcKpAYKB21jcDphcmcKBmFtb3VudAoBYRgGMosGCogGCgIIGxIRCIoIEgdKBQoDGIsIEgMIjAga7gUKBQoDCIwICgQKAhAACgQaAggVChUiExIFCgMIjAgSBAoCEAESBBoCCBUKBBoCCBgKFSITEgUKAwiMCBIECgIQAhIEGgIIFQoEGgIIGAoVIhMSBQoDCIwIEgQKAhADEgQaAggVCgQaAggYChUiExIFCgMIjAgSBAoCEAQSBBoCCBUKBBoCCBgKFSITEgUKAwiMCBIECgIQBRIEGgIIFQoEGgIIGAoVIhMSBQoDCIwIEgQKAhAGEgQaAggVCgQaAggYChUiExIFCgMIjAgSBAoCEAcSBBoCCBUKBBoCCBgKFSITEgUKAwiMCBIECgIQCBIEGgIIFQoEGgIIGAoVIhMSBQoDCIwIEgQKAhAJEgQaAggVCgQaAggYChUiExIFCgMIjAgSBAoCEAoSBBoCCBUKBBoCCBgKFSITEgUKAwiMCBIECgIQCxIEGgIIFQoEGgIIGAoVIhMSBQoDCIwIEgQKAhAMEgQaAggVCgQaAggYChUiExIFCgMIjAgSBAoCEA0SBBoCCBUKBBoCCBgKFSITEgUKAwiMCBIECgIQDhIEGgIIFQoEGgIIGAoVIhMSBQoDCIwIEgQKAhAPEgQaAggVCgQaAggYChUiExIFCgMIjAgSBAoCEBASBBoCCBUKBBoCCBgKFSITEgUKAwiMCBIECgIQERIEGgIIFQoEGgIIGAoVIhMSBQoDCIwIEgQKAhASEgQaAggVCgQaAggYChUiExIFCgMIjAgSBAoCEBMSBBoCCBUKBBoCCBgKFSITEgUKAwiMCBIECgIQFBIEGgIIFQoEGgIIGAoVIhMSBQoDCIwIEgQKAhAVEgQaAggVCgQaAggYChUiExIFCgMIjAgSBAoCEBYSBBoCCBUKBBoCCBgKFSITEgUKAwiMCBIECgIQFxIEGgIIFQoEGgIIGAoVIhMSBQoDCIwIEgQKAhAYEgQaAggVCgQaAggYChUiExIFCgMIjAgSBAoCEBkSBBoCCBUKBBoCCBgKBBICCAESJAgAEiCxt3577TJxTnvysysmcKRYcLHpikkq8S_QVY4DyRkLpxpAYstcTFtA_d4If3aSJp6QLh8ROHAEFG0LvNeeorIlWFQA9q14zPNj4EEJO1OHPAU1Nns_ckg9tSaFwxU5CO6gAygBIiIKIGWn0a_X9pJA4EQyOPkbssXpYWTMh8edf96ATOYyUiF9",
+    "blocks": [
+      "lw:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
+      "check if mcp:arg([\"amount\"], $a), ($a == 0 || $a == 1 || $a == 2 || $a == 3 || $a == 4 || $a == 5 || $a == 6 || $a == 7 || $a == 8 || $a == 9 || $a == 10 || $a == 11 || $a == 12 || $a == 13 || $a == 14 || $a == 15 || $a == 16 || $a == 17 || $a == 18 || $a == 19 || $a == 20 || $a == 21 || $a == 22 || $a == 23 || $a == 24 || $a == 25);\n"
+    ],
+    "operation": "verify_token",
+    "time": "2027-01-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp"
+  },
+  "expected": {
+    "outcome": "token_error",
+    "class": "too_costly",
+    "reason": "the token's checks are too costly to evaluate; the token cannot be used"
+  },
+  "notes": "The expression length is checked before the expiry."
+}

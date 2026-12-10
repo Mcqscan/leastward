@@ -2,6 +2,14 @@
 
 Changes to the profile ([`profile.md`](profile.md)) and its conformance vectors ([`vectors/`](vectors/)), one section per version, newest first. Every change to a vector or a normative rule makes a new version (section 1.3 of the profile); corrections that change no rule are listed under the version they were made in, as "Editorial". Changes to the reference implementation are in the repository's own changelog.
 
+## 0.7.4 (2026-12-10)
+
+A bound on the length of a token's expressions. No compiled text, compiler, projection or compressed form changes; no compiled block comes near the bound.
+
+- **Expression length** (sections 7.1, 7.5, 10.8): a token holding an expression, in a check or a rule of any block, of more than `MAX_EXPRESSION_OPS` = 128 operations is a token error at verification, class `too_costly`, text `the token's checks are too costly to evaluate; the token cannot be used`, before any of its checks is evaluated. A closure, such as the right side of a lazy `&&` or `||`, counts one plus the operations of its body. The compiler writes at most 23; the expressions a holder writes by hand were unbounded. The steps of verification after the signature are numbered one more (expiry and audience 3, compiler version 4, reserved predicates 5).
+- `emitter.profile` of audit events is `"0.7.4"`.
+- **Vectors**: 746 cases (`verification` 45, the others unchanged); `vectors/VERSION` 0.7.4. Added: `verification/expression_at_cap`, `verification/expression_past_cap`, `verification/expired_and_expression_past_cap`. The 48 `audit` cases that expect an event change with `emitter.profile`.
+
 ## 0.7.3 (2026-12-04)
 
 A reader rule for dates Biscuit cannot hold, found by the property tests. No compiled text, compiler, projection or compressed form changes. Version 0.7.2 is held by another change, not yet published.

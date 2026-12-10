@@ -28,7 +28,7 @@ Implementation details:
       bytes, and the vectors compare what a stream decompresses to.
     - per family, `expected` is what `compute_<family>` returns
       (`COMPUTE_BY_FAMILY`).
-    - `spec/vectors/VERSION` (`0.7.3`), the version of the frozen case list,
+    - `spec/vectors/VERSION` (`0.7.4`), the version of the frozen case list,
       is written by hand, not by this script; section 1.3 of the profile
       says when it changes.
     - files of a family that are not in the case list are deleted; the
@@ -2604,6 +2604,30 @@ def get_verification_case_list():
     def source(text, *block_text_list):
         return {"grant_source": text, "blocks": [{"source": block_text}
                                                  for block_text in block_text_list]}
+
+    # the expression length, before the checks are read: a chain of k lazy
+    # comparisons holds 5k - 2 operations, its closures and their bodies
+    # included; parentheses add one each
+    count = (rs.MAX_EXPRESSION_OPS + 2) // 5
+    padding = rs.MAX_EXPRESSION_OPS - (5 * count - 2)
+    chain = " || ".join(f"$a == {index}" for index in range(count))
+
+    def long_check(paren_count):
+        return (f'check if mcp:arg(["amount"], $a), {"(" * paren_count}{chain}'
+                f'{")" * paren_count};')
+
+    add_verify("expression_at_cap", with_blocks(grant, {"source": long_check(padding)}),
+               f"An appended check whose expression holds MAX_EXPRESSION_OPS "
+               f"({rs.MAX_EXPRESSION_OPS}) operations, each || counting with its closure and "
+               "the closure's body: verified.", verified)
+    add_verify("expression_past_cap", with_blocks(grant, {"source": long_check(padding + 1)}),
+               "One operation more (parentheses): a token error, before any check is "
+               f"evaluated. Without the closures' bodies, it holds {2 * count + padding + 2} "
+               "operations.", rs.TOO_COSTLY_TEXT)
+    add_verify("expired_and_expression_past_cap",
+               with_blocks(grant, {"source": long_check(padding + 1)}),
+               "The expression length is checked before the expiry.", rs.TOO_COSTLY_TEXT,
+               time=AFTER_EXPIRY)
 
     # verification: the compiler version and the expiry, as token errors
     add_verify("compiled_grant", grant, "A grant of the current compiler, before its expiry.",

@@ -26,7 +26,7 @@ use crate::resource_server::{self, CallDecision, DenialCause, FailedCheck, Rejec
 use crate::schema::PathStep;
 
 /// The version of the profile the events follow.
-pub const PROFILE_VERSION: &str = "0.7.3";
+pub const PROFILE_VERSION: &str = "0.7.4";
 
 /// The mode of tokens signed by an issuer.
 pub const ISSUER_MODE: &str = "issuer";
