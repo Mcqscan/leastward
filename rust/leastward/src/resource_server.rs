@@ -14,6 +14,10 @@
 //!   `authorization::MIN_COMPILER_VERSION` is a `TokenError` (HTTP 401),
 //!   with its `RejectionClass` for audit events; no header at all is a
 //!   `TokenError` without a class (RFC 6750, section 3.1).
+//! - Expression length: verification counts the operations of every
+//!   expression of every block (`budget::count_operations`), and rejects a
+//!   token with one longer than `MAX_EXPRESSION_OPS` (`TooCostly`), right
+//!   after the issuer checks, before any check is evaluated.
 //! - Expiry: a token is expired when an authorization fails on a check
 //!   `compiler::is_expiry_check` recognizes, in any block. Verification
 //!   evaluates only the token's checks of the expiry and audience shapes,
@@ -71,6 +75,9 @@ use crate::schema::PathStep;
 
 /// The longest reason given to the agent, in characters.
 pub const REASON_LENGTH: usize = 300;
+/// The most operations an expression of a token may hold, closure bodies
+/// included (section 7.5); the compiler writes at most 23.
+pub const MAX_EXPRESSION_OPS: usize = 128;
 /// Why a token compiled before the minimum compiler version is rejected.
 pub const OUTDATED_COMPILER_TEXT: &str = "token compiled by an outdated issuer; get a new token";
 /// Why a token whose expiry check fails is rejected.
@@ -84,6 +91,10 @@ pub const UNTRUSTED_ISSUER_TEXT: &str = "token issuer is not trusted for this se
 /// Why a token whose authority block states `lw:ledger` is rejected.
 pub const RESERVED_PREDICATE_TEXT: &str = "token grant states lw:ledger, which only a server may; \
                                            get a new token";
+/// Why a token holding an expression longer than `MAX_EXPRESSION_OPS` is
+/// rejected.
+pub const TOO_COSTLY_TEXT: &str = "the token's checks are too costly to evaluate; the token \
+                                   cannot be used";
 /// The reason of a call denied at the authorizer's time limit.
 pub const LIMIT_REASON: &str = "the call is too large for the token's checks (time limit \
                                 reached); send fewer items per call";
@@ -124,6 +135,7 @@ pub enum RejectionClass {
     Expired,
     OtherAudience,
     OutdatedCompiler,
+    TooCostly,
     ReservedPredicate,
 }
 
@@ -135,6 +147,7 @@ impl RejectionClass {
             RejectionClass::Expired => "expired",
             RejectionClass::OtherAudience => "other_audience",
             RejectionClass::OutdatedCompiler => "outdated_compiler",
+            RejectionClass::TooCostly => "too_costly",
             RejectionClass::ReservedPredicate => "reserved_predicate",
         }
     }
@@ -378,7 +391,8 @@ pub fn verify_authorization(
 /// audience check, for requests not aimed at one server or endpoint; `now`
 /// is the time of the expiry check, as a Datalog date. Returns the token
 /// and the index of its issuer; a `ResourceError::Token`, or
-/// `ResourceError::Biscuit` when the query of the compiler version fails.
+/// `ResourceError::Biscuit` when the token's blocks cannot be read or the
+/// query of the compiler version fails.
 pub fn verify_token(
     text: &str,
     issuer_list: &[TrustedIssuer],
@@ -417,8 +431,18 @@ pub fn verify_token(
             return Err(attach(error, &token).into());
         }
     }
+
+    let block_list = budget::read_block_list(&token).map_err(ResourceError::Biscuit)?;
+    if block_list
+        .iter()
+        .any(|block| block.longest_expression > MAX_EXPRESSION_OPS)
+    {
+        let error = TokenError::new(TOO_COSTLY_TEXT, RejectionClass::TooCostly);
+        return Err(attach(error, &token).into());
+    }
+
     check_expiry(&token, now, resource).map_err(|error| attach(error, &token))?;
-    match check_compiler_version(&token).and_then(|()| check_reserved_predicates(&token)) {
+    match check_compiler_version(&token).and_then(|()| check_reserved_predicates(&block_list)) {
         Err(ResourceError::Token(error)) => Err(attach(error, &token).into()),
         Err(error) => Err(error),
         Ok(()) => Ok((token, issuer)),
@@ -427,8 +451,7 @@ pub fn verify_token(
 
 /// A `TokenError` if the authority block states `lw:ledger`, as a fact or
 /// a rule's head: it would pass the presence check of every budget.
-fn check_reserved_predicates(token: &Biscuit) -> Result<(), ResourceError> {
-    let block_list = budget::read_block_list(token).map_err(ResourceError::Biscuit)?;
+fn check_reserved_predicates(block_list: &[budget::BlockContent]) -> Result<(), ResourceError> {
     if block_list.first().is_some_and(budget::states_ledger) {
         return Err(
             TokenError::new(RESERVED_PREDICATE_TEXT, RejectionClass::ReservedPredicate).into(),
@@ -465,6 +488,18 @@ fn check_expiry(token: &Biscuit, now: u64, resource: Option<&str>) -> Result<(),
     }
 }
 
+/// The operations of an expression in Biscuit's protobuf form, as
+/// `budget::count_operations` counts them.
+fn count_operations(op_list: &[schema::Op]) -> usize {
+    op_list
+        .iter()
+        .map(|op| match &op.content {
+            Some(schema::op::Content::Closure(closure)) => 1 + count_operations(&closure.ops),
+            _ => 1,
+        })
+        .sum()
+}
+
 /// Whether a check is no larger than the expiry and audience checks the
 /// compiler writes: one query of one predicate and at most one expression
 /// of three operations.
@@ -476,7 +511,7 @@ fn is_small_check(check: &schema::Check) -> bool {
                 && query
                     .expressions
                     .iter()
-                    .all(|expression| expression.ops.len() <= 3)
+                    .all(|expression| count_operations(&expression.ops) <= 3)
         }
         _ => false,
     }
@@ -1214,7 +1249,167 @@ fn join_messages(message_list: &[String]) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Instant;
+
+    use biscuit_auth::builder::{
+        Binary, BlockBuilder, CheckKind, Expression, Op, Predicate, Unary,
+    };
+    use biscuit_auth::KeyPair;
+
     use super::*;
+    use crate::json::{self, ReadOptions};
+    use crate::listing::{self, ListingOptions};
+
+    /// `$a == 0 || $a == 1 || ...` as Biscuit's parser writes it, each
+    /// right side in a closure, in parentheses up to `op_count` operations.
+    fn lazy_chain(op_count: usize) -> Vec<Op> {
+        let compare = |value: usize| {
+            vec![
+                Op::Value(Term::Variable("a".to_owned())),
+                Op::Value(Term::Integer(value as i64)),
+                Op::Binary(Binary::HeterogeneousEqual),
+            ]
+        };
+        let mut op_list = compare(0);
+        let mut count = 3;
+        while count + 5 <= op_count {
+            op_list.push(Op::Closure(Vec::new(), compare(count)));
+            op_list.push(Op::Binary(Binary::LazyOr));
+            count += 5;
+        }
+
+        op_list.extend((count..op_count).map(|_| Op::Unary(Unary::Parens)));
+        op_list
+    }
+
+    /// Past the expiry of `make_token`'s grant.
+    const EXPIRED_AT: u64 = 2_000_000_000;
+
+    /// A token granting the tool `t` of the server `s` until 2033, with an
+    /// appended block checking `x($a)` and an expression of `op_list`, in
+    /// plain form; and its issuer, trusted for `s`.
+    fn make_token(op_list: Vec<Op>) -> (String, Vec<TrustedIssuer>) {
+        let root = KeyPair::new();
+        let token = Biscuit::builder()
+            .code(
+                r#"lw:compiler(3); right("s", "t"); x(1);
+                check if time($t), $t <= 2033-01-01T00:00:00Z;"#,
+            )
+            .unwrap()
+            .build(&root)
+            .unwrap();
+        let query = Rule::new(
+            Predicate::new("query".to_owned(), Vec::new()),
+            vec![Predicate::new(
+                "x".to_owned(),
+                vec![Term::Variable("a".to_owned())],
+            )],
+            vec![Expression { ops: op_list }],
+            Vec::new(),
+        );
+        let check = Check {
+            queries: vec![query],
+            kind: CheckKind::One,
+        };
+        let token = token
+            .append(BlockBuilder::new().check(check).unwrap())
+            .unwrap();
+
+        let issuer = TrustedIssuer {
+            name: "issuer".to_owned(),
+            root_key_id: None,
+            public_key: root.public(),
+            server_list: vec!["s".to_owned()],
+            catalog: false,
+        };
+        (token.to_base64().unwrap(), vec![issuer])
+    }
+
+    fn is_too_costly(result: &Result<(Biscuit, usize), ResourceError>) -> bool {
+        match result {
+            Err(ResourceError::Token(error)) => {
+                error.rejection_class == Some(RejectionClass::TooCostly)
+                    && error.message == TOO_COSTLY_TEXT
+                    && error.token.is_some()
+                    && error.issuer == Some(0)
+            }
+            _ => false,
+        }
+    }
+
+    #[test]
+    fn expression_at_the_cap_is_verified_and_listed() {
+        let (text, issuer_list) = make_token(lazy_chain(MAX_EXPRESSION_OPS));
+        let (token, _) = verify_token(&text, &issuer_list, Some("s"), None, 0).unwrap();
+        let block_list = budget::read_block_list(&token).unwrap();
+        assert_eq!(block_list[1].longest_expression, MAX_EXPRESSION_OPS);
+
+        let schema = json::read_str(r#"{"type": "object"}"#, &ReadOptions::lenient()).unwrap();
+        let tool = json::read_str(
+            r#"{"name": "t", "inputSchema": {"type": "object"}}"#,
+            &ReadOptions::lenient(),
+        )
+        .unwrap();
+        let tool_list = [("t".to_owned(), schema)];
+        assert!(get_listed_tool_set(&token, "s", &tool_list, "https://s/mcp", None, 0).is_ok());
+        let annotation_list =
+            listing::annotate_tool_list(&token, "s", &[tool], &ListingOptions::default()).unwrap();
+        assert!(annotation_list[0].is_some());
+    }
+
+    #[test]
+    fn expression_past_the_cap_is_too_costly() {
+        // closure bodies count: without them, the chain has 54 operations
+        let (text, issuer_list) = make_token(lazy_chain(MAX_EXPRESSION_OPS + 1));
+        let result = verify_token(&text, &issuer_list, Some("s"), None, 0);
+        assert!(is_too_costly(&result));
+
+        // before the expiry check: a token at the cap is expired then
+        let result = verify_token(&text, &issuer_list, Some("s"), None, EXPIRED_AT);
+        assert!(is_too_costly(&result));
+
+        let (text, issuer_list) = make_token(lazy_chain(MAX_EXPRESSION_OPS));
+        match verify_token(&text, &issuer_list, Some("s"), None, EXPIRED_AT) {
+            Err(ResourceError::Token(error)) => {
+                assert_eq!(error.rejection_class, Some(RejectionClass::Expired))
+            }
+            _ => panic!("expected an expired token"),
+        }
+    }
+
+    /// Biscuit's builder panics on an expression it cannot render; the
+    /// expiry is read with the symbol table's rendering, which does not.
+    #[test]
+    fn unrenderable_expression_is_verified() {
+        let (text, issuer_list) = make_token(vec![Op::Binary(Binary::Or)]);
+        assert!(verify_token(&text, &issuer_list, Some("s"), None, 0).is_ok());
+    }
+
+    /// A left-nested chain of 3,000 comparisons with one string of 2 KB,
+    /// which the token holds once (about 80 KB), is refused within a time
+    /// bound: 40 ms in a debug build on the development laptop.
+    #[test]
+    fn long_expression_is_refused_quickly() {
+        let compare = || {
+            [
+                Op::Value(Term::Variable("a".to_owned())),
+                Op::Value(Term::Str("x".repeat(2000))),
+                Op::Binary(Binary::Equal),
+            ]
+        };
+        let mut op_list = compare().to_vec();
+        for _ in 1..3000 {
+            op_list.extend(compare());
+            op_list.push(Op::Binary(Binary::Or));
+        }
+        let (text, issuer_list) = make_token(op_list);
+
+        let start = Instant::now();
+        let result = verify_token(&text, &issuer_list, Some("s"), None, 0);
+        let elapsed = start.elapsed();
+        assert!(is_too_costly(&result));
+        assert!(elapsed < Duration::from_millis(500), "{elapsed:?}");
+    }
 
     fn class_of(header_list: &[&str]) -> Option<Option<RejectionClass>> {
         match verify_authorization(header_list, &[], None, None, 0) {

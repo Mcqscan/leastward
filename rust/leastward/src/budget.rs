@@ -5,8 +5,10 @@
 //!   protobuf form, decoded with the token's symbol table), never from their
 //!   rendered text, where a string of a holder's block could forge a
 //!   statement: the facts of each block, the head of each of its rules,
-//!   and its expiry (the earliest check of the expiry shape,
-//!   `compiler::is_expiry_check`, rendered alone).
+//!   its expiry (the earliest check of the expiry shape,
+//!   `compiler::is_expiry_check`, rendered alone; only checks no larger
+//!   than that shape are rendered), and the operations of its longest
+//!   expression (section 7.1).
 //! - A declaration is a fact `lw:budget(S, T, PATH, MAX)` of a block; those
 //!   of the called server and tool give the call's entries, in chain order
 //!   (the authority block first), in the order written within a block. Two
@@ -24,8 +26,8 @@
 //!   spends them all or none, and `get_budget_denial` writes the refusal of
 //!   an exhausted entry from the ledger's answer.
 
-use biscuit_auth::builder::{Check, Convert, Fact, Rule, Term};
-use biscuit_auth::datalog::SymbolTable;
+use biscuit_auth::builder::{Convert, Fact, Rule, Term};
+use biscuit_auth::datalog::{self, Op, SymbolTable};
 use biscuit_auth::error::{Format, Token};
 use biscuit_auth::format::{convert, schema as proto};
 use biscuit_auth::{Biscuit, PublicKey};
@@ -53,6 +55,9 @@ pub struct BlockContent {
     pub rule_head_list: Vec<String>,
     /// Its earliest expiry check, as a Datalog date.
     pub expires_at: Option<u64>,
+    /// The operations of its longest expression (`count_operations`), in
+    /// its rules and checks; 0 without any.
+    pub longest_expression: usize,
 }
 
 /// One budget a call spends against.
@@ -118,6 +123,14 @@ pub fn read_block_list(token: &Biscuit) -> Result<Vec<BlockContent>, Token> {
         };
         let table = &table;
         let written = convert::proto_block_to_token_block(&block, None)?;
+        let longest_expression = written
+            .rules
+            .iter()
+            .chain(written.checks.iter().flat_map(|check| &check.queries))
+            .flat_map(|rule| &rule.expressions)
+            .map(|expression| count_operations(&expression.ops))
+            .max()
+            .unwrap_or(0);
 
         let fact_list = written
             .facts
@@ -132,16 +145,47 @@ pub fn read_block_list(token: &Biscuit) -> Result<Vec<BlockContent>, Token> {
         let expires_at = written
             .checks
             .iter()
-            .filter_map(|check| Check::convert_from(check, table).ok())
-            .filter_map(|check| get_expiry(&check.to_string()))
+            .filter(|check| is_small_check(check))
+            .filter_map(|check| get_expiry(&table.print_check(check)))
             .min();
         content_list.push(BlockContent {
             fact_list,
             rule_head_list,
             expires_at,
+            longest_expression,
         });
     }
     Ok(content_list)
+}
+
+/// The operations of an expression, a closure counting one and those of
+/// its body (section 7.5).
+pub fn count_operations(op_list: &[Op]) -> usize {
+    op_list
+        .iter()
+        .map(|op| match op {
+            Op::Closure(_, body) => 1 + count_operations(body),
+            _ => 1,
+        })
+        .sum()
+}
+
+/// Whether a check is no larger than the expiry checks the compiler
+/// writes: one query of one predicate and at most one expression of three
+/// operations. A larger check cannot have the expiry shape, so it is
+/// never rendered.
+fn is_small_check(check: &datalog::Check) -> bool {
+    match check.queries.as_slice() {
+        [query] => {
+            query.body.len() == 1
+                && query.expressions.len() <= 1
+                && query
+                    .expressions
+                    .iter()
+                    .all(|expression| count_operations(&expression.ops) <= 3)
+        }
+        _ => false,
+    }
 }
 
 /// The date of a check of the expiry shape.

@@ -246,8 +246,12 @@ rs.get_user(token)                                              # "alice"
 ```
 
 `verify_token` raises `TokenError` (answer 401), and so do listings and calls
-once the token expired. `verify_authorization` reads the token from the
-request's `Authorization` headers first (`MissingTokenError` without one).
+once the token expired. A token holding an expression of more than
+`rs.MAX_EXPRESSION_OPS` (128) operations, closure bodies included, is refused
+before any of its checks is evaluated (`rs.TOO_COSTLY_TEXT`, class
+`too_costly`); the compiler writes at most 23. `verify_authorization` reads
+the token from the request's `Authorization` headers first
+(`MissingTokenError` without one).
 Validating arguments against the `inputSchema` is optional: the projection
 checks their JSON types itself (profile, section 4.2).
 
