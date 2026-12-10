@@ -1,4 +1,4 @@
-# <picture><source media="(prefers-color-scheme: dark)" srcset="assets/logo/leastward_dark.svg"><img src="assets/logo/leastward_light.svg" alt="" height="26"></picture> Leastward
+# <picture><source media="(prefers-color-scheme: dark)" srcset="assets/logo/leastward_dark.svg"><img src="assets/logo/leastward_light.svg" alt="" height="26"></picture>&ensp;Leastward
 
 Fine-grained authorization for AI agent tool calls over MCP, with capability tokens that can only be narrowed.
 
