@@ -485,6 +485,12 @@ transfer(amount=3)                    # MissingTokenError: no token
   - This keeps out tokens of untrusted signers, not code running in the
     process: that code can call `set_trusted_issuers` itself, or the
     function's body (`transfer.function`).
+- **Agent frameworks.** Decorated functions are given to an agent framework
+  as ordinary tools, code mode runtimes included, where the model writes a
+  program that calls them: the host binds the token (`using(token)` around
+  the run, or `call(token, ...)` in a wrapper), outside the program's
+  sandbox, and each call the program makes is checked. See
+  [integrations/README.md](../../integrations/README.md).
 
 ### Budget ledgers
 
