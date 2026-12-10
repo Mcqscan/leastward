@@ -8,6 +8,26 @@ changes are grouped by subproject, then by type (Added, Changed, Removed,
 Fixed, Security). Each entry says what now behaves differently and why it
 matters; the commits hold the implementation details.
 
+## 2026-12-10
+
+### rust/leastward
+
+#### Security
+
+- Profile 0.7.4. A token holding an expression of more than 128 operations
+  (`MAX_EXPRESSION_OPS`, closure bodies included), in any block, is refused
+  at verification before any of its checks is evaluated, class `too_costly`
+  (HTTP 401 at the gateway and the embedded server). The compiler writes at
+  most 23, but an expression a holder appends by hand had no bound, and
+  every request with the token paid for its length.
+
+#### Fixed
+
+- Verification no longer panics on a token whose appended block holds a
+  check of one predicate with an expression Biscuit cannot render (a binary
+  operation without operands): the Python binding raised `InternalError`
+  instead of verifying the token.
+
 ## 2026-12-04
 
 ### rust/leastward

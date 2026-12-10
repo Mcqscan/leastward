@@ -18,6 +18,11 @@ Implementation details:
       `root_key_id` selects the issuer, whose public key verifies the
       signature (`verify_token`, `verify_authorization`). Every rejected
       token raises `TokenError` (HTTP 401 for the caller).
+    - expression length (sections 7.1 and 7.5 of the profile):
+      verification rejects a token holding an expression of more than
+      `MAX_EXPRESSION_OPS` operations, closure bodies included
+      (`TOO_COSTLY_TEXT`, class `too_costly`), before any of its checks is
+      evaluated.
     - expiry (sections 7.1 and 7.3 of the profile): a token is expired
       when a check of the expiry shape (`leastward.caveats.is_expiry_check`)
       fails, in any block. Verification runs an authorizer with only
@@ -106,6 +111,10 @@ TYPE_ERROR_REASON = _core.TYPE_ERROR_REASON
 NOT_JSON_REASON = _core.NOT_JSON_REASON
 # why a token whose authority block states lw:ledger is rejected
 RESERVED_PREDICATE_TEXT = _core.RESERVED_PREDICATE_TEXT
+# why a token holding an expression longer than MAX_EXPRESSION_OPS is rejected
+TOO_COSTLY_TEXT = _core.TOO_COSTLY_TEXT
+# most operations an expression of a token may hold, closure bodies included
+MAX_EXPRESSION_OPS = _core.MAX_EXPRESSION_OPS
 # reason of a call whose budgets could not be spent
 LEDGER_UNAVAILABLE_REASON = _core.LEDGER_UNAVAILABLE_REASON
 
@@ -115,9 +124,10 @@ UNTRUSTED_ISSUER = "untrusted_issuer"
 EXPIRED = "expired"
 OTHER_AUDIENCE = "other_audience"
 OUTDATED_COMPILER = "outdated_compiler"
+TOO_COSTLY = "too_costly"
 RESERVED_PREDICATE = "reserved_predicate"
 REJECTION_CLASS_LIST = [MALFORMED_OR_UNTRUSTED, UNTRUSTED_ISSUER, EXPIRED, OTHER_AUDIENCE,
-                        OUTDATED_COMPILER, RESERVED_PREDICATE]
+                        OUTDATED_COMPILER, TOO_COSTLY, RESERVED_PREDICATE]
 
 # causes of a denied call (audit events)
 UNKNOWN_TOOL = "unknown_tool"
@@ -168,9 +178,10 @@ class TokenError(Exception):
             `REJECTION_CLASS_LIST`: `malformed_or_untrusted` for a header,
             decoding (decompression included) or signature failure,
             `untrusted_issuer`, `expired`, `other_audience`,
-            `outdated_compiler`, `reserved_predicate` for an authority block
-            stating `lw:ledger`, which only a resource server keeping a
-            budget ledger may state; None for `MissingTokenError`.
+            `outdated_compiler`, `too_costly` for an expression longer than
+            `MAX_EXPRESSION_OPS`, `reserved_predicate` for an authority
+            block stating `lw:ledger`, which only a resource server keeping
+            a budget ledger may state; None for `MissingTokenError`.
         token (Biscuit | None): The token, once its signature is verified.
         issuer (TrustedIssuer | None): Its issuer, likewise.
     """
@@ -364,9 +375,10 @@ def verify_token(token_b64, issuer_by_key_id_dict, server_name=None, resource_ur
 
     Raises:
         TokenError: The token is malformed (unknown key id, bad
-            signature), not signed by a trusted issuer, expired, bound to
-            another endpoint, its authority block names only compiler
-            versions older than `ts.MIN_COMPILER_VERSION`
+            signature), not signed by a trusted issuer, holds an expression
+            longer than `MAX_EXPRESSION_OPS` (`TOO_COSTLY_TEXT`), is
+            expired, bound to another endpoint, its authority block names
+            only compiler versions older than `ts.MIN_COMPILER_VERSION`
             (`OUTDATED_COMPILER_TEXT`: get a new token), or its issuer is
             not trusted for `server_name`. Carries the token and its issuer
             once the signature is verified.

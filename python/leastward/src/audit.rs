@@ -60,6 +60,7 @@ fn rejection_class(text: &str) -> PyResult<RejectionClass> {
         RejectionClass::Expired,
         RejectionClass::OtherAudience,
         RejectionClass::OutdatedCompiler,
+        RejectionClass::TooCostly,
         RejectionClass::ReservedPredicate,
     ]
     .into_iter()
