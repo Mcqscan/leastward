@@ -1,7 +1,7 @@
 # leastward (Rust core)
 
 The reference implementation of the [Leastward profile](../../spec/profile.md),
-on the `biscuit-auth` crate (6.0.0): schema reading, projection of calls, the
+on the `biscuit-auth` crate (7.0.0): schema reading, projection of calls, the
 caveat compiler, authorization, the budgets a call spends, reading blocks back,
 refusal and listing texts, compressed tokens and audit events. The module map is in
 [`src/lib.rs`](src/lib.rs).

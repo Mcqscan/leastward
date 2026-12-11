@@ -216,7 +216,8 @@ Optional arguments:
   `ts.MIN_COMPILER_VERSION`.
 - `max_time`: time limit of the authorization (`timedelta`), default
   `ts.AUTHORIZER_MAX_TIME` (20 ms). The authorization runs without the
-  GIL, so other threads go on meanwhile.
+  GIL, so other threads go on meanwhile. It also stops after 100,000
+  Datalog steps, whatever the time (profile section 7.5).
 
 To inspect the generated Datalog without authorizing:
 
@@ -290,7 +291,7 @@ example.com; send one bare address per item or argument, e.g. name@example.com
 Checks the framework compiles are recognized (`leastward.caveats.decompiler`);
 others are quoted as Datalog. Values are quoted (80 characters at most), the
 reason is capped at 300 characters, and the raw Biscuit error is logged at
-DEBUG. A call that reaches the time limit is told to send fewer items. The
+DEBUG. A call that reaches the time or step limit is told to send fewer items. The
 error also says why in fields: `cause` (`checks`, `unprojectable`, ...) and
 `failed_check_list` (origin, type, path and message of each failed check).
 The texts are the profile's, byte for byte (section 8.4).
