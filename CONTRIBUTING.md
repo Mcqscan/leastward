@@ -41,6 +41,26 @@ git config blame.ignoreRevsFile .git-blame-ignore-revs   # optional: blame skips
 `pre-commit run --all-files` runs the commit checks on everything;
 `git commit --no-verify` / `git push --no-verify` skip them.
 
+## Pull requests
+
+For a larger change, an issue first helps agree on the approach. A vulnerability goes
+through [`SECURITY.md`](SECURITY.md), never a public issue or pull request.
+
+Before you open the pull request:
+
+- Run the tests of the subprojects you changed (the push hook runs most of them).
+- If you changed what the demo is built from (`python/leastward`, `rust/`,
+  `deployments/`, `demo/`, the lock files), run the demo's smoke tests and browser tests
+  (see [`demo/README.md`](demo/README.md)).
+- A change to a conformance vector or a normative rule of the profile makes a new profile
+  version: record it in [`spec/CHANGELOG.md`](spec/CHANGELOG.md).
+- A change of behaviour gets an entry in [`CHANGELOG.md`](CHANGELOG.md).
+
+If something is missing, we will point it out in review.
+
+By contributing, you agree that your contributions are licensed under the project's
+licences: Apache-2.0 for the code, CC BY 4.0 for the profile (`spec/`).
+
 ## Use of AI tools
 
 AI assistants are used in the development of Leastward to edit its profile, source code,
@@ -70,4 +90,4 @@ line by line: the conformance vectors (`spec/vectors/`), the constraint models
 (`spec/compression/`) and the lock files. Review the change to the script or the
 manifest, regenerate, and never edit the output by hand.
 
-The pull request template lists the remaining requirements.
+The "Pull requests" section above lists what else a pull request needs.
