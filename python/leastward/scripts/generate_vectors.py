@@ -35,7 +35,7 @@ Implementation details:
       (`COMPUTE_BY_FAMILY`); `same_as` (not written), a case name and a key
       of `expected`, says that the value must be the one of that earlier
       case of the family.
-    - `spec/vectors/VERSION` (`0.7.7`), the version of the frozen case list,
+    - `spec/vectors/VERSION` (`0.7.8`), the version of the frozen case list,
       is written by hand, not by this script; section 1.3 of the profile
       says when it changes.
     - files of a family that are not in the case list are deleted; the
