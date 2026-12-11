@@ -40,3 +40,34 @@ git config blame.ignoreRevsFile .git-blame-ignore-revs   # optional: blame skips
 
 `pre-commit run --all-files` runs the commit checks on everything;
 `git commit --no-verify` / `git push --no-verify` skip them.
+
+## Use of AI tools
+
+AI assistants are used in the development of Leastward to edit its profile, source code,
+tests and most of its documentation. The original idea and problem statement, all
+strategic decisions and most tactical ones are made by people. To check the result, the
+project has an extensive test suite: coverage-guided fuzzing of the Rust core,
+property-based tests and the conformance vectors of the profile. The project also
+features end-to-end tests of the demo, which also lets anyone set up the whole flow
+quickly and watch it work.
+
+AI-assisted contributions are therefore accepted, on the same terms as any other: the
+person who opens the pull request is its author, however it was written.
+
+- Review the whole change before you open the pull request, so that you can explain any
+  part of it in review.
+- Run the tests of the subprojects the change touches, and add tests for new behaviour.
+  When the pull request template asks for it, run the demo too.
+- Make sure it can be published under the project's licences (Apache-2.0 for the code,
+  CC BY 4.0 for `spec/`): it reproduces no third-party code or text under other terms,
+  and the tool's terms of use let you license its output.
+- A person opens pull requests, issues and vulnerability reports, never an agent on its
+  own. Report only a vulnerability you have reproduced.
+
+Files written by the repository's own scripts are not reviewed line by line: the
+conformance vectors (`spec/vectors/`), the constraint models
+(`python/leastward/src/leastward/caveats/models.py`), the compression dictionaries
+(`spec/compression/`) and the lock files. Review the change to the script, regenerate,
+and never edit the output by hand.
+
+The pull request template lists the remaining requirements.
