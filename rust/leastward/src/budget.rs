@@ -17,7 +17,9 @@
 //!   smallest `I`.
 //! - A declaration counts against the block `I` names: its key holds that
 //!   block's revocation id (`Biscuit::revocation_identifiers`), never read
-//!   from the block's bytes. A block naming another block can only tighten
+//!   from the block's bytes; an ECDSA signature in its low-s form
+//!   (`get_budget_id`), so that a copy of the token whose signature was
+//!   flipped counts against the same total. A block naming another block can only tighten
 //!   the tokens that carry it: every declaration holds, the smallest limit
 //!   per key wins, and the declaring block's own checks still bind it.
 //! - An entry per key (`I` and `PATH`), of the smallest `MAX`, in chain
@@ -150,14 +152,33 @@ fn path_to_json(path: &Option<Vec<PathStep>>) -> Value {
     }
 }
 
-/// The ledger key of a declaration.
+/// The form of a block's revocation id in a ledger key: a P-256 or P-384
+/// signature (DER, as Biscuit writes it) re-encoded with its low `s`, any
+/// other signature as is.
+///
+/// An ECDSA signature `(r, s)` also verifies as `(r, n - s)`, and the
+/// holder of a token can flip the signature of the last block it received
+/// without any key; both forms give one id here. The algorithm is read
+/// from the signature, as Biscuit reads it for its alternate ids: the key
+/// that signed a block is not exposed. An Ed25519 signature does not flip.
+pub fn get_budget_id(revocation_id: &[u8]) -> Vec<u8> {
+    if let Ok(signature) = p256::ecdsa::Signature::from_der(revocation_id) {
+        return signature.normalize_s().to_der().as_bytes().to_vec();
+    }
+    if let Ok(signature) = p384::ecdsa::Signature::from_der(revocation_id) {
+        return signature.normalize_s().to_der().as_bytes().to_vec();
+    }
+    revocation_id.to_vec()
+}
+
+/// The ledger key of a declaration; `revocation_id` as Biscuit gives it.
 pub fn get_key(
     revocation_id: &[u8],
     server: &str,
     tool: &str,
     path: &Option<Vec<PathStep>>,
 ) -> String {
-    let hex: String = revocation_id
+    let hex: String = get_budget_id(revocation_id)
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect();
@@ -377,5 +398,43 @@ pub fn get_exhausted_reason(entry: &BudgetEntry, spent: i64) -> String {
             real(entry, spent),
             real(entry, entry.amount)
         ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use biscuit_auth::builder::Algorithm;
+    use biscuit_auth::{Biscuit, PrivateKey};
+
+    use super::get_budget_id;
+
+    /// The revocation ids of a one-block token rooted at a key of
+    /// `algorithm`: its own, then Biscuit's alternate of an ECDSA signature.
+    fn get_id_list(algorithm: Algorithm) -> Vec<Vec<u8>> {
+        let root = PrivateKey::new_with_algorithm(algorithm);
+        let token = Biscuit::builder()
+            .fact("x(1)")
+            .unwrap()
+            .build(&root)
+            .unwrap();
+        token.revocation_identifiers()
+    }
+
+    #[test]
+    fn both_ecdsa_forms_give_one_id() {
+        for algorithm in [Algorithm::Secp256r1, Algorithm::Secp384r1] {
+            let id_list = get_id_list(algorithm);
+            assert_eq!(id_list.len(), 2);
+            assert_ne!(id_list[0], id_list[1]);
+            assert_eq!(get_budget_id(&id_list[0]), get_budget_id(&id_list[1]));
+            assert!(id_list.contains(&get_budget_id(&id_list[0])));
+        }
+    }
+
+    #[test]
+    fn ed25519_id_unchanged() {
+        let id_list = get_id_list(Algorithm::Ed25519);
+        assert_eq!(id_list.len(), 1);
+        assert_eq!(get_budget_id(&id_list[0]), id_list[0]);
     }
 }

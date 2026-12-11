@@ -6,7 +6,7 @@
 //! - Every event has `event`, `at` (RFC 3339 UTC with `Z`, milliseconds,
 //!   truncated), `emitter` (`kind`, `name`, `profile`) and, when a
 //!   verified token is known, `token`: `revocation_ids` (one per block,
-//!   lower-case hex), `user` (`resource_server::get_user`), `issuer_key_id`
+//!   lower-case hex; Biscuit's alternate ids of ECDSA signatures left out), `user` (`resource_server::get_user`), `issuer_key_id`
 //!   (given by the emitter) and `mode` (`issuer`).
 //! - `call_decided` holds `arguments_hash`: SHA-256, lower-case hex, of the
 //!   arguments as RFC 8785 canonical JSON, null when a number is beyond
@@ -143,6 +143,7 @@ pub fn get_token_json(token: TokenInfo) -> Result<Value, biscuit_auth::error::To
         .token
         .revocation_identifiers()
         .iter()
+        .take(token.token.block_count())
         .map(|id| {
             Value::string(
                 id.iter()

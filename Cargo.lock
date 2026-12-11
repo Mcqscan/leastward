@@ -470,6 +470,8 @@ version = "0.7.1"
 dependencies = [
  "biscuit-auth",
  "miniz_oxide",
+ "p256",
+ "p384",
  "regex",
  "ryu",
  "schemars",

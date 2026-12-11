@@ -402,6 +402,15 @@ impl PyBiscuit {
             .map_err(|error| BiscuitBlockError::new_err(error.to_string()))
     }
 
+    /// The token with `block` appended; the next block appended is signed
+    /// with `next_key` (`append` takes a new Ed25519 key).
+    fn append_with_key(&self, block: &PyBlockBuilder, next_key: &PyPrivateKey) -> PyResult<Self> {
+        self.0
+            .append_with_key(&next_key.0, block.0.clone())
+            .map(PyBiscuit)
+            .map_err(|error| BiscuitBlockError::new_err(error.to_string()))
+    }
+
     fn block_count(&self) -> usize {
         self.0.block_count()
     }
@@ -412,15 +421,19 @@ impl PyBiscuit {
             .map_err(|error| BiscuitBlockError::new_err(error.to_string()))
     }
 
+    /// One id per block, in block order (Biscuit's alternate ids of ECDSA
+    /// signatures left out).
     #[getter]
     fn revocation_ids(&self) -> Vec<String> {
-        hex_list(self.0.revocation_identifiers())
+        hex_list(self.0.revocation_identifiers(), self.0.block_count())
     }
 }
 
-fn hex_list(id_list: Vec<Vec<u8>>) -> Vec<String> {
+/// The first `count` ids, lower-case hex.
+fn hex_list(id_list: Vec<Vec<u8>>, count: usize) -> Vec<String> {
     id_list
         .iter()
+        .take(count)
         .map(|id| id.iter().map(|byte| format!("{byte:02x}")).collect())
         .collect()
 }
@@ -477,9 +490,11 @@ impl PyUnverifiedBiscuit {
         self.0.root_key_id()
     }
 
+    /// One id per block, in block order (Biscuit's alternate ids of ECDSA
+    /// signatures left out).
     #[getter]
     fn revocation_ids(&self) -> Vec<String> {
-        hex_list(self.0.revocation_identifiers())
+        hex_list(self.0.revocation_identifiers(), self.0.block_count())
     }
 
     /// The token, its root signature checked with `root` (as `Biscuit.from_bytes`).
