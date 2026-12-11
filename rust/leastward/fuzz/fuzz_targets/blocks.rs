@@ -18,7 +18,7 @@
 use std::sync::LazyLock;
 
 use biscuit_auth::builder::{BlockBuilder, Fact, Policy, Term};
-use biscuit_auth::{Biscuit, KeyPair, PrivateKey};
+use biscuit_auth::{Biscuit, PrivateKey};
 use leastward::compiler::ToolSchema;
 use leastward::json::{read_str, ReadOptions, Value};
 use leastward::resource_server::{self, TrustedIssuer};
@@ -31,12 +31,10 @@ const TOOL: &str = "tool";
 // 2026-06-01T00:00:00Z
 const NOW: u64 = 1_780_272_000;
 
-static ROOT: LazyLock<KeyPair> = LazyLock::new(|| {
-    KeyPair::from(&PrivateKey::from_bytes(&[1; 32], Default::default()).expect("key"))
-});
-static THIRD_PARTY: LazyLock<KeyPair> = LazyLock::new(|| {
-    KeyPair::from(&PrivateKey::from_bytes(&[2; 32], Default::default()).expect("key"))
-});
+static ROOT: LazyLock<PrivateKey> =
+    LazyLock::new(|| PrivateKey::from_bytes(&[1; 32], Default::default()).expect("key"));
+static THIRD_PARTY: LazyLock<PrivateKey> =
+    LazyLock::new(|| PrivateKey::from_bytes(&[2; 32], Default::default()).expect("key"));
 static SCHEMA: LazyLock<Value> = LazyLock::new(|| {
     read_str(
         r#"{"type": "object", "properties": {"amount": {"type": "number"},
@@ -68,7 +66,7 @@ fn build_token(text: &str) -> Option<Biscuit> {
     let mut token = Biscuit::builder()
         .code(authority)
         .ok()?
-        .build(&ROOT)
+        .build(&*ROOT)
         .ok()?;
     for (source, is_third_party) in part_iter {
         let block = BlockBuilder::new().code(source).ok()?;
@@ -76,9 +74,11 @@ fn build_token(text: &str) -> Option<Biscuit> {
             let response = token
                 .third_party_request()
                 .ok()?
-                .create_block(&THIRD_PARTY.private(), block)
+                .create_block(&*THIRD_PARTY, block)
                 .ok()?;
-            token.append_third_party(THIRD_PARTY.public(), response).ok()?
+            token
+                .append_third_party(THIRD_PARTY.public(), response)
+                .ok()?
         } else {
             token.append(block).ok()?
         };
@@ -116,9 +116,10 @@ fuzz_target!(|data: &[u8]| {
     let mut fact_list =
         projection::get_fact_list(SERVER, TOOL, &ARGUMENTS, &SCHEMA, NOW).unwrap_or_default();
     fact_list.push(projection::make_fact("lw:ledger", vec![Term::Bool(true)]));
-    fact_list.push(Fact::new("mcp:resource".to_owned(), vec![Term::Str(
-        "https://mcp.example.com/mcp".to_owned(),
-    )]));
+    fact_list.push(Fact::new(
+        "mcp:resource".to_owned(),
+        vec![Term::Str("https://mcp.example.com/mcp".to_owned())],
+    ));
     let policy = Policy::try_from("allow if true").expect("fixed policy");
     if let Ok(mut authorizer) =
         authorization::build_authorizer_builder(fact_list, vec![policy], Vec::new(), None)

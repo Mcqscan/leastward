@@ -13,9 +13,10 @@ use std::time::Duration;
 
 use biscuit_auth::builder::{self, MapKey, Term};
 use biscuit_auth::error;
+use biscuit_auth::public_keys::PublicKeyData;
 use biscuit_auth::{
-    Authorizer, AuthorizerBuilder, Biscuit, BiscuitBuilder, BlockBuilder, KeyPair, PrivateKey,
-    PublicKey, UnverifiedBiscuit,
+    Authorizer, AuthorizerBuilder, Biscuit, BiscuitBuilder, BlockBuilder, PrivateKey, PublicKey,
+    UnverifiedBiscuit,
 };
 use leastward_python_macros::catch_panics;
 use pyo3::create_exception;
@@ -195,7 +196,7 @@ pub fn term_to_py<'py>(py: Python<'py>, term: &Term) -> PyResult<Bound<'py, PyAn
 }
 
 type Parameters = HashMap<String, Term>;
-type ScopeParameters = HashMap<String, PublicKey>;
+type ScopeParameters = HashMap<String, PublicKeyData>;
 
 fn read_parameters(parameters: Option<&Bound<'_, PyDict>>) -> PyResult<Parameters> {
     let mut map = HashMap::new();
@@ -212,7 +213,7 @@ fn read_scope_parameters(parameters: Option<&Bound<'_, PyDict>>) -> PyResult<Sco
     if let Some(parameters) = parameters {
         for (name, value) in parameters.iter() {
             let key = value.cast::<PyPublicKey>()?.get().0;
-            map.insert(name.extract::<String>()?, key);
+            map.insert(name.extract::<String>()?, key.into());
         }
     }
     Ok(map)
@@ -225,6 +226,7 @@ fn read_scope_parameters(parameters: Option<&Bound<'_, PyDict>>) -> PyResult<Sco
 pub enum PyAlgorithm {
     Ed25519,
     Secp256r1,
+    Secp384r1,
 }
 
 impl From<PyAlgorithm> for biscuit_auth::Algorithm {
@@ -232,6 +234,7 @@ impl From<PyAlgorithm> for biscuit_auth::Algorithm {
         match algorithm {
             PyAlgorithm::Ed25519 => biscuit_auth::Algorithm::Ed25519,
             PyAlgorithm::Secp256r1 => biscuit_auth::Algorithm::Secp256r1,
+            PyAlgorithm::Secp384r1 => biscuit_auth::Algorithm::Secp384r1,
         }
     }
 }
@@ -243,7 +246,8 @@ pub struct PyPublicKey(pub PublicKey);
 #[catch_panics]
 #[pymethods]
 impl PyPublicKey {
-    /// A public key from its text form, `ed25519/<hex>` or `secp256r1/<hex>`.
+    /// A public key from its text form, `ed25519/<hex>`, `secp256r1/<hex>`
+    /// or `secp384r1/<hex>`.
     #[new]
     fn new(text: &str) -> PyResult<Self> {
         PublicKey::from_str(text)
@@ -278,8 +282,8 @@ pub struct PyPrivateKey(pub PrivateKey);
 #[catch_panics]
 #[pymethods]
 impl PyPrivateKey {
-    /// A private key from its text form, `ed25519-private/<hex>` or
-    /// `secp256r1-private/<hex>`.
+    /// A private key from its text form, `ed25519-private/<hex>`,
+    /// `secp256r1-private/<hex>` or `secp384r1-private/<hex>`.
     #[new]
     fn new(text: &str) -> PyResult<Self> {
         PrivateKey::from_str(text)
@@ -316,7 +320,7 @@ impl PyKeyPair {
     /// A new random Ed25519 key pair.
     #[new]
     fn new() -> Self {
-        PyKeyPair(KeyPair::new().private())
+        PyKeyPair(PrivateKey::new())
     }
 
     #[staticmethod]
@@ -537,7 +541,7 @@ impl PyBiscuitBuilder {
     fn build(&self, private_key: &PyPrivateKey) -> PyResult<PyBiscuit> {
         self.0
             .clone()
-            .build(&KeyPair::from(&private_key.0))
+            .build(&private_key.0)
             .map(PyBiscuit)
             .map_err(|error| BiscuitBuildError::new_err(error.to_string()))
     }

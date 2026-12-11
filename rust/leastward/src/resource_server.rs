@@ -14,10 +14,11 @@
 //!   `authorization::MIN_COMPILER_VERSION` is a `TokenError` (HTTP 401),
 //!   with its `RejectionClass` for audit events; no header at all is a
 //!   `TokenError` without a class (RFC 6750, section 3.1).
-//! - Expression length: verification counts the operations of every
-//!   expression of every block (`operations::count_operations`), and rejects a
-//!   token with one longer than `MAX_EXPRESSION_OPS` (`TooCostly`), right
-//!   after the issuer checks, before any check is evaluated.
+//! - Expression length: Biscuit counts the operations of every expression
+//!   of every block as it reads the token (`get_deserialization_limits`),
+//!   and verification rejects a token with one longer than
+//!   `MAX_EXPRESSION_OPS` (`TooCostly`), right after the issuer checks,
+//!   before any check is evaluated.
 //! - Expiry: a token is expired when an authorization fails on a check
 //!   `compiler::is_expiry_check` recognizes, in any block. Verification
 //!   evaluates only the token's checks of the expiry and audience shapes,
@@ -64,8 +65,8 @@ use std::time::Duration;
 
 use biscuit_auth::builder::{self, AuthorizerBuilder, Check, Convert, Fact, Policy, Rule, Term};
 use biscuit_auth::datalog::SymbolTable;
-use biscuit_auth::error::{Format, Token};
-use biscuit_auth::{Biscuit, PublicKey};
+use biscuit_auth::error::{BlockLimit, Format, Token};
+use biscuit_auth::{Biscuit, DeserializationLimits, PublicKey};
 
 use crate::authorization::{self, AuthorizeError, AuthorizeOptions, Origin};
 use crate::budget::{self, BudgetEntry, BudgetError};
@@ -76,7 +77,6 @@ use crate::decompiler::{self, CheckKind};
 use crate::errors::{InvalidRequestError, ProjectionCode, ProjectionError};
 use crate::json::{get_member, Value};
 use crate::messages::{self, format_path, quote_text, quote_text_list};
-use crate::operations;
 use crate::projection::{self, FactError};
 use crate::schema::PathStep;
 
@@ -420,12 +420,30 @@ pub fn verify_token(
     };
     let data = compression::decompress_token(text.trim_matches(is_python_space))
         .map_err(|_| malformed())?;
-    let token = Biscuit::from(&data, |root_key_id: Option<u32>| {
-        find(root_key_id)
-            .map(|index| issuer_list[index].public_key)
-            .ok_or(Format::UnknownPublicKey)
-    })
-    .map_err(|_| malformed())?;
+    let read = |limits: &DeserializationLimits| {
+        Biscuit::from_with_limits(
+            &data,
+            |root_key_id: Option<u32>| {
+                find(root_key_id)
+                    .map(|index| issuer_list[index].public_key)
+                    .ok_or(Format::UnknownPublicKey)
+            },
+            limits,
+        )
+    };
+    // a token past the cap is read again without it, for the issuer checks
+    // that come first and for the audit event
+    let (token, is_too_costly) = match read(&get_deserialization_limits()) {
+        Ok(token) => (token, false),
+        Err(Token::Format(Format::BlockLimit {
+            limit: BlockLimit::TooManyOps,
+            ..
+        })) => (
+            read(&DeserializationLimits::allow_everything()).map_err(|_| malformed())?,
+            true,
+        ),
+        Err(_) => return Err(malformed().into()),
+    };
     let issuer = find(token.root_key_id()).ok_or_else(malformed)?;
 
     let attach = |mut error: TokenError, token: &Biscuit| {
@@ -444,11 +462,7 @@ pub fn verify_token(
         }
     }
 
-    let block_list = operations::read_block_list(&token).map_err(ResourceError::Biscuit)?;
-    if block_list
-        .iter()
-        .any(|block| block.longest_expression > MAX_EXPRESSION_OPS)
-    {
+    if is_too_costly {
         let error = TokenError::new(TOO_COSTLY_TEXT, RejectionClass::TooCostly);
         return Err(attach(error, &token).into());
     }
@@ -459,6 +473,16 @@ pub fn verify_token(
         Err(error) => Err(error),
         Ok(()) => Ok((token, issuer)),
     }
+}
+
+/// Biscuit's limits for reading a token: at most `MAX_EXPRESSION_OPS`
+/// operations in an expression of any block, as section 7.5 counts them
+/// (a closure one, plus those of its body); nothing else limited.
+pub fn get_deserialization_limits() -> DeserializationLimits {
+    let mut limits = DeserializationLimits::allow_everything();
+    limits.authority.max_ops_per_expression = MAX_EXPRESSION_OPS;
+    limits.attenuations.max_ops_per_expression = MAX_EXPRESSION_OPS;
+    limits
 }
 
 /// A `TokenError` if the authority block states a fact that only the
@@ -527,8 +551,8 @@ fn check_expiry(token: &Biscuit, now: u64, resource: Option<&str>) -> Result<(),
     }
 }
 
-/// The operations of an expression of a builder check, as
-/// `operations::count_operations` counts them.
+/// The operations of an expression of a builder check, as section 7.5
+/// counts them.
 fn count_operations(op_list: &[builder::Op]) -> usize {
     op_list
         .iter()
@@ -1292,7 +1316,7 @@ mod tests {
     use biscuit_auth::builder::{
         Binary, BlockBuilder, CheckKind, Expression, Op, Predicate, Unary,
     };
-    use biscuit_auth::KeyPair;
+    use biscuit_auth::PrivateKey;
 
     use super::*;
     use crate::json::{self, ReadOptions};
@@ -1327,7 +1351,7 @@ mod tests {
     /// appended block checking `x($a)` and an expression of `op_list`, in
     /// plain form; and its issuer, trusted for `s`.
     fn make_token(op_list: Vec<Op>) -> (String, Vec<TrustedIssuer>) {
-        let root = KeyPair::new();
+        let root = PrivateKey::new();
         let token = Biscuit::builder()
             .code(
                 r#"lw:compiler(3); right("s", "t"); x(1);
@@ -1379,8 +1403,6 @@ mod tests {
     fn expression_at_the_cap_is_verified_and_listed() {
         let (text, issuer_list) = make_token(lazy_chain(MAX_EXPRESSION_OPS));
         let (token, _) = verify_token(&text, &issuer_list, Some("s"), None, 0).unwrap();
-        let block_list = operations::read_block_list(&token).unwrap();
-        assert_eq!(block_list[1].longest_expression, MAX_EXPRESSION_OPS);
 
         let schema = json::read_str(r#"{"type": "object"}"#, &ReadOptions::lenient()).unwrap();
         let tool = json::read_str(
