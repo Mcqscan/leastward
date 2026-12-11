@@ -1437,6 +1437,78 @@ mod tests {
         }
     }
 
+    /// The decision on a call of a token whose check joins two sets of
+    /// `count` facts, each pair compared 26 times (about 128 steps), the
+    /// time limit out of reach.
+    fn decide_on_join(count: i64) -> CallDecision {
+        let root = PrivateKey::new();
+        let fact_text: String = (1..=count)
+            .map(|value| format!("x(-{value}); y({value});"))
+            .collect();
+        let token = Biscuit::builder()
+            .code(format!(
+                r#"lw:compiler(3); right("s", "t"); {fact_text}
+                check if time($t), $t <= 2033-01-01T00:00:00Z;"#
+            ))
+            .unwrap()
+            .build(&root)
+            .unwrap();
+        let query = Rule::new(
+            Predicate::new("query".to_owned(), Vec::new()),
+            vec![
+                Predicate::new("x".to_owned(), vec![Term::Variable("a".to_owned())]),
+                Predicate::new("y".to_owned(), vec![Term::Variable("b".to_owned())]),
+            ],
+            vec![Expression {
+                ops: lazy_chain(MAX_EXPRESSION_OPS),
+            }],
+            Vec::new(),
+        );
+        // listed: the join runs at the call only
+        let listing = Rule::new(
+            Predicate::new("query".to_owned(), Vec::new()),
+            vec![Predicate::new(
+                "mcp:listing".to_owned(),
+                vec![Term::Bool(true)],
+            )],
+            Vec::new(),
+            Vec::new(),
+        );
+        let check = Check {
+            queries: vec![listing, query],
+            kind: CheckKind::One,
+        };
+        let token = token
+            .append(BlockBuilder::new().check(check).unwrap())
+            .unwrap();
+
+        let schema = json::read_str(r#"{"type": "object"}"#, &ReadOptions::lenient()).unwrap();
+        let arguments = Value::Object(Vec::new());
+        decide_call(
+            &token,
+            "s",
+            "t",
+            &arguments,
+            Some(&schema),
+            "https://s/mcp",
+            false,
+            Some(Duration::from_secs(10)),
+            0,
+        )
+        .unwrap()
+    }
+
+    /// 2,500 pairs, about 320,000 steps, are stopped at
+    /// `AUTHORIZER_MAX_STEPS`; 25 pairs fail the check.
+    #[test]
+    fn call_past_the_step_limit_is_a_limit_denial() {
+        let decision = decide_on_join(50);
+        assert_eq!(decision.cause, Some(DenialCause::Limit));
+        assert_eq!(decision.reason.as_deref(), Some(LIMIT_REASON));
+
+        assert_eq!(decide_on_join(5).cause, Some(DenialCause::Checks));
+    }
+
     /// Biscuit's builder panics on an expression it cannot render; the
     /// expiry is read with the symbol table's rendering, which does not.
     #[test]
