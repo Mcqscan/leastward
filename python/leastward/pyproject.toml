@@ -1,6 +1,6 @@
 [project]
 name = "leastward"
-version = "0.7.1"
+version = "0.7.8"
 description = "Fine-grained authorization for AI agent tool calls, built on Biscuit tokens"
 readme = "README.md"
 authors = [
