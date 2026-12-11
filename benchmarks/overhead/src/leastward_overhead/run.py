@@ -4,7 +4,8 @@ Measures what Leastward costs in time and size on the core library alone (no
 model, no network, no deployment), on fixed inputs, and writes the results with
 the machine and versions they were measured on. Measures: verification,
 authorization, writing, size, compression (with the staleness check of the
-frozen dictionary), refusal, listing and the cost model.
+frozen dictionary), the authority block's text read at verification, refusal,
+listing and the cost model.
 
 Implementation details:
     - inputs come from `cases`, timing from `harness.measure`.
@@ -13,6 +14,10 @@ Implementation details:
     - authorizations run with a time limit of 1 s (`MAX_TIME`) so the
       curves continue past the default 20 ms (`ts.AUTHORIZER_MAX_TIME`).
     - pattern and array grids stop at the compiler's cost limit.
+    - `grant_text`: the rendered text of the authority block, which
+      verification reads for facts only the authorizer states, printed on
+      the largest grants (`GRANT_TEXT_POINT_LIST`), against
+      `rs.verify_token` on the same token.
     - `--quick`: the first two values of each grid, `QUICK_SETTINGS`, no
       limit points; for the tests.
     - output: `<output-dir>/<machine>/overhead.json` (`metadata` and one
@@ -24,6 +29,7 @@ Usage tips:
     uv run python -m leastward_overhead.run --machine laptop-i7-10750h
     uv run python -m leastward_overhead.run --machine laptop-i7-10750h --only blocks
     uv run python -m leastward_overhead.run --machine laptop-i7-10750h --only compression
+    uv run python -m leastward_overhead.run --machine laptop-i7-10750h --only grant_text
     uv run python -m leastward_overhead.run --quick --output-dir /tmp/overhead
     Then `uv run --group plots python -m leastward_overhead.report` for the
     README tables and the plots.
@@ -72,6 +78,8 @@ WRITING_CONSTRAINT_COUNT_LIST = [1, 4, 16]
 LISTING_CONSTRAINT_COUNT_LIST = [0, 4, 16]
 REFUSAL_CONSTRAINT_COUNT = 16
 FAILED_COUNT_LIST = [1, 4, 16]
+# the largest grants: the tools grid and every AgentDojo tool
+GRANT_TEXT_POINT_LIST = [("tools", 256), ("agentdojo", 74)]
 
 # a fresh dictionary compressing this much better is the signal for a new version
 STALE_DICTIONARY_GAP = 0.10
@@ -80,7 +88,7 @@ STALE_DICTIONARY_GAP = 0.10
 SMALL_TOKEN_MAX_COUNT = 2
 
 MEASURE_LIST = ["verification", "constraints", "arrays", "tools", "blocks", "writing",
-                "refusal", "listing", "compression"]
+                "refusal", "listing", "compression", "grant_text"]
 
 
 class Run:
@@ -486,6 +494,41 @@ def measure_compression(run):
     return row_list
 
 
+def _get_grant_text_row(run, grid_name, count, token):
+    """Return the row of the authority block's text against verification."""
+    token_b64 = token.to_base64()
+
+    def verify():
+        return rs.verify_token(token_b64, cases.ISSUER_BY_KEY_ID_DICT, cases.SERVER_NAME,
+                               cases.RESOURCE_URI, cases.NOW)
+
+    verify()
+    return {
+        "grid": grid_name,
+        "count": count,
+        "authority_text_bytes": len(token.block_source(0).encode()),
+        "timings": {
+            "block_source": run.time(lambda: token.block_source(0)),
+            "verify_token": run.time(verify),
+        },
+        "size": get_size(token),
+    }
+
+
+def measure_grant_text(run):
+    """Printing the authority block of the largest grants, against verification."""
+    build_by_grid_dict = {
+        "tools": lambda count: cases.build_tools_case(count).build_token().token,
+        "agentdojo": cases.build_agentdojo_token,
+    }
+    row_list = []
+    for grid_name, count in run.grid(GRANT_TEXT_POINT_LIST):
+        log(f"grant text: {count} {grid_name}")
+        token = build_by_grid_dict[grid_name](count)
+        row_list.append(_get_grant_text_row(run, grid_name, count, token))
+    return row_list
+
+
 def get_dictionary_staleness(compression_row_list):
     """Return how much better a freshly generated dictionary compresses the grid tokens.
 
@@ -609,6 +652,7 @@ MEASURE_FUNCTION_BY_NAME = {
     "refusal": measure_refusal,
     "listing": measure_listing,
     "compression": measure_compression,
+    "grant_text": measure_grant_text,
 }
 
 
