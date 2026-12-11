@@ -135,7 +135,7 @@ The profile and the core library cover:
 
 ## Status
 
-Leastward is at version 0.7.1. The packages and the profile share this version number. Until 1.0, any version can change the profile and the APIs without keeping compatibility. [`spec/CHANGELOG.md`](spec/CHANGELOG.md) records every change to the profile.
+Leastward is at version 0.7.8. The packages and the profile share this version number. Until 1.0, any version can change the profile and the APIs without keeping compatibility. [`spec/CHANGELOG.md`](spec/CHANGELOG.md) records every change to the profile.
 
 The Rust core ([rust/leastward](rust/leastward)) comes compiled inside the Python package. It will also be published as the `leastward` crate; until then, its Rust API can change with any commit.
 

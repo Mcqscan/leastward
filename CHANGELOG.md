@@ -3,10 +3,10 @@
 All notable changes to this repository are documented here, loosely
 following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). There is
 one section per day with changes, newest first, instead of one per version:
-nothing has been released yet and every package is at 0.1.0. Within a day,
-changes are grouped by subproject, then by type (Added, Changed, Removed,
-Fixed, Security). Each entry says what now behaves differently and why it
-matters; the commits hold the implementation details.
+nothing has been released yet. The packages carry the profile's version.
+Within a day, changes are grouped by subproject, then by type (Added,
+Changed, Removed, Fixed, Security). Each entry says what now behaves
+differently and why it matters; the commits hold the implementation details.
 
 ## 2026-12-11
 
@@ -81,6 +81,14 @@ matters; the commits hold the implementation details.
 
 - The consent caveat block is compiled for its index in the token, as its
   budget declarations now state it.
+
+### Repository
+
+#### Changed
+
+- The packages carry the profile's version again: 0.7.8 for the Rust core,
+  the Python package, the gateway, the issuer and the consent page, as the
+  README's status says. They had stayed at 0.7.1 since profile 0.7.1.
 
 ## 2026-12-10
 
