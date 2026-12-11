@@ -15529,6 +15529,208 @@
      "compressed_over_header_limit": false
     }
    }
+  ],
+  "budgets": [
+   {
+    "blocks": 1,
+    "tools": 1,
+    "entries": 2,
+    "timings": {
+     "unbudgeted": {
+      "median_us": 106.37393203796819,
+      "q1_us": 105.07203097222373,
+      "q3_us": 108.49096497986466,
+      "min_us": 102.39758394891396,
+      "max_us": 126.32674397900702,
+      "number": 500,
+      "repeat": 11
+     },
+     "budgeted": {
+      "median_us": 220.30784998787567,
+      "q1_us": 218.2029830000829,
+      "q3_us": 224.13360700011253,
+      "min_us": 214.7007739986293,
+      "max_us": 229.75727799348533,
+      "number": 500,
+      "repeat": 11
+     }
+    }
+   },
+   {
+    "blocks": 2,
+    "tools": 1,
+    "entries": 4,
+    "timings": {
+     "unbudgeted": {
+      "median_us": 146.95011801086366,
+      "q1_us": 146.37009901343845,
+      "q3_us": 149.01246601948515,
+      "min_us": 146.04440599214286,
+      "max_us": 152.74972800398245,
+      "number": 500,
+      "repeat": 11
+     },
+     "budgeted": {
+      "median_us": 309.21857003704645,
+      "q1_us": 306.95669003762305,
+      "q3_us": 312.8664949326776,
+      "min_us": 305.5271500488743,
+      "max_us": 357.2349899332039,
+      "number": 200,
+      "repeat": 11
+     }
+    }
+   },
+   {
+    "blocks": 4,
+    "tools": 1,
+    "entries": 8,
+    "timings": {
+     "unbudgeted": {
+      "median_us": 221.61730198422447,
+      "q1_us": 220.83405702142045,
+      "q3_us": 226.38776199892163,
+      "min_us": 218.68867200100794,
+      "max_us": 232.5374400243163,
+      "number": 500,
+      "repeat": 11
+     },
+     "budgeted": {
+      "median_us": 482.0534600003157,
+      "q1_us": 478.88134002278093,
+      "q3_us": 486.09566503728274,
+      "min_us": 475.2586148970295,
+      "max_us": 501.6636948857922,
+      "number": 200,
+      "repeat": 11
+     }
+    }
+   },
+   {
+    "blocks": 8,
+    "tools": 1,
+    "entries": 16,
+    "timings": {
+     "unbudgeted": {
+      "median_us": 357.61713996180333,
+      "q1_us": 356.018725069589,
+      "q3_us": 358.6627673939802,
+      "min_us": 353.37507506483234,
+      "max_us": 370.1556099986192,
+      "number": 200,
+      "repeat": 11
+     },
+     "budgeted": {
+      "median_us": 780.558190017473,
+      "q1_us": 780.4830399982166,
+      "q3_us": 783.2952150783967,
+      "min_us": 776.9350300077349,
+      "max_us": 785.3724699816667,
+      "number": 100,
+      "repeat": 11
+     }
+    }
+   },
+   {
+    "blocks": 16,
+    "tools": 1,
+    "entries": 32,
+    "timings": {
+     "unbudgeted": {
+      "median_us": 618.6093302676454,
+      "q1_us": 615.906609891681,
+      "q3_us": 619.3039550271351,
+      "min_us": 614.8675398435444,
+      "max_us": 621.332419977989,
+      "number": 100,
+      "repeat": 11
+     },
+     "budgeted": {
+      "median_us": 1421.798579976894,
+      "q1_us": 1419.7154599241912,
+      "q3_us": 1427.321390074212,
+      "min_us": 1413.4367799852043,
+      "max_us": 1452.5259798392653,
+      "number": 50,
+      "repeat": 11
+     }
+    }
+   },
+   {
+    "blocks": 1,
+    "tools": 16,
+    "entries": 2,
+    "timings": {
+     "unbudgeted": {
+      "median_us": 518.3006101287901,
+      "q1_us": 517.1742750098929,
+      "q3_us": 519.5072949572932,
+      "min_us": 515.0209201383404,
+      "max_us": 522.2530700848438,
+      "number": 100,
+      "repeat": 11
+     },
+     "budgeted": {
+      "median_us": 806.636160123162,
+      "q1_us": 805.0549200561363,
+      "q3_us": 809.5640750252642,
+      "min_us": 804.2584199574776,
+      "max_us": 826.8402999965474,
+      "number": 100,
+      "repeat": 11
+     }
+    }
+   },
+   {
+    "blocks": 1,
+    "tools": 64,
+    "entries": 2,
+    "timings": {
+     "unbudgeted": {
+      "median_us": 1776.6287800623104,
+      "q1_us": 1774.0499001229182,
+      "q3_us": 1791.2042699754238,
+      "min_us": 1766.0448601236567,
+      "max_us": 1798.8257599063218,
+      "number": 50,
+      "repeat": 11
+     },
+     "budgeted": {
+      "median_us": 2604.573550343048,
+      "q1_us": 2592.714200000046,
+      "q3_us": 2623.9197999530006,
+      "min_us": 2588.5819006362,
+      "max_us": 2677.2281489684246,
+      "number": 20,
+      "repeat": 11
+     }
+    }
+   },
+   {
+    "blocks": 1,
+    "tools": 256,
+    "entries": 2,
+    "timings": {
+     "unbudgeted": {
+      "median_us": 8382.33070098795,
+      "q1_us": 8154.254249529913,
+      "q3_us": 8578.028349438682,
+      "min_us": 7922.875598887913,
+      "max_us": 9273.495097295381,
+      "number": 10,
+      "repeat": 11
+     },
+     "budgeted": {
+      "median_us": 10516.103595728055,
+      "q1_us": 10421.387600945309,
+      "q3_us": 10867.160101770423,
+      "min_us": 10287.244798382744,
+      "max_us": 11688.145203515887,
+      "number": 5,
+      "repeat": 11
+     }
+    }
+   }
   ]
  },
  "cost_model": {
@@ -15682,6 +15884,43 @@
      "dirty": false
     },
     "date": "2026-12-11T12:11:24+00:00",
+    "settings": {
+     "repeat": 11,
+     "min_time": 0.05,
+     "number": null
+    }
+   }
+  },
+  {
+   "measures": [
+    "budgets"
+   ],
+   "metadata": {
+    "machine": {
+     "name": "laptop-i7-10750h",
+     "cpu": "Intel(R) Core(TM) i7-10750H CPU @ 2.60GHz",
+     "logical_cpus": 12,
+     "memory_bytes": 16589275136,
+     "cpu_governor": "powersave"
+    },
+    "os": {
+     "platform": "Linux-6.8.0-155-generic-x86_64-with-glibc2.39",
+     "system": "Linux",
+     "release": "6.8.0-155-generic"
+    },
+    "python": {
+     "implementation": "CPython",
+     "version": "3.11.13"
+    },
+    "versions": {
+     "leastward": "0.7.1",
+     "biscuit_rust": "6.0.0"
+    },
+    "git": {
+     "commit": "453107bd2493d51bcc544390a7ea4970892fd808",
+     "dirty": true
+    },
+    "date": "2026-12-11T13:34:41+00:00",
     "settings": {
      "repeat": 11,
      "min_time": 0.05,

@@ -14,7 +14,10 @@ Implementation details:
       and bound types (`VALUE_TYPE_LIST`), pattern types on strings
       (`PATTERN_TYPE_LIST`), pattern types on arrays of strings and the
       comma-separated `email_list_in_domain` (`ARRAY_TYPE_LIST`).
-    - tokens are built as the issuer builds them (`build_token`).
+    - tokens are built as the issuer builds them (`build_token`); each
+      caveat block is compiled for its index in the token.
+    - budget cases (`build_budget_case`) come in pairs, with and without
+      budgets on the called tool, the rest of the token the same.
     - the grids repeat one shape (same schema, constraints and values on
       every tool or block), which DEFLATE compresses far better than a real
       grant. `build_agentdojo_token` is the realistic counterpart for
@@ -229,7 +232,8 @@ def build_token(policy_list, schema_by_tool_dict, caveat_policy_list_list=()):
     token = build_grant_builder(policy_list, schema_by_tool_dict).build(
         ROOT_KEY_PAIR.private_key)
     for caveat_policy_list in caveat_policy_list_list:
-        token = token.append(cv.compile_caveat_block(caveat_policy_list, schema_by_tool_dict))
+        token = token.append(cv.compile_caveat_block(caveat_policy_list, schema_by_tool_dict,
+                                                     block_index=token.block_count()))
     return token
 
 
@@ -334,6 +338,41 @@ def build_blocks_case(block_count):
     return Case(tool_name, SMALL_TOOL_SCHEMA,
                 {"name": "alpha", "amount": 42.25}, {"name": "alpha", "amount": 75},
                 policy_list, {(SERVER_NAME, tool_name): SMALL_TOOL_SCHEMA},
+                caveat_policy_list_list)
+
+
+def _make_budgeted_policy(tool_name, has_budget):
+    """Return the small policy, with two budgets (total and calls) if has_budget."""
+    small_policy = _make_small_policy(tool_name)
+    if not has_budget:
+        return small_policy
+
+    budget_list = [cv.TotalAtMost(path=["amount"], max=Decimal(1_000_000)),
+                   cv.MaxCalls(max=1_000_000)]
+    return small_policy.model_copy(update={"constraints": [*small_policy.constraints,
+                                                           *budget_list]})
+
+
+def build_budget_case(block_count, tool_count, has_budget):
+    """Return the case of a budgeted call, or of the same call without budgets.
+
+    A grant of `tool_count` tools of the small policy, the called tool
+    last, then `block_count - 1` caveat blocks narrowing the called tool.
+    With `has_budget`, the called tool has two budgets in every block (a
+    total of `amount` and a number of calls), so the call has
+    `2 * block_count` budget entries; the denied call fails the upper bound
+    of `amount`, before any budget is read.
+    """
+    tool_name_list = [f"tool_{index}" for index in range(tool_count)]
+    called_tool = tool_name_list[-1]
+    policy_list = [_make_budgeted_policy(tool_name, has_budget and tool_name == called_tool)
+                   for tool_name in tool_name_list]
+    caveat_policy_list_list = [[_make_budgeted_policy(called_tool, has_budget)]
+                               for _ in range(block_count - 1)]
+    return Case(called_tool, SMALL_TOOL_SCHEMA,
+                {"name": "alpha", "amount": 42.25}, {"name": "alpha", "amount": 500},
+                policy_list,
+                {(SERVER_NAME, tool_name): SMALL_TOOL_SCHEMA for tool_name in tool_name_list},
                 caveat_policy_list_list)
 
 

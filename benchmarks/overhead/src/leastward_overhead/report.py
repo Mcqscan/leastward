@@ -313,6 +313,19 @@ def render_grant_text(result):
                        "`rs.verify_token`", "share"], row_list)
 
 
+def render_budgets(result):
+    row_list = []
+    for row in result["measures"]["budgets"]:
+        unbudgeted_us = row["timings"]["unbudgeted"]["median_us"]
+        budgeted_us = row["timings"]["budgeted"]["median_us"]
+        row_list.append([row["blocks"], row["tools"], row["entries"],
+                         format_time(row["timings"]["unbudgeted"]),
+                         format_time(row["timings"]["budgeted"]),
+                         f"{budgeted_us - unbudgeted_us:.0f} µs"])
+    return make_table(["blocks", "tools", "budget entries", "without budgets",
+                       "with budgets", "difference"], row_list)
+
+
 def render_refusal(result):
     table_row_list = [[row["failed"], row["reason_length"], format_time(row["timings"]["reason"])]
                       for row in result["measures"]["refusal"]]
@@ -387,6 +400,7 @@ def render_tables(result):
         ("Token size against constraints", render_size),
         ("Compression (blocks and tools grids, AgentDojo tools)", render_compression),
         ("Authority block's text at verification", render_grant_text),
+        ("Budgets (`rs.authorize_call` with a ledger, allowed)", render_budgets),
         ("Refusal reason", render_refusal),
         ("Listing", render_listing),
         ("Cost model", render_cost_model),
