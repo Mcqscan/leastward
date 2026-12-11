@@ -1,0 +1,18 @@
+{
+  "name": "arg_container_fact_in_grant",
+  "input": {
+    "token": "EtsBCnEKC2x3OmNvbXBpbGVyCgdleGFtcGxlCgR0b29sChFtY3A6YXJnX2NvbnRhaW5lcgoGZmlsdGVyCgZvYmplY3QYAyIJCgcIgAgSAhADIg4KDAgEEgMYgQgSAxiCCCITChEIgwgSB0oFCgMYhAgSAxiFCBIkCAASIF-XzF5PdW7nHm4Ij1cwKthUk4rIX3D2wfivBJin0w8LGkAsvbutRrDX4lodj2GyMXCewHGUVnT4o6uwsc9Y02fJYUVkoyFZXxuiwZfqG3haXjAXnpvT_1GTfEA07cEU0M0AIiIKINfQ7zQD1i1O3oh6n9LX3CM8L7GT4llQm6sahSe21MI0",
+    "blocks": [
+      "lw:compiler(3);\nright(\"example\", \"tool\");\nmcp:arg_container([\"filter\"], \"object\");\n"
+    ],
+    "operation": "verify_token",
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp"
+  },
+  "expected": {
+    "outcome": "token_error",
+    "class": "reserved_predicate",
+    "reason": "token grant states mcp:arg_container, which only a server may; get a new token"
+  },
+  "notes": "Only the authorizer states mcp:arg_container: stated by the authority block, visible to every block, it would pass a check of an appended block on the arguments' shape. A token error, as for lw:ledger."
+}

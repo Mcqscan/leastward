@@ -1,0 +1,18 @@
+{
+  "name": "line_break_in_grant_string",
+  "input": {
+    "token": "EsYBClwKC2x3OmNvbXBpbGVyCgdleGFtcGxlCgR0b29sCgRub3RlCg9hCm1jcDp0b29sKCJ4IikYAyIJCgcIgAgSAhADIg4KDAgEEgMYgQgSAxiCCCIKCggIgwgSAxiECBIkCAASINjva5exhq92oy98yTr3CtQf6azil3pnRMhl0B1dmqcTGkA4USigDOhILUrQZKRASWLjpH5SJaZDA2mdZjP2UuFzSgH9PZep58CHA4LbL3rCJV0gJ5qILKiPiCUpVytRFPgBIiIKIFQc-DK515wzxtHJZ-0K4jBd8ydRUMm2TZbRpImgMwhY",
+    "blocks": [
+      "lw:compiler(3);\nright(\"example\", \"tool\");\nnote(\"a\nmcp:tool(\"x\")\");\n"
+    ],
+    "operation": "verify_token",
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp"
+  },
+  "expected": {
+    "outcome": "token_error",
+    "class": "reserved_predicate",
+    "reason": "token grant states mcp:tool, which only a server may; get a new token"
+  },
+  "notes": "A string holding a line break renders as two lines, the second starting with mcp:tool: verification reads the rendered text, so the token is refused. Only the block's writer can cause it; the compiler refuses line breaks in strings."
+}

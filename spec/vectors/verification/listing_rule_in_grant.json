@@ -1,0 +1,18 @@
+{
+  "name": "listing_rule_in_grant",
+  "input": {
+    "token": "Es8BCmUKC2x3OmNvbXBpbGVyCgdleGFtcGxlCgR0b29sCgttY3A6bGlzdGluZwoIbWNwOnRvb2wYAyIJCgcIgAgSAhADIg4KDAgEEgMYgQgSAxiCCCoTCgcIgwgSAjABEggIhAgSAxiCCBIkCAASIIRV-olTGhPpNegWrJu_tgJ3cq-uQLh2CI9VcIrkpgRlGkCyk6gj_vyE2ri8rdE2fpgCbX-T15BPzMCyJLn0N9uJIBo3iytL3WfpuiOlSPiIcZEcusNgNCvU7lgeW5nqJksBIiIKIGN6fF8wWnNnOYjLwWYp-N1NV8atOTSxpRnXEZgBHNaE",
+    "blocks": [
+      "lw:compiler(3);\nright(\"example\", \"tool\");\nmcp:listing(true) <- mcp:tool(\"tool\");\n"
+    ],
+    "operation": "verify_token",
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp"
+  },
+  "expected": {
+    "outcome": "token_error",
+    "class": "reserved_predicate",
+    "reason": "token grant states mcp:listing, which only a server may; get a new token"
+  },
+  "notes": "A rule deriving mcp:listing on calls of one tool: its head is a fact only the authorizer states, whatever its body. A token error."
+}

@@ -12,6 +12,18 @@ matters; the commits hold the implementation details.
 
 ### rust/leastward
 
+#### Security
+
+- Profile 0.7.6. Verification rejects a token whose authority block states
+  any fact that only the authorizer states (`mcp:server`, `mcp:tool`,
+  `time`, `mcp:projection`, `mcp:schema`, `mcp:resource`, `mcp:arg`,
+  `mcp:arg_container`, `mcp:listing`), as a fact or a rule's head, as it
+  rejected `lw:ledger`: visible to the checks of every block, such a fact
+  passed the checks that holders append to narrow the token, silently. The
+  text names the predicate (`token grant states mcp:tool, which only a
+  server may; get a new token`), class `reserved_predicate`. The authority
+  block is read from its rendered text, line by line.
+
 #### Fixed
 
 - Profile 0.7.5. A tool schema with a property whose name holds a lone

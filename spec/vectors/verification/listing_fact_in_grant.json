@@ -1,0 +1,18 @@
+{
+  "name": "listing_fact_in_grant",
+  "input": {
+    "token": "ErsBClEKC2x3OmNvbXBpbGVyCgdleGFtcGxlCgR0b29sCgttY3A6bGlzdGluZxgDIgkKBwiACBICEAMiDgoMCAQSAxiBCBIDGIIIIgkKBwiDCBICMAESJAgAEiCdu-VkKhOLiUzpWjh3ga8Tp1RxaCEEt9nnogb2z9XAqBpA0NnxC70YJ62o2YhKMEYyr24D-2AJaWgVnKqEOHJ72gdNal6TysXiCXcEYaIcDaqlOXVpsYIQm_9rub8CpmhEACIiCiDJCKwww0bY0etGm768Y4XUqgRHWnBYr3VJfx6J6j256Q==",
+    "blocks": [
+      "lw:compiler(3);\nright(\"example\", \"tool\");\nmcp:listing(true);\n"
+    ],
+    "operation": "verify_token",
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp"
+  },
+  "expected": {
+    "outcome": "token_error",
+    "class": "reserved_predicate",
+    "reason": "token grant states mcp:listing, which only a server may; get a new token"
+  },
+  "notes": "Only the authorizer states mcp:listing: stated by the authority block, visible to every block, it would pass the compiled constraint checks of an appended block, which pass at a listing. A token error, as for lw:ledger."
+}

@@ -27,7 +27,7 @@
       "emitter": {
         "kind": "issuer",
         "name": "https://issuer.example.com",
-        "profile": "0.7.5"
+        "profile": "0.7.6"
       },
       "token": {
         "revocation_ids": [

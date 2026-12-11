@@ -28,7 +28,7 @@ Implementation details:
       bytes, and the vectors compare what a stream decompresses to.
     - per family, `expected` is what `compute_<family>` returns
       (`COMPUTE_BY_FAMILY`).
-    - `spec/vectors/VERSION` (`0.7.5`), the version of the frozen case list,
+    - `spec/vectors/VERSION` (`0.7.6`), the version of the frozen case list,
       is written by hand, not by this script; section 1.3 of the profile
       says when it changes.
     - files of a family that are not in the case list are deleted; the
@@ -2644,17 +2644,59 @@ def get_verification_case_list():
                "calls and listings are denied by the authorizer's compiler check.", verified)
     add_verify("recent_among_versions", source(f"lw:compiler(2);\nlw:compiler(3);\n{right}"),
                "One version at or above the minimum is enough.", verified)
-    add_verify("ledger_fact_in_grant", source(f"lw:compiler(3);\n{right}\nlw:ledger(true);"),
+    # facts only the authorizer states, in the authority block
+    def reserved(predicate):
+        return rs.RESERVED_PREDICATE_TEXT.replace("{predicate}", predicate)
+
+    def grant_stating(text):
+        return source(f"lw:compiler(3);\n{right}\n{text}")
+
+    add_verify("ledger_fact_in_grant", grant_stating("lw:ledger(true);"),
                "An authority block stating lw:ledger would pass the presence check of every "
                "budget at an authorizer that keeps no ledger: a token error.",
-               rs.RESERVED_PREDICATE_TEXT)
-    add_verify("ledger_rule_in_grant", source(f"lw:compiler(3);\n{right}\n"
-                                              "lw:ledger(true) <- right($s, $t);"),
+               reserved("lw:ledger"))
+    add_verify("ledger_rule_in_grant", grant_stating("lw:ledger(true) <- right($s, $t);"),
                "A rule deriving lw:ledger in the authority block likewise.",
-               rs.RESERVED_PREDICATE_TEXT)
+               reserved("lw:ledger"))
     add_verify("ledger_fact_appended", with_blocks(grant, {"source": "lw:ledger(true);"}),
                "In an appended block, lw:ledger only weakens that block's own checks: the "
                "token verifies.", verified)
+    schema_hash = "hex:" + "00" * 16
+    for name, fact, predicate, effect in [
+        ("server", 'mcp:server("other");', "mcp:server",
+         "a check of an appended block on the called server"),
+        ("tool", 'mcp:tool("other");', "mcp:tool",
+         "the compiled constraint checks of an appended block, which pass on another tool"),
+        ("time", "time(2026-01-01T00:00:00Z);", "time", "the expiry check of an appended block"),
+        ("projection", "mcp:projection(2);", "mcp:projection",
+         "the projection check of every block at an authorizer of an older projection"),
+        ("schema", f'mcp:schema("{SERVER}", "{TOOL}", {schema_hash});', "mcp:schema",
+         "the schema binding of an appended block"),
+        ("resource", f'mcp:resource("{OTHER_RESOURCE}");', "mcp:resource",
+         "the audience check of an appended block"),
+        ("arg", 'mcp:arg(["amount"], 1);', "mcp:arg", "a bound of an appended block"),
+        ("arg_container", 'mcp:arg_container(["filter"], "object");', "mcp:arg_container",
+         "a check of an appended block on the arguments' shape"),
+        ("listing", "mcp:listing(true);", "mcp:listing",
+         "the compiled constraint checks of an appended block, which pass at a listing"),
+    ]:
+        add_verify(f"{name}_fact_in_grant", grant_stating(fact),
+                   f"Only the authorizer states {predicate}: stated by the authority block, "
+                   f"visible to every block, it would pass {effect}. A token error, as for "
+                   "lw:ledger.", reserved(predicate))
+
+    add_verify("listing_rule_in_grant",
+               grant_stating(f'mcp:listing(true) <- mcp:tool("{TOOL}");'),
+               "A rule deriving mcp:listing on calls of one tool: its head is a fact only the "
+               "authorizer states, whatever its body. A token error.", reserved("mcp:listing"))
+    add_verify("line_break_in_grant_string", grant_stating('note("a\\nmcp:tool(\\"x\\")");'),
+               "A string holding a line break renders as two lines, the second starting with "
+               "mcp:tool: verification reads the rendered text, so the token is refused. Only "
+               "the block's writer can cause it; the compiler refuses line breaks in strings.",
+               reserved("mcp:tool"))
+    add_verify("budgeted_grant", get_grant([get_policy([{"type": "max_calls", "max": 3}])]),
+               "A budgeted grant holds check if lw:ledger(true): a check, not a fact or a "
+               "rule's head, so the token verifies.", verified)
     add_verify("appended_outdated_compiler", with_blocks(grant, {"source": "lw:compiler(2);"}),
                "lw:compiler is read from the authority block only: an appended one changes "
                "nothing.", verified)

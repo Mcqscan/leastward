@@ -2,6 +2,15 @@
 
 Changes to the profile ([`profile.md`](profile.md)) and its conformance vectors ([`vectors/`](vectors/)), one section per version, newest first. Every change to a vector or a normative rule makes a new version (section 1.3 of the profile); corrections that change no rule are listed under the version they were made in, as "Editorial". Changes to the reference implementation are in the repository's own changelog.
 
+## 0.7.6 (2026-12-11)
+
+Every fact the authorizer states is refused in the authority block, not only `lw:ledger`. No compiled text, compiler, projection or compressed form changes; no compiled grant states one.
+
+- **Reserved predicates** (sections 2.2, 7.1 step 5, 10.8): an authority block stating, as a fact or a rule's head, a fact of the first table of section 2.2 (`mcp:server`, `mcp:tool`, `time`, `mcp:projection`, `mcp:schema`, `mcp:resource`, `mcp:arg`, `mcp:arg_container`, `mcp:listing`, `lw:ledger`) is a token error at verification, class `reserved_predicate`, text `token grant states P, which only a server may; get a new token`, `P` the predicate. Each of them, visible to the checks of every block, passes checks that holders append; only `lw:ledger` was refused. The text for `lw:ledger` is unchanged.
+- **Read from the rendered text** (section 7.1 step 5): the authority block is read line by line from its rendered text, no longer as written in the token; a line that, leading spaces left aside, starts with `mcp:`, `time(` or `lw:ledger(` states one. Checks, such as `check if lw:ledger(true)` of a budgeted grant, start with `check` or `reject` and do not count. A string holding a line break can add a matching line; the token is then refused.
+- `emitter.profile` of audit events is `"0.7.6"`.
+- **Vectors**: 759 cases (`verification` 57, the others unchanged); `vectors/VERSION` 0.7.6. Added: `verification/server_fact_in_grant`, `verification/tool_fact_in_grant`, `verification/time_fact_in_grant`, `verification/projection_fact_in_grant`, `verification/schema_fact_in_grant`, `verification/resource_fact_in_grant`, `verification/arg_fact_in_grant`, `verification/arg_container_fact_in_grant`, `verification/listing_fact_in_grant`, `verification/listing_rule_in_grant`, `verification/line_break_in_grant_string`, `verification/budgeted_grant`. The 48 `audit` cases that expect an event change with `emitter.profile`.
+
 ## 0.7.5 (2026-12-11)
 
 A vector for a schema hash the reference got wrong, found by fuzzing. No rule, compiled text, compiler, projection or compressed form changes.
