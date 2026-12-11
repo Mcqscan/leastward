@@ -50,7 +50,8 @@ Usage tips:
     schema_by_tool_dict = {("orders.b.com", "query_orders"): query_schema}
 
     # holder side: restrict an existing token
-    token = token.append(cv.compile_caveat_block(policy_list, schema_by_tool_dict))
+    token = token.append(cv.compile_caveat_block(policy_list, schema_by_tool_dict,
+                                                 block_index=token.block_count()))
     # issuer side: grant exactly these tools, to one user, until a date
     token = cv.compile_grant_block(policy_list, schema_by_tool_dict, expires_at=expiry,
                                    user="alice").build(root_private_key)

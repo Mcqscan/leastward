@@ -68,7 +68,8 @@ Use [example config](gateway_config_example.json):
     "type": "sqlite",
     "path": "/var/lib/gateway/budgets.sqlite3",
     "timeout_seconds": 5,
-    "cleanup_seconds": 3600
+    "cleanup_seconds": 3600,
+    "retention_seconds": 7776000
   },
   "issuers": {
     "issuer": {
@@ -161,7 +162,11 @@ Use [example config](gateway_config_example.json):
     waits for the database lock. Past it, the call is refused with "try
     the call again later" (audit cause `ledger_unavailable`).
   - `cleanup_seconds` (optional, default 3600): interval between two
-    deletions of entries no valid token can spend against any more.
+    deletions of entries no valid token can spend against any more. An
+    entry expires with the token's grant.
+  - `retention_seconds` (optional): how long the entry of a grant without
+    expiry is kept, from its creation. Without it, such entries are kept;
+    with it, the budgets of such tokens start again after it.
 - **Issuers.** `root_key_id` must be unique across issuers. An issuer is
   trusted only for the servers it lists: a token from `issuer` is refused
   (401) on any other server, whatever it grants. `catalog` (optional,
@@ -315,7 +320,8 @@ and gets a token bound to that server.
   the gateway also reads plain base64 tokens). Keep it in the harness, out
   of the model's context.
 - Before delegating to a sub-agent, attenuate the token with
-  `leastward.caveats.compile_caveat_block` and `token.append(block)`, after
+  `leastward.caveats.compile_caveat_block` (with
+  `block_index=token.block_count()`) and `token.append(block)`, after
   reading it with `leastward.compression.decompress_token` and
   `Biscuit.from_bytes`, and hand it on with
   `leastward.compression.compress_token`. This is offline: the gateway is
