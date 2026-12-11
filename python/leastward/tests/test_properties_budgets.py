@@ -20,7 +20,8 @@ Implementation details:
       from the family: a member spends against the budgets of every block
       of its chain. Per call: a required `total_at_most` whose argument is
       absent denies (the authorization); then the steps of section 7.6, in
-      chain order.
+      chain order: block by block, the budgets of a block in the order of
+      their keys (the canonical JSON of their paths, `"calls"` first).
     - the real decision is `rs.decide_call(..., has_ledger=True)`, spent by
       `budgets.spend` in an `InMemoryLedger`.
     - properties:
@@ -35,6 +36,7 @@ Usage tips:
     uv run pytest tests/test_properties_budgets.py
 """
 
+import json
 from datetime import UTC, datetime
 from decimal import Decimal
 
@@ -134,7 +136,8 @@ def build_family(grant, holder_list):
     for parent, budget_list in holder_list:
         policy_list = [{"server": SERVER_NAME, "tool": TOOL_NAME, "constraints": budget_list}]
         block = cv.compile_caveat_block(json_form.tool_policy_list_from_json(policy_list),
-                                        SCHEMA_BY_TOOL)
+                                        SCHEMA_BY_TOOL,
+                                        block_index=token_list[parent].block_count())
         token_list.append(token_list[parent].append(block))
     return token_list
 
@@ -164,6 +167,11 @@ def scale(value, path):
     return int(value)
 
 
+def get_key_text(budget):
+    """Return the canonical JSON of a budget's path, as its ledger key ends."""
+    return json.dumps(get_budget_path(budget), separators=(",", ":"), ensure_ascii=False)
+
+
 class Model:
     """Totals by (declaring block, path), spent as section 7.6 says."""
 
@@ -176,7 +184,7 @@ class Model:
         """Return the decision on one call: (allowed, cause), cause None when allowed."""
         entry_list = []
         for block in get_chain(member, self.holder_list):
-            for budget in self.budget_list_by_block[block]:
+            for budget in sorted(self.budget_list_by_block[block], key=get_key_text):
                 path = get_budget_path(budget)
                 if path == CALLS:
                     entry_list.append(((block, path), 1, budget["max"], None))

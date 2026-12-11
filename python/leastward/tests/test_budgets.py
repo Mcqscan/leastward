@@ -70,7 +70,8 @@ def grant(key_pair, *constraint_list):
 
 
 def narrow(token, *constraint_list):
-    return token.append(cv.compile_caveat_block([policy(*constraint_list)], SCHEMA_DICT))
+    return token.append(cv.compile_caveat_block([policy(*constraint_list)], SCHEMA_DICT,
+                                                block_index=token.block_count()))
 
 
 def decide(token, amount=10, has_ledger=True):

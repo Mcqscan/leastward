@@ -58,11 +58,13 @@ COST_LIMIT = "cost_limit"
 EMPTY_BLOCK = "empty_block"
 # an expiry that is not an aware datetime
 BAD_EXPIRY = "bad_expiry"
+# a caveat block declaring a budget, compiled without the index it will have
+BLOCK_INDEX = "block_index"
 
 CODE_LIST = [JSON_FORM, INVALID_PARAMETER, PARAMETER_RULE, PARAMETER_GRAMMAR, NO_SCHEMA,
              UNKNOWN_PATH, UNTYPED_ARGUMENT, NOT_SCALAR, WRONG_TYPE, NO_BOUNDS,
              EMPTY_RANGE, SUB_SECOND_DATE_TIME, UNPROJECTABLE_VALUE, BUDGET_PATH,
-             DUPLICATE_BUDGET, COST_LIMIT, EMPTY_BLOCK, BAD_EXPIRY]
+             DUPLICATE_BUDGET, COST_LIMIT, EMPTY_BLOCK, BAD_EXPIRY, BLOCK_INDEX]
 
 
 class PolicyError(ValueError):

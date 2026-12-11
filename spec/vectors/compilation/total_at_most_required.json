@@ -118,7 +118,7 @@
     ]
   },
   "expected": {
-    "block_source": "lw:budget(\"example\", \"tool\", [\"amount\"], 500000000);\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or lw:ledger(true) or mcp:listing(true);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"amount\"], $v) or mcp:listing(true);\n",
+    "block_source": "lw:budget(1, \"example\", \"tool\", [\"amount\"], 500000000);\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or lw:ledger(true) or mcp:listing(true);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"amount\"], $v) or mcp:listing(true);\n",
     "recognized": [
       {
         "kind": "budget",
@@ -164,5 +164,5 @@
       }
     ]
   },
-  "notes": "A budget is a declaration, lw:budget(server, tool, path, max), max in millionths on a number argument; then the ledger presence check of its policy and, required, the presence of its argument. The declaration reads back as the budget, not required: the presence check of its argument says it is."
+  "notes": "A budget is a declaration, lw:budget(block, server, tool, path, max), block the index of the caveat block in its token (1 here), max in millionths on a number argument; then the ledger presence check of its policy and, required, the presence of its argument. The declaration reads back as the budget, not required: the presence check of its argument says it is."
 }

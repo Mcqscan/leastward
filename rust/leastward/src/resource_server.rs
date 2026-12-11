@@ -15,14 +15,17 @@
 //!   with its `RejectionClass` for audit events; no header at all is a
 //!   `TokenError` without a class (RFC 6750, section 3.1).
 //! - Expression length: verification counts the operations of every
-//!   expression of every block (`budget::count_operations`), and rejects a
+//!   expression of every block (`operations::count_operations`), and rejects a
 //!   token with one longer than `MAX_EXPRESSION_OPS` (`TooCostly`), right
 //!   after the issuer checks, before any check is evaluated.
 //! - Expiry: a token is expired when an authorization fails on a check
 //!   `compiler::is_expiry_check` recognizes, in any block. Verification
 //!   evaluates only the token's checks of the expiry and audience shapes,
 //!   with `time(now)` (and `mcp:resource(uri)` when given) and `allow if
-//!   true`, not the whole token; listings and calls check again. A failed
+//!   true`, not the whole token (the checks of every block, in block order,
+//!   from `Authorizer::dump` of an authorizer built on the token and never
+//!   run; only those no larger than these shapes are printed); listings and
+//!   calls check again. A failed
 //!   audience check (`compiler::is_resource_check`) at a listing or a call
 //!   is a token error too, expiry first.
 //! - Granted tools are the `right(server, tool)` facts of the authority
@@ -45,7 +48,8 @@
 //!   error kind, never from its text.
 //! - Budgets: an authorizer keeping a budget ledger says so (`has_ledger`:
 //!   `lw:ledger(true)` among its facts), and an allowed call then carries
-//!   the entries it spends (`budget::get_entry_list`); the binding spends
+//!   the entries it spends (`budget::get_entry_list`, from the authorizer
+//!   that allowed it); the binding spends
 //!   them and writes an exhausted budget's refusal with
 //!   `get_budget_denial`. Without a ledger, a budgeted tool's presence
 //!   check fails and the call is refused.
@@ -58,11 +62,9 @@
 
 use std::time::Duration;
 
-use biscuit_auth::builder::{AuthorizerBuilder, Check, Fact, Policy, Rule, Term};
+use biscuit_auth::builder::{self, AuthorizerBuilder, Check, Convert, Fact, Policy, Rule, Term};
 use biscuit_auth::datalog::SymbolTable;
 use biscuit_auth::error::{Format, Token};
-use biscuit_auth::format::convert::proto_check_to_token_check;
-use biscuit_auth::format::schema;
 use biscuit_auth::{Biscuit, PublicKey};
 
 use crate::authorization::{self, AuthorizeError, AuthorizeOptions, Origin};
@@ -74,6 +76,7 @@ use crate::decompiler::{self, CheckKind};
 use crate::errors::{InvalidRequestError, ProjectionCode, ProjectionError};
 use crate::json::{get_member, Value};
 use crate::messages::{self, format_path, quote_text, quote_text_list};
+use crate::operations;
 use crate::projection::{self, FactError};
 use crate::schema::PathStep;
 
@@ -441,7 +444,7 @@ pub fn verify_token(
         }
     }
 
-    let block_list = budget::read_block_list(&token).map_err(ResourceError::Biscuit)?;
+    let block_list = operations::read_block_list(&token).map_err(ResourceError::Biscuit)?;
     if block_list
         .iter()
         .any(|block| block.longest_expression > MAX_EXPRESSION_OPS)
@@ -524,13 +527,13 @@ fn check_expiry(token: &Biscuit, now: u64, resource: Option<&str>) -> Result<(),
     }
 }
 
-/// The operations of an expression in Biscuit's protobuf form, as
-/// `budget::count_operations` counts them.
-fn count_operations(op_list: &[schema::Op]) -> usize {
+/// The operations of an expression of a builder check, as
+/// `operations::count_operations` counts them.
+fn count_operations(op_list: &[builder::Op]) -> usize {
     op_list
         .iter()
-        .map(|op| match &op.content {
-            Some(schema::op::Content::Closure(closure)) => 1 + count_operations(&closure.ops),
+        .map(|op| match op {
+            builder::Op::Closure(_, body) => 1 + count_operations(body),
             _ => 1,
         })
         .sum()
@@ -539,7 +542,7 @@ fn count_operations(op_list: &[schema::Op]) -> usize {
 /// Whether a check is no larger than the expiry and audience checks the
 /// compiler writes: one query of one predicate and at most one expression
 /// of three operations.
-fn is_small_check(check: &schema::Check) -> bool {
+fn is_small_check(check: &Check) -> bool {
     match check.queries.as_slice() {
         [query] => {
             query.body.len() == 1
@@ -554,32 +557,27 @@ fn is_small_check(check: &schema::Check) -> bool {
 }
 
 /// The token's checks of the expiry and audience shapes (section 6.4), in
-/// block order, read from its blocks without evaluating them.
+/// block order, read without evaluating them: `Authorizer::dump` of an
+/// authorizer built on the token, never run, returns the checks of every
+/// block in block order (an authorizer without checks of its own).
+///
+/// Checks are printed with a symbol table's rendering, which writes an
+/// expression it cannot render as text; the builder's `Display` panics.
 fn get_fixed_check_list(token: &Biscuit) -> Result<Vec<Check>, Token> {
-    let snapshot = AuthorizerBuilder::new().build(token)?.snapshot()?;
-    let world = snapshot.world;
-    let key_list = world
-        .public_keys
-        .iter()
-        .map(PublicKey::from_proto)
-        .collect::<Result<Vec<_>, _>>()?;
-    let symbols = SymbolTable::from_symbols_and_public_keys(world.symbols, key_list)?;
-
-    let mut check_list = Vec::new();
-    for block in &world.blocks {
-        // a larger check cannot have the expiry or audience shape, so it
-        // is skipped before printing
-        for check in block.checks.iter().filter(|check| is_small_check(check)) {
-            let source = symbols.print_check(&proto_check_to_token_check(
-                check,
-                block.version.unwrap_or(0),
-            )?);
-            if compiler::is_expiry_check(&source) || compiler::is_resource_check(&source) {
-                check_list.push(Check::try_from(source.as_str())?);
+    let (_, _, check_list, _) = AuthorizerBuilder::new().build(token)?.dump();
+    let mut symbols = SymbolTable::new();
+    // a larger check cannot have the expiry or audience shape, so it is
+    // skipped before printing
+    Ok(check_list
+        .into_iter()
+        .filter(|check| {
+            is_small_check(check) && {
+                let converted = check.convert(&mut symbols);
+                let source = symbols.print_check(&converted);
+                compiler::is_expiry_check(&source) || compiler::is_resource_check(&source)
             }
-        }
-    }
-    Ok(check_list)
+        })
+        .collect())
 }
 
 /// A `TokenError` if the authority block names only compilers older than
@@ -795,7 +793,8 @@ fn authorize_listing(
 /// Whether a check source is a binding check with an alternative for the
 /// called tool.
 fn is_binding_of(source: &str, server: &str, tool: &str) -> bool {
-    decompiler::recognize_check(source, &[]).is_some_and(|recognized| {
+    // a check is never a declaration: the block index does not matter
+    decompiler::recognize_check(source, &[], 0).is_some_and(|recognized| {
         recognized.kind == CheckKind::SchemaBinding && names_tool(&recognized, server, tool)
     })
 }
@@ -946,11 +945,13 @@ pub fn authorize_call(
     let options = call_options(resource, has_ledger, max_time, now);
     match authorization::authorize_call(token, server, tool, arguments, schema, &options) {
         Ok(_) if !has_ledger => Ok(Vec::new()),
-        Ok(_) => match budget::get_entry_list(token, server, tool, arguments, schema, now) {
-            Ok(Ok(entry_list)) => Ok(entry_list),
-            Ok(Err(error)) => Err(get_budget_error_denial(&error, tool).into()),
-            Err(error) => Err(ResourceError::Biscuit(error)),
-        },
+        Ok(authorizer) => {
+            match budget::get_entry_list(&authorizer, token, server, tool, arguments, schema, now) {
+                Ok(Ok(entry_list)) => Ok(entry_list),
+                Ok(Err(error)) => Err(get_budget_error_denial(&error, tool).into()),
+                Err(error) => Err(ResourceError::Biscuit(error)),
+            }
+        }
         Err(AuthorizeError::Denied(error)) => {
             raise_if_token_error(&error, true)?;
             Err(get_call_denial(&error, server, tool, arguments, schema).into())
@@ -1188,11 +1189,12 @@ fn describe_failed_check(
     is_drifted: bool,
 ) -> (String, Option<Vec<PathStep>>, Option<String>) {
     let other = || format!("this check failed: {}", quote_text(source));
-    // a block compiled against another schema cannot round-trip on this one
+    // a block compiled against another schema cannot round-trip on this
+    // one; a failed check is never a declaration, whatever the block index
     let recognized = if is_drifted {
-        decompiler::recognize_check_as_written(source, schema_list)
+        decompiler::recognize_check_as_written(source, schema_list, 0)
     } else {
-        decompiler::recognize_check(source, schema_list)
+        decompiler::recognize_check(source, schema_list, 0)
     };
     let Some(recognized) = recognized else {
         return (OTHER_CHECK.to_owned(), None, Some(other()));
@@ -1377,7 +1379,7 @@ mod tests {
     fn expression_at_the_cap_is_verified_and_listed() {
         let (text, issuer_list) = make_token(lazy_chain(MAX_EXPRESSION_OPS));
         let (token, _) = verify_token(&text, &issuer_list, Some("s"), None, 0).unwrap();
-        let block_list = budget::read_block_list(&token).unwrap();
+        let block_list = operations::read_block_list(&token).unwrap();
         assert_eq!(block_list[1].longest_expression, MAX_EXPRESSION_OPS);
 
         let schema = json::read_str(r#"{"type": "object"}"#, &ReadOptions::lenient()).unwrap();

@@ -28,7 +28,7 @@ Implementation details:
       bytes, and the vectors compare what a stream decompresses to.
     - per family, `expected` is what `compute_<family>` returns
       (`COMPUTE_BY_FAMILY`).
-    - `spec/vectors/VERSION` (`0.7.6`), the version of the frozen case list,
+    - `spec/vectors/VERSION` (`0.7.7`), the version of the frozen case list,
       is written by hand, not by this script; section 1.3 of the profile
       says when it changes.
     - files of a family that are not in the case list are deleted; the
@@ -1018,7 +1018,8 @@ def get_compilation_case_list():
 
     # budgets
     add("total_at_most_required", [c("total_at_most", ["amount"], max="500")],
-        "A budget is a declaration, lw:budget(server, tool, path, max), max in millionths on "
+        "A budget is a declaration, lw:budget(block, server, tool, path, max), block the "
+        "index of the caveat block in its token (1 here), max in millionths on "
         "a number argument; then the ledger presence check of its policy and, required, the "
         "presence of its argument. The declaration reads back as the budget, not required: "
         "the presence check of its argument says it is.")
@@ -1511,6 +1512,11 @@ def get_rejection_case_list():
         "at least one", block="grant")
     add("naive_expiry", [get_policy()], "compile", "bad_expiry",
         "An expiry without an offset.", "aware datetime", expires_at="2026-12-01T00:00:00")
+    add("budget_without_block_index", [get_policy([{"type": "max_calls", "max": 2}])],
+        "compile", "block_index", "A caveat block declaring a budget writes the index it "
+        "will have in its token in the declaration; compiled without that index "
+        "(block_index null), it is refused, after every other refusal.", "index it will have",
+        block_index=None)
     return case_list
 
 
@@ -1523,8 +1529,10 @@ def get_decompilation_case_list():
     c = get_constraint
     schema_list = get_schema_list()
 
-    def add(name, check, notes, schemas=schema_list, expect=None):
+    def add(name, check, notes, schemas=schema_list, expect=None, block_index=None):
         case = {"name": name, "notes": notes, "input": {"check": check, "schemas": schemas}}
+        if block_index is not None:
+            case["input"]["block_index"] = block_index
         if expect is not None:
             case["expect"] = expect
         case_list.append(case)
@@ -1677,9 +1685,17 @@ def get_decompilation_case_list():
         schemas=[])
 
     # budget declarations
-    budget = f'lw:budget("{SERVER}", "{TOOL}", '
+    budget = f'lw:budget(0, "{SERVER}", "{TOOL}", '
     add("budget_without_schema", budget + '["amount"], 500000000)', "Without the tool's "
         "schema, a declaration's limit stays projected: millionths.", schemas=[])
+    add("budget_of_its_block", f'lw:budget(2, "{SERVER}", "{TOOL}", "calls", 3)', "A "
+        "declaration is read in the block whose index it states: block 2 here.",
+        block_index=2)
+    add("budget_of_another_block", f'lw:budget(1, "{SERVER}", "{TOOL}", "calls", 3)', "A "
+        "declaration stating another block than the one read (block 0) is unrecognised; "
+        "the authorizer still counts it against the block it states.", expect=unrecognized)
+    add("budget_four_terms", f'lw:budget("{SERVER}", "{TOOL}", "calls", 3)', "A declaration "
+        "without its block index: unrecognised.", expect=unrecognized)
     add("budget_index_path", budget + '["numbers", 0], 5)', "A declaration whose path "
         "reaches array items is no budget the compiler writes: unrecognised.")
     add("budget_other_string_path", budget + '"amount", 5)', "A string path other than "
@@ -1712,7 +1728,7 @@ def get_caveat_statement_list(policy_list):
     """Return the statements of a caveat block compiled against the vectors' schemas."""
     token = BiscuitBuilder().build(PRIVATE_KEY).append(
         cv.compile_caveat_block(json_form.tool_policy_list_from_json(policy_list),
-                                get_schema_dict(get_schema_list())))
+                                get_schema_dict(get_schema_list()), block_index=1))
     return ts.get_block_statement_list(token)[1]
 
 
@@ -2498,6 +2514,9 @@ def get_budget_case_list():
                                             f'right("{SERVER}", "{TOOL}");', *line_list]),
                 "blocks": []}
 
+    def declaration(path, limit, block=0, server=SERVER, tool=TOOL):
+        return f'lw:budget({block}, "{server}", "{tool}", {path}, {limit});'
+
     amount = {"amount": 12.5}
     budget_500 = get_grant([get_policy([total(["amount"], "500")])])
     chain = with_blocks(budget_500, get_caveat([get_policy([total(["amount"], 300)])],
@@ -2509,6 +2528,9 @@ def get_budget_case_list():
     add("total_number", budget_500, amount, "One entry: the key of the grant's block, the "
         "amount and the limit in millionths (a number argument), the grant's expiry.",
         "allowed")
+    add("one_block_order", get_grant([get_policy([total(["amount"], "500"), calls(10)])]),
+        amount, "Two entries of one block, in the order of their keys: calls before "
+        "[\"amount\"].", "allowed")
     add("total_integer", get_grant([get_policy([total(["count"], 100)])]), {"count": 7},
         "On an integer argument, amounts are the integer itself.", "allowed")
     add("max_calls", get_grant([get_policy([calls(3)])]), {}, "A budget of calls: amount 1, "
@@ -2523,13 +2545,13 @@ def get_budget_case_list():
         "A null amount is refused as a check meeting null: cause evaluation_error.",
         "denied")
     add("no_expiry", get_grant([get_policy([total(["amount"], 500)])], expires_at=None),
-        amount, "Without expiry in the chain, the entry never expires.", "allowed")
+        amount, "Without expiry in the grant, the entry has none: the deployment's retention "
+        "applies.", "allowed")
 
     # chains
     add("chain", chain, amount, "A call spends against every budget of its chain, the "
-        "grant's first: a holder's budget is keyed on its own block, and expires with the "
-        "earliest block from the grant to its own; the grant's entry keeps the grant's "
-        "expiry.", "allowed")
+        "grant's first: a holder's budget is keyed on its own block. Every entry expires "
+        "with the grant, the holder's too: its own earlier expiry is not read.", "allowed")
     add("holder_without_expiry", with_blocks(budget_500, get_caveat([get_policy([calls(5)])])),
         amount, "A holder's block without expiry: its entry expires with the grant.",
         "allowed")
@@ -2538,6 +2560,11 @@ def get_budget_case_list():
         get_caveat([get_policy()], expires_at="2026-07-01T00:00:00Z")), amount,
         "A later block's expiry does not shorten an earlier block's entry: a sibling without "
         "it can still spend against the entry.", "allowed")
+    add("grant_without_expiry_holder_expiry", with_blocks(
+        get_grant([get_policy()], expires_at=None),
+        get_caveat([get_policy([calls(5)])], expires_at="2026-07-01T00:00:00Z")), amount,
+        "Entries expire with the grant only: a grant without expiry gives entries without "
+        "one, whatever the holder's block says.", "allowed")
     add("holder_budget_other_tool", with_blocks(
         get_grant([get_policy([total(["amount"], 500)]), get_policy(tool=OTHER_TOOL)]),
         get_caveat([get_policy(), get_policy([calls(1)], tool=OTHER_TOOL)])), amount,
@@ -2561,21 +2588,45 @@ def get_budget_case_list():
 
     # declarations as written
     add("hand_written_duplicate", hand_written(
-        f'lw:budget("{SERVER}", "{TOOL}", ["amount"], 500000000);',
-        f'lw:budget("{SERVER}", "{TOOL}", ["amount"], 300000000);'), amount,
+        declaration('["amount"]', 500000000), declaration('["amount"]', 300000000)), amount,
         "Two declarations of one block on one path are one entry, of the smallest limit.",
         "allowed")
-    add("unreadable_path", hand_written(f'lw:budget("{SERVER}", "{TOOL}", "amount", 5);'),
+    add("unreadable_path", hand_written(declaration('"amount"', 5)),
         amount, "A declaration of the called tool whose path is neither calls nor an array "
         "denies: a budget is never ignored.", "denied")
-    add("unreadable_limit", hand_written(
-        f'lw:budget("{SERVER}", "{TOOL}", ["amount"], "500");'), amount, "Likewise a limit "
-        "that is no integer.", "denied")
+    add("unreadable_limit", hand_written(declaration('["amount"]', '"500"')), amount,
+        "Likewise a limit that is no integer.", "denied")
+    add("negative_limit", hand_written(declaration('"calls"', -1)), amount, "Likewise a "
+        "limit below 0.", "denied")
+    add("index_past_block_count", hand_written(declaration('"calls"', 5, block=1)), amount,
+        "A declaration stating a block the token does not have denies; the reason cannot "
+        "name its block.", "denied")
+    add("string_index", hand_written(declaration('"calls"', 5, block='"0"')), amount,
+        "Likewise a block index that is no integer.", "denied")
+    add("four_terms", hand_written(f'lw:budget("{SERVER}", "{TOOL}", "calls", 5);'), amount,
+        "A declaration of four terms (without its block) denies every call of the token: "
+        "which tool it limits cannot be read.", "denied")
+    add("six_terms", hand_written(
+        f'lw:budget(0, "other.example.com", "{TOOL}", "calls", 5, 0);'), amount,
+        "Likewise six terms, even naming another server.", "denied")
     add("other_server_declaration", hand_written(
-        f'lw:budget("other.example.com", "{TOOL}", "calls", 0);'), amount,
+        declaration('"calls"', 0, server="other.example.com")), amount,
         "A declaration of another server's tool is no entry of this call.", "allowed")
+    add("rule_declaration", with_blocks(get_grant([get_policy()]), {
+        "source": f'lw:budget(1, "{SERVER}", "{TOOL}", "calls", 2) <- mcp:tool("{TOOL}");'}),
+        amount, "A declaration derived by a rule counts as a written one.", "allowed")
+    add("looser_limit_for_earlier_block", with_blocks(
+        get_grant([get_policy([calls(3)])]), {"source": declaration('"calls"', 100)}),
+        amount, "A holder's block stating the grant's block and a looser limit: one entry, "
+        "the grant's key and the smallest limit. A block naming another can only tighten.",
+        "allowed")
+    add("tighter_limit_for_earlier_block", with_blocks(
+        get_grant([get_policy([calls(3)])]), {"source": declaration('"calls"', 1)}),
+        amount, "A holder's block stating the grant's block and a tighter limit: the grant's "
+        "count, with the holder's limit, for the tokens that carry the holder's block.",
+        "denied", spent=[1])
     holder_declaration = with_blocks(get_grant([get_policy()]), {
-        "source": f'lw:budget("{SERVER}", "{TOOL}", "calls", 1);'})
+        "source": declaration('"calls"', 1, block=1)})
     add("declaration_without_presence_check", holder_declaration, amount, "A declaration "
         "is an entry where a ledger is kept, with or without a presence check.", "allowed")
     add("declaration_without_presence_check_no_ledger", holder_declaration, amount,
@@ -3116,12 +3167,13 @@ def build_grant_builder(grant):
     return builder
 
 
-def build_caveat_block(caveat):
-    """Return the BlockBuilder of a caveat spec."""
+def build_caveat_block(caveat, block_index):
+    """Return the BlockBuilder of a caveat spec, compiled for its index in its token."""
     return cv.compile_caveat_block(
         json_form.tool_policy_list_from_json(caveat["policies"]),
         get_schema_dict(caveat["schemas"]),
-        expires_at=parse_time(caveat["expires_at"]) if caveat.get("expires_at") else None)
+        expires_at=parse_time(caveat["expires_at"]) if caveat.get("expires_at") else None,
+        block_index=block_index)
 
 
 def build_token(spec):
@@ -3139,7 +3191,7 @@ def build_token(spec):
         if "source" in block:
             token = token.append(BlockBuilder(block["source"]))
         else:
-            token = token.append(build_caveat_block(block["caveat"]))
+            token = token.append(build_caveat_block(block["caveat"], token.block_count()))
     return token
 
 
@@ -3297,17 +3349,18 @@ def compute_compilation(case_input, _):
     """Return `block_source` of the compiled block and what it reads back as.
 
     A grant block as the authority block, a caveat block appended to a
-    token with an empty authority block; `recognized` is what each of its
-    statements reads back as (as for decompilation).
+    token with an empty authority block, compiled for its index (1);
+    `recognized` is what each of its statements reads back as in that block
+    (as for decompilation).
     """
     if case_input["block"] == "grant":
         token = build_grant_builder(case_input).build(PRIVATE_KEY)
         index = 0
     else:
-        token = BiscuitBuilder().build(PRIVATE_KEY).append(build_caveat_block(case_input))
+        token = BiscuitBuilder().build(PRIVATE_KEY).append(build_caveat_block(case_input, 1))
         index = 1
     schema_dict = get_schema_dict(case_input["schemas"])
-    recognized_list = [get_recognized_json(dc.recognize_check(statement, schema_dict))
+    recognized_list = [get_recognized_json(dc.recognize_check(statement, schema_dict, index))
                        for statement in ts.get_block_statement_list(token)[index]]
     return {"block_source": token.block_source(index), "recognized": recognized_list}
 
@@ -3319,7 +3372,8 @@ def compute_rejection(case_input, case):
     checks), `resource` (the audience check), `compile` (compiling against
     the schemas). The class is the `code` of its `errors.PolicyError`
     (`errors.CODE_LIST`); a refusal of another class, or another message
-    than the case expects, fails the generation.
+    than the case expects, fails the generation. A caveat block is compiled
+    for its index (1), or for none when `block_index` is `null`.
     """
     stage = "policy"
     try:
@@ -3335,7 +3389,8 @@ def compute_rejection(case_input, case):
             cv.compile_grant_block(policy_list, schema_dict, expires_at=expires_at,
                                    user=case_input.get("user"))
         else:
-            cv.compile_caveat_block(policy_list, schema_dict, expires_at=expires_at)
+            cv.compile_caveat_block(policy_list, schema_dict, expires_at=expires_at,
+                                    block_index=case_input.get("block_index", 1))
     except er.PolicyError as error:
         if case["message"] not in str(error) or error.code != case["class"]:
             raise AssertionError(f"{case['name']}: refused for another reason: "
@@ -3427,7 +3482,8 @@ def compute_decompilation(case_input, _):
     """
     if "token" in case_input:
         return {"statements": ts.get_block_statement_list(load_token(case_input["token"]))}
-    recognized = dc.recognize_check(case_input["check"], get_schema_dict(case_input["schemas"]))
+    recognized = dc.recognize_check(case_input["check"], get_schema_dict(case_input["schemas"]),
+                                    case_input.get("block_index", 0))
     return {"recognized": get_recognized_json(recognized)}
 
 

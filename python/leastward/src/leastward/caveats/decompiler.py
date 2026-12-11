@@ -34,6 +34,9 @@ Implementation details:
       set literal is read with its items as written, duplicates of one
       kind and value removed (`true` and `1` stay two items, unlike in a
       Python set).
+    - a budget declaration `lw:budget(I, S, T, PATH, MAX)` reads back only
+      in the block whose index is `I` (`block_index`); another `I` leaves
+      it unrecognized (section 8.3).
     - every path read back, the one of `required_array` included, follows
       the path rules of the constraints (`cv._check_path`, section 8.3),
       so a path that cannot name an argument is never reported.
@@ -99,23 +102,27 @@ class RecognizedCheck:
     binding_list: list | None = None
 
 
-def recognize_check(check_source, schema_by_tool_dict=None):
+def recognize_check(check_source, schema_by_tool_dict=None, block_index=0):
     """Return what a check the compiler writes means, or None.
 
     Args:
-        check_source (str): A check as Biscuit renders it.
+        check_source (str): A check, or a budget declaration, as Biscuit
+            renders it.
         schema_by_tool_dict (dict | None): `(server, tool)` -> the tool's
             `inputSchema`: values at a `number` path are read back in real
             units (`Decimal`), and a check is read as a constraint only
             when compiling that constraint on the schema writes it back
             (the round trip). Without it, values stay projected (numbers of
             `number` arguments in millionths).
+        block_index (int): The index of the block `check_source` is read
+            from: a declaration `lw:budget(I, ...)` is read only when `I`
+            is this index.
 
     Returns:
         RecognizedCheck | None: None for a check of another shape; never
         raises on any text.
     """
-    recognized = _core.recognize_check(check_source, schema_by_tool_dict)
+    recognized = _core.recognize_check(check_source, schema_by_tool_dict, block_index)
     if recognized is None:
         return None
     if recognized["constraint"] is not None:

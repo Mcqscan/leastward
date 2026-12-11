@@ -17,10 +17,12 @@
 //! parameter rule, indexes from 0 to 2^53 - 1 (`[true]`, `[-1]` or a key
 //! holding `\` leave it unrecognised).
 //!
-//! A budget declaration, the fact `lw:budget(S, T, PATH, MAX)`, reads back
-//! as its constraint (`CheckKind::Budget`): `max_calls` for the path
-//! `"calls"`, else `total_at_most`, not required (the fact does not say;
-//! a `required_argument` check on its path does).
+//! A budget declaration, the fact `lw:budget(I, S, T, PATH, MAX)`, reads
+//! back as its constraint (`CheckKind::Budget`) only in the block whose
+//! index is `I` (the reader gives the index of the block it reads; another
+//! `I` leaves it unrecognised): `max_calls` for the path `"calls"`, else
+//! `total_at_most`, not required (the fact does not say; a
+//! `required_argument` check on its path does).
 //!
 //! Round trip (section 8.3): with the tool's schema, a check is read as a
 //! constraint only when compiling that constraint for that tool and schema
@@ -432,7 +434,7 @@ static SHAPE_LIST: LazyLock<Vec<Shape>> = LazyLock::new(|| {
 /// The template of a budget declaration, a group per placeholder.
 fn budget_fact_shape() -> Shape {
     let code = format!(
-        "{}({{guard_server}}, {{guard_tool}}, {{path}}, {{max}})",
+        "{}({{block}}, {{guard_server}}, {{guard_tool}}, {{path}}, {{max}})",
         compiler::BUDGET_PREDICATE
     );
     let literal = literal();
@@ -459,12 +461,16 @@ fn budget_fact_shape() -> Shape {
 static BUDGET_FACT: LazyLock<Shape> = LazyLock::new(budget_fact_shape);
 
 /// What a statement the compiler writes means, None for a statement of
-/// another shape (section 8.3): a check, or a budget declaration.
+/// another shape (section 8.3): a check, or a budget declaration of the
+/// block at `block_index` (the index of the block `source` is read from).
 /// `schema_list` gives the tools' schemas, to convert projected values back
-/// to real units. `schema_list` gives the tools' schemas, to convert
-/// projected values back to real units.
-pub fn recognize_check(source: &str, schema_list: &[ToolSchema]) -> Option<RecognizedCheck> {
-    read_check(source, schema_list, true)
+/// to real units.
+pub fn recognize_check(
+    source: &str,
+    schema_list: &[ToolSchema],
+    block_index: u32,
+) -> Option<RecognizedCheck> {
+    read_check(source, schema_list, block_index, true)
 }
 
 /// Whether a statement is a budget declaration (`lw:budget(...)`), read
@@ -478,13 +484,15 @@ pub fn is_budget_fact(source: &str) -> bool {
 pub fn recognize_check_as_written(
     source: &str,
     schema_list: &[ToolSchema],
+    block_index: u32,
 ) -> Option<RecognizedCheck> {
-    read_check(source, schema_list, false)
+    read_check(source, schema_list, block_index, false)
 }
 
 fn read_check(
     source: &str,
     schema_list: &[ToolSchema],
+    block_index: u32,
     is_round_trip: bool,
 ) -> Option<RecognizedCheck> {
     if compiler::is_expiry_check(source) {
@@ -506,8 +514,8 @@ fn read_check(
         });
     }
     if is_budget_fact(source) {
-        let recognized = read_budget_fact(source, schema_list)?;
-        if is_round_trip && !is_compiled_as(source, &recognized, schema_list) {
+        let recognized = read_budget_fact(source, schema_list, block_index)?;
+        if is_round_trip && !is_compiled_as(source, &recognized, schema_list, block_index) {
             return None;
         }
         return Some(recognized);
@@ -534,7 +542,7 @@ fn read_check(
             .map(|(name, literal, _)| (name, literal))
             .collect();
         let recognized = recognize_shape(shape.builder, &parameters, schema_list)?;
-        if is_round_trip && !is_compiled_as(source, &recognized, schema_list) {
+        if is_round_trip && !is_compiled_as(source, &recognized, schema_list, block_index) {
             return None;
         }
         return Some(recognized);
@@ -543,11 +551,13 @@ fn read_check(
 }
 
 /// Whether a recognised constraint, compiled for its tool on the tool's
-/// schema, writes `source` among its statements; true without a schema.
+/// schema in the block at `block_index`, writes `source` among its
+/// statements; true without a schema.
 pub fn is_compiled_as(
     source: &str,
     recognized: &RecognizedCheck,
     schema_list: &[ToolSchema],
+    block_index: u32,
 ) -> bool {
     let (Some(constraint), Some(server), Some(tool)) =
         (&recognized.constraint, &recognized.server, &recognized.tool)
@@ -575,7 +585,7 @@ pub fn is_compiled_as(
         return false;
     };
     if recognized.kind == CheckKind::Budget {
-        return compiler::get_budget_fact_list(&block)
+        return compiler::get_budget_fact_list(&block, block_index)
             .iter()
             .any(|fact| fact.to_string() == source);
     }
@@ -597,8 +607,13 @@ fn canonical_text(source: &str) -> String {
 }
 
 /// A budget declaration read back as its constraint, None unless it has
-/// the compiled shape and its constraint the parameter rules.
-fn read_budget_fact(source: &str, schema_list: &[ToolSchema]) -> Option<RecognizedCheck> {
+/// the compiled shape, names the block at `block_index` and its constraint
+/// has the parameter rules.
+fn read_budget_fact(
+    source: &str,
+    schema_list: &[ToolSchema],
+    block_index: u32,
+) -> Option<RecognizedCheck> {
     let captures = BUDGET_FACT.pattern.captures(source)?;
     let mut parameters: Vec<(&str, Literal)> = Vec::new();
     for (group, name) in &BUDGET_FACT.group_list {
@@ -610,11 +625,23 @@ fn read_budget_fact(source: &str, schema_list: &[ToolSchema]) -> Option<Recogniz
             .find(|(parameter, _)| *parameter == name)
             .map(|(_, literal)| literal)
     };
-    let (Some(Literal::Str(server)), Some(Literal::Str(tool)), Some(Literal::Integer(max))) =
-        (get("guard_server"), get("guard_tool"), get("max"))
+    let (
+        Some(Literal::Integer(block)),
+        Some(Literal::Str(server)),
+        Some(Literal::Str(tool)),
+        Some(Literal::Integer(max)),
+    ) = (
+        get("block"),
+        get("guard_server"),
+        get("guard_tool"),
+        get("max"),
+    )
     else {
         return None;
     };
+    if *block != block_index.to_string() {
+        return None;
+    }
     let schema = schema_list
         .iter()
         .find(|entry| entry.server == *server && entry.tool == *tool)
@@ -1136,7 +1163,7 @@ mod tests {
             ("1500001", "1.500001"),
             ("7000000", "7"),
         ] {
-            let recognized = recognize_check(&source(value), &schema_list()).unwrap();
+            let recognized = recognize_check(&source(value), &schema_list(), 0).unwrap();
             let Some(Constraint::Equals(equals)) = recognized.constraint else {
                 panic!("not equals: {recognized:?}");
             };
@@ -1149,10 +1176,10 @@ mod tests {
         // a value binary64 cannot hold: its constraint compiles to another
         // value, so the check is unrecognised
         let source = source("1234567890123456789");
-        assert_eq!(recognize_check(&source, &schema_list()), None);
+        assert_eq!(recognize_check(&source, &schema_list(), 0), None);
 
         // without the schema, the projected value
-        let recognized = recognize_check(&source, &[]).unwrap();
+        let recognized = recognize_check(&source, &[], 0).unwrap();
         let Some(Constraint::Equals(equals)) = recognized.constraint else {
             panic!("not equals");
         };
@@ -1165,7 +1192,7 @@ mod tests {
     #[test]
     fn integer_literals_are_read_by_value() {
         let source = guarded(r#"mcp:arg(["count"], $v), $v <= 007"#);
-        let recognized = recognize_check(&source, &schema_list()).unwrap();
+        let recognized = recognize_check(&source, &schema_list(), 0).unwrap();
         let Some(Constraint::AtMost(at_most)) = recognized.constraint else {
             panic!("not at_most");
         };
@@ -1175,14 +1202,14 @@ mod tests {
     #[test]
     fn a_set_mixing_kinds_is_unrecognised() {
         let source = guarded(r#"mcp:arg(["count"], $v), {1, true}.contains($v)"#);
-        assert_eq!(recognize_check(&source, &schema_list()), None);
+        assert_eq!(recognize_check(&source, &schema_list(), 0), None);
     }
 
     #[test]
     fn an_invalid_date_is_no_literal() {
         let source = "check if mcp:server($s), mcp:tool($t), ($s != \"s\" || $t != \"t\") or \
                       mcp:arg([\"when\"], $v), $v >= 2026-13-01T00:00:00Z or mcp:listing(true)";
-        assert_eq!(recognize_check(source, &[]), None);
+        assert_eq!(recognize_check(source, &[], 0), None);
     }
 
     #[test]
@@ -1196,7 +1223,7 @@ mod tests {
                 "reject if mcp:server(\"s\"), mcp:tool(\"t\"), mcp:arg([\"when\"], $v), \
                  !($v == {date})"
             );
-            assert_eq!(recognize_check(&source, &[]), None, "{date}");
+            assert_eq!(recognize_check(&source, &[], 0), None, "{date}");
         }
     }
 
@@ -1213,10 +1240,10 @@ mod tests {
             r#"["a\b"]"#,
             "[\"a\nb\"]",
         ] {
-            assert_eq!(recognize_check(&source(path), &[]), None, "{path}");
+            assert_eq!(recognize_check(&source(path), &[], 0), None, "{path}");
         }
 
-        let recognized = recognize_check(&source(r#"["to", 0]"#), &[]).unwrap();
+        let recognized = recognize_check(&source(r#"["to", 0]"#), &[], 0).unwrap();
         assert_eq!(recognized.kind, CheckKind::RequiredArray);
         assert_eq!(
             recognized.path,
@@ -1240,11 +1267,11 @@ mod tests {
             "reject if mcp:server(\"s\"), mcp:tool(\"t\"), mcp:arg([\"strs\"], $v), \
              !($v.matches(\"{pattern}\"))"
         );
-        assert_eq!(recognize_check(&source, &schema_list), None);
+        assert_eq!(recognize_check(&source, &schema_list, 0), None);
         // as written, and without the schema, it reads as what it says
         for recognized in [
-            recognize_check_as_written(&source, &schema_list),
-            recognize_check(&source, &[]),
+            recognize_check_as_written(&source, &schema_list, 0),
+            recognize_check(&source, &[], 0),
         ] {
             assert!(matches!(
                 recognized.and_then(|recognized| recognized.constraint),
@@ -1254,10 +1281,10 @@ mod tests {
 
         // sets compared as sets: the order of a hand-written set is free
         let source = guarded(r#"mcp:arg(["count"], $v), {3, 1, 2}.contains($v)"#);
-        assert!(recognize_check(&source, &schema_list).is_some());
+        assert!(recognize_check(&source, &schema_list, 0).is_some());
         // a path the schema lacks
         let source = guarded(r#"mcp:arg(["other"], $v), $v <= 7"#);
-        assert_eq!(recognize_check(&source, &schema_list), None);
+        assert_eq!(recognize_check(&source, &schema_list, 0), None);
     }
 
     #[test]

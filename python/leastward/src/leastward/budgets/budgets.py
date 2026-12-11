@@ -15,6 +15,13 @@ Implementation details:
     - the amount is spent when the call is allowed, before the tool runs,
       and never refunded (section 7.6): a crash in between costs budget,
       the safe direction.
+    - an entry expires with the token's authority block (`expires_at` of
+      the core's entry). For a token without expiry, a store given a
+      `retention` (a `timedelta`, the deployment's setting) makes the entry
+      expire that long after its creation, the first spend against its
+      key; without a retention, the entry is kept. A deployment that sets
+      one accepts that the budgets of tokens without expiry start again
+      after it.
     - expired entries are deleted only by `delete_expired(now)` of each
       shipped store, never during a spend; it is not part of `Ledger`, as a
       store with expiry of its own (e.g. Redis keys) needs none.
@@ -23,7 +30,8 @@ Implementation details:
 Usage tips:
     from leastward.budgets import InMemoryLedger, SqliteLedger, decide_and_spend
 
-    ledger = SqliteLedger("/var/lib/app/budgets.sqlite3")   # or InMemoryLedger()
+    ledger = SqliteLedger("/var/lib/app/budgets.sqlite3",   # or InMemoryLedger()
+                          retention=timedelta(days=90))      # tokens without expiry
     decision = decide_and_spend(token, "bank", "transfer", arguments_dict, schema_dict,
                                 resource_uri, ledger, emitter)
     if not decision.is_allowed:
@@ -42,6 +50,7 @@ import sqlite3
 import threading
 import time
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from typing import Protocol
 
 from leastward.resource_server import resource_server as rs
@@ -106,7 +115,18 @@ class InMemoryLedger:
     Totals are kept in a dict under a lock.
     """
 
-    def __init__(self):
+    def __init__(self, retention=None):
+        """Make an empty ledger.
+
+        Args:
+            retention (timedelta | None): How long an entry without expiry
+                (of a token without one) is kept after its creation; None
+                keeps it.
+
+        Raises:
+            ValueError: `retention` is not a positive `timedelta`.
+        """
+        self.retention = _check_retention(retention)
         self._lock = threading.Lock()
         # key -> [spent, expires_at]
         self._total_by_key_dict = {}
@@ -121,8 +141,10 @@ class InMemoryLedger:
                     return Exhausted(entry, spent)
 
             for entry in entry_list:
-                total = self._total_by_key_dict.setdefault(entry.key, [0, entry.expires_at])
-                total[0] += entry.amount
+                if entry.key not in self._total_by_key_dict:
+                    expires_at = _get_entry_expiry(entry, self.retention)
+                    self._total_by_key_dict[entry.key] = [0, expires_at]
+                self._total_by_key_dict[entry.key][0] += entry.amount
 
         return None
 
@@ -156,20 +178,26 @@ class SqliteLedger:
     `sqlite3.DatabaseError` (a corrupt file, another table of the same
     name) propagates, as a fault of the deployment. `expires_at` is stored
     in whole seconds since the epoch, rounded up, so an entry is never
-    deleted before its expiry.
+    deleted before its expiry; set when the entry is created (with the
+    retention, for an entry without expiry), never changed by later spends.
     """
 
-    def __init__(self, path, timeout=DEFAULT_SQLITE_TIMEOUT):
+    def __init__(self, path, timeout=DEFAULT_SQLITE_TIMEOUT, retention=None):
         """Open (or create) the ledger at `path`.
 
         Args:
             path (str | os.PathLike): The database file.
             timeout (float): Seconds a spend waits for the write lock
                 (`sqlite3.connect`) before the ledger is unavailable.
+            retention (timedelta | None): How long an entry without expiry
+                (of a token without one) is kept after its creation; None
+                keeps it.
 
         Raises:
             LedgerUnavailableError: The database cannot be opened.
+            ValueError: `retention` is not a positive `timedelta`.
         """
+        self.retention = _check_retention(retention)
         self.path = path
         self.timeout = timeout
         self._local = threading.local()
@@ -249,8 +277,9 @@ class SqliteLedger:
                 return Exhausted(entry, spent)
 
         for entry in entry_list:
-            expires_at = (None if entry.expires_at is None
-                          else math.ceil(entry.expires_at.timestamp()))
+            expires_at = _get_entry_expiry(entry, self.retention)
+            if expires_at is not None:
+                expires_at = math.ceil(expires_at.timestamp())
             connection.execute(
                 "INSERT INTO budget_ledger (key, spent, expires_at) VALUES (?, ?, ?) "
                 "ON CONFLICT (key) DO UPDATE SET spent = spent + excluded.spent",
@@ -385,6 +414,21 @@ async def decide_and_spend_async(token, server_name, tool_name, arguments_dict, 
     emitter.call_decided(token, issuer_key_id, server_name, tool_name, resource_uri,
                          arguments_dict, decision, copy_arguments=copy_arguments)
     return decision
+
+
+def _check_retention(retention):
+    """Return `retention` if it is None or a positive `timedelta`."""
+    if retention is not None and (not isinstance(retention, timedelta)
+                                  or retention <= timedelta(0)):
+        raise ValueError(f"retention must be a positive timedelta or None: {retention!r}")
+    return retention
+
+
+def _get_entry_expiry(entry, retention):
+    """Return when a new entry expires: its token's expiry, else after the retention."""
+    if entry.expires_at is not None or retention is None:
+        return entry.expires_at
+    return datetime.now(tz=UTC) + retention
 
 
 def _sum_amounts(entry_list):

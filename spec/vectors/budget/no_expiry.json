@@ -1,9 +1,9 @@
 {
   "name": "no_expiry",
   "input": {
-    "token": "EsoFCt0ECgtsdzpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKCWx3OmJ1ZGdldAoGYW1vdW50Cg5tY3A6cHJvamVjdGlvbgoBdgoKbWNwOnNjaGVtYQoKbWNwOnNlcnZlcgoBcwoIbWNwOnRvb2wKAXQKCWx3OmxlZGdlcgoLbWNwOmxpc3RpbmcKB21jcDphcmcKDG1jcDpyZXNvdXJjZQobaHR0cHM6Ly9tY3AuZXhhbXBsZS5jb20vbWNwGAYiCQoHCIAIEgIQAyIJCgcIChIDGIEIIg4KDAgEEgMYgggSAxiDCCIgCh4IhAgSAxiCCBIDGIMIEgdKBQoDGIUIEgYQgMq17gEyJQojCgIIGxIICIYIEgMIhwgaEwoFCgMIhwgKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIgIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnMnIKUgoCCBsSCAiJCBIDCIoIEggIiwgSAwiMCBo4CgUKAwiKCAoFCgMYgggKBBoCCBYKFiIUEgUKAwiMCBIFCgMYgwgSBBoCCBYKBBoCCBgKBBICCAEKDQoCCBsSBwiNCBICMAEKDQoCCBsSBwiOCBICMAEyfApSCgIIGxIICIkIEgMIiggSCAiLCBIDCIwIGjgKBQoDCIoICgUKAxiCCAoEGgIIFgoWIhQSBQoDCIwIEgUKAxiDCBIEGgIIFgoEGgIIGAoEEgIIAQoXCgIIGxIRCI8IEgdKBQoDGIUIEgMIhwgKDQoCCBsSBwiOCBICMAEyEAoOCgIIGxIICJAIEgMYkQgSJAgAEiAkxRvsaIiNo6BgBiUXPoC2760JysQ9gnolThRqf95SoBpAFExus35ec4d4A-EJMku22wrx07b7VK_eSVyIyuJ5NgERN-KYBxsBNBiCts9Qkuu4iHnQOYuNhFyz3ufKabFvAigBIiIKIEnYIKvf8e6POFxu0vs8b79iFgJrN_iZB6AfYWFKtEFu",
+    "token": "Es4FCuEECgtsdzpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKCWx3OmJ1ZGdldAoGYW1vdW50Cg5tY3A6cHJvamVjdGlvbgoBdgoKbWNwOnNjaGVtYQoKbWNwOnNlcnZlcgoBcwoIbWNwOnRvb2wKAXQKCWx3OmxlZGdlcgoLbWNwOmxpc3RpbmcKB21jcDphcmcKDG1jcDpyZXNvdXJjZQobaHR0cHM6Ly9tY3AuZXhhbXBsZS5jb20vbWNwGAYiCQoHCIAIEgIQAyIJCgcIChIDGIEIIg4KDAgEEgMYgggSAxiDCCIkCiIIhAgSAhAAEgMYgggSAxiDCBIHSgUKAxiFCBIGEIDKte4BMiUKIwoCCBsSCAiGCBIDCIcIGhMKBQoDCIcICgQKAhACCgQaAggDMikKJwoCCBsSIQiICBIDGIIIEgMYgwgSEioQyluG8ZytT7caX7hwjPB55zJyClIKAggbEggIiQgSAwiKCBIICIsIEgMIjAgaOAoFCgMIiggKBQoDGIIICgQaAggWChYiFBIFCgMIjAgSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBCg0KAggbEgcIjQgSAjABCg0KAggbEgcIjggSAjABMnwKUgoCCBsSCAiJCBIDCIoIEggIiwgSAwiMCBo4CgUKAwiKCAoFCgMYgggKBBoCCBYKFiIUEgUKAwiMCBIFCgMYgwgSBBoCCBYKBBoCCBgKBBICCAEKFwoCCBsSEQiPCBIHSgUKAxiFCBIDCIcICg0KAggbEgcIjggSAjABMhAKDgoCCBsSCAiQCBIDGJEIEiQIABIgQiI8AzhmCI_FEVMDKppveCYKWnAHewFlHBcuLVDEyUUaQDbg52uQybBiXm1MtBlcr1UJBK6DYbJAAsE_fzMrnWI6WcjmGuFheoP09ZQcgGhXyV2P9Rij7ZNn9FYRWCFx8Q8oASIiCiAXH6pQimZwBrgkZHR6ofAlsZVOM2d8iWpTshwrh-mVSQ==",
     "blocks": [
-      "lw:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\nlw:budget(\"example\", \"tool\", [\"amount\"], 500000000);\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or lw:ledger(true) or mcp:listing(true);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"amount\"], $v) or mcp:listing(true);\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n"
+      "lw:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\nlw:budget(0, \"example\", \"tool\", [\"amount\"], 500000000);\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or lw:ledger(true) or mcp:listing(true);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"amount\"], $v) or mcp:listing(true);\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n"
     ],
     "server": "example",
     "tool": "tool",
@@ -100,12 +100,12 @@
     "entries": [
       {
         "block": 0,
-        "key": "[\"144c6eb37e5e73877803e109324bb6db0af1d3b6fb54afde495c88cae27936011137e298071b01341882b6cf5092ebb88879d0398b8d845cb3dee7ca69b16f02\",\"example\",\"tool\",[\"amount\"]]",
+        "key": "[\"36e0e76b90c9b0625e6d4cb4195caf550904ae8361b24002c13f7f332b9d623a59c8e61ae1617a83f4f5941c806857c95d8ff518a3ed9367f45611582171f10f\",\"example\",\"tool\",[\"amount\"]]",
         "amount": 12500000,
         "limit": 500000000,
         "expires_at": null
       }
     ]
   },
-  "notes": "Without expiry in the chain, the entry never expires."
+  "notes": "Without expiry in the grant, the entry has none: the deployment's retention applies."
 }

@@ -1,9 +1,9 @@
 {
   "name": "other_server_declaration",
   "input": {
-    "token": "EuIBCngKC2x3OmNvbXBpbGVyCgdleGFtcGxlCgR0b29sCglsdzpidWRnZXQKEW90aGVyLmV4YW1wbGUuY29tCgVjYWxscxgDIgkKBwiACBICEAMiDgoMCAQSAxiBCBIDGIIIIhgKFgiDCBIDGIQIEgMYgggSAxiFCBICEAASJAgAEiC82nNfoJfdAb3PaVuUubeFTIvZlF2tBCTP2ler8p_N4xpABjMRRRWdo6lbNKhmA8Lk7UDGLWZUwlbHARXvY-nwN4mGviDoIhTSOuPBmZhxPZKTgGse2rbCcvYAkxe0DN4zASIiCiDglabymN_o_HqLxm8Gd16rlWQAGDjAiRnjFIrZvlvzFg==",
+    "token": "EuYBCnwKC2x3OmNvbXBpbGVyCgdleGFtcGxlCgR0b29sCglsdzpidWRnZXQKEW90aGVyLmV4YW1wbGUuY29tCgVjYWxscxgDIgkKBwiACBICEAMiDgoMCAQSAxiBCBIDGIIIIhwKGgiDCBICEAASAxiECBIDGIIIEgMYhQgSAhAAEiQIABIgjuPEYIhLtqzjK1CP_J_zaCzpwmNyLT4vYd5FF95DbqEaQN-W-uEh9irWg2U8g37EE-Jh2TPZabvTeiAWAVtrDy6DLMlvnIQD1br1_DOo9bf9lrtQVMSU9LqVy4uio1K04QQiIgogtWFC23P0CXNYTO9Azu87HIuQi5Nn0zT2HmZsRqjvMb0=",
     "blocks": [
-      "lw:compiler(3);\nright(\"example\", \"tool\");\nlw:budget(\"other.example.com\", \"tool\", \"calls\", 0);\n"
+      "lw:compiler(3);\nright(\"example\", \"tool\");\nlw:budget(0, \"other.example.com\", \"tool\", \"calls\", 0);\n"
     ],
     "server": "example",
     "tool": "tool",

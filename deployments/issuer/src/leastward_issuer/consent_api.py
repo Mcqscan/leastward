@@ -43,7 +43,7 @@ from starlette.responses import JSONResponse
 from starlette.routing import Route
 
 from leastward_issuer.catalog import get_schema_by_tool_dict
-from leastward_issuer.issuance import build_caveat_block, build_root_block
+from leastward_issuer.issuance import CAVEAT_BLOCK_INDEX, build_caveat_block, build_root_block
 from leastward_issuer.login import get_session_login
 from leastward_issuer.oauth import RequestNotFoundError
 
@@ -286,6 +286,7 @@ def _compile_caveat_block(pending, body_dict):
     policy_list = _parse_policies(body_dict)
     schema_by_tool_dict = get_schema_by_tool_dict(pending.server_name, pending.tool_list)
     try:
-        return build_caveat_block(policy_list, pending.right_list, schema_by_tool_dict)
+        return build_caveat_block(policy_list, pending.right_list, schema_by_tool_dict,
+                                  CAVEAT_BLOCK_INDEX)
     except (ValueError, TypeError) as error:
         raise _ApiError(422, str(error)) from None

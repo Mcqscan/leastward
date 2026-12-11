@@ -388,7 +388,8 @@ def append_caveat_block(token, policy_list, schema_by_tool_dict, emitter, issuer
         ValueError: The compiler refuses the policies.
         AuditError: The sink failed and the emitter is fail-closed.
     """
-    block = cv.compile_caveat_block(policy_list, schema_by_tool_dict, expires_at=expires_at)
+    block = cv.compile_caveat_block(policy_list, schema_by_tool_dict, expires_at=expires_at,
+                                    block_index=token.block_count())
     child = token.append(block)
     emitter.block_appended(child, issuer_key_id, policy_list, agent=agent,
                            expires_at=expires_at)

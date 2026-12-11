@@ -138,10 +138,12 @@ pub enum PolicyCode {
     EmptyBlock,
     /// An expiry that is not an aware date-time.
     BadExpiry,
+    /// A caveat block declaring a budget, compiled without its index.
+    BlockIndex,
 }
 
 impl PolicyCode {
-    pub const ALL: [PolicyCode; 18] = [
+    pub const ALL: [PolicyCode; 19] = [
         PolicyCode::JsonForm,
         PolicyCode::InvalidParameter,
         PolicyCode::ParameterRule,
@@ -160,6 +162,7 @@ impl PolicyCode {
         PolicyCode::CostLimit,
         PolicyCode::EmptyBlock,
         PolicyCode::BadExpiry,
+        PolicyCode::BlockIndex,
     ];
 
     pub fn as_str(&self) -> &'static str {
@@ -182,6 +185,7 @@ impl PolicyCode {
             PolicyCode::CostLimit => "cost_limit",
             PolicyCode::EmptyBlock => "empty_block",
             PolicyCode::BadExpiry => "bad_expiry",
+            PolicyCode::BlockIndex => "block_index",
         }
     }
 }

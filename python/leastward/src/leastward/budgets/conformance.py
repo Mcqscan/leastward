@@ -10,6 +10,9 @@ Implementation details:
       `make_ledger()` for the ledger(s) it needs and raises `AssertionError`
       when the ledger misbehaves. Each case uses keys of its own (a random
       suffix), so the ledgers it is given may share one store.
+    - the cases of `RETENTION_CASE_LIST` need ledgers made with a retention
+      of `RETENTION` (the store's setting for the entries of tokens without
+      expiry).
 
 Usage tips:
     import pytest
@@ -18,6 +21,10 @@ Usage tips:
     @pytest.mark.parametrize("case", conformance.CASE_LIST + conformance.PROCESS_CASE_LIST)
     def test_my_ledger(case):
         case(make_my_ledger)   # a module-level function returning the store
+
+    @pytest.mark.parametrize("case", conformance.RETENTION_CASE_LIST)
+    def test_my_ledger_retention(case):
+        case(lambda: make_my_ledger(retention=conformance.RETENTION))
 """
 
 import multiprocessing
@@ -36,6 +43,8 @@ PROCESS_COUNT = 4
 CONCURRENT_LIMIT = 100
 # spends each worker tries, more than its share of CONCURRENT_LIMIT
 ATTEMPT_COUNT = 40
+# the retention of the ledgers given to the cases of RETENTION_CASE_LIST
+RETENTION = timedelta(days=1)
 
 
 def make_entry(key, amount, limit, expires_at=None):
@@ -187,6 +196,37 @@ def check_an_entry_without_expiry_stays(make_ledger):
     assert ledger.try_spend([make_entry(key, 1, 10)]) is not None
 
 
+def check_an_entry_without_expiry_is_deleted_after_the_retention(make_ledger):
+    """With a retention, an entry without expiry is deleted that long after its creation."""
+    ledger = make_ledger()
+    key = make_key("retention")
+    before = datetime.now(tz=UTC)
+    assert ledger.try_spend([make_entry(key, 10, 10)]) is None
+    after = datetime.now(tz=UTC)
+
+    assert ledger.try_spend([make_entry(key, 1, 10)]) is not None
+    ledger.delete_expired(before + RETENTION - timedelta(seconds=1))
+    assert ledger.try_spend([make_entry(key, 1, 10)]) is not None, (
+        "the entry was deleted before its retention")
+
+    # a later spend does not extend the retention
+    assert ledger.delete_expired(after + RETENTION + timedelta(seconds=1)) >= 1
+    assert ledger.try_spend([make_entry(key, 10, 10)]) is None, (
+        "the entry was kept past its retention")
+
+
+def check_an_entry_with_an_expiry_ignores_the_retention(make_ledger):
+    """With a retention, an entry with an expiry is deleted at its expiry, not after."""
+    ledger = make_ledger()
+    key = make_key("expiry_before_retention")
+    expires_at = datetime.now(tz=UTC).replace(microsecond=0) + RETENTION / 2
+
+    assert ledger.try_spend([make_entry(key, 10, 10, expires_at)]) is None
+    assert ledger.delete_expired(expires_at) >= 1
+    assert ledger.try_spend([make_entry(key, 10, 10, expires_at)]) is None, (
+        "the entry was kept past its expiry")
+
+
 def _spend_in_process(make_ledger, key):
     ledger = make_ledger()
     return sum(ledger.try_spend([make_entry(key, 1, CONCURRENT_LIMIT)]) is None
@@ -215,3 +255,8 @@ PROCESS_CASE_LIST = [check_processes_never_overspend]
 # cases for stores with `delete_expired(now)`: an entry is deleted at its
 # expiry, not before; entries without one stay
 EXPIRY_CASE_LIST = [check_an_entry_is_deleted_at_its_expiry, check_an_entry_without_expiry_stays]
+# cases for stores with `delete_expired(now)` made with a retention of
+# RETENTION: an entry without expiry is deleted that long after its
+# creation, not before; an entry with an expiry, at its expiry
+RETENTION_CASE_LIST = [check_an_entry_without_expiry_is_deleted_after_the_retention,
+                       check_an_entry_with_an_expiry_ignores_the_retention]

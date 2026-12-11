@@ -7,7 +7,10 @@ block never leaves the issuer (section 9.1 of the profile).
 
 Implementation details:
     - root block (`build_root_block`), caveat block (`build_caveat_block`),
-      both signed by `issue_token`.
+      both signed by `issue_token`. The caveat block is compiled for its
+      index in the token, written in its budget declarations: the root
+      token's `block_count()`, `CAVEAT_BLOCK_INDEX` where the consent page
+      compiles it before any token exists.
     - the same builders serve the consent page's dry run, signed by a
       throwaway key.
     - errors raise `ValueError` (from the framework's compiler, or for
@@ -24,6 +27,9 @@ Usage tips:
 from datetime import UTC, datetime
 
 from leastward.caveats import caveats as cv
+
+# the index of the caveat block: the root block's is 0
+CAVEAT_BLOCK_INDEX = 1
 
 
 def build_root_block(user, resource_uri, right_list, schema_by_tool_dict, expires_at):
@@ -58,7 +64,7 @@ def build_root_block(user, resource_uri, right_list, schema_by_tool_dict, expire
     return builder
 
 
-def build_caveat_block(approved_policy_list, right_list, schema_by_tool_dict):
+def build_caveat_block(approved_policy_list, right_list, schema_by_tool_dict, block_index):
     """Return the caveat block of the user's approved policies.
 
     `compile_caveat_block` of the approved policies. Every approved tool
@@ -70,6 +76,8 @@ def build_caveat_block(approved_policy_list, right_list, schema_by_tool_dict):
             with the constraints they chose.
         right_list (list[ToolPolicy]): The user's rights on the server.
         schema_by_tool_dict (dict): `(server, tool) -> inputSchema`.
+        block_index (int): `block_count()` of the token the block is
+            appended to, written in its budget declarations.
 
     Returns:
         BlockBuilder: The caveat block.
@@ -83,7 +91,8 @@ def build_caveat_block(approved_policy_list, right_list, schema_by_tool_dict):
         if (tool_policy.server, tool_policy.tool) not in right_set:
             raise ValueError(f"tool not granted to the user: "
                              f"{tool_policy.server}/{tool_policy.tool}")
-    return cv.compile_caveat_block(approved_policy_list, schema_by_tool_dict)
+    return cv.compile_caveat_block(approved_policy_list, schema_by_tool_dict,
+                                   block_index=block_index)
 
 
 def issue_token(signing_key, client_id, user, server_name, resource_uri, right_list,
@@ -125,9 +134,11 @@ def issue_token(signing_key, client_id, user, server_name, resource_uri, right_l
     if expires_at <= datetime.now(tz=UTC):
         raise ValueError("expires_at must be in the future")
     builder = build_root_block(user, resource_uri, right_list, schema_by_tool_dict, expires_at)
-    block = build_caveat_block(approved_policy_list, right_list, schema_by_tool_dict)
     builder.set_root_key_id(signing_key.root_key_id)
-    token = builder.build(signing_key.private_key).append(block)
+    token = builder.build(signing_key.private_key)
+    block = build_caveat_block(approved_policy_list, right_list, schema_by_tool_dict,
+                               token.block_count())
+    token = token.append(block)
     if emitter is not None:
         emitter.token_issued(token, signing_key.root_key_id, client_id, server_name,
                              resource_uri, [right.tool for right in right_list],

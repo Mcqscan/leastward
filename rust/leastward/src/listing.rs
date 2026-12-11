@@ -9,9 +9,10 @@
 //!   rules can make its own checks pass, or hide a fake check in a string:
 //!   its checks count as unrecognized; budget declarations are the facts it
 //!   may hold, since no check reads them), read by
-//!   `decompiler::recognize_check` with the tool's schema. Only statements
-//!   of a listed tool count: constraints, budgets, and required arrays and
-//!   arguments for the `required` keyword.
+//!   `decompiler::recognize_check` with the tool's schema and the block's
+//!   index (a declaration stating another block is unrecognized). Only
+//!   statements of a listed tool count: constraints, budgets, and required
+//!   arrays and arguments for the `required` keyword.
 //! - Unrecognized checks cannot be tied to a tool: when the token has one,
 //!   every listed tool's description ends with `OTHER_CHECKS_LINE`.
 //! - Description: `DESCRIPTION_HEADER`, then one line per constraint
@@ -211,18 +212,23 @@ fn read_token(
             continue;
         }
 
+        let block_index = block_index as u32;
         let drifted_tool_list = get_drifted_tool_list(&check_list, server, schema_list);
         for source in check_list.into_iter().chain(budget_list) {
             // a block compiled against another schema of the tool cannot
             // round-trip on this one: read as written
-            let recognized =
-                decompiler::recognize_check_as_written(source, schema_list).filter(|recognized| {
-                    recognized
-                        .tool
-                        .as_ref()
-                        .is_some_and(|tool| drifted_tool_list.contains(tool))
-                        || decompiler::is_compiled_as(source, recognized, schema_list)
-                });
+            let recognized = decompiler::recognize_check_as_written(
+                source,
+                schema_list,
+                block_index,
+            )
+            .filter(|recognized| {
+                recognized
+                    .tool
+                    .as_ref()
+                    .is_some_and(|tool| drifted_tool_list.contains(tool))
+                    || decompiler::is_compiled_as(source, recognized, schema_list, block_index)
+            });
             let Some(recognized) = recognized else {
                 reading.has_other_check = true;
                 continue;
@@ -258,8 +264,8 @@ fn get_drifted_tool_list(
     // a block may name a tool in many alternatives: hash each schema once
     let mut hash_by_tool: HashMap<&str, Option<[u8; SCHEMA_HASH_LENGTH]>> = HashMap::new();
     for source in check_list {
-        let Some(binding_list) =
-            decompiler::recognize_check(source, &[]).and_then(|recognized| recognized.binding_list)
+        let Some(binding_list) = decompiler::recognize_check(source, &[], 0)
+            .and_then(|recognized| recognized.binding_list)
         else {
             continue;
         };

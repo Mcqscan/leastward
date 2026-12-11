@@ -18,7 +18,7 @@ import asyncio
 import functools
 import sqlite3
 import threading
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -68,6 +68,25 @@ def test_in_memory_ledger_conforms(case):
                          + conformance.EXPIRY_CASE_LIST, ids=lambda case: case.__name__)
 def test_sqlite_ledger_conforms(case, tmp_path):
     case(functools.partial(SqliteLedger, tmp_path / "ledger.sqlite3"))
+
+
+@pytest.mark.parametrize("case", conformance.RETENTION_CASE_LIST, ids=lambda case: case.__name__)
+def test_in_memory_ledger_with_retention_conforms(case):
+    case(functools.partial(InMemoryLedger, retention=conformance.RETENTION))
+
+
+@pytest.mark.parametrize("case", conformance.RETENTION_CASE_LIST, ids=lambda case: case.__name__)
+def test_sqlite_ledger_with_retention_conforms(case, tmp_path):
+    case(functools.partial(SqliteLedger, tmp_path / "ledger.sqlite3",
+                           retention=conformance.RETENTION))
+
+
+@pytest.mark.parametrize("retention", [timedelta(0), timedelta(days=-1), 3600])
+def test_a_retention_that_is_no_positive_timedelta_is_refused(retention, tmp_path):
+    with pytest.raises(ValueError, match="retention"):
+        InMemoryLedger(retention=retention)
+    with pytest.raises(ValueError, match="retention"):
+        SqliteLedger(tmp_path / "ledger.sqlite3", retention=retention)
 
 
 def test_sqlite_totals_outlive_the_ledger(tmp_path):

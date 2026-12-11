@@ -129,7 +129,7 @@
     ]
   },
   "expected": {
-    "block_source": "lw:budget(\"example\", \"tool\", [\"amount\"], 5000000);\nlw:budget(\"example\", \"other\", \"calls\", 2);\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7) or mcp:schema(\"example\", \"other\", hex:57203a23c49dc12dfee48b335d6ac0f3);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or lw:ledger(true) or mcp:listing(true);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"other\") or lw:ledger(true) or mcp:listing(true);\n",
+    "block_source": "lw:budget(1, \"example\", \"tool\", [\"amount\"], 5000000);\nlw:budget(1, \"example\", \"other\", \"calls\", 2);\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7) or mcp:schema(\"example\", \"other\", hex:57203a23c49dc12dfee48b335d6ac0f3);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or lw:ledger(true) or mcp:listing(true);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"other\") or lw:ledger(true) or mcp:listing(true);\n",
     "recognized": [
       {
         "kind": "budget",

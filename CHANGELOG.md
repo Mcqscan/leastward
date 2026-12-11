@@ -12,6 +12,23 @@ matters; the commits hold the implementation details.
 
 ### rust/leastward
 
+#### Changed
+
+- Profile 0.7.7. Budget declarations state the block they count against,
+  `lw:budget(I, S, T, PATH, MAX)`, and the budget step reads them from the
+  facts of the authorization that allowed the call instead of decoding the
+  token's bytes: a declaration derived by a rule, or written in a
+  third-party block, now counts. A `lw:budget` fact of another number of
+  terms, a block index naming no block or a negative limit denies the call
+  (cause `budget`). `compile_caveat_block` takes `block_index`, required
+  when the block declares a budget (refusal `block_index`).
+- Ledger entries expire with the token's authority block, no longer with
+  the earliest expiry of the blocks up to the declaring one; an entry of a
+  token without expiry has none. Within a block, entries are listed
+  `calls` first, then by path, no longer in the order written.
+- Verification reads the expiry and audience checks with Biscuit's
+  `Authorizer::dump()` instead of its snapshot.
+
 #### Security
 
 - Profile 0.7.6. Verification rejects a token whose authority block states
@@ -32,6 +49,38 @@ matters; the commits hold the implementation details.
   the hash. The core refused to hash the schema, which left the tool out of
   listings and failed every call to it, although the profile gives it a hash.
   Found by the `schema` fuzz target.
+
+### python/leastward
+
+#### Added
+
+- `InMemoryLedger` and `SqliteLedger` take `retention`: how long the entry
+  of a token without expiry is kept after its creation; without it, such
+  entries are kept forever. The ledger conformance suite has
+  `RETENTION_CASE_LIST`.
+
+#### Changed
+
+- `caveats.compile_caveat_block` takes `block_index`, the index the block
+  will have in its token (`token.block_count()`), required when a policy
+  holds a budget. `audit.append_caveat_block`, `narrow_to`, `narrow_by` and
+  the holder's attenuator pass it. `decompiler.recognize_check` takes
+  `block_index` (0 by default): a declaration reads back only in the block
+  it states.
+
+### deployments/gateway
+
+#### Added
+
+- `budget_ledger.retention_seconds`: how long the budget entry of a token
+  without expiry is kept; without it, such entries are kept.
+
+### deployments/issuer
+
+#### Changed
+
+- The consent caveat block is compiled for its index in the token, as its
+  budget declarations now state it.
 
 ## 2026-12-10
 

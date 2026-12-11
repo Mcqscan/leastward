@@ -110,12 +110,16 @@ block = cv.compile_caveat_block(
     [cv.ToolPolicy(server="orders.b.com", tool="query_orders",
                    constraints=[cv.AtMost(path=["amount"], max=20)])],
     schema_by_tool_dict,
+    block_index=token.block_count(),
 )
 token = token.append(block)
 ```
 
 A caveat block also denies every tool it does not list. A block can only
-restrict: it never widens what earlier blocks allow.
+restrict: it never widens what earlier blocks allow. `block_index` is the
+index the block will have in the token: a budget's declaration states it, so
+the compiler refuses a block with a budget without it (code `block_index`).
+`audit.append_caveat_block`, `narrow_to` and `narrow_by` pass it.
 
 ### Holder: get a server's token and narrow it for sub-agents
 
@@ -504,6 +508,7 @@ from leastward.budgets import InMemoryLedger, SqliteLedger, decide_and_spend
 
 ledger = InMemoryLedger()                 # one process checks every call
 ledger = SqliteLedger("budgets.sqlite3")  # several processes on one host
+ledger = SqliteLedger("budgets.sqlite3", retention=timedelta(days=90))
 decision = decide_and_spend(token, "bank", "transfer", arguments_dict, schema_dict,
                             resource_uri, ledger, emitter)
 decision.cause                            # None, "budget", "ledger_unavailable", ...
@@ -532,13 +537,17 @@ gateway (`budget_ledger` in its configuration) and the embedded mode
   `ledger_unavailable`, not `budget`. `SqliteLedger` raises it when its
   database stays locked past `timeout` (5 seconds by default) or cannot be
   opened; other database errors propagate.
-- **Expired entries.** An entry can be deleted once every token that spends
-  against it has expired. The shipped stores delete them only when
-  `delete_expired(now)` is called.
+- **Expired entries.** An entry expires with the token's grant (its
+  authority block): no token spends against it afterwards. The shipped
+  stores delete expired entries only when `delete_expired(now)` is called.
+  An entry of a grant without expiry is kept, unless the store has a
+  `retention`: it then expires that long after its creation, and the
+  budgets of such tokens start again.
 - **Other stores.** `leastward.budgets.conformance` holds the cases a store
   must pass, as plain functions taking a factory of the store: `CASE_LIST`
   for every store, `PROCESS_CASE_LIST` for stores shared by processes,
-  `EXPIRY_CASE_LIST` for stores with `delete_expired`.
+  `EXPIRY_CASE_LIST` for stores with `delete_expired`, `RETENTION_CASE_LIST`
+  for stores with a retention.
 
   ```python
   @pytest.mark.parametrize("case", conformance.CASE_LIST + conformance.PROCESS_CASE_LIST)
@@ -626,7 +635,8 @@ names of the JSON form (below).
   token narrowed from a block shares that block's budgets, and a holder's
   budget never extends an inherited one. A server without a ledger refuses
   budgeted tools. With `required=False`, a call without the argument counts
-  0. A `TotalAtMost` path names object keys only.
+  0. A `TotalAtMost` path names object keys only. A budget in a caveat block
+  needs `block_index` (see "Holder: restrict an existing token").
 - **Typed strings.** `EmailInDomain`, `EmailListInDomain`, `UrlHostIn`,
   `PathBeneath` and `NamePrefix` accept only a strict grammar that common
   parsers read one way (bare addresses, URLs without user info, absolute

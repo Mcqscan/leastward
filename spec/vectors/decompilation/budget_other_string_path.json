@@ -1,7 +1,7 @@
 {
   "name": "budget_other_string_path",
   "input": {
-    "check": "lw:budget(\"example\", \"tool\", \"amount\", 5)",
+    "check": "lw:budget(0, \"example\", \"tool\", \"amount\", 5)",
     "schemas": [
       {
         "server": "example",

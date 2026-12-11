@@ -1,10 +1,10 @@
 {
   "name": "declaration_without_presence_check",
   "input": {
-    "token": "EpEDCqYCCgtsdzpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2NoZW1hCgF0CgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgDIgkKBwiACBICEAMiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIYIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnMigKJgoCCBsSBwgFEgMIhwgaFwoFCgMIhwgKCAoGIICcuNgGCgQaAggCMhAKDgoCCBsSCAiICBIDGIkIEiQIABIgoHnaXJWP5h1QMAkS5oXp0Z2plsZ3d7esn5BmthrK0SwaQIE8fDxE-utjg6oqFyFX0jmBQ_cPCw2R8Evo1A6FsMgP_0plwGioK_I99I6hus0P9XV6la3F-j-gnYTKNzr3swQamAEKLgoJbHc6YnVkZ2V0CgVjYWxscxgDIhgKFgiKCBIDGIIIEgMYgwgSAxiLCBICEAESJAgAEiCIx_KF1GeUcjAYbH07pbv2VCD6iI9IpYVMYvqrERNQCBpA2hkStyWAZqw6f4ZCSCdwq4iLcQ_jkDnFZlHEMkI3XC5iGPHgFTNnUqHGeU0z-9XN6U5a6yXCoImcENfzQibzBCIiCiB-tsOYZJsXKVdGSEm24ZI3YmvmBQng5hlAVqw9FhhfsQ==",
+    "token": "EpEDCqYCCgtsdzpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2NoZW1hCgF0CgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgDIgkKBwiACBICEAMiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIYIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnMigKJgoCCBsSBwgFEgMIhwgaFwoFCgMIhwgKCAoGIICcuNgGCgQaAggCMhAKDgoCCBsSCAiICBIDGIkIEiQIABIgXP6MhmrV9MIaPXEOcNNxC_RgVK3ReUTKGeDOEUZfzp4aQK0ltREaY8Ach0CkPFfD_DKk-xTcWncw2WlH9uLbFQogvH8var9X5u3vAQ2zRilahkmIso3WVQn0QnTP-nvn5A4anAEKMgoJbHc6YnVkZ2V0CgVjYWxscxgDIhwKGgiKCBICEAESAxiCCBIDGIMIEgMYiwgSAhABEiQIABIgq8xmVvjsEea6EEG4eRPJDC3_piv78Nyq5DcZfooYwsoaQH0Ia4SK8WRmqZInNraEcyyjjt0hZczYv_vakWpQP9oBFeOXogB-oEJQR3Dg2mZohwJm_WyuDq49AO0sbtZOdQ0iIgogFdRohefPLDChYAGo7jkdOkwCpK1ATK-uhjqcy6RJBSw=",
     "blocks": [
       "lw:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
-      "lw:budget(\"example\", \"tool\", \"calls\", 1);\n"
+      "lw:budget(1, \"example\", \"tool\", \"calls\", 1);\n"
     ],
     "server": "example",
     "tool": "tool",
@@ -101,7 +101,7 @@
     "entries": [
       {
         "block": 1,
-        "key": "[\"da1912b7258066ac3a7f8642482770ab888b710fe39039c56651c43242375c2e6218f1e015336752a1c6794d33fbd5cde94e5aeb25c2a0899c10d7f34226f304\",\"example\",\"tool\",\"calls\"]",
+        "key": "[\"7d086b848af16466a9922736b684732ca38edd2165ccd8bffbda916a503fda0115e397a2007ea042504770e0da6668870266fd6cae0eae3d00ed2c6ed64e750d\",\"example\",\"tool\",\"calls\"]",
         "amount": 1,
         "limit": 1,
         "expires_at": "2026-12-01T00:00:00Z"

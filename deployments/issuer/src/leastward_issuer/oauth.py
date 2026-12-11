@@ -49,7 +49,12 @@ from leastward_issuer.client_metadata import (
     is_metadata_document_client_id,
 )
 from leastward_issuer.cors import allow_any_origin
-from leastward_issuer.issuance import build_caveat_block, build_root_block, issue_token
+from leastward_issuer.issuance import (
+    CAVEAT_BLOCK_INDEX,
+    build_caveat_block,
+    build_root_block,
+    issue_token,
+)
 from leastward_issuer.policy import get_rights
 
 logger = logging.getLogger(__name__)
@@ -215,7 +220,8 @@ class AuthorizationStore:
         # compile now, so invalid choices fail at consent, not at /token
         build_root_block(user, pending.resource_uri, pending.right_list, schema_by_tool_dict,
                          datetime.now(tz=UTC) + timedelta(seconds=lifetime_seconds))
-        build_caveat_block(approved_policy_list, pending.right_list, schema_by_tool_dict)
+        build_caveat_block(approved_policy_list, pending.right_list, schema_by_tool_dict,
+                           CAVEAT_BLOCK_INDEX)
 
         code = secrets.token_urlsafe(32)
         self._grant_by_code_dict[code] = CodeGrant(

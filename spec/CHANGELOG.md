@@ -2,6 +2,17 @@
 
 Changes to the profile ([`profile.md`](profile.md)) and its conformance vectors ([`vectors/`](vectors/)), one section per version, newest first. Every change to a vector or a normative rule makes a new version (section 1.3 of the profile); corrections that change no rule are listed under the version they were made in, as "Editorial". Changes to the reference implementation are in the repository's own changelog.
 
+## 0.7.7 (2026-12-11)
+
+Budget declarations state their block and are read from the authorization's facts, not from the token's bytes; ledger entries expire with the grant. The compiled text of budgets changes (a declaration has five terms); the compiler version stays 3, since no token is in circulation. No projection or compressed form changes.
+
+- **Declarations** (sections 2.2, 5.4): `lw:budget(I, S, T, PATH, MAX)`, `I` the index of the declaring block, 0 in a grant block. A caveat block is compiled for the index it will have; a compiler not given it refuses a caveat block declaring a budget, code `block_index` (section 5.7), after every other refusal.
+- **Reading declarations** (section 7.6): every `lw:budget` fact of the authorization that allowed the call counts, written in any block, a third-party block, or derived by a rule; no longer only the facts written in a block. A fact of another number of terms denies every call of the token, with the reason `token: a budget of the tool Q this server cannot read`; so does a declaration of the call whose `I` names no block of the token. A limit below 0 is unreadable. An entry is keyed by the revocation id of the block `I` names; declarations naming one block and path are one entry, of the smallest limit. Entries are ordered by `I`, then by key: within a block, `"calls"` before argument paths, no longer in the order written.
+- **Expiry of entries** (section 7.6): the authority block's, the latest expiry line of its rendered text; no longer the earliest expiry of the blocks up to the declaring one. A grant without expiry gives entries without one, kept or deleted after a retention the deployment sets.
+- **Reading back** (sections 8.3, 8.4): a declaration is recognised only in the block whose index it states; a refusal of an exhausted budget names that block.
+- `emitter.profile` of audit events is `"0.7.7"`.
+- **Vectors**: 773 cases (`decompilation` 54, `budget` 35, `rejection` 135, the others unchanged); `vectors/VERSION` 0.7.7. Added: `budget/one_block_order`, `budget/grant_without_expiry_holder_expiry`, `budget/negative_limit`, `budget/index_past_block_count`, `budget/string_index`, `budget/four_terms`, `budget/six_terms`, `budget/rule_declaration`, `budget/looser_limit_for_earlier_block`, `budget/tighter_limit_for_earlier_block`, `decompilation/budget_of_its_block`, `decompilation/budget_of_another_block`, `decompilation/budget_four_terms`, `rejection/budget_without_block_index`. Every case holding a declaration changes with its text (`compilation`, `decompilation`, `authorization`, `listing`, `verification`, `budget`, `audit`); `budget/chain`, `budget/holder_exhausted` and `budget/first_exhausted_in_chain_order` expect the holder's entry to expire with the grant. The 48 `audit` cases that expect an event change with `emitter.profile`. Inputs: `block_index` (section 1.4).
+
 ## 0.7.6 (2026-12-11)
 
 Every fact the authorizer states is refused in the authority block, not only `lw:ledger`. No compiled text, compiler, projection or compressed form changes; no compiled grant states one.
