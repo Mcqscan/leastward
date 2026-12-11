@@ -38,8 +38,8 @@ fuzz_target!(|data: &[u8]| {
     };
 
     for statement in decompiler::get_statement_list(text) {
-        let _ = decompiler::recognize_check_as_written(&statement, &SCHEMA_LIST);
-        let Some(recognized) = decompiler::recognize_check(&statement, &SCHEMA_LIST) else {
+        let _ = decompiler::recognize_check_as_written(&statement, &SCHEMA_LIST, 0);
+        let Some(recognized) = decompiler::recognize_check(&statement, &SCHEMA_LIST, 0) else {
             continue;
         };
         if let Some(constraint) = recognized.constraint {

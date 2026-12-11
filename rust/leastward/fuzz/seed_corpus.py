@@ -6,19 +6,23 @@ that rarely parse.
 Implementation details:
     - targets: the statements of compiled blocks for `decompiler`, the vectors'
       schemas for `schema`, schemas with their arguments for `projection`,
-      numbers as decimal text for `decimal`.
+      numbers as decimal text for `decimal`, the rendered blocks of each
+      vector's token for `blocks`.
     - reads every `spec/vectors/<family>/<case>.json`; standard library only.
     - statements: every string that holds `check if`, split at `;` followed
       by a line feed, as blocks render; schemas: every `schema` member that
       is an object; projection inputs: `{"schema", "arguments"}` of the
       `projection` family; decimals: every JSON number, as Python writes
-      it, and every `max`, `min` and `value` string.
+      it, and every `max`, `min` and `value` string; blocks: every `blocks`
+      member of an input, its blocks joined by `\0` (the input of the
+      `blocks` target).
     - each seed is written to `fuzz/corpus/<target>/<sha1 of the seed>`,
       the name libFuzzer gives its own corpus files; existing files stay.
 
 Usage tips:
     python3 rust/leastward/fuzz/seed_corpus.py   (from the repository root)
-    then `cargo +nightly fuzz run decompiler` in `rust/leastward`.
+    then `cargo +nightly fuzz run decompiler` (or `blocks`, ...) in
+    `rust/leastward`.
 """
 
 import hashlib
@@ -42,7 +46,8 @@ def walk(value, visit, key=None):
 
 
 def main():
-    seed_by_target = {"decompiler": set(), "schema": set(), "projection": set(), "decimal": set()}
+    seed_by_target = {"decompiler": set(), "schema": set(), "projection": set(), "decimal": set(),
+                      "blocks": set()}
 
     def visit(key, value):
         if isinstance(value, str) and "check if" in value:
@@ -60,6 +65,8 @@ def main():
         case = json.loads(path.read_text(encoding="utf-8"))
         walk(case, visit)
         case_input = case.get("input", {})
+        if isinstance(case_input.get("blocks"), list):
+            seed_by_target["blocks"].add("\0".join(case_input["blocks"]))
         if path.parent.name == "projection" and "schema" in case_input:
             seed_by_target["projection"].add(json.dumps(
                 {"schema": case_input["schema"], "arguments": case_input.get("arguments", {})}))

@@ -481,6 +481,7 @@ dependencies = [
 name = "leastward-fuzz"
 version = "0.0.0"
 dependencies = [
+ "biscuit-auth",
  "leastward",
  "libfuzzer-sys",
  "serde_json",

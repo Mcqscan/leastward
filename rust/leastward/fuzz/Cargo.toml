@@ -9,6 +9,7 @@ publish = false
 cargo-fuzz = true
 
 [dependencies]
+biscuit-auth = "=6.0.0"
 leastward = { path = ".." }
 libfuzzer-sys = "0.4"
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
@@ -56,6 +57,13 @@ bench = false
 [[bin]]
 name = "decimal"
 path = "fuzz_targets/decimal.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "blocks"
+path = "fuzz_targets/blocks.rs"
 test = false
 doc = false
 bench = false
