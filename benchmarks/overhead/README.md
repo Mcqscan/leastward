@@ -45,6 +45,7 @@ On one laptop core (Intel Core i7-10750H, Python 3.11), the library on the Rust 
 - **Compressed, tokens fit the header line about five times longer.** A plain token passes the 8190-byte `Authorization` line of common servers beyond about 14 tools of two constraints, 35 constraints in one block, or 11 blocks of two constraints (about 400 B per such tool, 160 B per constraint, 530 B per block); a grant of AgentDojo's real tools near 28 tools (about 210 B per tool). In compressed form, the form the issuer hands out, the AgentDojo grants shrink 2.2 to 4.3 times: all 74 tools (81 constraints) take a 4902-byte line, and the limit comes near 130 such tools, about 44 compressed bytes per added tool. Small tokens shrink about 3 times either way (855 B to 279 B, a 414-character line). The grids, which repeat one tool or block, shrink up to 20 times and reach the line only near 300 tools or 57 blocks: a best case, not what a real grant gets. The core's own DEFLATE writer (fixed Huffman codes) gives streams within 1% of zlib's level 6 on small tokens and up to 3% larger on the largest AgentDojo grant (3528 B to 3645 B).
 - **One binding check per block made tokens smaller** (measured on the Python implementation, 2026-11-19). Each block binds its tools to their schemas in one check, with the hashes as byte arrays, and caveat blocks have no tool allow-list. Against the previous compiler and dictionary, on the same inputs: 11 to 15% smaller plain on the grids, 26 to 31% on the AgentDojo grants of 4 tools or more; compressed, 2 to 19% smaller on the grids and 13 to 18% on those AgentDojo grants. Authorization got 7 to 11% faster on the tools and blocks grids.
 - **Compression adds little time.** Reading the compressed form (`decompress_token`, then `Biscuit.from_bytes`) costs 20 to 100 µs more than `Biscuit.from_base64` on the plain one (on the 74-tool AgentDojo grant 80 µs, about 4% of its `rs.verify_token`), and `rs.verify_token` takes the same time on both forms within the precision. Compressing costs 50 to 70 µs for a small token (half of zlib's time before) and 0.9 ms for the 74-tool AgentDojo grant, but 7.7 ms at 256 identical tools (1.4 ms with zlib): the writer's match search slows on long repetitive input. It is paid once per issuance or attenuation. A dictionary generated now gives 0.98 of the sizes of dictionary 2 on the mean and the same on small tokens: no new version needed.
+- **Reading the authority block's text adds a seventh to the largest verifications.** Verification prints the authority block to find facts only the authorizer states (profile 0.7.6): on all 74 AgentDojo tools, `block_source(0)` takes 0.43 ms against 2.6 ms for `rs.verify_token` (16%); on 256 tools of the grid, 2.3 ms against 18 ms (13%). It grows with the grant's text (about 18 to 23 ns per byte); a grant of a few tools prints in a few µs. Measured on 2026-12-11, after the rest of the results.
 - **No single authorization reached the default 20 ms limit.** The largest blocks the compiler accepts take 8 to 11 ms in all (`name_prefix` at 267 constraints: 10.7 ms; 18.5 ms before), so the cost cap now keeps one block well under the limit on this machine. `rs.decide_call` runs two evaluations (the listing question, then the authorization), so at 256 tools it takes about 21 ms, each evaluation under the limit.
 - **The cost model is conservative.** Measured, a pattern costs 0.66 to 0.86 of the model's estimate on a string and 0.65 to 0.77 per array item; the 10 ms of `MAX_PATTERN_COST` is 6.6 to 8.6 ms of pattern time here. The patterns' share is unchanged from the Python implementation (Biscuit evaluates them); what the Rust core removed is overhead around them. No change of `MAX_PATTERN_COST`, `PATTERN_BASE_COST` or `DEFAULT_MAX_ITEMS` is suggested by these numbers. `email_list_in_domain` evaluates one pattern on the whole list, so its cost does not grow with the addresses at these sizes.
 - **The projection no longer needs a schema cache.** `ts.get_fact_list` still normalises the tool's schema and hashes its summary on each call, but in 8 to 60 µs for the tools here (65 µs and more before), a tenth of an authorization or less.
@@ -60,7 +61,7 @@ Plots: [authorization against constraints](results/laptop-i7-10750h/authorizatio
 
 ### Run
 
-Machine `laptop-i7-10750h`: Intel(R) Core(TM) i7-10750H CPU @ 2.60GHz, 12 logical CPUs, 15 GiB, governor `powersave`; Linux-6.8.0-149-generic-x86_64-with-glibc2.39; CPython 3.11.13; leastward 0.1.0 at `ec457aa`, biscuit-rust 6.0.0; 2026-11-25T08:52:29+00:00.
+Machine `laptop-i7-10750h`: Intel(R) Core(TM) i7-10750H CPU @ 2.60GHz, 12 logical CPUs, 15 GiB, governor `powersave`; Linux-6.8.0-149-generic-x86_64-with-glibc2.39; CPython 3.11.13; leastward 0.1.0 at `ec457aa`, biscuit-rust 6.0.0; 2026-11-25T08:52:29+00:00. Rerun at `5542682`, 2026-12-11T12:11:24+00:00: grant_text.
 
 Medians of 11 runs of at least 50 ms each, after a warm-up; spreads (quartiles, min, max) in the JSON. `!`: one authorization over the default authorizer time limit (20 ms), or a header line over 8190 bytes.
 
@@ -208,6 +209,13 @@ Medians of 11 runs of at least 50 ms each, after a warm-up; spreads (quartiles, 
 | 74 AgentDojo tools | 15808 B | 21102 ! | 3645 B | 4902 | 4.3 | 876 µs | 437 µs | 357 µs | 2.28 ms | 2.31 ms |
 
 A dictionary generated now from the current compiler gives 0.982 of the bytes of dictionary 2 on these tokens (geometric mean), and 1.000 on the small token it compresses best (`blocks` grid, 1; small: at most two tools or blocks): within 10% on the mean and on every small token: the frozen dictionary is current.
+
+### Authority block's text at verification
+
+| grant | token | authority block's text | `block_source(0)` | `rs.verify_token` | share |
+| --- | --- | --- | --- | --- | --- |
+| 256 tools | 102240 | 101125 | 2.28 ms | 17.88 ms | 12.7% |
+| 74 AgentDojo tools | 15808 | 23850 | 427 µs | 2.63 ms | 16.2% |
 
 ### Refusal reason
 
