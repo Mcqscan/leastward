@@ -17,7 +17,8 @@ Implementation details:
          "budget_ledger": {"type": "sqlite",
                            "path": "/var/lib/gateway/budgets.sqlite3",
                            "timeout_seconds": 5,
-                           "cleanup_seconds": 3600},
+                           "cleanup_seconds": 3600,
+                           "retention_seconds": 7776000},
          "issuers": {"<issuer>": {"root_key_id": 1,
                                   "public_key": "ed25519/<hex>",
                                   "servers": ["<server>", ...],
@@ -80,7 +81,12 @@ Implementation details:
       ledger is unavailable). Replicas of the
       gateway behind one URL must share one ledger (section 7.6 of the
       profile). `cleanup_seconds` (optional positive integer, default
-      3600) is the interval between two deletions of expired entries.
+      3600) is the interval between two deletions of expired entries. An
+      entry expires with its token's authority block; `retention_seconds`
+      (optional positive integer, no default) is how long the entry of a
+      token without expiry is kept after its creation: without it, such
+      entries are kept, and with it, the budgets of tokens without expiry
+      start again after it.
       Loaded as `GatewayConfig.budget_ledger` (`BudgetLedgerConfig`, None
       without the key); `BudgetLedgerConfig.open()` opens the ledger, at
       startup (`create_app`).
@@ -218,6 +224,7 @@ class BudgetLedgerConfig:
     path: str | None = None
     timeout_seconds: float = DEFAULT_SQLITE_TIMEOUT
     cleanup_seconds: int = DEFAULT_LEDGER_CLEANUP_SECONDS
+    retention_seconds: int | None = None
 
     def open(self):
         """Return a new ledger of this configuration.
@@ -225,9 +232,11 @@ class BudgetLedgerConfig:
         Raises:
             LedgerUnavailableError: The SQLite file cannot be opened.
         """
+        retention = (None if self.retention_seconds is None
+                     else timedelta(seconds=self.retention_seconds))
         if self.type == "memory":
-            return InMemoryLedger()
-        return SqliteLedger(self.path, timeout=self.timeout_seconds)
+            return InMemoryLedger(retention=retention)
+        return SqliteLedger(self.path, timeout=self.timeout_seconds, retention=retention)
 
 
 @dataclass(frozen=True)
@@ -324,7 +333,8 @@ def load_config(path):
 
 def _load_budget_ledger(entry_dict, where):
     """Validate the budget ledger entry."""
-    _check_object(entry_dict, {"type"}, {"path", "timeout_seconds", "cleanup_seconds"}, where)
+    _check_object(entry_dict, {"type"},
+                  {"path", "timeout_seconds", "cleanup_seconds", "retention_seconds"}, where)
     ledger_type = entry_dict["type"]
     if ledger_type not in BUDGET_LEDGER_TYPES:
         raise ConfigError(f"{where}: 'type' must be one of {list(BUDGET_LEDGER_TYPES)!r}")
@@ -345,7 +355,13 @@ def _load_budget_ledger(entry_dict, where):
     if (isinstance(cleanup_seconds, bool) or not isinstance(cleanup_seconds, int)
             or cleanup_seconds <= 0):
         raise ConfigError(f"{where}: 'cleanup_seconds' must be a positive integer")
-    return BudgetLedgerConfig(ledger_type, path, float(timeout_seconds), cleanup_seconds)
+    retention_seconds = entry_dict.get("retention_seconds")
+    if retention_seconds is not None and (isinstance(retention_seconds, bool)
+                                          or not isinstance(retention_seconds, int)
+                                          or retention_seconds <= 0):
+        raise ConfigError(f"{where}: 'retention_seconds' must be a positive integer")
+    return BudgetLedgerConfig(ledger_type, path, float(timeout_seconds), cleanup_seconds,
+                              retention_seconds)
 
 
 def _load_listing_settings(data_dict, where):

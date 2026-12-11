@@ -174,21 +174,30 @@ def test_memory_budget_ledger(config_dict, write_config):
 
     ledger_config = load_config(write_config(config_dict)).budget_ledger
 
-    assert ledger_config == BudgetLedgerConfig("memory", None, 5.0, 3600)
+    assert ledger_config == BudgetLedgerConfig("memory", None, 5.0, 3600, None)
     assert isinstance(ledger_config.open(), InMemoryLedger)
+    assert ledger_config.open().retention is None
 
 
 def test_sqlite_budget_ledger(config_dict, write_config, tmp_path):
     path = str(tmp_path / "budgets.sqlite3")
     config_dict["budget_ledger"] = {"type": "sqlite", "path": path, "timeout_seconds": 0.5,
-                                    "cleanup_seconds": 60}
+                                    "cleanup_seconds": 60, "retention_seconds": 86400}
 
     ledger_config = load_config(write_config(config_dict)).budget_ledger
     ledger = ledger_config.open()
 
-    assert ledger_config == BudgetLedgerConfig("sqlite", path, 0.5, 60)
+    assert ledger_config == BudgetLedgerConfig("sqlite", path, 0.5, 60, 86400)
     assert isinstance(ledger, SqliteLedger)
-    assert (ledger.path, ledger.timeout) == (path, 0.5)
+    assert (ledger.path, ledger.timeout, ledger.retention) == (path, 0.5, timedelta(days=1))
+
+
+def test_budget_ledger_retention(config_dict, write_config):
+    config_dict["budget_ledger"] = {"type": "memory", "retention_seconds": 3600}
+
+    ledger = load_config(write_config(config_dict)).budget_ledger.open()
+
+    assert ledger.retention == timedelta(hours=1)
 
 
 @pytest.mark.parametrize(("entry_dict", "message"), [
@@ -206,6 +215,9 @@ def test_sqlite_budget_ledger(config_dict, write_config, tmp_path):
     ({"type": "memory", "cleanup_seconds": 0}, "'cleanup_seconds' must be"),
     ({"type": "memory", "cleanup_seconds": 1.5}, "'cleanup_seconds' must be"),
     ({"type": "memory", "cleanup_seconds": True}, "'cleanup_seconds' must be"),
+    ({"type": "memory", "retention_seconds": 0}, "'retention_seconds' must be"),
+    ({"type": "memory", "retention_seconds": 1.5}, "'retention_seconds' must be"),
+    ({"type": "memory", "retention_seconds": True}, "'retention_seconds' must be"),
 ])
 def test_invalid_budget_ledger(config_dict, write_config, entry_dict, message):
     config_dict["budget_ledger"] = entry_dict
