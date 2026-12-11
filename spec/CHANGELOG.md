@@ -2,6 +2,14 @@
 
 Changes to the profile ([`profile.md`](profile.md)) and its conformance vectors ([`vectors/`](vectors/)), one section per version, newest first. Every change to a vector or a normative rule makes a new version (section 1.3 of the profile); corrections that change no rule are listed under the version they were made in, as "Editorial". Changes to the reference implementation are in the repository's own changelog.
 
+## 0.7.5 (2026-12-11)
+
+A vector for a schema hash the reference got wrong, found by fuzzing. No rule, compiled text, compiler, projection or compressed form changes.
+
+- **Skipped names** (section 3.6): the name of a property whose schema is not an object is not in the summary, so it is not hashed, even when it holds a lone surrogate, which has no canonical form. Section 3.6 says so; the reference refused to hash such a schema.
+- `emitter.profile` of audit events is `"0.7.5"`.
+- **Vectors**: 747 cases (`normalization` 60, the others unchanged); `vectors/VERSION` 0.7.5. Added: `normalization/hash_kept_by_skipped_surrogate_name`. The 48 `audit` cases that expect an event change with `emitter.profile`.
+
 ## 0.7.4 (2026-12-10)
 
 A bound on the length of a token's expressions. No compiled text, compiler, projection or compressed form changes; no compiled block comes near the bound.

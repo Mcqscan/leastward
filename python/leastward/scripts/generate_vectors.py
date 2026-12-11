@@ -28,7 +28,7 @@ Implementation details:
       bytes, and the vectors compare what a stream decompresses to.
     - per family, `expected` is what `compute_<family>` returns
       (`COMPUTE_BY_FAMILY`).
-    - `spec/vectors/VERSION` (`0.7.4`), the version of the frozen case list,
+    - `spec/vectors/VERSION` (`0.7.5`), the version of the frozen case list,
       is written by hand, not by this script; section 1.3 of the profile
       says when it changes.
     - files of a family that are not in the case list are deleted; the
@@ -522,6 +522,10 @@ def get_normalization_case_list():
     add_edit("hash_kept_by_additional_properties_false", base, edited(
         lambda schema: schema.__setitem__("additionalProperties", False)),
         True, "additionalProperties: false types no argument: no summary entry.")
+    add_edit("hash_kept_by_skipped_surrogate_name", edited(set_property("\ud835(", "object")),
+             base, True, "A property whose schema is not an object is skipped by the summary, "
+                         "its name too: a name holding a lone surrogate, which has no "
+                         "canonical form, leaves the hash as it is.")
     add_edit("hash_changed_by_added_argument", base, edited(set_property("note", string)),
              False, "Adding an argument changes the hash.")
     add_edit("hash_changed_by_removed_argument", base, edited(

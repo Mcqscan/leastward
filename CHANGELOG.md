@@ -8,6 +8,19 @@ changes are grouped by subproject, then by type (Added, Changed, Removed,
 Fixed, Security). Each entry says what now behaves differently and why it
 matters; the commits hold the implementation details.
 
+## 2026-12-11
+
+### rust/leastward
+
+#### Fixed
+
+- Profile 0.7.5. A tool schema with a property whose name holds a lone
+  surrogate and whose schema is not an object (a string, a number) now has a
+  schema hash: the summary skips such a property, so its name never enters
+  the hash. The core refused to hash the schema, which left the tool out of
+  listings and failed every call to it, although the profile gives it a hash.
+  Found by the `schema` fuzz target.
+
 ## 2026-12-10
 
 ### rust/leastward
