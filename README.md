@@ -1,27 +1,33 @@
 # <picture><source media="(prefers-color-scheme: dark)" srcset="assets/logo/leastward_dark.svg"><img src="assets/logo/leastward_light.svg" alt="" height="26"></picture> Leastward
 
-Fine-grained authorization for AI agent tool calls over MCP, with capability tokens that can only be narrowed.
+**Fine-grained authorization for AI agent tool calls over MCP, with capability tokens that can only be narrowed.**
+
+Leastward defines a token that states: 1) which tools its holder may call, and 2) with what arguments.
+It is is built on [Biscuit](https://www.biscuitsec.org/), an open token format with Datalog policies.
+Here is a quick workflow:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/hero_dark.svg">
   <img src="assets/readme/hero_light.svg" alt="An issuer signs a Biscuit token granting tool query_orders on the orders server, with status in {open, shipped} and amount at most 100; the agent narrows it offline to amount at most 20; the sub-agent calls query_orders with amount 50; the MCP server refuses it and the LLM gets the reason: attenuation block 1: `amount` = 50 is not at most 20.">
 </picture>
 
-Leastward defines a token that states which tools its holder (e.g. an agent) may call, and with what arguments. It is built on [Biscuit](https://www.biscuitsec.org/), an open token format with Datalog policies.
-
 Leastward allows:
 1. the **issuer** to express fine-grained rights and constraints, typed by the tools' input schemas, and sign them;
 2. the **agent** to inspect them and add more constraints (but never relax existing ones) without calling the issuer;
 3. the **MCP server**, or its gateway, to authorize a tool call: check that it is within the granted rights and satisfies the constraints.
 
+Leastward turns each tool call into Datalog facts typed by the tool's schema, and checks them against constraints that Biscuit's signatures make impossible to remove.
+
 ## Quickstart
 
-The packages are not published yet. To try the core library from source (needs [uv](https://docs.astral.sh/uv/) and a Rust toolchain, [rustup](https://rustup.rs/)):
+To try the core library from source (needs [uv](https://docs.astral.sh/uv/) and a Rust toolchain, [rustup](https://rustup.rs/)):
 
 ```bash
 git clone https://github.com/Mcqscan/leastward && cd leastward
 uv sync --package leastward      # builds the Rust core into the Python package
 ```
+
+Published packages are planned in near future.
 
 ### MCP tool calls
 

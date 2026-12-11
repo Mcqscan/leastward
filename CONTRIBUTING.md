@@ -75,7 +75,7 @@ AI-assisted contributions are therefore accepted, on the same terms as any other
 person who opens the pull request is its author, however it was written.
 
 - Review the whole change before you open the pull request, so that you can explain any
-  part of it in review.
+  part of it in review (exception are automatically generated files, see [section](#automatically-generated-files) below).
 - Run the tests of the subprojects the change touches, and add tests for new behaviour.
   When the pull request template asks for it, run the demo too.
 - Make sure it can be published under the project's licences (Apache-2.0 for the code,
@@ -84,10 +84,14 @@ person who opens the pull request is its author, however it was written.
 - A person opens pull requests, issues and vulnerability reports, never an agent on its
   own. Report only a vulnerability you have reproduced.
 
-Files written by the repository's own scripts or by its package managers are not reviewed
-line by line: the conformance vectors (`spec/vectors/`), the constraint models
-(`python/leastward/src/leastward/caveats/models.py`), the compression dictionaries
-(`spec/compression/`) and the lock files. Review the change to the script or the
-manifest, regenerate, and never edit the output by hand.
-
 The "Pull requests" section above lists what else a pull request needs.
+
+## Automatically generated files
+Files written by the repository's own scripts are not to be edited by hand nor reviewed
+line by line:
+- the conformance vectors (`spec/vectors/`),
+- the constraint models (`python/leastward/src/leastward/caveats/models.py`),
+- the compression dictionaries (`spec/compression/`),
+- the lock files.
+
+Review the change to the script or the manifest, regenerate, and never edit the output by hand.

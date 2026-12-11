@@ -1,6 +1,6 @@
 # Leastward benchmarks
 
-Three questions, measured without calling any model:
+Current project's benchmarks run procedurally without calling any model, and answer three principal questions:
 
 - **What does Leastward cost?** Time and token size of verification, authorization, writing and refusal in the core library: [overhead](overhead/README.md).
 - **How does it behave under load?** Calls refused for the time limit on a busy host or under a CPU quota, and what one token holder costs the gateway's other clients: [load](load/README.md).

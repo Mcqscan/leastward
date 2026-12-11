@@ -1,17 +1,16 @@
 # demo
 
-A local demo of Leastward, run with Docker Compose. An MCP (Model Context
-Protocol) client gets a [Biscuit](https://www.biscuitsec.org/) token from
+A local demo of Leastward, run with Docker Compose. An MCP client gets a [Biscuit](https://www.biscuitsec.org/) token from
 **the issuer**, after the user signs in at **Keycloak** and narrows the token on
-the consent page. It then calls a sample **notes** MCP server through
-**the gateway**, which checks every call against the token. A second notes
-server, **notes_2025**, has the same tools on an older protocol revision
-(2025-11-25), which the gateway translates to. A third, **notes_embedded**,
+the consent page. It then calls an example MCP server called **notes** through
+**the gateway**, which checks every call against the token. The second example
+server, **notes_2025**, has the same tools but uses an older MCP protocol revision
+(2025-11-25), which the gateway translates to. The third example server, **notes_embedded**,
 runs without a gateway: it checks the tokens itself (embedded mode) and keeps
 notes per user.
 
 Use it to try Leastward in a few minutes, to see how the parts are wired, and
-to check MCP clients (MCP Inspector, Claude Code, VS Code) against the real
+to check MCP clients (Claude Code, VS Code, MCP Inspector) against the real
 flow.
 
 > **Demo only.** Every secret here is a made-up, public value: the issuer's
