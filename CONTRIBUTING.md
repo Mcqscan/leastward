@@ -64,10 +64,10 @@ person who opens the pull request is its author, however it was written.
 - A person opens pull requests, issues and vulnerability reports, never an agent on its
   own. Report only a vulnerability you have reproduced.
 
-Files written by the repository's own scripts are not reviewed line by line: the
-conformance vectors (`spec/vectors/`), the constraint models
+Files written by the repository's own scripts or by its package managers are not reviewed
+line by line: the conformance vectors (`spec/vectors/`), the constraint models
 (`python/leastward/src/leastward/caveats/models.py`), the compression dictionaries
-(`spec/compression/`) and the lock files. Review the change to the script, regenerate,
-and never edit the output by hand.
+(`spec/compression/`) and the lock files. Review the change to the script or the
+manifest, regenerate, and never edit the output by hand.
 
 The pull request template lists the remaining requirements.
