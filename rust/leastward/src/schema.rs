@@ -603,29 +603,31 @@ fn collect_canonical_entries(
     path: &mut Vec<String>,
     keyed: &mut Vec<(String, String)>,
 ) -> Result<(), CanonicalJsonError> {
-    let mut child_list: Vec<(String, Option<&Value>)> = Vec::new();
+    // a step is None for a name holding a lone surrogate: an error only if
+    // its child makes an entry, as a child that is no object is skipped
+    let mut child_list: Vec<(Option<String>, Option<&Value>)> = Vec::new();
     if let Some(Value::Object(properties)) = get_member(members, "properties") {
         for (key, value) in properties {
-            if key.has_surrogate() {
-                return Err(CanonicalJsonError::Surrogate);
-            }
-            let mut step = String::new();
-            write_string(key.as_str(), &mut step);
+            let step = (!key.has_surrogate()).then(|| {
+                let mut step = String::new();
+                write_string(key.as_str(), &mut step);
+                step
+            });
             child_list.push((step, Some(value)));
         }
     }
     child_list.push((
-        "null".to_owned(),
+        Some("null".to_owned()),
         get_member(members, "additionalProperties"),
     ));
-    child_list.push(("0".to_owned(), get_member(members, "items")));
+    child_list.push((Some("0".to_owned()), get_member(members, "items")));
 
     for (step, child) in child_list {
         let child_members = match child {
             Some(Value::Object(child_members)) => child_members,
             _ => continue,
         };
-        path.push(step);
+        path.push(step.ok_or(CanonicalJsonError::Surrogate)?);
         let key = format!("[{}]", path.join(","));
         let mut entry = String::from("{");
         if let Some(Value::String(format)) = get_member(child_members, "format") {
@@ -728,6 +730,8 @@ mod tests {
                 "c": {"type": "array", "items": {"type": "object",
                 "additionalProperties": {"type": "number"}}}}}"#,
             r#"{"properties": {"x": {"format": 5}, "y": {"type": "bogus"}}}"#,
+            r#"{"properties": {"\ud835(": "object", "\udc00": 5, "y": {"type": "string"}}}"#,
+            r#"{"properties": {"x": {"description": "\ud800", "enum": ["\udfff"]}}}"#,
         ] {
             let normalized = normalize_uncached(&read(text));
             assert_eq!(

@@ -1,0 +1,60 @@
+{
+  "name": "hash_kept_by_skipped_surrogate_name",
+  "input": {
+    "schema": {
+      "type": "object",
+      "properties": {
+        "limit": {
+          "type": "integer",
+          "description": "page size",
+          "maximum": 100
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "open",
+            "closed"
+          ]
+        },
+        "when": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "\ud835(": "object"
+      },
+      "required": [
+        "limit"
+      ]
+    },
+    "edited_schema": {
+      "type": "object",
+      "properties": {
+        "limit": {
+          "type": "integer",
+          "description": "page size",
+          "maximum": 100
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "open",
+            "closed"
+          ]
+        },
+        "when": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "limit"
+      ]
+    }
+  },
+  "expected": {
+    "schema_hash": "3305dc4b2708a1d31e98bf3f9cb88ac3",
+    "edited_schema_hash": "3305dc4b2708a1d31e98bf3f9cb88ac3",
+    "same_hash": true
+  },
+  "notes": "A property whose schema is not an object is skipped by the summary, its name too: a name holding a lone surrogate, which has no canonical form, leaves the hash as it is."
+}
