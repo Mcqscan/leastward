@@ -48,9 +48,13 @@
 //!   the entries it spends (`budget::get_entry_list`); the binding spends
 //!   them and writes an exhausted budget's refusal with
 //!   `get_budget_denial`. Without a ledger, a budgeted tool's presence
-//!   check fails and the call is refused. An authority block stating
-//!   `lw:ledger` would pass every presence check: such a token is
-//!   rejected at verification (`ReservedPredicate`).
+//!   check fails and the call is refused.
+//! - Facts only the authorizer states (`mcp:*`, `time`, `lw:ledger`): an
+//!   authority block stating one, as a fact or a rule's head, would pass
+//!   the checks of appended blocks that read it, `lw:ledger` every
+//!   presence check of a budget. Verification rejects such a token
+//!   (`ReservedPredicate`), after the compiler version, reading the
+//!   lines of the block's rendered text (`check_reserved_predicates`).
 
 use std::time::Duration;
 
@@ -88,9 +92,13 @@ pub const OTHER_AUDIENCE_TEXT: &str = "token is for another server";
 pub const MALFORMED_TEXT: &str = "token is malformed or not signed by a trusted issuer";
 /// Why a token of an issuer not trusted for the server is rejected.
 pub const UNTRUSTED_ISSUER_TEXT: &str = "token issuer is not trusted for this server";
-/// Why a token whose authority block states `lw:ledger` is rejected.
-pub const RESERVED_PREDICATE_TEXT: &str = "token grant states lw:ledger, which only a server may; \
-                                           get a new token";
+/// Why a token whose authority block states a fact only the authorizer
+/// states is rejected; `{predicate}` is the predicate's name.
+pub const RESERVED_PREDICATE_TEXT: &str = "token grant states {predicate}, which only a server \
+                                           may; get a new token";
+/// The starts of a line of a block's rendered text that states a fact only
+/// the authorizer states, as a fact or a rule's head (section 7.1, step 5).
+const AUTHORIZER_LINE_START_LIST: [&str; 3] = ["mcp:", "time(", "lw:ledger("];
 /// Why a token holding an expression longer than `MAX_EXPRESSION_OPS` is
 /// rejected.
 pub const TOO_COSTLY_TEXT: &str = "the token's checks are too costly to evaluate; the token \
@@ -212,9 +220,9 @@ pub struct TokenError {
 }
 
 impl TokenError {
-    fn new(message: &str, rejection_class: RejectionClass) -> Self {
+    fn new(message: impl Into<String>, rejection_class: RejectionClass) -> Self {
         TokenError {
-            message: message.to_owned(),
+            message: message.into(),
             rejection_class: Some(rejection_class),
             token: None,
             issuer: None,
@@ -392,7 +400,8 @@ pub fn verify_authorization(
 /// is the time of the expiry check, as a Datalog date. Returns the token
 /// and the index of its issuer; a `ResourceError::Token`, or
 /// `ResourceError::Biscuit` when the token's blocks cannot be read or the
-/// query of the compiler version fails.
+/// query of the compiler version fails or the authority block cannot be
+/// printed.
 pub fn verify_token(
     text: &str,
     issuer_list: &[TrustedIssuer],
@@ -442,22 +451,49 @@ pub fn verify_token(
     }
 
     check_expiry(&token, now, resource).map_err(|error| attach(error, &token))?;
-    match check_compiler_version(&token).and_then(|()| check_reserved_predicates(&block_list)) {
+    match check_compiler_version(&token).and_then(|()| check_reserved_predicates(&token)) {
         Err(ResourceError::Token(error)) => Err(attach(error, &token).into()),
         Err(error) => Err(error),
         Ok(()) => Ok((token, issuer)),
     }
 }
 
-/// A `TokenError` if the authority block states `lw:ledger`, as a fact or
-/// a rule's head: it would pass the presence check of every budget.
-fn check_reserved_predicates(block_list: &[budget::BlockContent]) -> Result<(), ResourceError> {
-    if block_list.first().is_some_and(budget::states_ledger) {
-        return Err(
-            TokenError::new(RESERVED_PREDICATE_TEXT, RejectionClass::ReservedPredicate).into(),
-        );
+/// A `TokenError` if the authority block states a fact that only the
+/// authorizer states (the first table of section 2.2), as a fact or a
+/// rule's head: it would pass the checks of appended blocks that read it.
+///
+/// Read from the block's rendered text, which prints each statement on a
+/// line of its own, facts and rule heads at its start, checks after `check`
+/// or `reject`. A string holding a line break can add a matching line; only
+/// the block's writer can cause that refusal.
+fn check_reserved_predicates(token: &Biscuit) -> Result<(), ResourceError> {
+    let source = token
+        .print_block_source(0)
+        .map_err(ResourceError::Biscuit)?;
+    match find_authorizer_predicate(&source) {
+        Some(predicate) => {
+            let message = RESERVED_PREDICATE_TEXT.replace("{predicate}", predicate);
+            Err(TokenError::new(message, RejectionClass::ReservedPredicate).into())
+        }
+        None => Ok(()),
     }
-    Ok(())
+}
+
+/// The predicate of the first line of `source` that, leading spaces left
+/// aside, starts with one of `AUTHORIZER_LINE_START_LIST`.
+fn find_authorizer_predicate(source: &str) -> Option<&str> {
+    source.lines().find_map(|line| {
+        let line = line.trim_start_matches(' ');
+        AUTHORIZER_LINE_START_LIST
+            .iter()
+            .any(|start| line.starts_with(start))
+            .then(|| {
+                let end = line
+                    .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == ':'))
+                    .unwrap_or(line.len());
+                &line[..end]
+            })
+    })
 }
 
 /// Whether an expiry check of a verified token fails at `now`.
@@ -1427,6 +1463,32 @@ mod tests {
         assert_eq!(class_of(&["Bearer \u{1f} "]), malformed);
         // a known scheme in any case, then a token that does not decode
         assert_eq!(class_of(&[" BEARER abc\u{1c}"]), malformed);
+    }
+
+    #[test]
+    fn authorizer_predicates_are_found_at_the_start_of_a_line() {
+        let source = "lw:compiler(3);\nright(\"s\", \"t\");\n\
+                      check if lw:ledger(true);\ncheck if time($t), $t <= 2030-01-01T00:00:00Z;\n\
+                      reject if mcp:arg($p, $v);\ntimeout(1);\n";
+        assert_eq!(find_authorizer_predicate(source), None);
+        assert_eq!(
+            find_authorizer_predicate("lw:ledger(true) <- right($s, $t);\n"),
+            Some("lw:ledger")
+        );
+        assert_eq!(
+            find_authorizer_predicate("check if a(1);\nmcp:arg_container([\"a\"], \"object\");\n"),
+            Some("mcp:arg_container")
+        );
+        assert_eq!(
+            find_authorizer_predicate("time(2030-01-01T00:00:00Z);\n"),
+            Some("time")
+        );
+        // a string holding a line break, the next line indented
+        assert_eq!(
+            find_authorizer_predicate("note(\"a\n   mcp:tool(\");\n"),
+            Some("mcp:tool")
+        );
+        assert_eq!(find_authorizer_predicate("lw:ledger_x(1);\n"), None);
     }
 
     #[test]

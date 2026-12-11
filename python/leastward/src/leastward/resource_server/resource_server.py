@@ -109,7 +109,8 @@ LIMIT_REASON = _core.LIMIT_REASON
 TYPE_ERROR_REASON = _core.TYPE_ERROR_REASON
 # reason of a call holding a value of no JSON type
 NOT_JSON_REASON = _core.NOT_JSON_REASON
-# why a token whose authority block states lw:ledger is rejected
+# why a token whose authority block states a fact only the authorizer states
+# (mcp:*, time, lw:ledger) is rejected; {predicate} is the predicate's name
 RESERVED_PREDICATE_TEXT = _core.RESERVED_PREDICATE_TEXT
 # why a token holding an expression longer than MAX_EXPRESSION_OPS is rejected
 TOO_COSTLY_TEXT = _core.TOO_COSTLY_TEXT
@@ -180,8 +181,9 @@ class TokenError(Exception):
             `untrusted_issuer`, `expired`, `other_audience`,
             `outdated_compiler`, `too_costly` for an expression longer than
             `MAX_EXPRESSION_OPS`, `reserved_predicate` for an authority
-            block stating `lw:ledger`, which only a resource server keeping
-            a budget ledger may state; None for `MissingTokenError`.
+            block stating a fact that only the authorizer states (`mcp:*`,
+            `time`, `lw:ledger`), as a fact or a rule's head; None for
+            `MissingTokenError`.
         token (Biscuit | None): The token, once its signature is verified.
         issuer (TrustedIssuer | None): Its issuer, likewise.
     """
