@@ -8,10 +8,10 @@ description = "Core library of the Leastward profile"
 publish = false
 
 [dependencies]
-biscuit-auth = { version = "=6.0.0", features = ["pem"] }
+biscuit-auth = { version = "=7.0.0", features = ["pem"] }
 miniz_oxide = "=0.9.1"
-# the version biscuit-auth decodes its protobuf form with
-prost = "0.10"
+p256 = { version = "0.14", default-features = false, features = ["ecdsa", "pkcs8"] }
+p384 = { version = "0.14", default-features = false, features = ["ecdsa", "pkcs8"] }
 regex = "1.11.1"
 ryu = "1"
 schemars = "1"

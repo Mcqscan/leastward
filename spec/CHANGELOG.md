@@ -2,6 +2,17 @@
 
 Changes to the profile ([`profile.md`](profile.md)) and its conformance vectors ([`vectors/`](vectors/)), one section per version, newest first. Every change to a vector or a normative rule makes a new version (section 1.3 of the profile); corrections that change no rule are listed under the version they were made in, as "Editorial". Changes to the reference implementation are in the repository's own changelog.
 
+## 0.7.8 (2026-12-11)
+
+The reference moves to biscuit-rust 7.0.0, which renders blocks as 6.0.0 does. Budget keys no longer depend on which form of an ECDSA signature a token carries. No compiled text, compiler, projection or compressed form changes.
+
+- **Budget keys of ECDSA-signed blocks** (section 7.6): the revocation id in a key is taken in its low-s form when the block is signed with a P-256 or P-384 key. An ECDSA signature `(r, s)` also verifies as `(r, n − s)`, so the holder of a token could write the other form of its last block's signature and spend the budgets of that block a second time, against other keys: at most twice each limit. Ed25519 signatures, which the issuer writes, have one form; their keys do not change.
+- **Revocation ids of audit events** (section 10.2): one per block. biscuit-rust 7 lists, after them, the other form of each ECDSA block signature; events leave those out.
+- **Step limit** (section 7.5): the reference stops an authorization after 100,000 Datalog steps (`AUTHORIZER_MAX_STEPS`), a limit biscuit-rust 7 adds with a default of 1,000, which a call on a grant of 64 tools exceeds. Like the time limit, a deployment setting; an authorization it stops is denied with the text of section 8.4.
+- **Expression length** (sections 7.1, 7.5): unchanged; the reference counts operations with biscuit-rust 7's deserialization limit instead of its own reading of the token's binary form.
+- `emitter.profile` of audit events is `"0.7.8"`.
+- **Vectors**: 776 cases (`budget` 37, `audit` 51, the others unchanged); `vectors/VERSION` 0.7.8. Added: `budget/ecdsa_signed_block`, `budget/ecdsa_signature_flipped` (a token whose block 2 is signed with a P-256 key, and its copy with that signature in its other form: both have one key), `audit/call_ecdsa_signed_block`. The 48 earlier `audit` cases that expect an event change with `emitter.profile`.
+
 ## 0.7.7 (2026-12-11)
 
 Budget declarations state their block and are read from the authorization's facts, not from the token's bytes; ledger entries expire with the grant. The compiled text of budgets changes (a declaration has five terms); the compiler version stays 3, since no token is in circulation. No projection or compressed form changes.

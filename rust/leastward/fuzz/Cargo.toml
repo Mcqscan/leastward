@@ -9,7 +9,7 @@ publish = false
 cargo-fuzz = true
 
 [dependencies]
-biscuit-auth = "=6.0.0"
+biscuit-auth = "=7.0.0"
 leastward = { path = ".." }
 libfuzzer-sys = "0.4"
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }

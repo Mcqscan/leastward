@@ -21,14 +21,21 @@ Implementation details:
       file of a case is kept while its blocks are unchanged (`TokenStore`),
       and generating again changes no file unless a case, the
       implementation or the key changed.
+    - a caveat block of a token spec with `next_key` (`secp256r1`) makes the
+      next block signed with a new P-256 key; a spec with `flip_signature`
+      is the token of the same spec without it, the ECDSA signature of its
+      last block replaced by the other valid form, `(r, n - s)`, which
+      anyone holding the token can write (`flip_last_signature`).
     - compressed forms (`compressed`, not written: the kind of text) are
       written as `compressed_token` (`build_compressed_token`). As for
       tokens, a compressed form already in the file is kept: two
       compressors, or zlib versions, may write other streams for the same
       bytes, and the vectors compare what a stream decompresses to.
     - per family, `expected` is what `compute_<family>` returns
-      (`COMPUTE_BY_FAMILY`).
-    - `spec/vectors/VERSION` (`0.7.7`), the version of the frozen case list,
+      (`COMPUTE_BY_FAMILY`); `same_as` (not written), a case name and a key
+      of `expected`, says that the value must be the one of that earlier
+      case of the family.
+    - `spec/vectors/VERSION` (`0.7.8`), the version of the frozen case list,
       is written by hand, not by this script; section 1.3 of the profile
       says when it changes.
     - files of a family that are not in the case list are deleted; the
@@ -49,6 +56,7 @@ import copy
 import hashlib
 import json
 import re
+import secrets
 import subprocess
 import sys
 import zlib
@@ -180,6 +188,14 @@ def with_blocks(token, *block_list):
     token = copy.deepcopy(token)
     token["blocks"] += list(block_list)
     return token
+
+
+# a token whose block 2, a budget of calls, is signed with a P-256 key
+ECDSA_SIGNED_TOKEN = with_blocks(
+    get_grant([get_policy()]), {**get_caveat([get_policy()]), "next_key": "secp256r1"},
+    get_caveat([get_policy([{"type": "max_calls", "max": 5}])]))
+# the order n of the P-256 group
+P256_ORDER = int("ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551", 16)
 
 
 # ---------------------------------------------------------------- normalization
@@ -2632,6 +2648,16 @@ def get_budget_case_list():
     add("declaration_without_presence_check_no_ledger", holder_declaration, amount,
         "Without a ledger, no entry: only the presence check refuses budgeted calls.",
         "allowed", ledger=False)
+
+    # ECDSA signatures
+    add("ecdsa_signed_block", ECDSA_SIGNED_TOKEN, amount, "A holder's budget in block 2, "
+        "signed with a P-256 key (block 1 names a P-256 next key): its key holds block 2's "
+        "signature in its low-s form, whichever form the token carries.", "allowed")
+    add("ecdsa_signature_flipped", {**ECDSA_SIGNED_TOKEN, "flip_signature": True}, amount,
+        "The same token, block 2's signature replaced by its other valid form (r, n - s), "
+        "which anyone holding the token can write without a key: the entry has the key of "
+        "the original's, so both copies count against one total.", "allowed")
+    case_list[-1]["same_as"] = ("ecdsa_signed_block", "entries")
     return case_list
 
 
@@ -2948,6 +2974,10 @@ def get_audit_case_list():
              ledger=True, spent=[496000000])
     add_call("call_budget_negative", "A negative budgeted argument, refused before the "
              "ledger: cause budget.", budget, {"amount": -5}, {"cause": "budget"}, ledger=True)
+    add_call("call_ecdsa_signed_block", "A token whose block 2 is signed with a P-256 key: "
+             "one revocation id per block, Biscuit's alternate id of the ECDSA signature "
+             "left out.", ECDSA_SIGNED_TOKEN, {"amount": 5}, {"decision": "allow"},
+             hash_of='{"amount":5}', ledger=True)
     add_call("call_unrecognized_check", "A failed check no compiled shape matches: type "
              "other, no path; its message quotes it.",
              with_blocks(grant, {"source": 'check if mcp:arg(["count"], $v), $v < 3 '
@@ -3189,10 +3219,110 @@ def build_token(spec):
         token = build_grant_builder(spec["grant"]).build(PRIVATE_KEY)
     for block in spec["blocks"]:
         if "source" in block:
-            token = token.append(BlockBuilder(block["source"]))
+            builder = BlockBuilder(block["source"])
         else:
-            token = token.append(build_caveat_block(block["caveat"], token.block_count()))
+            builder = build_caveat_block(block["caveat"], token.block_count())
+        if block.get("next_key") == "secp256r1":
+            next_key = PrivateKey.from_bytes(secrets.token_bytes(32), Algorithm.Secp256r1)
+            token = token.append_with_key(builder, next_key)
+        else:
+            token = token.append(builder)
     return token
+
+
+def read_varint(data, offset):
+    """Return the protobuf varint at `offset` and the offset past it."""
+    value = shift = 0
+    while True:
+        byte = data[offset]
+        offset += 1
+        value |= (byte & 0x7F) << shift
+        shift += 7
+        if byte < 0x80:
+            return value, offset
+
+
+def write_varint(value):
+    data = bytearray()
+    while value >= 0x80:
+        data.append(value & 0x7F | 0x80)
+        value >>= 7
+    data.append(value)
+    return bytes(data)
+
+
+def read_field_list(data):
+    """Return the fields of a protobuf message: (number, wire type, value bytes).
+
+    Only the wire types of Biscuit's messages: varints, kept as written, and
+    length-delimited fields.
+    """
+    field_list = []
+    offset = 0
+    while offset < len(data):
+        key, offset = read_varint(data, offset)
+        number, wire_type = key >> 3, key & 7
+        if wire_type == 0:
+            start = offset
+            _, offset = read_varint(data, offset)
+            field_list.append((number, wire_type, data[start:offset]))
+        elif wire_type == 2:
+            length, offset = read_varint(data, offset)
+            field_list.append((number, wire_type, data[offset:offset + length]))
+            offset += length
+        else:
+            raise ValueError(f"wire type {wire_type}")
+
+    return field_list
+
+
+def write_field_list(field_list):
+    data = bytearray()
+    for number, wire_type, value in field_list:
+        data += write_varint(number << 3 | wire_type)
+        if wire_type == 2:
+            data += write_varint(len(value))
+        data += value
+
+    return bytes(data)
+
+
+def get_der_integer(value):
+    data = value.to_bytes((value.bit_length() + 7) // 8 or 1, "big")
+    if data[0] & 0x80:
+        data = b"\0" + data
+    return b"\x02" + bytes([len(data)]) + data
+
+
+def flip_signature(signature):
+    """Return the other valid form `(r, n - s)` of a P-256 signature in DER."""
+    if signature[0] != 0x30 or signature[1] != len(signature) - 2 or signature[2] != 0x02:
+        raise ValueError("not a DER signature")
+    r_length = signature[3]
+    r_data = signature[2:4 + r_length]
+    s = int.from_bytes(signature[6 + r_length:], "big")
+    body = r_data + get_der_integer(P256_ORDER - s)
+    return b"\x30" + bytes([len(body)]) + body
+
+
+def flip_last_signature(token_b64):
+    """Return the token with its last block's P-256 signature in the other form.
+
+    Biscuit's protobuf form: the authority block is field 2 of the token,
+    the other blocks field 3; the signature is field 3 of a block.
+    """
+    data = base64.urlsafe_b64decode(token_b64 + "=" * (-len(token_b64) % 4))
+    field_list = read_field_list(data)
+    index = max(index for index, (number, _, _) in enumerate(field_list) if number in (2, 3))
+    number, wire_type, block_data = field_list[index]
+    block_field_list = [(block_number, block_wire_type,
+                         flip_signature(value) if block_number == 3 else value)
+                        for block_number, block_wire_type, value in read_field_list(block_data)]
+    field_list[index] = (number, wire_type, write_field_list(block_field_list))
+    flipped = load_token(base64.urlsafe_b64encode(write_field_list(field_list)).decode())
+    if flipped.revocation_ids[-1] == load_token(token_b64).revocation_ids[-1]:
+        raise AssertionError("the flipped signature is the original")
+    return flipped.to_base64()
 
 
 def get_block_source_list(token):
@@ -3212,6 +3342,11 @@ class TokenStore:
 
     def get(self, spec, old_input):
         """Return (token base64, block sources) for a spec."""
+        if spec.get("flip_signature"):
+            base_spec = {key: value for key, value in spec.items() if key != "flip_signature"}
+            token_b64, source_list = self.get(base_spec, None)
+            return flip_last_signature(token_b64), source_list
+
         key = json.dumps(spec, sort_keys=True)
         source_list = get_block_source_list(build_token(spec))
         old_token = (old_input or {}).get("token")
@@ -3785,6 +3920,7 @@ def generate_file_text_by_path():
     token_store = TokenStore()
     for family in FAMILY_LIST:
         name_set = set()
+        expected_by_name = {}
         for case in CASE_LIST_BY_FAMILY[family]():
             name = case["name"]
             if name in name_set:
@@ -3809,6 +3945,11 @@ def generate_file_text_by_path():
                 if expected.get(key) != value:
                     raise AssertionError(f"{family}/{name}: {key} is {expected.get(key)!r}, "
                                          f"expected {value!r}")
+            if "same_as" in case:
+                other_name, key = case["same_as"]
+                if expected.get(key) != expected_by_name[other_name].get(key):
+                    raise AssertionError(f"{family}/{name}: {key} is not that of {other_name}")
+            expected_by_name[name] = expected
 
             text_by_path[path] = to_text({"name": name, "input": case_input,
                                           "expected": expected, "notes": case["notes"]})

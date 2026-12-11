@@ -262,13 +262,12 @@ fn schema_list(input: &Value) -> Vec<ToolSchema> {
     schema_list
 }
 
-fn key_pair() -> biscuit_auth::KeyPair {
-    let private = biscuit_auth::PrivateKey::from_bytes(
+fn key_pair() -> biscuit_auth::PrivateKey {
+    biscuit_auth::PrivateKey::from_bytes(
         &key_bytes("private_key"),
         biscuit_auth::builder::Algorithm::Ed25519,
     )
-    .unwrap();
-    biscuit_auth::KeyPair::from(&private)
+    .unwrap()
 }
 
 /// The token holding the compiled block of a compilation input, and the

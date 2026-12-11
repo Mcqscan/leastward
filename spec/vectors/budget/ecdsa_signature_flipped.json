@@ -1,0 +1,113 @@
+{
+  "name": "ecdsa_signature_flipped",
+  "input": {
+    "token": "EpEDCqYCCgtsdzpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2NoZW1hCgF0CgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgDIgkKBwiACBICEAMiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIYIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnMigKJgoCCBsSBwgFEgMIhwgaFwoFCgMIhwgKCAoGIICcuNgGCgQaAggCMhAKDgoCCBsSCAiICBIDGIkIEiQIABIg0DuYPffe2RdlKUj9S2TyGJPqig4J9xJt99wAp8QIt6AaQGWdDcOsXrVOm5ltbvTZzXtE5tm2LNRsLI1VRm6PhFIfLXEhgpqm7YHiv_CCMQ_qQ9LscwWH2f-Ncm2ET01RZw0awQEKVBgDMiUKIwoCCBsSCAiECBIDCIUIGhMKBQoDCIUICgQKAhACCgQaAggDMikKJwoCCBsSIQiGCBIDGIIIEgMYgwgSEioQyluG8ZytT7caX7hwjPB55xIlCAESIQKOQoYlLBTC9JjbmVldJeOcjohqZzm-Ze5XjTAdornlXxpADnoN4rzZjRbhMi6nrIu1X4TLAhzTBPN9X6Z_8Cfsz5xIZvLzvyWL9S7ldSLO0sgDDMUy51H6fQfstmWp_pC5BSgBGp0DCqkCCglsdzpidWRnZXQKBWNhbGxzCgptY3A6c2VydmVyCgFzCghtY3A6dG9vbAoJbHc6bGVkZ2VyCgttY3A6bGlzdGluZxgGIhwKGgiKCBICEAISAxiCCBIDGIMIEgMYiwgSAhAFMiUKIwoCCBsSCAiECBIDCIUIGhMKBQoDCIUICgQKAhACCgQaAggDMikKJwoCCBsSIQiGCBIDGIIIEgMYgwgSEioQyluG8ZytT7caX7hwjPB55zJyClIKAggbEggIjAgSAwiNCBIICI4IEgMIhwgaOAoFCgMIjQgKBQoDGIIICgQaAggWChYiFBIFCgMIhwgSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBCg0KAggbEgcIjwgSAjABCg0KAggbEgcIkAgSAjABEiQIABIgSkcFX0iU1IyYCEHpYWhkV_lW_nIgkV-NskRoe3MZMrAaRzBFAiB_a2cQN2VW0slCwyJTwe7fulM67Bjx-_nfBbx4U3xC8AIhAJ49ufp8pHo4GpNTl2iV_lUJ8c7m4g23WCDy80CG8yEWKAEiIgogynB-sH_mCnhQhcSvbdtYc2X3MMWK_E3mEIL2jP3FHLQ=",
+    "blocks": [
+      "lw:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
+      "check if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\n",
+      "lw:budget(2, \"example\", \"tool\", \"calls\", 5);\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or lw:ledger(true) or mcp:listing(true);\n"
+    ],
+    "server": "example",
+    "tool": "tool",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "free text"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "open",
+            "closed",
+            "shipped"
+          ]
+        },
+        "count": {
+          "type": "integer"
+        },
+        "amount": {
+          "type": "number"
+        },
+        "flag": {
+          "type": "boolean"
+        },
+        "when": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "to": {
+          "type": "string",
+          "format": "email"
+        },
+        "url": {
+          "type": "string",
+          "format": "uri"
+        },
+        "file": {
+          "type": "string"
+        },
+        "branch": {
+          "type": "string"
+        },
+        "strings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "numbers": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "filter": {
+          "type": "object",
+          "properties": {
+            "limit": {
+              "type": "integer"
+            },
+            "region": {
+              "type": "string"
+            }
+          }
+        },
+        "page": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "text"
+      ]
+    },
+    "arguments": {
+      "amount": 12.5
+    },
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp",
+    "ledger": true
+  },
+  "expected": {
+    "outcome": "allowed",
+    "entries": [
+      {
+        "block": 2,
+        "key": "[\"304402207f6b6710376556d2c942c32253c1eedfba533aec18f1fbf9df05bc78537c42f0022061c24604835b85c8e56cac68976a01aab2f52bc6c509e72cd2c6d7827570043b\",\"example\",\"tool\",\"calls\"]",
+        "amount": 1,
+        "limit": 5,
+        "expires_at": "2026-12-01T00:00:00Z"
+      }
+    ]
+  },
+  "notes": "The same token, block 2's signature replaced by its other valid form (r, n - s), which anyone holding the token can write without a key: the entry has the key of the original's, so both copies count against one total."
+}

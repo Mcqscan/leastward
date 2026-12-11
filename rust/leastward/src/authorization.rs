@@ -26,6 +26,9 @@ use crate::schema;
 pub const MIN_COMPILER_VERSION: i64 = 3;
 /// The default time limit of an authorization.
 pub const AUTHORIZER_MAX_TIME: Duration = Duration::from_millis(20);
+/// The most Datalog steps an authorizer takes over all its runs and
+/// queries (section 7.5): about 2.4 times the most a compiled token takes.
+pub const AUTHORIZER_MAX_STEPS: u64 = 100_000;
 
 /// Where a failed check comes from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -123,7 +126,8 @@ pub fn get_authorizer_check_list(
 }
 
 /// An authorizer builder with the facts, checks and policies, its time
-/// limit `max_time` (None: `AUTHORIZER_MAX_TIME`), other limits Biscuit's.
+/// limit `max_time` (None: `AUTHORIZER_MAX_TIME`), its step limit
+/// `AUTHORIZER_MAX_STEPS`, other limits Biscuit's.
 pub fn build_authorizer_builder(
     fact_list: Vec<Fact>,
     policy_list: Vec<Policy>,
@@ -133,6 +137,7 @@ pub fn build_authorizer_builder(
     let mut builder = AuthorizerBuilder::new();
     let mut limits = builder.limits().clone();
     limits.max_time = max_time.unwrap_or(AUTHORIZER_MAX_TIME);
+    limits.max_steps = AUTHORIZER_MAX_STEPS;
     builder = builder.set_limits(limits);
     for fact in fact_list {
         builder = builder.fact(fact).expect("fact of terms");
