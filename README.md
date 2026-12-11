@@ -165,9 +165,9 @@ The conformance vectors and the tests check that an implementation follows the p
   <img src="assets/funding/hyperopenx.png" alt="Hyper Open X" height="50">
 </p>
 
-Leastward is part of the *AgentDiet* project, a laureate of the second open call of [Hyper Open X](https://hyperopenx.fr/). This project was funded by the French Government as part of the France 2030 plan operated by Cap Digital, and by the European Union – NextGenerationEU.
+Leastward is part of the *AgentDiet* project, a laureate of the second open call of [Hyper Open X](https://hyperopenx.fr/). This project was funded as part of the France 2030 plan operated by Cap Digital and as part of NextGenerationEU program.
 
-Leastward fait partie du projet *AgentDiet*, lauréat du deuxième appel à projets de [Hyper Open X](https://hyperopenx.fr/). Ce projet a été financé par le Gouvernement dans le cadre du plan France 2030 opéré par Cap Digital, et par l'Union européenne – NextGenerationEU.
+Leastward fait partie du projet *AgentDiet*, lauréat du deuxième appel à projets de [Hyper Open X](https://hyperopenx.fr/). Ce projet a été financé dans le cadre du plan France 2030 opéré par Cap Digital et de programme NextGenerationEU.
 
 ## Trademark
 
