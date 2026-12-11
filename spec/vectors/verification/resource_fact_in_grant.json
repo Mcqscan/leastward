@@ -1,0 +1,18 @@
+{
+  "name": "resource_fact_in_grant",
+  "input": {
+    "token": "EtwBCnIKC2x3OmNvbXBpbGVyCgdleGFtcGxlCgR0b29sCgxtY3A6cmVzb3VyY2UKHWh0dHBzOi8vb3RoZXIuZXhhbXBsZS5jb20vbWNwGAMiCQoHCIAIEgIQAyIOCgwIBBIDGIEIEgMYgggiCgoICIMIEgMYhAgSJAgAEiA_viouxck1BL1UUiSw_JfrivW7de8dAiOaT4jtijJP0RpAoqCIu_1ZJgpgeNdhEMf9xLROwX22vzIcW4WPRPQ8nrbWizP7lU_09_RRhvlS6-mSmut-CNH1GzI2iVZhP03nCCIiCiBmek9pQRMRUB9p3pLNPo859oMfU4niuTm2HyRUjMd7Yg==",
+    "blocks": [
+      "lw:compiler(3);\nright(\"example\", \"tool\");\nmcp:resource(\"https://other.example.com/mcp\");\n"
+    ],
+    "operation": "verify_token",
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp"
+  },
+  "expected": {
+    "outcome": "token_error",
+    "class": "reserved_predicate",
+    "reason": "token grant states mcp:resource, which only a server may; get a new token"
+  },
+  "notes": "Only the authorizer states mcp:resource: stated by the authority block, visible to every block, it would pass the audience check of an appended block. A token error, as for lw:ledger."
+}

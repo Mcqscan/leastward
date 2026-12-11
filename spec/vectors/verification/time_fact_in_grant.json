@@ -1,0 +1,18 @@
+{
+  "name": "time_fact_in_grant",
+  "input": {
+    "token": "ErEBCkcKC2x3OmNvbXBpbGVyCgdleGFtcGxlCgR0b29sGAMiCQoHCIAIEgIQAyIOCgwIBBIDGIEIEgMYgggiDAoKCAUSBiCA8tbKBhIkCAASINYmEqMNsqXN2tbdo7tpdekf6c-Tl-WI2cXt3mCjBTTnGkCKZPJS0heCWiqEWavHivvWS8rsyu5LG0ekKU_vdQpSipWc4eYeknkkINmwi2bceIUwb4Jx_Ajr1cbtLsrAi-MMIiIKIHf0CIs82FbME9tsVihDoojXuP4m6s7rd07TbisCa-bv",
+    "blocks": [
+      "lw:compiler(3);\nright(\"example\", \"tool\");\ntime(2026-01-01T00:00:00Z);\n"
+    ],
+    "operation": "verify_token",
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp"
+  },
+  "expected": {
+    "outcome": "token_error",
+    "class": "reserved_predicate",
+    "reason": "token grant states time, which only a server may; get a new token"
+  },
+  "notes": "Only the authorizer states time: stated by the authority block, visible to every block, it would pass the expiry check of an appended block. A token error, as for lw:ledger."
+}

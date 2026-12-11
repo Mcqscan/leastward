@@ -1,0 +1,18 @@
+{
+  "name": "server_fact_in_grant",
+  "input": {
+    "token": "EsIBClgKC2x3OmNvbXBpbGVyCgdleGFtcGxlCgR0b29sCgptY3A6c2VydmVyCgVvdGhlchgDIgkKBwiACBICEAMiDgoMCAQSAxiBCBIDGIIIIgoKCAiDCBIDGIQIEiQIABIg3kolUl0_qxrYCKTERjnnj9Sumhuxle64v3rLMeOqRkgaQISixi0YXJt1wff_3mXDq1RiNDJt0bbGDP-iJkdp7qJlsrD6-C2fZVvr4NI6B6YemG1btjJx-eqvHn65hZ2oNQoiIgogERNPq3QR1MIJbsMFDL7KT6ER1wDFEN4Vf5_HC9qfgxs=",
+    "blocks": [
+      "lw:compiler(3);\nright(\"example\", \"tool\");\nmcp:server(\"other\");\n"
+    ],
+    "operation": "verify_token",
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp"
+  },
+  "expected": {
+    "outcome": "token_error",
+    "class": "reserved_predicate",
+    "reason": "token grant states mcp:server, which only a server may; get a new token"
+  },
+  "notes": "Only the authorizer states mcp:server: stated by the authority block, visible to every block, it would pass a check of an appended block on the called server. A token error, as for lw:ledger."
+}

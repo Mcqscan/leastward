@@ -299,6 +299,20 @@ def render_compression(result):
     ])
 
 
+def render_grant_text(result):
+    row_list = []
+    for row in result["measures"]["grant_text"]:
+        source_us = row["timings"]["block_source"]["median_us"]
+        verify_us = row["timings"]["verify_token"]["median_us"]
+        row_list.append([f"{row['count']} {GRID_LABEL_BY_NAME[row['grid']]}",
+                         row["size"]["bytes"], row["authority_text_bytes"],
+                         format_time(row["timings"]["block_source"]),
+                         format_time(row["timings"]["verify_token"]),
+                         f"{100 * source_us / verify_us:.1f}%"])
+    return make_table(["grant", "token", "authority block's text", "`block_source(0)`",
+                       "`rs.verify_token`", "share"], row_list)
+
+
 def render_refusal(result):
     table_row_list = [[row["failed"], row["reason_length"], format_time(row["timings"]["reason"])]
                       for row in result["measures"]["refusal"]]
@@ -372,6 +386,7 @@ def render_tables(result):
         ("Writing", render_writing),
         ("Token size against constraints", render_size),
         ("Compression (blocks and tools grids, AgentDojo tools)", render_compression),
+        ("Authority block's text at verification", render_grant_text),
         ("Refusal reason", render_refusal),
         ("Listing", render_listing),
         ("Cost model", render_cost_model),

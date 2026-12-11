@@ -15459,6 +15459,76 @@
     },
     "fresh_dictionary_bytes": 3529
    }
+  ],
+  "grant_text": [
+   {
+    "grid": "tools",
+    "count": 256,
+    "authority_text_bytes": 101125,
+    "timings": {
+     "block_source": {
+      "median_us": 2278.598101111129,
+      "q1_us": 2252.6359258336015,
+      "q3_us": 2399.584074737504,
+      "min_us": 2225.103099772241,
+      "max_us": 2679.0231495397165,
+      "number": 20,
+      "repeat": 11
+     },
+     "verify_token": {
+      "median_us": 17883.54100426659,
+      "q1_us": 17840.366903692484,
+      "q3_us": 17893.79769761581,
+      "min_us": 17785.792000358924,
+      "max_us": 17941.168998368084,
+      "number": 5,
+      "repeat": 11
+     }
+    },
+    "size": {
+     "bytes": 102240,
+     "base64": 136320,
+     "header_line": 136342,
+     "over_header_limit": true,
+     "compressed_bytes": 5026,
+     "compressed_header_line": 6744,
+     "compressed_over_header_limit": false
+    }
+   },
+   {
+    "grid": "agentdojo",
+    "count": 74,
+    "authority_text_bytes": 23850,
+    "timings": {
+     "block_source": {
+      "median_us": 427.1743749268353,
+      "q1_us": 412.1333074726863,
+      "q3_us": 433.8743550761137,
+      "min_us": 410.3442899941001,
+      "max_us": 445.055184973171,
+      "number": 200,
+      "repeat": 11
+     },
+     "verify_token": {
+      "median_us": 2634.132000093814,
+      "q1_us": 2632.05610026489,
+      "q3_us": 2635.580899368506,
+      "min_us": 2628.5099491360597,
+      "max_us": 2642.0189504278824,
+      "number": 20,
+      "repeat": 11
+     }
+    },
+    "size": {
+     "bytes": 15808,
+     "base64": 21080,
+     "header_line": 21102,
+     "over_header_limit": true,
+     "compressed_bytes": 3646,
+     "compressed_header_line": 4904,
+     "compressed_over_header_limit": false
+    }
+   }
   ]
  },
  "cost_model": {
@@ -15580,5 +15650,44 @@
    "count": 1
   },
   "stale": false
- }
+ },
+ "reruns": [
+  {
+   "measures": [
+    "grant_text"
+   ],
+   "metadata": {
+    "machine": {
+     "name": "laptop-i7-10750h",
+     "cpu": "Intel(R) Core(TM) i7-10750H CPU @ 2.60GHz",
+     "logical_cpus": 12,
+     "memory_bytes": 16589275136,
+     "cpu_governor": "powersave"
+    },
+    "os": {
+     "platform": "Linux-6.8.0-155-generic-x86_64-with-glibc2.39",
+     "system": "Linux",
+     "release": "6.8.0-155-generic"
+    },
+    "python": {
+     "implementation": "CPython",
+     "version": "3.11.13"
+    },
+    "versions": {
+     "leastward": "0.7.1",
+     "biscuit_rust": "6.0.0"
+    },
+    "git": {
+     "commit": "5542682eb138a27949ccf5e6fd96444f04f025ac",
+     "dirty": false
+    },
+    "date": "2026-12-11T12:11:24+00:00",
+    "settings": {
+     "repeat": 11,
+     "min_time": 0.05,
+     "number": null
+    }
+   }
+  }
+ ]
 }

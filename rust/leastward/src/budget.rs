@@ -26,7 +26,7 @@
 //!   spends them all or none, and `get_budget_denial` writes the refusal of
 //!   an exhausted entry from the ledger's answer.
 
-use biscuit_auth::builder::{Convert, Fact, Rule, Term};
+use biscuit_auth::builder::{Convert, Fact, Term};
 use biscuit_auth::datalog::{self, Op, SymbolTable};
 use biscuit_auth::error::{Format, Token};
 use biscuit_auth::format::{convert, schema as proto};
@@ -51,8 +51,6 @@ pub const LEDGER_UNAVAILABLE_REASON: &str = "this server cannot count the token'
 #[derive(Clone, Debug, Default)]
 pub struct BlockContent {
     pub fact_list: Vec<Fact>,
-    /// The predicate names of its rules' heads.
-    pub rule_head_list: Vec<String>,
     /// Its earliest expiry check, as a Datalog date.
     pub expires_at: Option<u64>,
     /// The operations of its longest expression (`count_operations`), in
@@ -137,11 +135,6 @@ pub fn read_block_list(token: &Biscuit) -> Result<Vec<BlockContent>, Token> {
             .iter()
             .map(|fact| Fact::convert_from(fact, table))
             .collect::<Result<Vec<_>, _>>()?;
-        let rule_head_list = written
-            .rules
-            .iter()
-            .map(|rule| Rule::convert_from(rule, table).map(|rule| rule.head.name))
-            .collect::<Result<Vec<_>, _>>()?;
         let expires_at = written
             .checks
             .iter()
@@ -150,7 +143,6 @@ pub fn read_block_list(token: &Biscuit) -> Result<Vec<BlockContent>, Token> {
             .min();
         content_list.push(BlockContent {
             fact_list,
-            rule_head_list,
             expires_at,
             longest_expression,
         });
@@ -195,18 +187,6 @@ fn get_expiry(source: &str) -> Option<u64> {
     }
     let (_, text) = source.rsplit_once(" <= ")?;
     date::parse_datalog_date(text).ok()
-}
-
-/// Whether a block states `lw:ledger`, as a fact or a rule's head.
-pub fn states_ledger(block: &BlockContent) -> bool {
-    block
-        .fact_list
-        .iter()
-        .any(|fact| fact.predicate.name == compiler::LEDGER_FACT_PREDICATE)
-        || block
-            .rule_head_list
-            .iter()
-            .any(|name| name == compiler::LEDGER_FACT_PREDICATE)
 }
 
 /// A declared path: a key and index array, or `calls`.
