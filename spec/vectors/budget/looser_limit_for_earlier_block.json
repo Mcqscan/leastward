@@ -1,0 +1,112 @@
+{
+  "name": "looser_limit_for_earlier_block",
+  "input": {
+    "token": "EugECvsDCgtsdzpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKCWx3OmJ1ZGdldAoFY2FsbHMKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2NoZW1hCgptY3A6c2VydmVyCgFzCghtY3A6dG9vbAoBdAoJbHc6bGVkZ2VyCgttY3A6bGlzdGluZwoMbWNwOnJlc291cmNlChtodHRwczovL21jcC5leGFtcGxlLmNvbS9tY3AYBiIJCgcIgAgSAhADIgkKBwgKEgMYgQgiDgoMCAQSAxiCCBIDGIMIIhwKGgiECBICEAASAxiCCBIDGIMIEgMYhQgSAhADMiUKIwoCCBsSCAiGCBIDCIcIGhMKBQoDCIcICgQKAhACCgQaAggDMikKJwoCCBsSIQiICBIDGIIIEgMYgwgSEioQyluG8ZytT7caX7hwjPB55zJyClIKAggbEggIiQgSAwiKCBIICIsIEgMIjAgaOAoFCgMIiggKBQoDGIIICgQaAggWChYiFBIFCgMIjAgSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBCg0KAggbEgcIjQgSAjABCg0KAggbEgcIjggSAjABMigKJgoCCBsSBwgFEgMIjAgaFwoFCgMIjAgKCAoGIICcuNgGCgQaAggCMhAKDgoCCBsSCAiPCBIDGJAIEiQIABIg4bNhJcqmnZfj3syWeDrh1QG75x211WLNjreykY4VpV8aQKePesjbDcf3Gk_DjzoFgVuOumHAxfp-GCYbXkRP95jNfOLAiyLvmkbWxWItZy-qW4iBIMKF3NbwKX29LwwTbQUoARqMAQogGAMiHAoaCIQIEgIQABIDGIIIEgMYgwgSAxiFCBICEGQSJAgAEiA2NNhgtoK4NqjqHJm3DrAmfTsyU_u4kkP8Vs49GK3OiBpAXnLuXOUCrTbsZGdza4GunRLFwwWZP_wnOU4Q2cw2mTaVVxoXTVEsWD31136_XSyM0znY_vLXnK7JIx5q9_ywDygBIiIKIFdbdnh8ndJocdOrMT8otuYlrn6FejHwb94FglZQnLFA",
+    "blocks": [
+      "lw:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\nlw:budget(0, \"example\", \"tool\", \"calls\", 3);\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or lw:ledger(true) or mcp:listing(true);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
+      "lw:budget(0, \"example\", \"tool\", \"calls\", 100);\n"
+    ],
+    "server": "example",
+    "tool": "tool",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "free text"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "open",
+            "closed",
+            "shipped"
+          ]
+        },
+        "count": {
+          "type": "integer"
+        },
+        "amount": {
+          "type": "number"
+        },
+        "flag": {
+          "type": "boolean"
+        },
+        "when": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "to": {
+          "type": "string",
+          "format": "email"
+        },
+        "url": {
+          "type": "string",
+          "format": "uri"
+        },
+        "file": {
+          "type": "string"
+        },
+        "branch": {
+          "type": "string"
+        },
+        "strings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "numbers": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "filter": {
+          "type": "object",
+          "properties": {
+            "limit": {
+              "type": "integer"
+            },
+            "region": {
+              "type": "string"
+            }
+          }
+        },
+        "page": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "text"
+      ]
+    },
+    "arguments": {
+      "amount": 12.5
+    },
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp",
+    "ledger": true
+  },
+  "expected": {
+    "outcome": "allowed",
+    "entries": [
+      {
+        "block": 0,
+        "key": "[\"a78f7ac8db0dc7f71a4fc38f3a05815b8eba61c0c5fa7e18261b5e444ff798cd7ce2c08b22ef9a46d6c5622d672faa5b888120c285dcd6f0297dbd2f0c136d05\",\"example\",\"tool\",\"calls\"]",
+        "amount": 1,
+        "limit": 3,
+        "expires_at": "2026-12-01T00:00:00Z"
+      }
+    ]
+  },
+  "notes": "A holder's block stating the grant's block and a looser limit: one entry, the grant's key and the smallest limit. A block naming another can only tighten."
+}

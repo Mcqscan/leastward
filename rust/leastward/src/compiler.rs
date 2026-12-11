@@ -19,8 +19,10 @@
 //! cost of the block, then the expiry.
 //!
 //! Budgets (`total_at_most`, `max_calls`) compile to a declaration, the
-//! fact `lw:budget(S, T, PATH, MAX)` (`PATH` the string `calls` for
-//! `max_calls`, `MAX` converted as a bound is), and conditions: the first
+//! fact `lw:budget(I, S, T, PATH, MAX)` (`I` the index the block has in
+//! its token, 0 for a grant block and given by the caller for a caveat
+//! block, `PATH` the string `calls` for `max_calls`, `MAX` converted as a
+//! bound is), and conditions: the first
 //! budget of a policy writes the ledger presence check (`lw:ledger(true)`,
 //! which only an authorizer keeping a budget ledger states), and a required
 //! `total_at_most` the presence of its argument. No check reads a total:
@@ -1192,14 +1194,18 @@ fn get_check_list(block: &CheckedBlock) -> Vec<Check> {
 }
 
 /// The budget declarations of a checked block, in policy order:
-/// `lw:budget(S, T, PATH, MAX)`.
-pub fn get_budget_fact_list(block: &CheckedBlock) -> Vec<biscuit_auth::builder::Fact> {
+/// `lw:budget(I, S, T, PATH, MAX)`, `I` the block's index in its token.
+pub fn get_budget_fact_list(
+    block: &CheckedBlock,
+    block_index: u32,
+) -> Vec<biscuit_auth::builder::Fact> {
     let mut fact_list = Vec::new();
     for policy in &block.policy_list {
         for (path, max) in &policy.budget_list {
             fact_list.push(projection::make_fact(
                 BUDGET_PREDICATE,
                 vec![
+                    Term::Integer(i64::from(block_index)),
                     Term::Str(policy.server.clone()),
                     Term::Str(policy.tool.clone()),
                     path.clone(),
@@ -1214,14 +1220,36 @@ pub fn get_budget_fact_list(block: &CheckedBlock) -> Vec<biscuit_auth::builder::
 /// Compiles policies into an attenuation block, which any holder can
 /// append; tools without a policy are denied by it. Its budgets limit the
 /// calls made through it and through the tokens narrowed from it.
+///
+/// `block_index` is the index the block will have in its token (the
+/// token's block count before it is appended), written in its budget
+/// declarations: required when a policy holds a budget (`block_index`
+/// refusal, after every other), ignored otherwise.
 pub fn compile_caveat_block(
     policy_list: &[ToolPolicy],
     schema_list: &[ToolSchema],
     expires_at: Option<&DateTime>,
+    block_index: Option<u32>,
 ) -> Result<BlockBuilder, PolicyError> {
     let block = check_block(policy_list, schema_list, expires_at, &BlockKind::Caveat)?;
+    let has_budget = block
+        .policy_list
+        .iter()
+        .any(|policy| !policy.budget_list.is_empty());
+    let block_index = match block_index {
+        Some(block_index) => block_index,
+        None if has_budget => {
+            return Err(PolicyError::new(
+                PolicyCode::BlockIndex,
+                "a caveat block declaring a budget needs the index it will have in its token \
+                 (its block count)",
+            ))
+        }
+        None => 0,
+    };
+
     let mut builder = BlockBuilder::new();
-    for fact in get_budget_fact_list(&block) {
+    for fact in get_budget_fact_list(&block, block_index) {
         builder = builder.fact(fact).expect("compiled fact");
     }
     for check in get_check_list(&block) {
@@ -1265,7 +1293,7 @@ pub fn compile_grant_block(
             ],
         ));
     }
-    fact_list.extend(get_budget_fact_list(&block));
+    fact_list.extend(get_budget_fact_list(&block, 0));
 
     let mut builder = BiscuitBuilder::new();
     for fact in fact_list {

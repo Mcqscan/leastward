@@ -1,9 +1,9 @@
 {
   "name": "unreadable_limit",
   "input": {
-    "token": "EtoBCnAKC2x3OmNvbXBpbGVyCgdleGFtcGxlCgR0b29sCglsdzpidWRnZXQKBmFtb3VudAoDNTAwGAMiCQoHCIAIEgIQAyIOCgwIBBIDGIEIEgMYgggiHQobCIMIEgMYgQgSAxiCCBIHSgUKAxiECBIDGIUIEiQIABIgiYc2yNQMU0IZhK9rYvwuCfPrXf2Y_atLXR3aSmKnOGoaQPjZ-d3Wq9s_1xB-08NNvtCDBWiVi_ZeVotnEdVvpg8DlmBdX-m9qVu9UVYN2CVKfnevvM_bZvYNVcNzV_3cqAYiIgogarQZoAyJVvawSJf-ESmH2_PvirRkxGUXUeyt42Czzbg=",
+    "token": "Et4BCnQKC2x3OmNvbXBpbGVyCgdleGFtcGxlCgR0b29sCglsdzpidWRnZXQKBmFtb3VudAoDNTAwGAMiCQoHCIAIEgIQAyIOCgwIBBIDGIEIEgMYgggiIQofCIMIEgIQABIDGIEIEgMYgggSB0oFCgMYhAgSAxiFCBIkCAASIKzCPo9bF1FfcZf0jGJzF9AuTyAvDlDrvAUBejY3WzWGGkCSIoS8iclewL34sbsOjI7gUKTKCczFp_yd2kcnL322mi-WG5DIrISi6yw76jZMxRuwskgmd6qMXbsgqZ3i1FIHIiIKIIXoLXYLGxelKMtoeJ3oTNT7AZ8rtlWZhp8xw_hiebXH",
     "blocks": [
-      "lw:compiler(3);\nright(\"example\", \"tool\");\nlw:budget(\"example\", \"tool\", [\"amount\"], \"500\");\n"
+      "lw:compiler(3);\nright(\"example\", \"tool\");\nlw:budget(0, \"example\", \"tool\", [\"amount\"], \"500\");\n"
     ],
     "server": "example",
     "tool": "tool",

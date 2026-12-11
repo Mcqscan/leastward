@@ -30,11 +30,13 @@ Implementation details:
       - compilation: policies parsed from their JSON form, compiled into a
         grant block (signed with the test key, plus the audience check of
         `cv.get_resource_check` when `resource` is set) or a caveat block
-        (appended to a token with an empty authority block); the
+        (appended to a token with an empty authority block, compiled for
+        its index 1, or for none when `block_index` is `null`); the
         `block_source` of that block equals `expected.block_source`, and
         each of its statements (split by `ts.get_block_statement_list`)
-        reads back (`decompiler.recognize_check` with the input's schemas,
-        as JSON as for decompilation) as the entry of `expected.recognized`
+        reads back (`decompiler.recognize_check` with the input's schemas
+        and the block's index, as JSON as for decompilation) as the entry
+        of `expected.recognized`
         at the same index, `null` for a fact or an unrecognized check;
       - rejection: the first stage that raises `errors.PolicyError`
         (`policy`: parsing the JSON form; `resource`: the audience check;
@@ -48,7 +50,7 @@ Implementation details:
         `CallDeniedError` as `reason`, or of its `TokenError` as
         `token_error` (`has_ledger` as `ledger`);
       - decompilation: `decompiler.recognize_check` with the tools'
-        schemas, compared as JSON (the constraint in its JSON form,
+        schemas and `block_index` (0 when absent), compared as JSON (the constraint in its JSON form,
         `json_form.constraint_to_json`), for checks no compilation case
         holds (fixed shapes, units without a schema, checks that must not
         be recognized), or the statements of every block
@@ -237,7 +239,11 @@ def test_projection(case):
 
 
 def compile_block(case_input):
-    """Return the token holding the compiled block of a compilation input, and its index."""
+    """Return the token holding the compiled block of a compilation input, and its index.
+
+    A caveat block is compiled for its index (1), or for none when
+    `block_index` is `null`.
+    """
     policy_list = json_form.tool_policy_list_from_json(case_input["policies"])
     schema_dict = get_schema_dict(case_input["schemas"])
     expires_at = parse_time(case_input["expires_at"]) if "expires_at" in case_input else None
@@ -248,7 +254,8 @@ def compile_block(case_input):
             builder.add_check(cv.get_resource_check(case_input["resource"]))
         return builder.build(PRIVATE_KEY), 0
 
-    block = cv.compile_caveat_block(policy_list, schema_dict, expires_at=expires_at)
+    block = cv.compile_caveat_block(policy_list, schema_dict, expires_at=expires_at,
+                                    block_index=case_input.get("block_index", 1))
     return BiscuitBuilder().build(PRIVATE_KEY).append(block), 1
 
 
@@ -258,7 +265,7 @@ def test_compilation(case):
     assert token.block_source(index) == case["expected"]["block_source"]
 
     schema_dict = get_schema_dict(case["input"]["schemas"])
-    recognized_list = [get_recognized_json(dc.recognize_check(statement, schema_dict))
+    recognized_list = [get_recognized_json(dc.recognize_check(statement, schema_dict, index))
                        for statement in ts.get_block_statement_list(token)[index]]
     assert recognized_list == case["expected"]["recognized"]
 
@@ -348,7 +355,8 @@ def test_decompilation(case):
         assert statement_list == expected["statements"]
         return
 
-    recognized = dc.recognize_check(case_input["check"], get_schema_dict(case_input["schemas"]))
+    recognized = dc.recognize_check(case_input["check"], get_schema_dict(case_input["schemas"]),
+                                    case_input.get("block_index", 0))
     assert get_recognized_json(recognized) == expected["recognized"]
 
 

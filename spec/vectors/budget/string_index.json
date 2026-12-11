@@ -1,0 +1,104 @@
+{
+  "name": "string_index",
+  "input": {
+    "token": "EtcBCm0KC2x3OmNvbXBpbGVyCgdleGFtcGxlCgR0b29sCglsdzpidWRnZXQKATAKBWNhbGxzGAMiCQoHCIAIEgIQAyIOCgwIBBIDGIEIEgMYgggiHQobCIMIEgMYhAgSAxiBCBIDGIIIEgMYhQgSAhAFEiQIABIghTxbAbtxG0Erdfy3bXKaswm64rZeUAqlthq8gB-RE3QaQESz14nEwSsmK_PmUHmuCdl0SDiDVtJ4gFBr6iYoUAyoRooMg7O1Pwb98-p3vJ2H9Dvbpfqu-O7PXhwLmqfwpgUiIgogrI09Wpdz82gd6ud4OlqYTZVrs0USL041_o2Lpqh8bL8=",
+    "blocks": [
+      "lw:compiler(3);\nright(\"example\", \"tool\");\nlw:budget(\"0\", \"example\", \"tool\", \"calls\", 5);\n"
+    ],
+    "server": "example",
+    "tool": "tool",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "free text"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "open",
+            "closed",
+            "shipped"
+          ]
+        },
+        "count": {
+          "type": "integer"
+        },
+        "amount": {
+          "type": "number"
+        },
+        "flag": {
+          "type": "boolean"
+        },
+        "when": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "to": {
+          "type": "string",
+          "format": "email"
+        },
+        "url": {
+          "type": "string",
+          "format": "uri"
+        },
+        "file": {
+          "type": "string"
+        },
+        "branch": {
+          "type": "string"
+        },
+        "strings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "numbers": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "filter": {
+          "type": "object",
+          "properties": {
+            "limit": {
+              "type": "integer"
+            },
+            "region": {
+              "type": "string"
+            }
+          }
+        },
+        "page": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "text"
+      ]
+    },
+    "arguments": {
+      "amount": 12.5
+    },
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp",
+    "ledger": true
+  },
+  "expected": {
+    "outcome": "denied",
+    "cause": "budget",
+    "reason": "token: a budget of the tool \"tool\" this server cannot read"
+  },
+  "notes": "Likewise a block index that is no integer."
+}

@@ -45,7 +45,8 @@ Implementation details:
     - budgets (`total_at_most`, `max_calls`): a resource server keeping a
       budget ledger passes `has_ledger=True` to `authorize_call` and
       `decide_call`; an allowed call then returns the `BudgetEntry`s it
-      spends (`CallDecision.budget_entry_list`, the authority block's
+      spends (`CallDecision.budget_entry_list`, read from the declarations
+      the authorizer holds once the call is allowed, the authority block's
       first), each with the `key`, `amount`, `limit` and `expires_at` of
       section 7.6. The caller spends them all or none before the tool
       runs; for the first entry whose limit would be passed,
@@ -257,16 +258,19 @@ class BudgetEntry:
     """One budget an allowed call spends against.
 
     Attributes:
-        key (str): The ledger key: the canonical JSON of the declaring
-            block's revocation id (hex), server, tool and path (`"calls"`
-            for `max_calls`).
+        key (str): The ledger key: the canonical JSON of the revocation id
+            (hex) of the block the declaration names, server, tool and path
+            (`"calls"` for `max_calls`).
         amount (int): This call's amount, at least 0: the argument in
             millionths for a `number` argument, as it is for an `integer`
             one, 1 for `max_calls`.
         limit (int): The budget, in the same units.
         expires_at (datetime | None): When the ledger may delete the
-            entry: no token can spend against it afterwards.
-        block (int): Index of the declaring block, 0 for the issuer's.
+            entry, the authority block's expiry: no token can spend against
+            it afterwards. None for a token without one: the ledger's
+            retention applies.
+        block (int): Index of the block the declaration names, 0 for the
+            issuer's.
         server (str): The called server.
         tool (str): The called tool.
         path (list | None): The argument's path; None for `max_calls`.

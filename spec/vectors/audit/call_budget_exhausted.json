@@ -1,9 +1,9 @@
 {
   "name": "call_budget_exhausted",
   "input": {
-    "token": "EvQFCocFCgtsdzpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKCWx3OmJ1ZGdldAoGYW1vdW50Cg5tY3A6cHJvamVjdGlvbgoBdgoKbWNwOnNjaGVtYQoKbWNwOnNlcnZlcgoBcwoIbWNwOnRvb2wKAXQKCWx3OmxlZGdlcgoLbWNwOmxpc3RpbmcKB21jcDphcmcKDG1jcDpyZXNvdXJjZQobaHR0cHM6Ly9tY3AuZXhhbXBsZS5jb20vbWNwGAYiCQoHCIAIEgIQAyIJCgcIChIDGIEIIg4KDAgEEgMYgggSAxiDCCIgCh4IhAgSAxiCCBIDGIMIEgdKBQoDGIUIEgYQgMq17gEyJQojCgIIGxIICIYIEgMIhwgaEwoFCgMIhwgKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIgIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnMnIKUgoCCBsSCAiJCBIDCIoIEggIiwgSAwiMCBo4CgUKAwiKCAoFCgMYgggKBBoCCBYKFiIUEgUKAwiMCBIFCgMYgwgSBBoCCBYKBBoCCBgKBBICCAEKDQoCCBsSBwiNCBICMAEKDQoCCBsSBwiOCBICMAEyfApSCgIIGxIICIkIEgMIiggSCAiLCBIDCIwIGjgKBQoDCIoICgUKAxiCCAoEGgIIFgoWIhQSBQoDCIwIEgUKAxiDCBIEGgIIFgoEGgIIGAoEEgIIAQoXCgIIGxIRCI8IEgdKBQoDGIUIEgMIhwgKDQoCCBsSBwiOCBICMAEyKAomCgIIGxIHCAUSAwiMCBoXCgUKAwiMCAoICgYggJy42AYKBBoCCAIyEAoOCgIIGxIICJAIEgMYkQgSJAgAEiDYIalyBn9_3psQigAVRQNhrMXUqkpqMD7R2KYBhFxxARpA6Ju6Fm2xTbz_QNZ5p_gWmaJiY3bYIu4hnY7Pp19l4EVegeFy8XVX8A1rayz84sFtc0zTjUzPPY3YocE08CbmDCgBIiIKICBN9atc-LpHDnN9a-RYBN-9ZX0m2somBOOR0IrC_hpF",
+    "token": "EvgFCosFCgtsdzpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKCWx3OmJ1ZGdldAoGYW1vdW50Cg5tY3A6cHJvamVjdGlvbgoBdgoKbWNwOnNjaGVtYQoKbWNwOnNlcnZlcgoBcwoIbWNwOnRvb2wKAXQKCWx3OmxlZGdlcgoLbWNwOmxpc3RpbmcKB21jcDphcmcKDG1jcDpyZXNvdXJjZQobaHR0cHM6Ly9tY3AuZXhhbXBsZS5jb20vbWNwGAYiCQoHCIAIEgIQAyIJCgcIChIDGIEIIg4KDAgEEgMYgggSAxiDCCIkCiIIhAgSAhAAEgMYgggSAxiDCBIHSgUKAxiFCBIGEIDKte4BMiUKIwoCCBsSCAiGCBIDCIcIGhMKBQoDCIcICgQKAhACCgQaAggDMikKJwoCCBsSIQiICBIDGIIIEgMYgwgSEioQyluG8ZytT7caX7hwjPB55zJyClIKAggbEggIiQgSAwiKCBIICIsIEgMIjAgaOAoFCgMIiggKBQoDGIIICgQaAggWChYiFBIFCgMIjAgSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBCg0KAggbEgcIjQgSAjABCg0KAggbEgcIjggSAjABMnwKUgoCCBsSCAiJCBIDCIoIEggIiwgSAwiMCBo4CgUKAwiKCAoFCgMYgggKBBoCCBYKFiIUEgUKAwiMCBIFCgMYgwgSBBoCCBYKBBoCCBgKBBICCAEKFwoCCBsSEQiPCBIHSgUKAxiFCBIDCIcICg0KAggbEgcIjggSAjABMigKJgoCCBsSBwgFEgMIjAgaFwoFCgMIjAgKCAoGIICcuNgGCgQaAggCMhAKDgoCCBsSCAiQCBIDGJEIEiQIABIglw1it41Oc6_XEGhiA_2IPrzJVdyQq9_6XHjkdyFnokQaQAdRUvIgAdBjq6v-bmu_2HgQlxOFrB_idGCC9wIG3aLNKnTbu4g3GQlxzJBXGp3sLlzrFYTVqQ0qb1VSlW_I2QsoASIiCiBDvBSnpxpJhNqZ_ZJ3YudA6A7PWLIU5W31XStQeRS4jQ==",
     "blocks": [
-      "lw:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\nlw:budget(\"example\", \"tool\", [\"amount\"], 500000000);\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or lw:ledger(true) or mcp:listing(true);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"amount\"], $v) or mcp:listing(true);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n"
+      "lw:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\nlw:budget(0, \"example\", \"tool\", [\"amount\"], 500000000);\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or lw:ledger(true) or mcp:listing(true);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"amount\"], $v) or mcp:listing(true);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n"
     ],
     "operation": "call",
     "emitter": {
@@ -112,11 +112,11 @@
       "emitter": {
         "kind": "gateway",
         "name": "https://mcp.example.com",
-        "profile": "0.7.6"
+        "profile": "0.7.7"
       },
       "token": {
         "revocation_ids": [
-          "e89bba166db14dbcff40d679a7f81699a2626376d822ee219d8ecfa75f65e0455e81e172f17557f00d6b6b2cfce2c16d734cd38d4ccf3d8dd8a1c134f026e60c"
+          "075152f22001d063ababfe6e6bbfd87810971385ac1fe2746082f70206dda2cd2a74dbbb8837190971cc90571a9dec2e5ceb1584d5a90d2a6f5552956fc8d90b"
         ],
         "user": "alice",
         "issuer_key_id": 7,

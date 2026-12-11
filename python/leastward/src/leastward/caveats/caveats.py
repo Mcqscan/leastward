@@ -23,7 +23,9 @@ Implementation details:
     - blocks are laid out as sections 6.1 (grant) and 6.2 (caveat) say,
       with the fixed checks of section 6.4 (`get_projection_check`,
       `get_binding_check`) and the guarded conditions of section 6.5.
-    - a budget compiles to a declaration and to the ledger presence check
+    - a budget compiles to a declaration, `lw:budget(I, S, T, PATH, MAX)`
+      with `I` the block's index in its token (0 for a grant block,
+      `block_index` for a caveat block), and to the ledger presence check
       of its policy (section 5.4). Two budgets of one block on the same
       tool and path are refused (`errors.DUPLICATE_BUDGET`), and a
       `TotalAtMost` path with an index (`errors.BUDGET_PATH`).
@@ -125,7 +127,8 @@ class _Missing:
 MISSING = _Missing()
 
 
-def compile_caveat_block(tool_policy_list, schema_by_tool_dict, expires_at=None):
+def compile_caveat_block(tool_policy_list, schema_by_tool_dict, expires_at=None,
+                         block_index=None):
     """Compile policies into an attenuation block, which any holder can append.
 
     Args:
@@ -134,15 +137,21 @@ def compile_caveat_block(tool_policy_list, schema_by_tool_dict, expires_at=None)
         schema_by_tool_dict (dict): `(server, tool)` -> the tool's
             `inputSchema`, for every policy.
         expires_at (datetime | None): Aware expiry of the block.
+        block_index (int | None): The index the block will have in its
+            token, `token.block_count()` of the token it is appended to,
+            written in its budget declarations (`lw:budget(I, ...)`).
+            Required when a policy holds a budget (`TotalAtMost`,
+            `MaxCalls`), ignored otherwise.
 
     Returns:
         BlockBuilder: The block, for `Biscuit.append`.
 
     Raises:
-        PolicyError: A policy does not compile (see `errors`).
+        PolicyError: A policy does not compile (see `errors`), or a budget
+            is declared without `block_index` (`BLOCK_INDEX`).
     """
     return _core.compile_caveat_block([to_json_form(policy) for policy in tool_policy_list],
-                                      schema_by_tool_dict, expires_at)
+                                      schema_by_tool_dict, expires_at, block_index)
 
 
 def compile_grant_block(tool_policy_list, schema_by_tool_dict, expires_at=None, user=None):

@@ -1,0 +1,112 @@
+{
+  "name": "grant_without_expiry_holder_expiry",
+  "input": {
+    "token": "EuQCCvkBCgtsdzpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2NoZW1hCgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgDIgkKBwiACBICEAMiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIYIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnMhAKDgoCCBsSCAiHCBIDGIgIEiQIABIgBmI_X3WkyA2NFQzRvgpRpZOBd-vmUuJUUlgwadZo3iQaQN-tsthcdaNef7LLXoNK6klinZEpjNaKZ23cc7FFP46lw1yIUA_yNiHeKYnuO7um3xGNkDdJ-DyyixPhwzj0sQgawwMK1gIKCWx3OmJ1ZGdldAoFY2FsbHMKCm1jcDpzZXJ2ZXIKAXMKCG1jcDp0b29sCgF0CglsdzpsZWRnZXIKC21jcDpsaXN0aW5nGAYiHAoaCIkIEgIQARIDGIIIEgMYgwgSAxiKCBICEAUyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIYIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnMnIKUgoCCBsSCAiLCBIDCIwIEggIjQgSAwiOCBo4CgUKAwiMCAoFCgMYgggKBBoCCBYKFiIUEgUKAwiOCBIFCgMYgwgSBBoCCBYKBBoCCBgKBBICCAEKDQoCCBsSBwiPCBICMAEKDQoCCBsSBwiQCBICMAEyKAomCgIIGxIHCAUSAwiOCBoXCgUKAwiOCAoICgYggLGR0gYKBBoCCAISJAgAEiAj3ZyEagYND7Tde8DVPfZT9x-YPrOX9GsUL-dtBDWFJxpAYVAiN5Iqg1I6RfKDGyk4PRPIoG0YWaShFMsFbSxw4YstfepDqCQOkoiQowsItPZSCuua-iATZZk1SDD35IWzCSgBIiIKILhHezUaiqiydkLvevHJN01X61G998eFQU7uIOqqwnkX",
+    "blocks": [
+      "lw:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
+      "lw:budget(1, \"example\", \"tool\", \"calls\", 5);\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or lw:ledger(true) or mcp:listing(true);\ncheck if time($t), $t <= 2026-07-01T00:00:00Z;\n"
+    ],
+    "server": "example",
+    "tool": "tool",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "free text"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "open",
+            "closed",
+            "shipped"
+          ]
+        },
+        "count": {
+          "type": "integer"
+        },
+        "amount": {
+          "type": "number"
+        },
+        "flag": {
+          "type": "boolean"
+        },
+        "when": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "to": {
+          "type": "string",
+          "format": "email"
+        },
+        "url": {
+          "type": "string",
+          "format": "uri"
+        },
+        "file": {
+          "type": "string"
+        },
+        "branch": {
+          "type": "string"
+        },
+        "strings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "numbers": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "filter": {
+          "type": "object",
+          "properties": {
+            "limit": {
+              "type": "integer"
+            },
+            "region": {
+              "type": "string"
+            }
+          }
+        },
+        "page": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "text"
+      ]
+    },
+    "arguments": {
+      "amount": 12.5
+    },
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp",
+    "ledger": true
+  },
+  "expected": {
+    "outcome": "allowed",
+    "entries": [
+      {
+        "block": 1,
+        "key": "[\"61502237922a83523a45f2831b29383d13c8a06d1859a4a114cb056d2c70e18b2d7dea43a8240e928890a30b08b4f6520aeb9afa20136599354830f7e485b309\",\"example\",\"tool\",\"calls\"]",
+        "amount": 1,
+        "limit": 5,
+        "expires_at": null
+      }
+    ]
+  },
+  "notes": "Entries expire with the grant only: a grant without expiry gives entries without one, whatever the holder's block says."
+}

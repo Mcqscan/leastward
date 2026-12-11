@@ -115,7 +115,7 @@
     ]
   },
   "expected": {
-    "block_source": "lw:budget(\"example\", \"tool\", \"calls\", 3);\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or lw:ledger(true) or mcp:listing(true);\n",
+    "block_source": "lw:budget(1, \"example\", \"tool\", \"calls\", 3);\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or lw:ledger(true) or mcp:listing(true);\n",
     "recognized": [
       {
         "kind": "budget",

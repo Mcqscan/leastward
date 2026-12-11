@@ -134,7 +134,8 @@ def build_family(grant, holder_list):
     for parent, budget_list in holder_list:
         policy_list = [{"server": SERVER_NAME, "tool": TOOL_NAME, "constraints": budget_list}]
         block = cv.compile_caveat_block(json_form.tool_policy_list_from_json(policy_list),
-                                        SCHEMA_BY_TOOL)
+                                        SCHEMA_BY_TOOL,
+                                        block_index=token_list[parent].block_count())
         token_list.append(token_list[parent].append(block))
     return token_list
 

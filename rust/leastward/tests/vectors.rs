@@ -274,7 +274,8 @@ fn key_pair() -> biscuit_auth::KeyPair {
 /// The token holding the compiled block of a compilation input, and the
 /// block's index: a grant block signed with the test key (with the
 /// audience check when `resource` is set), or a caveat block appended to a
-/// token with an empty authority block.
+/// token with an empty authority block, compiled for its index (1), or for
+/// none when `block_index` is `null`.
 fn compile_block(
     input: &Value,
 ) -> Result<(biscuit_auth::Biscuit, usize), (&'static str, PolicyError)> {
@@ -303,8 +304,17 @@ fn compile_block(
         return Ok((builder.build(&key_pair).unwrap(), 0));
     }
 
-    let block = compiler::compile_caveat_block(&policy_list, &schema_list, expires_at.as_ref())
-        .map_err(|error| ("compile", error))?;
+    let block_index = match input.get("block_index") {
+        Some(Value::Null) => None,
+        _ => Some(1),
+    };
+    let block = compiler::compile_caveat_block(
+        &policy_list,
+        &schema_list,
+        expires_at.as_ref(),
+        block_index,
+    )
+    .map_err(|error| ("compile", error))?;
     let token = biscuit_auth::Biscuit::builder().build(&key_pair).unwrap();
     Ok((token.append(block).unwrap(), 1))
 }
@@ -373,7 +383,13 @@ fn compilation() {
         let schema_list = schema_list(input);
         let recognized_list = decompiler::get_statement_list(&source)
             .iter()
-            .map(|statement| recognized_json(decompiler::recognize_check(statement, &schema_list)))
+            .map(|statement| {
+                recognized_json(decompiler::recognize_check(
+                    statement,
+                    &schema_list,
+                    index as u32,
+                ))
+            })
             .collect();
         expect_equal(
             &Value::Array(recognized_list),
@@ -417,7 +433,11 @@ fn decompilation() {
         }
 
         let check = input.get("check").and_then(Value::as_str).unwrap();
-        let recognized = decompiler::recognize_check(check, &schema_list(input));
+        let block_index = match input.get("block_index") {
+            Some(Value::Number(number)) => number.text().parse().unwrap(),
+            _ => 0,
+        };
+        let recognized = decompiler::recognize_check(check, &schema_list(input), block_index);
         expect_equal(
             &recognized_json(recognized),
             expected.get("recognized").unwrap(),

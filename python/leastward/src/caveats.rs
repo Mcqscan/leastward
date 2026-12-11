@@ -406,19 +406,22 @@ fn schema_list_from_py(schema_by_tool: Option<&Bound<'_, PyAny>>) -> PyResult<Ve
 
 #[catch_panics]
 #[pyfunction]
-#[pyo3(signature = (tool_policy_list, schema_by_tool_dict, expires_at=None))]
+#[pyo3(signature = (tool_policy_list, schema_by_tool_dict, expires_at=None, block_index=None))]
 fn compile_caveat_block(
     py: Python<'_>,
     tool_policy_list: &Bound<'_, PyAny>,
     schema_by_tool_dict: &Bound<'_, PyAny>,
     expires_at: Option<&Bound<'_, PyAny>>,
+    block_index: Option<u32>,
 ) -> PyResult<PyBlockBuilder> {
     let policy_list = policy_list_from_py(tool_policy_list)?;
     let schema_list = schema_list_from_py(Some(schema_by_tool_dict))?;
     let expires_at = expires_at.map(date_time_from_py).transpose()?;
-    py.detach(|| compiler::compile_caveat_block(&policy_list, &schema_list, expires_at.as_ref()))
-        .map(PyBlockBuilder)
-        .map_err(|error| policy_error(py, &error))
+    py.detach(|| {
+        compiler::compile_caveat_block(&policy_list, &schema_list, expires_at.as_ref(), block_index)
+    })
+    .map(PyBlockBuilder)
+    .map_err(|error| policy_error(py, &error))
 }
 
 #[catch_panics]
@@ -882,18 +885,19 @@ fn check_pattern(py: Python<'_>, pattern: &str, sample: &str) -> PyResult<()> {
 /// `path`, `constraint` as its JSON form, `binding_list`), or None.
 #[catch_panics]
 #[pyfunction]
-#[pyo3(signature = (check_source, schema_by_tool_dict=None))]
+#[pyo3(signature = (check_source, schema_by_tool_dict=None, block_index=0))]
 fn recognize_check<'py>(
     py: Python<'py>,
     check_source: &Bound<'py, PyString>,
     schema_by_tool_dict: Option<&Bound<'py, PyAny>>,
+    block_index: u32,
 ) -> PyResult<Option<Bound<'py, PyDict>>> {
     // a source that does not encode to UTF-8 is no check of the compiler
     let Ok(source) = check_source.to_str() else {
         return Ok(None);
     };
     let schema_list = schema_list_from_py(schema_by_tool_dict)?;
-    let Some(recognized) = decompiler::recognize_check(source, &schema_list) else {
+    let Some(recognized) = decompiler::recognize_check(source, &schema_list, block_index) else {
         return Ok(None);
     };
 

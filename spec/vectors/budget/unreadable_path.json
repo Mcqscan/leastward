@@ -1,9 +1,9 @@
 {
   "name": "unreadable_path",
   "input": {
-    "token": "EtABCmYKC2x3OmNvbXBpbGVyCgdleGFtcGxlCgR0b29sCglsdzpidWRnZXQKBmFtb3VudBgDIgkKBwiACBICEAMiDgoMCAQSAxiBCBIDGIIIIhgKFgiDCBIDGIEIEgMYgggSAxiECBICEAUSJAgAEiBL9UlO1AJ9dAfZ0mcEhpwkt-Zf-Pf3F_ErezT8UBwMcBpARMe1cyNlcJmOdf835wt8tz8otRl6tFVU0zXDjcfdSi1wQz86AoPZxTm6FfwoeEzLi1ZX28XyM8n_yggemAMcCCIiCiB87X0N8mOdjZi5jKlxikpHWiPzPICQzNZFmHDkTuJK_w==",
+    "token": "EtQBCmoKC2x3OmNvbXBpbGVyCgdleGFtcGxlCgR0b29sCglsdzpidWRnZXQKBmFtb3VudBgDIgkKBwiACBICEAMiDgoMCAQSAxiBCBIDGIIIIhwKGgiDCBICEAASAxiBCBIDGIIIEgMYhAgSAhAFEiQIABIg3vx9SO2oOiiF70EEMTX-0LWPAqIz3HJN6fPY7pS6CT4aQLd8UOqZlAJMrOYmUQPBkc18b1jTB_mi2YwIa7qFOjJYkFqqdpNatXPnyrpj_LHMJb0NNGmkZKpVKXO34zPl9g4iIgogr0Mb1jm1i2_yHiZHLTgEvedqTIVCT24kzMeqKXgmd3E=",
     "blocks": [
-      "lw:compiler(3);\nright(\"example\", \"tool\");\nlw:budget(\"example\", \"tool\", \"amount\", 5);\n"
+      "lw:compiler(3);\nright(\"example\", \"tool\");\nlw:budget(0, \"example\", \"tool\", \"amount\", 5);\n"
     ],
     "server": "example",
     "tool": "tool",
