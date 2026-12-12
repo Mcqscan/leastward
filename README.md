@@ -1,9 +1,10 @@
 # <picture><source media="(prefers-color-scheme: dark)" srcset="assets/logo/leastward_dark.svg"><img src="assets/logo/leastward_light.svg" alt="" height="26"></picture> Leastward
 
-**Fine-grained authorization for AI agent tool calls over MCP, with capability tokens that can only be narrowed.**
+**Fine-grained authorization for MCP tool calls, with capability tokens that delegation can only narrow.**
 
-Leastward defines a token that states: 1) which tools its holder may call, and 2) with what arguments.
-It is is built on [Biscuit](https://www.biscuitsec.org/), an open token format with Datalog policies.
+Leastward introduces a token that states which tools can be called and under what argument constraints. 
+It is built on [Biscuit](https://www.biscuitsec.org/), an open token format with Datalog policies, providing offline attenuation and public-key verification.
+
 Here is a quick workflow:
 
 <picture>
@@ -13,10 +14,10 @@ Here is a quick workflow:
 
 Leastward allows:
 1. the **issuer** to express fine-grained rights and constraints, typed by the tools' input schemas, and sign them;
-2. the **agent** to inspect them and add more constraints (but never relax existing ones) without calling the issuer;
+2. the **agent** to inspect them before attempting a call and, optionally, add more constraints without calling the issuer;
 3. the **MCP server**, or its gateway, to authorize a tool call: check that it is within the granted rights and satisfies the constraints.
 
-Leastward turns each tool call into Datalog facts typed by the tool's schema, and checks them against constraints that Biscuit's signatures make impossible to remove.
+Compiling the constraints and tool calls into Datalog lets Leastward leverage Biscuit's signatures to seal the constraints in the token and guarantee that the initial grant can never be extended.
 
 ## Quickstart
 
@@ -27,11 +28,11 @@ git clone https://github.com/Mcqscan/leastward && cd leastward
 uv sync --package leastward      # builds the Rust core into the Python package
 ```
 
-Published packages are planned in near future.
+Published Rust and Python packages are coming soon.
 
 ### MCP tool calls
 
-The issuer grants a tool with constraints, an agent narrows the token for a sub-agent without calling the issuer, and the server (or the gateway) authorizes each call. Run it with `uv run python python/leastward/examples/mcp_tool_call.py`:
+In this example, the issuer grants a tool with some initial constraints. Then, an agent narrows the token for its sub-agent without calling the issuer, and the MCP server authorises each call. Run it with `uv run python python/leastward/examples/mcp_tool_call.py`:
 
 ```python
 from leastward.biscuit import KeyPair
@@ -84,7 +85,7 @@ In a deployment, the [issuer](deployments/issuer) and the [gateway](deployments/
 
 ### Plain Python functions
 
-The same tokens work for Python functions, without MCP. Run it with `uv run python python/leastward/examples/python_functions.py`:
+The same tokens work for plain Python functions, without MCP. Here goes the example which you can run with `uv run python python/leastward/examples/python_functions.py`:
 
 ```python
 from leastward.biscuit import KeyPair
@@ -143,16 +144,7 @@ The profile and the core library cover:
 
 Leastward is at version 0.7.8. The packages and the profile share this version number. Until 1.0, any version can change the profile and the APIs without keeping compatibility. [`spec/CHANGELOG.md`](spec/CHANGELOG.md) records every change to the profile.
 
-The Rust core ([rust/leastward](rust/leastward)) comes compiled inside the Python package. It will also be published as the `leastward` crate; until then, its Rust API can change with any commit.
-
-Once the packages are on PyPI, they will install with pip:
-
-```bash
-pip install leastward              # core library
-pip install "leastward[server]"    # with the embedded mode for MCP SDK servers
-pip install leastward-gateway      # gateway
-pip install leastward-issuer       # issuer
-```
+The Rust core ([rust/leastward](rust/leastward)) comes compiled inside the Python package.
 
 The conformance vectors and the tests check that an implementation follows the profile; they do not certify a deployment. A deployment's security also rests on how it keeps its keys, which issuers and upstream servers it trusts, and the grants it issues. To report a vulnerability, see [`SECURITY.md`](SECURITY.md).
 
