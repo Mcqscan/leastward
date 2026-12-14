@@ -674,7 +674,7 @@ fn decode(data: &[u8]) -> Result<Vec<u8>, ReadError> {
         }
         Encoding::Utf16 { big_endian, skip } => {
             let body = &data[skip..];
-            if body.len() % 2 != 0 {
+            if !body.len().is_multiple_of(2) {
                 return Err(syntax("truncated UTF-16 data", data.len()));
             }
             let unit_list: Vec<u16> = body
@@ -709,7 +709,7 @@ fn decode(data: &[u8]) -> Result<Vec<u8>, ReadError> {
         }
         Encoding::Utf32 { big_endian, skip } => {
             let body = &data[skip..];
-            if body.len() % 4 != 0 {
+            if !body.len().is_multiple_of(4) {
                 return Err(syntax("truncated UTF-32 data", data.len()));
             }
             let mut output = Vec::with_capacity(body.len());

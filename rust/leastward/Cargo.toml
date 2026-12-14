@@ -4,8 +4,16 @@ version = "0.8.1"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "Core library of the Leastward profile"
-publish = false
+description = "Core library of the Leastward profile: authorization of MCP tool calls with Biscuit tokens"
+repository = "https://github.com/Mcqscan/leastward"
+readme = "README_CRATE.md"
+keywords = ["mcp", "authorization", "biscuit", "capabilities", "agents"]
+categories = ["authentication"]
+# copies of the repository's LICENSE and NOTICE, and of spec/LICENSE (CC BY
+# 4.0) for the compression dictionary in src/compression, at the paths NOTICE
+# names; no tests/, which read the profile's files in spec/, outside the
+# crate (unit tests in src/ read only the crate's own files)
+include = ["/src", "/schema", "/README_CRATE.md", "/LICENSE", "/NOTICE", "/spec/LICENSE"]
 
 [dependencies]
 biscuit-auth = { version = "=7.0.0", features = ["pem"] }

@@ -1,10 +1,10 @@
 # Releasing Leastward
 
-A release is a tag `v<version>` on `main`. Pushing it publishes the three Python
-packages to PyPI, through [`.github/workflows/release.yaml`](.github/workflows/release.yaml):
-`leastward`, `leastward-gateway` and `leastward-issuer` (with the consent page built
-in). The Rust crate is not published yet. Only maintainers release: the tag ruleset
-lets only repository admins create `v*` tags.
+A release is a tag `v<version>` on `main`. Pushing it publishes, through
+[`.github/workflows/release.yaml`](.github/workflows/release.yaml), the three Python
+packages to PyPI, `leastward`, `leastward-gateway` and `leastward-issuer` (with the
+consent page built in), and the Rust core to crates.io, the crate `leastward`. Only
+maintainers release: the tag ruleset lets only repository admins create `v*` tags.
 
 ## Versions
 
@@ -34,11 +34,12 @@ lets only repository admins create `v*` tags.
      implements, and update the links at the bottom.
    - Update the version in the root README's "Status" section.
 
-2. **Dry run on TestPyPI, when the packaging changed** since the last release: the
-   `[project]` table or `license-files` of one of the three `pyproject.toml` files, a
-   package's PyPI page (`README_PYPI.md`), `release.yaml`, the maturin, PyO3 or
-   `uv_build` versions, the platforms built, or how the consent page is built into the
-   issuer (`deployments/issuer/scripts/bundle_consent_page.py`).
+2. **Dry runs, when the packaging changed** since the last release. The Python
+   packages go to TestPyPI when one of these changed: the `[project]` table or
+   `license-files` of one of the three `pyproject.toml` files, a package's PyPI page
+   (`README_PYPI.md`), `release.yaml`, the maturin, PyO3 or `uv_build` versions, the
+   platforms built, or how the consent page is built into the issuer
+   (`deployments/issuer/scripts/bundle_consent_page.py`).
 
    ```bash
    gh workflow run release.yaml --ref <branch> -f testpypi=true
@@ -61,6 +62,22 @@ lets only repository admins create `v*` tags.
 
    The last line printed is the consent page built into the issuer.
 
+   The crate has no test index: every run of `release.yaml`, the tag's included,
+   packages it and builds it from the package alone, as crates.io would, without
+   uploading (job `crate`). Run the same before opening the pull request when the
+   crate's packaging changed: the `[package]` table of `rust/leastward/Cargo.toml`
+   (its `include` list), `README_CRATE.md`, or a file the crate reads at build time
+   (`include_bytes!`, `include_str!`).
+
+   ```bash
+   cargo package -p leastward --list            # the files published
+   cargo publish -p leastward --dry-run --locked
+   ```
+
+   A file the build needs and the package leaves out fails the dry run; check the
+   list for what it should not hold. crates.io shows `README_CRATE.md` as the crate's
+   page.
+
 3. **Open the pull request and merge it** once its checks pass.
 
 4. **Check the long run.** The nightly run of the long property tests and the fuzz
@@ -74,17 +91,22 @@ lets only repository admins create `v*` tags.
    ```
 
    The `version` job of `release.yaml` fails if the tag does not name the version of
-   the three `pyproject.toml` files.
+   the three `pyproject.toml` files and of `rust/leastward/Cargo.toml`.
 
-6. **Approve the upload.** Once the wheels and the source distributions are built and
-   every wheel's tests pass, the `publish (PyPI)` job waits for the `pypi` environment's
-   reviewer: in the run's page, **Review deployments**, then **Approve and deploy**.
+6. **Approve the uploads.** Once the wheels and the source distributions are built,
+   every wheel's tests pass and the crate's dry run passes, the `publish (PyPI)` job
+   waits for the `pypi` environment's reviewer and the `publish (crates.io)` job for
+   the `crates-io` environment's: in the run's page, **Review deployments**, select
+   both, then **Approve and deploy**.
 
 7. **Check the release** on PyPI ([leastward](https://pypi.org/project/leastward/),
    [leastward-gateway](https://pypi.org/project/leastward-gateway/),
    [leastward-issuer](https://pypi.org/project/leastward-issuer/)), then
    `pip install leastward-gateway==<version> leastward-issuer==<version>` in a clean
-   environment.
+   environment. Then on crates.io ([leastward](https://crates.io/crates/leastward)):
+   the page, and the documentation docs.rs builds after the upload
+   (`https://docs.rs/leastward/<version>`); `cargo add leastward@<version>` in a new
+   project builds.
 
 ## When something goes wrong
 
@@ -93,3 +115,8 @@ lets only repository admins create `v*` tags.
 - PyPI never accepts a version twice. A broken release is yanked (PyPI, the project's
   **Manage**, the release's **Options**, **Yank**) and replaced by the next patch
   version.
+- Neither does crates.io. A broken crate is yanked (`cargo yank --version <version>
+  leastward`, with a crates.io token of an owner of the crate) and replaced by the
+  next patch version; yanking keeps it for the projects that lock it.
+- The two uploads are separate jobs. If one fails after the other succeeded, re-run
+  the failed job from the run's page: the version is not on that registry yet.

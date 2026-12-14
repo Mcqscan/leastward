@@ -8,8 +8,10 @@
 # hand:
 #   gh workflow run rust_checks.yaml --ref <branch>
 # A newer push to a pull request cancels the run of the older one.
-# The toolchain is the runner's stable Rust; the workspace's rust-version
-# (Cargo.toml) is the oldest it builds with.
+# The toolchain is the runner's stable Rust. The job `rust-version` checks
+# that the workspace and its tests compile, with the lock file, on the
+# oldest Rust it declares: the workspace's rust-version in Cargo.toml, which
+# crates.io shows for the crate.
 
 name: rust checks
 
@@ -53,3 +55,18 @@ jobs:
       - name: Tests
         if: ${{ !cancelled() }}
         run: cargo test --workspace --locked
+
+  rust-version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the declared Rust
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["rust-version"])')
+          rustup toolchain install "$version" --profile minimal
+          echo "RUST_VERSION=$version" >> "$GITHUB_ENV"
+      - name: Build
+        run: cargo "+$RUST_VERSION" check --workspace --all-targets --locked

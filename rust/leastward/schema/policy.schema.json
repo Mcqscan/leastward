@@ -353,7 +353,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "The string argument, or every item of an array of strings, is a URL\nscheme://host[:port][/path][?query][#fragment] on one of `hosts`, with\none of `schemes`. Refused: user info (https://foo.com@evil.com), IP\naddresses, other hosts, percent-encoding or backslashes before the path,\nspaces.",
+          "description": "The string argument, or every item of an array of strings, is a URL\n`scheme://host[:port][/path][?query][#fragment]` on one of `hosts`, with\none of `schemes`. Refused: user info (`https://foo.com@evil.com`), IP\naddresses, other hosts, percent-encoding or backslashes before the path,\nspaces.",
           "properties": {
             "default_scheme": {
               "default": null,

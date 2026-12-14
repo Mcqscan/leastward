@@ -6,9 +6,24 @@ caveat compiler, authorization, the budgets a call spends, reading blocks back,
 refusal and listing texts, compressed tokens and audit events. The module map is in
 [`src/lib.rs`](src/lib.rs).
 
-The crate is not published (`publish = false`): its one user is the Python
-binding ([python/leastward](../../python/leastward)), and its Rust API may
-change with any commit. Rust 1.85 or later (the workspace's `rust-version`).
+Published on crates.io as [`leastward`](https://crates.io/crates/leastward),
+with its own page, [`README_CRATE.md`](README_CRATE.md); the Python binding
+([python/leastward](../../python/leastward)) builds it from this directory.
+Its Rust API follows Semantic Versioning, as the other packages
+([RELEASING.md](../../RELEASING.md)). Rust 1.88 or later (the workspace's
+`rust-version`).
+
+The published crate holds `src`, `schema`, `README_CRATE.md` and copies of
+the repository's `LICENSE` and `NOTICE` and of `spec/LICENSE` (CC BY 4.0, for
+the compression dictionary); not `tests`, which read the profile's files in
+`spec/`. A test that reads `spec/` goes in `tests/`, not in a unit test of
+`src/`: the published crate has no `spec/`, and its unit tests must pass from
+it. To see what it holds and build it as crates.io would, without uploading:
+
+```bash
+cargo package -p leastward --list
+cargo publish -p leastward --dry-run --locked
+```
 
 ## Tests
 
@@ -17,6 +32,7 @@ From the repository root:
 ```bash
 cargo test -p leastward                                    # unit tests and the vectors
 cargo test -p leastward --test vectors                     # the profile's vectors only
+cargo test -p leastward --test profile_files               # profile version, dictionary
 VECTOR_FILTER=forged cargo test -p leastward --test vectors   # cases whose name holds the text
 cargo clippy --workspace --all-targets --locked -- -D warnings
 ```

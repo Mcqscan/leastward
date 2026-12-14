@@ -34,7 +34,7 @@ git clone https://github.com/Mcqscan/leastward && cd leastward
 uv sync --package leastward      # builds the Rust core into the Python package
 ```
 
-The Rust crate is not published yet.
+The Rust core is the crate [`leastward`](https://crates.io/crates/leastward) (`cargo add leastward`).
 
 ### MCP tool calls
 
