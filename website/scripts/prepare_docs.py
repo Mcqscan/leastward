@@ -69,6 +69,9 @@ class Page:
     # pages under a split file's folder that are not its sections:
     # (label, path from the folder), listed after them
     child_list: tuple[tuple[str, str], ...] = ()
+    # sections of a split file left out, such as a table of contents that
+    # the folder's page replaces
+    skip_list: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -113,10 +116,10 @@ PAGE_LIST = [
         split=True,
         child_list=(("API reference", "api/index.md"),),
     ),
-    Page("deployments/gateway/README.md", "gateway.md", "Gateway", 3),
-    Page("deployments/issuer/README.md", "issuer.md", "Issuer", 4),
+    Page("deployments/gateway/README.md", "gateway/index.md", "Gateway", 3, split=True),
+    Page("deployments/issuer/README.md", "issuer/index.md", "Issuer", 4, split=True),
     Page("integrations/README.md", "integrations/index.md", "Integrations", 1),
-    Page("integrations/google_adk/README.md", "integrations/google-adk.md", "Google ADK", 2),
+    Page("integrations/google_adk/README.md", "integrations/google-adk/index.md", "Google ADK", 2, split=True),
     Page("integrations/pydantic_ai/README.md", "integrations/pydantic-ai.md", "Pydantic AI", 3),
     Page("integrations/mcp_server/README.md", "integrations/mcp-server.md", "MCP server", 4),
     Page("demo/README.md", "demo.md", "Demo", 6),
@@ -126,7 +129,14 @@ PAGE_LIST = [
     Page("benchmarks/agentdyn/README.md", "benchmarks/agentdyn.md", "AgentDyn", 4),
     Page("benchmarks/load/README.md", "benchmarks/load.md", "Load", 5),
     Page("spec/README.md", "profile/index.md", "Profile", 1),
-    Page("spec/profile.md", "profile/specification.md", "Specification", 2),
+    Page(
+        "spec/profile.md",
+        "profile/specification/index.md",
+        "Specification",
+        2,
+        split=True,
+        skip_list=("Contents",),
+    ),
     Page("spec/rationale.md", "profile/rationale.md", "Rationale", 3),
     Page("spec/CHANGELOG.md", "profile/changelog.md", "Changelog", 4),
     Page("docs/related_work.md", "related-work.md", "Related work", 9),
@@ -134,8 +144,8 @@ PAGE_LIST = [
 
 API_FOLDER = "python-library/api"
 
+# the folders of split files are categories too, written from their page
 CATEGORY_LIST = [
-    Category("python-library", "Python library", 2),
     Category(API_FOLDER, "API reference", 100),
     Category("integrations", "Integrations", 5),
     Category("benchmarks", "Benchmarks", 7),
@@ -197,7 +207,12 @@ def main() -> None:
             text = rewrite_links(piece.text, source_path, piece.target, source_by_path)
             write_piece(piece, text + piece.appendix)
 
-    for category in CATEGORY_LIST:
+    split_category_list = [
+        Category(Path(page.target).parent.as_posix(), page.label, page.position)
+        for page in PAGE_LIST
+        if page.split
+    ]
+    for category in CATEGORY_LIST + split_category_list:
         write_category(category)
 
     for asset in SITE_ASSET_LIST:
@@ -223,6 +238,11 @@ def read_source(page: Page) -> Source:
     folder = Path(page.target).parent
     intro, section_list = split_sections(text)
     link_list = []
+    section_list = [
+        (heading, body)
+        for heading, body in section_list
+        if plain_text(heading) not in page.skip_list
+    ]
     for position, (heading, body) in enumerate(section_list, start=2):
         name = slugify(heading)
         target = (folder / f"{name}.md").as_posix()

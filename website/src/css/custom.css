@@ -28,3 +28,13 @@
 [data-theme='dark'] img[src$='#gh-light-mode-only'] {
   display: none;
 }
+
+/* The site's name in the navbar, a step above the menu items, a little
+   further from the logo (Infima's gap is 0.5rem). */
+.navbar__title {
+  font-size: 1.375rem;
+}
+
+.navbar__logo {
+  margin-right: 0.75rem;
+}
