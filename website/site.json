@@ -1,6 +1,6 @@
 {
-  "url": "https://mcqscan.github.io",
-  "baseUrl": "/leastward/",
+  "url": "https://leastward.dev",
+  "baseUrl": "/",
   "repository": "https://github.com/Mcqscan/leastward",
   "branch": "main"
 }
