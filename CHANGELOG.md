@@ -13,6 +13,11 @@ differently and why it matters; the commits hold the implementation details.
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-14
+
+Implementing profile 0.7.8: the gateway and the issuer on PyPI
+(`pip install leastward-gateway leastward-issuer`).
+
 ### deployments/gateway
 
 #### Added
@@ -37,6 +42,7 @@ differently and why it matters; the commits hold the implementation details.
 
 #### Changed
 
+- The packages are at 0.8.1. The profile stays at 0.7.8.
 - A release tag publishes the gateway and the issuer with `leastward`,
   under the same version; their tests run against the built wheels before
   the upload.
@@ -1770,6 +1776,7 @@ carried the profile's version.
 - Studio, a web app to issue Biscuit tokens: pick tools from a catalog, add
   constraints, dry-run a call, then sign a token or an attenuation block.
 
-[Unreleased]: https://github.com/Mcqscan/leastward/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/Mcqscan/leastward/compare/v0.8.1...HEAD
+[0.8.1]: https://github.com/Mcqscan/leastward/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/Mcqscan/leastward/compare/v0.7.8...v0.8.0
 [0.7.8]: https://github.com/Mcqscan/leastward/releases/tag/v0.7.8

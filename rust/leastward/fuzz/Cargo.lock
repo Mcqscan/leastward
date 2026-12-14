@@ -519,7 +519,7 @@ dependencies = [
 
 [[package]]
 name = "leastward"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "biscuit-auth",
  "miniz_oxide",
