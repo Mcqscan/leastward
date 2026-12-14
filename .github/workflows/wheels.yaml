@@ -16,6 +16,7 @@
 # or uploaded to TestPyPI (environment `testpypi`) as <version>.dev<run number>,
 # a version of their own, to check a release before tagging it:
 #   gh workflow run wheels.yaml --ref <branch> -f testpypi=true
+# When to run it, and the release's other steps: RELEASING.md.
 
 name: wheels
 
