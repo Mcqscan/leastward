@@ -80,8 +80,9 @@ class FileTokenStorage:
     """MCP SDK `TokenStorage`: the token in a private file, a pre-registered client.
 
     Giving the client to the SDK means no dynamic client registration is
-    attempted. One file per server URL, mode 0600, with the token's expiry
-    time. A token within `_EXPIRY_MARGIN_SECONDS` of its expiry counts as
+    attempted. One file per server URL, mode 0600 on POSIX systems (Windows
+    has no mode bits: the file is as private as the folder holding it), with
+    the token's expiry time. A token within `_EXPIRY_MARGIN_SECONDS` of its expiry counts as
     expired: the next request runs the flow again.
     """
 

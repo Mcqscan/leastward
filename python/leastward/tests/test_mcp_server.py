@@ -16,6 +16,9 @@ Implementation details:
     - the app runs in a Starlette `TestClient` used as a context manager,
       so the SDK's session manager runs; DNS rebinding protection is off
       (the test client's host is `testserver`).
+    - a test of the ledger cleanup waits for `time.monotonic()` to move past
+      the server's construction: on Windows it moves in ticks of about 15 ms,
+      so a call in the same tick finds no time elapsed.
 
 Usage tips:
     uv run pytest tests/test_mcp_server.py
@@ -24,6 +27,7 @@ Usage tips:
 import json
 import sqlite3
 import threading
+import time
 from datetime import UTC, datetime, timedelta
 
 import anyio
@@ -575,6 +579,10 @@ def test_expired_entries_are_deleted_in_a_thread_once_the_interval_passed(
     ledger = CleanupRecordingLedger()
     with start_budgeted(issuer_key_pair, other_key_pair, audit_event_list, ledger=ledger,
                         ledger_cleanup_interval=timedelta(microseconds=1)) as test_client:
+        constructed_at = time.monotonic()
+        while time.monotonic() <= constructed_at:
+            time.sleep(0.001)
+
         call_tool(test_client, make_token([QUERY_POLICY]), "query_orders",
                   {"customer": "alice"})
         assert ledger.called.wait(5)
