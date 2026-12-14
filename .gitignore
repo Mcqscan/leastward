@@ -36,3 +36,5 @@ Claude outputs/
 
 # native modules built in place (maturin editable builds)
 *.so
+# the consent page copied into the issuer package at release (bundle_consent_page.py)
+deployments/issuer/src/leastward_issuer/studio/

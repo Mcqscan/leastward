@@ -9,6 +9,7 @@ Usage tips:
     uv run pytest tests/test_consent_page.py -v
 """
 
+import leastward_issuer
 import pytest
 from conftest import ISSUER_URL
 from leastward_issuer.app import create_app
@@ -69,3 +70,19 @@ def test_without_page_directory_is_503(config):
 def test_directory_without_index_fails_at_startup(config, tmp_path):
     with pytest.raises(RuntimeError, match="index.html not found"):
         create_app(config, studio_dir=tmp_path)
+
+
+def test_studio_directory_from_the_environment_first(monkeypatch, tmp_path):
+    (tmp_path / "index.html").write_text(INDEX_HTML)
+    monkeypatch.setattr(leastward_issuer, "PACKAGED_STUDIO_DIR", tmp_path)
+    monkeypatch.setenv("LW_ISSUER_STUDIO_DIR", "/srv/studio")
+    assert leastward_issuer.get_studio_dir() == "/srv/studio"
+
+
+def test_studio_directory_built_into_the_package(monkeypatch, tmp_path):
+    monkeypatch.delenv("LW_ISSUER_STUDIO_DIR", raising=False)
+    monkeypatch.setattr(leastward_issuer, "PACKAGED_STUDIO_DIR", tmp_path)
+    assert leastward_issuer.get_studio_dir() is None
+
+    (tmp_path / "index.html").write_text(INDEX_HTML)
+    assert leastward_issuer.get_studio_dir() == str(tmp_path)

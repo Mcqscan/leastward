@@ -53,7 +53,7 @@ LW_ISSUER_IDP_CLIENT_SECRET=<secret> \
 | Variable               | Default     | Meaning                                         |
 | ---------------------- | ----------- | ----------------------------------------------- |
 | `LW_ISSUER_CONFIG`     | (required)  | path to the configuration file                  |
-| `LW_ISSUER_STUDIO_DIR` | (none)      | built consent page; without it `/consent` answers 503 |
+| `LW_ISSUER_STUDIO_DIR` | (packaged)  | built consent page; by default the one built into the published package; from the sources, none, and `/consent` answers 503 |
 | `LW_ISSUER_HOST`       | `127.0.0.1` | listen address                                  |
 | `LW_ISSUER_PORT`       | `8200`      | listen port                                     |
 
