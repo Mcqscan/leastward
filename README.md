@@ -2,7 +2,7 @@
 
 **Fine-grained authorization for MCP tool calls, with capability tokens that delegation can only narrow.**
 
-Leastward introduces a token that states which tools can be called and under what argument constraints. 
+Leastward introduces a token that states which tools can be called and under what argument constraints.
 It is built on [Biscuit](https://www.biscuitsec.org/), an open token format with Datalog policies, providing offline attenuation and public-key verification.
 
 Here is a quick workflow:
@@ -142,7 +142,7 @@ The profile and the core library cover:
 
 ## Status
 
-Leastward is at version 0.7.8. The packages and the profile share this version number. Until 1.0, any version can change the profile and the APIs without keeping compatibility. [`spec/CHANGELOG.md`](spec/CHANGELOG.md) records every change to the profile.
+Leastward is at version 0.7.8 and implements version 0.7.8 of the profile. The packages follow Semantic Versioning, apart from the profile's version; each release names the profile version it implements. Until 1.0, any version can change the profile and the APIs without keeping compatibility. [`CHANGELOG.md`](CHANGELOG.md) records the changes of each release, [`spec/CHANGELOG.md`](spec/CHANGELOG.md) every change to the profile.
 
 The Rust core ([rust/leastward](rust/leastward)) comes compiled inside the Python package.
 
