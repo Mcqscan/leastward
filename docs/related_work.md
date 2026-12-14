@@ -2,7 +2,7 @@
 
 Leastward limits what an AI agent can do with its tools. A token states which MCP tools an agent may call and which argument values it may pass; any holder can narrow it offline before handing it to a sub-agent, and the server, a gateway or the agent's own runtime checks every call against it. The token is a [Biscuit](https://www.biscuitsec.org/); constraints are compiled into its Datalog checks by rules that the Leastward profile fixes, with conformance vectors.
 
-This page places Leastward among projects and proposals that solve neighbouring problems. It states what each does and how it differs from Leastward, without ranking them. Compared as of December 2026, at the versions named in each section; projects move fast, so corrections are welcome as issues.
+This page places Leastward among projects and proposals that solve neighbouring problems. It states what each does and how it differs from Leastward, and, for the closest project, where each goes further. Compared as of December 2026, at the versions named in each section; projects move fast, so corrections are welcome as issues.
 
 ## At a glance
 
@@ -14,39 +14,55 @@ This page places Leastward among projects and proposals that solve neighbouring 
 | Holder must prove a key per call | no, bearer tokens | yes, mandatory | optional, by convention | yes, the invoker signs | DPoP, if deployed | no |
 | Works with unmodified MCP clients | yes, standard MCP authorization | no, the agent signs each call with an SDK | no MCP integration | no MCP integration | yes | yes |
 | The model sees its limits before calling | yes, in the tool listing | no | no | no | no | lists filtered by tool |
-| Refusal reasons for the model | yes, defined by the profile | yes, with the value sent and the value needed | no | no | no | rule-dependent |
+| Refusal reasons for the model | yes: the value sent and what is required | yes: the rule broken, without the value or the limit | no | no | no | rule-dependent |
 | Bound to the tool's schema | yes, a schema hash per block | no | no | no | no | no |
+| Limits across calls | number of calls, totals of an argument | model tokens | no | no | no | rate limits |
 | Specification | profile with conformance vectors per role | protocol spec, IETF draft, interop vectors | Biscuit specification | UCAN specs | RFCs | product docs |
 
 ## Tenuo
 
-[Tenuo](https://github.com/tenuo-ai/tenuo) (Apache-2.0, compared at `51c27b5`, 2026-12-01) is the closest project. Its signed warrants list the tools an agent may call, constraints on their arguments, an expiry and the key of the holder; a holder delegates by issuing a narrower child warrant, verified offline back to a trusted root.
+[Tenuo](https://github.com/tenuo-ai/tenuo) (Apache-2.0, compared at `49cda194`, version 0.3.11, 2026-12-13) is the closest project. Its signed warrants list the tools an agent may call, constraints on their arguments, an expiry and the key of the holder; a holder delegates by issuing a narrower child warrant, verified offline back to a trusted root.
 
-Both use task-scoped tokens rather than identity-wide permissions, constrain tool arguments, let a holder narrow a token offline for a sub-agent, and check calls at the tool boundary. Both enforce in-process (Tenuo's `@guard`, Leastward's `@ward`), in an MCP server or in a gateway, and both have a Rust core with Python on top.
+Both use task-scoped tokens rather than identity-wide permissions, constrain tool arguments, let a holder narrow a token offline for a sub-agent, and check calls at the tool boundary. Both enforce in-process (Tenuo's `@guard`, Leastward's `@ward`), in an MCP server or in a gateway, both have a Rust core with Python on top, and both issue tokens to agents that sign in with OAuth.
 
 They narrow differently. A Tenuo child warrant must be contained in its parent: the delegator and the verifier check it with rules for each pair of constraint types, which are formally verified. A Leastward holder appends a Biscuit block, and a call must pass the checks of every block. What follows from each:
 
 - Tenuo rejects a widening attempt when it is made; Leastward accepts a widening block, which has no effect.
 - A Tenuo warrant states its whole authority; Leastward's limits are spread across blocks, and its reader combines them for listings and refusals.
-- Tenuo narrows each constraint type within its containment rules: a regex cannot be narrowed to another regex, a CEL expression only to `(parent) && (new)`. Leastward narrows any check by conjunction.
+- Tenuo narrows each constraint type within its containment rules: a regex cannot be narrowed to another regex, a CEL expression only to `(parent) && (new)`. Leastward narrows any check by conjunction, so a new constraint type needs no containment rules.
+
+### Where Leastward goes further
+
+Leastward focuses on MCP and on the model that makes the calls:
+
+| | Leastward | Tenuo |
+| --- | --- | --- |
+| MCP clients | unmodified clients, through standard MCP authorization: an OAuth 2.1 issuer, pre-registered clients or clients identified by a metadata document (CIMD), protected resource metadata | the agent sends the warrant and a signature in each call's `_meta`, with Tenuo's SDK |
+| How agents get tokens | the issuer signs users in at the operator's identity provider, and they narrow the token on a consent page before it is issued | an issuer exchanges the agent's OAuth token and a task for a warrant, built by the operator's policy (also as RFC 8693 token exchange) |
+| Tool listings | carry the token's constraints, as a description and as JSON Schema keywords, so the model sees its limits before calling | passed through unchanged |
+| Refusals | the value sent, what is required, and the block that refused, in texts the profile fixes; values are quoted, so a block cannot turn a refusal into instructions | the rule the value broke (such as "value is above the allowed maximum"), without the value or the limit |
+| Tool schema changes | each block bound to a hash of the tool's schema: a call to a changed tool is refused | no binding; the documentation asks that arguments keep their meaning |
+| Limits across calls | number of calls, total of an argument over calls (such as the sum of transfers), counted in a ledger | tokens spent on model calls; call counts left to the orchestrator |
+| Security measurement | offline replay of AgentDojo and AgentDyn traces, with grants derived from the reference solutions ([benchmarks](../benchmarks/README.md)) | multi-agent scenarios of its own; its AgentDojo integration is marked as work in progress |
+| Conformance | vectors for issuers, authorizers and readers, listings and refusal texts included | vectors for the token format, checked by other implementations |
+
+### Where Tenuo goes further
+
+Tenuo covers more of the delegation chain and more environments:
 
 | | Tenuo | Leastward |
 | --- | --- | --- |
 | Holder's key | a proof per call: a signature over the warrant, the tool, the arguments and a time window | bearer tokens |
 | Delegation between agents | issuer and execution warrants, depth limit, handoffs over A2A, Temporal and MCP | narrowing by any holder; no handoff protocol |
-| Constraint types | ranges, sets, patterns, paths, URLs (SSRF checks), shell command lines, IP networks, regexes, `All`/`AnyOf`/`Not`, CEL | ranges, sets, dates, paths, URL hosts, email domains, name prefixes, list items, absence; budgets across calls (number of calls, total of an argument) |
-| Budgets | model tokens | calls and argument totals |
+| Constraint types | ranges, sets, patterns, paths, URLs (SSRF checks), shell command lines, IP networks, regexes, `All`/`AnyOf`/`Not`, CEL | ranges, sets, dates, paths, URL hosts, email domains, name prefixes, list items, lengths, absence |
+| Arguments a constraint does not name | refused once the tool has a constraint (closed world), unless the warrant opts out | allowed; the `absent` constraint forbids one |
 | Revocation | signed revocation lists | expiry only |
 | Approval of single calls | M of N approvers | none; consent once, before issuance |
 | Receipts | signed | audit events, unsigned |
-| How agents get tokens | the agent's SDK signs each call | standard MCP authorization: an OAuth 2.1 issuer signs users in at the operator's identity provider and lets them narrow the token on a consent page |
-| Unmodified MCP clients | no | yes |
-| Tool listings | passed through unchanged | carry the token's constraints, as a description and as JSON Schema keywords |
-| Refusals | the value sent and the value needed | messages fixed by the profile |
-| Tool schema changes | no binding | each block bound to a hash of the tool's schema |
+| Assurance | attenuation rules formally verified (Alloy, Z3) | property tests and fuzzing |
 | Languages | Rust, Python, TypeScript, WASM | Rust, Python |
-| Integrations | about a dozen agent frameworks, sidecar, Kubernetes | MCP gateway, embedded MCP server, plain functions, examples for a few frameworks |
-| Specification | protocol spec, IETF draft, interoperability vectors | profile with conformance vectors for issuers, authorizers and readers |
+| Integrations | about a dozen agent frameworks, Temporal, Envoy, SPIFFE, Kubernetes | MCP gateway, embedded MCP server, plain functions, examples for a few frameworks |
+| Standards | an IETF draft with interoperability vectors, run by several independent implementations | the Leastward profile, one implementation |
 
 ## Attenuating Authorization Tokens (IETF draft)
 
