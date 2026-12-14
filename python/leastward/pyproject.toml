@@ -5,8 +5,8 @@ description = "Fine-grained authorization for AI agent tool calls, built on Bisc
 # the PyPI page: an overview; README.md is the full documentation, on GitHub
 readme = "README_PYPI.md"
 authors = [
-    { email = "k.akhmadeev@mcq-scan.com" },
-    { email = "cm.belgaid@mcq-scan.com" }
+    { name = "Konstantin Akhmadeev" },
+    { name = "Mohammed Chakib Belgaid" }
 ]
 requires-python = ">=3.11"
 license = "Apache-2.0"
