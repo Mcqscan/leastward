@@ -9,9 +9,10 @@ authors = [
 ]
 requires-python = ">=3.11"
 license = "Apache-2.0"
-# copies of the repository's LICENSE and NOTICE (a package names only files of
-# its own directory)
-license-files = ["LICENSE", "NOTICE"]
+# copies of the repository's LICENSE and NOTICE, and of spec/LICENSE (CC BY
+# 4.0) for the compression dictionary built into the native module, at the
+# paths NOTICE names (a package names only files of its own directory)
+license-files = ["LICENSE", "NOTICE", "spec/LICENSE"]
 keywords = ["authorization", "mcp", "biscuit", "ai-agents", "capability-tokens"]
 classifiers = [
     "Development Status :: 3 - Alpha",

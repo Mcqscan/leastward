@@ -24,9 +24,10 @@ First release on PyPI, implementing profile 0.7.8: `pip install leastward`.
 - Published on PyPI: abi3 wheels for Python 3.11 and later (manylinux
   x86_64 and aarch64, musllinux x86_64, macOS arm64 and x86_64, Windows
   x86_64) and the source distribution, with their attestations. The
-  package carries the repository's `LICENSE` and `NOTICE`, project links
-  and classifiers; its README's links point to the repository, so they
-  work on PyPI.
+  package carries the repository's `LICENSE` and `NOTICE`, and
+  `spec/LICENSE` (CC BY 4.0) for the compression dictionary built into
+  it; project links and classifiers; its README's links point to the
+  repository, so they work on PyPI.
 
 ### Repository
 
