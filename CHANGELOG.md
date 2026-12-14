@@ -13,6 +13,16 @@ differently and why it matters; the commits hold the implementation details.
 
 ## [Unreleased]
 
+### rust/leastward
+
+#### Added
+
+- Published on crates.io as `leastward` with each release
+  (`cargo add leastward`). Its crates.io page is a short overview with a
+  Rust example (`README_CRATE.md`); `README.md` stays the development
+  documentation. Its Rust API follows Semantic Versioning, as the other
+  packages.
+
 ## [0.8.1] - 2026-12-14
 
 Implementing profile 0.7.8: the gateway and the issuer on PyPI
