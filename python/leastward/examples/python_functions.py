@@ -7,8 +7,9 @@ once beyond them, without MCP.
 Implementation details:
     - a throwaway `KeyPair()` signs the token; real deployments load the root
       key from secret storage.
-    - the README shows the same code without the `try`/`except` around the
-      refused call; keep the two in step.
+    - the main README and the package's PyPI page
+      (`python/leastward/README_PYPI.md`) show the same code without the
+      `try`/`except` around the refused call; keep the three in step.
 
 Usage tips:
     uv sync --package leastward

@@ -26,8 +26,10 @@ First release on PyPI, implementing profile 0.7.8: `pip install leastward`.
   x86_64) and the source distribution, with their attestations. The
   package carries the repository's `LICENSE` and `NOTICE`, and
   `spec/LICENSE` (CC BY 4.0) for the compression dictionary built into
-  it; project links and classifiers; its README's links point to the
-  repository, so they work on PyPI.
+  it; project links and classifiers. Its PyPI page is a short overview
+  (`README_PYPI.md`: install, examples, links); `README.md` stays the full
+  documentation, with links that point to the repository, so they work
+  outside it.
 
 ### Repository
 
