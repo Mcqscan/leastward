@@ -1,0 +1,44 @@
+.hero {
+  padding: 4rem 0 2rem;
+  text-align: center;
+}
+
+.title {
+  font-size: 3rem;
+}
+
+.tagline {
+  font-size: 1.25rem;
+  max-width: 42rem;
+  margin: 0 auto 2rem;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  justify-content: center;
+}
+
+.diagram {
+  display: block;
+  width: 100%;
+  max-width: 60rem;
+  margin: 1rem auto 3rem;
+}
+
+.roleList {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 2rem;
+}
+
+.role {
+  padding: 0 1rem;
+}
+
+.closing {
+  margin: 2rem auto 4rem;
+  max-width: 42rem;
+  text-align: center;
+}
