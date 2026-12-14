@@ -18,6 +18,16 @@ differently and why it matters; the commits hold the implementation details.
 Implementing profile 0.7.8: the gateway and the issuer on PyPI
 (`pip install leastward-gateway leastward-issuer`).
 
+### python/leastward
+
+#### Added
+
+- Type stubs of the native module (`leastward/_core.pyi`), shipped in the
+  wheel: the Biscuit classes of `leastward.biscuit` (`Biscuit`, `KeyPair`,
+  `AuthorizerBuilder`...) now have signatures and types in IDEs and type
+  checkers, as the package's `py.typed` marker promised. CI checks the
+  stubs against the module with mypy's `stubtest`.
+
 ### deployments/gateway
 
 #### Added

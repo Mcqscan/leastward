@@ -55,6 +55,7 @@ dev = [
     "hypothesis-jsonschema==0.23.2",
     "jsonschema>=4.26.0",
     "mcp>=2.3.0",
+    "mypy==2.4.1",
     "pydantic>=2",
     "pytest>=8",
     "rfc8785==0.1.4",
