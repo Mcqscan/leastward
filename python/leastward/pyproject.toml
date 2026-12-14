@@ -1,6 +1,6 @@
 [project]
 name = "leastward"
-version = "0.7.8"
+version = "0.8.0"
 description = "Fine-grained authorization for AI agent tool calls, built on Biscuit tokens"
 readme = "README.md"
 authors = [
@@ -9,9 +9,27 @@ authors = [
 ]
 requires-python = ">=3.11"
 license = "Apache-2.0"
+# copies of the repository's LICENSE and NOTICE (a package names only files of
+# its own directory)
+license-files = ["LICENSE", "NOTICE"]
+keywords = ["authorization", "mcp", "biscuit", "ai-agents", "capability-tokens"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Rust",
+    "Topic :: Security",
+    "Typing :: Typed",
+]
 dependencies = [
     "pydantic>=2",
 ]
+
+[project.urls]
+Homepage = "https://github.com/Mcqscan/leastward"
+Documentation = "https://github.com/Mcqscan/leastward/tree/main/python/leastward#readme"
+Changelog = "https://github.com/Mcqscan/leastward/blob/main/CHANGELOG.md"
+Issues = "https://github.com/Mcqscan/leastward/issues"
 
 [project.optional-dependencies]
 client = [

@@ -13,6 +13,32 @@ differently and why it matters; the commits hold the implementation details.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-14
+
+First release on PyPI, implementing profile 0.7.8: `pip install leastward`.
+
+### python/leastward
+
+#### Added
+
+- Published on PyPI: abi3 wheels for Python 3.11 and later (manylinux
+  x86_64 and aarch64, musllinux x86_64, macOS arm64 and x86_64, Windows
+  x86_64) and the source distribution, with their attestations. The
+  package carries the repository's `LICENSE` and `NOTICE`, project links
+  and classifiers; its README's links point to the repository, so they
+  work on PyPI.
+
+### Repository
+
+#### Changed
+
+- The packages are at 0.8.0. The profile stays at 0.7.8.
+- A release tag publishes the Python package to PyPI through trusted
+  publishing, once every wheel test passes and the maintainer approves the
+  upload; the tag must name the package's version. A manual run of
+  `wheels.yaml` can upload to TestPyPI, as `<version>.dev<run number>`, to
+  check a release before tagging it.
+
 ## [0.7.8] - 2026-12-14
 
 First public release, implementing profile 0.7.8. It is published as source
@@ -1713,5 +1739,6 @@ carried the profile's version.
 - Studio, a web app to issue Biscuit tokens: pick tools from a catalog, add
   constraints, dry-run a call, then sign a token or an attenuation block.
 
-[Unreleased]: https://github.com/Mcqscan/leastward/compare/v0.7.8...HEAD
+[Unreleased]: https://github.com/Mcqscan/leastward/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/Mcqscan/leastward/compare/v0.7.8...v0.8.0
 [0.7.8]: https://github.com/Mcqscan/leastward/releases/tag/v0.7.8
