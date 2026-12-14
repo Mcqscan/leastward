@@ -29,6 +29,17 @@
   display: none;
 }
 
+/* The README's images sized by a height attribute alone (the funding logos):
+   Docusaurus gives Markdown images `height: auto`, which overrides the
+   attribute; they keep the height GitHub gives them. */
+.markdown img[height='50']:not([width]) {
+  height: 50px;
+}
+
+.markdown img[height='56']:not([width]) {
+  height: 56px;
+}
+
 /* The site's name in the navbar, a step above the menu items, a little
    further from the logo (Infima's gap is 0.5rem). */
 .navbar__title {
