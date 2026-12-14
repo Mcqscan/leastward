@@ -13,6 +13,34 @@ differently and why it matters; the commits hold the implementation details.
 
 ## [Unreleased]
 
+### deployments/gateway
+
+#### Added
+
+- Published on PyPI as `leastward-gateway` with each release
+  (`pip install leastward-gateway`, then `lw-gateway`), requiring
+  `leastward` of the same minor version. Its PyPI page is a short
+  overview (`README_PYPI.md`); `README.md` stays the full documentation.
+
+### deployments/issuer
+
+#### Added
+
+- Published on PyPI as `leastward-issuer` with each release
+  (`pip install leastward-issuer`, then `lw-issuer`), requiring
+  `leastward` of the same minor version. The consent page comes built into
+  the package, with the licences of the libraries it bundles (React, MIT),
+  and the issuer serves it when `LW_ISSUER_STUDIO_DIR` is not set; run from
+  the sources, the issuer still needs that variable for the page.
+
+### Repository
+
+#### Changed
+
+- A release tag publishes the gateway and the issuer with `leastward`,
+  under the same version; their tests run against the built wheels before
+  the upload.
+
 ## [0.8.0] - 2026-12-14
 
 First release on PyPI, implementing profile 0.7.8: `pip install leastward`.
