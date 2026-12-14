@@ -1,5 +1,13 @@
 # <picture><source media="(prefers-color-scheme: dark)" srcset="assets/logo/leastward_dark.svg"><img src="assets/logo/leastward_light.svg" alt="" height="26"></picture> Leastward
 
+[![crates.io](https://img.shields.io/crates/v/leastward.svg)](https://crates.io/crates/leastward)
+[![docs.rs](https://img.shields.io/docsrs/leastward)](https://docs.rs/leastward)
+[![PyPI](https://img.shields.io/pypi/v/leastward.svg)](https://pypi.org/project/leastward/)
+[![Python versions](https://img.shields.io/pypi/pyversions/leastward.svg)](https://pypi.org/project/leastward/)
+[![Rust checks](https://github.com/Mcqscan/leastward/actions/workflows/rust_checks.yaml/badge.svg)](https://github.com/Mcqscan/leastward/actions/workflows/rust_checks.yaml)
+[![Python checks](https://github.com/Mcqscan/leastward/actions/workflows/python_checks.yaml/badge.svg)](https://github.com/Mcqscan/leastward/actions/workflows/python_checks.yaml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+
 **Fine-grained authorization for MCP tool calls, with capability tokens that delegation can only narrow.**
 
 Leastward introduces a token that states which tools can be called and under what argument constraints.
