@@ -1,0 +1,77 @@
+# The documentation site (website/, Docusaurus): built on pull requests that
+# change it or a file it is built from, built and deployed to GitHub Pages on
+# pushes to main that do, and by hand:
+#   gh workflow run website.yaml --ref main
+# The build fails on a broken link or anchor. Its pages are the repository's
+# READMEs, the profile and the Python API reference generated from the
+# sources of python/leastward (website/scripts/prepare_docs.py, run with uv).
+# The deployment needs the repository's Pages source set to GitHub Actions.
+# A newer push to a pull request cancels the run of the older one.
+
+name: website
+
+on:
+  pull_request:
+    paths: &website_paths
+      - "website/**"
+      - "**/README.md"
+      - "spec/*.md"
+      - "docs/**"
+      - "assets/**"
+      - "benchmarks/overhead/results/**"
+      - "python/leastward/src/leastward/**"
+      - .github/workflows/website.yaml
+  push:
+    branches: [main]
+    paths: *website_paths
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: website
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        with:
+          node-version: 22
+      - name: Install pnpm
+        run: npm install --global pnpm@11.1.1  # zizmor: ignore[adhoc-packages] pinned version
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Type check
+        run: pnpm typecheck
+      - name: Build
+        run: pnpm build
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9  # v5.0.0
+        if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+        with:
+          path: website/build
+
+  deploy:
+    if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346  # v5.0.1

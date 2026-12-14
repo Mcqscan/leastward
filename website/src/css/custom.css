@@ -1,0 +1,23 @@
+/* Colours of the site: the accent of the README's diagram (GitHub's blue);
+   the rest is Infima's. */
+
+:root {
+  --ifm-color-primary: #0550ae;
+  --ifm-color-primary-dark: #05489d;
+  --ifm-color-primary-darker: #044494;
+  --ifm-color-primary-darkest: #04387a;
+  --ifm-color-primary-light: #065fce;
+  --ifm-color-primary-lighter: #0666de;
+  --ifm-color-primary-lightest: #1e7ff9;
+  --ifm-code-font-size: 95%;
+}
+
+[data-theme='dark'] {
+  --ifm-color-primary: #4493f8;
+  --ifm-color-primary-dark: #2681f7;
+  --ifm-color-primary-darker: #1679f6;
+  --ifm-color-primary-darkest: #0862d5;
+  --ifm-color-primary-light: #579ef9;
+  --ifm-color-primary-lighter: #60a3f9;
+  --ifm-color-primary-lightest: #7cb3fa;
+}
