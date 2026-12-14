@@ -76,7 +76,8 @@ def test_storage_keeps_a_token_privately(tmp_path):
                                               expires_in=600)))
 
     assert storage.get_valid_token().access_token == "text"
-    assert stat.S_IMODE(os.stat(storage.path).st_mode) == 0o600
+    if os.name == "posix":
+        assert stat.S_IMODE(os.stat(storage.path).st_mode) == 0o600
 
 
 @pytest.mark.parametrize("expires_in", [0, 30])
