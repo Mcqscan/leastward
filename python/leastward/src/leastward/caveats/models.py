@@ -190,8 +190,8 @@ Port = TypeAliasType("Port", Annotated[int, Field(ge=0, le=65535)])
 class UrlHostIn(PolicyModel):
     """
     The string argument, or every item of an array of strings, is a URL
-    scheme://host[:port][/path][?query][#fragment] on one of `hosts`, with
-    one of `schemes`. Refused: user info (https://foo.com@evil.com), IP
+    `scheme://host[:port][/path][?query][#fragment]` on one of `hosts`, with
+    one of `schemes`. Refused: user info (`https://foo.com@evil.com`), IP
     addresses, other hosts, percent-encoding or backslashes before the path,
     spaces.
     """
