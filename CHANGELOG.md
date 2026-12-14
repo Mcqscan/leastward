@@ -13,6 +13,12 @@ differently and why it matters; the commits hold the implementation details.
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-14
+
+Implementing profile 0.7.8: the gateway and the issuer on PyPI
+(`pip install leastward-gateway leastward-issuer`), the Rust core on
+crates.io (`cargo add leastward`).
+
 ### rust/leastward
 
 #### Added
@@ -29,11 +35,6 @@ differently and why it matters; the commits hold the implementation details.
   it said 1.85, which its dependencies no longer build with (PyO3 0.30
   and the `time` crate need 1.88, the P-256 and P-384 crates 1.87). CI
   now builds the workspace with that version.
-
-## [0.8.1] - 2026-12-14
-
-Implementing profile 0.7.8: the gateway and the issuer on PyPI
-(`pip install leastward-gateway leastward-issuer`).
 
 ### python/leastward
 
@@ -71,8 +72,12 @@ Implementing profile 0.7.8: the gateway and the issuer on PyPI
 
 - The packages are at 0.8.1. The profile stays at 0.7.8.
 - A release tag publishes the gateway and the issuer with `leastward`,
-  under the same version; their tests run against the built wheels before
-  the upload.
+  and the crate to crates.io, under the same version; the gateway's and the
+  issuer's tests run against the built wheels, and the crate is built from
+  its package alone, before the upload.
+- CI: the long run of the property tests and the fuzz targets runs every
+  night on GitHub again, on `main`, when it changed what the tests cover;
+  the repository being public, GitHub's runners cost nothing.
 
 ## [0.8.0] - 2026-12-14
 

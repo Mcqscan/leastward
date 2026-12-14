@@ -9,11 +9,17 @@
 # target's corpus are kept in the GitHub Actions cache, one entry per run,
 # saved even when the run fails; each run starts from the newest entry its
 # branch can read (its own, or main's).
-# About half an hour on GitHub runners. The nightly run on main is local for
-# now (scripts/long_tests.sh, a systemd user timer); a release is tagged
-# on a commit whose code that run has passed. This workflow runs by hand
-# only, when the local run is not available:
-#   gh workflow run long_properties.yaml --ref <branch>
+# About an hour on GitHub runners. It runs:
+# - every night (01:00 UTC), on main, when main changed what the tests cover
+#   (PATH_LIST below, as scripts/long_tests.sh) in the last 26 hours (24, and
+#   room for GitHub's delays in starting scheduled runs); a night without
+#   such a change runs nothing but the check. Commits are read along main's
+#   first-parent history, so a merged pull request counts by its merge
+#   commit, dated at the merge. A failed run is notified to whoever last
+#   changed the schedule; GitHub turns the schedule off after 60 days
+#   without activity in the repository.
+# - by hand: gh workflow run long_properties.yaml --ref <branch>
+# A release is tagged on a commit whose code this run has passed.
 # One step per target, each run even when an earlier one failed, with -v:
 # the step list shows which target is running and, from the previous run,
 # how long each takes; the live log shows each test as it finishes. Each
@@ -23,13 +29,51 @@
 name: long property tests
 
 on:
+  schedule:
+    - cron: "0 1 * * *"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      changed: ${{ steps.check.outputs.changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        if: ${{ github.event_name == 'schedule' }}
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: What main changed in the last 26 hours
+        id: check
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PATH_LIST: >-
+            python/leastward rust Cargo.toml Cargo.lock spec/vectors spec/compression
+            uv.lock pyproject.toml
+        run: |
+          if [ "$EVENT_NAME" != schedule ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # PATH_LIST is split into paths on purpose
+          # shellcheck disable=SC2086
+          commit_list=$(git log --first-parent --since="26 hours ago" --format=%h -- $PATH_LIST)
+          if [ -n "$commit_list" ]; then
+            echo "commits: $commit_list"
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "no change to what the tests cover"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
   long-properties:
+    needs: changes
+    if: ${{ needs.changes.outputs.changed == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     defaults:
@@ -95,6 +139,8 @@ jobs:
 
   fuzz:
     name: fuzz ${{ matrix.target }}
+    needs: changes
+    if: ${{ needs.changes.outputs.changed == 'true' }}
     strategy:
       fail-fast: false
       matrix:

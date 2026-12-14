@@ -799,10 +799,11 @@ up-to-date test.
 The property tests (`tests/test_properties_*.py`, Hypothesis) run with
 the suite, 100 examples each. Their long run, 10 000 examples each with the
 comparisons against other implementations (`-m differential`), runs every
-night on `main` when it changed what the tests cover, on the maintainer's
-machine (`scripts/long_tests.sh`, with the Rust core's fuzz targets). A
-release is tagged on a commit whose code that run has passed. By hand, on
-GitHub (`.github/workflows/long_properties.yaml`) or locally (about an hour):
+night on `main` when it changed what the tests cover, on GitHub
+(`.github/workflows/long_properties.yaml`, with the Rust core's fuzz
+targets). A release is tagged on a commit whose code that run has passed.
+By hand, on GitHub, or locally (about an hour; `scripts/long_tests.sh` runs
+the whole long run on `main`, fuzz targets included):
 
 ```bash
 gh workflow run long_properties.yaml --ref <branch>

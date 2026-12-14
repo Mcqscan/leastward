@@ -5,9 +5,10 @@ Implementation details:
       authorizations vary in time with the host's load), the example
       database on, so a failure found once is tried first on the next run.
     - `long`: 10 000 examples per property, for the long run
-      (`scripts/long_tests.sh`: nightly on `main`;
-      `.github/workflows/long_properties.yaml`: by hand). A failure prints a `@reproduce_failure(...)` line: pasted
-      over the test, it replays that exact input locally.
+      (`.github/workflows/long_properties.yaml`: nightly on `main` and by
+      hand; `scripts/long_tests.sh`: locally). A failure prints a
+      `@reproduce_failure(...)` line: pasted over the test, it replays that
+      exact input locally.
     - the profile is chosen by the `HYPOTHESIS_PROFILE` environment
       variable. Property tests take their example count from the profile;
       the few that ask for more in the normal run (`test_grammars.py`,

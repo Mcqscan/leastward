@@ -81,7 +81,8 @@ maintainers release: the tag ruleset lets only repository admins create `v*` tag
 3. **Open the pull request and merge it** once its checks pass.
 
 4. **Check the long run.** The nightly run of the long property tests and the fuzz
-   targets (`scripts/long_tests.sh`) must have passed on the code being released.
+   targets ([`long_properties.yaml`](.github/workflows/long_properties.yaml), on
+   GitHub) must have passed on the code being released.
 
 5. **Tag the merge commit and push the tag.**
 
