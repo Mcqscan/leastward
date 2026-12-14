@@ -75,6 +75,9 @@ crates.io (`cargo add leastward`).
   and the crate to crates.io, under the same version; the gateway's and the
   issuer's tests run against the built wheels, and the crate is built from
   its package alone, before the upload.
+- CI: the long run of the property tests and the fuzz targets runs every
+  night on GitHub again, on `main`, when it changed what the tests cover;
+  the repository being public, GitHub's runners cost nothing.
 
 ## [0.8.0] - 2026-12-14
 

@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# Long run of the tests on main, on this machine, every night: the property
-# tests of python/leastward with 10 000 examples each (HYPOTHESIS_PROFILE=long)
-# and the differential tests, the rest of its suite, then each fuzz target of
-# the Rust core (rust/leastward/fuzz) for 15 minutes with cargo-fuzz on the
-# nightly toolchain, from corpora seeded with the vectors.
+# Long run of the tests on main, on this machine, by hand or every night with
+# its timer, as .github/workflows/long_properties.yaml runs it nightly on
+# GitHub: the property tests of python/leastward with 10 000 examples each
+# (HYPOTHESIS_PROFILE=long) and the differential tests, the rest of its suite,
+# then each fuzz target of the Rust core (rust/leastward/fuzz) for 15 minutes
+# with cargo-fuzz on the nightly toolchain, from corpora seeded with the
+# vectors.
 #
 # - Runs on origin/main only, in a worktree of its own
 #   (~/.cache/leastward-long-tests/main, detached): the checkout this script is
@@ -39,6 +41,7 @@
 
 set -uo pipefail
 
+# what the tests cover, as in long_properties.yaml
 PATH_LIST=(python/leastward rust Cargo.toml Cargo.lock spec/vectors spec/compression
            uv.lock pyproject.toml)
 FUZZ_SECONDS=900
