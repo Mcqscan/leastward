@@ -3,12 +3,16 @@
 # .pre-commit-config.yaml), the lock file in sync with the workspace, and the
 # tests of python/leastward, deployments/gateway and deployments/issuer, the
 # suites the pre-push hook runs. The property tests run their normal profile
-# (100 examples each); the long run is not CI's.
+# (100 examples each); the long run is not CI's. Hypothesis's example
+# database is kept in the GitHub Actions cache, one entry per run (entries
+# cannot be overwritten), shared with long_properties.yaml: each run starts
+# from the newest entry its branch can read (its own, or main's).
 # `uv sync` builds the native module of leastward from the Rust core with the
 # runner's stable Rust, so a change of the core runs the Python suites too.
-# It runs on pull requests and pushes that change Python code, the core or
-# the workspace's files, and by hand:
+# It runs on pull requests and pushes to main that change Python code, the
+# core or the workspace's files, and by hand:
 #   gh workflow run python_checks.yaml --ref <branch>
+# A newer push to a pull request cancels the run of the older one.
 # The integrations and the benchmarks, with their own lock files, are not
 # tested here.
 
@@ -29,8 +33,13 @@ on:
       - Cargo.lock
       - .github/workflows/python_checks.yaml
   push:
+    branches: [main]
     paths: *python_paths
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -56,6 +65,13 @@ jobs:
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
       - name: Install the workspace
         run: uv sync --locked --all-packages
+      # Hypothesis's example database: the failing examples of earlier runs
+      # are tried first
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: python/leastward/.hypothesis
+          key: hypothesis-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: hypothesis-
       - name: Core library
         working-directory: python/leastward
         run: uv run --no-sync pytest -q
@@ -67,3 +83,9 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: deployments/issuer
         run: uv run --no-sync pytest -q
+      # saved when the tests fail too: that is when it holds something new
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        if: ${{ !cancelled() }}
+        with:
+          path: python/leastward/.hypothesis
+          key: hypothesis-${{ github.run_id }}-${{ github.run_attempt }}

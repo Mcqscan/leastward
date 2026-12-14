@@ -1,9 +1,10 @@
 # Checks of the consent page (deployments/issuer/studio/frontend, a pnpm
 # project): install from the lock file, ESLint, then the build (type check
 # and Vite), as the issuer image builds it.
-# It runs on pull requests and pushes that change the consent page or this
-# workflow, and by hand:
+# It runs on pull requests and pushes to main that change the consent page
+# or this workflow, and by hand:
 #   gh workflow run studio_checks.yaml --ref <branch>
+# A newer push to a pull request cancels the run of the older one.
 
 name: studio checks
 
@@ -13,8 +14,13 @@ on:
       - "deployments/issuer/studio/frontend/**"
       - .github/workflows/studio_checks.yaml
   push:
+    branches: [main]
     paths: *studio_paths
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read

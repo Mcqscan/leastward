@@ -2,9 +2,10 @@
 # config` reads and resolves it, without building or starting anything. The
 # smoke test and the browser tests need the running demo and stay local
 # (before opening a pull request that changes what the demo runs).
-# It runs on pull requests and pushes that change the demo or this workflow,
-# and by hand:
+# It runs on pull requests and pushes to main that change the demo or this
+# workflow, and by hand:
 #   gh workflow run demo_checks.yaml --ref <branch>
+# A newer push to a pull request cancels the run of the older one.
 
 name: demo checks
 
@@ -14,8 +15,13 @@ on:
       - "demo/**"
       - .github/workflows/demo_checks.yaml
   push:
+    branches: [main]
     paths: *demo_paths
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
