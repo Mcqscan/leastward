@@ -1,5 +1,5 @@
-# Release workflow: the three Python packages, released together under one
-# version.
+# Release workflow: the three Python packages and the Rust crate, released
+# together under one version.
 # - leastward (python/leastward), whose native module is built from the Rust
 #   core: one abi3 wheel per platform, for Python 3.11 and later (manylinux
 #   x86_64 and aarch64, musllinux x86_64, macOS arm64 and x86_64, Windows
@@ -12,16 +12,22 @@
 #   wheel and a source distribution each, the issuer's with the consent page
 #   built in (deployments/issuer/scripts/bundle_consent_page.py). Their tests
 #   run against the installed wheels, with leastward's manylinux x86_64 one.
-# On a release tag (v<version>, the version of the three pyproject.toml files),
-# the wheels and the source distributions go to PyPI once every test passes,
-# through trusted publishing (no stored token; PyPI trusts this workflow and
-# the environment `pypi`, whose required reviewer approves each upload), with
-# their attestations.
-# By hand, the same build and tests, the files kept as artifacts of the run:
+# - the crate leastward (rust/leastward): packaged and built from the package
+#   alone, as crates.io would (`cargo publish --dry-run`), in every run.
+# On a release tag (v<version>, the version of the three pyproject.toml files
+# and of the crate), once every test passes, the wheels and the source
+# distributions go to PyPI, with their attestations, and the crate to
+# crates.io, both through trusted publishing: no stored token; PyPI trusts
+# this workflow and the environment `pypi`, crates.io this workflow and the
+# environment `crates-io`, each with a required reviewer who approves the
+# upload.
+# By hand, the same build, tests and dry run, the files kept as artifacts of
+# the run:
 #   gh workflow run release.yaml --ref <branch>
 # or uploaded to TestPyPI (environment `testpypi`) as <version>.dev<run number>,
 # a version of their own, to check a release before tagging it:
 #   gh workflow run release.yaml --ref <branch> -f testpypi=true
+# (crates.io has no such test index: the crate is only dry-run there).
 # When to run it, and the release's other steps: RELEASING.md.
 
 name: release
@@ -275,6 +281,19 @@ jobs:
           uv run --no-sync python -c "import leastward_issuer as issuer; print(issuer.get_studio_dir())"
           uv run --no-sync pytest -q
 
+  # the runner's stable Rust, as rust_checks.yaml
+  crate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Files of the crate
+        run: cargo package -p leastward --list --locked
+      - name: Dry run
+        run: cargo publish -p leastward --dry-run --locked
+
   # the tag names the version being published
   version:
     if: ${{ github.event_name == 'push' }}
@@ -296,6 +315,11 @@ jobs:
               status=1
             fi
           done
+          version=$(python3 -c 'import sys, tomllib; print(tomllib.load(open(sys.argv[1], "rb"))["package"]["version"])' rust/leastward/Cargo.toml)
+          if [ "$TAG" != "v$version" ]; then
+            echo "::error::tag $TAG, rust/leastward version $version"
+            status=1
+          fi
           exit $status
 
   publish-pypi:
@@ -335,3 +359,27 @@ jobs:
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3
         with:
           repository-url: https://test.pypi.org/legacy/
+
+  publish-crate:
+    name: publish (crates.io)
+    if: ${{ github.event_name == 'push' }}
+    needs: [version, crate, test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: crates-io
+      url: https://crates.io/crates/leastward
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      # a token for this job only, revoked when it ends
+      - name: Authenticate to crates.io
+        id: auth
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9  # v1.0.6
+      - name: Publish
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        run: cargo publish -p leastward --locked
