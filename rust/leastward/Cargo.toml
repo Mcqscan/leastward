@@ -11,8 +11,8 @@ keywords = ["mcp", "authorization", "biscuit", "capabilities", "agents"]
 categories = ["authentication"]
 # copies of the repository's LICENSE and NOTICE, and of spec/LICENSE (CC BY
 # 4.0) for the compression dictionary in src/compression, at the paths NOTICE
-# names; no tests/: the vectors runner reads the profile's files, outside the
-# crate
+# names; no tests/, which read the profile's files in spec/, outside the
+# crate (unit tests in src/ read only the crate's own files)
 include = ["/src", "/schema", "/README_CRATE.md", "/LICENSE", "/NOTICE", "/spec/LICENSE"]
 
 [dependencies]

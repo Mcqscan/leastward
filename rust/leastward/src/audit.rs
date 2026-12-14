@@ -425,11 +425,4 @@ mod tests {
         assert_eq!(format_time(1_780_272_000_123), "2026-06-01T00:00:00.123Z");
         assert_eq!(format_time(0), "1970-01-01T00:00:00.000Z");
     }
-
-    #[test]
-    fn the_profile_version_is_the_vectors_version() {
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../spec/vectors/VERSION");
-        let version = std::fs::read_to_string(path).unwrap();
-        assert_eq!(version.trim(), PROFILE_VERSION);
-    }
 }

@@ -210,17 +210,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn dictionary_is_the_profile_file() {
-        let profile_file = std::fs::read(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../spec/compression/dictionary_2.bin"
-        ))
-        .expect("the profile's dictionary");
-        assert_eq!(DICTIONARY_2, profile_file.as_slice());
-        assert_eq!(get_dictionary_sha256(DICTIONARY_2), DICTIONARY_2_SHA256);
-    }
-
-    #[test]
     fn base64() {
         assert_eq!(decode_base64url("AP", false), Ok(vec![0]));
         assert_eq!(decode_base64url("APA", false), Ok(vec![0, 0xf0]));

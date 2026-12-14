@@ -15,9 +15,10 @@ Its Rust API follows Semantic Versioning, as the other packages
 
 The published crate holds `src`, `schema`, `README_CRATE.md` and copies of
 the repository's `LICENSE` and `NOTICE` and of `spec/LICENSE` (CC BY 4.0, for
-the compression dictionary); not `tests`, whose vectors runner reads
-`spec/vectors`. To see what it holds and build it as crates.io would, without
-uploading:
+the compression dictionary); not `tests`, which read the profile's files in
+`spec/`. A test that reads `spec/` goes in `tests/`, not in a unit test of
+`src/`: the published crate has no `spec/`, and its unit tests must pass from
+it. To see what it holds and build it as crates.io would, without uploading:
 
 ```bash
 cargo package -p leastward --list
@@ -31,6 +32,7 @@ From the repository root:
 ```bash
 cargo test -p leastward                                    # unit tests and the vectors
 cargo test -p leastward --test vectors                     # the profile's vectors only
+cargo test -p leastward --test profile_files               # profile version, dictionary
 VECTOR_FILTER=forged cargo test -p leastward --test vectors   # cases whose name holds the text
 cargo clippy --workspace --all-targets --locked -- -D warnings
 ```
