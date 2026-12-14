@@ -21,3 +21,10 @@
   --ifm-color-primary-lighter: #60a3f9;
   --ifm-color-primary-lightest: #7cb3fa;
 }
+
+/* The README's images marked for one colour scheme, as GitHub shows them:
+   only in the matching theme. */
+[data-theme='light'] img[src$='#gh-dark-mode-only'],
+[data-theme='dark'] img[src$='#gh-light-mode-only'] {
+  display: none;
+}

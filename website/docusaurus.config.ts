@@ -71,7 +71,7 @@ const config: Config = {
       items: [
         {type: 'docSidebar', sidebarId: 'docs', position: 'left', label: 'Docs'},
         {to: '/docs/profile/specification', position: 'left', label: 'Profile'},
-        {to: '/docs/api', position: 'left', label: 'Python API'},
+        {to: '/docs/python-library/api', position: 'left', label: 'Python API'},
         {href: site.repository, position: 'right', label: 'GitHub'},
       ],
     },

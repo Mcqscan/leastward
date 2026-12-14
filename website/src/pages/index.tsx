@@ -50,10 +50,15 @@ export default function Home(): ReactNode {
           </Heading>
           <p className={styles.tagline}>{siteConfig.tagline}</p>
           <div className={styles.buttons}>
-            <Link className="button button--primary button--lg" to="/docs#quickstart">
+            <Link className="button button--primary button--lg" to="/docs">
+              Documentation
+            </Link>
+            <Link className="button button--secondary button--lg" to="/docs#quickstart">
               Quickstart
             </Link>
-            <Link className="button button--secondary button--lg" to="/docs/profile/specification">
+            <Link
+              className="button button--secondary button--lg"
+              to="/docs/profile/specification">
               Read the profile
             </Link>
           </div>
