@@ -2,13 +2,18 @@
 # property (HYPOTHESIS_PROFILE=long), the differential tests included; and
 # the fuzz targets of the Rust core (rust/leastward/fuzz: the JSON reader,
 # the compressed form both ways, schema reading, the projection, reading
-# blocks back, decimals of Python callers), 15 minutes each, with cargo-fuzz
-# on the nightly toolchain, from corpora seeded with the vectors.
+# blocks back, decimals of Python callers, what verification and budgets
+# read of a token's blocks), 15 minutes each, with cargo-fuzz on the
+# nightly toolchain, from corpora seeded with the vectors.
+# Hypothesis's example database (shared with python_checks.yaml) and each
+# target's corpus are kept in the GitHub Actions cache, one entry per run,
+# saved even when the run fails; each run starts from the newest entry its
+# branch can read (its own, or main's).
 # About half an hour on GitHub runners. The nightly run on main is local for
-# now (scripts/long_tests.sh, a systemd user timer); this workflow runs:
-# - when a release tag is pushed;
-# - by hand: gh workflow run long_properties.yaml --ref <branch>
-# It reports and blocks nothing: a pushed tag cannot be held back.
+# now (scripts/long_tests.sh, a systemd user timer); a release is tagged
+# on a commit whose code that run has passed. This workflow runs by hand
+# only, when the local run is not available:
+#   gh workflow run long_properties.yaml --ref <branch>
 # One step per target, each run even when an earlier one failed, with -v:
 # the step list shows which target is running and, from the previous run,
 # how long each takes; the live log shows each test as it finishes. Each
@@ -18,8 +23,6 @@
 name: long property tests
 
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
 
 permissions:
@@ -39,11 +42,20 @@ jobs:
       PYTEST_ADDOPTS: --hypothesis-show-statistics
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
       # builds the native module of leastward with the runner's Rust
       - name: Install the workspace
         working-directory: .
         run: uv sync --locked --all-packages
+      # Hypothesis's example database: the failing examples of earlier runs
+      # are tried first
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: python/leastward/.hypothesis
+          key: hypothesis-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: hypothesis-
       - name: "Properties: request reading"
         if: ${{ !cancelled() }}
         run: uv run pytest -v -m "$ALL" tests/test_properties_request.py
@@ -74,13 +86,19 @@ jobs:
       - name: The rest of the suite
         if: ${{ !cancelled() }}
         run: uv run pytest -v -m "$ALL" --ignore-glob "tests/test_properties_*.py"
+      # saved when the tests fail too: that is when it holds something new
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        if: ${{ !cancelled() }}
+        with:
+          path: python/leastward/.hypothesis
+          key: hypothesis-${{ github.run_id }}-${{ github.run_attempt }}
 
   fuzz:
     name: fuzz ${{ matrix.target }}
     strategy:
       fail-fast: false
       matrix:
-        target: [json_reader, compression, schema, projection, decompiler, decimal]
+        target: [json_reader, compression, schema, projection, decompiler, decimal, blocks]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     defaults:
@@ -88,10 +106,18 @@ jobs:
         working-directory: rust/leastward
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
       - name: Install the nightly toolchain and cargo-fuzz
         run: |
           rustup toolchain install nightly --profile minimal
           cargo install cargo-fuzz --locked --version 0.13.2
+      # the corpus the target grew in earlier runs
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: rust/leastward/fuzz/corpus/${{ matrix.target }}
+          key: fuzz-corpus-${{ matrix.target }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: fuzz-corpus-${{ matrix.target }}-
       - name: Seed the corpora from the vectors
         run: python3 fuzz/seed_corpus.py
       # an allocation past 256 MB or an input past 10 s fails, as a crash does
@@ -101,6 +127,11 @@ jobs:
         run: >-
           cargo +nightly fuzz run "$TARGET" --
           -max_total_time=900 -timeout=10 -malloc_limit_mb=256 -rss_limit_mb=2048
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        if: ${{ !cancelled() }}
+        with:
+          path: rust/leastward/fuzz/corpus/${{ matrix.target }}
+          key: fuzz-corpus-${{ matrix.target }}-${{ github.run_id }}-${{ github.run_attempt }}
       # the input that failed, to reproduce with `cargo +nightly fuzz run <target> <file>`
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: failure()

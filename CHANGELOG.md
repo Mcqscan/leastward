@@ -1,12 +1,46 @@
 # Changelog
 
-All notable changes to this repository are documented here, loosely
-following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). There is
-one section per day with changes, newest first, instead of one per version:
-nothing has been released yet. The packages carry the profile's version.
-Within a day, changes are grouped by subproject, then by type (Added,
+All notable changes to this repository are documented here, following
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/): one section per
+release, newest first, and the changes not released yet under Unreleased.
+The packages follow [Semantic Versioning](https://semver.org/) on their own;
+each release names the version of the profile it implements, whose changes
+are in [`spec/CHANGELOG.md`](spec/CHANGELOG.md). Until 1.0, any release can
+change the APIs without keeping compatibility.
+Within a release, changes are grouped by subproject, then by type (Added,
 Changed, Removed, Fixed, Security). Each entry says what now behaves
 differently and why it matters; the commits hold the implementation details.
+
+## [Unreleased]
+
+## [0.7.8] - 2026-12-14
+
+First public release, implementing profile 0.7.8. It is published as source
+only: the Python package builds the Rust core into itself
+(`uv sync --package leastward`).
+
+### Repository
+
+#### Changed
+
+- The packages no longer carry the profile's version: they follow Semantic
+  Versioning from 0.7.8, and each release names the profile version it
+  implements. A release that fixes the code without changing the profile
+  no longer needs a new profile version.
+- This changelog has one section per release instead of one per day.
+- CI: the long run of the property tests and the fuzz targets runs only by
+  hand (a release is tagged on a commit whose code the nightly run has
+  passed), and fuzzes the `blocks` target too; Hypothesis's example
+  database and the fuzz corpora persist between runs in the GitHub Actions
+  cache; the checks run on pull requests and on `main`, and a newer push to
+  a pull request cancels the older run; a zizmor check of the workflows;
+  Dependabot updates of the pinned GitHub Actions, for releases at least 7
+  days old; GitHub's secret scanning leaves out the demo's made-up secrets.
+
+## Before the first release
+
+Until the first release, changes were recorded per day, and the packages
+carried the profile's version.
 
 ## 2026-12-11
 
@@ -1678,3 +1712,6 @@ differently and why it matters; the commits hold the implementation details.
 
 - Studio, a web app to issue Biscuit tokens: pick tools from a catalog, add
   constraints, dry-run a call, then sign a token or an attenuation block.
+
+[Unreleased]: https://github.com/Mcqscan/leastward/compare/v0.7.8...HEAD
+[0.7.8]: https://github.com/Mcqscan/leastward/releases/tag/v0.7.8

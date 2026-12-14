@@ -1,0 +1,20 @@
+# Version updates of the GitHub Actions the workflows use (.github/workflows),
+# pinned by commit with the version in a comment: Dependabot moves the pin and
+# the comment together, in one pull request a week for all of them, for
+# releases at least 7 days old (a compromised release is usually found and
+# pulled within days). The packages of the lock files are not updated here:
+# dependency_audit.yaml checks them against known vulnerabilities, and they
+# are upgraded by hand.
+
+version: 2
+
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]

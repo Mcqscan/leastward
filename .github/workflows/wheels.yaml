@@ -52,6 +52,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
       - name: Build the wheel
         uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b  # v1.51.0
         with:
@@ -69,6 +71,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
       - name: Build the source distribution
         uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b  # v1.51.0
         with:
@@ -95,7 +99,9 @@ jobs:
             artifact: wheel-ubuntu-24.04-arm-aarch64-auto
           - name: musllinux x86_64
             runner: ubuntu-latest
-            container: python:3.11-alpine
+            # pinned by digest; refresh with
+            # `docker buildx imagetools inspect python:3.11-alpine`
+            container: python:3.11-alpine@sha256:da9a76d02c65b0c36a747267b4fb1947b7809e36fb777451979671f624980db2
             artifact: wheel-ubuntu-latest-x86_64-musllinux_1_2
           - name: macOS arm64
             runner: macos-latest
@@ -120,6 +126,8 @@ jobs:
           apk add --no-cache bash git
           pip install --root-user-action=ignore uv==0.8.13
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
       # the checkout belongs to another user than the container's root
       - name: Trust the checkout (Alpine)
         if: ${{ matrix.container }}

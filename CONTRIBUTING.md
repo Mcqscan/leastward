@@ -54,7 +54,7 @@ Before you open the pull request:
   (see [`demo/README.md`](demo/README.md)).
 - A change to a conformance vector or a normative rule of the profile makes a new profile
   version: record it in [`spec/CHANGELOG.md`](spec/CHANGELOG.md).
-- A change of behaviour gets an entry in [`CHANGELOG.md`](CHANGELOG.md).
+- A change of behaviour gets an entry under Unreleased in [`CHANGELOG.md`](CHANGELOG.md).
 
 If something is missing, we will point it out in review.
 

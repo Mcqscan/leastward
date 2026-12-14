@@ -6,7 +6,7 @@ Implementation details:
       database on, so a failure found once is tried first on the next run.
     - `long`: 10 000 examples per property, for the long run
       (`scripts/long_tests.sh`: nightly on `main`;
-      `.github/workflows/long_properties.yaml`: on release tags). A failure prints a `@reproduce_failure(...)` line: pasted
+      `.github/workflows/long_properties.yaml`: by hand). A failure prints a `@reproduce_failure(...)` line: pasted
       over the test, it replays that exact input locally.
     - the profile is chosen by the `HYPOTHESIS_PROFILE` environment
       variable. Property tests take their example count from the profile;
