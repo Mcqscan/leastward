@@ -1,7 +1,7 @@
 # Releasing Leastward
 
 A release is a tag `v<version>` on `main`. Pushing it publishes the Python package
-`leastward` to PyPI, through [`.github/workflows/wheels.yaml`](.github/workflows/wheels.yaml).
+`leastward` to PyPI, through [`.github/workflows/release.yaml`](.github/workflows/release.yaml).
 The Rust crate, the gateway and the issuer are not published yet. Only maintainers
 release: the tag ruleset lets only repository admins create `v*` tags.
 
@@ -31,10 +31,10 @@ release: the tag ruleset lets only repository admins create `v*` tags.
 
 2. **Dry run on TestPyPI, when the packaging changed** since the last release: the
    `[project]` table or `license-files` of `python/leastward/pyproject.toml`, the
-   package's README, `wheels.yaml`, the maturin or PyO3 versions, or the platforms built.
+   package's README, `release.yaml`, the maturin or PyO3 versions, or the platforms built.
 
    ```bash
-   gh workflow run wheels.yaml --ref <branch> -f testpypi=true
+   gh workflow run release.yaml --ref <branch> -f testpypi=true
    ```
 
    The run uploads `<version>.dev<run number>` to
@@ -59,7 +59,7 @@ release: the tag ruleset lets only repository admins create `v*` tags.
    git push origin v<version>
    ```
 
-   The `version` job of `wheels.yaml` fails if the tag does not name the version of
+   The `version` job of `release.yaml` fails if the tag does not name the version of
    `python/leastward/pyproject.toml`.
 
 6. **Approve the upload.** Once the wheels and the source distribution are built and

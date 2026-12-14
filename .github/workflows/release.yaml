@@ -1,7 +1,8 @@
-# Wheels of the Python package leastward (python/leastward), whose native
-# module is built from the Rust core: one abi3 wheel per platform, for
-# Python 3.11 and later (manylinux x86_64 and aarch64, musllinux x86_64,
-# macOS arm64 and x86_64, Windows x86_64), and the source distribution.
+# Release workflow: the wheels of the Python package leastward
+# (python/leastward), whose native module is built from the Rust core: one
+# abi3 wheel per platform, for Python 3.11 and later (manylinux x86_64 and
+# aarch64, musllinux x86_64, macOS arm64 and x86_64, Windows x86_64), and the
+# source distribution.
 # Each wheel is then installed, without the sources, on the platform it is
 # for, and the library's tests run against it: macOS x86_64 on an Intel
 # runner (the wheel is cross-built on an arm one), musllinux in a
@@ -12,13 +13,13 @@
 # the environment `pypi`, whose required reviewer approves each upload), with
 # their attestations.
 # By hand, the same build and tests, the files kept as artifacts of the run:
-#   gh workflow run wheels.yaml --ref <branch>
+#   gh workflow run release.yaml --ref <branch>
 # or uploaded to TestPyPI (environment `testpypi`) as <version>.dev<run number>,
 # a version of their own, to check a release before tagging it:
-#   gh workflow run wheels.yaml --ref <branch> -f testpypi=true
+#   gh workflow run release.yaml --ref <branch> -f testpypi=true
 # When to run it, and the release's other steps: RELEASING.md.
 
-name: wheels
+name: release
 
 on:
   push:

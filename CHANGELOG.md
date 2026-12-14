@@ -39,8 +39,8 @@ First release on PyPI, implementing profile 0.7.8: `pip install leastward`.
 - A release tag publishes the Python package to PyPI through trusted
   publishing, once every wheel test passes and the maintainer approves the
   upload; the tag must name the package's version. A manual run of
-  `wheels.yaml` can upload to TestPyPI, as `<version>.dev<run number>`, to
-  check a release before tagging it.
+  `release.yaml` (formerly `wheels.yaml`) can upload to TestPyPI, as
+  `<version>.dev<run number>`, to check a release before tagging it.
 
 ## [0.7.8] - 2026-12-14
 
