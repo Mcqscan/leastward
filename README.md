@@ -87,7 +87,7 @@ resource_server.authorize_call(
 )  # CallDeniedError: attenuation block 1: `amount` = 50 is not at most 20
 ```
 
-In a deployment, the [issuer](deployments/issuer) and the [gateway](deployments/gateway) do the first and last steps, or the MCP server does the last one itself in [embedded mode](python/leastward/README.md#embedded-mode-an-mcp-sdk-server-without-a-gateway).
+In a deployment, the [issuer](deployments/issuer) and the [gateway](deployments/gateway) do the first and last steps (`pip install leastward-issuer leastward-gateway`), or the MCP server does the last one itself in [embedded mode](python/leastward/README.md#embedded-mode-an-mcp-sdk-server-without-a-gateway).
 
 ### Plain Python functions
 

@@ -25,7 +25,7 @@ MCP clients find where to get a token (see [OAuth discovery](#oauth-discovery)).
 
 ## Requirements
 
-- Python 3.11+, [uv](https://docs.astral.sh/uv/).
+- Python 3.11+; [uv](https://docs.astral.sh/uv/) to run from the sources.
 - MCP servers speaking protocol revision **2026-07-28** over Streamable HTTP,
   or, when the operator allows it per server, an older revision (2025-03-26
   to 2025-11-25, see [Older servers](#older-servers)). Agents must use
@@ -34,6 +34,13 @@ MCP clients find where to get a token (see [OAuth discovery](#oauth-discovery)).
   gateway uses it to pick the issuer's public key.
 
 ## Run
+
+```bash
+pip install leastward-gateway
+LW_GATEWAY_CONFIG=gateway_config.json ORDERS_TOKEN=<token> lw-gateway
+```
+
+From the sources, in this directory:
 
 ```bash
 uv sync

@@ -31,15 +31,26 @@ flow running in Docker Compose, with Keycloak as IdP.
 
 ## Requirements
 
-- Python 3.11+, [uv](https://docs.astral.sh/uv/).
+- Python 3.11+; [uv](https://docs.astral.sh/uv/) to run from the sources.
 - A gateway that trusts the issuer's public key, with `"catalog": true`
   and every server the issuer grants (see [Gateway](#gateway)), and/or
   embedded servers that trust it with catalog access.
 - An OpenID Connect IdP where the issuer is a confidential client, with the
   user's groups in the ID token.
-- The consent page, built: `cd studio/frontend && pnpm install && pnpm build`.
+- From the sources, the consent page built: `cd studio/frontend && pnpm install && pnpm build`
+  (the published package has it built in).
 
 ## Run
+
+```bash
+pip install leastward-issuer
+LW_ISSUER_CONFIG=issuer_config.json \
+LW_ISSUER_SESSION_SECRET=<32+ random characters> \
+LW_ISSUER_IDP_CLIENT_SECRET=<secret> \
+    lw-issuer
+```
+
+From the sources, in this directory, with the consent page built:
 
 ```bash
 uv sync
