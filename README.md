@@ -21,14 +21,20 @@ Compiling the constraints and tool calls into Datalog lets Leastward leverage Bi
 
 ## Quickstart
 
-To try the core library from source (needs [uv](https://docs.astral.sh/uv/) and a Rust toolchain, [rustup](https://rustup.rs/)):
+The core library is on PyPI (Python 3.11 or later; wheels for Linux, macOS and Windows):
+
+```bash
+pip install leastward      # or: uv add leastward
+```
+
+To run the examples below, or to build from source (needs [uv](https://docs.astral.sh/uv/) and a Rust toolchain, [rustup](https://rustup.rs/)):
 
 ```bash
 git clone https://github.com/Mcqscan/leastward && cd leastward
 uv sync --package leastward      # builds the Rust core into the Python package
 ```
 
-Published Rust and Python packages are coming soon.
+The Rust crate is not published yet.
 
 ### MCP tool calls
 
@@ -142,7 +148,7 @@ The profile and the core library cover:
 
 ## Status
 
-Leastward is at version 0.7.8 and implements version 0.7.8 of the profile. The packages follow Semantic Versioning, apart from the profile's version; each release names the profile version it implements. Until 1.0, any version can change the profile and the APIs without keeping compatibility. [`CHANGELOG.md`](CHANGELOG.md) records the changes of each release, [`spec/CHANGELOG.md`](spec/CHANGELOG.md) every change to the profile.
+Leastward is at version 0.8.0 and implements version 0.7.8 of the profile. The packages follow Semantic Versioning, apart from the profile's version; each release names the profile version it implements. Until 1.0, any version can change the profile and the APIs without keeping compatibility. [`CHANGELOG.md`](CHANGELOG.md) records the changes of each release, [`spec/CHANGELOG.md`](spec/CHANGELOG.md) every change to the profile.
 
 The Rust core ([rust/leastward](rust/leastward)) comes compiled inside the Python package.
 

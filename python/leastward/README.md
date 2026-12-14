@@ -12,8 +12,8 @@ checks each `tools/call` against the token before running it.
 ## How it works
 
 This package is the Python binding of the reference implementation of the
-[Leastward profile](../../spec/profile.md), the Rust core
-([rust/leastward](../../rust/leastward), on the `biscuit-auth` crate). The
+[Leastward profile](https://github.com/Mcqscan/leastward/blob/main/spec/profile.md), the Rust core
+([rust/leastward](https://github.com/Mcqscan/leastward/tree/main/rust/leastward), on the `biscuit-auth` crate). The
 profile specifies all of the following so that implementations in other
 languages accept and refuse the same calls; the core and this package pass
 the profile's vectors (`cargo test`, `tests/test_vectors.py`).
@@ -49,18 +49,26 @@ the profile's vectors (`cargo test`, `tests/test_vectors.py`).
 
 ## Install
 
-Requires Python 3.11+, and a Rust toolchain ([rustup](https://rustup.rs/))
-to build the native module from source.
+Requires Python 3.11+. Wheels are published for Linux (x86_64 and aarch64,
+glibc and musl), macOS (arm64 and x86_64) and Windows (x86_64):
+
+```bash
+pip install leastward
+```
+
+Extras: `leastward[server]` (embedded mode for MCP SDK servers: `mcp`,
+`jsonschema`) and `leastward[client]` (the holder helpers of
+`leastward.holder`: `mcp`, `httpx2`).
+
+From the repository's sources, a Rust toolchain
+([rustup](https://rustup.rs/)) builds the native module:
 
 ```bash
 uv sync
 ```
 
 `uv sync` builds the native module (`leastward._core`) with maturin, and
-builds it again when the Rust sources change. Extras: `leastward[server]`
-(embedded mode for MCP SDK servers: `mcp`, `jsonschema`) and
-`leastward[client]` (the holder helpers of `leastward.holder`: `mcp`,
-`httpx2`).
+builds it again when the Rust sources change.
 
 Biscuit tokens, keys and builders are in `leastward.biscuit`, under the
 names of biscuit-python (`Biscuit`, `KeyPair`, `BiscuitBuilder`,
@@ -495,7 +503,7 @@ transfer(amount=3)                    # MissingTokenError: no token
   program that calls them: the host binds the token (`using(token)` around
   the run, or `call(token, ...)` in a wrapper), outside the program's
   sandbox, and each call the program makes is checked. See
-  [integrations/README.md](../../integrations/README.md).
+  [integrations/README.md](https://github.com/Mcqscan/leastward/blob/main/integrations/README.md).
 
 ### Budget ledgers
 
@@ -559,7 +567,7 @@ gateway (`budget_ledger` in its configuration) and the embedded mode
 ### Audit events
 
 `leastward.audit` records what is done with tokens, in the profile's format
-([spec/profile.md](../../spec/profile.md), chapter 10): `token_issued`,
+([spec/profile.md](https://github.com/Mcqscan/leastward/blob/main/spec/profile.md), chapter 10): `token_issued`,
 `block_appended`, `listing_served`, `call_decided`, `token_rejected` and
 `request_rejected`, keyed by the token's revocation ids, so that a delegation chain and its
 decisions can be read back from the events alone. Arguments are hashed
@@ -710,7 +718,7 @@ per-field errors to error-prone writers (API clients, LLMs).
 ### Typed models
 
 The constraint classes and `ToolPolicy` are pydantic models, generated from
-the core's JSON Schema ([rust/leastward/schema/policy.schema.json](../../rust/leastward/schema/policy.schema.json))
+the core's JSON Schema ([rust/leastward/schema/policy.schema.json](https://github.com/Mcqscan/leastward/blob/main/rust/leastward/schema/policy.schema.json))
 into `leastward.caveats.models`: one model per constraint type,
 discriminated by `type`, unknown fields rejected, frozen. The core validates
 and normalises each one at construction, with the rules the compiler
