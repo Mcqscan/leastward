@@ -1,6 +1,6 @@
 [project]
 name = "leastward"
-version = "0.8.0"
+version = "0.8.1"
 description = "Fine-grained authorization for AI agent tool calls, built on Biscuit tokens"
 # the PyPI page: an overview; README.md is the full documentation, on GitHub
 readme = "README_PYPI.md"

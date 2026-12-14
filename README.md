@@ -87,7 +87,7 @@ resource_server.authorize_call(
 )  # CallDeniedError: attenuation block 1: `amount` = 50 is not at most 20
 ```
 
-In a deployment, the [issuer](deployments/issuer) and the [gateway](deployments/gateway) do the first and last steps, or the MCP server does the last one itself in [embedded mode](python/leastward/README.md#embedded-mode-an-mcp-sdk-server-without-a-gateway).
+In a deployment, the [issuer](deployments/issuer) and the [gateway](deployments/gateway) do the first and last steps (`pip install leastward-issuer leastward-gateway`), or the MCP server does the last one itself in [embedded mode](python/leastward/README.md#embedded-mode-an-mcp-sdk-server-without-a-gateway).
 
 ### Plain Python functions
 
@@ -148,7 +148,7 @@ The profile and the core library cover:
 
 ## Status
 
-Leastward is at version 0.8.0 and implements version 0.7.8 of the profile. The packages follow Semantic Versioning, apart from the profile's version; each release names the profile version it implements. Until 1.0, any version can change the profile and the APIs without keeping compatibility. [`CHANGELOG.md`](CHANGELOG.md) records the changes of each release, [`spec/CHANGELOG.md`](spec/CHANGELOG.md) every change to the profile.
+Leastward is at version 0.8.1 and implements version 0.7.8 of the profile. The packages follow Semantic Versioning, apart from the profile's version; each release names the profile version it implements. Until 1.0, any version can change the profile and the APIs without keeping compatibility. [`CHANGELOG.md`](CHANGELOG.md) records the changes of each release, [`spec/CHANGELOG.md`](spec/CHANGELOG.md) every change to the profile.
 
 The Rust core ([rust/leastward](rust/leastward)) comes compiled inside the Python package.
 
