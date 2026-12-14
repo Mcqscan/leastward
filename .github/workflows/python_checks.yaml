@@ -2,7 +2,8 @@
 # the whole repository (settings in the root pyproject.toml, version as in
 # .pre-commit-config.yaml), the lock file in sync with the workspace, and the
 # tests of python/leastward, deployments/gateway and deployments/issuer, the
-# suites the pre-push hook runs. The property tests run their normal profile
+# suites the pre-push hook runs, and the type stubs of leastward's native
+# module against the module (mypy's stubtest). The property tests run their normal profile
 # (100 examples each); the long run is not CI's. Hypothesis's example
 # database is kept in the GitHub Actions cache, one entry per run (entries
 # cannot be overwritten), shared with long_properties.yaml: each run starts
@@ -79,6 +80,10 @@ jobs:
       - name: Core library
         working-directory: python/leastward
         run: uv run --no-sync pytest -q
+      - name: Type stubs of the native module
+        if: ${{ !cancelled() }}
+        working-directory: python/leastward
+        run: uv run --no-sync stubtest leastward._core
       - name: Gateway
         if: ${{ !cancelled() }}
         working-directory: deployments/gateway
