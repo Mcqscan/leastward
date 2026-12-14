@@ -23,6 +23,13 @@ differently and why it matters; the commits hold the implementation details.
   documentation. Its Rust API follows Semantic Versioning, as the other
   packages.
 
+#### Fixed
+
+- The Rust version required, the workspace's `rust-version`, is 1.88:
+  it said 1.85, which its dependencies no longer build with (PyO3 0.30
+  and the `time` crate need 1.88, the P-256 and P-384 crates 1.87). CI
+  now builds the workspace with that version.
+
 ## [0.8.1] - 2026-12-14
 
 Implementing profile 0.7.8: the gateway and the issuer on PyPI

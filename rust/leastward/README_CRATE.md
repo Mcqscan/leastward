@@ -17,7 +17,7 @@ cargo add leastward
 cargo add biscuit-auth@=7.0.0
 ```
 
-Rust 1.85 or later.
+Rust 1.88 or later.
 
 ## Example
 

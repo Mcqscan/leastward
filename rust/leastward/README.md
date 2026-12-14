@@ -10,7 +10,7 @@ Published on crates.io as [`leastward`](https://crates.io/crates/leastward),
 with its own page, [`README_CRATE.md`](README_CRATE.md); the Python binding
 ([python/leastward](../../python/leastward)) builds it from this directory.
 Its Rust API follows Semantic Versioning, as the other packages
-([RELEASING.md](../../RELEASING.md)). Rust 1.85 or later (the workspace's
+([RELEASING.md](../../RELEASING.md)). Rust 1.88 or later (the workspace's
 `rust-version`).
 
 The published crate holds `src`, `schema`, `README_CRATE.md` and copies of
