@@ -184,7 +184,7 @@ TYPE_BY_NAME = {constraint_type.name: constraint_type
 # the core's cost of a call (section 7.5 of the profile), in hundredths of a
 # µs: per byte of a value a pattern reads, and the most a call may cost
 INPUT_BYTE_COST = 2
-MAX_AUTHORIZATION_COST = 2 * cv.MAX_PATTERN_COST
+MAX_AUTHORIZATION_COST = 21 * cv.MAX_PATTERN_COST // 10
 
 LONG_DOMAIN_COUNT = 500
 LONG_DOMAIN_LIST = [f"d{index}example{index}.com" for index in range(LONG_DOMAIN_COUNT)]

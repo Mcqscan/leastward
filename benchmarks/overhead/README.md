@@ -16,7 +16,7 @@ What Leastward costs in time and token size, measured on the core library ([pyth
 - **Size**: token bytes and the `Authorization: Bearer` header line of every token above, plain and compressed (`leastward.compression`: bytes of the DEFLATE stream, header line of `leastward-deflate-2.…`), against the 8190-byte header line many servers and proxies accept by default (nginx: 8 KB per header line, Apache: 8190 bytes).
 - **Compression**: on the tokens of the blocks and tools grids (about 1 KB to 120 KB), and on grants of real tool schemas: the first 1 to 74 tools of AgentDojo's four suites, up to two constraints per tool chosen from each argument's type and name, with values that differ by argument (schemas in [data/agentdojo_tools.json](data/agentdojo_tools.json), exported by `scripts/export_agentdojo_schemas.py`; AgentDojo is MIT-licensed, notice in [data/agentdojo_LICENSE](data/agentdojo_LICENSE)). The grids repeat one shape (same schema, constraints and values on every tool or block), which DEFLATE compresses far better than a real grant: their sizes are a best case. Measured: `compress_token`, `decompress_token` with `Biscuit.from_bytes`, the plain `Biscuit.from_base64`, and `rs.verify_token` on both forms; and the size a dictionary generated now from the current compiler would give on the same tokens, against the frozen dictionary of the current version (2) (a gap of more than 10%, on the mean of the tokens or on any small token of one or two tools or blocks, is the signal to cut a new version of the compressed form: the mean alone, dominated by the grids, once hid an 18% loss on one-tool tokens).
 - **Recognition at verification**: `rs.verify_token` reads every statement of every block as compiler output before anything evaluates the token (section 7.1 of the profile). Timed inside it on the largest tokens (64 and 256 tools of the tools grid, all 74 AgentDojo tools, 32 blocks, the largest `name_prefix` block), and replayed through the binding (`read_blocks`: `ts.get_block_statement_list`, then `decompiler.recognize_check` on each check, one crossing of the binding per statement more than the core's own reading), against `Biscuit.from_base64`.
-- **Cost of a call**: the cost the core prices a call at before authorizing it (section 7.5: per pattern check of the called tool, per string the call sends at its path, the pattern's cost plus `INPUT_BYTE_COST`, 2, per byte; a call past `MAX_AUTHORIZATION_COST`, 20 ms of model, is denied, cause `cost`), against the time of `ts.authorize_call`, which does not price it. Points: one string of 16 B to 1 MiB under each pattern type, under `email_in_domain` on 500 domains with their subdomains (a pattern near `MAX_PATTERN_COST` alone), and unchecked next to an `equals` check (the call's own cost per byte); one array of 20 to 2000 items under `email_in_domain` (past its item bound of 20, denied by `max_items` after every pattern ran); the largest block of each pattern type, alone and repeated in a caveat block. Each point's `rs.decide_call` is checked against the model.
+- **Cost of a call**: the cost the core prices a call at before authorizing it (section 7.5: per pattern check of the called tool, per string the call sends at its path, the pattern's cost plus `INPUT_BYTE_COST`, 2, per byte; a call past `MAX_AUTHORIZATION_COST`, 21 ms of model, is denied, cause `cost`), against the time of `ts.authorize_call`, which does not price it. Points: one string of 16 B to 1 MiB under each pattern type, under `email_in_domain` on 500 domains with their subdomains (a pattern near `MAX_PATTERN_COST` alone), and unchecked next to an `equals` check (the call's own cost per byte); one array of 20 to 2000 items under `email_in_domain` (past its item bound of 20, denied by `max_items` after every pattern ran); the largest block of each pattern type, alone and repeated in a caveat block. Each point's `rs.decide_call` is checked against the model.
 - **Budgets**: `rs.authorize_call` with a ledger (`has_ledger=True`) on a call whose tool has two budgets (a total of an argument and a number of calls) in every block, against the same call without budgets: 1 to 16 blocks, and grants of 1 to 256 tools with the budgets in the authority block. The difference is what budgets add to the authorization: their declarations evaluated, read back from the authorization's facts (`Authorizer::dump()`), the authority block's text printed for the entries' expiry, the entries built. The ledger's spend is not timed.
 - **Refusal**: building the refusal reason (`rs.get_denial_reason`: failed checks read back from the token) for 1 to 16 failed constraints.
 - **Listing**: `listing.annotate_tool_list` against tools and constraints per tool.
@@ -51,8 +51,8 @@ On one laptop core (Intel Core i7-10750H, Python 3.11), the library on the Rust 
 - **A budgeted call costs 0.1 to 0.8 ms more on small grants, and up to 2 ms on the largest.** Two budgets per block add about 50 µs per block over the 60 µs of the first (16 blocks, 32 entries: 0.80 ms). On the grant size the cost now grows: 0.29 ms at 16 tools, 0.83 ms at 64, 2.1 ms at 256 (8.4 ms without budgets). Most of it is printing the authority block for the entries' expiry (profile 0.7.7: 2.3 ms at 256 tools, measured with `block_source(0)` then). Before 0.7.7, when declarations and expiries were decoded from the token's bytes, the same calls cost 64 µs to 0.75 ms more on the blocks grid and 64 to 167 µs on the tools grid (same machine, `main` at `7f6f1eb`, measured just before). Caching the expiry per authority block would remove the growth. Measured on 2026-12-11, after the rest of the results.
 - **The largest blocks the compiler accepts take 9 to 15 ms in all**, against the 200 ms time limit, now a safety net for busy hosts. `rs.decide_call` runs two evaluations (the listing question, then the authorization), so at 256 tools it takes about 21 ms (measured on biscuit-rust 6.0.0).
 - **The cost model holds within about a third, not always above the time.** On biscuit-rust 7.0.0, a pattern costs 0.69 to 0.84 of the model's estimate on a string and 0.71 to 0.92 per array item, except `url_host_in`: 0.95 in one run, 1.31 in the next (149 constraints: 11.3 ms, then 14.7 ms, and 13.3 ms timed again alone), where the other types and `equals` did not move. On biscuit-rust 6.0.0 the range was 0.66 to 0.86. Runs on this laptop differ by about 20 % (see "Precision"), so read the model as the time within about a third either way. `email_list_in_domain` evaluates one pattern on the whole list, so its cost does not grow with the addresses at these sizes.
-- **The cost of a call bounds compiled tokens closely; the input term is generous.** Time over model is 0.72 to 1.00 for the largest block of each pattern type with short values, 0.72 to 1.34 for the same block repeated in a caveat block (20 ms of model), 0.84 to 0.99 for one array of 20 to 2000 items (2000 items: 118 ms of model, 117 ms measured, refused by the bound before evaluation). Per byte of a value, a grammar pattern takes 1.5 to 1.7 ns beyond the call's own 0.8 ns (16 KB to 1 MiB under one check), against the model's 20 ns: a 1 MiB string under one check is 21 ms of model and refused, for 2.5 ms measured. The pattern near `MAX_PATTERN_COST` alone (`email_in_domain` on 500 domains with their subdomains, about 26,000 characters) costs about 3.5 ms more once its value passes a few KB (its automaton is built as the value is read), then about 12 ns per byte: 13.1 ms for 9.9 ms of model at 16 KB, the most over the model measured here (1.33).
-- **Two blocks at the compiler's bound refuse a call that sends every checked argument.** The compiler bounds each block's patterns at 10 ms of model; the call is priced at the patterns plus 2 per byte of each value, against twice that bound. The largest `email_in_domain` block (169 checks, 9.96 ms of model) repeated in a caveat block makes 20.03 ms with 15-byte addresses: refused, cause `cost`, though each block compiled and the call is within both; so is every type's largest block repeated (20.02 to 20.11 ms). One check fewer per block fits. Only a call that leaves arguments out passes; when the checked arguments are required, no call does, and the text's advice (send fewer items) cannot be followed.
+- **The cost of a call bounds compiled tokens closely; the input term is generous.** Over two runs, time over model is 0.72 to 1.12 for the largest block of each pattern type with short values, 0.72 to 1.34 for the same block repeated in a caveat block (20 ms of model), 0.71 to 0.99 for one array of 20 to 2000 items (2000 items: 118 ms of model, 84 to 117 ms measured, refused by the bound before evaluation). Per byte of a value, a grammar pattern takes 1.5 to 1.7 ns beyond the call's own 0.8 ns (16 KB to 1 MiB under one check), against the model's 20 ns: a 1 MiB string under one check is 21.03 ms of model and refused, for 2.5 to 2.8 ms measured. The pattern near `MAX_PATTERN_COST` alone (`email_in_domain` on 500 domains with their subdomains, about 26,000 characters) costs about 3.5 ms more once its value passes a few KB (its automaton is built as the value is read), then about 12 ns per byte: 12.8 to 13.1 ms for 9.9 ms of model at 16 KB, the most over the model measured here (1.30 to 1.33).
+- **Two blocks at the compiler's bound fit the cost of a call.** The compiler bounds each block's patterns at 10 ms of model; the call is priced at the patterns plus 2 per byte of each value, against `MAX_AUTHORIZATION_COST`, twice that bound and a tenth more for the values' bytes (21 ms). Every type's largest block repeated in a caveat block prices at 20.02 to 20.11 ms with its short values and is allowed (16.2 to 19.5 ms measured). At twice the bound exactly, as first set, these calls were refused although each block compiled. Two of the largest `name_prefix` blocks make a 141 KB token, which verification refuses for its size (128 KiB) before any call.
 - **The projection no longer needs a schema cache.** `ts.get_fact_list` still normalises the tool's schema and hashes its summary on each call, but in 8 to 60 µs for the tools here (65 µs and more before), a tenth of an authorization or less.
 - **Writing is cheap for one grant:** compiling takes about 20 µs per constraint, signing or appending about 0.1 ms plus 10 µs per constraint; 64 tools of 16 constraints compile in 22 ms.
 
@@ -66,7 +66,7 @@ Plots: [authorization against constraints](results/laptop-i7-10750h/authorizatio
 
 ### Run
 
-Machine `laptop-i7-10750h`: Intel(R) Core(TM) i7-10750H CPU @ 2.60GHz, 12 logical CPUs, 15 GiB, governor `powersave`; Linux-6.8.0-149-generic-x86_64-with-glibc2.39; CPython 3.11.13; leastward 0.1.0 at `ec457aa`, biscuit-rust 6.0.0; 2026-11-25T08:52:29+00:00. Rerun at `5542682`, 2026-12-11T12:11:24+00:00: grant_text. Rerun at `453107b` (uncommitted changes), 2026-12-11T13:34:41+00:00: budgets. Rerun at `213f660` (uncommitted changes) on biscuit-rust 7.0.0, 2026-12-15T22:29:17+00:00: verification, constraints, arrays, recognition, call_cost. Rerun at `213f660` (uncommitted changes) on biscuit-rust 7.0.0, 2026-12-15T22:50:46+00:00: recognition. Rerun at `213f660` (uncommitted changes) on biscuit-rust 7.0.0, 2026-12-15T22:59:31+00:00: constraints, arrays.
+Machine `laptop-i7-10750h`: Intel(R) Core(TM) i7-10750H CPU @ 2.60GHz, 12 logical CPUs, 15 GiB, governor `powersave`; Linux-6.8.0-149-generic-x86_64-with-glibc2.39; CPython 3.11.13; leastward 0.1.0 at `ec457aa`, biscuit-rust 6.0.0; 2026-11-25T08:52:29+00:00. Rerun at `5542682`, 2026-12-11T12:11:24+00:00: grant_text. Rerun at `453107b` (uncommitted changes), 2026-12-11T13:34:41+00:00: budgets. Rerun at `213f660` (uncommitted changes) on biscuit-rust 7.0.0, 2026-12-15T22:29:17+00:00: verification, constraints, arrays, recognition, call_cost. Rerun at `213f660` (uncommitted changes) on biscuit-rust 7.0.0, 2026-12-15T22:50:46+00:00: recognition. Rerun at `213f660` (uncommitted changes) on biscuit-rust 7.0.0, 2026-12-15T22:59:31+00:00: constraints, arrays. Rerun at `805cde9` (uncommitted changes) on biscuit-rust 7.0.0, 2026-12-15T23:32:20+00:00: call_cost.
 
 Medians of 11 runs of at least 50 ms each, after a warm-up; spreads (quartiles, min, max) in the JSON. `!`: one authorization over the default authorizer time limit (200 ms), or a header line over 8190 bytes.
 
@@ -227,51 +227,51 @@ A dictionary generated now from the current compiler gives 0.982 of the bytes of
 
 ### Cost of a call
 
-The cost the core prices a call at (`MAX_AUTHORIZATION_COST`: 20 ms of model), against `ts.authorize_call`, which does not price it; `rs.decide_call`'s decision, `cost` past the bound:
+The cost the core prices a call at (`MAX_AUTHORIZATION_COST`: 21 ms of model), against `ts.authorize_call`, which does not price it; `rs.decide_call`'s decision, `cost` past the bound:
 
 | call | check | blocks | values | bytes | model | measured | measured / model | `rs.decide_call` |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | one string under one check | `unchecked` | 1 | 2 | 21 | 0.00 ms | 68 µs |  | allowed |
 | one string under one check | `unchecked` | 1 | 2 | 1029 | 0.00 ms | 68 µs |  | allowed |
-| one string under one check | `unchecked` | 1 | 2 | 16389 | 0.00 ms | 78 µs |  | allowed |
+| one string under one check | `unchecked` | 1 | 2 | 16389 | 0.00 ms | 75 µs |  | allowed |
 | one string under one check | `unchecked` | 1 | 2 | 262149 | 0.00 ms | 115 µs |  | allowed |
-| one string under one check | `unchecked` | 1 | 2 | 1048581 | 0.00 ms | 859 µs |  | allowed |
-| one string under one check | `email_in_domain` | 1 | 1 | 30 | 0.06 ms | 138 µs | 2.31 | allowed |
-| one string under one check | `email_in_domain` | 1 | 1 | 1038 | 0.08 ms | 149 µs | 1.87 | allowed |
-| one string under one check | `email_in_domain` | 1 | 1 | 16398 | 0.39 ms | 179 µs | 0.46 | allowed |
-| one string under one check | `email_in_domain` | 1 | 1 | 262158 | 5.30 ms | 592 µs | 0.11 | allowed |
-| one string under one check | `email_in_domain` | 1 | 1 | 1048590 | 21.03 ms | 2.52 ms | 0.12 | cost |
-| one string under one check | `url_host_in` | 1 | 1 | 36 | 0.07 ms | 154 µs | 2.27 | allowed |
-| one string under one check | `url_host_in` | 1 | 1 | 1044 | 0.09 ms | 164 µs | 1.87 | allowed |
-| one string under one check | `url_host_in` | 1 | 1 | 16404 | 0.39 ms | 193 µs | 0.49 | allowed |
-| one string under one check | `url_host_in` | 1 | 1 | 262164 | 5.31 ms | 607 µs | 0.11 | allowed |
-| one string under one check | `url_host_in` | 1 | 1 | 1048596 | 21.04 ms | 2.55 ms | 0.12 | cost |
-| one string under one check | `path_beneath` | 1 | 1 | 29 | 0.07 ms | 141 µs | 2.12 | allowed |
-| one string under one check | `path_beneath` | 1 | 1 | 1034 | 0.09 ms | 153 µs | 1.77 | allowed |
-| one string under one check | `path_beneath` | 1 | 1 | 16394 | 0.39 ms | 180 µs | 0.46 | allowed |
-| one string under one check | `path_beneath` | 1 | 1 | 262154 | 5.31 ms | 591 µs | 0.11 | allowed |
-| one string under one check | `path_beneath` | 1 | 1 | 1048589 | 21.04 ms | 2.52 ms | 0.12 | cost |
-| one string under one check | `name_prefix` | 1 | 1 | 32 | 0.04 ms | 113 µs | 2.96 | allowed |
-| one string under one check | `name_prefix` | 1 | 1 | 1040 | 0.06 ms | 126 µs | 2.17 | allowed |
-| one string under one check | `name_prefix` | 1 | 1 | 16400 | 0.37 ms | 155 µs | 0.42 | allowed |
-| one string under one check | `name_prefix` | 1 | 1 | 262160 | 5.28 ms | 593 µs | 0.11 | allowed |
-| one string under one check | `name_prefix` | 1 | 1 | 1048592 | 21.01 ms | 2.62 ms | 0.12 | cost |
-| one string under one check | `email_in_domain_500` | 1 | 1 | 38 | 9.52 ms | 8.60 ms | 0.90 | allowed |
-| one string under one check | `email_in_domain_500` | 1 | 1 | 1047 | 9.54 ms | 9.12 ms | 0.96 | allowed |
-| one string under one check | `email_in_domain_500` | 1 | 1 | 16402 | 9.85 ms | 13.14 ms | 1.33 | allowed |
-| one string under one check | `email_in_domain_500` | 1 | 1 | 262170 | 14.76 ms | 15.37 ms | 1.04 | allowed |
-| one string under one check | `email_in_domain_500` | 1 | 1 | 1048602 | 30.49 ms | 23.58 ms | 0.77 | cost |
-| one array past its item bound (20) | `email_in_domain[]` | 1 | 20 | 300 | 1.19 ms | 1.11 ms | 0.94 | allowed |
-| one array past its item bound (20) | `email_in_domain[]` | 1 | 200 | 3000 | 11.85 ms | 9.90 ms | 0.84 | checks |
-| one array past its item bound (20) | `email_in_domain[]` | 1 | 2000 | 30000 | 118.52 ms | 117.15 ms | 0.99 | cost |
-| the largest string block, repeated in caveat blocks | `email_in_domain` | 1 | 169 | 2535 | 10.01 ms | 9.98 ms | 1.00 | allowed |
-| the largest string block, repeated in caveat blocks | `email_in_domain` | 2 | 169 | 2535 | 20.03 ms | 16.23 ms | 0.81 | cost |
-| the largest string block, repeated in caveat blocks | `url_host_in` | 1 | 149 | 4470 | 10.05 ms | 9.13 ms | 0.91 | allowed |
-| the largest string block, repeated in caveat blocks | `url_host_in` | 2 | 149 | 4470 | 20.11 ms | 18.19 ms | 0.90 | cost |
-| the largest string block, repeated in caveat blocks | `path_beneath` | 1 | 151 | 3624 | 10.01 ms | 7.34 ms | 0.73 | allowed |
-| the largest string block, repeated in caveat blocks | `path_beneath` | 2 | 151 | 3624 | 20.02 ms | 14.36 ms | 0.72 | cost |
-| the largest string block, repeated in caveat blocks | `name_prefix` | 1 | 267 | 3738 | 10.05 ms | 9.73 ms | 0.97 | allowed |
-| the largest string block, repeated in caveat blocks | `name_prefix` | 2 | 267 | 3738 | 20.10 ms | 26.88 ms | 1.34 | cost |
+| one string under one check | `unchecked` | 1 | 2 | 1048581 | 0.00 ms | 1.53 ms |  | allowed |
+| one string under one check | `email_in_domain` | 1 | 1 | 30 | 0.06 ms | 119 µs | 2.00 | allowed |
+| one string under one check | `email_in_domain` | 1 | 1 | 1038 | 0.08 ms | 131 µs | 1.64 | allowed |
+| one string under one check | `email_in_domain` | 1 | 1 | 16398 | 0.39 ms | 155 µs | 0.40 | allowed |
+| one string under one check | `email_in_domain` | 1 | 1 | 262158 | 5.30 ms | 535 µs | 0.10 | allowed |
+| one string under one check | `email_in_domain` | 1 | 1 | 1048590 | 21.03 ms | 2.84 ms | 0.14 | cost |
+| one string under one check | `url_host_in` | 1 | 1 | 36 | 0.07 ms | 135 µs | 1.99 | allowed |
+| one string under one check | `url_host_in` | 1 | 1 | 1044 | 0.09 ms | 145 µs | 1.65 | allowed |
+| one string under one check | `url_host_in` | 1 | 1 | 16404 | 0.39 ms | 168 µs | 0.43 | allowed |
+| one string under one check | `url_host_in` | 1 | 1 | 262164 | 5.31 ms | 545 µs | 0.10 | allowed |
+| one string under one check | `url_host_in` | 1 | 1 | 1048596 | 21.04 ms | 3.36 ms | 0.16 | cost |
+| one string under one check | `path_beneath` | 1 | 1 | 29 | 0.07 ms | 140 µs | 2.10 | allowed |
+| one string under one check | `path_beneath` | 1 | 1 | 1034 | 0.09 ms | 151 µs | 1.74 | allowed |
+| one string under one check | `path_beneath` | 1 | 1 | 16394 | 0.39 ms | 178 µs | 0.45 | allowed |
+| one string under one check | `path_beneath` | 1 | 1 | 262154 | 5.31 ms | 628 µs | 0.12 | allowed |
+| one string under one check | `path_beneath` | 1 | 1 | 1048589 | 21.04 ms | 3.40 ms | 0.16 | cost |
+| one string under one check | `name_prefix` | 1 | 1 | 32 | 0.04 ms | 114 µs | 3.00 | allowed |
+| one string under one check | `name_prefix` | 1 | 1 | 1040 | 0.06 ms | 125 µs | 2.15 | allowed |
+| one string under one check | `name_prefix` | 1 | 1 | 16400 | 0.37 ms | 135 µs | 0.37 | allowed |
+| one string under one check | `name_prefix` | 1 | 1 | 262160 | 5.28 ms | 535 µs | 0.10 | allowed |
+| one string under one check | `name_prefix` | 1 | 1 | 1048592 | 21.01 ms | 2.84 ms | 0.14 | cost |
+| one string under one check | `email_in_domain_500` | 1 | 1 | 38 | 9.52 ms | 8.12 ms | 0.85 | allowed |
+| one string under one check | `email_in_domain_500` | 1 | 1 | 1047 | 9.54 ms | 8.71 ms | 0.91 | allowed |
+| one string under one check | `email_in_domain_500` | 1 | 1 | 16402 | 9.85 ms | 12.82 ms | 1.30 | allowed |
+| one string under one check | `email_in_domain_500` | 1 | 1 | 262170 | 14.76 ms | 15.59 ms | 1.06 | allowed |
+| one string under one check | `email_in_domain_500` | 1 | 1 | 1048602 | 30.49 ms | 24.50 ms | 0.80 | cost |
+| one array past its item bound (20) | `email_in_domain[]` | 1 | 20 | 300 | 1.19 ms | 1.04 ms | 0.88 | allowed |
+| one array past its item bound (20) | `email_in_domain[]` | 1 | 200 | 3000 | 11.85 ms | 8.58 ms | 0.72 | checks |
+| one array past its item bound (20) | `email_in_domain[]` | 1 | 2000 | 30000 | 118.52 ms | 83.95 ms | 0.71 | cost |
+| the largest string block, repeated in caveat blocks | `email_in_domain` | 1 | 169 | 2535 | 10.01 ms | 9.16 ms | 0.91 | allowed |
+| the largest string block, repeated in caveat blocks | `email_in_domain` | 2 | 169 | 2535 | 20.03 ms | 17.95 ms | 0.90 | allowed |
+| the largest string block, repeated in caveat blocks | `url_host_in` | 1 | 149 | 4470 | 10.05 ms | 10.02 ms | 1.00 | allowed |
+| the largest string block, repeated in caveat blocks | `url_host_in` | 2 | 149 | 4470 | 20.11 ms | 19.46 ms | 0.97 | allowed |
+| the largest string block, repeated in caveat blocks | `path_beneath` | 1 | 151 | 3624 | 10.01 ms | 7.94 ms | 0.79 | allowed |
+| the largest string block, repeated in caveat blocks | `path_beneath` | 2 | 151 | 3624 | 20.02 ms | 16.23 ms | 0.81 | allowed |
+| the largest string block, repeated in caveat blocks | `name_prefix` | 1 | 267 | 3738 | 10.05 ms | 11.22 ms | 1.12 | allowed |
+| the largest string block, repeated in caveat blocks | `name_prefix` | 2 | 267 | 3738 | 20.10 ms |  |  | token refused: `malformed_or_untrusted` (141345 B) |
 
 ### Budgets (`rs.authorize_call` with a ledger, allowed)
 

@@ -22,8 +22,9 @@ use crate::projection;
 /// for a pattern near `MAX_PATTERN_COST` (1.5 to 3 ns for most).
 pub const INPUT_BYTE_COST: u64 = 2;
 /// The most the pattern checks of one call may cost: a grant and a caveat
-/// block, each at `MAX_PATTERN_COST` with its item bounds.
-pub const MAX_AUTHORIZATION_COST: u64 = 2 * MAX_PATTERN_COST;
+/// block, each at `MAX_PATTERN_COST` with its item bounds, and a tenth of
+/// that for the bytes of the values they read.
+pub const MAX_AUTHORIZATION_COST: u64 = 21 * MAX_PATTERN_COST / 10;
 
 /// The cost of the pattern checks of `pattern_check_list` naming the
 /// called tool, on the call's facts (`projection::get_fact_list`), summed

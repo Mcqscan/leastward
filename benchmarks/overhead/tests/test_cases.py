@@ -104,11 +104,11 @@ def test_long_domain_pattern_compiles_near_the_cost_limit():
     assert 0.9 * cv.MAX_PATTERN_COST < model_cost < cv.MAX_PATTERN_COST
 
 
-@pytest.mark.parametrize("constraint_count, is_past_bound", [(169, True), (168, False)])
-def test_call_model_cost_matches_the_core(constraint_count, is_past_bound):
-    # two blocks of email checks, each within the compiler's cost bound
-    case = cases.build_repeated_block_case(cases.TYPE_BY_NAME["email_in_domain"],
-                                           constraint_count, 2).build_token()
+@pytest.mark.parametrize("block_count, is_past_bound", [(2, False), (3, True)])
+def test_call_model_cost_matches_the_core(block_count, is_past_bound):
+    # blocks of email checks, each at the compiler's cost bound
+    case = cases.build_repeated_block_case(cases.TYPE_BY_NAME["email_in_domain"], 169,
+                                           block_count).build_token()
     model_cost = cases.get_call_model_cost(case, case.allowed_arguments)
     decision = rs.decide_call(case.token, cases.SERVER_NAME, case.tool_name,
                               case.allowed_arguments, case.schema_dict, cases.RESOURCE_URI,

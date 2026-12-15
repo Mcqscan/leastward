@@ -590,14 +590,34 @@ def measure_recognition(run):
 def _get_call_cost_row(run, kind, label, case):
     """Return the row of one call: its model cost, time and decision.
 
+    A token verification refuses (past the size cap) gets its rejection
+    class as decision, and no timing.
+
     Raises:
         RuntimeError: The decision disagrees with the model: a cost denial
             not exactly when the model is past `MAX_AUTHORIZATION_COST`.
     """
     arguments_dict = case.allowed_arguments
     model_cost = cases.get_call_model_cost(case, arguments_dict)
-    decision = _decide(case, arguments_dict)
     is_past_bound = model_cost > cases.MAX_AUTHORIZATION_COST
+    string_list = [value for value in arguments_dict.values() if isinstance(value, str)]
+    string_list += [item for value in arguments_dict.values() if isinstance(value, list)
+                    for item in value]
+    row = {
+        "kind": kind,
+        "case": label,
+        "blocks": 1 + len(case.caveat_policy_list_list),
+        "values": len(string_list),
+        "bytes": sum(len(value.encode()) for value in string_list),
+        "model_us": model_cost / 100,
+        "past_bound": is_past_bound,
+    }
+    try:
+        decision = _decide(case, arguments_dict)
+    except rs.TokenError as error:
+        return {**row, "decision": error.rejection_class, "token_bytes": len(case.token.to_bytes()),
+                "timings": None}
+
     if (decision.cause == rs.COST) != is_past_bound:
         raise RuntimeError(f"call cost {label}: model {model_cost}, decision {decision.cause}")
 
@@ -607,20 +627,8 @@ def _get_call_cost_row(run, kind, label, case):
         except AuthorizationError:
             pass
 
-    string_list = [value for value in arguments_dict.values() if isinstance(value, str)]
-    string_list += [item for value in arguments_dict.values() if isinstance(value, list)
-                    for item in value]
-    return {
-        "kind": kind,
-        "case": label,
-        "blocks": 1 + len(case.caveat_policy_list_list),
-        "values": len(string_list),
-        "bytes": sum(len(value.encode()) for value in string_list),
-        "model_us": model_cost / 100,
-        "past_bound": is_past_bound,
-        "decision": "allowed" if decision.is_allowed else decision.cause,
-        "timings": {"authorize": run.time(authorize)},
-    }
+    return {**row, "decision": "allowed" if decision.is_allowed else decision.cause,
+            "timings": {"authorize": run.time(authorize)}}
 
 
 def _get_call_cost_case_list(run):

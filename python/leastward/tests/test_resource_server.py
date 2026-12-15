@@ -373,10 +373,10 @@ def test_call_past_the_cost_bound_is_denied(make_token, issuer_by_key_id_dict,
     token_b64 = make_token([policy])
     verified, _ = rs.verify_token(token_b64, issuer_by_key_id_dict, "orders")
 
-    # 2 per byte of the pattern's input: 1 MB is past the bound alone
+    # 2 per byte of the pattern's input: 1.1 MB is past the bound alone
     for token in [verified, _read_token(token_b64, issuer_key_pair)]:
         decision = rs.decide_call(token, "orders", "delete_orders",
-                                  {"customer": "c-" + "a" * 1_000_000}, DELETE_SCHEMA,
+                                  {"customer": "c-" + "a" * 1_100_000}, DELETE_SCHEMA,
                                   RESOURCE_URI)
         assert decision.cause == rs.COST
         assert decision.reason == rs.COST_REASON

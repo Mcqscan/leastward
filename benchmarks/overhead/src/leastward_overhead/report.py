@@ -334,13 +334,18 @@ def render_call_cost(result):
     max_cost_us = result["limits"]["max_authorization_cost"] / 100
     row_list = []
     for row in result["measures"]["call_cost"]:
-        measured_us = row["timings"]["authorize"]["median_us"]
         model_us = row["model_us"]
-        ratio = _format_ratio(measured_us / model_us) if model_us else ""
+        if row["timings"] is None:
+            measured_text, ratio = "", ""
+            decision_text = f"token refused: `{row['decision']}` ({row['token_bytes']} B)"
+        else:
+            measured_us = row["timings"]["authorize"]["median_us"]
+            measured_text = format_time(row["timings"]["authorize"])
+            ratio = _format_ratio(measured_us / model_us) if model_us else ""
+            decision_text = row["decision"]
         row_list.append([CALL_COST_KIND_LABEL_BY_NAME[row["kind"]], f"`{row['case']}`",
                          row["blocks"], row["values"], row["bytes"],
-                         f"{model_us / 1000:.2f} ms", format_time(row["timings"]["authorize"]),
-                         ratio, row["decision"]])
+                         f"{model_us / 1000:.2f} ms", measured_text, ratio, decision_text])
     intro = (f"The cost the core prices a call at (`MAX_AUTHORIZATION_COST`: "
              f"{max_cost_us / 1000:.0f} ms of model), against `ts.authorize_call`, which "
              "does not price it; `rs.decide_call`'s decision, `cost` past the bound:")

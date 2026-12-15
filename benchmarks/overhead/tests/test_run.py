@@ -62,12 +62,12 @@ def test_recognition_reads_every_statement(result):
         assert row["timings"]["read_blocks"]["median_us"] > 0
 
 
-def test_call_cost_refuses_repeated_blocks_at_the_bound(result):
+def test_call_cost_allows_two_blocks_at_the_bound(result):
     row_list = [row for row in result["measures"]["call_cost"]
                 if row["kind"] == "blocks" and row["case"] == "email_in_domain"]
 
     assert [(row["blocks"], row["decision"]) for row in row_list] == [(1, "allowed"),
-                                                                      (2, "cost")]
+                                                                      (2, "allowed")]
 
 
 def test_compression_reports_dictionary_staleness(result):

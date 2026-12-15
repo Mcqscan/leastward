@@ -24,8 +24,8 @@ use crate::schema;
 
 /// The oldest `lw:compiler` version accepted at listings and calls.
 pub const MIN_COMPILER_VERSION: i64 = 3;
-/// The default time limit of an authorization (section 7.5): ten times
-/// `cost::MAX_AUTHORIZATION_COST` on the reference machine, for hosts whose
+/// The default time limit of an authorization (section 7.5): about ten
+/// times `cost::MAX_AUTHORIZATION_COST` on the reference machine, for hosts whose
 /// CPU quota pauses the process; a safety net, the step limit and the cost
 /// of a call bounding the work.
 pub const AUTHORIZER_MAX_TIME: Duration = Duration::from_millis(200);
