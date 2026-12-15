@@ -2628,9 +2628,6 @@ def get_budget_case_list():
     add("other_server_declaration", hand_written(
         declaration('"calls"', 0, server="other.example.com")), amount,
         "A declaration of another server's tool is no entry of this call.", "allowed")
-    add("rule_declaration", with_blocks(get_grant([get_policy()]), {
-        "source": f'lw:budget(1, "{SERVER}", "{TOOL}", "calls", 2) <- mcp:tool("{TOOL}");'}),
-        amount, "A declaration derived by a rule counts as a written one.", "allowed")
     add("looser_limit_for_earlier_block", with_blocks(
         get_grant([get_policy([calls(3)])]), {"source": declaration('"calls"', 100)}),
         amount, "A holder's block stating the grant's block and a looser limit: one entry, "
@@ -2678,8 +2675,13 @@ def get_verification_case_list():
                           "input": {"operation": operation, **input_dict}})
 
     def add_verify(name, token, notes, reason, time=NOW, resource=RESOURCE):
-        expect = {"outcome": "verified"} if reason == verified else {
-            "outcome": "token_error", "reason": reason}
+        # reason None: malformed_or_untrusted, whose text is not the profile's
+        if reason == verified:
+            expect = {"outcome": "verified"}
+        elif reason is None:
+            expect = {"outcome": "token_error", "class": rs.MALFORMED_OR_UNTRUSTED}
+        else:
+            expect = {"outcome": "token_error", "reason": reason}
         add(name, token, notes, "verify_token", expect, time=time, resource=resource)
 
     def source(text, *block_text_list):
@@ -2710,6 +2712,28 @@ def get_verification_case_list():
                "The expression length is checked before the expiry.", rs.TOO_COSTLY_TEXT,
                time=AFTER_EXPIRY)
 
+    # rules, symbols and size, read with the token, before any authorizer
+    rule = 'b($x) <- mcp:arg(["amount"], $x);'
+    add_verify("rule_appended", with_blocks(grant, {"source": rule}),
+               "A rule in an appended block: a token error, before any check is evaluated. "
+               "The compiler writes no rule.", rs.TOO_COSTLY_TEXT)
+    add_verify("expired_and_rule_appended", with_blocks(grant, {"source": rule}),
+               "Rules are refused before the expiry is checked.", rs.TOO_COSTLY_TEXT,
+               time=AFTER_EXPIRY)
+    fact_count = get_symbol_padding(grant)
+    add_verify("symbols_at_cap", with_blocks(grant, {"source": string_facts(fact_count)}),
+               f"An appended block of {fact_count} facts with distinct strings: with the "
+               f"grant's, the token holds MAX_TOKEN_SYMBOLS ({rs.MAX_TOKEN_SYMBOLS}) "
+               "symbols over its blocks. Verified.", verified)
+    add_verify("symbols_past_cap", with_blocks(grant, {"source": string_facts(fact_count + 1)}),
+               "One distinct string more: a token error, before any authorizer is built on "
+               "the token.", rs.TOO_COSTLY_TEXT)
+    long_string = "x" * compression.MAX_TOKEN_BYTES
+    add_verify("plain_past_cap", with_blocks(grant, {"source": f'note("{long_string}");'}),
+               f"A plain token past MAX_TOKEN_BYTES ({compression.MAX_TOKEN_BYTES} bytes "
+               "serialized), by one fact holding a long string: malformed_or_untrusted, as a "
+               "compressed one past the cap.", None)
+
     # verification: the compiler version and the expiry, as token errors
     add_verify("compiled_grant", grant, "A grant of the current compiler, before its expiry.",
                verified)
@@ -2733,8 +2757,8 @@ def get_verification_case_list():
                "budget at an authorizer that keeps no ledger: a token error.",
                reserved("lw:ledger"))
     add_verify("ledger_rule_in_grant", grant_stating("lw:ledger(true) <- right($s, $t);"),
-               "A rule deriving lw:ledger in the authority block likewise.",
-               reserved("lw:ledger"))
+               "A rule deriving lw:ledger in the authority block: a rule, refused before the "
+               "facts only the authorizer states are read.", rs.TOO_COSTLY_TEXT)
     add_verify("ledger_fact_appended", with_blocks(grant, {"source": "lw:ledger(true);"}),
                "In an appended block, lw:ledger only weakens that block's own checks: the "
                "token verifies.", verified)
@@ -2764,8 +2788,8 @@ def get_verification_case_list():
 
     add_verify("listing_rule_in_grant",
                grant_stating(f'mcp:listing(true) <- mcp:tool("{TOOL}");'),
-               "A rule deriving mcp:listing on calls of one tool: its head is a fact only the "
-               "authorizer states, whatever its body. A token error.", reserved("mcp:listing"))
+               "A rule deriving mcp:listing on calls of one tool: a rule, refused before the "
+               "facts only the authorizer states are read.", rs.TOO_COSTLY_TEXT)
     add_verify("line_break_in_grant_string", grant_stating('note("a\\nmcp:tool(\\"x\\")");'),
                "A string holding a line break renders as two lines, the second starting with "
                "mcp:tool: verification reads the rendered text, so the token is refused. Only "
@@ -3323,6 +3347,39 @@ def flip_last_signature(token_b64):
     if flipped.revocation_ids[-1] == load_token(token_b64).revocation_ids[-1]:
         raise AssertionError("the flipped signature is the original")
     return flipped.to_base64()
+
+
+def string_facts(count):
+    """Return a block source of `count` facts `s("…")`, each with a distinct string."""
+    return "".join(f's("{index:x}");\n' for index in range(count))
+
+
+def get_symbol_padding(token_spec):
+    """Return how many facts of `string_facts`, appended to a token spec, make
+    its symbols reach `rs.MAX_TOKEN_SYMBOLS` over its blocks.
+
+    Found by bisection on `rs.verify_token`, which counts them; the binding
+    does not expose a block's symbols.
+    """
+    issuer = get_vector_issuer()
+
+    def is_verified(count):
+        token = build_token(with_blocks(token_spec, {"source": string_facts(count)}))
+        try:
+            rs.verify_token(token.to_base64(), {None: issuer}, resource_uri=RESOURCE,
+                            now=parse_time(NOW))
+        except rs.TokenError:
+            return False
+        return True
+
+    low, high = 0, rs.MAX_TOKEN_SYMBOLS
+    while low < high:
+        middle = (low + high + 1) // 2
+        if is_verified(middle):
+            low = middle
+        else:
+            high = middle - 1
+    return low
 
 
 def get_block_source_list(token):

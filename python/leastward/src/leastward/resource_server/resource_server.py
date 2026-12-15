@@ -18,11 +18,12 @@ Implementation details:
       `root_key_id` selects the issuer, whose public key verifies the
       signature (`verify_token`, `verify_authorization`). Every rejected
       token raises `TokenError` (HTTP 401 for the caller).
-    - expression length (sections 7.1 and 7.5 of the profile):
-      verification rejects a token holding an expression of more than
-      `MAX_EXPRESSION_OPS` operations, closure bodies included
-      (`TOO_COSTLY_TEXT`, class `too_costly`), before any of its checks is
-      evaluated.
+    - size and shape (sections 7.1 and 7.5 of the profile): verification
+      rejects a token past `compression.MAX_TOKEN_BYTES` in either form as
+      malformed, and one holding a rule, an expression of more than
+      `MAX_EXPRESSION_OPS` operations (closure bodies included) or more
+      than `MAX_TOKEN_SYMBOLS` symbols over its blocks (`TOO_COSTLY_TEXT`,
+      class `too_costly`), before any of its checks is evaluated.
     - expiry (sections 7.1 and 7.3 of the profile): a token is expired
       when a check of the expiry shape (`leastward.caveats.is_expiry_check`)
       fails, in any block. Verification runs an authorizer with only
@@ -113,10 +114,13 @@ NOT_JSON_REASON = _core.NOT_JSON_REASON
 # why a token whose authority block states a fact only the authorizer states
 # (mcp:*, time, lw:ledger) is rejected; {predicate} is the predicate's name
 RESERVED_PREDICATE_TEXT = _core.RESERVED_PREDICATE_TEXT
-# why a token holding an expression longer than MAX_EXPRESSION_OPS is rejected
+# why a token holding a rule, an expression longer than MAX_EXPRESSION_OPS or
+# more than MAX_TOKEN_SYMBOLS symbols is rejected
 TOO_COSTLY_TEXT = _core.TOO_COSTLY_TEXT
 # most operations an expression of a token may hold, closure bodies included
 MAX_EXPRESSION_OPS = _core.MAX_EXPRESSION_OPS
+# most symbols a token may hold, summed over its blocks
+MAX_TOKEN_SYMBOLS = _core.MAX_TOKEN_SYMBOLS
 # reason of a call whose budgets could not be spent
 LEDGER_UNAVAILABLE_REASON = _core.LEDGER_UNAVAILABLE_REASON
 
@@ -180,8 +184,9 @@ class TokenError(Exception):
             `REJECTION_CLASS_LIST`: `malformed_or_untrusted` for a header,
             decoding (decompression included) or signature failure,
             `untrusted_issuer`, `expired`, `other_audience`,
-            `outdated_compiler`, `too_costly` for an expression longer than
-            `MAX_EXPRESSION_OPS`, `reserved_predicate` for an authority
+            `outdated_compiler`, `too_costly` for a rule, an expression
+            longer than `MAX_EXPRESSION_OPS` or more than
+            `MAX_TOKEN_SYMBOLS` symbols, `reserved_predicate` for an authority
             block stating a fact that only the authorizer states (`mcp:*`,
             `time`, `lw:ledger`), as a fact or a rule's head; None for
             `MissingTokenError`.
@@ -381,8 +386,10 @@ def verify_token(token_b64, issuer_by_key_id_dict, server_name=None, resource_ur
 
     Raises:
         TokenError: The token is malformed (unknown key id, bad
-            signature), not signed by a trusted issuer, holds an expression
-            longer than `MAX_EXPRESSION_OPS` (`TOO_COSTLY_TEXT`), is
+            signature, past `compression.MAX_TOKEN_BYTES`), not signed by a
+            trusted issuer, holds a rule, an expression longer than
+            `MAX_EXPRESSION_OPS` or more than `MAX_TOKEN_SYMBOLS` symbols
+            (`TOO_COSTLY_TEXT`), is
             expired, bound to another endpoint, its authority block names
             only compiler versions older than `ts.MIN_COMPILER_VERSION`
             (`OUTDATED_COMPILER_TEXT`: get a new token), or its issuer is

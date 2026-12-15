@@ -188,7 +188,8 @@ token = Biscuit.from_bytes(compression.decompress_token(text),
 
 `decompress_token` raises `compression.TokenCompressionError` (a
 `ValueError`) for an unknown version, bad base64, a corrupt stream, or a
-stream that decompresses past 1 MiB. `rs.verify_token` reads both forms.
+stream that decompresses past 128 KiB. `rs.verify_token` reads both forms, and
+refuses a plain token past 128 KiB as malformed too.
 
 ### Server: authorize a call
 
@@ -259,10 +260,12 @@ rs.get_user(token)                                              # "alice"
 ```
 
 `verify_token` raises `TokenError` (answer 401), and so do listings and calls
-once the token expired. A token holding an expression of more than
-`rs.MAX_EXPRESSION_OPS` (128) operations, closure bodies included, is refused
-before any of its checks is evaluated (`rs.TOO_COSTLY_TEXT`, class
-`too_costly`); the compiler writes at most 23. `verify_authorization` reads
+once the token expired. A token holding a rule, an expression of more than
+`rs.MAX_EXPRESSION_OPS` (128) operations, closure bodies included, or more
+than `rs.MAX_TOKEN_SYMBOLS` (4,096) symbols over its blocks is refused before
+any of its checks is evaluated (`rs.TOO_COSTLY_TEXT`, class `too_costly`); the
+compiler writes no rule, expressions of at most 23 operations, and about 2,100
+symbols for a grant of 2048 tools. `verify_authorization` reads
 the token from the request's `Authorization` headers first
 (`MissingTokenError` without one).
 Validating arguments against the `inputSchema` is optional: the projection

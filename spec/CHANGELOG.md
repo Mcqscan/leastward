@@ -2,6 +2,15 @@
 
 Changes to the profile ([`profile.md`](profile.md)) and its conformance vectors ([`vectors/`](vectors/)), one section per version, newest first. Every change to a vector or a normative rule makes a new version (section 1.3 of the profile); corrections that change no rule are listed under the version they were made in, as "Editorial". Changes to the reference implementation are in the repository's own changelog.
 
+## 0.7.9 (in progress)
+
+Tokens are bounded before any authorizer is built on them: in size, in symbols, and without rules. No compiled text, compiler, projection or compressed form changes; no compiled token holds a rule or comes near the caps.
+
+- **Size** (sections 6.7, 7.1, 7.5): `MAX_TOKEN_BYTES` drops from 1 048 576 to 131 072 bytes and applies to both forms: a plain token past it is a token error of class `malformed_or_untrusted`, as a compressed one that inflates past it. Every authorization loads the whole token.
+- **Rules** (sections 7.1, 7.5, 7.6): a token holding a rule in any block is `too_costly` at verification. Biscuit runs a token's rules at every query, verification included, and the compiler writes none. Budget declarations are no longer derived by rules.
+- **Symbols** (sections 7.1, 7.5): a token holding more than `MAX_TOKEN_SYMBOLS` = 4096 symbols over its blocks is `too_costly` at verification: biscuit-rust interns them in quadratic time when it builds an authorizer.
+- **Vectors**: added `verification/rule_appended`, `verification/expired_and_rule_appended`, `verification/symbols_at_cap`, `verification/symbols_past_cap`, `verification/plain_past_cap`; removed `budget/rule_declaration`; `verification/ledger_rule_in_grant` and `verification/listing_rule_in_grant` expect `too_costly`, `verification/compressed_past_cap` a stream one byte past the new cap.
+
 ## 0.7.8 (2026-12-11)
 
 The reference moves to biscuit-rust 7.0.0, which renders blocks as 6.0.0 does. Budget keys no longer depend on which form of an ECDSA signature a token carries. No compiled text, compiler, projection or compressed form changes.

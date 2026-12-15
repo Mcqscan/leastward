@@ -1128,7 +1128,7 @@ Note: the dictionary holds the serialized blocks (without signatures and keys) o
 
 1. the version is one this profile defines (`2`, without leading zeros);
 2. the rest of the text is URL-safe base64 without padding;
-3. it inflates the stream with the version's dictionary: the stream ends (its last block is final), no data follows it, and the output is at most `MAX_TOKEN_BYTES`, 1 048 576 bytes. A reader stops inflating past that size: raw DEFLATE expands up to about 1032 times, so a header line of 8 KB could otherwise expand to 8 MB.
+3. it inflates the stream with the version's dictionary: the stream ends (its last block is final), no data follows it, and the output is at most `MAX_TOKEN_BYTES`, 131 072 bytes, the cap of every token (section 7.1). A reader stops inflating past that size: raw DEFLATE expands up to about 1032 times, so a header line of 8 KB could otherwise expand to 8 MB.
 
 The output is the serialized token, verified as section 7.1 says.
 
@@ -1152,10 +1152,18 @@ This chapter is for **authorizers**: resource servers (a gateway, or an MCP serv
 Before any method, the resource server verifies the token:
 
 1. It decodes the token's text, in either form (section 6.7), and verifies its signature with the root key the deployment trusts for the token's root key id, and checks that this issuer may grant tools of the called server. The signature and the trust are the deployment's (Biscuit's and its configuration's), not the profile's; a failure, or a text that does not decode, is a token error.
-2. **Expression length.** When an expression of any block, in a check or a rule, holds more than `MAX_EXPRESSION_OPS` operations (section 7.5), it is a token error with the text `the token's checks are too costly to evaluate; the token cannot be used` (class `too_costly`, section 10.8), before any check of the token is evaluated.
-   - `verification/expression_at_cap`
-   - `verification/expression_past_cap`
-   - `verification/expired_and_expression_past_cap`
+2. **Size and shape**, read with the token, before any authorizer is built on it (section 7.5):
+   - a serialized token of more than `MAX_TOKEN_BYTES` (131 072) bytes, in either form, is a token error of class `malformed_or_untrusted`, as a compressed form that inflates past it (section 6.7) (`verification/plain_past_cap`);
+   - a token holding a rule in any block, an expression of any block holding more than `MAX_EXPRESSION_OPS` operations, or more than `MAX_TOKEN_SYMBOLS` (4096) symbols summed over its blocks, is a token error with the text `the token's checks are too costly to evaluate; the token cannot be used` (class `too_costly`, section 10.8), before any check of the token is evaluated. The compiler writes no rule.
+     - `verification/rule_appended`
+     - `verification/expired_and_rule_appended`
+     - `verification/ledger_rule_in_grant`
+     - `verification/listing_rule_in_grant`
+     - `verification/expression_at_cap`
+     - `verification/expression_past_cap`
+     - `verification/expired_and_expression_past_cap`
+     - `verification/symbols_at_cap`
+     - `verification/symbols_past_cap`
 3. **Expiry and audience.** It runs an authorizer with only `time(now)`, `mcp:resource(U)` (`U` the canonical URI of the called endpoint, section 4.1) and the policy `allow if true`. Then, in this order:
    - when a failed check has the expiry shape (section 6.4) exactly, in any block, the token is expired: a token error with the text `token expired`. A time check of any other shape is not an expiry (`verification/expiry_other_shape`);
      - `verification/expired`
@@ -1176,11 +1184,10 @@ Before any method, the resource server verifies the token:
    - `verification/compiled_grant`
    - `verification/appended_compiler_does_not_renew`
    - `verification/appended_outdated_compiler`
-5. **Reserved predicates.** When the authority block states a fact that only the authorizer states (the first table of section 2.2), as a fact or as the head of a rule, it is a token error with the text `token grant states P, which only a server may; get a new token`, `P` the predicate: visible to the checks of every block, the fact would pass checks that holders append (section 2.2), `lw:ledger(true)` the presence check of every budget at an authorizer without a ledger (section 5.4). A rule counts whatever its body, one conditional on the call included (`mcp:listing(true) <- mcp:tool("tool")`). Appended blocks do not count. The checks before come first.
+5. **Reserved predicates.** When the authority block states a fact that only the authorizer states (the first table of section 2.2), it is a token error with the text `token grant states P, which only a server may; get a new token`, `P` the predicate: visible to the checks of every block, the fact would pass checks that holders append (section 2.2), `lw:ledger(true)` the presence check of every budget at an authorizer without a ledger (section 5.4). Appended blocks do not count. The checks before come first.
 
-   The authority block is read from its rendered text (section 6.6), line by line: a line that, leading spaces left aside, starts with `mcp:`, `time(` or `lw:ledger(` states such a fact, `P` its characters up to the first that is not an ASCII letter or digit, `_` or `:`. Biscuit prints each statement on a line of its own, facts and rule heads at the start of the line, checks after `check if`, `check all` or `reject if`, so every such fact and rule head is found, and a check reading one (`check if lw:ledger(true)`, in every budgeted grant) is not. Since every `mcp:` predicate is reserved, a line stating another one is refused too. A string holding a line break can add a matching line: the token is then refused, which only the block's writer can cause, since the parameter rule (section 5.2) keeps line breaks out of compiled strings.
+   The authority block is read from its rendered text (section 6.6), line by line: a line that, leading spaces left aside, starts with `mcp:`, `time(` or `lw:ledger(` states such a fact, `P` its characters up to the first that is not an ASCII letter or digit, `_` or `:`. Biscuit prints each statement on a line of its own, facts and rule heads at the start of the line, checks after `check if`, `check all` or `reject if`, so every such fact is found, and a check reading one (`check if lw:ledger(true)`, in every budgeted grant) is not. Since every `mcp:` predicate is reserved, a line stating another one is refused too. A string holding a line break can add a matching line: the token is then refused, which only the block's writer can cause, since the parameter rule (section 5.2) keeps line breaks out of compiled strings.
    - `verification/ledger_fact_in_grant`
-   - `verification/ledger_rule_in_grant`
    - `verification/ledger_fact_appended`
    - `verification/server_fact_in_grant`
    - `verification/tool_fact_in_grant`
@@ -1191,7 +1198,6 @@ Before any method, the resource server verifies the token:
    - `verification/arg_fact_in_grant`
    - `verification/arg_container_fact_in_grant`
    - `verification/listing_fact_in_grant`
-   - `verification/listing_rule_in_grant`
    - `verification/line_break_in_grant_string`
    - `verification/budgeted_grant`
 
@@ -1286,13 +1292,15 @@ To list tools, the authorizer asks, per tool, whether it is allowed for some arg
 
 The time an authorization may take is a deployment setting, not a conformance matter: the reference uses 20 ms (`AUTHORIZER_MAX_TIME`), because Biscuit's default of 1 ms is exceeded by a few pattern checks on a loaded host. So is the number of Datalog steps, one per fact examined in a join and per operation or closure of an expression evaluated, counted over every run and query of one authorizer: the reference stops at 100,000 (`AUTHORIZER_MAX_STEPS`), about 2.4 times the steps of a block at the pattern cost bound of section 5.6, the costliest compiled shape measured, because Biscuit's default of 1,000 (biscuit-rust 7) is exceeded by a call on a grant of 64 tools. Steps, unlike time, refuse the same tokens on every host. The other limits of the Biscuit library (facts, iterations) keep their defaults. An authorization stopped at any limit is a denial, with the same text whichever limit stopped it (section 8.4). What the compiler bounds is the cost of the patterns of each block (section 5.6), so that a conforming token stays within a reasonable limit.
 
-The length of an expression is a conformance matter: an expression of a token, in a check or a rule of any block, holds at most `MAX_EXPRESSION_OPS` = 128 operations, or the token is refused at verification (section 7.1). Operations are counted on Biscuit's form of the expression, its list of operations: a value, a unary operation (parentheses included) and a binary operation count one each; a closure, in which Biscuit puts the right side of a lazy `&&` or `||` and the body of `.all()` and `.any()`, counts one, plus the operations of its body. `$v >= 1 && $v <= 9` holds 8 operations, `$a == 0 || $a == 1 || ... || $a == 25` (26 comparisons) 128. The compiler writes at most 23 (`name_prefix` on the items of an array); the rest is room for the checks holders write by hand.
+The size and shape of a token are a conformance matter, read before any authorizer is built on it (section 7.1). A token holds at most `MAX_TOKEN_BYTES` = 131 072 serialized bytes, and every authorization loads it whole; a grant of 256 tools takes about 100 KB. It holds no rule: Biscuit runs a token's rules at every query, verification included, and the compiler writes none. It holds at most `MAX_TOKEN_SYMBOLS` = 4096 symbols, summed over its blocks (Biscuit's symbol table of each block, the strings and names it does not predefine): biscuit-rust interns them in time quadratic in their number when it builds an authorizer (55,000 distinct strings take seconds), and a grant of 2048 tools holds about 2,100.
+
+An expression of a token, in a check of any block, holds at most `MAX_EXPRESSION_OPS` = 128 operations, or the token is refused at verification (section 7.1). Operations are counted on Biscuit's form of the expression, its list of operations: a value, a unary operation (parentheses included) and a binary operation count one each; a closure, in which Biscuit puts the right side of a lazy `&&` or `||` and the body of `.all()` and `.any()`, counts one, plus the operations of its body. `$v >= 1 && $v <= 9` holds 8 operations, `$a == 0 || $a == 1 || ... || $a == 25` (26 comparisons) 128. The compiler writes at most 23 (`name_prefix` on the items of an array); the rest is room for the checks holders write by hand.
 
 ### 7.6 Budgets
 
 An authorizer that keeps a **budget ledger** counts what the calls of a token spend, across calls. Its ledger holds one **total** per key, an integer; it is the authorizer's store (memory, a database, a service), not the token's: a token carries the limits, never what is left. An authorizer without a ledger refuses budgeted calls by their presence check (section 5.4) and skips this section.
 
-**Declarations.** The declarations of a token are its `lw:budget` facts, wherever they come from: written in any block, a third-party block included, or derived by a rule (`budget/rule_declaration`). For a call of the tool `T` of the server `S`, after the authorization allowed it (section 7.3), the authorizer reads every `lw:budget` fact among the facts of that authorization once it ran (in biscuit-rust, `Authorizer::dump()`; the authorizer states none, section 2.2), never from a block's rendered text, where a string of a holder's block could forge one:
+**Declarations.** The declarations of a token are its `lw:budget` facts, wherever they come from: written in any block, a third-party block included (a rule cannot derive one: tokens hold no rule, section 7.1). For a call of the tool `T` of the server `S`, after the authorization allowed it (section 7.3), the authorizer reads every `lw:budget` fact among the facts of that authorization once it ran (in biscuit-rust, `Authorizer::dump()`; the authorizer states none, section 2.2), never from a block's rendered text, where a string of a holder's block could forge one:
 
 - a fact of five terms, `lw:budget(I, S, T, PATH, MAX)`, whose `S` and `T` are those strings is a declaration of the call; one naming another server or tool is none (`budget/other_server_declaration`, `budget/holder_budget_other_tool`);
 - a fact of any other number of terms denies every call of the token, cause `budget`, with the reason `token: a budget of the tool Q this server cannot read`, `Q` the quoted name of the called tool: which tool it limits cannot be read, and a budget is never ignored (`budget/four_terms`, `budget/six_terms`);
@@ -1952,7 +1960,7 @@ An authorizer emits it for each request whose token it rejects (section 7.1), wi
   | `other_audience` | is bound to another endpoint (section 7.1) |
   | `outdated_compiler` | was compiled by an outdated compiler (section 7.1) |
   | `reserved_predicate` | has an authority block stating a fact that only the authorizer states (section 7.1) |
-  | `too_costly` | holds an expression longer than `MAX_EXPRESSION_OPS` (sections 7.1 and 7.5) |
+  | `too_costly` | holds a rule, an expression longer than `MAX_EXPRESSION_OPS`, or more than `MAX_TOKEN_SYMBOLS` symbols (sections 7.1 and 7.5) |
 
 - `server` and `resource`: the called server and the canonical URI of its endpoint, or `null` for a request not aimed at one.
 

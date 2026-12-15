@@ -408,8 +408,9 @@ gateway's projection version and bind their tools to their schemas in one
 check). A token of an
 older compiler gets 401 with `error_description="token compiled by an
 outdated issuer; get a new token"`, so clients get new ones. A token holding
-an expression of more than 128 operations (`MAX_EXPRESSION_OPS`; the
-compiler writes at most 23) gets 401 with `error_description="the token's
+a rule, an expression of more than 128 operations (`MAX_EXPRESSION_OPS`; the
+compiler writes at most 23) or more than 4,096 symbols over its blocks
+(`MAX_TOKEN_SYMBOLS`) gets 401 with `error_description="the token's
 checks are too costly to evaluate; the token cannot be used"`.
 
 Tokens are bound to the schema of each tool they name, as the gateway caches

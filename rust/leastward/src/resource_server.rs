@@ -14,11 +14,13 @@
 //!   `authorization::MIN_COMPILER_VERSION` is a `TokenError` (HTTP 401),
 //!   with its `RejectionClass` for audit events; no header at all is a
 //!   `TokenError` without a class (RFC 6750, section 3.1).
-//! - Expression length: Biscuit counts the operations of every expression
-//!   of every block as it reads the token (`get_deserialization_limits`),
-//!   and verification rejects a token with one longer than
-//!   `MAX_EXPRESSION_OPS` (`TooCostly`), right after the issuer checks,
-//!   before any check is evaluated.
+//! - Size and shape: Biscuit reads the token under
+//!   `get_deserialization_limits`. A token past `compression::MAX_TOKEN_BYTES`
+//!   in either form is malformed. A token holding a rule in any block, or an
+//!   expression longer than `MAX_EXPRESSION_OPS`, or more than
+//!   `MAX_TOKEN_SYMBOLS` symbols summed over its blocks, is rejected as
+//!   `TooCostly`, right after the issuer checks, before any authorizer is
+//!   built on it.
 //! - Expiry: a token is expired when an authorization fails on a check
 //!   `compiler::is_expiry_check` recognizes, in any block. Verification
 //!   evaluates only the token's checks of the expiry and audience shapes,
@@ -102,8 +104,12 @@ pub const RESERVED_PREDICATE_TEXT: &str = "token grant states {predicate}, which
 /// The starts of a line of a block's rendered text that states a fact only
 /// the authorizer states, as a fact or a rule's head (section 7.1, step 5).
 const AUTHORIZER_LINE_START_LIST: [&str; 3] = ["mcp:", "time(", "lw:ledger("];
-/// Why a token holding an expression longer than `MAX_EXPRESSION_OPS` is
-/// rejected.
+/// The most symbols a token may hold, summed over its blocks: building an
+/// authorizer interns them in time quadratic in their number (section 7.5).
+/// A grant of 2048 tools holds about 2,100.
+pub const MAX_TOKEN_SYMBOLS: usize = 4096;
+/// Why a token holding a rule, an expression longer than
+/// `MAX_EXPRESSION_OPS` or more than `MAX_TOKEN_SYMBOLS` symbols is rejected.
 pub const TOO_COSTLY_TEXT: &str = "the token's checks are too costly to evaluate; the token \
                                    cannot be used";
 /// The reason of a call denied at the authorizer's time limit.
@@ -431,19 +437,21 @@ pub fn verify_token(
             limits,
         )
     };
-    // a token past the cap is read again without it, for the issuer checks
-    // that come first and for the audit event
-    let (token, is_too_costly) = match read(&get_deserialization_limits()) {
+    // a token past a block limit is read again without the block limits, for
+    // the issuer checks that come first and for the audit event
+    let (token, mut is_too_costly) = match read(&get_deserialization_limits()) {
         Ok(token) => (token, false),
         Err(Token::Format(Format::BlockLimit {
-            limit: BlockLimit::TooManyOps,
+            limit: BlockLimit::TooManyOps | BlockLimit::TooManyRules,
             ..
-        })) => (
-            read(&DeserializationLimits::allow_everything()).map_err(|_| malformed())?,
-            true,
-        ),
+        })) => {
+            let mut limits = DeserializationLimits::allow_everything();
+            limits.max_token_size = compression::MAX_TOKEN_BYTES;
+            (read(&limits).map_err(|_| malformed())?, true)
+        }
         Err(_) => return Err(malformed().into()),
     };
+    is_too_costly = is_too_costly || count_symbols(&token)? > MAX_TOKEN_SYMBOLS;
     let issuer = find(token.root_key_id()).ok_or_else(malformed)?;
 
     let attach = |mut error: TokenError, token: &Biscuit| {
@@ -475,14 +483,26 @@ pub fn verify_token(
     }
 }
 
-/// Biscuit's limits for reading a token: at most `MAX_EXPRESSION_OPS`
-/// operations in an expression of any block, as section 7.5 counts them
-/// (a closure one, plus those of its body); nothing else limited.
+/// Biscuit's limits for reading a token (section 7.5): at most
+/// `compression::MAX_TOKEN_BYTES` serialized bytes, no rule, and at most
+/// `MAX_EXPRESSION_OPS` operations in an expression of any block (a closure
+/// one, plus those of its body); nothing else limited.
 pub fn get_deserialization_limits() -> DeserializationLimits {
     let mut limits = DeserializationLimits::allow_everything();
-    limits.authority.max_ops_per_expression = MAX_EXPRESSION_OPS;
-    limits.attenuations.max_ops_per_expression = MAX_EXPRESSION_OPS;
+    limits.max_token_size = compression::MAX_TOKEN_BYTES;
+    for block_limits in [&mut limits.authority, &mut limits.attenuations] {
+        block_limits.max_ops_per_expression = MAX_EXPRESSION_OPS;
+        block_limits.max_rules = 0;
+    }
     limits
+}
+
+/// The number of symbols of `token`, summed over its blocks.
+fn count_symbols(token: &Biscuit) -> Result<usize, ResourceError> {
+    (0..token.block_count()).try_fold(0, |count, index| {
+        let symbol_list = token.block_symbols(index).map_err(ResourceError::Biscuit)?;
+        Ok(count + symbol_list.len())
+    })
 }
 
 /// A `TokenError` if the authority block states a fact that only the
@@ -1434,6 +1454,86 @@ mod tests {
                 assert_eq!(error.rejection_class, Some(RejectionClass::Expired))
             }
             _ => panic!("expected an expired token"),
+        }
+    }
+
+    /// A token granting the tool `t` of the server `s` until 2033, with an
+    /// appended block of `code`, in plain form; and its issuer, trusted for
+    /// `s`.
+    fn make_token_with_block(code: &str) -> (String, Vec<TrustedIssuer>) {
+        let root = PrivateKey::new();
+        let token = Biscuit::builder()
+            .code(
+                r#"lw:compiler(3); right("s", "t");
+                check if time($t), $t <= 2033-01-01T00:00:00Z;"#,
+            )
+            .unwrap()
+            .build(&root)
+            .unwrap()
+            .append(BlockBuilder::new().code(code).unwrap())
+            .unwrap();
+
+        let issuer = TrustedIssuer {
+            name: "issuer".to_owned(),
+            root_key_id: None,
+            public_key: root.public(),
+            server_list: vec!["s".to_owned()],
+            catalog: false,
+        };
+        (token.to_base64().unwrap(), vec![issuer])
+    }
+
+    /// A block of facts `s("…")` with `count` distinct strings.
+    fn string_facts(count: usize) -> String {
+        (0..count)
+            .map(|index| format!("s(\"{index:x}\");"))
+            .collect()
+    }
+
+    #[test]
+    fn rule_is_too_costly() {
+        let (text, issuer_list) = make_token_with_block("a(1); b($x) <- a($x);");
+        let result = verify_token(&text, &issuer_list, Some("s"), None, 0);
+        assert!(is_too_costly(&result));
+
+        // before the expiry check
+        let result = verify_token(&text, &issuer_list, Some("s"), None, EXPIRED_AT);
+        assert!(is_too_costly(&result));
+    }
+
+    #[test]
+    fn symbols_past_the_cap_are_too_costly() {
+        let (text, issuer_list) = make_token_with_block("");
+        let (token, _) = verify_token(&text, &issuer_list, Some("s"), None, 0).unwrap();
+        let fixed = count_symbols(&token).unwrap();
+
+        let (text, issuer_list) = make_token_with_block(&string_facts(MAX_TOKEN_SYMBOLS - fixed));
+        assert!(verify_token(&text, &issuer_list, Some("s"), None, 0).is_ok());
+
+        let (text, issuer_list) =
+            make_token_with_block(&string_facts(MAX_TOKEN_SYMBOLS - fixed + 1));
+        let result = verify_token(&text, &issuer_list, Some("s"), None, 0);
+        assert!(is_too_costly(&result));
+    }
+
+    #[test]
+    fn token_past_the_size_cap_is_malformed() {
+        // one long string: few symbols, many bytes
+        let long = "x".repeat(compression::MAX_TOKEN_BYTES);
+        let (text, issuer_list) = make_token_with_block(&format!("s(\"{long}\");"));
+        let compressed =
+            compression::compress_token(&compression::decompress_token(&text).unwrap());
+        for text in [text, compressed] {
+            match verify_token(&text, &issuer_list, Some("s"), None, 0) {
+                Err(ResourceError::Token(error)) => {
+                    assert_eq!(
+                        error.rejection_class,
+                        Some(RejectionClass::MalformedOrUntrusted)
+                    );
+                    assert!(error.token.is_none());
+                }
+                _ => panic!("expected a malformed token"),
+            }
         }
     }
 

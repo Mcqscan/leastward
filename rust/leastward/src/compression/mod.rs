@@ -29,8 +29,10 @@ use sha2::{Digest, Sha256};
 pub const VERSION: u32 = 2;
 /// The prefix of a compressed form of `VERSION`.
 pub const PREFIX: &str = "leastward-deflate-2.";
-/// The largest serialized token a compressed form may decompress to.
-pub const MAX_TOKEN_BYTES: usize = 1 << 20;
+/// The largest serialized token, in either form (section 7.5): every
+/// authorization loads the whole token, so its size is a cost of its own.
+/// A grant of 256 tools takes about 100 KB.
+pub const MAX_TOKEN_BYTES: usize = 128 << 10;
 /// DEFLATE's window: bytes of a dictionary beyond it are never referred to.
 pub const MAX_DICTIONARY_BYTES: usize = 1 << 15;
 /// SHA-256 of the dictionary of version 2, as the profile states it.
@@ -244,7 +246,7 @@ mod tests {
             (0..70_000u32)
                 .map(|index| (index * 7919 % 251) as u8)
                 .collect(),
-            vec![0; 300_000],
+            vec![0; 100_000],
             [DICTIONARY_2, DICTIONARY_2, b"tail"].concat(),
         ];
         for sample in sample_list {

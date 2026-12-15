@@ -667,6 +667,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("RESERVED_PREDICATE_TEXT", rs::RESERVED_PREDICATE_TEXT)?;
     module.add("TOO_COSTLY_TEXT", rs::TOO_COSTLY_TEXT)?;
     module.add("MAX_EXPRESSION_OPS", rs::MAX_EXPRESSION_OPS)?;
+    module.add("MAX_TOKEN_SYMBOLS", rs::MAX_TOKEN_SYMBOLS)?;
     module.add(
         "LEDGER_UNAVAILABLE_REASON",
         leastward::budget::LEDGER_UNAVAILABLE_REASON,

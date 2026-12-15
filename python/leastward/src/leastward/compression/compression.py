@@ -60,7 +60,7 @@ class TokenCompressionError(ValueError):
     Raised on an unknown version, base64 with characters outside the
     URL-safe alphabet (or padding, in the compressed form), a corrupt or
     truncated stream, data after the end of the stream, and a stream that
-    decompresses past `MAX_TOKEN_BYTES` (1 MiB): the decoder stops there,
+    decompresses past `MAX_TOKEN_BYTES` (128 KiB): the decoder stops there,
     so a small header cannot expand to megabytes.
     """
 

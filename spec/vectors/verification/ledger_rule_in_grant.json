@@ -11,8 +11,8 @@
   },
   "expected": {
     "outcome": "token_error",
-    "class": "reserved_predicate",
-    "reason": "token grant states lw:ledger, which only a server may; get a new token"
+    "class": "too_costly",
+    "reason": "the token's checks are too costly to evaluate; the token cannot be used"
   },
-  "notes": "A rule deriving lw:ledger in the authority block likewise."
+  "notes": "A rule deriving lw:ledger in the authority block: a rule, refused before the facts only the authorizer states are read."
 }

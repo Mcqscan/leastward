@@ -13,6 +13,24 @@ differently and why it matters; the commits hold the implementation details.
 
 ## [Unreleased]
 
+### rust/leastward
+
+#### Changed
+
+- Verification refuses a token past 128 KiB serialized, in either form
+  (`compression::MAX_TOKEN_BYTES`, 1 MiB before, compressed form only) as
+  malformed, and a token holding a rule or more than 4,096 symbols over its
+  blocks (`resource_server::MAX_TOKEN_SYMBOLS`) as `too_costly`, before any
+  authorizer is built on it: a holder could otherwise make every
+  authorization spend seconds building the authorizer or running rules.
+  Compiled tokens hold no rule and stay far below both caps.
+
+### python/leastward
+
+#### Added
+
+- `resource_server.MAX_TOKEN_SYMBOLS`.
+
 ## [0.8.1] - 2026-12-14
 
 Implementing profile 0.7.8: the gateway and the issuer on PyPI
