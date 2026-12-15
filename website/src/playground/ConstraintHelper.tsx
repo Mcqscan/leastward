@@ -9,7 +9,10 @@ import {formatPolicies, parseJson} from './format';
 import {makeConstraint, SERVER, TOOL_LIST} from './scenario';
 import styles from './styles.module.css';
 
-const CALLS = '(calls of the tool)';
+const WHOLE_TOOL = '(whole tool)';
+
+// The types that count across calls, marked in the list.
+const BUDGET_TYPE_SET = new Set(['max_calls', 'total_at_most']);
 
 export default function ConstraintHelper({
   core,
@@ -80,7 +83,7 @@ export default function ConstraintHelper({
         aria-label="Argument"
         value={pathText}
         onChange={(event) => setPathText(event.target.value)}>
-        <option value="">{CALLS}</option>
+        <option value="">{WHOLE_TOOL}</option>
         {argumentList.map((candidate) => (
           <option key={candidate.path.join('.')} value={candidate.path.join('.')}>
             {candidate.path.join('.')} ({candidate.kind})
@@ -92,7 +95,9 @@ export default function ConstraintHelper({
         value={chosenType}
         onChange={(event) => setType(event.target.value)}>
         {typeList.map((name) => (
-          <option key={name}>{name}</option>
+          <option key={name} value={name}>
+            {BUDGET_TYPE_SET.has(name) ? `${name} (budget)` : name}
+          </option>
         ))}
       </select>
       <button type="button" className="button button--sm button--secondary" onClick={add}>
