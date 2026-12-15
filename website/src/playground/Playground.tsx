@@ -7,6 +7,7 @@ import CodeBlock from '@theme/CodeBlock';
 import clsx from 'clsx';
 import {useEffect, useMemo, useState, type ReactNode} from 'react';
 
+import {CodeBlockExtraButtonsContext, CopyTextButton} from '../components/CodeBlockExtraButtons';
 import ConstraintHelper from './ConstraintHelper';
 import {
   attenuate,
@@ -135,9 +136,22 @@ function StepOutput({step, index}: {step: Step | undefined; index: number}): Rea
   const token = step.token!;
   return (
     <>
-      <CodeBlock language="text" title={index === 0 ? 'Authority block' : `Block ${index}`}>
-        {token.blocks[index].trimEnd()}
-      </CodeBlock>
+      <CodeBlockExtraButtonsContext.Provider
+        value={
+          <CopyTextButton
+            text={token.base64}
+            label="base64"
+            title={
+              index === 0
+                ? 'Copy the token, in base64'
+                : `Copy the token up to block ${index}, in base64`
+            }
+          />
+        }>
+        <CodeBlock language="text" title={index === 0 ? 'Authority block' : `Block ${index}`}>
+          {token.blocks[index].trimEnd()}
+        </CodeBlock>
+      </CodeBlockExtraButtonsContext.Provider>
       <TokenSize token={token} />
     </>
   );

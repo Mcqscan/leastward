@@ -33,9 +33,11 @@
   resize: vertical;
 }
 
+/* the remove and add buttons, as wide as the wider of them */
 .buttonRow {
-  display: flex;
-  flex-wrap: wrap;
+  display: inline-grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
   gap: 0.5rem;
 }
 
