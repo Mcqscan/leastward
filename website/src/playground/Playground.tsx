@@ -331,16 +331,6 @@ export default function Playground({
         {blockTextList.map((blockText, index) => (
           <div key={index} className={styles.columns}>
             <div>
-              <button
-                type="button"
-                className={clsx('button button--sm button--danger', styles.removeButton)}
-                onClick={() =>
-                  setBlockTextList((previous) =>
-                    previous.filter((_, itemIndex) => itemIndex !== index),
-                  )
-                }>
-                Remove block {index + 1}
-              </button>
               <PolicyEditor
                 label={`Narrowing block ${index + 1}`}
                 value={blockText}
@@ -365,12 +355,23 @@ export default function Playground({
             </div>
           </div>
         ))}
-        <button
-          type="button"
-          className="button button--sm button--primary"
-          onClick={() => setBlockTextList((previous) => [...previous, '[\n]'])}>
-          {blockTextList.length === 0 ? 'Add a narrowing block' : 'Add another block'}
-        </button>
+        {/* blocks come off the end, as a token's blocks can only be appended */}
+        <div className={styles.buttonRow}>
+          {blockTextList.length > 0 && (
+            <button
+              type="button"
+              className="button button--sm button--outline button--danger"
+              onClick={() => setBlockTextList((previous) => previous.slice(0, -1))}>
+              Remove block {blockTextList.length}
+            </button>
+          )}
+          <button
+            type="button"
+            className="button button--sm button--primary"
+            onClick={() => setBlockTextList((previous) => [...previous, '[\n]'])}>
+            {blockTextList.length === 0 ? 'Add a narrowing block' : 'Add another block'}
+          </button>
+        </div>
       </section>
 
       <section className={styles.step}>
