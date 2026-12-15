@@ -11,7 +11,9 @@
     "resource": "https://mcp.example.com/mcp"
   },
   "expected": {
-    "outcome": "verified"
+    "outcome": "token_error",
+    "class": "unrecognized_lw_block",
+    "reason": "token block 1 was not written by a Leastward compiler; get a new token"
   },
-  "notes": "An appended block of 4085 facts with distinct strings: with the grant's, the token holds MAX_TOKEN_SYMBOLS (4096) symbols over its blocks. Verified."
+  "notes": "An appended block of 4085 facts with distinct strings: with the grant's, the token holds MAX_TOKEN_SYMBOLS (4096) symbols over its blocks: within the cap, then refused as a block that is not compiler output."
 }

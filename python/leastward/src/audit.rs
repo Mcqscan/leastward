@@ -61,7 +61,7 @@ fn rejection_class(text: &str) -> PyResult<RejectionClass> {
         RejectionClass::OtherAudience,
         RejectionClass::OutdatedCompiler,
         RejectionClass::TooCostly,
-        RejectionClass::ReservedPredicate,
+        RejectionClass::UnrecognizedLwBlock,
     ]
     .into_iter()
     .find(|class| class.as_str() == text)

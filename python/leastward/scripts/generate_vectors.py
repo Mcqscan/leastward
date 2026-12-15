@@ -2688,6 +2688,9 @@ def get_verification_case_list():
         return {"grant_source": text, "blocks": [{"source": block_text}
                                                  for block_text in block_text_list]}
 
+    def unrecognized(index):
+        return rs.UNRECOGNIZED_BLOCK_TEXT.replace("{block}", str(index))
+
     # the expression length, before the checks are read: a chain of k lazy
     # comparisons holds 5k - 2 operations, its closures and their bodies
     # included; parentheses add one each
@@ -2702,7 +2705,8 @@ def get_verification_case_list():
     add_verify("expression_at_cap", with_blocks(grant, {"source": long_check(padding)}),
                f"An appended check whose expression holds MAX_EXPRESSION_OPS "
                f"({rs.MAX_EXPRESSION_OPS}) operations, each || counting with its closure and "
-               "the closure's body: verified.", verified)
+               "the closure's body: within the cap, then refused as a block that is not "
+               "compiler output.", unrecognized(1))
     add_verify("expression_past_cap", with_blocks(grant, {"source": long_check(padding + 1)}),
                "One operation more (parentheses): a token error, before any check is "
                f"evaluated. Without the closures' bodies, it holds {2 * count + padding + 2} "
@@ -2724,7 +2728,8 @@ def get_verification_case_list():
     add_verify("symbols_at_cap", with_blocks(grant, {"source": string_facts(fact_count)}),
                f"An appended block of {fact_count} facts with distinct strings: with the "
                f"grant's, the token holds MAX_TOKEN_SYMBOLS ({rs.MAX_TOKEN_SYMBOLS}) "
-               "symbols over its blocks. Verified.", verified)
+               "symbols over its blocks: within the cap, then refused as a block that is not "
+               "compiler output.", unrecognized(1))
     add_verify("symbols_past_cap", with_blocks(grant, {"source": string_facts(fact_count + 1)}),
                "One distinct string more: a token error, before any authorizer is built on "
                "the token.", rs.TOO_COSTLY_TEXT)
@@ -2745,23 +2750,22 @@ def get_verification_case_list():
                "calls and listings are denied by the authorizer's compiler check.", verified)
     add_verify("recent_among_versions", source(f"lw:compiler(2);\nlw:compiler(3);\n{right}"),
                "One version at or above the minimum is enough.", verified)
-    # facts only the authorizer states, in the authority block
-    def reserved(predicate):
-        return rs.RESERVED_PREDICATE_TEXT.replace("{predicate}", predicate)
+    # blocks that are not compiler output, refused whole (section 7.1, step 5)
 
     def grant_stating(text):
         return source(f"lw:compiler(3);\n{right}\n{text}")
 
     add_verify("ledger_fact_in_grant", grant_stating("lw:ledger(true);"),
-               "An authority block stating lw:ledger would pass the presence check of every "
-               "budget at an authorizer that keeps no ledger: a token error.",
-               reserved("lw:ledger"))
+               "An authority block stating lw:ledger, which would pass the presence check of "
+               "every budget at an authorizer that keeps no ledger: a fact no issuer writes, "
+               "so the block is not compiler output, a token error.", unrecognized(0))
     add_verify("ledger_rule_in_grant", grant_stating("lw:ledger(true) <- right($s, $t);"),
                "A rule deriving lw:ledger in the authority block: a rule, refused before the "
                "facts only the authorizer states are read.", rs.TOO_COSTLY_TEXT)
     add_verify("ledger_fact_appended", with_blocks(grant, {"source": "lw:ledger(true);"}),
-               "In an appended block, lw:ledger only weakens that block's own checks: the "
-               "token verifies.", verified)
+               "In an appended block, lw:ledger would only weaken that block's own checks; "
+               "the block is not compiler output all the same: a token error naming block 1.",
+               unrecognized(1))
     schema_hash = "hex:" + "00" * 16
     for name, fact, predicate, effect in [
         ("server", 'mcp:server("other");', "mcp:server",
@@ -2783,24 +2787,38 @@ def get_verification_case_list():
     ]:
         add_verify(f"{name}_fact_in_grant", grant_stating(fact),
                    f"Only the authorizer states {predicate}: stated by the authority block, "
-                   f"visible to every block, it would pass {effect}. A token error, as for "
-                   "lw:ledger.", reserved(predicate))
+                   f"visible to every block, it would pass {effect}. Not a fact an issuer "
+                   "writes: a token error, as for lw:ledger.", unrecognized(0))
 
     add_verify("listing_rule_in_grant",
                grant_stating(f'mcp:listing(true) <- mcp:tool("{TOOL}");'),
                "A rule deriving mcp:listing on calls of one tool: a rule, refused before the "
                "facts only the authorizer states are read.", rs.TOO_COSTLY_TEXT)
     add_verify("line_break_in_grant_string", grant_stating('note("a\\nmcp:tool(\\"x\\")");'),
-               "A string holding a line break renders as two lines, the second starting with "
-               "mcp:tool: verification reads the rendered text, so the token is refused. Only "
-               "the block's writer can cause it; the compiler refuses line breaks in strings.",
-               reserved("mcp:tool"))
+               "A string holding a line break could render as two statements: a block whose "
+               "symbols hold a line break or a quote is not compiler output, whatever its "
+               "text (the compiler refuses both in strings).", unrecognized(0))
+    add_verify("quote_in_grant_string", source(f'lw:compiler(3);\nright("{SERVER}\\", '
+                                               f'\\"{TOOL}");'),
+               "right of one string holding quotes renders as the right of two, since Biscuit "
+               "renders strings unescaped: refused by its symbols, before its text is read.",
+               unrecognized(0))
+    add_verify("hand_written_check_appended", with_blocks(grant, {"source": "check if true;"}),
+               "A check no compiler writes, in an appended block: a token error naming the "
+               "block, though it costs nothing. Holders attenuate with a compiler.",
+               unrecognized(1))
+    add_verify("pattern_outside_grammars", with_blocks(grant, {
+        "source": 'check if mcp:arg(["recipient"], $v), $v.matches("\\\\w{500}");'}),
+               "A pattern no grammar of section 5.5 writes, seven bytes that take about 100 "
+               "ms to compile: not compiler output, refused before any authorizer runs it.",
+               unrecognized(1))
     add_verify("budgeted_grant", get_grant([get_policy([{"type": "max_calls", "max": 3}])]),
                "A budgeted grant holds check if lw:ledger(true): a check, not a fact or a "
                "rule's head, so the token verifies.", verified)
     add_verify("appended_outdated_compiler", with_blocks(grant, {"source": "lw:compiler(2);"}),
-               "lw:compiler is read from the authority block only: an appended one changes "
-               "nothing.", verified)
+               "lw:compiler is read from the authority block only: an appended one is not "
+               "compiler output, and the token is refused for it, not as outdated.",
+               unrecognized(1))
     add_verify("appended_compiler_does_not_renew", source(f"lw:compiler(2);\n{right}",
                                                           "lw:compiler(3);"),
                "An appended lw:compiler(3) does not renew an outdated token.", outdated)
@@ -2815,7 +2833,8 @@ def get_verification_case_list():
     add_verify("expiry_other_shape", with_blocks(grant, {
         "source": "check if time($t), $t < 2026-01-01T00:00:00Z;"}),
         "A time check in another shape (strict comparison) that fails is not an expiry: "
-        "verification passes, and calls are denied by the check.", verified)
+        "the token is refused as holding a block that is not compiler output.",
+        unrecognized(1))
     expiry_check = get_grant_statement_list()[-2]
     add_verify("expired_and_outdated", source(f"lw:compiler(2);\n{right}\n{expiry_check};"),
                "Expiry is checked before the compiler version.", expired, time=AFTER_EXPIRY)
@@ -2836,7 +2855,8 @@ def get_verification_case_list():
     add_verify("audience_other_shape", with_blocks(grant, {
         "source": f'check if mcp:resource($u), $u == "{OTHER_RESOURCE}";'}),
         "A check on mcp:resource in another shape that fails is not an audience check: "
-        "verification passes, and calls are denied by the check.", verified)
+        "the token is refused as holding a block that is not compiler output.",
+        unrecognized(1))
     add_verify("expired_and_other_audience", grant, "Expiry is checked before the audience.",
                expired, time=AFTER_EXPIRY, resource=OTHER_RESOURCE)
     add_verify("other_audience_and_outdated",
@@ -3358,8 +3378,9 @@ def get_symbol_padding(token_spec):
     """Return how many facts of `string_facts`, appended to a token spec, make
     its symbols reach `rs.MAX_TOKEN_SYMBOLS` over its blocks.
 
-    Found by bisection on `rs.verify_token`, which counts them; the binding
-    does not expose a block's symbols.
+    Found by bisection on `rs.verify_token`, which counts them before it
+    refuses the block of facts as not compiler output; the binding does not
+    expose a block's symbols.
     """
     issuer = get_vector_issuer()
 
@@ -3368,8 +3389,8 @@ def get_symbol_padding(token_spec):
         try:
             rs.verify_token(token.to_base64(), {None: issuer}, resource_uri=RESOURCE,
                             now=parse_time(NOW))
-        except rs.TokenError:
-            return False
+        except rs.TokenError as error:
+            return error.rejection_class != rs.TOO_COSTLY
         return True
 
     low, high = 0, rs.MAX_TOKEN_SYMBOLS
@@ -3410,10 +3431,27 @@ class TokenStore:
         if (old_token is not None and old_input.get("blocks") == source_list
                 and is_signed_by_key(old_token)):
             self.token_by_spec.setdefault(key, old_token)
+            check_recognized(spec, old_token)
             return old_token, source_list
         if key not in self.token_by_spec:
             self.token_by_spec[key] = build_token(spec).to_base64()
+        check_recognized(spec, self.token_by_spec[key])
         return self.token_by_spec[key], source_list
+
+
+def check_recognized(spec, token_b64):
+    """Raise when a token built by the compilers alone is refused as not compiler output.
+
+    Every block of a spec without `grant_source` or `source` is compiled, so
+    verification must recognize it, in every family.
+    """
+    if "grant_source" in spec or any("source" in block for block in spec["blocks"]):
+        return
+    try:
+        rs.verify_token(token_b64, {None: get_vector_issuer()}, now=parse_time(NOW))
+    except rs.TokenError as error:
+        if error.rejection_class == rs.UNRECOGNIZED_LW_BLOCK:
+            raise AssertionError(f"compiled token unrecognized: {error}") from None
 
 
 def load_token(token_b64):

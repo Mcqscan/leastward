@@ -24,12 +24,26 @@ differently and why it matters; the commits hold the implementation details.
   authorizer is built on it: a holder could otherwise make every
   authorization spend seconds building the authorizer or running rules.
   Compiled tokens hold no rule and stay far below both caps.
+- Verification refuses a token holding a block that is not compiler output
+  (`decompiler::find_unrecognized_block`; class `unrecognized_lw_block`,
+  `resource_server::UNRECOGNIZED_BLOCK_TEXT`), in place of the
+  reserved-predicate check (`reserved_predicate` and
+  `RESERVED_PREDICATE_TEXT` removed): what a hand-written block costs to
+  evaluate has no bound, one pattern of seven bytes takes 100 ms to
+  compile. Holders attenuate with `compile_caveat_block`; authorization
+  still accepts any token.
 
 ### python/leastward
 
 #### Added
 
-- `resource_server.MAX_TOKEN_SYMBOLS`.
+- `resource_server.MAX_TOKEN_SYMBOLS`, `resource_server.UNRECOGNIZED_LW_BLOCK`
+  and `resource_server.UNRECOGNIZED_BLOCK_TEXT`.
+
+#### Removed
+
+- `resource_server.RESERVED_PREDICATE` and `RESERVED_PREDICATE_TEXT`: such
+  tokens are refused as `unrecognized_lw_block`.
 
 ## [0.8.1] - 2026-12-14
 

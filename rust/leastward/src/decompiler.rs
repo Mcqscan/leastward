@@ -24,6 +24,16 @@
 //! `total_at_most`, not required (the fact does not say; a
 //! `required_argument` check on its path does).
 //!
+//! Recognized blocks (section 7.1): a token is read whole, before any
+//! authorizer is built on it, by `find_unrecognized_block`. Every statement
+//! of every block must be a check or budget declaration `recognize_check`
+//! reads (without the tools' schemas), or, in the authority block, a fact
+//! the issuer writes (`is_grant_fact`). Biscuit renders strings unescaped,
+//! so a block whose symbols hold `"` or a line break is unrecognized
+//! whatever its text: the compiler writes neither (the parameter rule), and
+//! without them each string of the text is one string of the block and each
+//! statement one statement.
+//!
 //! Round trip (section 8.3): with the tool's schema, a check is read as a
 //! constraint only when compiling that constraint for that tool and schema
 //! writes the same statement (sets compared as sets); otherwise it is
@@ -119,6 +129,56 @@ pub fn get_statement_list(source: &str) -> Vec<String> {
         .filter(|statement| !statement.is_empty())
         .map(str::to_owned)
         .collect()
+}
+
+/// The facts an issuer writes in an authority block: the compiler version,
+/// the user, the rights, and the catalog facts of catalog tokens.
+static GRANT_FACT: LazyLock<Regex> = LazyLock::new(|| {
+    let alternative_list = [
+        r"lw:compiler\(-?[0-9]+\)".to_owned(),
+        format!(r"user\({STRING_LITERAL}\)"),
+        format!(r"right\({STRING_LITERAL}, {STRING_LITERAL}\)"),
+        format!(r"catalog\({STRING_LITERAL}\)"),
+        r"catalog_index\(true\)".to_owned(),
+    ];
+    Regex::new(&format!("^(?:{})$", alternative_list.join("|"))).expect("fixed pattern")
+});
+
+/// Whether a statement of an authority block is a fact an issuer writes:
+/// `lw:compiler(N)`, `user(U)`, `right(S, T)`, `catalog(S)` or
+/// `catalog_index(true)`.
+pub fn is_grant_fact(source: &str) -> bool {
+    GRANT_FACT.is_match(source)
+}
+
+/// The index of the first block of `token` that is not compiler output
+/// (section 7.1): a statement neither `recognize_check` (without schemas)
+/// nor, in the authority block, `is_grant_fact` reads, or a symbol holding
+/// `"` or a line break. None when every block is recognized.
+pub fn find_unrecognized_block(
+    token: &biscuit_auth::Biscuit,
+) -> Result<Option<usize>, biscuit_auth::error::Token> {
+    for index in 0..token.block_count() {
+        let symbol_list = token.block_symbols(index)?;
+        let is_printable = symbol_list.iter().all(|symbol| {
+            !symbol
+                .chars()
+                .any(|character| character != '\\' && model::UNSAFE_CHARACTERS.contains(character))
+        });
+        if !is_printable {
+            return Ok(Some(index));
+        }
+
+        let source = token.print_block_source(index)?;
+        let is_recognized = get_statement_list(&source).iter().all(|statement| {
+            (index == 0 && is_grant_fact(statement))
+                || recognize_check(statement, &[], index as u32).is_some()
+        });
+        if !is_recognized {
+            return Ok(Some(index));
+        }
+    }
+    Ok(None)
 }
 
 /// The statements of every block of a token, the authority block first.

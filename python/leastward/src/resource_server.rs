@@ -664,7 +664,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("LIMIT_REASON", rs::LIMIT_REASON)?;
     module.add("TYPE_ERROR_REASON", rs::TYPE_ERROR_REASON)?;
     module.add("NOT_JSON_REASON", rs::NOT_JSON_REASON)?;
-    module.add("RESERVED_PREDICATE_TEXT", rs::RESERVED_PREDICATE_TEXT)?;
+    module.add("UNRECOGNIZED_BLOCK_TEXT", rs::UNRECOGNIZED_BLOCK_TEXT)?;
     module.add("TOO_COSTLY_TEXT", rs::TOO_COSTLY_TEXT)?;
     module.add("MAX_EXPRESSION_OPS", rs::MAX_EXPRESSION_OPS)?;
     module.add("MAX_TOKEN_SYMBOLS", rs::MAX_TOKEN_SYMBOLS)?;

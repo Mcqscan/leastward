@@ -1031,7 +1031,7 @@ Vectors:
 
 ### 6.2 Caveat block
 
-A **caveat block** restricts a token; any holder can append one, without a private key. Its statements, in this order:
+A **caveat block** restricts a token; any holder can append one, without a private key. A resource server accepts only blocks a compiler writes (section 7.1, step 5): holders attenuate with a compiler, not by hand. Its statements, in this order:
 
 1. per policy, in order, the declarations of its budgets in order;
 2. the projection check;
@@ -1165,11 +1165,11 @@ Before any method, the resource server verifies the token:
      - `verification/symbols_at_cap`
      - `verification/symbols_past_cap`
 3. **Expiry and audience.** It runs an authorizer with only `time(now)`, `mcp:resource(U)` (`U` the canonical URI of the called endpoint, section 4.1) and the policy `allow if true`. Then, in this order:
-   - when a failed check has the expiry shape (section 6.4) exactly, in any block, the token is expired: a token error with the text `token expired`. A time check of any other shape is not an expiry (`verification/expiry_other_shape`);
+   - when a failed check has the expiry shape (section 6.4) exactly, in any block, the token is expired: a token error with the text `token expired`. A time check of any other shape is not an expiry; the token is then refused at step 5 (`verification/expiry_other_shape`);
      - `verification/expired`
      - `verification/caveat_expired`
      - `verification/at_expiry`
-   - when a failed check has the audience shape (section 6.4) exactly, in any block, the token is for another endpoint: a token error with the text `token is for another server`, as MCP authorization answers a token issued for another audience. A check on `mcp:resource` of any other shape is not an audience check (`verification/audience_other_shape`). Expiry is checked first (`verification/expired_and_other_audience`).
+   - when a failed check has the audience shape (section 6.4) exactly, in any block, the token is for another endpoint: a token error with the text `token is for another server`, as MCP authorization answers a token issued for another audience. A check on `mcp:resource` of any other shape is not an audience check; the token is then refused at step 5 (`verification/audience_other_shape`). Expiry is checked first (`verification/expired_and_other_audience`).
      - `verification/same_audience`
      - `verification/other_audience`
      - `verification/appended_other_audience`
@@ -1184,9 +1184,17 @@ Before any method, the resource server verifies the token:
    - `verification/compiled_grant`
    - `verification/appended_compiler_does_not_renew`
    - `verification/appended_outdated_compiler`
-5. **Reserved predicates.** When the authority block states a fact that only the authorizer states (the first table of section 2.2), it is a token error with the text `token grant states P, which only a server may; get a new token`, `P` the predicate: visible to the checks of every block, the fact would pass checks that holders append (section 2.2), `lw:ledger(true)` the presence check of every budget at an authorizer without a ledger (section 5.4). Appended blocks do not count. The checks before come first.
+5. **Recognized blocks.** Every statement of every block (section 8.1) MUST read back as compiler output, or it is a token error with the text `token block N was not written by a Leastward compiler; get a new token`, `N` the index of the first block that does not (class `unrecognized_lw_block`, section 10.8). A statement reads back when it is:
+   - a check or a budget declaration that section 8.3 recognises in that block, read without the tools' schemas (no round trip): its shape, the parameter rules of its constraint type, and patterns that a grammar of section 5.5 writes;
+   - in the authority block, a fact an issuer writes: `lw:compiler(N)`, `user(U)`, `right(S, T)`, `catalog(S)` or `catalog_index(true)`, `N` an integer and `U`, `S`, `T` strings.
 
-   The authority block is read from its rendered text (section 6.6), line by line: a line that, leading spaces left aside, starts with `mcp:`, `time(` or `lw:ledger(` states such a fact, `P` its characters up to the first that is not an ASCII letter or digit, `_` or `:`. Biscuit prints each statement on a line of its own, facts and rule heads at the start of the line, checks after `check if`, `check all` or `reject if`, so every such fact is found, and a check reading one (`check if lw:ledger(true)`, in every budgeted grant) is not. Since every `mcp:` predicate is reserved, a line stating another one is refused too. A string holding a line break can add a matching line: the token is then refused, which only the block's writer can cause, since the parameter rule (section 5.2) keeps line breaks out of compiled strings.
+   Biscuit renders strings unescaped, so a block whose symbols (section 7.5) hold `"` or a line break (a character of the parameter rule, section 5.2, other than `\`) does not read back, whatever its text: without them, each string of the rendered text is one string of the block and each statement one statement. The compiler writes neither.
+
+   What a block that is not compiler output costs to evaluate has no bound this profile can state (one pattern of seven bytes takes about 100 ms to compile), and an authority block of recognised statements states no fact that only the authorizer states (the first table of section 2.2), which would pass the checks holders append. Holders attenuate a token with a compiler (section 6.2). Authorization stays defined on any token (sections 7.2 to 7.4): it does not rely on this step.
+   - `verification/hand_written_check_appended`
+   - `verification/pattern_outside_grammars`
+   - `verification/quote_in_grant_string`
+   - `verification/line_break_in_grant_string`
    - `verification/ledger_fact_in_grant`
    - `verification/ledger_fact_appended`
    - `verification/server_fact_in_grant`
@@ -1198,7 +1206,6 @@ Before any method, the resource server verifies the token:
    - `verification/arg_fact_in_grant`
    - `verification/arg_container_fact_in_grant`
    - `verification/listing_fact_in_grant`
-   - `verification/line_break_in_grant_string`
    - `verification/budgeted_grant`
 
 A token error answers the request as unauthenticated (HTTP 401 at an HTTP endpoint), so the client gets a new token.
@@ -1294,7 +1301,7 @@ The time an authorization may take is a deployment setting, not a conformance ma
 
 The size and shape of a token are a conformance matter, read before any authorizer is built on it (section 7.1). A token holds at most `MAX_TOKEN_BYTES` = 131 072 serialized bytes, and every authorization loads it whole; a grant of 256 tools takes about 100 KB. It holds no rule: Biscuit runs a token's rules at every query, verification included, and the compiler writes none. It holds at most `MAX_TOKEN_SYMBOLS` = 4096 symbols, summed over its blocks (Biscuit's symbol table of each block, the strings and names it does not predefine): biscuit-rust interns them in time quadratic in their number when it builds an authorizer (55,000 distinct strings take seconds), and a grant of 2048 tools holds about 2,100.
 
-An expression of a token, in a check of any block, holds at most `MAX_EXPRESSION_OPS` = 128 operations, or the token is refused at verification (section 7.1). Operations are counted on Biscuit's form of the expression, its list of operations: a value, a unary operation (parentheses included) and a binary operation count one each; a closure, in which Biscuit puts the right side of a lazy `&&` or `||` and the body of `.all()` and `.any()`, counts one, plus the operations of its body. `$v >= 1 && $v <= 9` holds 8 operations, `$a == 0 || $a == 1 || ... || $a == 25` (26 comparisons) 128. The compiler writes at most 23 (`name_prefix` on the items of an array); the rest is room for the checks holders write by hand.
+An expression of a token, in a check of any block, holds at most `MAX_EXPRESSION_OPS` = 128 operations, or the token is refused at verification (section 7.1). Operations are counted on Biscuit's form of the expression, its list of operations: a value, a unary operation (parentheses included) and a binary operation count one each; a closure, in which Biscuit puts the right side of a lazy `&&` or `||` and the body of `.all()` and `.any()`, counts one, plus the operations of its body. `$v >= 1 && $v <= 9` holds 8 operations, `$a == 0 || $a == 1 || ... || $a == 25` (26 comparisons) 128. The compiler writes at most 23 (`name_prefix` on the items of an array). The cap is read before the blocks are recognised (section 7.1), so that recognising a block never reads a long expression.
 
 ### 7.6 Budgets
 
@@ -1959,8 +1966,8 @@ An authorizer emits it for each request whose token it rejects (section 7.1), wi
   | `expired` | is expired (section 7.1) |
   | `other_audience` | is bound to another endpoint (section 7.1) |
   | `outdated_compiler` | was compiled by an outdated compiler (section 7.1) |
-  | `reserved_predicate` | has an authority block stating a fact that only the authorizer states (section 7.1) |
   | `too_costly` | holds a rule, an expression longer than `MAX_EXPRESSION_OPS`, or more than `MAX_TOKEN_SYMBOLS` symbols (sections 7.1 and 7.5) |
+  | `unrecognized_lw_block` | holds a block that is not compiler output (section 7.1) |
 
 - `server` and `resource`: the called server and the canonical URI of its endpoint, or `null` for a request not aimed at one.
 

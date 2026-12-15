@@ -24,6 +24,11 @@ Implementation details:
       `MAX_EXPRESSION_OPS` operations (closure bodies included) or more
       than `MAX_TOKEN_SYMBOLS` symbols over its blocks (`TOO_COSTLY_TEXT`,
       class `too_costly`), before any of its checks is evaluated.
+    - recognized blocks (section 7.1 of the profile): verification rejects a
+      token holding a block that is not compiler output
+      (`UNRECOGNIZED_BLOCK_TEXT`, class `unrecognized_lw_block`); holders
+      attenuate with `leastward.caveats.compile_caveat_block`. Listings and
+      calls accept any token.
     - expiry (sections 7.1 and 7.3 of the profile): a token is expired
       when a check of the expiry shape (`leastward.caveats.is_expiry_check`)
       fails, in any block. Verification runs an authorizer with only
@@ -111,9 +116,9 @@ LIMIT_REASON = _core.LIMIT_REASON
 TYPE_ERROR_REASON = _core.TYPE_ERROR_REASON
 # reason of a call holding a value of no JSON type
 NOT_JSON_REASON = _core.NOT_JSON_REASON
-# why a token whose authority block states a fact only the authorizer states
-# (mcp:*, time, lw:ledger) is rejected; {predicate} is the predicate's name
-RESERVED_PREDICATE_TEXT = _core.RESERVED_PREDICATE_TEXT
+# why a token holding a block that is not compiler output is rejected;
+# {block} is the block's index
+UNRECOGNIZED_BLOCK_TEXT = _core.UNRECOGNIZED_BLOCK_TEXT
 # why a token holding a rule, an expression longer than MAX_EXPRESSION_OPS or
 # more than MAX_TOKEN_SYMBOLS symbols is rejected
 TOO_COSTLY_TEXT = _core.TOO_COSTLY_TEXT
@@ -131,9 +136,9 @@ EXPIRED = "expired"
 OTHER_AUDIENCE = "other_audience"
 OUTDATED_COMPILER = "outdated_compiler"
 TOO_COSTLY = "too_costly"
-RESERVED_PREDICATE = "reserved_predicate"
+UNRECOGNIZED_LW_BLOCK = "unrecognized_lw_block"
 REJECTION_CLASS_LIST = [MALFORMED_OR_UNTRUSTED, UNTRUSTED_ISSUER, EXPIRED, OTHER_AUDIENCE,
-                        OUTDATED_COMPILER, TOO_COSTLY, RESERVED_PREDICATE]
+                        OUTDATED_COMPILER, TOO_COSTLY, UNRECOGNIZED_LW_BLOCK]
 
 # causes of a denied call (audit events)
 UNKNOWN_TOOL = "unknown_tool"
@@ -186,10 +191,8 @@ class TokenError(Exception):
             `untrusted_issuer`, `expired`, `other_audience`,
             `outdated_compiler`, `too_costly` for a rule, an expression
             longer than `MAX_EXPRESSION_OPS` or more than
-            `MAX_TOKEN_SYMBOLS` symbols, `reserved_predicate` for an authority
-            block stating a fact that only the authorizer states (`mcp:*`,
-            `time`, `lw:ledger`), as a fact or a rule's head; None for
-            `MissingTokenError`.
+            `MAX_TOKEN_SYMBOLS` symbols, `unrecognized_lw_block` for a block
+            that is not compiler output; None for `MissingTokenError`.
         token (Biscuit | None): The token, once its signature is verified.
         issuer (TrustedIssuer | None): Its issuer, likewise.
     """
@@ -389,7 +392,8 @@ def verify_token(token_b64, issuer_by_key_id_dict, server_name=None, resource_ur
             signature, past `compression.MAX_TOKEN_BYTES`), not signed by a
             trusted issuer, holds a rule, an expression longer than
             `MAX_EXPRESSION_OPS` or more than `MAX_TOKEN_SYMBOLS` symbols
-            (`TOO_COSTLY_TEXT`), is
+            (`TOO_COSTLY_TEXT`), holds a block that is not compiler output
+            (`UNRECOGNIZED_BLOCK_TEXT`), is
             expired, bound to another endpoint, its authority block names
             only compiler versions older than `ts.MIN_COMPILER_VERSION`
             (`OUTDATED_COMPILER_TEXT`: get a new token), or its issuer is

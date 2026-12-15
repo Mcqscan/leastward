@@ -56,12 +56,12 @@
 //!   them and writes an exhausted budget's refusal with
 //!   `get_budget_denial`. Without a ledger, a budgeted tool's presence
 //!   check fails and the call is refused.
-//! - Facts only the authorizer states (`mcp:*`, `time`, `lw:ledger`): an
-//!   authority block stating one, as a fact or a rule's head, would pass
-//!   the checks of appended blocks that read it, `lw:ledger` every
-//!   presence check of a budget. Verification rejects such a token
-//!   (`ReservedPredicate`), after the compiler version, reading the
-//!   lines of the block's rendered text (`check_reserved_predicates`).
+//! - Recognized blocks: after the compiler version, verification rejects a
+//!   token holding a block that is not compiler output
+//!   (`decompiler::find_unrecognized_block`, `UnrecognizedLwBlock`). What
+//!   such a block costs to evaluate has no bound the profile can state, and
+//!   an authority block of recognized statements states no fact only the
+//!   authorizer states. Authorization itself stays defined on any token.
 
 use std::time::Duration;
 
@@ -97,13 +97,10 @@ pub const OTHER_AUDIENCE_TEXT: &str = "token is for another server";
 pub const MALFORMED_TEXT: &str = "token is malformed or not signed by a trusted issuer";
 /// Why a token of an issuer not trusted for the server is rejected.
 pub const UNTRUSTED_ISSUER_TEXT: &str = "token issuer is not trusted for this server";
-/// Why a token whose authority block states a fact only the authorizer
-/// states is rejected; `{predicate}` is the predicate's name.
-pub const RESERVED_PREDICATE_TEXT: &str = "token grant states {predicate}, which only a server \
-                                           may; get a new token";
-/// The starts of a line of a block's rendered text that states a fact only
-/// the authorizer states, as a fact or a rule's head (section 7.1, step 5).
-const AUTHORIZER_LINE_START_LIST: [&str; 3] = ["mcp:", "time(", "lw:ledger("];
+/// Why a token holding a block that is not compiler output is rejected;
+/// `{block}` is the block's index.
+pub const UNRECOGNIZED_BLOCK_TEXT: &str = "token block {block} was not written by a Leastward \
+                                           compiler; get a new token";
 /// The most symbols a token may hold, summed over its blocks: building an
 /// authorizer interns them in time quadratic in their number (section 7.5).
 /// A grant of 2048 tools holds about 2,100.
@@ -153,7 +150,7 @@ pub enum RejectionClass {
     OtherAudience,
     OutdatedCompiler,
     TooCostly,
-    ReservedPredicate,
+    UnrecognizedLwBlock,
 }
 
 impl RejectionClass {
@@ -165,7 +162,7 @@ impl RejectionClass {
             RejectionClass::OtherAudience => "other_audience",
             RejectionClass::OutdatedCompiler => "outdated_compiler",
             RejectionClass::TooCostly => "too_costly",
-            RejectionClass::ReservedPredicate => "reserved_predicate",
+            RejectionClass::UnrecognizedLwBlock => "unrecognized_lw_block",
         }
     }
 }
@@ -476,7 +473,7 @@ pub fn verify_token(
     }
 
     check_expiry(&token, now, resource).map_err(|error| attach(error, &token))?;
-    match check_compiler_version(&token).and_then(|()| check_reserved_predicates(&token)) {
+    match check_compiler_version(&token).and_then(|()| check_recognized_blocks(&token)) {
         Err(ResourceError::Token(error)) => Err(attach(error, &token).into()),
         Err(error) => Err(error),
         Ok(()) => Ok((token, issuer)),
@@ -505,42 +502,16 @@ fn count_symbols(token: &Biscuit) -> Result<usize, ResourceError> {
     })
 }
 
-/// A `TokenError` if the authority block states a fact that only the
-/// authorizer states (the first table of section 2.2), as a fact or a
-/// rule's head: it would pass the checks of appended blocks that read it.
-///
-/// Read from the block's rendered text, which prints each statement on a
-/// line of its own, facts and rule heads at its start, checks after `check`
-/// or `reject`. A string holding a line break can add a matching line; only
-/// the block's writer can cause that refusal.
-fn check_reserved_predicates(token: &Biscuit) -> Result<(), ResourceError> {
-    let source = token
-        .print_block_source(0)
-        .map_err(ResourceError::Biscuit)?;
-    match find_authorizer_predicate(&source) {
-        Some(predicate) => {
-            let message = RESERVED_PREDICATE_TEXT.replace("{predicate}", predicate);
-            Err(TokenError::new(message, RejectionClass::ReservedPredicate).into())
+/// A `TokenError` if a block of `token` is not compiler output
+/// (`decompiler::find_unrecognized_block`).
+fn check_recognized_blocks(token: &Biscuit) -> Result<(), ResourceError> {
+    match decompiler::find_unrecognized_block(token).map_err(ResourceError::Biscuit)? {
+        Some(index) => {
+            let message = UNRECOGNIZED_BLOCK_TEXT.replace("{block}", &index.to_string());
+            Err(TokenError::new(message, RejectionClass::UnrecognizedLwBlock).into())
         }
         None => Ok(()),
     }
-}
-
-/// The predicate of the first line of `source` that, leading spaces left
-/// aside, starts with one of `AUTHORIZER_LINE_START_LIST`.
-fn find_authorizer_predicate(source: &str) -> Option<&str> {
-    source.lines().find_map(|line| {
-        let line = line.trim_start_matches(' ');
-        AUTHORIZER_LINE_START_LIST
-            .iter()
-            .any(|start| line.starts_with(start))
-            .then(|| {
-                let end = line
-                    .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == ':'))
-                    .unwrap_or(line.len());
-                &line[..end]
-            })
-    })
 }
 
 /// Whether an expiry check of a verified token fails at `now`.
@@ -1419,10 +1390,134 @@ mod tests {
         }
     }
 
+    /// The class a verification of `text` rejects it with, None if verified.
+    fn rejection_of(text: &str, issuer_list: &[TrustedIssuer], now: u64) -> Option<RejectionClass> {
+        match verify_token(text, issuer_list, Some("s"), None, now) {
+            Ok(_) => None,
+            Err(ResourceError::Token(error)) => error.rejection_class,
+            Err(error) => panic!("unexpected error: {error:?}"),
+        }
+    }
+
+    /// The token of `text`, read without verification.
+    fn read_token(text: &str, issuer_list: &[TrustedIssuer]) -> Biscuit {
+        Biscuit::from_base64(text, issuer_list[0].public_key).unwrap()
+    }
+
     #[test]
-    fn expression_at_the_cap_is_verified_and_listed() {
+    fn issuer_facts_and_compiled_checks_are_recognized() {
+        let (text, issuer_list) = make_token_with_block("");
+        assert_eq!(rejection_of(&text, &issuer_list, 0), None);
+
+        let root = PrivateKey::new();
+        let issuer_list = vec![TrustedIssuer {
+            name: "issuer".to_owned(),
+            root_key_id: None,
+            public_key: root.public(),
+            server_list: vec!["s".to_owned()],
+            catalog: true,
+        }];
+        for source in [
+            r#"catalog("s"); user("alice");"#,
+            "catalog_index(true);",
+            "lw:compiler(2);",
+        ] {
+            let token = Biscuit::builder()
+                .code(format!(
+                    "{source} check if time($t), $t <= 2033-01-01T00:00:00Z;"
+                ))
+                .unwrap()
+                .build(&root)
+                .unwrap();
+            let class = rejection_of(&token.to_base64().unwrap(), &issuer_list, 0);
+            assert_ne!(class, Some(RejectionClass::UnrecognizedLwBlock), "{source}");
+        }
+    }
+
+    #[test]
+    fn hand_written_statements_are_unrecognized() {
+        for (code, block) in [
+            ("check if true;", 1),
+            (r#"right("s", "t");"#, 1),
+            ("lw:compiler(3);", 1),
+            (r#"check if mcp:arg(["a"], $v), $v.matches("\\w{500}");"#, 1),
+        ] {
+            let (text, issuer_list) = make_token_with_block(code);
+            match verify_token(&text, &issuer_list, Some("s"), None, 0) {
+                Err(ResourceError::Token(error)) => {
+                    assert_eq!(
+                        error.rejection_class,
+                        Some(RejectionClass::UnrecognizedLwBlock),
+                        "{code}"
+                    );
+                    assert_eq!(
+                        error.message,
+                        UNRECOGNIZED_BLOCK_TEXT.replace("{block}", &block.to_string())
+                    );
+                    assert!(error.token.is_some());
+                }
+                _ => panic!("expected an unrecognized block: {code}"),
+            }
+        }
+
+        // an authority fact the issuer does not write
+        let root = PrivateKey::new();
+        let token = Biscuit::builder()
+            .code(r#"lw:compiler(3); right("s", "t"); lw:ledger(true);"#)
+            .unwrap()
+            .build(&root)
+            .unwrap();
+        let issuer_list = make_token_with_block("").1;
+        let issuer_list = vec![TrustedIssuer {
+            public_key: root.public(),
+            ..issuer_list[0].clone()
+        }];
+        assert_eq!(
+            rejection_of(&token.to_base64().unwrap(), &issuer_list, 0),
+            Some(RejectionClass::UnrecognizedLwBlock)
+        );
+    }
+
+    /// Biscuit renders strings unescaped: `right` of one string holding
+    /// quotes renders as a right of two. A symbol holding `"` leaves its
+    /// block unrecognized whatever its text.
+    #[test]
+    fn string_holding_a_quote_is_unrecognized() {
+        let root = PrivateKey::new();
+        let fact = Fact::new("right".to_owned(), vec![Term::Str(r#"s", "t"#.to_owned())]);
+        let mut builder = Biscuit::builder()
+            .code(r#"lw:compiler(3); check if time($t), $t <= 2033-01-01T00:00:00Z;"#)
+            .unwrap();
+        builder = builder.fact(fact).unwrap();
+        let token = builder.build(&root).unwrap();
+        assert!(token
+            .print_block_source(0)
+            .unwrap()
+            .contains(r#"right("s", "t");"#));
+
+        let issuer_list = vec![TrustedIssuer {
+            name: "issuer".to_owned(),
+            root_key_id: None,
+            public_key: root.public(),
+            server_list: vec!["s".to_owned()],
+            catalog: false,
+        }];
+        assert_eq!(
+            rejection_of(&token.to_base64().unwrap(), &issuer_list, 0),
+            Some(RejectionClass::UnrecognizedLwBlock)
+        );
+    }
+
+    /// A hand-written block at the cap passes the expression length, then is
+    /// refused as not compiler output; authorization still reads it.
+    #[test]
+    fn expression_at_the_cap_is_listed() {
         let (text, issuer_list) = make_token(lazy_chain(MAX_EXPRESSION_OPS));
-        let (token, _) = verify_token(&text, &issuer_list, Some("s"), None, 0).unwrap();
+        assert_eq!(
+            rejection_of(&text, &issuer_list, 0),
+            Some(RejectionClass::UnrecognizedLwBlock)
+        );
+        let token = read_token(&text, &issuer_list);
 
         let schema = json::read_str(r#"{"type": "object"}"#, &ReadOptions::lenient()).unwrap();
         let tool = json::read_str(
@@ -1504,11 +1599,15 @@ mod tests {
     #[test]
     fn symbols_past_the_cap_are_too_costly() {
         let (text, issuer_list) = make_token_with_block("");
-        let (token, _) = verify_token(&text, &issuer_list, Some("s"), None, 0).unwrap();
-        let fixed = count_symbols(&token).unwrap();
+        let fixed = count_symbols(&read_token(&text, &issuer_list)).unwrap();
 
+        // at the cap, the block of facts is refused next, as not compiler
+        // output
         let (text, issuer_list) = make_token_with_block(&string_facts(MAX_TOKEN_SYMBOLS - fixed));
-        assert!(verify_token(&text, &issuer_list, Some("s"), None, 0).is_ok());
+        assert_eq!(
+            rejection_of(&text, &issuer_list, 0),
+            Some(RejectionClass::UnrecognizedLwBlock)
+        );
 
         let (text, issuer_list) =
             make_token_with_block(&string_facts(MAX_TOKEN_SYMBOLS - fixed + 1));
@@ -1610,11 +1709,15 @@ mod tests {
     }
 
     /// Biscuit's builder panics on an expression it cannot render; the
-    /// expiry is read with the symbol table's rendering, which does not.
+    /// expiry and the recognition read the symbol table's rendering, which
+    /// does not.
     #[test]
-    fn unrenderable_expression_is_verified() {
+    fn unrenderable_expression_is_unrecognized() {
         let (text, issuer_list) = make_token(vec![Op::Binary(Binary::Or)]);
-        assert!(verify_token(&text, &issuer_list, Some("s"), None, 0).is_ok());
+        assert_eq!(
+            rejection_of(&text, &issuer_list, 0),
+            Some(RejectionClass::UnrecognizedLwBlock)
+        );
     }
 
     /// A left-nested chain of 3,000 comparisons with one string of 2 KB,
@@ -1659,32 +1762,6 @@ mod tests {
         assert_eq!(class_of(&["Bearer \u{1f} "]), malformed);
         // a known scheme in any case, then a token that does not decode
         assert_eq!(class_of(&[" BEARER abc\u{1c}"]), malformed);
-    }
-
-    #[test]
-    fn authorizer_predicates_are_found_at_the_start_of_a_line() {
-        let source = "lw:compiler(3);\nright(\"s\", \"t\");\n\
-                      check if lw:ledger(true);\ncheck if time($t), $t <= 2030-01-01T00:00:00Z;\n\
-                      reject if mcp:arg($p, $v);\ntimeout(1);\n";
-        assert_eq!(find_authorizer_predicate(source), None);
-        assert_eq!(
-            find_authorizer_predicate("lw:ledger(true) <- right($s, $t);\n"),
-            Some("lw:ledger")
-        );
-        assert_eq!(
-            find_authorizer_predicate("check if a(1);\nmcp:arg_container([\"a\"], \"object\");\n"),
-            Some("mcp:arg_container")
-        );
-        assert_eq!(
-            find_authorizer_predicate("time(2030-01-01T00:00:00Z);\n"),
-            Some("time")
-        );
-        // a string holding a line break, the next line indented
-        assert_eq!(
-            find_authorizer_predicate("note(\"a\n   mcp:tool(\");\n"),
-            Some("mcp:tool")
-        );
-        assert_eq!(find_authorizer_predicate("lw:ledger_x(1);\n"), None);
     }
 
     #[test]

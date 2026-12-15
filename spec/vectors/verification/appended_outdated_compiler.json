@@ -11,7 +11,9 @@
     "resource": "https://mcp.example.com/mcp"
   },
   "expected": {
-    "outcome": "verified"
+    "outcome": "token_error",
+    "class": "unrecognized_lw_block",
+    "reason": "token block 1 was not written by a Leastward compiler; get a new token"
   },
-  "notes": "lw:compiler is read from the authority block only: an appended one changes nothing."
+  "notes": "lw:compiler is read from the authority block only: an appended one is not compiler output, and the token is refused for it, not as outdated."
 }

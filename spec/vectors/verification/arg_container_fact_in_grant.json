@@ -11,8 +11,8 @@
   },
   "expected": {
     "outcome": "token_error",
-    "class": "reserved_predicate",
-    "reason": "token grant states mcp:arg_container, which only a server may; get a new token"
+    "class": "unrecognized_lw_block",
+    "reason": "token block 0 was not written by a Leastward compiler; get a new token"
   },
-  "notes": "Only the authorizer states mcp:arg_container: stated by the authority block, visible to every block, it would pass a check of an appended block on the arguments' shape. A token error, as for lw:ledger."
+  "notes": "Only the authorizer states mcp:arg_container: stated by the authority block, visible to every block, it would pass a check of an appended block on the arguments' shape. Not a fact an issuer writes: a token error, as for lw:ledger."
 }

@@ -11,7 +11,9 @@
     "resource": "https://mcp.example.com/mcp"
   },
   "expected": {
-    "outcome": "verified"
+    "outcome": "token_error",
+    "class": "unrecognized_lw_block",
+    "reason": "token block 1 was not written by a Leastward compiler; get a new token"
   },
-  "notes": "An appended check whose expression holds MAX_EXPRESSION_OPS (128) operations, each || counting with its closure and the closure's body: verified."
+  "notes": "An appended check whose expression holds MAX_EXPRESSION_OPS (128) operations, each || counting with its closure and the closure's body: within the cap, then refused as a block that is not compiler output."
 }

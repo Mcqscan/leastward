@@ -102,6 +102,12 @@ def _append_raw_block(token_b64, public_key, block_source):
     return token.append(BlockBuilder(block_source)).to_base64()
 
 
+def _read_token(token_b64, key_pair):
+    """Read a token without verifying it: authorization stays defined on blocks
+    verification refuses as not compiler output."""
+    return Biscuit.from_base64(token_b64, key_pair.public_key)
+
+
 def _past():
     return datetime.now(tz=UTC) - timedelta(minutes=1)
 
@@ -227,7 +233,7 @@ def test_granted_tools_come_from_authority_block_only(make_token, issuer_key_pai
                                                       issuer_by_key_id_dict):
     token_b64 = _append_raw_block(make_token([QUERY_POLICY]), issuer_key_pair.public_key,
                                   'right("orders", "delete_orders");')
-    token, _ = rs.verify_token(token_b64, issuer_by_key_id_dict, "orders")
+    token = _read_token(token_b64, issuer_key_pair)
 
     assert rs.get_granted_tool_set(token, "orders") == {"query_orders"}
     assert rs.get_granted_tool_set(token, "billing") == set()
@@ -288,8 +294,11 @@ def test_catalog_facts_of_appended_blocks_do_not_count(make_token, issuer_key_pa
                                                        issuer_by_key_id_dict):
     token_b64 = _append_raw_block(make_token([QUERY_POLICY]), issuer_key_pair.public_key,
                                   'catalog("orders"); catalog_index(true);')
-    token, issuer = rs.verify_token(token_b64, issuer_by_key_id_dict, "orders")
+    with pytest.raises(rs.TokenError) as raised:
+        rs.verify_token(token_b64, issuer_by_key_id_dict, "orders")
+    assert raised.value.rejection_class == rs.UNRECOGNIZED_LW_BLOCK
 
+    token, issuer = _read_token(token_b64, issuer_key_pair), issuer_by_key_id_dict[1]
     assert not rs.has_catalog_access(token, issuer, "orders")
     assert not rs.has_catalog_index_access(token, issuer)
 
@@ -302,7 +311,7 @@ def test_get_user_reads_authority_block_only(make_token, issuer_key_pair,
 
     token_b64 = _append_raw_block(make_token([QUERY_POLICY]), issuer_key_pair.public_key,
                                   'user("mallory");')
-    token, _ = rs.verify_token(token_b64, issuer_by_key_id_dict, "orders")
+    token = _read_token(token_b64, issuer_key_pair)
     assert rs.get_user(token) is None
 
 
@@ -396,7 +405,7 @@ def test_reason_quotes_unrecognized_checks(make_token, issuer_by_key_id_dict,
                                            issuer_key_pair):
     token_b64 = _append_raw_block(make_token([QUERY_POLICY]), issuer_key_pair.public_key,
                                   'check if mcp:arg(["customer"], "bob")')
-    token, _ = rs.verify_token(token_b64, issuer_by_key_id_dict, "orders")
+    token = _read_token(token_b64, issuer_key_pair)
 
     assert _get_denial_reason(token, "query_orders", {"customer": "alice"}) == (
         'attenuation block 1: this check failed: "check if mcp:arg([\\"customer\\"], '
@@ -413,7 +422,7 @@ def test_reason_quotes_a_check_holding_a_date_naming_no_instant(make_token,
         'check if mcp:server($s), mcp:tool($t), ($s != "orders" || $t != "query_orders") '
         'or mcp:arg(["customer"], $v), {"a\\", 2026-13-01T00:00:00Z, \\"b"}.contains($v) '
         "or mcp:listing(true)")
-    token, _ = rs.verify_token(token_b64, issuer_by_key_id_dict, "orders")
+    token = _read_token(token_b64, issuer_key_pair)
 
     reason = _get_denial_reason(token, "query_orders", {"customer": "alice"})
     assert reason.startswith('attenuation block 1: this check failed: "check if mcp:server(')
@@ -440,7 +449,7 @@ def test_reason_of_removed_and_ungranted_tools(make_token, issuer_by_key_id_dict
 
 def test_reason_of_server_check(issuer_key_pair, issuer_by_key_id_dict):
     token_b64 = _make_raw_token(issuer_key_pair, 'right("orders", "query_orders");')
-    token, _ = rs.verify_token(token_b64, issuer_by_key_id_dict, "orders")
+    token = _read_token(token_b64, issuer_key_pair)
     assert _get_denial_reason(token, "query_orders", {"customer": "alice"}) == (
         "server: the token was compiled by an outdated issuer; get a new token")
 
@@ -502,7 +511,7 @@ def test_reason_of_a_check_holding_an_error_text(make_token, issuer_by_key_id_di
     # is no limit and no evaluation error
     token_b64 = _append_raw_block(make_token([QUERY_POLICY]), issuer_key_pair.public_key,
                                   f'check if mcp:tool("{text}") or mcp:listing(true)')
-    token, _ = rs.verify_token(token_b64, issuer_by_key_id_dict, "orders")
+    token = _read_token(token_b64, issuer_key_pair)
     with pytest.raises(rs.CallDeniedError) as error_info:
         rs.authorize_call(token, "orders", "query_orders", {"customer": "alice"},
                           QUERY_SCHEMA, RESOURCE_URI)
