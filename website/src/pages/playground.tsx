@@ -25,7 +25,7 @@ export default function PlaygroundPage(): ReactNode {
   const [core, setCore] = useState<Core | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState('playground');
-  const [inspected, setInspected] = useState({token: '', publicKey: '', withSchemas: true});
+  const [inspected, setInspected] = useState({token: '', publicKey: ''});
 
   useEffect(() => {
     loadCore().then(setCore, (reason: unknown) => setError(String(reason)));

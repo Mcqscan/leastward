@@ -1,6 +1,7 @@
 // The token inspector: any Leastward token, compressed or in base64, read
-// block by block, with what the decompiler recognizes in each statement.
-// The signature is checked only against a public key given here.
+// block by block, with what the decompiler recognizes in each statement,
+// read against the notes server's schemas (the playground's tools). The
+// signature is checked only against a public key given here.
 
 import clsx from 'clsx';
 import {useMemo, type ReactNode} from 'react';
@@ -77,14 +78,12 @@ export default function Inspector({
   core,
   token,
   publicKey,
-  withSchemas,
   onChange,
 }: {
   core: Core;
   token: string;
   publicKey: string;
-  withSchemas: boolean;
-  onChange: (change: {token?: string; publicKey?: string; withSchemas?: boolean}) => void;
+  onChange: (change: {token?: string; publicKey?: string}) => void;
 }): ReactNode {
   const answer = useMemo(() => {
     if (token.trim() === '') {
@@ -93,9 +92,9 @@ export default function Inspector({
     return inspect(core, {
       token,
       public_key: publicKey,
-      schemas: withSchemas ? SCHEMA_LIST : [],
+      schemas: SCHEMA_LIST,
     });
-  }, [core, token, publicKey, withSchemas]);
+  }, [core, token, publicKey]);
 
   return (
     <div className={styles.playground}>
@@ -121,14 +120,6 @@ export default function Inspector({
             value={publicKey}
             onChange={(event) => onChange({publicKey: event.target.value})}
           />
-        </label>
-        <label>
-          <input
-            type="checkbox"
-            checked={withSchemas}
-            onChange={(event) => onChange({withSchemas: event.target.checked})}
-          />{' '}
-          Read against the notes server’s schemas
         </label>
       </div>
 
