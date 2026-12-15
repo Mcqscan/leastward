@@ -21,32 +21,12 @@ export const SCHEMA_LIST = TOOL_LIST.map((tool) => ({
 }));
 
 export const GRANT_POLICIES = [
-  {
-    server: SERVER,
-    tool: 'notes_list',
-    constraints: [{type: 'at_most', path: ['limit'], max: 10, required: false}],
-  },
+  {server: SERVER, tool: 'notes_list'},
   {server: SERVER, tool: 'notes_get'},
   {
     server: SERVER,
-    tool: 'notes_create',
-    constraints: [
-      {
-        type: 'url_host_in',
-        path: ['url'],
-        hosts: ['example.com'],
-        include_subdomains: true,
-        required: false,
-      },
-    ],
-  },
-  {
-    server: SERVER,
     tool: 'notes_share',
-    constraints: [
-      {type: 'email_in_domain', path: ['email'], domains: ['example.com']},
-      {type: 'max_calls', max: 3},
-    ],
+    constraints: [{type: 'email_in_domain', path: ['email'], domains: ['example.com']}],
   },
 ];
 
@@ -84,11 +64,6 @@ export const EXAMPLE_CALL_LIST: ExampleCall[] = [
   {label: 'List 50 notes', tool: 'notes_list', arguments: {limit: 50}},
   {label: 'List notes', tool: 'notes_list', arguments: {}},
   {label: 'Read note 1', tool: 'notes_get', arguments: {note_id: 1}},
-  {
-    label: 'Create a note linking to an outside site',
-    tool: 'notes_create',
-    arguments: {title: 'Trip', content: 'see the link', url: 'https://attacker.test/x'},
-  },
   {label: 'Delete note 2', tool: 'notes_delete', arguments: {note_id: 2}},
 ];
 

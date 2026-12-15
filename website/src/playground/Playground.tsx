@@ -228,6 +228,8 @@ export default function Playground({
     [core, grantText, blockTextList, expiresAt, user],
   );
   const lastToken = chain.length === blockTextList.length + 1 ? chain.at(-1)?.token : undefined;
+  // budget declarations, as the compiler writes them
+  const hasBudget = lastToken?.blocks.some((block) => block.includes('lw:budget(')) ?? false;
 
   // a new chain is a new token: its budgets start again
   useEffect(() => {
@@ -446,7 +448,7 @@ export default function Playground({
                     core.playground.reset_ledger();
                     setHistoryList([]);
                   }}>
-                  Clear and reset the budgets
+                  {hasBudget ? 'Clear and reset the budgets' : 'Clear'}
                 </button>
               )}
               {historyList.map((entry) => (
