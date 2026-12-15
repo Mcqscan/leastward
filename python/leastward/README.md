@@ -224,7 +224,7 @@ Optional arguments:
 - `min_compiler_version`: the oldest compiler version accepted, default
   `ts.MIN_COMPILER_VERSION`.
 - `max_time`: time limit of the authorization (`timedelta`), default
-  `ts.AUTHORIZER_MAX_TIME` (20 ms). The authorization runs without the
+  `ts.AUTHORIZER_MAX_TIME` (200 ms). The authorization runs without the
   GIL, so other threads go on meanwhile. It also stops after 100,000
   Datalog steps, whatever the time (profile section 7.5).
 
@@ -360,7 +360,7 @@ authorization = ServerAuthorization(
     "https://notes.example/mcp",   # canonical URI of the endpoint
     "https://issuer.example",      # authorization server, in the metadata
     {1: TrustedIssuer("issuer", 1, issuer_public_key, frozenset({"notes"}))})
-    # authorizer_max_time=timedelta(...): optional, default 20 ms
+    # authorizer_max_time=timedelta(...): optional, default 200 ms
     # listing_constraint_description, listing_constraint_keywords (True),
     # listing_constraint_description_max_length (600): constraint-aware listing
     # audit_sink, audit_arguments, audit_fail_closed: audit events, see below
@@ -770,8 +770,9 @@ profile, sections 2.4, 2.5 and 4.3.
 - **Syntactic checks only.** Constraints that need a value derived from the
   argument (an IP in a range, a resolved host or path) are not available.
 - **One or many.** Arguments typed `string | string[]` cannot be constrained.
-- **Hand-written blocks.** The cost budget applies to blocks the framework
-  compiles; a holder's hand-written block is bounded only by `max_time`.
+- **Hand-written blocks.** Verification refuses them
+  (`unrecognized_lw_block`): what they cost to evaluate has no bound.
+  Holders attenuate with `compile_caveat_block`.
 - **No OR across arguments.** Constraints in one policy are always combined
   with AND.
 - **Whole seconds.** Date-time arguments are compared in whole seconds;

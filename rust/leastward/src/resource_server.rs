@@ -48,7 +48,12 @@
 //!   checks are left out of the reason (their values would be read in the
 //!   wrong units).
 //! - Run-time limits and evaluation errors are read from biscuit-auth's
-//!   error kind, never from its text.
+//!   error kind, never from its text. The step limit and Biscuit's other
+//!   deterministic limits refuse the token (`TooCostly`) when the listing
+//!   question or a query of the token reaches them, and the call (`Cost`)
+//!   when only its authorization does. The time limit depends on the
+//!   host's load: a call stopped at it is a `Limit` decision answered as a
+//!   transient server error, a listing or a query `ResourceError::Busy`.
 //! - Budgets: an authorizer keeping a budget ledger says so (`has_ledger`:
 //!   `lw:ledger(true)` among its facts), and an allowed call then carries
 //!   the entries it spends (`budget::get_entry_list`, from the authorizer
@@ -119,9 +124,9 @@ pub const TOO_COSTLY_TEXT: &str = "the token's checks are too costly to evaluate
 /// more than `cost::MAX_AUTHORIZATION_COST`.
 pub const COST_REASON: &str = "the call is too large for the token's checks; send fewer items \
                                per call";
-/// The reason of a call denied at the authorizer's time limit.
-pub const LIMIT_REASON: &str = "the call is too large for the token's checks (time limit \
-                                reached); send fewer items per call";
+/// The reason of a call stopped at the authorizer's time limit: the host
+/// is busy, the call may pass later.
+pub const LIMIT_REASON: &str = "the server is too busy to authorize this call; try again later";
 /// The reason of a call whose argument a check cannot compare.
 pub const TYPE_ERROR_REASON: &str = "an argument has a value the token's checks cannot compare \
                                      (a null, or another type than the check's); send a value \
@@ -360,8 +365,11 @@ pub enum ResourceError {
     InvalidRequest(InvalidRequestError),
     /// The tool's schema cannot be hashed (a lone surrogate).
     Schema(CanonicalJsonError),
-    /// A query of the token failed (a run limit of the authorizer).
+    /// A query of the token failed.
     Biscuit(Token),
+    /// A listing or a query of the token stopped at the authorizer's time
+    /// limit: the host is busy (`LIMIT_REASON`).
+    Busy,
 }
 
 impl From<TokenError> for ResourceError {
@@ -625,8 +633,8 @@ fn get_fixed_check_list(token: &Biscuit) -> Result<Vec<Check>, Token> {
 /// the minimum; tokens without `lw:compiler` pass (they are denied at
 /// listings and calls, which check the version too).
 fn check_compiler_version(token: &Biscuit) -> Result<(), ResourceError> {
-    let term_list = query_terms(token, "version($v) <- lw:compiler($v)", None)
-        .map_err(ResourceError::Biscuit)?;
+    let term_list =
+        query_terms(token, "version($v) <- lw:compiler($v)", None).map_err(get_limit_error)?;
     let is_recent = term_list.iter().any(|term| {
         matches!(term, Term::Integer(version) if *version >= authorization::MIN_COMPILER_VERSION)
     });
@@ -659,6 +667,19 @@ fn raise_if_token_error(error: &Token, check_audience: bool) -> Result<(), Token
         ));
     }
     Ok(())
+}
+
+/// The error of a listing or of a query of the token stopped at a run
+/// limit: `Busy` at the time limit, a too costly token at another limit
+/// (the step limit), else the error itself.
+fn get_limit_error(error: Token) -> ResourceError {
+    if authorization::is_timeout(&error) {
+        ResourceError::Busy
+    } else if authorization::is_limit_error(&error) {
+        TokenError::new(TOO_COSTLY_TEXT, RejectionClass::TooCostly).into()
+    } else {
+        ResourceError::Biscuit(error)
+    }
 }
 
 /// The first terms of the facts a rule finds in the authority block and
@@ -783,13 +804,17 @@ pub fn get_listed_tool_set(
     max_time: Option<Duration>,
     now: u64,
 ) -> Result<Vec<String>, ResourceError> {
-    let granted = get_granted_tool_set(token, server).map_err(ResourceError::Biscuit)?;
+    let granted = get_granted_tool_set(token, server).map_err(get_limit_error)?;
     let mut listed = Vec::new();
     for (tool, schema) in tool_list {
-        if granted.contains(tool)
-            && authorize_listing(token, server, tool, schema, resource, max_time, now)?.is_none()
-        {
-            listed.push(tool.clone());
+        if !granted.contains(tool) {
+            continue;
+        }
+
+        match authorize_listing(token, server, tool, schema, resource, max_time, now)? {
+            None => listed.push(tool.clone()),
+            Some(error) if authorization::is_timeout(&error) => return Err(ResourceError::Busy),
+            Some(_) => {}
         }
     }
     Ok(listed)
@@ -808,8 +833,9 @@ pub fn may_use_passthrough(
     Ok(!get_listed_tool_set(token, server, tool_list, resource, max_time, now)?.is_empty())
 }
 
-/// None if the token lists the tool, else the denial: a token error raised,
-/// a query error, or Biscuit's denial.
+/// None if the token lists the tool, else the denial: a token error raised
+/// (a too costly token at the step limit), a query error, or Biscuit's
+/// denial (the time limit included).
 fn authorize_listing(
     token: &Biscuit,
     server: &str,
@@ -824,6 +850,9 @@ fn authorize_listing(
         Ok(_) => Ok(None),
         Err(AuthorizeError::Denied(error)) => {
             raise_if_token_error(&error, true)?;
+            if authorization::is_limit_error(&error) && !authorization::is_timeout(&error) {
+                return Err(get_limit_error(error));
+            }
             Ok(Some(error))
         }
         Err(AuthorizeError::Facts(FactError::Schema(error))) => Err(ResourceError::Schema(error)),
@@ -857,7 +886,8 @@ fn names_tool(recognized: &decompiler::RecognizedCheck, server: &str, tool: &str
 /// unknown tool (no reason; with the failed checks of the listing
 /// question), a changed schema when the only failed checks are binding
 /// checks naming the tool (the holder learns it, to get a new token), or
-/// the time limit.
+/// the time limit (`Limit`, transient). A listing question stopped at the
+/// step limit is a too costly token (`ResourceError::Token`).
 pub fn get_listing_denial(
     token: &Biscuit,
     server: &str,
@@ -867,7 +897,7 @@ pub fn get_listing_denial(
     max_time: Option<Duration>,
     now: u64,
 ) -> Result<Option<CallDenied>, ResourceError> {
-    let granted = get_granted_tool_set(token, server).map_err(ResourceError::Biscuit)?;
+    let granted = get_granted_tool_set(token, server).map_err(get_limit_error)?;
     if !granted.iter().any(|name| name == tool) {
         return Ok(Some(CallDenied::new(
             "",
@@ -879,7 +909,7 @@ pub fn get_listing_denial(
     else {
         return Ok(None);
     };
-    if authorization::is_limit_error(&error) {
+    if authorization::is_timeout(&error) {
         return Ok(Some(CallDenied::new(
             LIMIT_REASON,
             DenialCause::Limit,
@@ -1025,7 +1055,7 @@ pub fn authorize_call(
             match budget::get_entry_list(&authorizer, token, server, tool, arguments, schema, now) {
                 Ok(Ok(entry_list)) => Ok(entry_list),
                 Ok(Err(error)) => Err(get_budget_error_denial(&error, tool).into()),
-                Err(error) => Err(ResourceError::Biscuit(error)),
+                Err(error) => Err(get_limit_error(error)),
             }
         }
         Err(AuthorizeError::Denied(error)) => {
@@ -1192,8 +1222,11 @@ fn read_call_denial(
     arguments: &Value,
     schema: &Value,
 ) -> CallDenied {
-    if authorization::is_limit_error(error) {
+    if authorization::is_timeout(error) {
         return CallDenied::new(LIMIT_REASON, DenialCause::Limit, Vec::new());
+    }
+    if authorization::is_limit_error(error) {
+        return CallDenied::new(COST_REASON, DenialCause::Cost, Vec::new());
     }
     if authorization::is_type_error(error) {
         return CallDenied::new(TYPE_ERROR_REASON, DenialCause::EvaluationError, Vec::new());
@@ -1772,8 +1805,9 @@ mod tests {
 
     /// The decision on a call of a token whose check joins two sets of
     /// `count` facts, each pair compared 26 times (about 128 steps), the
-    /// time limit out of reach.
-    fn decide_on_join(count: i64) -> CallDecision {
+    /// time limit out of reach; with `is_listed`, the check passes the
+    /// listing question, else the question runs the join too.
+    fn decide_on_join(count: i64, is_listed: bool) -> Result<CallDecision, ResourceError> {
         let root = PrivateKey::new();
         let fact_text: String = (1..=count)
             .map(|value| format!("x(-{value}); y({value});"))
@@ -1807,8 +1841,13 @@ mod tests {
             Vec::new(),
             Vec::new(),
         );
+        let queries = if is_listed {
+            vec![listing, query]
+        } else {
+            vec![query]
+        };
         let check = Check {
-            queries: vec![listing, query],
+            queries,
             kind: CheckKind::One,
         };
         let token = token
@@ -1829,18 +1868,30 @@ mod tests {
             Some(Duration::from_secs(10)),
             0,
         )
-        .unwrap()
     }
 
     /// 2,500 pairs, about 320,000 steps, are stopped at
     /// `AUTHORIZER_MAX_STEPS`; 25 pairs fail the check.
     #[test]
-    fn call_past_the_step_limit_is_a_limit_denial() {
-        let decision = decide_on_join(50);
-        assert_eq!(decision.cause, Some(DenialCause::Limit));
-        assert_eq!(decision.reason.as_deref(), Some(LIMIT_REASON));
+    fn call_past_the_step_limit_is_a_cost_denial() {
+        let decision = decide_on_join(50, true).unwrap();
+        assert_eq!(decision.cause, Some(DenialCause::Cost));
+        assert_eq!(decision.reason.as_deref(), Some(COST_REASON));
 
-        assert_eq!(decide_on_join(5).cause, Some(DenialCause::Checks));
+        let decision = decide_on_join(5, true).unwrap();
+        assert_eq!(decision.cause, Some(DenialCause::Checks));
+    }
+
+    /// The same join in the listing question: the token, not the call.
+    #[test]
+    fn listing_past_the_step_limit_is_a_too_costly_token() {
+        match decide_on_join(50, false) {
+            Err(ResourceError::Token(error)) => {
+                assert_eq!(error.rejection_class, Some(RejectionClass::TooCostly));
+                assert_eq!(error.message, TOO_COSTLY_TEXT);
+            }
+            other => panic!("expected a too costly token, got {other:?}"),
+        }
     }
 
     /// Biscuit's builder panics on an expression it cannot render; the

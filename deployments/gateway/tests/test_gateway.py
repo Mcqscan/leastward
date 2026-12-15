@@ -23,6 +23,7 @@ Usage tips:
     uv run pytest -v
 """
 
+import dataclasses
 import logging
 import socket
 import sqlite3
@@ -47,6 +48,7 @@ from leastward.audit import audit
 from leastward.biscuit import Biscuit, BiscuitBuilder, BlockBuilder
 from leastward.budgets import LedgerUnavailableError
 from leastward.caveats import caveats as cv
+from leastward.resource_server import LIMIT_REASON
 from leastward_gateway import app as app_module
 from leastward_gateway import upstream as upstream_module
 from leastward_gateway.app import create_app
@@ -353,6 +355,24 @@ def test_configured_time_limit_is_used(config_dict, write_config, make_token, up
                                {"customer": "alice"})
     assert message["result"]["isError"] is False
     assert seen_list == [timedelta(milliseconds=50)]
+
+
+def test_time_limit_is_a_busy_server(config_dict, write_config, make_token, upstream):
+    # 1 µs: every authorization stops at the time limit, as on a busy host
+    config = dataclasses.replace(load_config(write_config(config_dict)),
+                                 authorizer_max_time=timedelta(microseconds=1))
+    event_list = []
+    busy_dict = {"code": -32603, "message": LIMIT_REASON}
+    with TestClient(create_app(config, audit_sink=event_list.append)) as client:
+        response = mcp_post(client, "tools/list", {}, make_token([QUERY_POLICY]))
+        assert response.status_code == 503
+        assert response.json()["error"] == busy_dict
+        response, message = call_tool(client, make_token([QUERY_POLICY]), "query_orders",
+                                      {"customer": "alice"})
+    assert response.status_code == 503
+    assert message["error"] == busy_dict
+    (event,) = [event for event in event_list if event["event"] == "call_decided"]
+    assert (event["decision"], event["cause"]) == ("deny", "limit")
 
 
 def test_call_with_wrong_argument_type_is_tool_error(gateway, make_token):

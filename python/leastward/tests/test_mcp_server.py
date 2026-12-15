@@ -38,9 +38,11 @@ from leastward.biscuit import Biscuit, BiscuitBuilder, Check, KeyPair
 from leastward.budgets import InMemoryLedger, SqliteLedger
 from leastward.caveats import caveats as cv
 from leastward.mcp_server.mcp_server import ServerAuthorization, get_verified_token
+from leastward.resource_server import resource_server as rs
 from leastward.resource_server.resource_server import TrustedIssuer
 from mcp.server.mcpserver import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
+from mcp_types.jsonrpc import INTERNAL_ERROR
 from starlette.testclient import TestClient
 
 PROTOCOL_VERSION = "2026-07-28"
@@ -418,8 +420,10 @@ def test_authorizer_max_time_is_used(issuer_key_pair, other_key_pair, make_token
     with TestClient(app) as test_client:
         message = read_message(mcp_post(test_client, "tools/list", {},
                                         make_token([QUERY_POLICY])))
-    # every listing authorization stops at the limit: no tool listed
-    assert message["result"]["tools"] == []
+        assert message["error"] == {"code": INTERNAL_ERROR, "message": rs.LIMIT_REASON}
+        message = call_tool(test_client, make_token([QUERY_POLICY]), "query_orders",
+                            {"customer": "alice"})
+        assert message["error"] == {"code": INTERNAL_ERROR, "message": rs.LIMIT_REASON}
 
 
 # audit events

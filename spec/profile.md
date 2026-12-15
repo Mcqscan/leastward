@@ -1297,7 +1297,9 @@ To list tools, the authorizer asks, per tool, whether it is allowed for some arg
 
 ### 7.5 Limits
 
-The time an authorization may take is a deployment setting, not a conformance matter: the reference uses 20 ms (`AUTHORIZER_MAX_TIME`), because Biscuit's default of 1 ms is exceeded by a few pattern checks on a loaded host. So is the number of Datalog steps, one per fact examined in a join and per operation or closure of an expression evaluated, counted over every run and query of one authorizer: the reference stops at 100,000 (`AUTHORIZER_MAX_STEPS`), about 2.4 times the steps of a block at the pattern cost bound of section 5.6, the costliest compiled shape measured, because Biscuit's default of 1,000 (biscuit-rust 7) is exceeded by a call on a grant of 64 tools. Steps, unlike time, refuse the same tokens on every host. The other limits of the Biscuit library (facts, iterations) keep their defaults. An authorization stopped at any limit is a denial, with the same text whichever limit stopped it (section 8.4). What the compiler bounds is the cost of the patterns of each block (section 5.6), so that a conforming token stays within a reasonable limit.
+The number of Datalog steps an authorization may take is a deployment setting, not a conformance matter: one step per fact examined in a join and per operation or closure of an expression evaluated, counted over every run and query of one authorizer. The reference stops at 100,000 (`AUTHORIZER_MAX_STEPS`), about 2.4 times the steps of a block at the pattern cost bound of section 5.6, the costliest compiled shape measured, because Biscuit's default of 1,000 (biscuit-rust 7) is exceeded by a call on a grant of 64 tools. So is the time an authorization may take: the reference uses 200 ms (`AUTHORIZER_MAX_TIME`), ten times `MAX_AUTHORIZATION_COST` on the reference machine, so that a host whose CPU quota pauses the process (down to about a tenth of a core) still authorizes calls within the cost bound; Biscuit's default of 1 ms is exceeded by a few pattern checks on a loaded host. The other limits of the Biscuit library (facts, iterations) keep their defaults.
+
+Steps, unlike time, stop the same authorizations on every host. An authorization stopped at the step limit, or at another limit of the Biscuit library that does not depend on the host, is answered by where it stops: in the listing question (section 7.4) or a query of the authority block (section 7.2), the token is too costly (a token error of class `too_costly`, with its text of section 7.1); in the authorization of a call only, the call is denied, cause `cost`, with the text of the cost bound (section 8.4). An authorization stopped at the time limit is no decision on the token or the call, which may pass on a less busy host: the authorizer answers a transient server error with the text `the server is too busy to authorize this call; try again later` (the reference gateway: HTTP 503 and JSON-RPC error -32603) and records a call stopped there with cause `limit` (section 10.8). What bounds the work is deterministic: the compiler bounds the patterns of each block (section 5.6), the reader the cost of each call (below) and the steps; the time limit is a safety net.
 
 The size and shape of a token are a conformance matter, read before any authorizer is built on it (section 7.1). A token holds at most `MAX_TOKEN_BYTES` = 131 072 serialized bytes, and every authorization loads it whole; a grant of 256 tools takes about 100 KB. It holds no rule: Biscuit runs a token's rules at every query, verification included, and the compiler writes none. It holds at most `MAX_TOKEN_SYMBOLS` = 4096 symbols, summed over its blocks (Biscuit's symbol table of each block, the strings and names it does not predefine): biscuit-rust interns them in time quadratic in their number when it builds an authorizer (55,000 distinct strings take seconds), and a grant of 2048 tools holds about 2,100.
 
@@ -1550,11 +1552,12 @@ The messages are joined by line feeds into at most `REASON_LENGTH` = 300 charact
 1. the first message is cut to `L` characters when longer: its first `L − 3` characters, then `...`; `L` is `300 − len("\n(and M−1 more)")` when there are `M` > 1 messages, and 300 for a single message;
 2. each next message, the `k`-th of `M` (from 2), is appended after a line feed when the text, the line feed, the message and, if messages remain after it, `\n(and R more)` (`R` the number remaining after it) fit in 300 characters; otherwise the text ends with `\n(and R' more)`, `R'` the number of messages not written, and no further message is tried.
 
-**Other denials.** Three denials get a fixed text instead of messages, tried in this order:
+**Other denials.** Four denials get a fixed text instead of messages, tried in this order:
 
-1. stopped at a limit (section 7.5): `the call is too large for the token's checks (time limit reached); send fewer items per call`;
-2. stopped on an evaluation error (a value a check cannot compare): `an argument has a value the token's checks cannot compare (a null, or another type than the check's); send a value of the type the check expects` (`refusal/null_numeric_bound`);
-3. denied without a message, the allow policy not matching (the token has no right for the tool): `the token does not grant the tool Q`, `Q` the quoted tool name (`refusal/no_right`).
+1. stopped at the time limit (section 7.5), a transient error rather than a refusal: `the server is too busy to authorize this call; try again later`;
+2. stopped at the step limit or another limit that does not depend on the host (section 7.5): `the call is too large for the token's checks; send fewer items per call`, as a call past the cost bound;
+3. stopped on an evaluation error (a value a check cannot compare): `an argument has a value the token's checks cannot compare (a null, or another type than the check's); send a value of the type the check expects` (`refusal/null_numeric_bound`);
+4. denied without a message, the allow policy not matching (the token has no right for the tool): `the token does not grant the tool Q`, `Q` the quoted tool name (`refusal/no_right`).
 
 What stopped the evaluation is the kind of the error the Biscuit implementation reports, never a text found in its message: a message listing failed checks quotes their sources, whose string literals a holder writes. A failed check holding the text of a limit or of an evaluation error is a failed check like any other (`refusal/limit_text_in_check`, `refusal/type_error_text_in_check`).
 
@@ -1905,8 +1908,8 @@ A denied call adds:
   | `unprojectable` | has an unprojectable argument (section 4.5) |
   | `checks` | fails checks of the token or the authorizer |
   | `evaluation_error` | stops the authorization on an evaluation error (section 7.3) |
-  | `limit` | stops the authorization at a limit (section 7.5) |
-  | `cost` | makes the token's pattern checks cost more than `MAX_AUTHORIZATION_COST` (section 7.5) |
+  | `limit` | stops the authorization at the time limit, a busy host (section 7.5); answered as a transient error |
+  | `cost` | makes the token's pattern checks cost more than `MAX_AUTHORIZATION_COST`, or stops its authorization at the step limit (section 7.5) |
   | `no_right` | is denied without a message, the token not granting the tool (section 8.4) |
   | `budget` | is refused by the budget ledger, has a negative budgeted amount, or a declaration the authorizer cannot read (section 7.6) |
   | `ledger_unavailable` | has budgets, and the authorizer's ledger cannot be reached (section 7.6) |
@@ -1971,7 +1974,7 @@ An authorizer emits it for each request whose token it rejects (section 7.1), wi
   | `expired` | is expired (section 7.1) |
   | `other_audience` | is bound to another endpoint (section 7.1) |
   | `outdated_compiler` | was compiled by an outdated compiler (section 7.1) |
-  | `too_costly` | holds a rule, an expression longer than `MAX_EXPRESSION_OPS`, or more than `MAX_TOKEN_SYMBOLS` symbols (sections 7.1 and 7.5) |
+  | `too_costly` | holds a rule, an expression longer than `MAX_EXPRESSION_OPS`, or more than `MAX_TOKEN_SYMBOLS` symbols (sections 7.1 and 7.5), or stops the listing question or a query of its authority block at the step limit (section 7.5) |
   | `unrecognized_lw_block` | holds a block that is not compiler output (section 7.1) |
 
 - `server` and `resource`: the called server and the canonical URI of its endpoint, or `null` for a request not aimed at one.

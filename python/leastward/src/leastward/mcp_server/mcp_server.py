@@ -343,7 +343,10 @@ class _AuthorizationMiddleware:
       only in the handler, after the middleware, and facts are projected by
       path) and authorized; a failure there is a tool result with `isError:
       true` and the reason (`resource_server.get_denial_reason`), so the
-      model can adjust its call. Authorizations use `authorizer_max_time`.
+      model can adjust its call. Authorizations use `authorizer_max_time`;
+      one stopped there (a busy host, cause `limit` for a call) is answered
+      -32603 with `LIMIT_REASON`, not as a refusal (the middleware cannot
+      set the HTTP status).
       A token that expired since it was verified is such a refusal too (the
       middleware cannot answer HTTP).
     - any other request (prompts, resources, completion, subscriptions,
@@ -376,6 +379,9 @@ class _AuthorizationMiddleware:
         # fail-closed audit: the event of this request could not be recorded
         except audit.AuditError:
             raise MCPError(INTERNAL_ERROR, "the request could not be audited") from None
+        # an authorization stopped at the time limit: the host is busy
+        except rs.ServerBusyError as error:
+            raise MCPError(INTERNAL_ERROR, str(error)) from None
         raise MCPError(METHOD_NOT_FOUND, f"Method not found: {ctx.method}")
 
     def _get_verified_token(self, ctx):
@@ -453,6 +459,8 @@ class _AuthorizationMiddleware:
 
         if decision.cause == rs.UNKNOWN_TOOL:
             raise MCPError(INVALID_PARAMS, f"Unknown tool: {tool_name}")
+        if decision.cause == rs.LIMIT:
+            raise MCPError(INTERNAL_ERROR, decision.reason)
         if decision.cause in (rs.VALIDATION, rs.LEDGER_UNAVAILABLE):
             return _tool_error_result(decision.reason)
         if not decision.is_allowed:

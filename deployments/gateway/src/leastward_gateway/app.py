@@ -19,7 +19,9 @@ Implementation details:
       request pipeline and each method's behaviour are in their docstrings.
     - listing and call authorizations get `mcp:resource(<uri>)`, the
       endpoint's canonical URI (`<public_base_url>/<server>/mcp`), and the
-      configured time limit (`authorizer_max_time_ms`).
+      configured time limit (`authorizer_max_time_ms`). One stopped there
+      (a busy host) gets HTTP 503 with JSON-RPC error -32603
+      (`resource_server.LIMIT_REASON`), whatever the method.
     - audit events (`leastward.audit`, emitter `gateway` named by
       `public_base_url`, sink given to `create_app`, default the
       `leastward.audit` logger): the authorizer's events of section 10 of
@@ -52,9 +54,11 @@ from leastward.audit import GATEWAY, AuditError, Emitter, audit
 from leastward.budgets import InMemoryLedger, LedgerUnavailableError, decide_and_spend_async
 from leastward.resource_server import (
     LEDGER_UNAVAILABLE,
+    LIMIT,
     UNKNOWN_TOOL,
     VALIDATION,
     MissingTokenError,
+    ServerBusyError,
     TokenError,
     annotate_tool_list,
     get_listed_tool_set,
@@ -241,6 +245,9 @@ def create_app(config, audit_sink=None):
         except AuditError:
             return _error_response(request_id, InboundLadderRejection(
                 INTERNAL_ERROR, "the request could not be audited"))
+        # an authorization stopped at the time limit: the host is busy
+        except ServerBusyError as error:
+            return _busy_response(request_id, str(error))
         if is_forwarded:
             return await _forward(request, body_dict, upstream, token)
         if upstream.config.passthrough:
@@ -426,7 +433,10 @@ async def _handle_tools_call(request, request_id, body_dict, upstream, token, is
     `Mcp-Param-*` headers must match the arguments (400 otherwise), the
     arguments must validate against the `inputSchema` and pass the token's
     checks; a failure there is a tool result with `isError: true` and the
-    reason, so the model can adjust its call. Schema validation comes first
+    reason, so the model can adjust its call. An authorization stopped at
+    the time limit (a busy host, cause `limit`) is no refusal: HTTP 503
+    with JSON-RPC error -32603 and `LIMIT_REASON`, so the client retries.
+    Schema validation comes first
     because the framework projects facts by path: `{"amount": [20]}` would
     not match an optional `amount` limit. Allowed calls are forwarded,
     including multi round-trip retries (re-authorized each time).
@@ -478,6 +488,8 @@ async def _handle_tools_call(request, request_id, body_dict, upstream, token, is
     if decision.cause == UNKNOWN_TOOL:
         return _error_response(request_id, InboundLadderRejection(
             INVALID_PARAMS, f"Unknown tool: {tool_name}"))
+    if decision.cause == LIMIT:
+        return _busy_response(request_id, decision.reason)
     if decision.cause in (VALIDATION, LEDGER_UNAVAILABLE):
         return _tool_error_response(request_id, decision.reason)
     if not decision.is_allowed:
@@ -596,6 +608,12 @@ def _tool_error_response(request_id, message):
         "content": [{"type": "text", "text": message}],
         "isError": True,
     })
+
+
+def _busy_response(request_id, message):
+    """Return the HTTP 503 response of an authorization stopped at the time limit."""
+    return _error_response(request_id, InboundLadderRejection(INTERNAL_ERROR, message),
+                           status_code=503)
 
 
 def _error_response(request_id, rejection, status_code=None):

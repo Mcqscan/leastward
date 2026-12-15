@@ -14,7 +14,7 @@
 use std::time::Duration;
 
 use biscuit_auth::builder::{AuthorizerBuilder, Check, Fact, Policy, Term};
-use biscuit_auth::error::{Expression, FailedCheck, Logic, MatchedPolicy, Token};
+use biscuit_auth::error::{Expression, FailedCheck, Logic, MatchedPolicy, RunLimit, Token};
 use biscuit_auth::{Authorizer, Biscuit};
 
 use crate::compiler;
@@ -24,8 +24,11 @@ use crate::schema;
 
 /// The oldest `lw:compiler` version accepted at listings and calls.
 pub const MIN_COMPILER_VERSION: i64 = 3;
-/// The default time limit of an authorization.
-pub const AUTHORIZER_MAX_TIME: Duration = Duration::from_millis(20);
+/// The default time limit of an authorization (section 7.5): ten times
+/// `cost::MAX_AUTHORIZATION_COST` on the reference machine, for hosts whose
+/// CPU quota pauses the process; a safety net, the step limit and the cost
+/// of a call bounding the work.
+pub const AUTHORIZER_MAX_TIME: Duration = Duration::from_millis(200);
 /// The most Datalog steps an authorizer takes over all its runs and
 /// queries (section 7.5): about 2.4 times the most a compiled token takes.
 pub const AUTHORIZER_MAX_STEPS: u64 = 100_000;
@@ -251,6 +254,12 @@ pub fn is_allow_policy_matched(error: &Token) -> bool {
 /// Whether a denial is the authorizer reaching one of its run limits.
 pub fn is_limit_error(error: &Token) -> bool {
     matches!(error, Token::RunLimit(_))
+}
+
+/// Whether a denial is the authorizer reaching its time limit, the one run
+/// limit that depends on the host's load.
+pub fn is_timeout(error: &Token) -> bool {
+    matches!(error, Token::RunLimit(RunLimit::Timeout))
 }
 
 /// Whether a denial is a check meeting a value it cannot compare (a `null`

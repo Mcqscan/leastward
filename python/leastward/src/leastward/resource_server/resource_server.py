@@ -70,6 +70,12 @@ Implementation details:
     - `max_time` (calls, listings, passthrough) is the authorizer's time
       limit; None means `ts.AUTHORIZER_MAX_TIME`. The expiry check keeps the
       default: it runs no argument check.
+    - run limits (section 7.5 of the profile): the step limit reached by
+      the listing question or a query refuses the token (`TOO_COSTLY`), by
+      a call's authorization only, the call (cause `cost`). The time limit
+      depends on the host's load: a call stopped there is a decision of
+      cause `limit` (`LIMIT_REASON`) to answer as a transient server
+      error, a listing or a query raises `ServerBusyError`.
     - `now` (verification, calls, listings, passthrough) fixes the time of
       the authorization (`ts.authorize_call`) or of the expiry check; None
       means the current time.
@@ -117,7 +123,7 @@ EXPIRED_TEXT = _core.EXPIRED_TEXT
 OTHER_AUDIENCE_TEXT = _core.OTHER_AUDIENCE_TEXT
 # reason of a call whose values make the token's pattern checks too costly
 COST_REASON = _core.COST_REASON
-# reason of a call denied at the authorizer's time limit
+# reason of a call stopped at the authorizer's time limit (the host is busy)
 LIMIT_REASON = _core.LIMIT_REASON
 # reason of a call whose argument a check cannot compare (Biscuit aborts)
 TYPE_ERROR_REASON = _core.TYPE_ERROR_REASON
@@ -221,6 +227,15 @@ class MissingTokenError(TokenError):
 
     def __init__(self, message):
         super().__init__(message, rejection_class=None)
+
+
+class ServerBusyError(Exception):
+    """A listing or a query of the token stopped at the authorizer's time limit.
+
+    The host is too busy: not a decision on the token or the call, which
+    may pass later (`LIMIT_REASON`; HTTP 503 at the gateway). A call
+    stopped there is a decision instead, cause `LIMIT`.
+    """
 
 
 @dataclass(frozen=True)
@@ -443,7 +458,9 @@ def get_listed_tool_set(token, server_name, schema_by_tool_name_dict, resource_u
         compiled (binding check, `ts.get_schema_hash`), are left out.
 
     Raises:
-        TokenError: The token expired, or is bound to another endpoint.
+        TokenError: The token expired, is bound to another endpoint, or
+            its listing question reached the step limit (`TOO_COSTLY`).
+        ServerBusyError: An authorization stopped at the time limit.
     """
     return _core.rs_get_listed_tool_set(token, server_name, schema_by_tool_name_dict,
                                         resource_uri, max_time, now)
@@ -459,7 +476,9 @@ def is_tool_listed(token, server_name, tool_name, schema_dict, resource_uri, max
     unknown.
 
     Raises:
-        TokenError: The token expired, or is bound to another endpoint.
+        TokenError: The token expired, is bound to another endpoint, or
+            its listing question reached the step limit (`TOO_COSTLY`).
+        ServerBusyError: A query of the token stopped at the time limit.
         CallDeniedError: Only binding checks naming the tool (with another
             hash) hide it; the schema changed since the token was issued
             (`SCHEMA_CHANGED`), and the reason says to get a new token.
@@ -502,10 +521,14 @@ def decide_call(token, server_name, tool_name, arguments_dict, schema_dict, reso
 
     Returns:
         CallDecision: Allowed (with the budgets to spend), or the cause and
-        reason of the denial.
+        reason of the denial. Cause `LIMIT` is no decision on the token or
+        the call: the authorizer stopped at its time limit, the host is
+        busy, and the caller answers a transient server error.
 
     Raises:
-        TokenError: The token expired, or is bound to another endpoint.
+        TokenError: The token expired, is bound to another endpoint, or
+            its listing question reached the step limit (`TOO_COSTLY`).
+        ServerBusyError: A query of the token stopped at the time limit.
     """
     if schema_dict is None:
         return CallDecision(UNKNOWN_TOOL)
@@ -631,8 +654,9 @@ def get_denial_reason(error, token, server_name, tool_name, arguments_dict, sche
     Messages are deduplicated and joined by newlines (`(and N more)` for
     the rest).
 
-    A refusal at the authorizer's limits (the time limit of `max_time`)
-    says the call is too large for the token's checks (`LIMIT_REASON`); one
+    A call stopped at the authorizer's time limit (`max_time`) says the
+    server is too busy (`LIMIT_REASON`), at another limit (the step limit)
+    that the call is too large for the token's checks (`COST_REASON`); one
     where a check met a value it cannot compare (a `null` against a bound
     or a pattern, or a value of another type than the check's) says so
     (`TYPE_ERROR_REASON`: Biscuit aborts, so no failed check is reported);

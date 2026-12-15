@@ -510,8 +510,7 @@ def test_reason_at_the_time_limit(make_token, issuer_by_key_id_dict):
     token, _ = rs.verify_token(make_token([QUERY_POLICY]), issuer_by_key_id_dict, "orders")
     reason = _get_denial_reason(token, "query_orders", {"customer": "alice"},
                                 max_time=timedelta(microseconds=1))
-    assert reason == ("the call is too large for the token's checks (time limit reached); "
-                      "send fewer items per call")
+    assert reason == "the server is too busy to authorize this call; try again later"
 
 
 def test_listing_stopped_at_the_time_limit_is_no_unknown_tool(make_token,
@@ -543,8 +542,10 @@ def test_reason_of_a_check_holding_an_error_text(make_token, issuer_by_key_id_di
 
 def test_listing_uses_the_time_limit(make_token, issuer_by_key_id_dict):
     token, _ = rs.verify_token(make_token([QUERY_POLICY]), issuer_by_key_id_dict, "orders")
-    assert rs.get_listed_tool_set(token, "orders", ORDERS_TOOL_LIST, RESOURCE_URI,
-                                  max_time=timedelta(microseconds=1)) == set()
+    # stopped at the limit: the host is busy, no listing is answered
+    with pytest.raises(rs.ServerBusyError, match="too busy"):
+        rs.get_listed_tool_set(token, "orders", ORDERS_TOOL_LIST, RESOURCE_URI,
+                               max_time=timedelta(microseconds=1))
     assert rs.get_listed_tool_set(token, "orders", ORDERS_TOOL_LIST, RESOURCE_URI) == {
         "query_orders"}
 

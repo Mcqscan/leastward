@@ -132,9 +132,10 @@ Implementation details:
       default `max_time` is 1 ms, which a few regex checks exceed (each costs
       about 0.1 ms, the pattern being compiled at every evaluation), so
       denials would depend on the load of the host. `AUTHORIZER_MAX_TIME`
-      bounds the CPU time one authorization may take by default (callers
-      may pass their own `max_time`); `max_facts` and `max_iterations` keep
-      biscuit's defaults. A refusal at a limit
+      (200 ms) bounds the CPU time one authorization may take by default,
+      a safety net for busy hosts (callers may pass their own `max_time`);
+      `AUTHORIZER_MAX_STEPS` bounds its work whatever the host;
+      `max_facts` and `max_iterations` keep biscuit's defaults. A refusal at a limit
       (`is_limit_error`), or where a check met a value it cannot compare
       (`is_type_error`), is told by the kind of biscuit-auth's error, never
       by its text, which quotes the failed checks a holder writes.

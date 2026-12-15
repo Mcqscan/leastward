@@ -41,12 +41,27 @@ differently and why it matters; the commits hold the implementation details.
   check runs on every item a call sends before `max_items` refuses it
   (5,200 items took 0.7 s on a grant at the compiler's pattern cost bound).
 
+- Run limits: the default time limit (`authorization::AUTHORIZER_MAX_TIME`)
+  goes from 20 ms to 200 ms, and a stop there is no longer a refusal. A
+  call stopped at it is a `Limit` decision with the new
+  `resource_server::LIMIT_REASON` ("the server is too busy to authorize
+  this call; try again later") to answer as a transient error, a listing or
+  a query `ResourceError::Busy`: on a busy host, the load tests refused
+  37 to 70 % of the calls of compiled tokens near the compiler's pattern
+  cost bound at 20 ms. A stop at the step limit refuses
+  the token (`too_costly`) when the listing question reaches it, the call
+  (cause `cost`) when only the call does.
+
 ### python/leastward
 
 #### Added
 
 - `resource_server.MAX_TOKEN_SYMBOLS`, `resource_server.UNRECOGNIZED_LW_BLOCK`
   and `resource_server.UNRECOGNIZED_BLOCK_TEXT`.
+- `resource_server.ServerBusyError`, raised by listings and queries of the
+  token stopped at the time limit; `decide_call` gives cause `LIMIT` with
+  `LIMIT_REASON` for a call stopped there. Neither is a refusal: the
+  embedded server answers JSON-RPC error -32603 with that text.
 - Denial cause `resource_server.COST` and its reason `COST_REASON`: the
   `Biscuit` that `verify_token` returns carries its pattern checks, and
   `authorize_call` and `decide_call` deny a call whose values make them
@@ -56,6 +71,18 @@ differently and why it matters; the commits hold the implementation details.
 
 - `resource_server.RESERVED_PREDICATE` and `RESERVED_PREDICATE_TEXT`: such
   tokens are refused as `unrecognized_lw_block`.
+
+### deployments/gateway
+
+#### Changed
+
+- An authorization stopped at the time limit (`authorizer_max_time_ms`, now
+  200 by default) gets HTTP 503 with JSON-RPC error -32603 ("the server is
+  too busy to authorize this call; try again later"), on `tools/list`,
+  `tools/call` and passthrough, instead of a refusal telling the model to
+  send fewer items: a busy host is no reason to change the call. A call
+  whose values make the token's checks too costly is still a refusal
+  (`isError` result).
 
 ## [0.8.1] - 2026-12-14
 

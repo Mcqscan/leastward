@@ -154,6 +154,7 @@ fn resource_error(
             &error.to_string(),
         ),
         ResourceError::Biscuit(error) => authorization_error(py, error),
+        ResourceError::Busy => new_error(py, "ServerBusyError", (rs::LIMIT_REASON,)),
     }
 }
 
