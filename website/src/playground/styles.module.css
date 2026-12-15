@@ -131,3 +131,26 @@
 .statementList li {
   margin-bottom: 0.6rem;
 }
+
+/* a soft red: Infima's danger colours, lighter in the light theme, the
+   alerts' danger background in the dark one */
+.removeButton {
+  background: var(--ifm-color-danger-lightest);
+  border-color: var(--ifm-color-danger-lighter);
+  color: var(--ifm-color-danger-contrast-foreground);
+}
+
+.removeButton:hover {
+  background: var(--ifm-color-danger-lighter);
+  color: var(--ifm-color-danger-contrast-foreground);
+}
+
+[data-theme='dark'] .removeButton {
+  background: var(--ifm-color-danger-contrast-background);
+  border-color: var(--ifm-color-danger-dark);
+  color: var(--ifm-color-danger-contrast-foreground);
+}
+
+[data-theme='dark'] .removeButton:hover {
+  background: var(--ifm-color-danger-darkest);
+}

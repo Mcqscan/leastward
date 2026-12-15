@@ -360,7 +360,7 @@ export default function Playground({
           {blockTextList.length > 0 && (
             <button
               type="button"
-              className="button button--sm button--outline button--danger"
+              className={clsx('button button--sm', styles.removeButton)}
               onClick={() => setBlockTextList((previous) => previous.slice(0, -1))}>
               Remove block {blockTextList.length}
             </button>
