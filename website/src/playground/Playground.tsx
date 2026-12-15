@@ -247,6 +247,7 @@ export default function Playground({
     JSON.stringify(DEFAULT_ARGUMENTS.notes_share),
   );
   const [historyList, setHistoryList] = useState<HistoryEntry[]>([]);
+  const publicKey = useMemo(() => core.playground.public_key(), [core]);
 
   const chain = useMemo(
     () => computeChain(core, grantText, blockTextList, expiresAt, user),
@@ -339,6 +340,20 @@ export default function Playground({
                 />
               </label>
             </div>
+            <div className={styles.fieldRow}>
+              Signed with the root key
+              <CopyTextButton
+                text={publicKey}
+                label="Copy"
+                title="Copy the root public key"
+                className="button button--sm button--secondary"
+              />
+            </div>
+            <code className={styles.key}>{publicKey}</code>
+            <p className={styles.note}>
+              Made when the page loads, with a new key at each reload; the inspector checks a
+              token’s signature against it.
+            </p>
           </div>
           <div>
             <StepOutput step={chain[0]} index={0} />
@@ -428,7 +443,7 @@ export default function Playground({
               <button
                 type="button"
                 className="button button--sm button--secondary"
-                onClick={() => onInspect(lastToken.token, core.playground.public_key())}>
+                onClick={() => onInspect(lastToken.token, publicKey)}>
                 Inspect this token
               </button>
             </div>

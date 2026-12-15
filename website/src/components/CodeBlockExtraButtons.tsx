@@ -8,15 +8,18 @@ import styles from './CodeBlockExtraButtons.module.css';
 
 export const CodeBlockExtraButtonsContext = createContext<ReactNode>(null);
 
-// Copies `text`, its label replaced by "copied" for a second.
+// Copies `text`, its label replaced by "copied" for a second; styled for a
+// code block's buttons unless given a class.
 export function CopyTextButton({
   text,
   label,
   title,
+  className,
 }: {
   text: string;
   label: string;
   title: string;
+  className?: string;
 }): ReactNode {
   const [isCopied, setIsCopied] = useState(false);
   const timeout = useRef<number | undefined>(undefined);
@@ -34,7 +37,7 @@ export function CopyTextButton({
   return (
     <button
       type="button"
-      className={`clean-btn ${styles.textButton}`}
+      className={className ?? `clean-btn ${styles.textButton}`}
       title={title}
       aria-label={title}
       onClick={copy}>

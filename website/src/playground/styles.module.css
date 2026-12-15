@@ -74,6 +74,11 @@
   gap: 0.5rem;
 }
 
+.key {
+  display: block;
+  word-break: break-all;
+}
+
 .note {
   color: var(--ifm-color-emphasis-700);
   font-size: 0.9rem;
