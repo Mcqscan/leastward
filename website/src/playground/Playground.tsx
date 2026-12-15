@@ -34,6 +34,10 @@ import styles from './styles.module.css';
 
 type Step = {token?: TokenAnswer; error?: string};
 
+const KEY_TIP =
+  'Made when the page loads, a new one at each reload. The inspector checks a token’s ' +
+  'signature against it.';
+
 let nextEntryId = 0;
 
 type HistoryEntry = {
@@ -342,18 +346,17 @@ export default function Playground({
             </div>
             <div className={styles.fieldRow}>
               Signed with the root key
+              <code title={publicKey}>{publicKey.slice(0, publicKey.indexOf('/') + 9)}…</code>
               <CopyTextButton
                 text={publicKey}
                 label="Copy"
                 title="Copy the root public key"
                 className="button button--sm button--secondary"
               />
+              <span className={styles.info} tabIndex={0} aria-label={KEY_TIP} data-tip={KEY_TIP}>
+                i
+              </span>
             </div>
-            <code className={styles.key}>{publicKey}</code>
-            <p className={styles.note}>
-              Made when the page loads, with a new key at each reload; the inspector checks a
-              token’s signature against it.
-            </p>
           </div>
           <div>
             <StepOutput step={chain[0]} index={0} />
