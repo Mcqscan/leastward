@@ -5,8 +5,9 @@ prints them as Markdown tables, from a run just made or from the JSON files
 saved in `results/`, so the README's tables stay this module's output.
 
 Implementation details:
-    - outcomes are counted per name (`allowed`, `limit`, `refused`,
-      `unknown_tool`, `http_<status>`, `jsonrpc_error`, `timeout`); the
+    - outcomes are counted per name (`allowed`, `limit`, `cost`,
+      `refused`, `unknown_tool`, a token's rejection class at the core
+      level, `http_<status>`, `jsonrpc_<code>`, `timeout`); the
       tables show the share of each outcome other than `allowed`.
 
 Usage tips:

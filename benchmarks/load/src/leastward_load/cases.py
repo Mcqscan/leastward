@@ -1,14 +1,14 @@
 """Token cases of the load tests, shared by the core and service levels.
 
-Fixed tokens of known authorization cost, from cheap to past the time limit,
-for one tool `send(to, cc, bcc)` of a server `mail`, each with the arguments
-of a call it allows, so both levels load the authorizer with the same work:
-tokens written by the compiler, and two that add a block a holder writes by
-hand.
+Fixed tokens of known authorization cost, from cheap to twice the compiler's
+pattern cost bound, for one tool `send(to, cc, bcc)` of a server `mail`, each
+with the arguments of a call it allows, so both levels load the authorizer with
+the same work: tokens written by the compiler, and two that add a block a
+holder writes by hand, which verification refuses.
 
 Implementation details:
-    - the cases (`CASE_NAME_LIST`) are built by `build_case`; the core level
-      runs the compiled ones (`COMPILED_CASE_NAME_LIST`) by default.
+    - the cases (`CASE_NAME_LIST`) are built by `build_case`; the compiled
+      ones are `COMPILED_CASE_NAME_LIST`.
     - tokens are signed with the caller's key pair and `ROOT_KEY_ID`, and
       sent in the compressed form (`compress_token`), which readers accept
       like the plain one.
@@ -127,6 +127,8 @@ def build_case(name, key_pair, schema=SCHEMA, bomb_size=DEFAULT_BOMB_SIZE,
       `a(0)`, `a(1)`, ... and one check joining `a` with itself three times,
       `check if a($x), a($y), a($z), $x < 0`: `join_size` cubed bindings in
       one check, which the step limit stops (100 facts: a million steps).
+    - verification refuses `bomb` and `join_bomb` (`unrecognized_lw_block`)
+      before anything evaluates them.
 
     Args:
         name (str): One of `CASE_NAME_LIST`.
