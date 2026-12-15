@@ -89,6 +89,17 @@ function computeChain(
   return stepList;
 }
 
+// An hour from now, as a datetime-local input writes it (local time, to the
+// minute). The playground mounts in the browser only, after the core loads.
+function getDefaultExpiry(): string {
+  const date = new Date(Date.now() + 60 * 60 * 1000);
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return (
+    `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` +
+    `T${pad(date.getHours())}:${pad(date.getMinutes())}`
+  );
+}
+
 function PolicyEditor({
   value,
   onChange,
@@ -229,7 +240,7 @@ export default function Playground({
 }): ReactNode {
   const [grantText, setGrantText] = useState(formatPolicies(GRANT_POLICIES));
   const [blockTextList, setBlockTextList] = useState([formatPolicies(NARROWING_POLICIES)]);
-  const [expiresAt, setExpiresAt] = useState('');
+  const [expiresAt, setExpiresAt] = useState(getDefaultExpiry);
   const [user, setUser] = useState('alice');
   const [tool, setTool] = useState('notes_share');
   const [argumentText, setArgumentText] = useState(
