@@ -53,6 +53,13 @@ def test_cases_within_the_budget_are_allowed(case_name, key_pair):
     assert _decide(build_case(case_name, key_pair), key_pair).is_allowed
 
 
+@pytest.mark.parametrize("case_name", ["bomb", "join_bomb"])
+def test_hand_written_cases_reach_a_run_limit(case_name, key_pair):
+    decision = _decide(build_case(case_name, key_pair), key_pair)
+    assert not decision.is_allowed
+    assert decision.cause == rs.LIMIT
+
+
 def test_budget_case_fills_the_arrays_to_the_bound(key_pair):
     case = build_case("budget", key_pair)
     assert all(len(value_list) == get_budget_item_count()

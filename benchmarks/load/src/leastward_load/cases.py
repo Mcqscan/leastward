@@ -1,12 +1,14 @@
 """Token cases of the load tests, shared by the core and service levels.
 
 Fixed tokens of known authorization cost, from cheap to past the time limit,
-all written by the compiler, for one tool `send(to, cc, bcc)` of a server
-`mail`, each with the arguments of a call it allows, so both levels load the
-authorizer with the same work.
+for one tool `send(to, cc, bcc)` of a server `mail`, each with the arguments
+of a call it allows, so both levels load the authorizer with the same work:
+tokens written by the compiler, and two that add a block a holder writes by
+hand.
 
 Implementation details:
-    - the cases (`CASE_NAME_LIST`) are built by `build_case`.
+    - the cases (`CASE_NAME_LIST`) are built by `build_case`; the core level
+      runs the compiled ones (`COMPILED_CASE_NAME_LIST`) by default.
     - tokens are signed with the caller's key pair and `ROOT_KEY_ID`, and
       sent in the compressed form (`compress_token`), which readers accept
       like the plain one.
@@ -20,7 +22,7 @@ Usage tips:
 
 from dataclasses import dataclass
 
-from leastward.biscuit import Biscuit
+from leastward.biscuit import Biscuit, BlockBuilder
 from leastward.caveats import caveats as cv
 from leastward.caveats import grammars as gr
 from leastward.compression import compress_token
@@ -35,8 +37,12 @@ SCHEMA = {
     "required": ARRAY_NAME_LIST,
 }
 DOMAIN_LIST = ["foo.com", "bar.org"]
+BOMB_PATTERN = r"^[a-z0-9]+@(foo|bar|baz|qux)\.(com|org|net)$"
+DEFAULT_BOMB_SIZE = 3000
+DEFAULT_JOIN_SIZE = 100
 ROOT_KEY_ID = 1
-CASE_NAME_LIST = ["light", "half", "budget", "two_blocks"]
+COMPILED_CASE_NAME_LIST = ["light", "half", "budget", "two_blocks"]
+CASE_NAME_LIST = [*COMPILED_CASE_NAME_LIST, "bomb", "join_bomb"]
 
 
 @dataclass(frozen=True)
@@ -83,7 +89,24 @@ def _build_arguments(item_count):
             for name in ARRAY_NAME_LIST}
 
 
-def build_case(name, key_pair, schema=SCHEMA):
+def build_bomb_block(bomb_size):
+    """Return a hand-written block of one check of `bomb_size` pattern matches.
+
+    One expression per match, each within the core's cap on the operations
+    of an expression; Biscuit runs them in order in one evaluation step.
+    """
+    expression = ", ".join(['"user@foo.com".matches({pattern})'] * bomb_size)
+    return BlockBuilder(f"check if {expression};", {"pattern": BOMB_PATTERN})
+
+
+def build_join_block(join_size):
+    """Return a hand-written block of `join_size` facts and a three-way join."""
+    fact_text = "".join(f"a({index});" for index in range(join_size))
+    return BlockBuilder(f"{fact_text}check if a($x), a($y), a($z), $x < 0;")
+
+
+def build_case(name, key_pair, schema=SCHEMA, bomb_size=DEFAULT_BOMB_SIZE,
+               join_size=DEFAULT_JOIN_SIZE):
     """Build one token case.
 
     The cases:
@@ -95,6 +118,15 @@ def build_case(name, key_pair, schema=SCHEMA):
     - `two_blocks`: `budget`'s grant, then the same policy appended as an
       attenuation: each block passes the compiler, their sum is twice the
       budget.
+    - `bomb`: `light` plus a hand-written block of one check of `bomb_size`
+      `"user@foo.com".matches(PATTERN)`, each compiling its pattern; the
+      time limit is read after the check, not inside it. The pattern is a
+      parameter, so the block's text needs no escaping; the repeated terms
+      compress well, so the token fits one header line.
+    - `join_bomb`: `light` plus a hand-written block of `join_size` facts
+      `a(0)`, `a(1)`, ... and one check joining `a` with itself three times,
+      `check if a($x), a($y), a($z), $x < 0`: `join_size` cubed bindings in
+      one check, which the step limit stops (100 facts: a million steps).
 
     Args:
         name (str): One of `CASE_NAME_LIST`.
@@ -102,9 +134,12 @@ def build_case(name, key_pair, schema=SCHEMA):
         schema (dict): `inputSchema` of `send`, as the reader knows it. The
             service level passes the `inputSchema` the stub upstream
             publishes, which carries titles the fixed `SCHEMA` does not.
+        bomb_size (int): Pattern matches in the check of `bomb`.
+        join_size (int): Facts joined by the check of `join_bomb`.
 
     Returns:
-        Case: The token and a call it allows.
+        Case: The token and a call its compiled block allows (`bomb`,
+        `join_bomb`: the hand-written check decides).
 
     Raises:
         ValueError: Unknown case name.
@@ -124,6 +159,12 @@ def build_case(name, key_pair, schema=SCHEMA):
         caveat_block = cv.compile_caveat_block([_build_policy(item_count)],
                                                {(SERVER_NAME, TOOL_NAME): schema})
         token = _build_grant(item_count, key_pair, schema).append(caveat_block)
+    elif name == "bomb":
+        item_count = 1
+        token = _build_grant(item_count, key_pair, schema).append(build_bomb_block(bomb_size))
+    elif name == "join_bomb":
+        item_count = 1
+        token = _build_grant(item_count, key_pair, schema).append(build_join_block(join_size))
     else:
         raise ValueError(f"unknown case {name!r}, expected one of {CASE_NAME_LIST}")
 

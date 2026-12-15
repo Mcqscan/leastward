@@ -4,24 +4,41 @@ Measures what Leastward costs in time and size on the core library alone (no
 model, no network, no deployment), on fixed inputs, and writes the results with
 the machine and versions they were measured on. Measures: verification,
 authorization, writing, size, compression (with the staleness check of the
-frozen dictionary), the authority block's text read at verification, budgets,
-refusal, listing and the cost model.
+frozen dictionary), the recognition of the token's blocks at verification,
+the cost of a call against its measured time, budgets, refusal, listing and
+the cost model.
 
 Implementation details:
     - inputs come from `cases`, timing from `harness.measure`.
     - before timing a point, its decisions are checked
       (`check_decisions`).
+    - `rs.decide_call` and `rs.authorize_call` get the token as
+      `rs.verify_token` returns it (`Case.verify_token`), as servers pass
+      it: a token that did not go through it has its pattern checks read
+      again on each call.
     - authorizations run with a time limit of 1 s (`MAX_TIME`) so the
-      curves continue past the default 20 ms (`ts.AUTHORIZER_MAX_TIME`).
+      curves continue past the default 200 ms (`ts.AUTHORIZER_MAX_TIME`).
     - pattern and array grids stop at the compiler's cost limit.
     - `budgets`: `rs.authorize_call` with a ledger on a budgeted call and on
       the same call without budgets (`BUDGET_POINT_LIST`): the difference
       is the reading of the declarations and the building of the entries;
       the ledger itself is not timed.
-    - `grant_text`: the rendered text of the authority block, which
-      verification reads for facts only the authorizer states, printed on
-      the largest grants (`GRANT_TEXT_POINT_LIST`), against
-      `rs.verify_token` on the same token.
+    - `recognition`: verification reads every statement of every block as
+      compiler output (section 7.1 of the profile). The core does it inside
+      `rs.verify_token`; `read_blocks` replays it through the binding
+      (`ts.get_block_statement_list`, then `decompiler.recognize_check`
+      without schemas on each check and rejection), which adds one crossing of the
+      binding per statement. On the largest grants, the most blocks and
+      the largest pattern block (`RECOGNITION_POINT_LIST`).
+    - `call_cost`: the cost the core prices a call at before authorizing
+      it (`cases.get_call_model_cost`, section 7.5) against the time of
+      `ts.authorize_call`, which does not price it: strings of 16 B to
+      1 MiB under one check (`INPUT_BYTE_LIST`), one array of more items
+      than its bound (`ITEM_COUNT_PAST_BOUND_LIST`, denied by its
+      `max_items` check after every pattern ran), the largest string
+      blocks, and those blocks repeated in a caveat block. Each point's
+      `rs.decide_call` is checked against the model: a cost denial exactly
+      when the model is past `MAX_AUTHORIZATION_COST`.
     - `--quick`: the first two values of each grid, `QUICK_SETTINGS`, no
       limit points; for the tests.
     - output: `<output-dir>/<machine>/overhead.json` (`metadata` and one
@@ -33,7 +50,8 @@ Usage tips:
     uv run python -m leastward_overhead.run --machine laptop-i7-10750h
     uv run python -m leastward_overhead.run --machine laptop-i7-10750h --only blocks
     uv run python -m leastward_overhead.run --machine laptop-i7-10750h --only compression
-    uv run python -m leastward_overhead.run --machine laptop-i7-10750h --only grant_text
+    uv run python -m leastward_overhead.run --machine laptop-i7-10750h --only recognition
+    uv run python -m leastward_overhead.run --machine laptop-i7-10750h --only call_cost
     uv run python -m leastward_overhead.run --machine laptop-i7-10750h --only budgets
     uv run python -m leastward_overhead.run --quick --output-dir /tmp/overhead
     Then `uv run --group plots python -m leastward_overhead.report` for the
@@ -53,6 +71,7 @@ from pathlib import Path
 from leastward import compression
 from leastward.biscuit import AuthorizationError, Biscuit, Fact
 from leastward.caveats import caveats as cv
+from leastward.caveats import decompiler
 from leastward.caveats import errors as er
 from leastward.resource_server import listing
 from leastward.resource_server import resource_server as rs
@@ -83,8 +102,12 @@ WRITING_CONSTRAINT_COUNT_LIST = [1, 4, 16]
 LISTING_CONSTRAINT_COUNT_LIST = [0, 4, 16]
 REFUSAL_CONSTRAINT_COUNT = 16
 FAILED_COUNT_LIST = [1, 4, 16]
-# the largest grants: the tools grid and every AgentDojo tool
-GRANT_TEXT_POINT_LIST = [("tools", 256), ("agentdojo", 74)]
+# the largest grants (the tools grid, every AgentDojo tool), the most blocks,
+# and the largest pattern block, which reads back the most patterns
+RECOGNITION_POINT_LIST = [("tools", 64), ("tools", 256), ("agentdojo", 74), ("blocks", 32),
+                          ("name_prefix", 267)]
+INPUT_BYTE_LIST = [16, 1024, 16384, 262144, 1048576]
+ITEM_COUNT_PAST_BOUND_LIST = [20, 200, 2000]
 # (blocks, tools) of the budgeted calls
 BUDGET_POINT_LIST = [(1, 1), (2, 1), (4, 1), (8, 1), (16, 1), (1, 16), (1, 64), (1, 256)]
 
@@ -95,7 +118,7 @@ STALE_DICTIONARY_GAP = 0.10
 SMALL_TOKEN_MAX_COUNT = 2
 
 MEASURE_LIST = ["verification", "constraints", "arrays", "tools", "blocks", "writing",
-                "refusal", "listing", "compression", "grant_text", "budgets"]
+                "refusal", "listing", "compression", "recognition", "call_cost", "budgets"]
 
 
 class Run:
@@ -155,8 +178,8 @@ def _get_denial(case, arguments_dict):
 
 
 def _decide(case, arguments_dict):
-    """Run `rs.decide_call` on the case's token."""
-    return rs.decide_call(case.token, cases.SERVER_NAME, case.tool_name, arguments_dict,
+    """Run `rs.decide_call` on the case's verified token, as servers do."""
+    return rs.decide_call(case.verify_token(), cases.SERVER_NAME, case.tool_name, arguments_dict,
                           case.schema_dict, cases.RESOURCE_URI, max_time=MAX_TIME,
                           now=cases.NOW)
 
@@ -193,9 +216,11 @@ def time_authorization(run, case):
         except AuthorizationError:
             pass
 
+    verified_token = case.verify_token()
+
     def authorize_denied_with_reason():
         try:
-            rs.authorize_call(case.token, cases.SERVER_NAME, case.tool_name,
+            rs.authorize_call(verified_token, cases.SERVER_NAME, case.tool_name,
                               case.denied_arguments, case.schema_dict, cases.RESOURCE_URI,
                               MAX_TIME, cases.NOW)
         except rs.CallDeniedError:
@@ -501,8 +526,34 @@ def measure_compression(run):
     return row_list
 
 
-def _get_grant_text_row(run, grid_name, count, token):
-    """Return the row of the authority block's text against verification."""
+def read_blocks(token):
+    """Read every check of every block as compiler output, as verification does.
+
+    Raises:
+        RuntimeError: A statement is not compiler output.
+    """
+    for index, statement_list in enumerate(ts.get_block_statement_list(token)):
+        for statement in statement_list:
+            # the facts of a grant block are read by a pattern, not here
+            if index == 0 and not statement.startswith(("check if", "reject if")):
+                continue
+            if decompiler.recognize_check(statement, None, index) is None:
+                raise RuntimeError(f"statement not recognized: {statement[:80]}")
+
+
+def _build_recognition_token(grid_name, count):
+    if grid_name == "tools":
+        return cases.build_tools_case(count).build_token().token
+    if grid_name == "agentdojo":
+        return cases.build_agentdojo_token(count)
+    if grid_name == "blocks":
+        return cases.build_blocks_case(count).build_token().token
+    return cases.build_constraint_case(cases.TYPE_BY_NAME[grid_name], count).build_token().token
+
+
+def _get_recognition_row(run, grid_name, count):
+    """Return the row of the recognition of one token's blocks against verification."""
+    token = _build_recognition_token(grid_name, count)
     token_b64 = token.to_base64()
 
     def verify():
@@ -510,29 +561,97 @@ def _get_grant_text_row(run, grid_name, count, token):
                                cases.RESOURCE_URI, cases.NOW)
 
     verify()
+    read_blocks(token)
+    statement_list_list = ts.get_block_statement_list(token)
     return {
         "grid": grid_name,
         "count": count,
-        "authority_text_bytes": len(token.block_source(0).encode()),
+        "blocks": len(statement_list_list),
+        "statements": sum(len(statement_list) for statement_list in statement_list_list),
         "timings": {
-            "block_source": run.time(lambda: token.block_source(0)),
+            "from_base64": run.time(lambda: Biscuit.from_base64(
+                token_b64, cases.ROOT_KEY_PAIR.public_key)),
             "verify_token": run.time(verify),
+            "read_blocks": run.time(lambda: read_blocks(token)),
         },
         "size": get_size(token),
     }
 
 
-def measure_grant_text(run):
-    """Printing the authority block of the largest grants, against verification."""
-    build_by_grid_dict = {
-        "tools": lambda count: cases.build_tools_case(count).build_token().token,
-        "agentdojo": cases.build_agentdojo_token,
-    }
+def measure_recognition(run):
+    """Recognition of the blocks at verification, on the largest tokens."""
     row_list = []
-    for grid_name, count in run.grid(GRANT_TEXT_POINT_LIST):
-        log(f"grant text: {count} {grid_name}")
-        token = build_by_grid_dict[grid_name](count)
-        row_list.append(_get_grant_text_row(run, grid_name, count, token))
+    for grid_name, count in run.grid(RECOGNITION_POINT_LIST):
+        log(f"recognition: {count} {grid_name}")
+        row_list.append(_get_recognition_row(run, grid_name, count))
+    return row_list
+
+
+def _get_call_cost_row(run, kind, label, case):
+    """Return the row of one call: its model cost, time and decision.
+
+    Raises:
+        RuntimeError: The decision disagrees with the model: a cost denial
+            not exactly when the model is past `MAX_AUTHORIZATION_COST`.
+    """
+    arguments_dict = case.allowed_arguments
+    model_cost = cases.get_call_model_cost(case, arguments_dict)
+    decision = _decide(case, arguments_dict)
+    is_past_bound = model_cost > cases.MAX_AUTHORIZATION_COST
+    if (decision.cause == rs.COST) != is_past_bound:
+        raise RuntimeError(f"call cost {label}: model {model_cost}, decision {decision.cause}")
+
+    def authorize():
+        try:
+            _authorize(case, arguments_dict)
+        except AuthorizationError:
+            pass
+
+    string_list = [value for value in arguments_dict.values() if isinstance(value, str)]
+    string_list += [item for value in arguments_dict.values() if isinstance(value, list)
+                    for item in value]
+    return {
+        "kind": kind,
+        "case": label,
+        "blocks": 1 + len(case.caveat_policy_list_list),
+        "values": len(string_list),
+        "bytes": sum(len(value.encode()) for value in string_list),
+        "model_us": model_cost / 100,
+        "past_bound": is_past_bound,
+        "decision": "allowed" if decision.is_allowed else decision.cause,
+        "timings": {"authorize": run.time(authorize)},
+    }
+
+
+def _get_call_cost_case_list(run):
+    """Return (kind, label, case) of every point of the call cost measure."""
+    case_list = []
+    for type_name in cases.INPUT_TYPE_NAME_LIST:
+        for byte_count in run.grid(INPUT_BYTE_LIST):
+            case_list.append(("input", type_name, cases.build_input_case(type_name, byte_count)))
+
+    array_type = cases.TYPE_BY_NAME["email_in_domain[]"]
+    for item_count in run.grid(ITEM_COUNT_PAST_BOUND_LIST):
+        case_list.append(("items", array_type.name,
+                          cases.build_array_case(array_type, 1, item_count)))
+
+    for constraint_type in run.grid(cases.PATTERN_TYPE_LIST):
+        max_count = cv.MAX_PATTERN_COST // cases.get_model_cost(constraint_type)
+        for block_count in (1, 2):
+            case_list.append(("blocks", constraint_type.name,
+                              cases.build_repeated_block_case(constraint_type, max_count,
+                                                              block_count)))
+
+    return case_list
+
+
+def measure_call_cost(run):
+    """The cost the core prices a call at, against the call's authorization time."""
+    row_list = []
+    for kind, label, case in _get_call_cost_case_list(run):
+        case.build_token()
+        log(f"call cost: {kind} {label}, {len(case.allowed_arguments)} arguments")
+        row_list.append(_get_call_cost_row(run, kind, label, case))
     return row_list
 
 
@@ -541,9 +660,10 @@ def _get_budget_row(run, block_count, tool_count):
     timing_dict = {}
     for name, has_budget in [("unbudgeted", False), ("budgeted", True)]:
         case = cases.build_budget_case(block_count, tool_count, has_budget).build_token()
+        verified_token = case.verify_token()
 
-        def authorize(case=case):
-            return rs.authorize_call(case.token, cases.SERVER_NAME, case.tool_name,
+        def authorize(case=case, token=verified_token):
+            return rs.authorize_call(token, cases.SERVER_NAME, case.tool_name,
                                      case.allowed_arguments, case.schema_dict,
                                      cases.RESOURCE_URI, max_time=MAX_TIME, now=cases.NOW,
                                      has_ledger=True)
@@ -691,7 +811,8 @@ MEASURE_FUNCTION_BY_NAME = {
     "refusal": measure_refusal,
     "listing": measure_listing,
     "compression": measure_compression,
-    "grant_text": measure_grant_text,
+    "recognition": measure_recognition,
+    "call_cost": measure_call_cost,
     "budgets": measure_budgets,
 }
 
@@ -707,7 +828,9 @@ def run_benchmarks(machine_name, measure_name_list, is_quick=False):
                               "max_pattern_cost": cv.MAX_PATTERN_COST,
                               "pattern_base_cost": cv.PATTERN_BASE_COST,
                               "pattern_character_cost": cv.PATTERN_CHARACTER_COST,
-                              "default_max_items": cv.DEFAULT_MAX_ITEMS},
+                              "default_max_items": cv.DEFAULT_MAX_ITEMS,
+                              "input_byte_cost": cases.INPUT_BYTE_COST,
+                              "max_authorization_cost": cases.MAX_AUTHORIZATION_COST},
                    "measures": {}}
     for name in measure_name_list:
         result_dict["measures"][name] = MEASURE_FUNCTION_BY_NAME[name](run)
@@ -730,13 +853,16 @@ def add_derived_results(result_dict):
 def merge_results(old_dict, new_dict):
     """Return old_dict with the measures of new_dict in place of its own.
 
-    The measures of old_dict not in new_dict are kept. `reruns` lists the
+    The measures of old_dict not in new_dict are kept, unless no longer
+    measured (not in `MEASURE_LIST`). `reruns` lists the
     measures run again, each time with the metadata of that run; the
     derived results are computed again (the cost model when `constraints`
     is rerun).
     """
     merged_dict = dict(old_dict)
-    merged_dict["measures"] = {**old_dict["measures"], **new_dict["measures"]}
+    measure_dict = {**old_dict["measures"], **new_dict["measures"]}
+    merged_dict["measures"] = {name: measure_dict[name] for name in MEASURE_LIST
+                               if name in measure_dict}
     merged_dict["limits"] = {**old_dict["limits"], **new_dict["limits"]}
     merged_dict["reruns"] = [*old_dict.get("reruns", []),
                              {"measures": list(new_dict["measures"]),

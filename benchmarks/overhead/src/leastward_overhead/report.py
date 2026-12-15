@@ -11,8 +11,8 @@ Implementation details:
       as written.
     - times are medians (`format_time`); the spread (interquartile range)
       is in the JSON. `!` marks a value over its limit: a single
-      authorization over the default authorizer limit (20 ms), a header
-      line over 8190 bytes.
+      authorization over the default authorizer limit (the run's
+      `ts.AUTHORIZER_MAX_TIME`), a header line over 8190 bytes.
     - sizes are given plain and compressed (`format_sizes`).
     - plots (`--plots`, `write_plots`) need the `plots` dependency group
       (matplotlib).
@@ -113,7 +113,8 @@ def render_metadata(result):
     """Return the description of the run: machine, versions, settings.
 
     Measures run again later (`reruns` of the JSON) are named after it,
-    with their commit and date.
+    with their commit and date, and their biscuit-rust version when it
+    differs.
     """
     metadata = result["metadata"]
     machine = metadata["machine"]
@@ -131,15 +132,23 @@ def render_metadata(result):
                     f"biscuit-rust {version_dict['biscuit_rust']}; {metadata['date']}.")
     rerun_text = "".join(
         f" Rerun at `{(rerun['metadata']['git']['commit'] or '')[:7]}`"
-        f"{' (uncommitted changes)' if rerun['metadata']['git']['dirty'] else ''}, "
+        f"{' (uncommitted changes)' if rerun['metadata']['git']['dirty'] else ''}"
+        f"{_get_rerun_biscuit_text(rerun, version_dict)}, "
         f"{rerun['metadata']['date']}: {', '.join(rerun['measures'])}."
         for rerun in result.get("reruns", []))
     machine_text += rerun_text
+    limit_ms = result["limits"]["authorizer_max_time_us"] / 1000
     settings_text = (f"Medians of {settings['repeat']} runs of at least "
                      f"{settings['min_time'] * 1000:.0f} ms each, after a warm-up; spreads "
                      "(quartiles, min, max) in the JSON. `!`: one authorization over the default "
-                     "authorizer time limit (20 ms), or a header line over 8190 bytes.")
+                     f"authorizer time limit ({limit_ms:.0f} ms), or a header line over 8190 "
+                     "bytes.")
     return f"{machine_text}\n\n{settings_text}"
+
+
+def _get_rerun_biscuit_text(rerun, version_dict):
+    version = rerun["metadata"]["versions"]["biscuit_rust"]
+    return "" if version == version_dict["biscuit_rust"] else f" on biscuit-rust {version}"
 
 
 def render_verification(result):
@@ -299,18 +308,45 @@ def render_compression(result):
     ])
 
 
-def render_grant_text(result):
+def render_recognition(result):
     row_list = []
-    for row in result["measures"]["grant_text"]:
-        source_us = row["timings"]["block_source"]["median_us"]
-        verify_us = row["timings"]["verify_token"]["median_us"]
-        row_list.append([f"{row['count']} {GRID_LABEL_BY_NAME[row['grid']]}",
-                         row["size"]["bytes"], row["authority_text_bytes"],
-                         format_time(row["timings"]["block_source"]),
-                         format_time(row["timings"]["verify_token"]),
-                         f"{100 * source_us / verify_us:.1f}%"])
-    return make_table(["grant", "token", "authority block's text", "`block_source(0)`",
-                       "`rs.verify_token`", "share"], row_list)
+    for row in result["measures"]["recognition"]:
+        timing_dict = row["timings"]
+        label = GRID_LABEL_BY_NAME.get(row["grid"], f"`{row['grid']}`")
+        row_list.append([f"{row['count']} {label}", row["blocks"], row["statements"],
+                         f"{row['size']['bytes']} B",
+                         format_time(timing_dict["from_base64"]),
+                         format_time(timing_dict["verify_token"]),
+                         format_time(timing_dict["read_blocks"]),
+                         f"{timing_dict['read_blocks']['median_us'] / row['statements']:.0f} µs"])
+    return make_table(["token", "blocks", "statements", "size", "`Biscuit.from_base64`",
+                       "`rs.verify_token`", "`read_blocks`", "per statement"], row_list)
+
+
+CALL_COST_KIND_LABEL_BY_NAME = {
+    "input": "one string under one check",
+    "items": "one array past its item bound (20)",
+    "blocks": "the largest string block, repeated in caveat blocks",
+}
+
+
+def render_call_cost(result):
+    max_cost_us = result["limits"]["max_authorization_cost"] / 100
+    row_list = []
+    for row in result["measures"]["call_cost"]:
+        measured_us = row["timings"]["authorize"]["median_us"]
+        model_us = row["model_us"]
+        ratio = _format_ratio(measured_us / model_us) if model_us else ""
+        row_list.append([CALL_COST_KIND_LABEL_BY_NAME[row["kind"]], f"`{row['case']}`",
+                         row["blocks"], row["values"], row["bytes"],
+                         f"{model_us / 1000:.2f} ms", format_time(row["timings"]["authorize"]),
+                         ratio, row["decision"]])
+    intro = (f"The cost the core prices a call at (`MAX_AUTHORIZATION_COST`: "
+             f"{max_cost_us / 1000:.0f} ms of model), against `ts.authorize_call`, which "
+             "does not price it; `rs.decide_call`'s decision, `cost` past the bound:")
+    return "\n\n".join([intro, make_table(
+        ["call", "check", "blocks", "values", "bytes", "model", "measured",
+         "measured / model", "`rs.decide_call`"], row_list)])
 
 
 def render_budgets(result):
@@ -399,7 +435,8 @@ def render_tables(result):
         ("Writing", render_writing),
         ("Token size against constraints", render_size),
         ("Compression (blocks and tools grids, AgentDojo tools)", render_compression),
-        ("Authority block's text at verification", render_grant_text),
+        ("Recognition of the blocks at verification", render_recognition),
+        ("Cost of a call", render_call_cost),
         ("Budgets (`rs.authorize_call` with a ledger, allowed)", render_budgets),
         ("Refusal reason", render_refusal),
         ("Listing", render_listing),

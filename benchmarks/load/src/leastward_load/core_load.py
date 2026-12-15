@@ -32,6 +32,7 @@ from leastward.resource_server import resource_server as rs
 from leastward_load import machine, report
 from leastward_load.cases import (
     CASE_NAME_LIST,
+    COMPILED_CASE_NAME_LIST,
     SCHEMA,
     SERVER_NAME,
     TOOL_NAME,
@@ -120,8 +121,8 @@ def _parse_int_list(text):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--cases", default=",".join(CASE_NAME_LIST),
-                        help="comma-separated token cases")
+    parser.add_argument("--cases", default=",".join(COMPILED_CASE_NAME_LIST),
+                        help=f"comma-separated token cases, of {CASE_NAME_LIST}")
     parser.add_argument("--threads", type=_parse_int_list, default=[1, 2, 4, 8, 12, 24],
                         help="comma-separated thread counts")
     parser.add_argument("--calls", type=int, default=50, help="calls per thread")

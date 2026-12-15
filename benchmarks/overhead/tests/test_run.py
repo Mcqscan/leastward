@@ -56,6 +56,20 @@ def test_compressed_size_is_smaller(result):
         assert row["size"]["compressed_header_line"] < row["size"]["header_line"]
 
 
+def test_recognition_reads_every_statement(result):
+    for row in result["measures"]["recognition"]:
+        assert row["statements"] >= row["blocks"] >= 1
+        assert row["timings"]["read_blocks"]["median_us"] > 0
+
+
+def test_call_cost_refuses_repeated_blocks_at_the_bound(result):
+    row_list = [row for row in result["measures"]["call_cost"]
+                if row["kind"] == "blocks" and row["case"] == "email_in_domain"]
+
+    assert [(row["blocks"], row["decision"]) for row in row_list] == [(1, "allowed"),
+                                                                      (2, "cost")]
+
+
 def test_compression_reports_dictionary_staleness(result):
     staleness = result["dictionary_staleness"]
 

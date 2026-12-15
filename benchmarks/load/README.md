@@ -9,7 +9,7 @@ The authorizer stops each evaluation at a time limit (`AUTHORIZER_MAX_TIME`, 20 
 - **Core level** (`leastward_load.core_load`): `decide_call` (the listing authorization, then the call's) in 1 to 24 threads at once, no network. Next to busy background processes (`--burners`), or inside a CPU quota (`systemd-run --user --scope -p CPUQuota=<n>%`, the CFS quota behind `docker --cpus` and Kubernetes `limits.cpu`). Per call: wall time, the thread's CPU time, and the decision.
 - **Service level** (`leastward_load.service_load`): the reference gateway (`lw-gateway`) in front of a stub MCP server that answers at once, both local processes, the gateway pinned to one CPU and optionally under a quota. Client classes send `tools/call` at fixed rates on a fixed schedule (open loop: a request never waits for earlier answers, and latency runs from its scheduled time, so time queued behind a busy event loop counts). A probe requests the gateway's protected resource metadata every 10 ms: it needs no token, so its latency is the time a request waits for the event loop.
 
-Token cases (`leastward_load.cases`), all written by the compiler, one tool `send(to, cc, bcc)` with email checks on the three arrays:
+Token cases (`leastward_load.cases`), one tool `send(to, cc, bcc)` with email checks on the three arrays; the first four written by the compiler, the last two adding a block a holder writes by hand:
 
 | Case | Token | Call |
 |---|---|---|
@@ -17,8 +17,10 @@ Token cases (`leastward_load.cases`), all written by the compiler, one tool `sen
 | `half` | arrays bounded at half the compiler's processing-time budget | arrays full |
 | `budget` | arrays bounded at the compiler's processing-time budget | arrays full |
 | `two_blocks` | `budget`, plus the same policy appended as an attenuation | arrays full |
+| `bomb` | `light`, plus one check of 3000 `.matches()` of a short pattern, each compiling it | one address per array |
+| `join_bomb` | `light`, plus 100 facts and a three-way join over them in one check (a million steps) | one address per array |
 
-Every case is sent in the compressed form and fits one 8 KB header line.
+Every case is sent in the compressed form and fits one 8 KB header line. The core level runs the compiled cases unless `--cases` names others; the tables below predate the last two, which `scripts/run_all.sh` now runs at the service level next to `light`.
 
 Outcomes: `allowed`; `limit`, refused for the time limit ("the call is too large for the token's checks (time limit reached); send fewer items per call"); `unknown_tool`, the gateway's JSON-RPC error `Unknown tool: send`; `jsonrpc_<code>`, `http_<status>`, `timeout`.
 
