@@ -366,6 +366,26 @@ def test_authorize_call_rejects_unprojectable_argument(make_token, issuer_by_key
                           {"customer": "alice", "amount": 1e-9}, QUERY_SCHEMA, RESOURCE_URI)
 
 
+def test_call_past_the_cost_bound_is_denied(make_token, issuer_by_key_id_dict,
+                                            issuer_key_pair):
+    policy = cv.ToolPolicy(server="orders", tool="delete_orders",
+                           constraints=[cv.NamePrefix(path=["customer"], prefix="c-")])
+    token_b64 = make_token([policy])
+    verified, _ = rs.verify_token(token_b64, issuer_by_key_id_dict, "orders")
+
+    # 2 per byte of the pattern's input: 1 MB is past the bound alone
+    for token in [verified, _read_token(token_b64, issuer_key_pair)]:
+        decision = rs.decide_call(token, "orders", "delete_orders",
+                                  {"customer": "c-" + "a" * 1_000_000}, DELETE_SCHEMA,
+                                  RESOURCE_URI)
+        assert decision.cause == rs.COST
+        assert decision.reason == rs.COST_REASON
+        decision = rs.decide_call(token, "orders", "delete_orders",
+                                  {"customer": "c-" + "a" * 100_000}, DELETE_SCHEMA,
+                                  RESOURCE_URI)
+        assert decision.is_allowed
+
+
 def test_authorize_call_on_expired_token_is_token_error(make_token, issuer_key_pair):
     token = Biscuit.from_base64(make_token([QUERY_POLICY], expires_at=_past()),
                                 issuer_key_pair.public_key)

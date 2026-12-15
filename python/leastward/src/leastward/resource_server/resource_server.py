@@ -29,6 +29,11 @@ Implementation details:
       (`UNRECOGNIZED_BLOCK_TEXT`, class `unrecognized_lw_block`); holders
       attenuate with `leastward.caveats.compile_caveat_block`. Listings and
       calls accept any token.
+    - cost (section 7.5 of the profile): the `Biscuit` that `verify_token`
+      returns carries the token's pattern checks, and `authorize_call`
+      denies a call whose values make them cost more than the core's
+      `MAX_AUTHORIZATION_COST` (cause `cost`, `COST_REASON`) before the
+      authorizer runs; a token read otherwise has them read at each call.
     - expiry (sections 7.1 and 7.3 of the profile): a token is expired
       when a check of the expiry shape (`leastward.caveats.is_expiry_check`)
       fails, in any block. Verification runs an authorizer with only
@@ -110,6 +115,8 @@ REASON_LENGTH = _core.REASON_LENGTH
 OUTDATED_COMPILER_TEXT = _core.OUTDATED_COMPILER_TEXT
 EXPIRED_TEXT = _core.EXPIRED_TEXT
 OTHER_AUDIENCE_TEXT = _core.OTHER_AUDIENCE_TEXT
+# reason of a call whose values make the token's pattern checks too costly
+COST_REASON = _core.COST_REASON
 # reason of a call denied at the authorizer's time limit
 LIMIT_REASON = _core.LIMIT_REASON
 # reason of a call whose argument a check cannot compare (Biscuit aborts)
@@ -151,8 +158,9 @@ UNPROJECTABLE = "unprojectable"
 VALIDATION = "validation"
 BUDGET = "budget"
 LEDGER_UNAVAILABLE = "ledger_unavailable"
+COST = "cost"
 DENIAL_CAUSE_LIST = [UNKNOWN_TOOL, SCHEMA_CHANGED, CHECKS, NO_RIGHT, LIMIT, EVALUATION_ERROR,
-                     UNPROJECTABLE, VALIDATION, BUDGET, LEDGER_UNAVAILABLE]
+                     UNPROJECTABLE, VALIDATION, BUDGET, LEDGER_UNAVAILABLE, COST]
 
 # the type of a failed check no compiled shape recognizes
 OTHER_CHECK = "other"
@@ -352,7 +360,8 @@ def verify_authorization(authorization_list, issuer_by_key_id_dict, server_name=
             endpoint.
 
     Returns:
-        tuple[Biscuit, TrustedIssuer]: The verified token and its issuer.
+        tuple[Biscuit, TrustedIssuer]: The verified token, carrying its
+        pattern checks for `authorize_call`, and its issuer.
 
     Raises:
         MissingTokenError: The request has no Authorization header.
@@ -385,7 +394,8 @@ def verify_token(token_b64, issuer_by_key_id_dict, server_name=None, resource_ur
             the current time.
 
     Returns:
-        tuple[Biscuit, TrustedIssuer]: The verified token and its issuer.
+        tuple[Biscuit, TrustedIssuer]: The verified token, carrying its
+        pattern checks for `authorize_call`, and its issuer.
 
     Raises:
         TokenError: The token is malformed (unknown key id, bad
@@ -565,9 +575,10 @@ def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict, r
                    max_time=None, now=None, has_ledger=False):
     """Authorize one tools/call; raise with the reason for the agent when denied.
 
-    Runs `leastward.tool_schema.authorize_call` with the default policies.
-    The raw Biscuit error of a denial is logged at DEBUG (logger of this
-    module).
+    Runs `leastward.tool_schema.authorize_call` with the default policies,
+    after the cost of the token's pattern checks on the call's values
+    (cause `cost` past the core's `MAX_AUTHORIZATION_COST`). The raw
+    Biscuit error of a denial is logged at DEBUG (logger of this module).
 
     Returns:
         list[BudgetEntry]: With a ledger (`has_ledger`), the budgets the
@@ -575,9 +586,9 @@ def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict, r
 
     Raises:
         TokenError: The token expired, or is bound to another endpoint.
-        CallDeniedError: The call is denied (checks, no right, a limit, an
-            evaluation error, an unprojectable argument, a negative budgeted
-            argument), with the reason for the agent (`get_denial_reason`,
+        CallDeniedError: The call is denied (checks, no right, a limit, its
+            cost, an evaluation error, an unprojectable argument, a negative
+            budgeted argument), with the reason for the agent (`get_denial_reason`,
             `get_projection_reason`), its cause, the failed checks read back
             and, for an unprojectable argument, its code and path.
         InvalidRequestError: The arguments are not an object, are nested too

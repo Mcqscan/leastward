@@ -58,10 +58,15 @@
 //!   check fails and the call is refused.
 //! - Recognized blocks: after the compiler version, verification rejects a
 //!   token holding a block that is not compiler output
-//!   (`decompiler::find_unrecognized_block`, `UnrecognizedLwBlock`). What
-//!   such a block costs to evaluate has no bound the profile can state, and
-//!   an authority block of recognized statements states no fact only the
-//!   authorizer states. Authorization itself stays defined on any token.
+//!   (`decompiler::read_blocks`, `UnrecognizedLwBlock`). What such a block
+//!   costs to evaluate has no bound the profile can state, and an authority
+//!   block of recognized statements states no fact only the authorizer
+//!   states. Authorization itself stays defined on any token.
+//! - Cost: a verified token carries its pattern checks (`VerifiedToken`),
+//!   and a call whose values make them cost more than
+//!   `cost::MAX_AUTHORIZATION_COST` is denied (`DenialCause::Cost`) before
+//!   the authorizer is built. A token not verified here has its pattern
+//!   checks read at each call.
 
 use std::time::Duration;
 
@@ -75,7 +80,8 @@ use crate::budget::{self, BudgetEntry, BudgetError};
 use crate::canonical::CanonicalJsonError;
 use crate::compiler::{self, ToolSchema};
 use crate::compression;
-use crate::decompiler::{self, CheckKind};
+use crate::cost;
+use crate::decompiler::{self, BlockReading, CheckKind, PatternCheck};
 use crate::errors::{InvalidRequestError, ProjectionCode, ProjectionError};
 use crate::json::{get_member, Value};
 use crate::messages::{self, format_path, quote_text, quote_text_list};
@@ -109,6 +115,10 @@ pub const MAX_TOKEN_SYMBOLS: usize = 4096;
 /// `MAX_EXPRESSION_OPS` or more than `MAX_TOKEN_SYMBOLS` symbols is rejected.
 pub const TOO_COSTLY_TEXT: &str = "the token's checks are too costly to evaluate; the token \
                                    cannot be used";
+/// The reason of a call whose values make the token's pattern checks cost
+/// more than `cost::MAX_AUTHORIZATION_COST`.
+pub const COST_REASON: &str = "the call is too large for the token's checks; send fewer items \
+                               per call";
 /// The reason of a call denied at the authorizer's time limit.
 pub const LIMIT_REASON: &str = "the call is too large for the token's checks (time limit \
                                 reached); send fewer items per call";
@@ -180,6 +190,7 @@ pub enum DenialCause {
     Validation,
     Budget,
     LedgerUnavailable,
+    Cost,
 }
 
 impl DenialCause {
@@ -195,6 +206,7 @@ impl DenialCause {
             DenialCause::Validation => "validation",
             DenialCause::Budget => "budget",
             DenialCause::LedgerUnavailable => "ledger_unavailable",
+            DenialCause::Cost => "cost",
         }
     }
 }
@@ -211,6 +223,16 @@ pub struct TrustedIssuer {
     pub server_list: Vec<String>,
     /// Whether its catalog facts count.
     pub catalog: bool,
+}
+
+/// A token that passed `verify_token`.
+#[derive(Clone, Debug)]
+pub struct VerifiedToken {
+    pub token: Biscuit,
+    /// The index of its issuer in the trusted issuers.
+    pub issuer: usize,
+    /// Its pattern checks, in block order, for the cost of a call.
+    pub pattern_check_list: Vec<PatternCheck>,
 }
 
 /// The request carries no token the resource server accepts.
@@ -367,7 +389,7 @@ pub fn verify_authorization(
     server: Option<&str>,
     resource: Option<&str>,
     now: u64,
-) -> Result<(Biscuit, usize), ResourceError> {
+) -> Result<VerifiedToken, ResourceError> {
     let header = match authorization_list {
         [] => {
             return Err(TokenError {
@@ -403,18 +425,18 @@ pub fn verify_authorization(
 ///
 /// `server` None skips the issuer trust check and `resource` None the
 /// audience check, for requests not aimed at one server or endpoint; `now`
-/// is the time of the expiry check, as a Datalog date. Returns the token
-/// and the index of its issuer; a `ResourceError::Token`, or
-/// `ResourceError::Biscuit` when the token's blocks cannot be read or the
-/// query of the compiler version fails or the authority block cannot be
-/// printed.
+/// is the time of the expiry check, as a Datalog date. Returns the token,
+/// the index of its issuer and its pattern checks; a
+/// `ResourceError::Token`, or `ResourceError::Biscuit` when the token's
+/// blocks cannot be read or the query of the compiler version fails or the
+/// authority block cannot be printed.
 pub fn verify_token(
     text: &str,
     issuer_list: &[TrustedIssuer],
     server: Option<&str>,
     resource: Option<&str>,
     now: u64,
-) -> Result<(Biscuit, usize), ResourceError> {
+) -> Result<VerifiedToken, ResourceError> {
     let malformed = || TokenError::new(MALFORMED_TEXT, RejectionClass::MalformedOrUntrusted);
     let find = |root_key_id: Option<u32>| {
         issuer_list
@@ -473,10 +495,14 @@ pub fn verify_token(
     }
 
     check_expiry(&token, now, resource).map_err(|error| attach(error, &token))?;
-    match check_compiler_version(&token).and_then(|()| check_recognized_blocks(&token)) {
+    match check_compiler_version(&token).and_then(|()| read_recognized_blocks(&token)) {
         Err(ResourceError::Token(error)) => Err(attach(error, &token).into()),
         Err(error) => Err(error),
-        Ok(()) => Ok((token, issuer)),
+        Ok(pattern_check_list) => Ok(VerifiedToken {
+            token,
+            issuer,
+            pattern_check_list,
+        }),
     }
 }
 
@@ -502,15 +528,15 @@ fn count_symbols(token: &Biscuit) -> Result<usize, ResourceError> {
     })
 }
 
-/// A `TokenError` if a block of `token` is not compiler output
-/// (`decompiler::find_unrecognized_block`).
-fn check_recognized_blocks(token: &Biscuit) -> Result<(), ResourceError> {
-    match decompiler::find_unrecognized_block(token).map_err(ResourceError::Biscuit)? {
-        Some(index) => {
+/// The pattern checks of `token`, or a `TokenError` if a block is not
+/// compiler output (`decompiler::read_blocks`).
+fn read_recognized_blocks(token: &Biscuit) -> Result<Vec<PatternCheck>, ResourceError> {
+    match decompiler::read_blocks(token).map_err(ResourceError::Biscuit)? {
+        BlockReading::Unrecognized(index) => {
             let message = UNRECOGNIZED_BLOCK_TEXT.replace("{block}", &index.to_string());
             Err(TokenError::new(message, RejectionClass::UnrecognizedLwBlock).into())
         }
-        None => Ok(()),
+        BlockReading::Recognized(pattern_check_list) => Ok(pattern_check_list),
     }
 }
 
@@ -908,6 +934,7 @@ pub fn is_tool_listed(
 #[allow(clippy::too_many_arguments)]
 pub fn decide_call(
     token: &Biscuit,
+    pattern_check_list: Option<&[PatternCheck]>,
     server: &str,
     tool: &str,
     arguments: &Value,
@@ -929,7 +956,16 @@ pub fn decide_call(
     }
 
     match authorize_call(
-        token, server, tool, arguments, schema, resource, has_ledger, max_time, now,
+        token,
+        pattern_check_list,
+        server,
+        tool,
+        arguments,
+        schema,
+        resource,
+        has_ledger,
+        max_time,
+        now,
     ) {
         Ok(budget_entry_list) => Ok(CallDecision {
             budget_entry_list,
@@ -941,13 +977,17 @@ pub fn decide_call(
 }
 
 /// Authorizes one `tools/call` against a verified token; a
-/// `ResourceError::Denied` carries the reason for the agent. With a ledger
-/// (`has_ledger`), returns the budget entries the allowed call spends; a
-/// negative or null budgeted argument, or a declaration that cannot be
-/// read, is a denial.
+/// `ResourceError::Denied` carries the reason for the agent. The call is
+/// first projected, then denied (`Cost`) when its values make the token's
+/// pattern checks (`VerifiedToken::pattern_check_list`; None reads them
+/// from the token) cost more than `cost::MAX_AUTHORIZATION_COST`. With a
+/// ledger (`has_ledger`), returns the budget entries the allowed call
+/// spends; a negative or null budgeted argument, or a declaration that
+/// cannot be read, is a denial.
 #[allow(clippy::too_many_arguments)]
 pub fn authorize_call(
     token: &Biscuit,
+    pattern_check_list: Option<&[PatternCheck]>,
     server: &str,
     tool: &str,
     arguments: &Value,
@@ -957,8 +997,29 @@ pub fn authorize_call(
     max_time: Option<Duration>,
     now: u64,
 ) -> Result<Vec<BudgetEntry>, ResourceError> {
+    let fact_list = match projection::get_fact_list(server, tool, arguments, schema, now) {
+        Ok(fact_list) => fact_list,
+        Err(FactError::Projection(error)) => return Err(get_projection_denial(&error).into()),
+        Err(FactError::InvalidRequest(error)) => return Err(ResourceError::InvalidRequest(error)),
+        Err(FactError::Schema(error)) => return Err(ResourceError::Schema(error)),
+    };
+    let read_list;
+    let pattern_check_list = match pattern_check_list {
+        Some(pattern_check_list) => pattern_check_list,
+        None => {
+            read_list =
+                decompiler::get_pattern_check_list(token).map_err(ResourceError::Biscuit)?;
+            &read_list
+        }
+    };
+    if cost::get_call_cost(pattern_check_list, server, tool, &fact_list)
+        > cost::MAX_AUTHORIZATION_COST
+    {
+        return Err(CallDenied::new(COST_REASON, DenialCause::Cost, Vec::new()).into());
+    }
+
     let options = call_options(resource, has_ledger, max_time, now);
-    match authorization::authorize_call(token, server, tool, arguments, schema, &options) {
+    match authorization::authorize_fact_list(token, fact_list, &options) {
         Ok(_) if !has_ledger => Ok(Vec::new()),
         Ok(authorizer) => {
             match budget::get_entry_list(&authorizer, token, server, tool, arguments, schema, now) {
@@ -971,13 +1032,7 @@ pub fn authorize_call(
             raise_if_token_error(&error, true)?;
             Err(get_call_denial(&error, server, tool, arguments, schema).into())
         }
-        Err(AuthorizeError::Facts(FactError::Projection(error))) => {
-            Err(get_projection_denial(&error).into())
-        }
-        Err(AuthorizeError::Facts(FactError::InvalidRequest(error))) => {
-            Err(ResourceError::InvalidRequest(error))
-        }
-        Err(AuthorizeError::Facts(FactError::Schema(error))) => Err(ResourceError::Schema(error)),
+        Err(AuthorizeError::Facts(_)) => unreachable!("the facts are already projected"),
     }
 }
 
@@ -1378,7 +1433,7 @@ mod tests {
         (token.to_base64().unwrap(), vec![issuer])
     }
 
-    fn is_too_costly(result: &Result<(Biscuit, usize), ResourceError>) -> bool {
+    fn is_too_costly(result: &Result<VerifiedToken, ResourceError>) -> bool {
         match result {
             Err(ResourceError::Token(error)) => {
                 error.rejection_class == Some(RejectionClass::TooCostly)
@@ -1431,6 +1486,85 @@ mod tests {
                 .unwrap();
             let class = rejection_of(&token.to_base64().unwrap(), &issuer_list, 0);
             assert_ne!(class, Some(RejectionClass::UnrecognizedLwBlock), "{source}");
+        }
+    }
+
+    /// A grant of `name_prefix` on the items of `a`, at most 200 of them,
+    /// verified; the tool's schema; a call's arguments of `count` items.
+    fn verify_prefix_grant() -> (VerifiedToken, Value) {
+        let schema = json::read_str(
+            r#"{"type": "object", "properties": {
+                "a": {"type": "array", "items": {"type": "string"}}}}"#,
+            &ReadOptions::lenient(),
+        )
+        .unwrap();
+        let policy = crate::model::tool_policy_from_json(
+            &json::read_str(
+                r#"{"server": "s", "tool": "t", "constraints": [
+                    {"type": "name_prefix", "path": ["a"], "prefix": "doc-"},
+                    {"type": "max_items", "path": ["a"], "max": 200}]}"#,
+                &ReadOptions::lenient(),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        let schema_list = [ToolSchema {
+            server: "s".to_owned(),
+            tool: "t".to_owned(),
+            schema: schema.clone(),
+        }];
+        let root = PrivateKey::new();
+        let token = compiler::compile_grant_block(&[policy], &schema_list, None, None)
+            .unwrap()
+            .build(&root)
+            .unwrap();
+        let issuer_list = [TrustedIssuer {
+            name: "issuer".to_owned(),
+            root_key_id: None,
+            public_key: root.public(),
+            server_list: vec!["s".to_owned()],
+            catalog: false,
+        }];
+        let text = token.to_base64().unwrap();
+        (
+            verify_token(&text, &issuer_list, Some("s"), None, 0).unwrap(),
+            schema,
+        )
+    }
+
+    fn item_arguments(count: usize) -> Value {
+        let item_list = vec![Value::string("doc-1"); count];
+        Value::Object(vec![("a".into(), Value::Array(item_list))])
+    }
+
+    #[test]
+    fn call_past_the_bound_is_a_cost_denial() {
+        let (verified, schema) = verify_prefix_grant();
+        assert_eq!(verified.pattern_check_list.len(), 1);
+        assert!(verified.pattern_check_list[0].is_item_check);
+
+        let decide = |pattern_check_list: Option<&[PatternCheck]>, count: usize| {
+            decide_call(
+                &verified.token,
+                pattern_check_list,
+                "s",
+                "t",
+                &item_arguments(count),
+                Some(&schema),
+                "https://s/mcp",
+                false,
+                Some(Duration::from_secs(10)),
+                0,
+            )
+            .unwrap()
+        };
+        // about 3,700 per item: 150 items within the bound, 1000 past it
+        for pattern_check_list in [Some(verified.pattern_check_list.as_slice()), None] {
+            let allowed = decide(pattern_check_list, 150);
+            assert!(allowed.is_allowed(), "{allowed:?}");
+            let decision = decide(pattern_check_list, 1000);
+            assert_eq!(decision.cause, Some(DenialCause::Cost));
+            assert_eq!(decision.reason.as_deref(), Some(COST_REASON));
         }
     }
 
@@ -1685,6 +1819,7 @@ mod tests {
         let arguments = Value::Object(Vec::new());
         decide_call(
             &token,
+            None,
             "s",
             "t",
             &arguments,

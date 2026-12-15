@@ -586,6 +586,7 @@ fn decide_with_ledger(
 ) -> Result<(CallDecision, CallDecision), String> {
     let decision = resource_server::decide_call(
         token,
+        None,
         text(input, "server"),
         text(input, "tool"),
         arguments,
@@ -660,6 +661,7 @@ fn budget() {
 fn call_refusal(token: &biscuit_auth::Biscuit, input: &Value) -> Result<Value, String> {
     let outcome = resource_server::authorize_call(
         token,
+        None,
         text(input, "server"),
         text(input, "tool"),
         input.get("arguments").unwrap(),
@@ -798,6 +800,7 @@ fn refusal() {
         } else {
             resource_server::authorize_call(
                 &token,
+                None,
                 server,
                 tool,
                 input.get("arguments").unwrap(),

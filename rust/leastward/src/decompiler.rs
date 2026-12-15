@@ -25,14 +25,15 @@
 //! `required_argument` check on its path does).
 //!
 //! Recognized blocks (section 7.1): a token is read whole, before any
-//! authorizer is built on it, by `find_unrecognized_block`. Every statement
-//! of every block must be a check or budget declaration `recognize_check`
-//! reads (without the tools' schemas), or, in the authority block, a fact
-//! the issuer writes (`is_grant_fact`). Biscuit renders strings unescaped,
-//! so a block whose symbols hold `"` or a line break is unrecognized
-//! whatever its text: the compiler writes neither (the parameter rule), and
-//! without them each string of the text is one string of the block and each
-//! statement one statement.
+//! authorizer is built on it, by `read_blocks`. Every statement of every
+//! block must be a check or budget declaration `recognize_check` reads
+//! (without the tools' schemas), or, in the authority block, a fact the
+//! issuer writes (`is_grant_fact`). Biscuit renders strings unescaped, so a
+//! block whose symbols hold `"` or a line break is unrecognized whatever
+//! its text: the compiler writes neither (the parameter rule), and without
+//! them each string of the text is one string of the block and each
+//! statement one statement. The reading gives the token's pattern checks,
+//! which bound the cost of a call (section 7.5).
 //!
 //! Round trip (section 8.3): with the tool's schema, a check is read as a
 //! constraint only when compiling that constraint for that tool and schema
@@ -103,6 +104,11 @@ pub struct RecognizedCheck {
     pub constraint: Option<Constraint>,
     /// The alternatives of a binding check, in order.
     pub binding_list: Option<Vec<Binding>>,
+    /// The pattern a typed string check evaluates.
+    pub pattern: Option<String>,
+    /// Whether the check reads every value beneath its path (the items of
+    /// an array), not the value at it.
+    pub is_item_check: bool,
 }
 
 impl RecognizedCheck {
@@ -114,8 +120,42 @@ impl RecognizedCheck {
             path: None,
             constraint: None,
             binding_list: None,
+            pattern: None,
+            is_item_check: false,
         }
     }
+}
+
+/// A check of a token that evaluates a pattern, on the values of a call of
+/// its tool at its path (or beneath it, for an item check).
+#[derive(Clone, Debug, PartialEq)]
+pub struct PatternCheck {
+    pub server: String,
+    pub tool: String,
+    pub path: Vec<PathStep>,
+    pub is_item_check: bool,
+    pub pattern: String,
+}
+
+impl PatternCheck {
+    fn from_recognized(recognized: RecognizedCheck) -> Option<Self> {
+        Some(PatternCheck {
+            server: recognized.server?,
+            tool: recognized.tool?,
+            path: recognized.path?,
+            is_item_check: recognized.is_item_check,
+            pattern: recognized.pattern?,
+        })
+    }
+}
+
+/// How the blocks of a token read.
+#[derive(Clone, Debug, PartialEq)]
+pub enum BlockReading {
+    /// Every block is compiler output; its pattern checks, in block order.
+    Recognized(Vec<PatternCheck>),
+    /// The index of the first block that is not.
+    Unrecognized(usize),
 }
 
 /// The statements of a block's text (section 8.1): split at every `;`
@@ -151,13 +191,15 @@ pub fn is_grant_fact(source: &str) -> bool {
     GRANT_FACT.is_match(source)
 }
 
-/// The index of the first block of `token` that is not compiler output
-/// (section 7.1): a statement neither `recognize_check` (without schemas)
-/// nor, in the authority block, `is_grant_fact` reads, or a symbol holding
-/// `"` or a line break. None when every block is recognized.
-pub fn find_unrecognized_block(
+/// Reads every block of `token` (section 7.1): `Unrecognized` with the
+/// index of the first block that is not compiler output (a statement
+/// neither `recognize_check`, without schemas, nor, in the authority block,
+/// `is_grant_fact` reads, or a symbol holding `"` or a line break), else
+/// the token's pattern checks.
+pub fn read_blocks(
     token: &biscuit_auth::Biscuit,
-) -> Result<Option<usize>, biscuit_auth::error::Token> {
+) -> Result<BlockReading, biscuit_auth::error::Token> {
+    let mut pattern_check_list = Vec::new();
     for index in 0..token.block_count() {
         let symbol_list = token.block_symbols(index)?;
         let is_printable = symbol_list.iter().all(|symbol| {
@@ -165,20 +207,51 @@ pub fn find_unrecognized_block(
                 .chars()
                 .any(|character| character != '\\' && model::UNSAFE_CHARACTERS.contains(character))
         });
-        if !is_printable {
-            return Ok(Some(index));
-        }
-
-        let source = token.print_block_source(index)?;
-        let is_recognized = get_statement_list(&source).iter().all(|statement| {
-            (index == 0 && is_grant_fact(statement))
-                || recognize_check(statement, &[], index as u32).is_some()
-        });
-        if !is_recognized {
-            return Ok(Some(index));
+        if !is_printable || !read_block(token, index, true, &mut pattern_check_list)? {
+            return Ok(BlockReading::Unrecognized(index));
         }
     }
-    Ok(None)
+    Ok(BlockReading::Recognized(pattern_check_list))
+}
+
+/// The pattern checks of a token that was not read by `read_blocks`: those
+/// among the statements `recognize_check` reads, in block order, other
+/// statements skipped.
+pub fn get_pattern_check_list(
+    token: &biscuit_auth::Biscuit,
+) -> Result<Vec<PatternCheck>, biscuit_auth::error::Token> {
+    let mut pattern_check_list = Vec::new();
+    for index in 0..token.block_count() {
+        read_block(token, index, false, &mut pattern_check_list)?;
+    }
+    Ok(pattern_check_list)
+}
+
+/// Reads the statements of one block, adding its pattern checks to
+/// `pattern_check_list`; false at a statement not read, where it stops if
+/// `stop_at_unrecognized`.
+fn read_block(
+    token: &biscuit_auth::Biscuit,
+    index: usize,
+    stop_at_unrecognized: bool,
+    pattern_check_list: &mut Vec<PatternCheck>,
+) -> Result<bool, biscuit_auth::error::Token> {
+    let source = token.print_block_source(index)?;
+    let mut is_recognized = true;
+    for statement in get_statement_list(&source) {
+        if index == 0 && is_grant_fact(&statement) {
+            continue;
+        }
+
+        match recognize_check(&statement, &[], index as u32) {
+            Some(recognized) => {
+                pattern_check_list.extend(PatternCheck::from_recognized(recognized));
+            }
+            None if stop_at_unrecognized => return Ok(false),
+            None => is_recognized = false,
+        }
+    }
+    Ok(is_recognized)
 }
 
 /// The statements of every block of a token, the authority block first.
@@ -801,11 +874,24 @@ fn recognize_shape(
             (CheckKind::Constraint, path, Some(constraint))
         }
     };
+    let (pattern, is_item_check) = match builder {
+        Builder::String(_, form) => {
+            let pattern = match get("pattern") {
+                Some(Literal::Str(pattern)) => Some(pattern.clone()),
+                _ => None,
+            };
+            (pattern, form == StringForm::Items)
+        }
+        Builder::AllItemsIn => (None, true),
+        _ => (None, false),
+    };
     Some(RecognizedCheck {
         server: Some(server.clone()),
         tool: Some(tool.clone()),
         path: Some(path),
         constraint,
+        pattern,
+        is_item_check,
         ..RecognizedCheck::of_kind(kind)
     })
 }

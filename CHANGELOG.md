@@ -25,13 +25,21 @@ differently and why it matters; the commits hold the implementation details.
   authorization spend seconds building the authorizer or running rules.
   Compiled tokens hold no rule and stay far below both caps.
 - Verification refuses a token holding a block that is not compiler output
-  (`decompiler::find_unrecognized_block`; class `unrecognized_lw_block`,
+  (`decompiler::read_blocks`; class `unrecognized_lw_block`,
   `resource_server::UNRECOGNIZED_BLOCK_TEXT`), in place of the
   reserved-predicate check (`reserved_predicate` and
   `RESERVED_PREDICATE_TEXT` removed): what a hand-written block costs to
   evaluate has no bound, one pattern of seven bytes takes 100 ms to
   compile. Holders attenuate with `compile_caveat_block`; authorization
   still accepts any token.
+- `resource_server::verify_token` and `verify_authorization` return a
+  `VerifiedToken` (the token, its issuer's index and its pattern checks),
+  and `authorize_call` and `decide_call` take those pattern checks
+  (`None` reads them from the token). A call whose values make them cost
+  more than `cost::MAX_AUTHORIZATION_COST` is denied with the new cause
+  `cost` (`resource_server::COST_REASON`) before the authorizer runs: a
+  check runs on every item a call sends before `max_items` refuses it
+  (5,200 items took 0.7 s on a grant at the compiler's pattern cost bound).
 
 ### python/leastward
 
@@ -39,6 +47,10 @@ differently and why it matters; the commits hold the implementation details.
 
 - `resource_server.MAX_TOKEN_SYMBOLS`, `resource_server.UNRECOGNIZED_LW_BLOCK`
   and `resource_server.UNRECOGNIZED_BLOCK_TEXT`.
+- Denial cause `resource_server.COST` and its reason `COST_REASON`: the
+  `Biscuit` that `verify_token` returns carries its pattern checks, and
+  `authorize_call` and `decide_call` deny a call whose values make them
+  too costly, before the authorizer runs.
 
 #### Removed
 

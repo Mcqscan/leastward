@@ -961,7 +961,7 @@ Biscuit compiles a pattern each time `.matches()` evaluates it, so the compiler 
    - `rejection/cost_summed_over_policies`
    - `compilation/cost_at_budget`
 
-The estimate is deterministic: a policy always compiles or always fails, whatever the load of the host. Several blocks add up at the authorizer, whose time limit is a deployment setting (section 7.5).
+The estimate is deterministic: a policy always compiles or always fails, whatever the load of the host. Several blocks add up at the authorizer, which prices each call with the same model and the values the call sends (section 7.5).
 
 ### 5.7 Refusals
 
@@ -1257,7 +1257,7 @@ Vectors:
 - `authorization/nested_missing_parent`
 - `authorization/equals_required_missing`
 
-It is denied otherwise, and also when the evaluation stops on an error: an expression that meets a value of a type it cannot compare (a `null` against a bound, a pattern applied to `null`) aborts the authorization, and so does a limit (section 7.5). An authorizer MUST treat any error of the authorization as a denial. A call with an unprojectable argument (section 4.5) is denied before any authorizer is built.
+It is denied otherwise, and also when the evaluation stops on an error: an expression that meets a value of a type it cannot compare (a `null` against a bound, a pattern applied to `null`) aborts the authorization, and so does a limit (section 7.5). An authorizer MUST treat any error of the authorization as a denial. A call with an unprojectable argument (section 4.5) is denied before any authorizer is built, and so is a call past the cost bound (section 7.5).
 
 Facts written in an appended block are visible to that block's own checks only: they cannot pass a check of an earlier block, nor be read by the authorizer's policies.
 
@@ -1300,6 +1300,8 @@ To list tools, the authorizer asks, per tool, whether it is allowed for some arg
 The time an authorization may take is a deployment setting, not a conformance matter: the reference uses 20 ms (`AUTHORIZER_MAX_TIME`), because Biscuit's default of 1 ms is exceeded by a few pattern checks on a loaded host. So is the number of Datalog steps, one per fact examined in a join and per operation or closure of an expression evaluated, counted over every run and query of one authorizer: the reference stops at 100,000 (`AUTHORIZER_MAX_STEPS`), about 2.4 times the steps of a block at the pattern cost bound of section 5.6, the costliest compiled shape measured, because Biscuit's default of 1,000 (biscuit-rust 7) is exceeded by a call on a grant of 64 tools. Steps, unlike time, refuse the same tokens on every host. The other limits of the Biscuit library (facts, iterations) keep their defaults. An authorization stopped at any limit is a denial, with the same text whichever limit stopped it (section 8.4). What the compiler bounds is the cost of the patterns of each block (section 5.6), so that a conforming token stays within a reasonable limit.
 
 The size and shape of a token are a conformance matter, read before any authorizer is built on it (section 7.1). A token holds at most `MAX_TOKEN_BYTES` = 131 072 serialized bytes, and every authorization loads it whole; a grant of 256 tools takes about 100 KB. It holds no rule: Biscuit runs a token's rules at every query, verification included, and the compiler writes none. It holds at most `MAX_TOKEN_SYMBOLS` = 4096 symbols, summed over its blocks (Biscuit's symbol table of each block, the strings and names it does not predefine): biscuit-rust interns them in time quadratic in their number when it builds an authorizer (55,000 distinct strings take seconds), and a grant of 2048 tools holds about 2,100.
+
+**Cost of a call.** After the projection and before any authorizer is built, a call is priced with the cost model of section 5.6 and the values it sends. Each pattern check of the token for the called server and tool, in any block, costs, for each string value the projection gives at its path (at the path itself; beneath it for a check on the items of an array), `PATTERN_BASE_COST + PATTERN_CHARACTER_COST × L + INPUT_BYTE_COST × B`, `L` the characters of the pattern, `B` the UTF-8 bytes of the value, and `INPUT_BYTE_COST` = 2. A pattern check is a statement read back (section 8.3) as a typed string constraint whose condition holds `.matches(PATTERN)`: `email_in_domain`, `email_list_in_domain`, `url_host_in`, `path_beneath`, `name_prefix`. A sum above `MAX_AUTHORIZATION_COST` = 2 000 000, twice `MAX_PATTERN_COST` (a grant and a caveat block at their item bounds), denies the call (cause `cost`, section 8.4); a sum equal to it is authorized. Checks of other tools are not counted, their guard passing before their pattern is evaluated; a listing sends no values and is not priced. Like the compiler's estimate, the price is the same on every host. Biscuit compiles a pattern at each evaluation and runs it over the whole value: on the reference machine a pattern near `MAX_PATTERN_COST` takes about 15 ns per byte of its input, most patterns 1.5 to 3 ns.
 
 An expression of a token, in a check of any block, holds at most `MAX_EXPRESSION_OPS` = 128 operations, or the token is refused at verification (section 7.1). Operations are counted on Biscuit's form of the expression, its list of operations: a value, a unary operation (parentheses included) and a binary operation count one each; a closure, in which Biscuit puts the right side of a lazy `&&` or `||` and the body of `.all()` and `.any()`, counts one, plus the operations of its body. `$v >= 1 && $v <= 9` holds 8 operations, `$a == 0 || $a == 1 || ... || $a == 25` (26 comparisons) 128. The compiler writes at most 23 (`name_prefix` on the items of an array). The cap is read before the blocks are recognised (section 7.1), so that recognising a block never reads a long expression.
 
@@ -1555,6 +1557,8 @@ The messages are joined by line feeds into at most `REASON_LENGTH` = 300 charact
 3. denied without a message, the allow policy not matching (the token has no right for the tool): `the token does not grant the tool Q`, `Q` the quoted tool name (`refusal/no_right`).
 
 What stopped the evaluation is the kind of the error the Biscuit implementation reports, never a text found in its message: a message listing failed checks quotes their sources, whose string literals a holder writes. A failed check holding the text of a limit or of an evaluation error is a failed check like any other (`refusal/limit_text_in_check`, `refusal/type_error_text_in_check`).
+
+**Calls past the cost bound** (section 7.5) are refused before any check, after the projection, with `the call is too large for the token's checks; send fewer items per call`.
 
 **Unprojectable arguments** (section 4.5) are refused before any check, with one text per code, `P` the argument's path (section 8.6) and `TYPES` its node's type set in code point order joined by ` or `:
 
@@ -1902,6 +1906,7 @@ A denied call adds:
   | `checks` | fails checks of the token or the authorizer |
   | `evaluation_error` | stops the authorization on an evaluation error (section 7.3) |
   | `limit` | stops the authorization at a limit (section 7.5) |
+  | `cost` | makes the token's pattern checks cost more than `MAX_AUTHORIZATION_COST` (section 7.5) |
   | `no_right` | is denied without a message, the token not granting the tool (section 8.4) |
   | `budget` | is refused by the budget ledger, has a negative budgeted amount, or a declaration the authorizer cannot read (section 7.6) |
   | `ledger_unavailable` | has budgets, and the authorizer's ledger cannot be reached (section 7.6) |

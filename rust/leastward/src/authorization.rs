@@ -163,7 +163,10 @@ pub fn get_authorizer_source(fact_list: &[Fact], policy_list: &[Policy]) -> Stri
     source
 }
 
-fn run(
+/// Authorizes on facts already projected (`projection::get_fact_list`),
+/// with the default policies; returns the authorizer after a successful
+/// authorization.
+pub fn authorize_fact_list(
     token: &Biscuit,
     fact_list: Vec<Fact>,
     options: &AuthorizeOptions,
@@ -191,7 +194,7 @@ pub fn authorize_call(
 ) -> Result<Authorizer, AuthorizeError> {
     let fact_list = projection::get_fact_list(server, tool, arguments, schema, options.now)
         .map_err(AuthorizeError::Facts)?;
-    run(token, fact_list, options)
+    authorize_fact_list(token, fact_list, options)
 }
 
 /// Authorizes a tool whatever its arguments, e.g. to list it:
@@ -207,7 +210,7 @@ pub fn authorize_listing(
         .map_err(|error| AuthorizeError::Facts(FactError::Schema(error)))?;
     let mut fact_list = projection::get_context_fact_list(server, tool, &schema_hash, options.now);
     fact_list.push(projection::make_fact("mcp:listing", vec![Term::Bool(true)]));
-    run(token, fact_list, options)
+    authorize_fact_list(token, fact_list, options)
 }
 
 /// The failed checks of a denial, in the order Biscuit reports them; empty
