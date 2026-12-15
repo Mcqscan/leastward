@@ -331,6 +331,16 @@ export default function Playground({
         {blockTextList.map((blockText, index) => (
           <div key={index} className={styles.columns}>
             <div>
+              <button
+                type="button"
+                className={clsx('button button--sm button--danger', styles.removeButton)}
+                onClick={() =>
+                  setBlockTextList((previous) =>
+                    previous.filter((_, itemIndex) => itemIndex !== index),
+                  )
+                }>
+                Remove block {index + 1}
+              </button>
               <PolicyEditor
                 label={`Narrowing block ${index + 1}`}
                 value={blockText}
@@ -349,16 +359,6 @@ export default function Playground({
                   )
                 }
               />
-              <button
-                type="button"
-                className="button button--sm button--secondary"
-                onClick={() =>
-                  setBlockTextList((previous) =>
-                    previous.filter((_, itemIndex) => itemIndex !== index),
-                  )
-                }>
-                Remove block {index + 1}
-              </button>
             </div>
             <div>
               <StepOutput step={chain[index + 1]} index={index + 1} />
@@ -369,7 +369,7 @@ export default function Playground({
           type="button"
           className="button button--sm button--primary"
           onClick={() => setBlockTextList((previous) => [...previous, '[\n]'])}>
-          Add a narrowing block
+          {blockTextList.length === 0 ? 'Add a narrowing block' : 'Add another block'}
         </button>
       </section>
 

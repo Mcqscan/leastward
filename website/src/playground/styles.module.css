@@ -33,6 +33,10 @@
   resize: vertical;
 }
 
+.removeButton {
+  margin-bottom: 0.5rem;
+}
+
 .helper,
 .fieldRow {
   display: flex;
