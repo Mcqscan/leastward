@@ -30,21 +30,27 @@ function describeFact(source: string): string | null {
   return null;
 }
 
+// Where a check applies: the tool, then the argument path.
+function getTarget(recognized: RecognizedCheck): string {
+  const path = recognized.path ? ` › ${recognized.path.text}` : '';
+  return `${recognized.tool ?? ''}${path}`;
+}
+
 function describeCheck(recognized: RecognizedCheck): ReactNode {
-  const tool = recognized.tool && <code>{recognized.tool}</code>;
   switch (recognized.kind) {
     case 'constraint':
     case 'budget': {
       const {type, path, ...parameters} = recognized.constraint ?? {};
+      const hasParameters = Object.keys(parameters).length > 0;
       return (
         <>
-          {tool}
-          {recognized.path && (
+          <code>{getTarget(recognized)}</code> {String(type)}
+          {hasParameters && (
             <>
-              , <code>{recognized.path.text}</code>
+              {' '}
+              <code>{formatArguments(parameters)}</code>
             </>
           )}
-          : <strong>{String(type)}</strong> <code>{formatArguments(parameters)}</code>
         </>
       );
     }
@@ -52,14 +58,14 @@ function describeCheck(recognized: RecognizedCheck): ReactNode {
       return (
         <>
           tools allowed, each bound to its schema hash:{' '}
-          {recognized.bindings?.map((binding) => binding.tool).join(', ')}
+          <code>{recognized.bindings?.map((binding) => binding.tool).join(', ')}</code>
         </>
       );
     case 'required_argument':
     case 'required_array':
       return (
         <>
-          {tool}: <code>{recognized.path?.text}</code> must be present
+          <code>{getTarget(recognized)}</code> must be present
         </>
       );
     default:
