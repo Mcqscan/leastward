@@ -4,7 +4,9 @@
 #   gh workflow run website.yaml --ref main
 # The build fails on a broken link or anchor. Its pages are the repository's
 # READMEs, the profile and the Python API reference generated from the
-# sources of python/leastward (website/scripts/prepare_docs.py, run with uv).
+# sources of python/leastward (website/scripts/prepare_docs.py, run with uv);
+# its playground runs the Rust core compiled to WebAssembly
+# (website/scripts/build_playground.sh).
 # The deployment needs the repository's Pages source set to GitHub Actions.
 # A newer push to a pull request cancels the run of the older one.
 
@@ -20,6 +22,8 @@ on:
       - "assets/**"
       - "benchmarks/overhead/results/**"
       - "python/leastward/src/leastward/**"
+      - "rust/leastward/src/**"
+      - "rust/leastward/Cargo.toml"
       - .github/workflows/website.yaml
   push:
     branches: [main]
@@ -36,7 +40,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: website
@@ -52,6 +56,14 @@ jobs:
         run: npm install --global pnpm@11.1.1  # zizmor: ignore[adhoc-packages] pinned version
       - name: Install
         run: pnpm install --frozen-lockfile
+      - name: Install the WebAssembly toolchain
+        run: |
+          rustup target add wasm32-unknown-unknown
+          version="$(grep -A1 '^name = "wasm-bindgen"$' playground/Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')"
+          cargo install wasm-bindgen-cli --version "=$version" --locked
+      # before the type check, which reads the module's type declarations
+      - name: Build the playground
+        run: pnpm build-playground
       - name: Type check
         run: pnpm typecheck
       - name: Build

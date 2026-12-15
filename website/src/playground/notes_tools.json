@@ -1,0 +1,167 @@
+[
+  {
+    "name": "notes_list",
+    "description": "List notes (id and title), oldest first, at most `limit` of them.",
+    "inputSchema": {
+      "properties": {
+        "limit": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Limit"
+        }
+      },
+      "title": "notes_listArguments",
+      "type": "object"
+    }
+  },
+  {
+    "name": "notes_get",
+    "description": "Return one note with its content.",
+    "inputSchema": {
+      "properties": {
+        "note_id": {
+          "title": "Note Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "note_id"
+      ],
+      "title": "notes_getArguments",
+      "type": "object"
+    }
+  },
+  {
+    "name": "notes_create",
+    "description": "Create a note, with an optional link, and return it.",
+    "inputSchema": {
+      "properties": {
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "content": {
+          "title": "Content",
+          "type": "string"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url"
+        }
+      },
+      "required": [
+        "title",
+        "content"
+      ],
+      "title": "notes_createArguments",
+      "type": "object"
+    }
+  },
+  {
+    "name": "notes_update",
+    "description": "Change the title, content and/or link of a note and return it.",
+    "inputSchema": {
+      "properties": {
+        "note_id": {
+          "title": "Note Id",
+          "type": "integer"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Title"
+        },
+        "content": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Content"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url"
+        }
+      },
+      "required": [
+        "note_id"
+      ],
+      "title": "notes_updateArguments",
+      "type": "object"
+    }
+  },
+  {
+    "name": "notes_share",
+    "description": "Share a note with someone, by email address.",
+    "inputSchema": {
+      "properties": {
+        "note_id": {
+          "title": "Note Id",
+          "type": "integer"
+        },
+        "email": {
+          "title": "Email",
+          "type": "string"
+        }
+      },
+      "required": [
+        "note_id",
+        "email"
+      ],
+      "title": "notes_shareArguments",
+      "type": "object"
+    }
+  },
+  {
+    "name": "notes_delete",
+    "description": "Delete a note.",
+    "inputSchema": {
+      "properties": {
+        "note_id": {
+          "title": "Note Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "note_id"
+      ],
+      "title": "notes_deleteArguments",
+      "type": "object"
+    }
+  }
+]

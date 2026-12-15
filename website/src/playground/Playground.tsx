@@ -1,0 +1,461 @@
+// The playground's main view, in the order of a token's life: the issuer
+// signs a grant, the agent narrows it with blocks of its own, and the MCP
+// server lists its tools and decides on calls. Every token, block, listing
+// and refusal comes from the Rust core, run in the page.
+
+import CodeBlock from '@theme/CodeBlock';
+import clsx from 'clsx';
+import {useEffect, useMemo, useState, type ReactNode} from 'react';
+
+import ConstraintHelper from './ConstraintHelper';
+import {
+  attenuate,
+  decide,
+  grant,
+  isError,
+  list,
+  type Core,
+  type DecisionAnswer,
+  type TokenAnswer,
+} from './core';
+import {describeOrigin, formatArguments, formatPolicies, parseJson} from './format';
+import {
+  DEFAULT_ARGUMENTS,
+  EXAMPLE_CALL_LIST,
+  GRANT_POLICIES,
+  NARROWING_POLICIES,
+  RESOURCE,
+  SCHEMA_LIST,
+  SERVER,
+  TOOL_LIST,
+} from './scenario';
+import styles from './styles.module.css';
+
+type Step = {token?: TokenAnswer; error?: string};
+
+let nextEntryId = 0;
+
+type HistoryEntry = {
+  id: number;
+  tool: string;
+  arguments: unknown;
+  decision?: DecisionAnswer;
+  error?: string;
+};
+
+// The token of each step: the grant, then one per narrowing block; a step
+// after a failed one is not computed.
+function computeChain(
+  core: Core,
+  grantText: string,
+  blockTextList: string[],
+  expiresAt: string,
+  user: string,
+): Step[] {
+  const stepList: Step[] = [];
+  const parsed = parseJson(grantText);
+  if (parsed.error !== undefined) {
+    return [{error: `JSON: ${parsed.error}`}];
+  }
+
+  const granted = grant(core, {
+    policies: parsed.value,
+    schemas: SCHEMA_LIST,
+    resource: RESOURCE,
+    user: user.trim() || undefined,
+    expires_at: expiresAt ? new Date(expiresAt).toISOString() : undefined,
+  });
+  if (isError(granted)) {
+    return [{error: granted.error.message}];
+  }
+  stepList.push({token: granted});
+
+  let token = granted.token;
+  for (const blockText of blockTextList) {
+    const block = parseJson(blockText);
+    if (block.error !== undefined) {
+      stepList.push({error: `JSON: ${block.error}`});
+      break;
+    }
+    const narrowed = attenuate(core, {token, policies: block.value, schemas: SCHEMA_LIST});
+    if (isError(narrowed)) {
+      stepList.push({error: narrowed.error.message});
+      break;
+    }
+    stepList.push({token: narrowed});
+    token = narrowed.token;
+  }
+  return stepList;
+}
+
+function PolicyEditor({
+  value,
+  onChange,
+  label,
+}: {
+  value: string;
+  onChange: (text: string) => void;
+  label: string;
+}): ReactNode {
+  return (
+    <textarea
+      aria-label={label}
+      className={styles.editor}
+      spellCheck={false}
+      wrap="off"
+      value={value}
+      rows={Math.min(20, Math.max(6, value.split('\n').length + 1))}
+      onChange={(event) => onChange(event.target.value)}
+    />
+  );
+}
+
+function TokenSize({token}: {token: TokenAnswer}): ReactNode {
+  return (
+    <p className={styles.note}>
+      {token.blocks.length === 1 ? 'Token' : `Token with ${token.blocks.length} blocks`}:{' '}
+      {token.bytes} bytes, {token.compressed_length} characters compressed (
+      {token.base64_length} in base64).
+    </p>
+  );
+}
+
+function StepOutput({step, index}: {step: Step | undefined; index: number}): ReactNode {
+  if (step === undefined) {
+    return <p className={styles.note}>Not compiled: an earlier step is refused.</p>;
+  }
+  if (step.error !== undefined) {
+    return (
+      <div className="alert alert--danger" role="alert">
+        <strong>The compiler refuses this {index === 0 ? 'grant' : 'block'}:</strong>{' '}
+        {step.error}
+      </div>
+    );
+  }
+  const token = step.token!;
+  return (
+    <>
+      <CodeBlock language="text" title={index === 0 ? 'Authority block' : `Block ${index}`}>
+        {token.blocks[index].trimEnd()}
+      </CodeBlock>
+      <TokenSize token={token} />
+    </>
+  );
+}
+
+function Decision({entry}: {entry: HistoryEntry}): ReactNode {
+  const {decision} = entry;
+  const call = (
+    <code>
+      {entry.tool}({formatArguments(entry.arguments)})
+    </code>
+  );
+  if (decision === undefined) {
+    return (
+      <div className="alert alert--warning">
+        {call}: {entry.error}
+      </div>
+    );
+  }
+
+  if (decision.allowed) {
+    return (
+      <div className="alert alert--success">
+        <strong>Allowed</strong> {call}
+        {decision.budgets.map((budget) => (
+          <div key={`${budget.block}-${budget.path?.text ?? 'calls'}`} className={styles.note}>
+            Budget of {describeOrigin(budget.block)}:{' '}
+            {budget.path === null ? 'calls' : <code>{budget.path.text}</code>}{' '}
+            {budget.spent + budget.amount} of {budget.limit} spent.
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  return (
+    <div className="alert alert--danger">
+      <strong>Refused</strong> {call}{' '}
+      <span className="badge badge--secondary">{decision.cause}</span>
+      {decision.reason === null ? (
+        <p className={styles.reason}>
+          Answered as an unknown tool: the token does not list it, so the agent does not learn
+          it exists.
+        </p>
+      ) : (
+        <p className={styles.reason}>
+          The agent reads: <q>{decision.reason}</q>
+        </p>
+      )}
+      {decision.failed_checks.length > 0 && (
+        <ul className={styles.checkList}>
+          {decision.failed_checks.map((failed, index) => (
+            <li key={index}>
+              Check of {describeOrigin(failed.origin)} ({failed.check_type}
+              {failed.path && (
+                <>
+                  , <code>{failed.path.text}</code>
+                </>
+              )}
+              ){failed.message && <>: {failed.message}</>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+export default function Playground({
+  core,
+  onInspect,
+}: {
+  core: Core;
+  onInspect: (token: string, publicKey: string) => void;
+}): ReactNode {
+  const [grantText, setGrantText] = useState(formatPolicies(GRANT_POLICIES));
+  const [blockTextList, setBlockTextList] = useState([formatPolicies(NARROWING_POLICIES)]);
+  const [expiresAt, setExpiresAt] = useState('');
+  const [user, setUser] = useState('alice');
+  const [tool, setTool] = useState('notes_share');
+  const [argumentText, setArgumentText] = useState(
+    JSON.stringify(DEFAULT_ARGUMENTS.notes_share),
+  );
+  const [historyList, setHistoryList] = useState<HistoryEntry[]>([]);
+
+  const chain = useMemo(
+    () => computeChain(core, grantText, blockTextList, expiresAt, user),
+    [core, grantText, blockTextList, expiresAt, user],
+  );
+  const lastToken = chain.length === blockTextList.length + 1 ? chain.at(-1)?.token : undefined;
+
+  // a new chain is a new token: its budgets start again
+  useEffect(() => {
+    core.playground.reset_ledger();
+    setHistoryList([]);
+  }, [core, chain]);
+
+  const listing = useMemo(() => {
+    if (lastToken === undefined) {
+      return undefined;
+    }
+    const answer = list(core, {
+      token: lastToken.token,
+      server: SERVER,
+      tools: TOOL_LIST,
+      resource: RESOURCE,
+    });
+    return isError(answer) ? undefined : answer.tools;
+  }, [core, lastToken]);
+
+  function runCall(callTool: string, callArguments: unknown): void {
+    if (lastToken === undefined) {
+      return;
+    }
+    const schema = TOOL_LIST.find((candidate) => candidate.name === callTool)?.inputSchema;
+    const answer = decide(core, {
+      token: lastToken.token,
+      server: SERVER,
+      tool: callTool,
+      arguments: callArguments,
+      schema: schema ?? null,
+      resource: RESOURCE,
+      spend: true,
+    });
+    const entry: HistoryEntry = isError(answer)
+      ? {id: nextEntryId++, tool: callTool, arguments: callArguments, error: answer.error.message}
+      : {id: nextEntryId++, tool: callTool, arguments: callArguments, decision: answer};
+    setHistoryList((previous) => [entry, ...previous].slice(0, 20));
+  }
+
+  function callFromEditor(): void {
+    const parsed = parseJson(argumentText);
+    if (parsed.error !== undefined) {
+      setHistoryList((previous) => [
+        {id: nextEntryId++, tool, arguments: argumentText, error: `JSON: ${parsed.error}`},
+        ...previous,
+      ]);
+      return;
+    }
+    runCall(tool, parsed.value);
+  }
+
+  function selectTool(name: string): void {
+    setTool(name);
+    setArgumentText(JSON.stringify(DEFAULT_ARGUMENTS[name] ?? {}));
+  }
+
+  return (
+    <div className={styles.playground}>
+      <section className={styles.step}>
+        <h2>1. The issuer grants</h2>
+        <p>
+          The policies of the grant, in the profile’s JSON form, for the demo’s notes server.
+          The compiler types each constraint by the tool’s input schema and refuses one that does
+          not fit. The token is signed with a key made in this page.
+        </p>
+        <div className={styles.columns}>
+          <div>
+            <PolicyEditor label="Grant policies" value={grantText} onChange={setGrantText} />
+            <ConstraintHelper core={core} text={grantText} onChange={setGrantText} />
+            <div className={styles.fieldRow}>
+              <label>
+                User{' '}
+                <input value={user} onChange={(event) => setUser(event.target.value)} />
+              </label>
+              <label>
+                Expires{' '}
+                <input
+                  type="datetime-local"
+                  value={expiresAt}
+                  onChange={(event) => setExpiresAt(event.target.value)}
+                />
+              </label>
+            </div>
+          </div>
+          <div>
+            <StepOutput step={chain[0]} index={0} />
+          </div>
+        </div>
+      </section>
+
+      <section className={styles.step}>
+        <h2>2. The agent narrows</h2>
+        <p>
+          Anyone holding the token can append a block that narrows it further, offline, without
+          the issuer: a tool without a policy in the block is no longer allowed. No block can
+          widen what an earlier one allows.
+        </p>
+        {blockTextList.map((blockText, index) => (
+          <div key={index} className={styles.columns}>
+            <div>
+              <PolicyEditor
+                label={`Narrowing block ${index + 1}`}
+                value={blockText}
+                onChange={(text) =>
+                  setBlockTextList((previous) =>
+                    previous.map((item, itemIndex) => (itemIndex === index ? text : item)),
+                  )
+                }
+              />
+              <ConstraintHelper
+                core={core}
+                text={blockText}
+                onChange={(text) =>
+                  setBlockTextList((previous) =>
+                    previous.map((item, itemIndex) => (itemIndex === index ? text : item)),
+                  )
+                }
+              />
+              <button
+                type="button"
+                className="button button--sm button--secondary"
+                onClick={() =>
+                  setBlockTextList((previous) =>
+                    previous.filter((_, itemIndex) => itemIndex !== index),
+                  )
+                }>
+                Remove block {index + 1}
+              </button>
+            </div>
+            <div>
+              <StepOutput step={chain[index + 1]} index={index + 1} />
+            </div>
+          </div>
+        ))}
+        <button
+          type="button"
+          className="button button--sm button--primary"
+          onClick={() => setBlockTextList((previous) => [...previous, '[\n]'])}>
+          Add a narrowing block
+        </button>
+      </section>
+
+      <section className={styles.step}>
+        <h2>3. The MCP server decides</h2>
+        {lastToken === undefined ? (
+          <p className={styles.note}>No token: fix the refused step above.</p>
+        ) : (
+          <div className={styles.columns}>
+            <div>
+              <h3>What the agent sees in tools/list</h3>
+              <p className={styles.note}>
+                Tools the token does not allow are hidden; the others carry the token’s limits in
+                their description.
+              </p>
+              <ul className={styles.toolList}>
+                {listing?.map((listed) => (
+                  <li key={listed.name} className={clsx(!listed.listed && styles.hidden)}>
+                    <code>{listed.name}</code>{' '}
+                    {listed.listed ? (
+                      <pre className={styles.description}>
+                        {String(listed.tool?.description ?? '')}
+                      </pre>
+                    ) : (
+                      <span className="badge badge--secondary">hidden</span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              <button
+                type="button"
+                className="button button--sm button--secondary"
+                onClick={() => onInspect(lastToken.token, core.playground.public_key())}>
+                Inspect this token
+              </button>
+            </div>
+            <div>
+              <h3>Calls</h3>
+              <div className={styles.exampleList}>
+                {EXAMPLE_CALL_LIST.map((example) => (
+                  <button
+                    key={example.label}
+                    type="button"
+                    className="button button--sm button--outline button--primary"
+                    onClick={() => runCall(example.tool, example.arguments)}>
+                    {example.label}
+                  </button>
+                ))}
+              </div>
+              <div className={styles.fieldRow}>
+                <select
+                  aria-label="Tool"
+                  value={tool}
+                  onChange={(event) => selectTool(event.target.value)}>
+                  {TOOL_LIST.map((candidate) => (
+                    <option key={candidate.name}>{candidate.name}</option>
+                  ))}
+                </select>
+                <input
+                  aria-label="Arguments"
+                  className={styles.argumentInput}
+                  spellCheck={false}
+                  value={argumentText}
+                  onChange={(event) => setArgumentText(event.target.value)}
+                  onKeyDown={(event) => event.key === 'Enter' && callFromEditor()}
+                />
+                <button type="button" className="button button--primary" onClick={callFromEditor}>
+                  Call
+                </button>
+              </div>
+              {historyList.length > 0 && (
+                <button
+                  type="button"
+                  className="button button--sm button--link"
+                  onClick={() => {
+                    core.playground.reset_ledger();
+                    setHistoryList([]);
+                  }}>
+                  Clear and reset the budgets
+                </button>
+              )}
+              {historyList.map((entry) => (
+                <Decision key={entry.id} entry={entry} />
+              ))}
+            </div>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
