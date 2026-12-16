@@ -1,0 +1,30 @@
+# The Rust core built to WebAssembly for the site's playground: the core's
+# own code paths behind a JSON interface for the page. Outside the
+# repository's Cargo workspace (its own lock file): the wasm features of
+# biscuit-auth and getrandom stay out of the native builds.
+# Built by website/scripts/build_playground.sh.
+
+[package]
+name = "leastward-playground"
+version = "0.0.0"
+edition = "2021"
+rust-version = "1.88"
+license = "Apache-2.0"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+leastward = { path = "../../rust/leastward" }
+biscuit-auth = { version = "=7.0.0", features = ["wasm"] }
+getrandom = { version = "0.4", features = ["wasm_js"] }
+serde_json = "1"
+wasm-bindgen = "0.2"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+
+[workspace]

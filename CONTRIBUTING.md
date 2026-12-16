@@ -22,6 +22,10 @@ The `integrations` and `benchmarks` stay outside the workspace, each with its ow
 core library as an editable path dependency. `demo/notes_server_2025`, the demo's server
 on `mcp` 1.x, and `demo/browser_tests` (Playwright) stay outside too.
 The consent page is a pnpm project (`deployments/issuer/studio/frontend`).
+The documentation site is one too (`website`, `pnpm start`); its playground builds the Rust
+core to WebAssembly (`website/playground`, outside the Cargo workspace), which needs
+`rustup target add wasm32-unknown-unknown` and the `wasm-bindgen` CLI at the version of
+`website/playground/Cargo.lock` (`cargo install wasm-bindgen-cli --version =<version> --locked`).
 
 ## Git hooks
 

@@ -71,6 +71,7 @@ const config: Config = {
       items: [
         {type: 'docSidebar', sidebarId: 'docs', position: 'left', label: 'Docs'},
         {to: '/docs/profile/specification', position: 'left', label: 'Profile'},
+        {to: '/playground', position: 'left', label: 'Playground'},
         {href: site.repository, position: 'right', label: 'GitHub'},
       ],
     },

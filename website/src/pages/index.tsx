@@ -53,6 +53,9 @@ export default function Home(): ReactNode {
             <Link className="button button--primary button--lg" to="/docs">
               Documentation
             </Link>
+            <Link className="button button--primary button--lg" to="/playground">
+              Playground
+            </Link>
             <Link className="button button--primary button--lg" to="/docs#quickstart">
               Quickstart
             </Link>

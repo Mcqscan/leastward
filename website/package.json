@@ -5,8 +5,9 @@
   "version": "0.0.0",
   "scripts": {
     "prepare-docs": "uv run scripts/prepare_docs.py",
-    "start": "pnpm prepare-docs && docusaurus start",
-    "build": "pnpm prepare-docs && docusaurus build",
+    "build-playground": "bash scripts/build_playground.sh",
+    "start": "pnpm prepare-docs && pnpm build-playground && docusaurus start",
+    "build": "pnpm prepare-docs && pnpm build-playground && docusaurus build",
     "serve": "docusaurus serve",
     "clear": "docusaurus clear",
     "typecheck": "tsc"
