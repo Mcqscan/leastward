@@ -530,7 +530,8 @@ def test_each_token_has_its_own_session(older_gateway, issuer_key_pair):
     assert second == (first[0], first[1] + 1)
     # same rights and user, but another token
     other = _get_session(_call(older_gateway, _session_token(issuer_key_pair), "count_calls"))
-    attenuated_token = _append_raw_block(token, issuer_key_pair.public_key, "check if true;")
+    attenuated_token = _append_raw_block(token, issuer_key_pair.public_key,
+                                         "check if time($t), $t <= 2099-01-01T00:00:00Z;")
     attenuated = _get_session(_call(older_gateway, attenuated_token, "count_calls"))
     assert len({first[0], other[0], attenuated[0]}) == 3
     assert other[1] == attenuated[1] == 1

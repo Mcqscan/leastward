@@ -193,14 +193,14 @@ def test_an_unavailable_ledger_has_a_cause_of_its_own():
     assert (denied.cause, str(denied)) == (rs.LEDGER_UNAVAILABLE, rs.LEDGER_UNAVAILABLE_REASON)
 
 
-def test_a_grant_stating_ad_ledger_is_rejected(key_pair):
+def test_a_grant_stating_a_ledger_is_rejected(key_pair):
     builder = BiscuitBuilder(f'lw:compiler(3);\nright("{SERVER}", "{TOOL}");\n'
                              "lw:ledger(true);")
     text = builder.build(key_pair.private_key).to_base64()
     issuer = rs.TrustedIssuer("issuer", None, key_pair.public_key, frozenset({SERVER}))
     with pytest.raises(rs.TokenError) as raised:
         rs.verify_token(text, {None: issuer}, SERVER, now=NOW)
-    assert raised.value.rejection_class == rs.RESERVED_PREDICATE
+    assert raised.value.rejection_class == rs.UNRECOGNIZED_LW_BLOCK
 
 
 @pytest.mark.parametrize(("constraint_list", "code"), [

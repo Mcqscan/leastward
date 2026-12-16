@@ -44,7 +44,7 @@ from pathlib import Path
 
 import httpx
 from leastward.biscuit import KeyPair
-from leastward.resource_server import LIMIT_REASON
+from leastward.resource_server import COST_REASON, LIMIT_REASON
 
 from leastward_load import machine, report
 from leastward_load.cases import (
@@ -211,10 +211,12 @@ def fetch_schema(upstream_url):
 def classify(response):
     """Return the outcome name of a gateway's answer to `tools/call`.
 
-    `allowed`; `limit` (a tool error holding the core's `LIMIT_REASON`);
-    `refused` (another tool error); `unknown_tool` (the gateway's JSON-RPC
-    error for a tool the token does not list); `jsonrpc_<code>`;
-    `http_<status>`.
+    `allowed`; `limit` (the gateway's HTTP 503 with the core's
+    `LIMIT_REASON`: the authorization stopped at the time limit); `cost` (a
+    tool error holding `COST_REASON`); `refused` (another tool error);
+    `unknown_tool` (the gateway's JSON-RPC error for a tool the token does
+    not list); `jsonrpc_<code>`; `http_<status>` (401 for a token
+    verification refuses).
     """
     try:
         message_dict = _read_message(response)
@@ -223,6 +225,8 @@ def classify(response):
 
     if "error" in message_dict:
         error_dict = message_dict["error"]
+        if response.status_code == 503 and error_dict.get("message") == LIMIT_REASON:
+            return "limit"
         if error_dict.get("message", "").startswith("Unknown tool"):
             return "unknown_tool"
         return f"jsonrpc_{error_dict.get('code')}"
@@ -233,7 +237,7 @@ def classify(response):
     if not result_dict.get("isError"):
         return "allowed"
     text = " ".join(item.get("text", "") for item in result_dict.get("content", []))
-    return "limit" if LIMIT_REASON in text else "refused"
+    return "cost" if COST_REASON in text else "refused"
 
 
 async def _send(client, request_function, scheduled, sample_list):
@@ -358,7 +362,7 @@ def main():
     parser.add_argument("--client", type=_parse_client, action="append", required=True,
                         metavar="CASE:RATE", help="a client class; repeat for several")
     parser.add_argument("--duration", type=float, default=20, help="seconds of load")
-    parser.add_argument("--max-time-ms", type=int, default=20, help="authorizer time limit")
+    parser.add_argument("--max-time-ms", type=int, default=200, help="authorizer time limit")
     parser.add_argument("--cpu-quota", type=int, help="gateway CPU quota, in percent of a CPU")
     parser.add_argument("--gateway-cpus", help="CPU list the gateway is pinned to (taskset)")
     parser.add_argument("--machine", default="unnamed", help="name of the machine")

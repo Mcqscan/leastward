@@ -94,7 +94,7 @@ fuzz_target!(|data: &[u8]| {
         return;
     };
 
-    // verification: operation count, fixed checks, reserved predicates
+    // verification: size and shape, fixed checks, recognized blocks
     let issuer = TrustedIssuer {
         name: "issuer".to_owned(),
         root_key_id: None,

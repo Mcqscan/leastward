@@ -11,7 +11,9 @@
     "resource": "https://mcp.example.com/mcp"
   },
   "expected": {
-    "outcome": "verified"
+    "outcome": "token_error",
+    "class": "unrecognized_lw_block",
+    "reason": "token block 1 was not written by a Leastward compiler; get a new token"
   },
-  "notes": "In an appended block, lw:ledger only weakens that block's own checks: the token verifies."
+  "notes": "In an appended block, lw:ledger would only weaken that block's own checks; the block is not compiler output all the same: a token error naming block 1."
 }

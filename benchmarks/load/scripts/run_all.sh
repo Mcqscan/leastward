@@ -6,12 +6,14 @@
 #
 # Implementation details:
 #     - core level: every case at 1 to 24 threads, idle and next to one busy
-#       process per logical CPU; then the realistic cases under CPU quotas of
+#       process per logical CPU (the hand-written cases: their verification,
+#       which refuses them); then the compiled cases under CPU quotas of
 #       100 % and 50 % of a CPU (systemd-run, the CFS quota of containers).
 #     - service level: the gateway pinned to CPU 0 and its hyper-thread
 #       sibling left idle, the driver and the upstream on the other cores;
-#       light clients alone at rising rates, then next to one heavy client,
-#       then under a CPU quota of 50 %.
+#       light clients alone at rising rates, then next to clients holding a
+#       hand-written block, next to one heavy client, then under a CPU quota
+#       of 50 %.
 #     - runs one after the other: parallel runs would load each other.
 #
 # Usage tips:
@@ -53,8 +55,12 @@ core_quota quota_100 100 --cases light,budget,two_blocks --threads 1,2,4 --calls
 core_quota quota_50 50 --cases light,budget,two_blocks --threads 1,2 --calls 30
 
 service light_50 --client light:50
+service light_160 --client light:160
 service light_200 --client light:200
 service light_400 --client light:400
+service light_50_bomb_1 --client light:50 --client bomb:1
+service light_50_bomb_3 --client light:50 --client bomb:3
+service light_50_join_bomb_1 --client light:50 --client join_bomb:1
 service light_50_two_blocks_20 --client light:50 --client two_blocks:20
 service light_50_quota_50 --client light:50 --cpu-quota 50
 service light_50_budget_20_quota_50 --client light:50 --client budget:20 --cpu-quota 50

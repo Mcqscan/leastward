@@ -1,0 +1,19 @@
+{
+  "name": "hand_written_check_appended",
+  "input": {
+    "token": "EpEDCqYCCgtsdzpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2NoZW1hCgF0CgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgDIgkKBwiACBICEAMiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIYIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnMigKJgoCCBsSBwgFEgMIhwgaFwoFCgMIhwgKCAoGIICcuNgGCgQaAggCMhAKDgoCCBsSCAiICBIDGIkIEiQIABIgaiuUYjV_JmIJ2qiEFlvhqgItwWPST7Csrj8pCfyATJEaQGSiZQaMPp2UyhddCHBVhp4rfNcApizVysE37lyKqU8Vyog6IUQeIjCa6Cc_vU_AkmZNCUmkKqZ8tl049sZZVgYafAoSGAMyDgoMCgIIGxoGCgQKAjABEiQIABIgtfdoxJsYFeCzZTK84AeLTX0sjA50cBx-nXW6H3LoQsgaQJO3MZ899PwvTVvQSd8TfegVAeC6VDzGLTH28MSbcZJvclOL3u3QfuemsF2p1hBmGiwIwnpa-uvwIRybt_ZIiw4iIgogVywpOvFn-RectWZqOtn0jMi-ZT3yVYd8eCm3BzQJocc=",
+    "blocks": [
+      "lw:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
+      "check if true;\n"
+    ],
+    "operation": "verify_token",
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp"
+  },
+  "expected": {
+    "outcome": "token_error",
+    "class": "unrecognized_lw_block",
+    "reason": "token block 1 was not written by a Leastward compiler; get a new token"
+  },
+  "notes": "A check no compiler writes, in an appended block: a token error naming the block, though it costs nothing. Holders attenuate with a compiler."
+}

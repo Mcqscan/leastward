@@ -1,0 +1,19 @@
+{
+  "name": "expired_and_rule_appended",
+  "input": {
+    "token": "EpEDCqYCCgtsdzpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2NoZW1hCgF0CgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgDIgkKBwiACBICEAMiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIYIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnMigKJgoCCBsSBwgFEgMIhwgaFwoFCgMIhwgKCAoGIICcuNgGCgQaAggCMhAKDgoCCBsSCAiICBIDGIkIEiQIABIghThFmQmsfZ6g-dctMCBW1_MepmPnv3lJCNgsZct7OuIaQICz6RzsSqZUG4QnBDqd3Orm6t51C-kg_zpk-P8m60QaUkxRuU6S-BIu0HyiKOKkXSBA55CrGegtPIqJuJH2ZAAaogEKOAoBYgoBeAoHbWNwOmFyZwoGYW1vdW50GAMqHQoICIoIEgMIiwgSEQiMCBIHSgUKAxiNCBIDCIsIEiQIABIg-Iogpea19cTMX09BsshoHx62c9JsOsFXqRedMD6izP8aQDc-vx-fiwx28OomM_XijL0Q6GnWhCYipCeSIumSOXGKDvRFcOy6OH19aV6J1ab2PxFhlxPLChPvakfYx62Q_gsiIgoguQPQ_me48LuGnGBSLXU5pAshQnrw_6onXxZcBG7_xT8=",
+    "blocks": [
+      "lw:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
+      "b($x) <- mcp:arg([\"amount\"], $x);\n"
+    ],
+    "operation": "verify_token",
+    "time": "2027-01-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp"
+  },
+  "expected": {
+    "outcome": "token_error",
+    "class": "too_costly",
+    "reason": "the token's checks are too costly to evaluate; the token cannot be used"
+  },
+  "notes": "Rules are refused before the expiry is checked."
+}

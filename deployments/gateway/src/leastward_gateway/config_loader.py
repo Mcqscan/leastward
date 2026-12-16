@@ -9,7 +9,7 @@ Implementation details:
     - JSON file:
         {"public_base_url": "https://gateway.example.com",
          "authorization_server": "https://issuer.example.com",
-         "authorizer_max_time_ms": 20,
+         "authorizer_max_time_ms": 200,
          "listing_constraint_description": true,
          "listing_constraint_keywords": true,
          "listing_constraint_description_max_length": 600,
@@ -46,12 +46,12 @@ Implementation details:
       9728). Clients compare it byte for byte with the authorization
       server's metadata, so the same canonical form is required. Its
       signing keys still need an entry in `issuers`.
-    - `authorizer_max_time_ms` (optional, default 20, from
+    - `authorizer_max_time_ms` (optional, default 200, from
       `leastward.tool_schema.AUTHORIZER_MAX_TIME`): time limit of one
       authorization (a call, or one tool of a listing), a positive integer
       of milliseconds. Authorization runs on the event loop, so it pauses
-      every other request meanwhile; a call that reaches it is refused
-      (section 7.5 of the profile). Loaded as
+      every other request meanwhile; a request that reaches it gets HTTP
+      503, the host being too busy (section 7.5 of the profile). Loaded as
       `GatewayConfig.authorizer_max_time` (a `timedelta`).
     - constraint-aware listing (`leastward.resource_server.listing`), for
       every server: `listing_constraint_description` (optional boolean,

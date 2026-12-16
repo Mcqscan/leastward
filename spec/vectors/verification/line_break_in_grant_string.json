@@ -11,8 +11,8 @@
   },
   "expected": {
     "outcome": "token_error",
-    "class": "reserved_predicate",
-    "reason": "token grant states mcp:tool, which only a server may; get a new token"
+    "class": "unrecognized_lw_block",
+    "reason": "token block 0 was not written by a Leastward compiler; get a new token"
   },
-  "notes": "A string holding a line break renders as two lines, the second starting with mcp:tool: verification reads the rendered text, so the token is refused. Only the block's writer can cause it; the compiler refuses line breaks in strings."
+  "notes": "A string holding a line break could render as two statements: a block whose symbols hold a line break or a quote is not compiler output, whatever its text (the compiler refuses both in strings)."
 }

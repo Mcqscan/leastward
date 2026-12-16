@@ -1,9 +1,14 @@
 """Core-level load test: `decide_call` in parallel threads on a loaded host.
 
-Measures, without network or event loop, how often the core refuses a call its
-token allows once the host is busy, and how far wall time drifts from CPU time.
+Measures, without network or event loop, how often the core stops a call its
+token allows once the host is busy, how far wall time drifts from CPU time,
+and what a token verification refuses costs.
 
 Implementation details:
+    - each case's token is verified once (`rs.verify_token`), as a server
+      verifies a request's token; a token verification refuses (the cases
+      with a hand-written block) is loaded the same way, its threads
+      calling `verify_token`, the outcome its rejection class.
     - `--burners` busy processes run for the whole test (`machine.burners`);
       CPU quotas and pinning come from outside: `systemd-run --user
       --scope -p CPUQuota=...`, `taskset -c ...`, recorded in the metadata.
@@ -26,12 +31,13 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from pathlib import Path
 
-from leastward.biscuit import Biscuit, KeyPair
+from leastward.biscuit import KeyPair
 from leastward.resource_server import resource_server as rs
 
 from leastward_load import machine, report
 from leastward_load.cases import (
     CASE_NAME_LIST,
+    ROOT_KEY_ID,
     SCHEMA,
     SERVER_NAME,
     TOOL_NAME,
@@ -39,21 +45,47 @@ from leastward_load.cases import (
 )
 
 RESOURCE_URI = "http://127.0.0.1:8400/mail/mcp"
+DEFAULT_MAX_TIME_MS = 200
 
 
-def run_threads(token, arguments_dict, thread_count, call_count, max_time):
-    """Run `decide_call` in `thread_count` threads at once.
+def _get_issuer_by_key_id_dict(key_pair):
+    return {ROOT_KEY_ID: rs.TrustedIssuer("load", ROOT_KEY_ID, key_pair.public_key,
+                                          frozenset({SERVER_NAME}))}
 
-    All threads start together (`threading.Barrier`) and call `decide_call`
-    the way the gateway does (listing, then the call's authorization). Each
-    does `call_count` calls and records wall time (`perf_counter`), its own
-    CPU time (`thread_time`, which includes the core's Rust code: it runs
-    on the calling thread, without the GIL) and the denial cause (`None`
-    allowed, `limit` the time limit).
+
+def _make_decide(token, arguments_dict, max_time):
+    """Return a call of `decide_call` on a verified token, giving its cause."""
+    def decide():
+        return rs.decide_call(token, SERVER_NAME, TOOL_NAME, arguments_dict, SCHEMA,
+                              RESOURCE_URI, max_time).cause
+    return decide
+
+
+def _make_verify(text, issuer_by_key_id_dict):
+    """Return a call of `verify_token` on a token it refuses, giving the class."""
+    def verify():
+        try:
+            rs.verify_token(text, issuer_by_key_id_dict, SERVER_NAME, RESOURCE_URI)
+        except rs.TokenError as error:
+            return error.rejection_class
+        raise RuntimeError("token accepted")
+    return verify
+
+
+def run_threads(function, thread_count, call_count):
+    """Run `function` in `thread_count` threads at once.
+
+    All threads start together (`threading.Barrier`). Each does
+    `call_count` calls and records wall time (`perf_counter`), its own CPU
+    time (`thread_time`, which includes the core's Rust code: it runs on
+    the calling thread, without the GIL) and the outcome the function
+    returns: for `decide_call` the denial cause (`None` allowed, `limit`
+    the time limit, `cost` the cost of the call or the step limit), for
+    `verify_token` the rejection class.
 
     Returns:
         list[tuple[float, float, str | None]]: Wall seconds, CPU seconds
-        and denial cause of every call.
+        and outcome of every call.
     """
     barrier = threading.Barrier(thread_count)
 
@@ -63,10 +95,9 @@ def run_threads(token, arguments_dict, thread_count, call_count, max_time):
         for _ in range(call_count):
             wall_start = time.perf_counter()
             cpu_start = time.thread_time()
-            decision = rs.decide_call(token, SERVER_NAME, TOOL_NAME, arguments_dict, SCHEMA,
-                                      RESOURCE_URI, max_time)
+            outcome = function()
             sample_list.append((time.perf_counter() - wall_start,
-                                time.thread_time() - cpu_start, decision.cause))
+                                time.thread_time() - cpu_start, outcome))
         return sample_list
 
     with ThreadPoolExecutor(thread_count) as executor:
@@ -94,21 +125,27 @@ def summarise(case_name, thread_count, sample_list):
 def run(case_name_list, thread_count_list, call_count, burner_count, max_time_ms):
     """Run every case at every thread count; return the rows.
 
-    Each case is built once and verified once (`Biscuit.from_base64` with
-    the root key); threads share the verified token, as a server's requests
-    would share the work. The `burner_count` busy processes run for the
-    whole test.
+    Each case is built once and verified once (`rs.verify_token`); threads
+    share the verified token, as a server's requests would share the work.
+    A token verification refuses is loaded through `verify_token` itself.
+    The `burner_count` busy processes run for the whole test.
     """
     key_pair = KeyPair()
+    issuer_by_key_id_dict = _get_issuer_by_key_id_dict(key_pair)
     max_time = timedelta(milliseconds=max_time_ms)
     row_list = []
     with machine.burners(burner_count):
         for case_name in case_name_list:
             case = build_case(case_name, key_pair)
-            token = Biscuit.from_base64(case.token.to_base64(), key_pair.public_key)
+            try:
+                token, _ = rs.verify_token(case.text, issuer_by_key_id_dict, SERVER_NAME,
+                                           RESOURCE_URI)
+                function = _make_decide(token, case.arguments_dict, max_time)
+            except rs.TokenError:
+                function = _make_verify(case.text, issuer_by_key_id_dict)
+
             for thread_count in thread_count_list:
-                sample_list = run_threads(token, case.arguments_dict, thread_count, call_count,
-                                          max_time)
+                sample_list = run_threads(function, thread_count, call_count)
                 row_list.append(summarise(case_name, thread_count, sample_list))
 
     return row_list
@@ -126,7 +163,8 @@ def main():
                         help="comma-separated thread counts")
     parser.add_argument("--calls", type=int, default=50, help="calls per thread")
     parser.add_argument("--burners", type=int, default=0, help="busy background processes")
-    parser.add_argument("--max-time-ms", type=int, default=20, help="authorizer time limit")
+    parser.add_argument("--max-time-ms", type=int, default=DEFAULT_MAX_TIME_MS,
+                        help="authorizer time limit")
     parser.add_argument("--machine", default="unnamed", help="name of the machine")
     parser.add_argument("--output", type=Path, help="JSON file to write")
     argument_namespace = parser.parse_args()

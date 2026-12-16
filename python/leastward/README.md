@@ -188,7 +188,8 @@ token = Biscuit.from_bytes(compression.decompress_token(text),
 
 `decompress_token` raises `compression.TokenCompressionError` (a
 `ValueError`) for an unknown version, bad base64, a corrupt stream, or a
-stream that decompresses past 1 MiB. `rs.verify_token` reads both forms.
+stream that decompresses past 128 KiB. `rs.verify_token` reads both forms, and
+refuses a plain token past 128 KiB as malformed too.
 
 ### Server: authorize a call
 
@@ -223,7 +224,7 @@ Optional arguments:
 - `min_compiler_version`: the oldest compiler version accepted, default
   `ts.MIN_COMPILER_VERSION`.
 - `max_time`: time limit of the authorization (`timedelta`), default
-  `ts.AUTHORIZER_MAX_TIME` (20 ms). The authorization runs without the
+  `ts.AUTHORIZER_MAX_TIME` (200 ms). The authorization runs without the
   GIL, so other threads go on meanwhile. It also stops after 100,000
   Datalog steps, whatever the time (profile section 7.5).
 
@@ -259,10 +260,12 @@ rs.get_user(token)                                              # "alice"
 ```
 
 `verify_token` raises `TokenError` (answer 401), and so do listings and calls
-once the token expired. A token holding an expression of more than
-`rs.MAX_EXPRESSION_OPS` (128) operations, closure bodies included, is refused
-before any of its checks is evaluated (`rs.TOO_COSTLY_TEXT`, class
-`too_costly`); the compiler writes at most 23. `verify_authorization` reads
+once the token expired. A token holding a rule, an expression of more than
+`rs.MAX_EXPRESSION_OPS` (128) operations, closure bodies included, or more
+than `rs.MAX_TOKEN_SYMBOLS` (4,096) symbols over its blocks is refused before
+any of its checks is evaluated (`rs.TOO_COSTLY_TEXT`, class `too_costly`); the
+compiler writes no rule, expressions of at most 23 operations, and about 2,100
+symbols for a grant of 2048 tools. `verify_authorization` reads
 the token from the request's `Authorization` headers first
 (`MissingTokenError` without one).
 Validating arguments against the `inputSchema` is optional: the projection
@@ -357,7 +360,7 @@ authorization = ServerAuthorization(
     "https://notes.example/mcp",   # canonical URI of the endpoint
     "https://issuer.example",      # authorization server, in the metadata
     {1: TrustedIssuer("issuer", 1, issuer_public_key, frozenset({"notes"}))})
-    # authorizer_max_time=timedelta(...): optional, default 20 ms
+    # authorizer_max_time=timedelta(...): optional, default 200 ms
     # listing_constraint_description, listing_constraint_keywords (True),
     # listing_constraint_description_max_length (600): constraint-aware listing
     # audit_sink, audit_arguments, audit_fail_closed: audit events, see below
@@ -767,8 +770,9 @@ profile, sections 2.4, 2.5 and 4.3.
 - **Syntactic checks only.** Constraints that need a value derived from the
   argument (an IP in a range, a resolved host or path) are not available.
 - **One or many.** Arguments typed `string | string[]` cannot be constrained.
-- **Hand-written blocks.** The cost budget applies to blocks the framework
-  compiles; a holder's hand-written block is bounded only by `max_time`.
+- **Hand-written blocks.** Verification refuses them
+  (`unrecognized_lw_block`): what they cost to evaluate has no bound.
+  Holders attenuate with `compile_caveat_block`.
 - **No OR across arguments.** Constraints in one policy are always combined
   with AND.
 - **Whole seconds.** Date-time arguments are compared in whole seconds;

@@ -11,7 +11,9 @@
     "resource": "https://mcp.example.com/mcp"
   },
   "expected": {
-    "outcome": "verified"
+    "outcome": "token_error",
+    "class": "unrecognized_lw_block",
+    "reason": "token block 1 was not written by a Leastward compiler; get a new token"
   },
-  "notes": "A time check in another shape (strict comparison) that fails is not an expiry: verification passes, and calls are denied by the check."
+  "notes": "A time check in another shape (strict comparison) that fails is not an expiry: the token is refused as holding a block that is not compiler output."
 }

@@ -66,7 +66,7 @@ Use [example config](gateway_config_example.json):
 {
   "public_base_url": "https://gateway.example.com",
   "authorization_server": "https://issuer.example.com",
-  "authorizer_max_time_ms": 20,
+  "authorizer_max_time_ms": 200,
   "listing_constraint_description": true,
   "listing_constraint_keywords": true,
   "listing_constraint_description_max_length": 600,
@@ -119,12 +119,15 @@ Use [example config](gateway_config_example.json):
   server's metadata, so it must be canonical too. Its signing keys still
   need an entry in `issuers`.
 - **Authorizer time limit.** `authorizer_max_time_ms` (optional, positive
-  integer, default 20) stops each token evaluation (listing, call,
-  passthrough) after this time and refuses. Biscuit holds the GIL while it
-  evaluates, so a slow evaluation pauses every request of the process:
-  blocks compiled by the framework stay within about 10 ms, but a holder's
-  hand-written block can use the whole limit on each call. Raise it only if
-  legitimate calls are refused with "time limit reached".
+  integer, default 200) stops each token evaluation (listing, call,
+  passthrough) after this time and answers HTTP 503 with JSON-RPC error
+  `-32603` ("the server is too busy to authorize this call; try again
+  later"): a safety net for a busy host, not a refusal. What bounds the
+  work is deterministic: the step limit, and the cost of a call against
+  the token's pattern checks (a call past it is refused, "send fewer items
+  per call"). Tokens hold only blocks a Leastward compiler writes, so an
+  authorization stays within about 20 ms on an idle host; Biscuit holds
+  the GIL while it evaluates, so it pauses every request of the process.
 - **Constraint-aware listing.** `tools/list` shows the token's constraints,
   so the model's first call fits them instead of learning them from a
   refusal. `listing_constraint_description` (optional, default `true`)
@@ -388,7 +391,8 @@ Responses:
 | malformed, unknown `root_key_id`, bad signature, issuer not trusted for the server, expired (any method) | HTTP 401, `WWW-Authenticate: Bearer resource_metadata="<url>", error="invalid_token"` |
 | tool not granted by the token's first block, removed by attenuation, or unknown | JSON-RPC error `-32602` (unknown tool) |
 | arguments do not match the tool's `inputSchema`              | tool result, `isError: true`           |
-| arguments or date fail the token's checks                    | tool result, `isError: true`           |
+| arguments or date fail the token's checks, or are too costly for them | tool result, `isError: true` |
+| authorization stopped at `authorizer_max_time_ms` (busy host) | HTTP 503, JSON-RPC error `-32603`     |
 | non-tool method without `passthrough`, or with a token listing no tool of the server | HTTP 404, JSON-RPC error `-32601` |
 | server unreachable or rejecting the gateway's credentials    | HTTP 502                               |
 
@@ -398,8 +402,8 @@ line per failed check, naming its block and what the argument must be, e.g.
 one bare email address in example.com; send one bare address per item or
 argument, e.g. name@example.com``. Checks the framework does not compile are
 quoted as Datalog; any holder can read the token's checks anyway. A call
-that reaches `authorizer_max_time_ms` is told to send fewer items. Embedded
-servers give the same reasons. A tool the token does not grant gets
+whose values make the token's checks too costly is told to send fewer
+items. Embedded servers give the same reasons. A tool the token does not grant gets
 `-32602`, as it is also missing from `tools/list`.
 
 Tokens must carry the compiler version the issuer writes (`lw:compiler`),
@@ -408,8 +412,9 @@ gateway's projection version and bind their tools to their schemas in one
 check). A token of an
 older compiler gets 401 with `error_description="token compiled by an
 outdated issuer; get a new token"`, so clients get new ones. A token holding
-an expression of more than 128 operations (`MAX_EXPRESSION_OPS`; the
-compiler writes at most 23) gets 401 with `error_description="the token's
+a rule, an expression of more than 128 operations (`MAX_EXPRESSION_OPS`; the
+compiler writes at most 23) or more than 4,096 symbols over its blocks
+(`MAX_TOKEN_SYMBOLS`) gets 401 with `error_description="the token's
 checks are too costly to evaluate; the token cannot be used"`.
 
 Tokens are bound to the schema of each tool they name, as the gateway caches
