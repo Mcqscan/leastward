@@ -11,8 +11,8 @@
   },
   "expected": {
     "outcome": "token_error",
-    "class": "reserved_predicate",
-    "reason": "token grant states lw:ledger, which only a server may; get a new token"
+    "class": "unrecognized_lw_block",
+    "reason": "token block 0 was not written by a Leastward compiler; get a new token"
   },
-  "notes": "An authority block stating lw:ledger would pass the presence check of every budget at an authorizer that keeps no ledger: a token error."
+  "notes": "An authority block stating lw:ledger, which would pass the presence check of every budget at an authorizer that keeps no ledger: a fact no issuer writes, so the block is not compiler output, a token error."
 }

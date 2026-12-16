@@ -102,6 +102,12 @@ def _append_raw_block(token_b64, public_key, block_source):
     return token.append(BlockBuilder(block_source)).to_base64()
 
 
+def _read_token(token_b64, key_pair):
+    """Read a token without verifying it: authorization stays defined on blocks
+    verification refuses as not compiler output."""
+    return Biscuit.from_base64(token_b64, key_pair.public_key)
+
+
 def _past():
     return datetime.now(tz=UTC) - timedelta(minutes=1)
 
@@ -227,7 +233,7 @@ def test_granted_tools_come_from_authority_block_only(make_token, issuer_key_pai
                                                       issuer_by_key_id_dict):
     token_b64 = _append_raw_block(make_token([QUERY_POLICY]), issuer_key_pair.public_key,
                                   'right("orders", "delete_orders");')
-    token, _ = rs.verify_token(token_b64, issuer_by_key_id_dict, "orders")
+    token = _read_token(token_b64, issuer_key_pair)
 
     assert rs.get_granted_tool_set(token, "orders") == {"query_orders"}
     assert rs.get_granted_tool_set(token, "billing") == set()
@@ -288,8 +294,11 @@ def test_catalog_facts_of_appended_blocks_do_not_count(make_token, issuer_key_pa
                                                        issuer_by_key_id_dict):
     token_b64 = _append_raw_block(make_token([QUERY_POLICY]), issuer_key_pair.public_key,
                                   'catalog("orders"); catalog_index(true);')
-    token, issuer = rs.verify_token(token_b64, issuer_by_key_id_dict, "orders")
+    with pytest.raises(rs.TokenError) as raised:
+        rs.verify_token(token_b64, issuer_by_key_id_dict, "orders")
+    assert raised.value.rejection_class == rs.UNRECOGNIZED_LW_BLOCK
 
+    token, issuer = _read_token(token_b64, issuer_key_pair), issuer_by_key_id_dict[1]
     assert not rs.has_catalog_access(token, issuer, "orders")
     assert not rs.has_catalog_index_access(token, issuer)
 
@@ -302,7 +311,7 @@ def test_get_user_reads_authority_block_only(make_token, issuer_key_pair,
 
     token_b64 = _append_raw_block(make_token([QUERY_POLICY]), issuer_key_pair.public_key,
                                   'user("mallory");')
-    token, _ = rs.verify_token(token_b64, issuer_by_key_id_dict, "orders")
+    token = _read_token(token_b64, issuer_key_pair)
     assert rs.get_user(token) is None
 
 
@@ -357,6 +366,26 @@ def test_authorize_call_rejects_unprojectable_argument(make_token, issuer_by_key
                           {"customer": "alice", "amount": 1e-9}, QUERY_SCHEMA, RESOURCE_URI)
 
 
+def test_call_past_the_cost_bound_is_denied(make_token, issuer_by_key_id_dict,
+                                            issuer_key_pair):
+    policy = cv.ToolPolicy(server="orders", tool="delete_orders",
+                           constraints=[cv.NamePrefix(path=["customer"], prefix="c-")])
+    token_b64 = make_token([policy])
+    verified, _ = rs.verify_token(token_b64, issuer_by_key_id_dict, "orders")
+
+    # 2 per byte of the pattern's input: 1.1 MB is past the bound alone
+    for token in [verified, _read_token(token_b64, issuer_key_pair)]:
+        decision = rs.decide_call(token, "orders", "delete_orders",
+                                  {"customer": "c-" + "a" * 1_100_000}, DELETE_SCHEMA,
+                                  RESOURCE_URI)
+        assert decision.cause == rs.COST
+        assert decision.reason == rs.COST_REASON
+        decision = rs.decide_call(token, "orders", "delete_orders",
+                                  {"customer": "c-" + "a" * 100_000}, DELETE_SCHEMA,
+                                  RESOURCE_URI)
+        assert decision.is_allowed
+
+
 def test_authorize_call_on_expired_token_is_token_error(make_token, issuer_key_pair):
     token = Biscuit.from_base64(make_token([QUERY_POLICY], expires_at=_past()),
                                 issuer_key_pair.public_key)
@@ -396,7 +425,7 @@ def test_reason_quotes_unrecognized_checks(make_token, issuer_by_key_id_dict,
                                            issuer_key_pair):
     token_b64 = _append_raw_block(make_token([QUERY_POLICY]), issuer_key_pair.public_key,
                                   'check if mcp:arg(["customer"], "bob")')
-    token, _ = rs.verify_token(token_b64, issuer_by_key_id_dict, "orders")
+    token = _read_token(token_b64, issuer_key_pair)
 
     assert _get_denial_reason(token, "query_orders", {"customer": "alice"}) == (
         'attenuation block 1: this check failed: "check if mcp:arg([\\"customer\\"], '
@@ -413,7 +442,7 @@ def test_reason_quotes_a_check_holding_a_date_naming_no_instant(make_token,
         'check if mcp:server($s), mcp:tool($t), ($s != "orders" || $t != "query_orders") '
         'or mcp:arg(["customer"], $v), {"a\\", 2026-13-01T00:00:00Z, \\"b"}.contains($v) '
         "or mcp:listing(true)")
-    token, _ = rs.verify_token(token_b64, issuer_by_key_id_dict, "orders")
+    token = _read_token(token_b64, issuer_key_pair)
 
     reason = _get_denial_reason(token, "query_orders", {"customer": "alice"})
     assert reason.startswith('attenuation block 1: this check failed: "check if mcp:server(')
@@ -440,7 +469,7 @@ def test_reason_of_removed_and_ungranted_tools(make_token, issuer_by_key_id_dict
 
 def test_reason_of_server_check(issuer_key_pair, issuer_by_key_id_dict):
     token_b64 = _make_raw_token(issuer_key_pair, 'right("orders", "query_orders");')
-    token, _ = rs.verify_token(token_b64, issuer_by_key_id_dict, "orders")
+    token = _read_token(token_b64, issuer_key_pair)
     assert _get_denial_reason(token, "query_orders", {"customer": "alice"}) == (
         "server: the token was compiled by an outdated issuer; get a new token")
 
@@ -481,8 +510,7 @@ def test_reason_at_the_time_limit(make_token, issuer_by_key_id_dict):
     token, _ = rs.verify_token(make_token([QUERY_POLICY]), issuer_by_key_id_dict, "orders")
     reason = _get_denial_reason(token, "query_orders", {"customer": "alice"},
                                 max_time=timedelta(microseconds=1))
-    assert reason == ("the call is too large for the token's checks (time limit reached); "
-                      "send fewer items per call")
+    assert reason == "the server is too busy to authorize this call; try again later"
 
 
 def test_listing_stopped_at_the_time_limit_is_no_unknown_tool(make_token,
@@ -502,7 +530,7 @@ def test_reason_of_a_check_holding_an_error_text(make_token, issuer_by_key_id_di
     # is no limit and no evaluation error
     token_b64 = _append_raw_block(make_token([QUERY_POLICY]), issuer_key_pair.public_key,
                                   f'check if mcp:tool("{text}") or mcp:listing(true)')
-    token, _ = rs.verify_token(token_b64, issuer_by_key_id_dict, "orders")
+    token = _read_token(token_b64, issuer_key_pair)
     with pytest.raises(rs.CallDeniedError) as error_info:
         rs.authorize_call(token, "orders", "query_orders", {"customer": "alice"},
                           QUERY_SCHEMA, RESOURCE_URI)
@@ -514,8 +542,10 @@ def test_reason_of_a_check_holding_an_error_text(make_token, issuer_by_key_id_di
 
 def test_listing_uses_the_time_limit(make_token, issuer_by_key_id_dict):
     token, _ = rs.verify_token(make_token([QUERY_POLICY]), issuer_by_key_id_dict, "orders")
-    assert rs.get_listed_tool_set(token, "orders", ORDERS_TOOL_LIST, RESOURCE_URI,
-                                  max_time=timedelta(microseconds=1)) == set()
+    # stopped at the limit: the host is busy, no listing is answered
+    with pytest.raises(rs.ServerBusyError, match="too busy"):
+        rs.get_listed_tool_set(token, "orders", ORDERS_TOOL_LIST, RESOURCE_URI,
+                               max_time=timedelta(microseconds=1))
     assert rs.get_listed_tool_set(token, "orders", ORDERS_TOOL_LIST, RESOURCE_URI) == {
         "query_orders"}
 
@@ -554,7 +584,7 @@ def test_parallel_decisions_on_one_token_match_serial_ones(make_token, issuer_by
     assert len({result[:2] for result in serial_list}) == len(call_list)
 
     # the core runs without the GIL: the threads authorize on one token at
-    # once; the 20 ms time limit is far above these checks' cost
+    # once; the 200 ms time limit is far above these checks' cost
     with ThreadPoolExecutor(max_workers=8) as executor:
         parallel_list = list(executor.map(decide, range(40 * len(call_list))))
     assert parallel_list == serial_list * 40

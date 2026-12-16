@@ -12,7 +12,8 @@ use leastward::errors::{ProjectionCode, ProjectionError};
 use leastward::json::Value;
 use leastward::listing::{self, ListingOptions};
 use leastward::resource_server::{
-    self as rs, CallDenied, FailedCheck, ResourceError, TrustedIssuer, NOT_JSON_REASON,
+    self as rs, CallDenied, FailedCheck, ResourceError, TrustedIssuer, VerifiedToken,
+    NOT_JSON_REASON,
 };
 use leastward_python_macros::catch_panics;
 use pyo3::prelude::*;
@@ -129,7 +130,7 @@ fn resource_error(
             if error.is_missing() {
                 return new_error(py, "MissingTokenError", (error.message.as_str(),));
             }
-            let token = error.token.map(|token| PyBiscuit(*token));
+            let token = error.token.map(|token| PyBiscuit::new(*token));
             let issuer = error
                 .issuer
                 .and_then(|index| issuer_object_list.get(index).cloned());
@@ -153,16 +154,20 @@ fn resource_error(
             &error.to_string(),
         ),
         ResourceError::Biscuit(error) => authorization_error(py, error),
+        ResourceError::Busy => new_error(py, "ServerBusyError", (rs::LIMIT_REASON,)),
     }
 }
 
 fn verified<'py>(
-    result: Result<(biscuit_auth::Biscuit, usize), ResourceError>,
+    result: Result<VerifiedToken, ResourceError>,
     py: Python<'py>,
     issuer_object_list: &[Bound<'py, PyAny>],
 ) -> PyResult<(PyBiscuit, Bound<'py, PyAny>)> {
     match result {
-        Ok((token, index)) => Ok((PyBiscuit(token), issuer_object_list[index].clone())),
+        Ok(verified) => Ok((
+            PyBiscuit(verified.token, Some(verified.pattern_check_list.into())),
+            issuer_object_list[verified.issuer].clone(),
+        )),
         Err(error) => Err(resource_error(py, error, issuer_object_list)),
     }
 }
@@ -426,10 +431,12 @@ fn rs_authorize_call<'py>(
     };
     let schema = json_from_py(schema_dict)?;
     let now = now_from_py(now)?;
+    let pattern_check_list = token.1.as_deref();
     let token = &token.0;
     py.detach(|| {
         rs::authorize_call(
             token,
+            pattern_check_list,
             server_name,
             tool_name,
             &arguments,
@@ -661,12 +668,14 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("OUTDATED_COMPILER_TEXT", rs::OUTDATED_COMPILER_TEXT)?;
     module.add("EXPIRED_TEXT", rs::EXPIRED_TEXT)?;
     module.add("OTHER_AUDIENCE_TEXT", rs::OTHER_AUDIENCE_TEXT)?;
+    module.add("COST_REASON", rs::COST_REASON)?;
     module.add("LIMIT_REASON", rs::LIMIT_REASON)?;
     module.add("TYPE_ERROR_REASON", rs::TYPE_ERROR_REASON)?;
     module.add("NOT_JSON_REASON", rs::NOT_JSON_REASON)?;
-    module.add("RESERVED_PREDICATE_TEXT", rs::RESERVED_PREDICATE_TEXT)?;
+    module.add("UNRECOGNIZED_BLOCK_TEXT", rs::UNRECOGNIZED_BLOCK_TEXT)?;
     module.add("TOO_COSTLY_TEXT", rs::TOO_COSTLY_TEXT)?;
     module.add("MAX_EXPRESSION_OPS", rs::MAX_EXPRESSION_OPS)?;
+    module.add("MAX_TOKEN_SYMBOLS", rs::MAX_TOKEN_SYMBOLS)?;
     module.add(
         "LEDGER_UNAVAILABLE_REASON",
         leastward::budget::LEDGER_UNAVAILABLE_REASON,

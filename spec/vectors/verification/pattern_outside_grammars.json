@@ -1,0 +1,19 @@
+{
+  "name": "pattern_outside_grammars",
+  "input": {
+    "token": "EpEDCqYCCgtsdzpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2NoZW1hCgF0CgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgDIgkKBwiACBICEAMiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIYIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnMigKJgoCCBsSBwgFEgMIhwgaFwoFCgMIhwgKCAoGIICcuNgGCgQaAggCMhAKDgoCCBsSCAiICBIDGIkIEiQIABIgM_rfOVZIn3iyk9hqlgfLD8nfkw2jGQ08OCJXl8JRAQ4aQApMRbb752CxTQWjLXF0yni8O78rq3eNOB9NE_yvd96IR9ze6AKdP82QaJJpL-qu2c9wGS9k2DOXZAFJAp4THQ0augEKUAoHbWNwOmFyZwoJcmVjaXBpZW50Cgdcd3s1MDB9GAMyLwotCgIIGxIRCIoIEgdKBQoDGIsIEgMIhQgaFAoFCgMIhQgKBQoDGIwICgQaAggIEiQIABIg-KuUGAgHmmz-_XtG8ZBL3nmy9LrEzVZgA9NVu-ZJ4rUaQG55WJY3uu0_WIMVAKV7rIntO6Lk1t_GHAAdMpIPl6vT3Pe1GoIkOAICm4xieu3Cm9L6JZ6mN9XP9pQRaAsoLw0iIgogEGfTj51f5x80eeDhcdiCatN4FhcmoS6fXZ5KWTq_-7c=",
+    "blocks": [
+      "lw:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
+      "check if mcp:arg([\"recipient\"], $v), $v.matches(\"\\w{500}\");\n"
+    ],
+    "operation": "verify_token",
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp"
+  },
+  "expected": {
+    "outcome": "token_error",
+    "class": "unrecognized_lw_block",
+    "reason": "token block 1 was not written by a Leastward compiler; get a new token"
+  },
+  "notes": "A pattern no grammar of section 5.5 writes, seven bytes that take about 100 ms to compile: not compiler output, refused before any authorizer runs it."
+}

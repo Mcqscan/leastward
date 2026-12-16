@@ -86,3 +86,33 @@ def test_agentdojo_token_grants_real_tools_with_constraints():
     assert len({suite for suite, _, _ in tool_list[:4]}) == 4
     assert source.count("right(") == 16
     assert "mcp:arg(" in source
+
+
+@pytest.mark.parametrize("type_name", cases.INPUT_TYPE_NAME_LIST)
+@pytest.mark.parametrize("byte_count", [16, 4096])
+def test_input_case_sends_a_long_value_its_check_allows(type_name, byte_count):
+    case = cases.build_input_case(type_name, byte_count).build_token()
+
+    assert len(case.allowed_arguments["arg_0"]) >= byte_count
+    check_decisions(case)
+
+
+def test_long_domain_pattern_compiles_near_the_cost_limit():
+    model_cost = cases.get_call_model_cost(
+        cases.build_input_case("email_in_domain_500", 16), {"arg_0": "u@d3example3.com"})
+
+    assert 0.9 * cv.MAX_PATTERN_COST < model_cost < cv.MAX_PATTERN_COST
+
+
+@pytest.mark.parametrize("block_count, is_past_bound", [(2, False), (3, True)])
+def test_call_model_cost_matches_the_core(block_count, is_past_bound):
+    # blocks of email checks, each at the compiler's cost bound
+    case = cases.build_repeated_block_case(cases.TYPE_BY_NAME["email_in_domain"], 169,
+                                           block_count).build_token()
+    model_cost = cases.get_call_model_cost(case, case.allowed_arguments)
+    decision = rs.decide_call(case.token, cases.SERVER_NAME, case.tool_name,
+                              case.allowed_arguments, case.schema_dict, cases.RESOURCE_URI,
+                              now=cases.NOW)
+
+    assert (model_cost > cases.MAX_AUTHORIZATION_COST) == is_past_bound
+    assert (decision.cause == rs.COST) == is_past_bound

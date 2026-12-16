@@ -18,6 +18,14 @@ Implementation details:
       caveat block is compiled for its index in the token.
     - budget cases (`build_budget_case`) come in pairs, with and without
       budgets on the called tool, the rest of the token the same.
+    - input cases (`build_input_case`) send one string of a given length
+      under one pattern constraint (`INPUT_TYPE_NAME_LIST`), or unchecked
+      next to an `equals` check for the call's own cost per byte; the
+      longest pattern is `email_in_domain` on 500 domains with their
+      subdomains, near the compiler's `MAX_PATTERN_COST` alone.
+    - `get_call_model_cost` is the cost the core prices a call at before
+      authorizing it (section 7.5 of the profile), from the case's
+      policies and the call's values.
     - the grids repeat one shape (same schema, constraints and values on
       every tool or block), which DEFLATE compresses far better than a real
       grant. `build_agentdojo_token` is the realistic counterpart for
@@ -29,6 +37,8 @@ Usage tips:
     case = cases.build_constraint_case(cases.TYPE_BY_NAME["equals"], 8)
     token = case.token
     token = cases.build_agentdojo_token(16)
+    case = cases.build_input_case("email_in_domain", 1024).build_token()
+    cases.get_call_model_cost(case, case.allowed_arguments)
 """
 
 import json
@@ -171,6 +181,57 @@ ARRAY_TYPE_LIST = [
 TYPE_BY_NAME = {constraint_type.name: constraint_type
                 for constraint_type in VALUE_TYPE_LIST + PATTERN_TYPE_LIST + ARRAY_TYPE_LIST}
 
+# the core's cost of a call (section 7.5 of the profile), in hundredths of a
+# µs: per byte of a value a pattern reads, and the most a call may cost
+INPUT_BYTE_COST = 2
+MAX_AUTHORIZATION_COST = 21 * cv.MAX_PATTERN_COST // 10
+
+LONG_DOMAIN_COUNT = 500
+LONG_DOMAIN_LIST = [f"d{index}example{index}.com" for index in range(LONG_DOMAIN_COUNT)]
+INPUT_TYPE_NAME_LIST = ["unchecked", "email_in_domain", "url_host_in", "path_beneath",
+                        "name_prefix", "email_in_domain_500"]
+
+
+def _repeat_to(unit, byte_count):
+    """Return `unit` repeated to at least byte_count bytes."""
+    return unit * (-(-byte_count // len(unit)))
+
+
+def _make_long_host(byte_count):
+    """Return labels of the long domain list, joined, of at least byte_count bytes."""
+    label_list, length, index = [], 0, 0
+    while length < byte_count:
+        label = f"d{index}example{index}."
+        label_list.append(label)
+        length += len(label)
+        index = (index + 7) % LONG_DOMAIN_COUNT
+    return "".join(label_list)
+
+
+def _make_input_constraint(type_name):
+    """Return the constraint of an input case on `arg_0`."""
+    path = ["arg_0"]
+    if type_name == "email_in_domain_500":
+        return cv.EmailInDomain(path=path, domains=LONG_DOMAIN_LIST, include_subdomains=True)
+    return TYPE_BY_NAME[type_name].make_constraint(path)
+
+
+def make_input_value(type_name, byte_count):
+    """Return a value of about byte_count bytes that the input case's check allows."""
+    if type_name == "unchecked":
+        return _repeat_to("a", byte_count)
+    if type_name == "email_in_domain":
+        return _repeat_to("a.b", byte_count) + "@example.com"
+    if type_name == "url_host_in":
+        return "https://example.com/" + _repeat_to("a", byte_count)
+    if type_name == "path_beneath":
+        return "/srv/data" + _repeat_to("/ab.c", byte_count)
+    if type_name == "name_prefix":
+        return "reports/" + _repeat_to("ab/", byte_count) + "q3.csv"
+    if type_name == "email_in_domain_500":
+        return "u@" + _make_long_host(byte_count) + "d3example3.com"
+    raise ValueError(f"unknown input type {type_name!r}")
+
 
 @dataclass
 class Case:
@@ -186,6 +247,9 @@ class Case:
         caveat_policy_list_list (list[list[ToolPolicy]]): Policies of each
             caveat block, in order.
         token (Biscuit | None): The signed token, set by `build_token`.
+        verified_token (Biscuit | None): The token as `rs.verify_token`
+            returns it, carrying its pattern checks, as servers pass it to
+            `rs.decide_call` and `rs.authorize_call`; set by `verify_token`.
     """
 
     tool_name: str
@@ -196,6 +260,7 @@ class Case:
     schema_by_tool_dict: dict
     caveat_policy_list_list: list = field(default_factory=list)
     token: object = None
+    verified_token: object = None
 
     def build_token(self):
         """Sign the token of the case, as the issuer does, and append its caveats.
@@ -207,7 +272,16 @@ class Case:
         """
         self.token = build_token(self.policy_list, self.schema_by_tool_dict,
                                  self.caveat_policy_list_list)
+        self.verified_token = None
         return self
+
+    def verify_token(self):
+        """Return the built token as `rs.verify_token` returns it, verifying it once."""
+        if self.verified_token is None:
+            self.verified_token, _ = rs.verify_token(self.token.to_base64(),
+                                                     ISSUER_BY_KEY_ID_DICT, SERVER_NAME,
+                                                     RESOURCE_URI, NOW)
+        return self.verified_token
 
 
 def build_grant_builder(policy_list, schema_by_tool_dict):
@@ -294,6 +368,86 @@ def build_array_case(constraint_type, array_count, item_count):
     return Case(tool_name, schema_dict, allowed_dict, denied_dict,
                 [cv.ToolPolicy(server=SERVER_NAME, tool=tool_name, constraints=constraint_list)],
                 {(SERVER_NAME, tool_name): schema_dict})
+
+
+def build_input_case(type_name, byte_count):
+    """Return the case of one string of about byte_count bytes under one check.
+
+    `unchecked` sends the string in `arg_0` with no check on it, and an
+    `equals` check on `arg_1`: what the call costs per byte without any
+    pattern reading it. The denied call fails the check with a short value.
+    """
+    tool_name = "tool_0"
+    value = make_input_value(type_name, byte_count)
+    if type_name == "unchecked":
+        schema_dict = _make_schema([STRING_SCHEMA, STRING_SCHEMA])
+        constraint_list = [cv.Equals(path=["arg_1"], value="alpha")]
+        allowed_dict = {"arg_0": value, "arg_1": "alpha"}
+        denied_dict = {"arg_0": value, "arg_1": "beta"}
+    else:
+        schema_dict = _make_schema([STRING_SCHEMA])
+        constraint_list = [_make_input_constraint(type_name)]
+        allowed_dict = {"arg_0": value}
+        denied_dict = {"arg_0": "x"}
+
+    return Case(tool_name, schema_dict, allowed_dict, denied_dict,
+                [cv.ToolPolicy(server=SERVER_NAME, tool=tool_name, constraints=constraint_list)],
+                {(SERVER_NAME, tool_name): schema_dict})
+
+
+def build_repeated_block_case(constraint_type, constraint_count, block_count):
+    """Return `build_constraint_case`'s case, its policy repeated in caveat blocks.
+
+    `block_count` blocks in all, each the same policy: a holder narrowing
+    the grant again with the same constraints.
+    """
+    case = build_constraint_case(constraint_type, constraint_count)
+    case.caveat_policy_list_list = [case.policy_list] * (block_count - 1)
+    return case
+
+
+def _get_string_list(arguments_dict, path, is_item_check):
+    """Return the strings of a call at a path, or in the array there."""
+    value = arguments_dict
+    for step in path:
+        if not isinstance(value, dict) or step not in value:
+            return []
+        value = value[step]
+
+    if is_item_check:
+        return [item for item in value if isinstance(item, str)] if isinstance(value,
+                                                                                list) else []
+    return [value] if isinstance(value, str) else []
+
+
+def get_call_model_cost(case, arguments_dict):
+    """Return the cost the core prices a call at, in hundredths of a µs.
+
+    Per pattern check of the called tool, in every block, per string the
+    call sends at its path (per item for an array): `PATTERN_BASE_COST`
+    plus `PATTERN_CHARACTER_COST` per character of the pattern, plus
+    `INPUT_BYTE_COST` per byte of the string (section 7.5 of the profile).
+    """
+    cost = 0
+    is_array_by_path = {}
+    for name, sub_schema_dict in case.schema_dict.get("properties", {}).items():
+        is_array_by_path[(name,)] = sub_schema_dict.get("type") == "array"
+
+    for policy_list in [case.policy_list, *case.caveat_policy_list_list]:
+        for policy in policy_list:
+            if policy.tool != case.tool_name:
+                continue
+
+            for constraint in policy.constraints:
+                pattern = cv.get_pattern(constraint)
+                if pattern is None:
+                    continue
+                pattern_cost = cv.PATTERN_BASE_COST + cv.PATTERN_CHARACTER_COST * len(pattern)
+                is_item_check = is_array_by_path.get(tuple(constraint.path), False)
+                for value in _get_string_list(arguments_dict, constraint.path, is_item_check):
+                    cost += pattern_cost + INPUT_BYTE_COST * len(value.encode())
+
+    return cost
 
 
 SMALL_TOOL_SCHEMA = {"type": "object",

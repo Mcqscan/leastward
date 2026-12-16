@@ -14,11 +14,13 @@
 //!   `authorization::MIN_COMPILER_VERSION` is a `TokenError` (HTTP 401),
 //!   with its `RejectionClass` for audit events; no header at all is a
 //!   `TokenError` without a class (RFC 6750, section 3.1).
-//! - Expression length: Biscuit counts the operations of every expression
-//!   of every block as it reads the token (`get_deserialization_limits`),
-//!   and verification rejects a token with one longer than
-//!   `MAX_EXPRESSION_OPS` (`TooCostly`), right after the issuer checks,
-//!   before any check is evaluated.
+//! - Size and shape: Biscuit reads the token under
+//!   `get_deserialization_limits`. A token past `compression::MAX_TOKEN_BYTES`
+//!   in either form is malformed. A token holding a rule in any block, or an
+//!   expression longer than `MAX_EXPRESSION_OPS`, or more than
+//!   `MAX_TOKEN_SYMBOLS` symbols summed over its blocks, is rejected as
+//!   `TooCostly`, right after the issuer checks, before any authorizer is
+//!   built on it.
 //! - Expiry: a token is expired when an authorization fails on a check
 //!   `compiler::is_expiry_check` recognizes, in any block. Verification
 //!   evaluates only the token's checks of the expiry and audience shapes,
@@ -46,7 +48,12 @@
 //!   checks are left out of the reason (their values would be read in the
 //!   wrong units).
 //! - Run-time limits and evaluation errors are read from biscuit-auth's
-//!   error kind, never from its text.
+//!   error kind, never from its text. The step limit and Biscuit's other
+//!   deterministic limits refuse the token (`TooCostly`) when the listing
+//!   question or a query of the token reaches them, and the call (`Cost`)
+//!   when only its authorization does. The time limit depends on the
+//!   host's load: a call stopped at it is a `Limit` decision answered as a
+//!   transient server error, a listing or a query `ResourceError::Busy`.
 //! - Budgets: an authorizer keeping a budget ledger says so (`has_ledger`:
 //!   `lw:ledger(true)` among its facts), and an allowed call then carries
 //!   the entries it spends (`budget::get_entry_list`, from the authorizer
@@ -54,12 +61,17 @@
 //!   them and writes an exhausted budget's refusal with
 //!   `get_budget_denial`. Without a ledger, a budgeted tool's presence
 //!   check fails and the call is refused.
-//! - Facts only the authorizer states (`mcp:*`, `time`, `lw:ledger`): an
-//!   authority block stating one, as a fact or a rule's head, would pass
-//!   the checks of appended blocks that read it, `lw:ledger` every
-//!   presence check of a budget. Verification rejects such a token
-//!   (`ReservedPredicate`), after the compiler version, reading the
-//!   lines of the block's rendered text (`check_reserved_predicates`).
+//! - Recognized blocks: after the compiler version, verification rejects a
+//!   token holding a block that is not compiler output
+//!   (`decompiler::read_blocks`, `UnrecognizedLwBlock`). What such a block
+//!   costs to evaluate has no bound the profile can state, and an authority
+//!   block of recognized statements states no fact only the authorizer
+//!   states. Authorization itself stays defined on any token.
+//! - Cost: a verified token carries its pattern checks (`VerifiedToken`),
+//!   and a call whose values make them cost more than
+//!   `cost::MAX_AUTHORIZATION_COST` is denied (`DenialCause::Cost`) before
+//!   the authorizer is built. A token not verified here has its pattern
+//!   checks read at each call.
 
 use std::time::Duration;
 
@@ -73,7 +85,8 @@ use crate::budget::{self, BudgetEntry, BudgetError};
 use crate::canonical::CanonicalJsonError;
 use crate::compiler::{self, ToolSchema};
 use crate::compression;
-use crate::decompiler::{self, CheckKind};
+use crate::cost;
+use crate::decompiler::{self, BlockReading, CheckKind, PatternCheck};
 use crate::errors::{InvalidRequestError, ProjectionCode, ProjectionError};
 use crate::json::{get_member, Value};
 use crate::messages::{self, format_path, quote_text, quote_text_list};
@@ -95,20 +108,25 @@ pub const OTHER_AUDIENCE_TEXT: &str = "token is for another server";
 pub const MALFORMED_TEXT: &str = "token is malformed or not signed by a trusted issuer";
 /// Why a token of an issuer not trusted for the server is rejected.
 pub const UNTRUSTED_ISSUER_TEXT: &str = "token issuer is not trusted for this server";
-/// Why a token whose authority block states a fact only the authorizer
-/// states is rejected; `{predicate}` is the predicate's name.
-pub const RESERVED_PREDICATE_TEXT: &str = "token grant states {predicate}, which only a server \
-                                           may; get a new token";
-/// The starts of a line of a block's rendered text that states a fact only
-/// the authorizer states, as a fact or a rule's head (section 7.1, step 5).
-const AUTHORIZER_LINE_START_LIST: [&str; 3] = ["mcp:", "time(", "lw:ledger("];
-/// Why a token holding an expression longer than `MAX_EXPRESSION_OPS` is
-/// rejected.
+/// Why a token holding a block that is not compiler output is rejected;
+/// `{block}` is the block's index.
+pub const UNRECOGNIZED_BLOCK_TEXT: &str = "token block {block} was not written by a Leastward \
+                                           compiler; get a new token";
+/// The most symbols a token may hold, summed over its blocks: building an
+/// authorizer interns them in time quadratic in their number (section 7.5).
+/// A grant of 2048 tools holds about 2,100.
+pub const MAX_TOKEN_SYMBOLS: usize = 4096;
+/// Why a token holding a rule, an expression longer than
+/// `MAX_EXPRESSION_OPS` or more than `MAX_TOKEN_SYMBOLS` symbols is rejected.
 pub const TOO_COSTLY_TEXT: &str = "the token's checks are too costly to evaluate; the token \
                                    cannot be used";
-/// The reason of a call denied at the authorizer's time limit.
-pub const LIMIT_REASON: &str = "the call is too large for the token's checks (time limit \
-                                reached); send fewer items per call";
+/// The reason of a call whose values make the token's pattern checks cost
+/// more than `cost::MAX_AUTHORIZATION_COST`.
+pub const COST_REASON: &str = "the call is too large for the token's checks; send fewer items \
+                               per call";
+/// The reason of a call stopped at the authorizer's time limit: the host
+/// is busy, the call may pass later.
+pub const LIMIT_REASON: &str = "the server is too busy to authorize this call; try again later";
 /// The reason of a call whose argument a check cannot compare.
 pub const TYPE_ERROR_REASON: &str = "an argument has a value the token's checks cannot compare \
                                      (a null, or another type than the check's); send a value \
@@ -147,7 +165,7 @@ pub enum RejectionClass {
     OtherAudience,
     OutdatedCompiler,
     TooCostly,
-    ReservedPredicate,
+    UnrecognizedLwBlock,
 }
 
 impl RejectionClass {
@@ -159,7 +177,7 @@ impl RejectionClass {
             RejectionClass::OtherAudience => "other_audience",
             RejectionClass::OutdatedCompiler => "outdated_compiler",
             RejectionClass::TooCostly => "too_costly",
-            RejectionClass::ReservedPredicate => "reserved_predicate",
+            RejectionClass::UnrecognizedLwBlock => "unrecognized_lw_block",
         }
     }
 }
@@ -177,6 +195,7 @@ pub enum DenialCause {
     Validation,
     Budget,
     LedgerUnavailable,
+    Cost,
 }
 
 impl DenialCause {
@@ -192,6 +211,7 @@ impl DenialCause {
             DenialCause::Validation => "validation",
             DenialCause::Budget => "budget",
             DenialCause::LedgerUnavailable => "ledger_unavailable",
+            DenialCause::Cost => "cost",
         }
     }
 }
@@ -208,6 +228,16 @@ pub struct TrustedIssuer {
     pub server_list: Vec<String>,
     /// Whether its catalog facts count.
     pub catalog: bool,
+}
+
+/// A token that passed `verify_token`.
+#[derive(Clone, Debug)]
+pub struct VerifiedToken {
+    pub token: Biscuit,
+    /// The index of its issuer in the trusted issuers.
+    pub issuer: usize,
+    /// Its pattern checks, in block order, for the cost of a call.
+    pub pattern_check_list: Vec<PatternCheck>,
 }
 
 /// The request carries no token the resource server accepts.
@@ -335,8 +365,11 @@ pub enum ResourceError {
     InvalidRequest(InvalidRequestError),
     /// The tool's schema cannot be hashed (a lone surrogate).
     Schema(CanonicalJsonError),
-    /// A query of the token failed (a run limit of the authorizer).
+    /// A query of the token failed.
     Biscuit(Token),
+    /// A listing or a query of the token stopped at the authorizer's time
+    /// limit: the host is busy (`LIMIT_REASON`).
+    Busy,
 }
 
 impl From<TokenError> for ResourceError {
@@ -364,7 +397,7 @@ pub fn verify_authorization(
     server: Option<&str>,
     resource: Option<&str>,
     now: u64,
-) -> Result<(Biscuit, usize), ResourceError> {
+) -> Result<VerifiedToken, ResourceError> {
     let header = match authorization_list {
         [] => {
             return Err(TokenError {
@@ -400,18 +433,18 @@ pub fn verify_authorization(
 ///
 /// `server` None skips the issuer trust check and `resource` None the
 /// audience check, for requests not aimed at one server or endpoint; `now`
-/// is the time of the expiry check, as a Datalog date. Returns the token
-/// and the index of its issuer; a `ResourceError::Token`, or
-/// `ResourceError::Biscuit` when the token's blocks cannot be read or the
-/// query of the compiler version fails or the authority block cannot be
-/// printed.
+/// is the time of the expiry check, as a Datalog date. Returns the token,
+/// the index of its issuer and its pattern checks; a
+/// `ResourceError::Token`, or `ResourceError::Biscuit` when the token's
+/// blocks cannot be read or the query of the compiler version fails or the
+/// authority block cannot be printed.
 pub fn verify_token(
     text: &str,
     issuer_list: &[TrustedIssuer],
     server: Option<&str>,
     resource: Option<&str>,
     now: u64,
-) -> Result<(Biscuit, usize), ResourceError> {
+) -> Result<VerifiedToken, ResourceError> {
     let malformed = || TokenError::new(MALFORMED_TEXT, RejectionClass::MalformedOrUntrusted);
     let find = |root_key_id: Option<u32>| {
         issuer_list
@@ -431,19 +464,21 @@ pub fn verify_token(
             limits,
         )
     };
-    // a token past the cap is read again without it, for the issuer checks
-    // that come first and for the audit event
-    let (token, is_too_costly) = match read(&get_deserialization_limits()) {
+    // a token past a block limit is read again without the block limits, for
+    // the issuer checks that come first and for the audit event
+    let (token, mut is_too_costly) = match read(&get_deserialization_limits()) {
         Ok(token) => (token, false),
         Err(Token::Format(Format::BlockLimit {
-            limit: BlockLimit::TooManyOps,
+            limit: BlockLimit::TooManyOps | BlockLimit::TooManyRules,
             ..
-        })) => (
-            read(&DeserializationLimits::allow_everything()).map_err(|_| malformed())?,
-            true,
-        ),
+        })) => {
+            let mut limits = DeserializationLimits::allow_everything();
+            limits.max_token_size = compression::MAX_TOKEN_BYTES;
+            (read(&limits).map_err(|_| malformed())?, true)
+        }
         Err(_) => return Err(malformed().into()),
     };
+    is_too_costly = is_too_costly || count_symbols(&token)? > MAX_TOKEN_SYMBOLS;
     let issuer = find(token.root_key_id()).ok_or_else(malformed)?;
 
     let attach = |mut error: TokenError, token: &Biscuit| {
@@ -468,59 +503,49 @@ pub fn verify_token(
     }
 
     check_expiry(&token, now, resource).map_err(|error| attach(error, &token))?;
-    match check_compiler_version(&token).and_then(|()| check_reserved_predicates(&token)) {
+    match check_compiler_version(&token).and_then(|()| read_recognized_blocks(&token)) {
         Err(ResourceError::Token(error)) => Err(attach(error, &token).into()),
         Err(error) => Err(error),
-        Ok(()) => Ok((token, issuer)),
+        Ok(pattern_check_list) => Ok(VerifiedToken {
+            token,
+            issuer,
+            pattern_check_list,
+        }),
     }
 }
 
-/// Biscuit's limits for reading a token: at most `MAX_EXPRESSION_OPS`
-/// operations in an expression of any block, as section 7.5 counts them
-/// (a closure one, plus those of its body); nothing else limited.
+/// Biscuit's limits for reading a token (section 7.5): at most
+/// `compression::MAX_TOKEN_BYTES` serialized bytes, no rule, and at most
+/// `MAX_EXPRESSION_OPS` operations in an expression of any block (a closure
+/// one, plus those of its body); nothing else limited.
 pub fn get_deserialization_limits() -> DeserializationLimits {
     let mut limits = DeserializationLimits::allow_everything();
-    limits.authority.max_ops_per_expression = MAX_EXPRESSION_OPS;
-    limits.attenuations.max_ops_per_expression = MAX_EXPRESSION_OPS;
+    limits.max_token_size = compression::MAX_TOKEN_BYTES;
+    for block_limits in [&mut limits.authority, &mut limits.attenuations] {
+        block_limits.max_ops_per_expression = MAX_EXPRESSION_OPS;
+        block_limits.max_rules = 0;
+    }
     limits
 }
 
-/// A `TokenError` if the authority block states a fact that only the
-/// authorizer states (the first table of section 2.2), as a fact or a
-/// rule's head: it would pass the checks of appended blocks that read it.
-///
-/// Read from the block's rendered text, which prints each statement on a
-/// line of its own, facts and rule heads at its start, checks after `check`
-/// or `reject`. A string holding a line break can add a matching line; only
-/// the block's writer can cause that refusal.
-fn check_reserved_predicates(token: &Biscuit) -> Result<(), ResourceError> {
-    let source = token
-        .print_block_source(0)
-        .map_err(ResourceError::Biscuit)?;
-    match find_authorizer_predicate(&source) {
-        Some(predicate) => {
-            let message = RESERVED_PREDICATE_TEXT.replace("{predicate}", predicate);
-            Err(TokenError::new(message, RejectionClass::ReservedPredicate).into())
-        }
-        None => Ok(()),
-    }
+/// The number of symbols of `token`, summed over its blocks.
+fn count_symbols(token: &Biscuit) -> Result<usize, ResourceError> {
+    (0..token.block_count()).try_fold(0, |count, index| {
+        let symbol_list = token.block_symbols(index).map_err(ResourceError::Biscuit)?;
+        Ok(count + symbol_list.len())
+    })
 }
 
-/// The predicate of the first line of `source` that, leading spaces left
-/// aside, starts with one of `AUTHORIZER_LINE_START_LIST`.
-fn find_authorizer_predicate(source: &str) -> Option<&str> {
-    source.lines().find_map(|line| {
-        let line = line.trim_start_matches(' ');
-        AUTHORIZER_LINE_START_LIST
-            .iter()
-            .any(|start| line.starts_with(start))
-            .then(|| {
-                let end = line
-                    .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == ':'))
-                    .unwrap_or(line.len());
-                &line[..end]
-            })
-    })
+/// The pattern checks of `token`, or a `TokenError` if a block is not
+/// compiler output (`decompiler::read_blocks`).
+fn read_recognized_blocks(token: &Biscuit) -> Result<Vec<PatternCheck>, ResourceError> {
+    match decompiler::read_blocks(token).map_err(ResourceError::Biscuit)? {
+        BlockReading::Unrecognized(index) => {
+            let message = UNRECOGNIZED_BLOCK_TEXT.replace("{block}", &index.to_string());
+            Err(TokenError::new(message, RejectionClass::UnrecognizedLwBlock).into())
+        }
+        BlockReading::Recognized(pattern_check_list) => Ok(pattern_check_list),
+    }
 }
 
 /// Whether an expiry check of a verified token fails at `now`.
@@ -608,8 +633,8 @@ fn get_fixed_check_list(token: &Biscuit) -> Result<Vec<Check>, Token> {
 /// the minimum; tokens without `lw:compiler` pass (they are denied at
 /// listings and calls, which check the version too).
 fn check_compiler_version(token: &Biscuit) -> Result<(), ResourceError> {
-    let term_list = query_terms(token, "version($v) <- lw:compiler($v)", None)
-        .map_err(ResourceError::Biscuit)?;
+    let term_list =
+        query_terms(token, "version($v) <- lw:compiler($v)", None).map_err(get_limit_error)?;
     let is_recent = term_list.iter().any(|term| {
         matches!(term, Term::Integer(version) if *version >= authorization::MIN_COMPILER_VERSION)
     });
@@ -642,6 +667,19 @@ fn raise_if_token_error(error: &Token, check_audience: bool) -> Result<(), Token
         ));
     }
     Ok(())
+}
+
+/// The error of a listing or of a query of the token stopped at a run
+/// limit: `Busy` at the time limit, a too costly token at another limit
+/// (the step limit), else the error itself.
+fn get_limit_error(error: Token) -> ResourceError {
+    if authorization::is_timeout(&error) {
+        ResourceError::Busy
+    } else if authorization::is_limit_error(&error) {
+        TokenError::new(TOO_COSTLY_TEXT, RejectionClass::TooCostly).into()
+    } else {
+        ResourceError::Biscuit(error)
+    }
 }
 
 /// The first terms of the facts a rule finds in the authority block and
@@ -766,13 +804,17 @@ pub fn get_listed_tool_set(
     max_time: Option<Duration>,
     now: u64,
 ) -> Result<Vec<String>, ResourceError> {
-    let granted = get_granted_tool_set(token, server).map_err(ResourceError::Biscuit)?;
+    let granted = get_granted_tool_set(token, server).map_err(get_limit_error)?;
     let mut listed = Vec::new();
     for (tool, schema) in tool_list {
-        if granted.contains(tool)
-            && authorize_listing(token, server, tool, schema, resource, max_time, now)?.is_none()
-        {
-            listed.push(tool.clone());
+        if !granted.contains(tool) {
+            continue;
+        }
+
+        match authorize_listing(token, server, tool, schema, resource, max_time, now)? {
+            None => listed.push(tool.clone()),
+            Some(error) if authorization::is_timeout(&error) => return Err(ResourceError::Busy),
+            Some(_) => {}
         }
     }
     Ok(listed)
@@ -791,8 +833,9 @@ pub fn may_use_passthrough(
     Ok(!get_listed_tool_set(token, server, tool_list, resource, max_time, now)?.is_empty())
 }
 
-/// None if the token lists the tool, else the denial: a token error raised,
-/// a query error, or Biscuit's denial.
+/// None if the token lists the tool, else the denial: a token error raised
+/// (a too costly token at the step limit), a query error, or Biscuit's
+/// denial (the time limit included).
 fn authorize_listing(
     token: &Biscuit,
     server: &str,
@@ -807,6 +850,9 @@ fn authorize_listing(
         Ok(_) => Ok(None),
         Err(AuthorizeError::Denied(error)) => {
             raise_if_token_error(&error, true)?;
+            if authorization::is_limit_error(&error) && !authorization::is_timeout(&error) {
+                return Err(get_limit_error(error));
+            }
             Ok(Some(error))
         }
         Err(AuthorizeError::Facts(FactError::Schema(error))) => Err(ResourceError::Schema(error)),
@@ -840,7 +886,8 @@ fn names_tool(recognized: &decompiler::RecognizedCheck, server: &str, tool: &str
 /// unknown tool (no reason; with the failed checks of the listing
 /// question), a changed schema when the only failed checks are binding
 /// checks naming the tool (the holder learns it, to get a new token), or
-/// the time limit.
+/// the time limit (`Limit`, transient). A listing question stopped at the
+/// step limit is a too costly token (`ResourceError::Token`).
 pub fn get_listing_denial(
     token: &Biscuit,
     server: &str,
@@ -850,7 +897,7 @@ pub fn get_listing_denial(
     max_time: Option<Duration>,
     now: u64,
 ) -> Result<Option<CallDenied>, ResourceError> {
-    let granted = get_granted_tool_set(token, server).map_err(ResourceError::Biscuit)?;
+    let granted = get_granted_tool_set(token, server).map_err(get_limit_error)?;
     if !granted.iter().any(|name| name == tool) {
         return Ok(Some(CallDenied::new(
             "",
@@ -862,7 +909,7 @@ pub fn get_listing_denial(
     else {
         return Ok(None);
     };
-    if authorization::is_limit_error(&error) {
+    if authorization::is_timeout(&error) {
         return Ok(Some(CallDenied::new(
             LIMIT_REASON,
             DenialCause::Limit,
@@ -917,6 +964,7 @@ pub fn is_tool_listed(
 #[allow(clippy::too_many_arguments)]
 pub fn decide_call(
     token: &Biscuit,
+    pattern_check_list: Option<&[PatternCheck]>,
     server: &str,
     tool: &str,
     arguments: &Value,
@@ -938,7 +986,16 @@ pub fn decide_call(
     }
 
     match authorize_call(
-        token, server, tool, arguments, schema, resource, has_ledger, max_time, now,
+        token,
+        pattern_check_list,
+        server,
+        tool,
+        arguments,
+        schema,
+        resource,
+        has_ledger,
+        max_time,
+        now,
     ) {
         Ok(budget_entry_list) => Ok(CallDecision {
             budget_entry_list,
@@ -950,13 +1007,17 @@ pub fn decide_call(
 }
 
 /// Authorizes one `tools/call` against a verified token; a
-/// `ResourceError::Denied` carries the reason for the agent. With a ledger
-/// (`has_ledger`), returns the budget entries the allowed call spends; a
-/// negative or null budgeted argument, or a declaration that cannot be
-/// read, is a denial.
+/// `ResourceError::Denied` carries the reason for the agent. The call is
+/// first projected, then denied (`Cost`) when its values make the token's
+/// pattern checks (`VerifiedToken::pattern_check_list`; None reads them
+/// from the token) cost more than `cost::MAX_AUTHORIZATION_COST`. With a
+/// ledger (`has_ledger`), returns the budget entries the allowed call
+/// spends; a negative or null budgeted argument, or a declaration that
+/// cannot be read, is a denial.
 #[allow(clippy::too_many_arguments)]
 pub fn authorize_call(
     token: &Biscuit,
+    pattern_check_list: Option<&[PatternCheck]>,
     server: &str,
     tool: &str,
     arguments: &Value,
@@ -966,27 +1027,42 @@ pub fn authorize_call(
     max_time: Option<Duration>,
     now: u64,
 ) -> Result<Vec<BudgetEntry>, ResourceError> {
+    let fact_list = match projection::get_fact_list(server, tool, arguments, schema, now) {
+        Ok(fact_list) => fact_list,
+        Err(FactError::Projection(error)) => return Err(get_projection_denial(&error).into()),
+        Err(FactError::InvalidRequest(error)) => return Err(ResourceError::InvalidRequest(error)),
+        Err(FactError::Schema(error)) => return Err(ResourceError::Schema(error)),
+    };
+    let read_list;
+    let pattern_check_list = match pattern_check_list {
+        Some(pattern_check_list) => pattern_check_list,
+        None => {
+            read_list =
+                decompiler::get_pattern_check_list(token).map_err(ResourceError::Biscuit)?;
+            &read_list
+        }
+    };
+    if cost::get_call_cost(pattern_check_list, server, tool, &fact_list)
+        > cost::MAX_AUTHORIZATION_COST
+    {
+        return Err(CallDenied::new(COST_REASON, DenialCause::Cost, Vec::new()).into());
+    }
+
     let options = call_options(resource, has_ledger, max_time, now);
-    match authorization::authorize_call(token, server, tool, arguments, schema, &options) {
+    match authorization::authorize_fact_list(token, fact_list, &options) {
         Ok(_) if !has_ledger => Ok(Vec::new()),
         Ok(authorizer) => {
             match budget::get_entry_list(&authorizer, token, server, tool, arguments, schema, now) {
                 Ok(Ok(entry_list)) => Ok(entry_list),
                 Ok(Err(error)) => Err(get_budget_error_denial(&error, tool).into()),
-                Err(error) => Err(ResourceError::Biscuit(error)),
+                Err(error) => Err(get_limit_error(error)),
             }
         }
         Err(AuthorizeError::Denied(error)) => {
             raise_if_token_error(&error, true)?;
             Err(get_call_denial(&error, server, tool, arguments, schema).into())
         }
-        Err(AuthorizeError::Facts(FactError::Projection(error))) => {
-            Err(get_projection_denial(&error).into())
-        }
-        Err(AuthorizeError::Facts(FactError::InvalidRequest(error))) => {
-            Err(ResourceError::InvalidRequest(error))
-        }
-        Err(AuthorizeError::Facts(FactError::Schema(error))) => Err(ResourceError::Schema(error)),
+        Err(AuthorizeError::Facts(_)) => unreachable!("the facts are already projected"),
     }
 }
 
@@ -1146,8 +1222,11 @@ fn read_call_denial(
     arguments: &Value,
     schema: &Value,
 ) -> CallDenied {
-    if authorization::is_limit_error(error) {
+    if authorization::is_timeout(error) {
         return CallDenied::new(LIMIT_REASON, DenialCause::Limit, Vec::new());
+    }
+    if authorization::is_limit_error(error) {
+        return CallDenied::new(COST_REASON, DenialCause::Cost, Vec::new());
     }
     if authorization::is_type_error(error) {
         return CallDenied::new(TYPE_ERROR_REASON, DenialCause::EvaluationError, Vec::new());
@@ -1387,7 +1466,7 @@ mod tests {
         (token.to_base64().unwrap(), vec![issuer])
     }
 
-    fn is_too_costly(result: &Result<(Biscuit, usize), ResourceError>) -> bool {
+    fn is_too_costly(result: &Result<VerifiedToken, ResourceError>) -> bool {
         match result {
             Err(ResourceError::Token(error)) => {
                 error.rejection_class == Some(RejectionClass::TooCostly)
@@ -1399,10 +1478,213 @@ mod tests {
         }
     }
 
+    /// The class a verification of `text` rejects it with, None if verified.
+    fn rejection_of(text: &str, issuer_list: &[TrustedIssuer], now: u64) -> Option<RejectionClass> {
+        match verify_token(text, issuer_list, Some("s"), None, now) {
+            Ok(_) => None,
+            Err(ResourceError::Token(error)) => error.rejection_class,
+            Err(error) => panic!("unexpected error: {error:?}"),
+        }
+    }
+
+    /// The token of `text`, read without verification.
+    fn read_token(text: &str, issuer_list: &[TrustedIssuer]) -> Biscuit {
+        Biscuit::from_base64(text, issuer_list[0].public_key).unwrap()
+    }
+
     #[test]
-    fn expression_at_the_cap_is_verified_and_listed() {
+    fn issuer_facts_and_compiled_checks_are_recognized() {
+        let (text, issuer_list) = make_token_with_block("");
+        assert_eq!(rejection_of(&text, &issuer_list, 0), None);
+
+        let root = PrivateKey::new();
+        let issuer_list = vec![TrustedIssuer {
+            name: "issuer".to_owned(),
+            root_key_id: None,
+            public_key: root.public(),
+            server_list: vec!["s".to_owned()],
+            catalog: true,
+        }];
+        for source in [
+            r#"catalog("s"); user("alice");"#,
+            "catalog_index(true);",
+            "lw:compiler(2);",
+        ] {
+            let token = Biscuit::builder()
+                .code(format!(
+                    "{source} check if time($t), $t <= 2033-01-01T00:00:00Z;"
+                ))
+                .unwrap()
+                .build(&root)
+                .unwrap();
+            let class = rejection_of(&token.to_base64().unwrap(), &issuer_list, 0);
+            assert_ne!(class, Some(RejectionClass::UnrecognizedLwBlock), "{source}");
+        }
+    }
+
+    /// A grant of `name_prefix` on the items of `a`, at most 200 of them,
+    /// verified; the tool's schema; a call's arguments of `count` items.
+    fn verify_prefix_grant() -> (VerifiedToken, Value) {
+        let schema = json::read_str(
+            r#"{"type": "object", "properties": {
+                "a": {"type": "array", "items": {"type": "string"}}}}"#,
+            &ReadOptions::lenient(),
+        )
+        .unwrap();
+        let policy = crate::model::tool_policy_from_json(
+            &json::read_str(
+                r#"{"server": "s", "tool": "t", "constraints": [
+                    {"type": "name_prefix", "path": ["a"], "prefix": "doc-"},
+                    {"type": "max_items", "path": ["a"], "max": 200}]}"#,
+                &ReadOptions::lenient(),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        let schema_list = [ToolSchema {
+            server: "s".to_owned(),
+            tool: "t".to_owned(),
+            schema: schema.clone(),
+        }];
+        let root = PrivateKey::new();
+        let token = compiler::compile_grant_block(&[policy], &schema_list, None, None)
+            .unwrap()
+            .build(&root)
+            .unwrap();
+        let issuer_list = [TrustedIssuer {
+            name: "issuer".to_owned(),
+            root_key_id: None,
+            public_key: root.public(),
+            server_list: vec!["s".to_owned()],
+            catalog: false,
+        }];
+        let text = token.to_base64().unwrap();
+        (
+            verify_token(&text, &issuer_list, Some("s"), None, 0).unwrap(),
+            schema,
+        )
+    }
+
+    fn item_arguments(count: usize) -> Value {
+        let item_list = vec![Value::string("doc-1"); count];
+        Value::Object(vec![("a".into(), Value::Array(item_list))])
+    }
+
+    #[test]
+    fn call_past_the_bound_is_a_cost_denial() {
+        let (verified, schema) = verify_prefix_grant();
+        assert_eq!(verified.pattern_check_list.len(), 1);
+        assert!(verified.pattern_check_list[0].is_item_check);
+
+        let decide = |pattern_check_list: Option<&[PatternCheck]>, count: usize| {
+            decide_call(
+                &verified.token,
+                pattern_check_list,
+                "s",
+                "t",
+                &item_arguments(count),
+                Some(&schema),
+                "https://s/mcp",
+                false,
+                Some(Duration::from_secs(10)),
+                0,
+            )
+            .unwrap()
+        };
+        // about 3,700 per item: 150 items within the bound, 1000 past it
+        for pattern_check_list in [Some(verified.pattern_check_list.as_slice()), None] {
+            let allowed = decide(pattern_check_list, 150);
+            assert!(allowed.is_allowed(), "{allowed:?}");
+            let decision = decide(pattern_check_list, 1000);
+            assert_eq!(decision.cause, Some(DenialCause::Cost));
+            assert_eq!(decision.reason.as_deref(), Some(COST_REASON));
+        }
+    }
+
+    #[test]
+    fn hand_written_statements_are_unrecognized() {
+        for (code, block) in [
+            ("check if true;", 1),
+            (r#"right("s", "t");"#, 1),
+            ("lw:compiler(3);", 1),
+            (r#"check if mcp:arg(["a"], $v), $v.matches("\\w{500}");"#, 1),
+        ] {
+            let (text, issuer_list) = make_token_with_block(code);
+            match verify_token(&text, &issuer_list, Some("s"), None, 0) {
+                Err(ResourceError::Token(error)) => {
+                    assert_eq!(
+                        error.rejection_class,
+                        Some(RejectionClass::UnrecognizedLwBlock),
+                        "{code}"
+                    );
+                    assert_eq!(
+                        error.message,
+                        UNRECOGNIZED_BLOCK_TEXT.replace("{block}", &block.to_string())
+                    );
+                    assert!(error.token.is_some());
+                }
+                _ => panic!("expected an unrecognized block: {code}"),
+            }
+        }
+
+        // an authority fact the issuer does not write
+        let root = PrivateKey::new();
+        let token = Biscuit::builder()
+            .code(r#"lw:compiler(3); right("s", "t"); lw:ledger(true);"#)
+            .unwrap()
+            .build(&root)
+            .unwrap();
+        let issuer_list = make_token_with_block("").1;
+        let issuer_list = vec![TrustedIssuer {
+            public_key: root.public(),
+            ..issuer_list[0].clone()
+        }];
+        assert_eq!(
+            rejection_of(&token.to_base64().unwrap(), &issuer_list, 0),
+            Some(RejectionClass::UnrecognizedLwBlock)
+        );
+    }
+
+    /// Biscuit renders strings unescaped: `right` of one string holding
+    /// quotes renders as a right of two. A symbol holding `"` leaves its
+    /// block unrecognized whatever its text.
+    #[test]
+    fn string_holding_a_quote_is_unrecognized() {
+        let root = PrivateKey::new();
+        let fact = Fact::new("right".to_owned(), vec![Term::Str(r#"s", "t"#.to_owned())]);
+        let mut builder = Biscuit::builder()
+            .code(r#"lw:compiler(3); check if time($t), $t <= 2033-01-01T00:00:00Z;"#)
+            .unwrap();
+        builder = builder.fact(fact).unwrap();
+        let token = builder.build(&root).unwrap();
+        assert!(token
+            .print_block_source(0)
+            .unwrap()
+            .contains(r#"right("s", "t");"#));
+
+        let issuer_list = vec![TrustedIssuer {
+            name: "issuer".to_owned(),
+            root_key_id: None,
+            public_key: root.public(),
+            server_list: vec!["s".to_owned()],
+            catalog: false,
+        }];
+        assert_eq!(
+            rejection_of(&token.to_base64().unwrap(), &issuer_list, 0),
+            Some(RejectionClass::UnrecognizedLwBlock)
+        );
+    }
+
+    /// A hand-written block at the cap passes the expression length, then is
+    /// refused as not compiler output; authorization still reads it.
+    #[test]
+    fn expression_at_the_cap_is_listed() {
         let (text, issuer_list) = make_token(lazy_chain(MAX_EXPRESSION_OPS));
-        let (token, _) = verify_token(&text, &issuer_list, Some("s"), None, 0).unwrap();
+        assert_eq!(
+            rejection_of(&text, &issuer_list, 0),
+            Some(RejectionClass::UnrecognizedLwBlock)
+        );
+        let token = read_token(&text, &issuer_list);
 
         let schema = json::read_str(r#"{"type": "object"}"#, &ReadOptions::lenient()).unwrap();
         let tool = json::read_str(
@@ -1437,10 +1719,95 @@ mod tests {
         }
     }
 
+    /// A token granting the tool `t` of the server `s` until 2033, with an
+    /// appended block of `code`, in plain form; and its issuer, trusted for
+    /// `s`.
+    fn make_token_with_block(code: &str) -> (String, Vec<TrustedIssuer>) {
+        let root = PrivateKey::new();
+        let token = Biscuit::builder()
+            .code(
+                r#"lw:compiler(3); right("s", "t");
+                check if time($t), $t <= 2033-01-01T00:00:00Z;"#,
+            )
+            .unwrap()
+            .build(&root)
+            .unwrap()
+            .append(BlockBuilder::new().code(code).unwrap())
+            .unwrap();
+
+        let issuer = TrustedIssuer {
+            name: "issuer".to_owned(),
+            root_key_id: None,
+            public_key: root.public(),
+            server_list: vec!["s".to_owned()],
+            catalog: false,
+        };
+        (token.to_base64().unwrap(), vec![issuer])
+    }
+
+    /// A block of facts `s("…")` with `count` distinct strings.
+    fn string_facts(count: usize) -> String {
+        (0..count)
+            .map(|index| format!("s(\"{index:x}\");"))
+            .collect()
+    }
+
+    #[test]
+    fn rule_is_too_costly() {
+        let (text, issuer_list) = make_token_with_block("a(1); b($x) <- a($x);");
+        let result = verify_token(&text, &issuer_list, Some("s"), None, 0);
+        assert!(is_too_costly(&result));
+
+        // before the expiry check
+        let result = verify_token(&text, &issuer_list, Some("s"), None, EXPIRED_AT);
+        assert!(is_too_costly(&result));
+    }
+
+    #[test]
+    fn symbols_past_the_cap_are_too_costly() {
+        let (text, issuer_list) = make_token_with_block("");
+        let fixed = count_symbols(&read_token(&text, &issuer_list)).unwrap();
+
+        // at the cap, the block of facts is refused next, as not compiler
+        // output
+        let (text, issuer_list) = make_token_with_block(&string_facts(MAX_TOKEN_SYMBOLS - fixed));
+        assert_eq!(
+            rejection_of(&text, &issuer_list, 0),
+            Some(RejectionClass::UnrecognizedLwBlock)
+        );
+
+        let (text, issuer_list) =
+            make_token_with_block(&string_facts(MAX_TOKEN_SYMBOLS - fixed + 1));
+        let result = verify_token(&text, &issuer_list, Some("s"), None, 0);
+        assert!(is_too_costly(&result));
+    }
+
+    #[test]
+    fn token_past_the_size_cap_is_malformed() {
+        // one long string: few symbols, many bytes
+        let long = "x".repeat(compression::MAX_TOKEN_BYTES);
+        let (text, issuer_list) = make_token_with_block(&format!("s(\"{long}\");"));
+        let compressed =
+            compression::compress_token(&compression::decompress_token(&text).unwrap());
+        for text in [text, compressed] {
+            match verify_token(&text, &issuer_list, Some("s"), None, 0) {
+                Err(ResourceError::Token(error)) => {
+                    assert_eq!(
+                        error.rejection_class,
+                        Some(RejectionClass::MalformedOrUntrusted)
+                    );
+                    assert!(error.token.is_none());
+                }
+                _ => panic!("expected a malformed token"),
+            }
+        }
+    }
+
     /// The decision on a call of a token whose check joins two sets of
     /// `count` facts, each pair compared 26 times (about 128 steps), the
-    /// time limit out of reach.
-    fn decide_on_join(count: i64) -> CallDecision {
+    /// time limit out of reach; with `is_listed`, the check passes the
+    /// listing question, else the question runs the join too.
+    fn decide_on_join(count: i64, is_listed: bool) -> Result<CallDecision, ResourceError> {
         let root = PrivateKey::new();
         let fact_text: String = (1..=count)
             .map(|value| format!("x(-{value}); y({value});"))
@@ -1474,8 +1841,13 @@ mod tests {
             Vec::new(),
             Vec::new(),
         );
+        let queries = if is_listed {
+            vec![listing, query]
+        } else {
+            vec![query]
+        };
         let check = Check {
-            queries: vec![listing, query],
+            queries,
             kind: CheckKind::One,
         };
         let token = token
@@ -1486,6 +1858,7 @@ mod tests {
         let arguments = Value::Object(Vec::new());
         decide_call(
             &token,
+            None,
             "s",
             "t",
             &arguments,
@@ -1495,26 +1868,42 @@ mod tests {
             Some(Duration::from_secs(10)),
             0,
         )
-        .unwrap()
     }
 
     /// 2,500 pairs, about 320,000 steps, are stopped at
     /// `AUTHORIZER_MAX_STEPS`; 25 pairs fail the check.
     #[test]
-    fn call_past_the_step_limit_is_a_limit_denial() {
-        let decision = decide_on_join(50);
-        assert_eq!(decision.cause, Some(DenialCause::Limit));
-        assert_eq!(decision.reason.as_deref(), Some(LIMIT_REASON));
+    fn call_past_the_step_limit_is_a_cost_denial() {
+        let decision = decide_on_join(50, true).unwrap();
+        assert_eq!(decision.cause, Some(DenialCause::Cost));
+        assert_eq!(decision.reason.as_deref(), Some(COST_REASON));
 
-        assert_eq!(decide_on_join(5).cause, Some(DenialCause::Checks));
+        let decision = decide_on_join(5, true).unwrap();
+        assert_eq!(decision.cause, Some(DenialCause::Checks));
+    }
+
+    /// The same join in the listing question: the token, not the call.
+    #[test]
+    fn listing_past_the_step_limit_is_a_too_costly_token() {
+        match decide_on_join(50, false) {
+            Err(ResourceError::Token(error)) => {
+                assert_eq!(error.rejection_class, Some(RejectionClass::TooCostly));
+                assert_eq!(error.message, TOO_COSTLY_TEXT);
+            }
+            other => panic!("expected a too costly token, got {other:?}"),
+        }
     }
 
     /// Biscuit's builder panics on an expression it cannot render; the
-    /// expiry is read with the symbol table's rendering, which does not.
+    /// expiry and the recognition read the symbol table's rendering, which
+    /// does not.
     #[test]
-    fn unrenderable_expression_is_verified() {
+    fn unrenderable_expression_is_unrecognized() {
         let (text, issuer_list) = make_token(vec![Op::Binary(Binary::Or)]);
-        assert!(verify_token(&text, &issuer_list, Some("s"), None, 0).is_ok());
+        assert_eq!(
+            rejection_of(&text, &issuer_list, 0),
+            Some(RejectionClass::UnrecognizedLwBlock)
+        );
     }
 
     /// A left-nested chain of 3,000 comparisons with one string of 2 KB,
@@ -1559,32 +1948,6 @@ mod tests {
         assert_eq!(class_of(&["Bearer \u{1f} "]), malformed);
         // a known scheme in any case, then a token that does not decode
         assert_eq!(class_of(&[" BEARER abc\u{1c}"]), malformed);
-    }
-
-    #[test]
-    fn authorizer_predicates_are_found_at_the_start_of_a_line() {
-        let source = "lw:compiler(3);\nright(\"s\", \"t\");\n\
-                      check if lw:ledger(true);\ncheck if time($t), $t <= 2030-01-01T00:00:00Z;\n\
-                      reject if mcp:arg($p, $v);\ntimeout(1);\n";
-        assert_eq!(find_authorizer_predicate(source), None);
-        assert_eq!(
-            find_authorizer_predicate("lw:ledger(true) <- right($s, $t);\n"),
-            Some("lw:ledger")
-        );
-        assert_eq!(
-            find_authorizer_predicate("check if a(1);\nmcp:arg_container([\"a\"], \"object\");\n"),
-            Some("mcp:arg_container")
-        );
-        assert_eq!(
-            find_authorizer_predicate("time(2030-01-01T00:00:00Z);\n"),
-            Some("time")
-        );
-        // a string holding a line break, the next line indented
-        assert_eq!(
-            find_authorizer_predicate("note(\"a\n   mcp:tool(\");\n"),
-            Some("mcp:tool")
-        );
-        assert_eq!(find_authorizer_predicate("lw:ledger_x(1);\n"), None);
     }
 
     #[test]

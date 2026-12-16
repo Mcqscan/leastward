@@ -9,6 +9,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::str::FromStr;
+use std::sync::Arc;
 use std::time::Duration;
 
 use biscuit_auth::builder::{self, MapKey, Term};
@@ -18,6 +19,7 @@ use biscuit_auth::{
     Authorizer, AuthorizerBuilder, Biscuit, BiscuitBuilder, BlockBuilder, PrivateKey, PublicKey,
     UnverifiedBiscuit,
 };
+use leastward::decompiler::PatternCheck;
 use leastward_python_macros::catch_panics;
 use pyo3::create_exception;
 use pyo3::exceptions::{PyException, PyTypeError, PyValueError};
@@ -365,9 +367,19 @@ fn with_root<T>(
     Ok(read(&provider))
 }
 
+/// A token, with its pattern checks when `resource_server.verify_token`
+/// returned it (the cost of a call reads them; a token without them has
+/// them read at each call).
 #[pyclass(name = "Biscuit", module = "leastward.biscuit", frozen)]
 #[derive(Clone)]
-pub struct PyBiscuit(pub Biscuit);
+pub struct PyBiscuit(pub Biscuit, pub Option<Arc<[PatternCheck]>>);
+
+impl PyBiscuit {
+    /// A token not verified by `resource_server.verify_token`.
+    pub fn new(token: Biscuit) -> Self {
+        PyBiscuit(token, None)
+    }
+}
 
 #[catch_panics]
 #[pymethods]
@@ -375,14 +387,14 @@ impl PyBiscuit {
     #[staticmethod]
     fn from_bytes(data: &[u8], root: &Bound<'_, PyAny>) -> PyResult<Self> {
         with_root(root, |provider| Biscuit::from(data, provider))?
-            .map(PyBiscuit)
+            .map(PyBiscuit::new)
             .map_err(validation_error)
     }
 
     #[staticmethod]
     fn from_base64(text: &str, root: &Bound<'_, PyAny>) -> PyResult<Self> {
         with_root(root, |provider| Biscuit::from_base64(text, provider))?
-            .map(PyBiscuit)
+            .map(PyBiscuit::new)
             .map_err(validation_error)
     }
 
@@ -398,7 +410,7 @@ impl PyBiscuit {
     fn append(&self, block: &PyBlockBuilder) -> PyResult<Self> {
         self.0
             .append(block.0.clone())
-            .map(PyBiscuit)
+            .map(PyBiscuit::new)
             .map_err(|error| BiscuitBlockError::new_err(error.to_string()))
     }
 
@@ -407,7 +419,7 @@ impl PyBiscuit {
     fn append_with_key(&self, block: &PyBlockBuilder, next_key: &PyPrivateKey) -> PyResult<Self> {
         self.0
             .append_with_key(&next_key.0, block.0.clone())
-            .map(PyBiscuit)
+            .map(PyBiscuit::new)
             .map_err(|error| BiscuitBlockError::new_err(error.to_string()))
     }
 
@@ -500,7 +512,7 @@ impl PyUnverifiedBiscuit {
     /// The token, its root signature checked with `root` (as `Biscuit.from_bytes`).
     fn verify(&self, root: &Bound<'_, PyAny>) -> PyResult<PyBiscuit> {
         with_root(root, |provider| self.0.clone().verify(provider))?
-            .map(PyBiscuit)
+            .map(PyBiscuit::new)
             .map_err(validation_error)
     }
 }
@@ -557,7 +569,7 @@ impl PyBiscuitBuilder {
         self.0
             .clone()
             .build(&private_key.0)
-            .map(PyBiscuit)
+            .map(PyBiscuit::new)
             .map_err(|error| BiscuitBuildError::new_err(error.to_string()))
     }
 

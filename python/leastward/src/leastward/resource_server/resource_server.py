@@ -18,11 +18,22 @@ Implementation details:
       `root_key_id` selects the issuer, whose public key verifies the
       signature (`verify_token`, `verify_authorization`). Every rejected
       token raises `TokenError` (HTTP 401 for the caller).
-    - expression length (sections 7.1 and 7.5 of the profile):
-      verification rejects a token holding an expression of more than
-      `MAX_EXPRESSION_OPS` operations, closure bodies included
-      (`TOO_COSTLY_TEXT`, class `too_costly`), before any of its checks is
-      evaluated.
+    - size and shape (sections 7.1 and 7.5 of the profile): verification
+      rejects a token past `compression.MAX_TOKEN_BYTES` in either form as
+      malformed, and one holding a rule, an expression of more than
+      `MAX_EXPRESSION_OPS` operations (closure bodies included) or more
+      than `MAX_TOKEN_SYMBOLS` symbols over its blocks (`TOO_COSTLY_TEXT`,
+      class `too_costly`), before any of its checks is evaluated.
+    - recognized blocks (section 7.1 of the profile): verification rejects a
+      token holding a block that is not compiler output
+      (`UNRECOGNIZED_BLOCK_TEXT`, class `unrecognized_lw_block`); holders
+      attenuate with `leastward.caveats.compile_caveat_block`. Listings and
+      calls accept any token.
+    - cost (section 7.5 of the profile): the `Biscuit` that `verify_token`
+      returns carries the token's pattern checks, and `authorize_call`
+      denies a call whose values make them cost more than the core's
+      `MAX_AUTHORIZATION_COST` (cause `cost`, `COST_REASON`) before the
+      authorizer runs; a token read otherwise has them read at each call.
     - expiry (sections 7.1 and 7.3 of the profile): a token is expired
       when a check of the expiry shape (`leastward.caveats.is_expiry_check`)
       fails, in any block. Verification runs an authorizer with only
@@ -59,6 +70,12 @@ Implementation details:
     - `max_time` (calls, listings, passthrough) is the authorizer's time
       limit; None means `ts.AUTHORIZER_MAX_TIME`. The expiry check keeps the
       default: it runs no argument check.
+    - run limits (section 7.5 of the profile): the step limit reached by
+      the listing question or a query refuses the token (`TOO_COSTLY`), by
+      a call's authorization only, the call (cause `cost`). The time limit
+      depends on the host's load: a call stopped there is a decision of
+      cause `limit` (`LIMIT_REASON`) to answer as a transient server
+      error, a listing or a query raises `ServerBusyError`.
     - `now` (verification, calls, listings, passthrough) fixes the time of
       the authorization (`ts.authorize_call`) or of the expiry check; None
       means the current time.
@@ -104,19 +121,24 @@ REASON_LENGTH = _core.REASON_LENGTH
 OUTDATED_COMPILER_TEXT = _core.OUTDATED_COMPILER_TEXT
 EXPIRED_TEXT = _core.EXPIRED_TEXT
 OTHER_AUDIENCE_TEXT = _core.OTHER_AUDIENCE_TEXT
-# reason of a call denied at the authorizer's time limit
+# reason of a call whose values make the token's pattern checks too costly
+COST_REASON = _core.COST_REASON
+# reason of a call stopped at the authorizer's time limit (the host is busy)
 LIMIT_REASON = _core.LIMIT_REASON
 # reason of a call whose argument a check cannot compare (Biscuit aborts)
 TYPE_ERROR_REASON = _core.TYPE_ERROR_REASON
 # reason of a call holding a value of no JSON type
 NOT_JSON_REASON = _core.NOT_JSON_REASON
-# why a token whose authority block states a fact only the authorizer states
-# (mcp:*, time, lw:ledger) is rejected; {predicate} is the predicate's name
-RESERVED_PREDICATE_TEXT = _core.RESERVED_PREDICATE_TEXT
-# why a token holding an expression longer than MAX_EXPRESSION_OPS is rejected
+# why a token holding a block that is not compiler output is rejected;
+# {block} is the block's index
+UNRECOGNIZED_BLOCK_TEXT = _core.UNRECOGNIZED_BLOCK_TEXT
+# why a token holding a rule, an expression longer than MAX_EXPRESSION_OPS or
+# more than MAX_TOKEN_SYMBOLS symbols is rejected
 TOO_COSTLY_TEXT = _core.TOO_COSTLY_TEXT
 # most operations an expression of a token may hold, closure bodies included
 MAX_EXPRESSION_OPS = _core.MAX_EXPRESSION_OPS
+# most symbols a token may hold, summed over its blocks
+MAX_TOKEN_SYMBOLS = _core.MAX_TOKEN_SYMBOLS
 # reason of a call whose budgets could not be spent
 LEDGER_UNAVAILABLE_REASON = _core.LEDGER_UNAVAILABLE_REASON
 
@@ -127,9 +149,9 @@ EXPIRED = "expired"
 OTHER_AUDIENCE = "other_audience"
 OUTDATED_COMPILER = "outdated_compiler"
 TOO_COSTLY = "too_costly"
-RESERVED_PREDICATE = "reserved_predicate"
+UNRECOGNIZED_LW_BLOCK = "unrecognized_lw_block"
 REJECTION_CLASS_LIST = [MALFORMED_OR_UNTRUSTED, UNTRUSTED_ISSUER, EXPIRED, OTHER_AUDIENCE,
-                        OUTDATED_COMPILER, TOO_COSTLY, RESERVED_PREDICATE]
+                        OUTDATED_COMPILER, TOO_COSTLY, UNRECOGNIZED_LW_BLOCK]
 
 # causes of a denied call (audit events)
 UNKNOWN_TOOL = "unknown_tool"
@@ -142,8 +164,9 @@ UNPROJECTABLE = "unprojectable"
 VALIDATION = "validation"
 BUDGET = "budget"
 LEDGER_UNAVAILABLE = "ledger_unavailable"
+COST = "cost"
 DENIAL_CAUSE_LIST = [UNKNOWN_TOOL, SCHEMA_CHANGED, CHECKS, NO_RIGHT, LIMIT, EVALUATION_ERROR,
-                     UNPROJECTABLE, VALIDATION, BUDGET, LEDGER_UNAVAILABLE]
+                     UNPROJECTABLE, VALIDATION, BUDGET, LEDGER_UNAVAILABLE, COST]
 
 # the type of a failed check no compiled shape recognizes
 OTHER_CHECK = "other"
@@ -180,11 +203,10 @@ class TokenError(Exception):
             `REJECTION_CLASS_LIST`: `malformed_or_untrusted` for a header,
             decoding (decompression included) or signature failure,
             `untrusted_issuer`, `expired`, `other_audience`,
-            `outdated_compiler`, `too_costly` for an expression longer than
-            `MAX_EXPRESSION_OPS`, `reserved_predicate` for an authority
-            block stating a fact that only the authorizer states (`mcp:*`,
-            `time`, `lw:ledger`), as a fact or a rule's head; None for
-            `MissingTokenError`.
+            `outdated_compiler`, `too_costly` for a rule, an expression
+            longer than `MAX_EXPRESSION_OPS` or more than
+            `MAX_TOKEN_SYMBOLS` symbols, `unrecognized_lw_block` for a block
+            that is not compiler output; None for `MissingTokenError`.
         token (Biscuit | None): The token, once its signature is verified.
         issuer (TrustedIssuer | None): Its issuer, likewise.
     """
@@ -205,6 +227,15 @@ class MissingTokenError(TokenError):
 
     def __init__(self, message):
         super().__init__(message, rejection_class=None)
+
+
+class ServerBusyError(Exception):
+    """A listing or a query of the token stopped at the authorizer's time limit.
+
+    The host is too busy: not a decision on the token or the call, which
+    may pass later (`LIMIT_REASON`; HTTP 503 at the gateway). A call
+    stopped there is a decision instead, cause `LIMIT`.
+    """
 
 
 @dataclass(frozen=True)
@@ -344,7 +375,8 @@ def verify_authorization(authorization_list, issuer_by_key_id_dict, server_name=
             endpoint.
 
     Returns:
-        tuple[Biscuit, TrustedIssuer]: The verified token and its issuer.
+        tuple[Biscuit, TrustedIssuer]: The verified token, carrying its
+        pattern checks for `authorize_call`, and its issuer.
 
     Raises:
         MissingTokenError: The request has no Authorization header.
@@ -377,12 +409,16 @@ def verify_token(token_b64, issuer_by_key_id_dict, server_name=None, resource_ur
             the current time.
 
     Returns:
-        tuple[Biscuit, TrustedIssuer]: The verified token and its issuer.
+        tuple[Biscuit, TrustedIssuer]: The verified token, carrying its
+        pattern checks for `authorize_call`, and its issuer.
 
     Raises:
         TokenError: The token is malformed (unknown key id, bad
-            signature), not signed by a trusted issuer, holds an expression
-            longer than `MAX_EXPRESSION_OPS` (`TOO_COSTLY_TEXT`), is
+            signature, past `compression.MAX_TOKEN_BYTES`), not signed by a
+            trusted issuer, holds a rule, an expression longer than
+            `MAX_EXPRESSION_OPS` or more than `MAX_TOKEN_SYMBOLS` symbols
+            (`TOO_COSTLY_TEXT`), holds a block that is not compiler output
+            (`UNRECOGNIZED_BLOCK_TEXT`), is
             expired, bound to another endpoint, its authority block names
             only compiler versions older than `ts.MIN_COMPILER_VERSION`
             (`OUTDATED_COMPILER_TEXT`: get a new token), or its issuer is
@@ -422,7 +458,9 @@ def get_listed_tool_set(token, server_name, schema_by_tool_name_dict, resource_u
         compiled (binding check, `ts.get_schema_hash`), are left out.
 
     Raises:
-        TokenError: The token expired, or is bound to another endpoint.
+        TokenError: The token expired, is bound to another endpoint, or
+            its listing question reached the step limit (`TOO_COSTLY`).
+        ServerBusyError: An authorization stopped at the time limit.
     """
     return _core.rs_get_listed_tool_set(token, server_name, schema_by_tool_name_dict,
                                         resource_uri, max_time, now)
@@ -438,7 +476,9 @@ def is_tool_listed(token, server_name, tool_name, schema_dict, resource_uri, max
     unknown.
 
     Raises:
-        TokenError: The token expired, or is bound to another endpoint.
+        TokenError: The token expired, is bound to another endpoint, or
+            its listing question reached the step limit (`TOO_COSTLY`).
+        ServerBusyError: A query of the token stopped at the time limit.
         CallDeniedError: Only binding checks naming the tool (with another
             hash) hide it; the schema changed since the token was issued
             (`SCHEMA_CHANGED`), and the reason says to get a new token.
@@ -481,10 +521,14 @@ def decide_call(token, server_name, tool_name, arguments_dict, schema_dict, reso
 
     Returns:
         CallDecision: Allowed (with the budgets to spend), or the cause and
-        reason of the denial.
+        reason of the denial. Cause `LIMIT` is no decision on the token or
+        the call: the authorizer stopped at its time limit, the host is
+        busy, and the caller answers a transient server error.
 
     Raises:
-        TokenError: The token expired, or is bound to another endpoint.
+        TokenError: The token expired, is bound to another endpoint, or
+            its listing question reached the step limit (`TOO_COSTLY`).
+        ServerBusyError: A query of the token stopped at the time limit.
     """
     if schema_dict is None:
         return CallDecision(UNKNOWN_TOOL)
@@ -554,9 +598,10 @@ def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict, r
                    max_time=None, now=None, has_ledger=False):
     """Authorize one tools/call; raise with the reason for the agent when denied.
 
-    Runs `leastward.tool_schema.authorize_call` with the default policies.
-    The raw Biscuit error of a denial is logged at DEBUG (logger of this
-    module).
+    Runs `leastward.tool_schema.authorize_call` with the default policies,
+    after the cost of the token's pattern checks on the call's values
+    (cause `cost` past the core's `MAX_AUTHORIZATION_COST`). The raw
+    Biscuit error of a denial is logged at DEBUG (logger of this module).
 
     Returns:
         list[BudgetEntry]: With a ledger (`has_ledger`), the budgets the
@@ -564,9 +609,9 @@ def authorize_call(token, server_name, tool_name, arguments_dict, schema_dict, r
 
     Raises:
         TokenError: The token expired, or is bound to another endpoint.
-        CallDeniedError: The call is denied (checks, no right, a limit, an
-            evaluation error, an unprojectable argument, a negative budgeted
-            argument), with the reason for the agent (`get_denial_reason`,
+        CallDeniedError: The call is denied (checks, no right, a limit, its
+            cost, an evaluation error, an unprojectable argument, a negative
+            budgeted argument), with the reason for the agent (`get_denial_reason`,
             `get_projection_reason`), its cause, the failed checks read back
             and, for an unprojectable argument, its code and path.
         InvalidRequestError: The arguments are not an object, are nested too
@@ -609,8 +654,9 @@ def get_denial_reason(error, token, server_name, tool_name, arguments_dict, sche
     Messages are deduplicated and joined by newlines (`(and N more)` for
     the rest).
 
-    A refusal at the authorizer's limits (the time limit of `max_time`)
-    says the call is too large for the token's checks (`LIMIT_REASON`); one
+    A call stopped at the authorizer's time limit (`max_time`) says the
+    server is too busy (`LIMIT_REASON`), at another limit (the step limit)
+    that the call is too large for the token's checks (`COST_REASON`); one
     where a check met a value it cannot compare (a `null` against a bound
     or a pattern, or a value of another type than the check's) says so
     (`TYPE_ERROR_REASON`: Biscuit aborts, so no failed check is reported);

@@ -8,9 +8,9 @@
 //! `json.loads` reads them for the Python runner. Each family is one test
 //! that runs every case and reports all failures together.
 //!
-//! Authorizations get a time limit of 200 ms (`RUNNER_MAX_TIME`), above the
-//! default of 20 ms that the slowest case passes in a debug build on a CI
-//! runner: no vector depends on it, and the limit is a deployment setting.
+//! Authorizations get a time limit of 200 ms (`RUNNER_MAX_TIME`), set here
+//! rather than taken from the default: no vector depends on it, and the
+//! limit is a deployment setting.
 //!
 //! Every family runs. `verification` also checks that a compressed token
 //! decompresses to the bytes of its plain token; `audit` compares events
@@ -45,8 +45,8 @@ use leastward::schema::{self, PathStep};
 /// the regex engine unoptimized. The slowest case
 /// (`authorization/email_in_domain_items_too_many`) takes about 12 ms there
 /// on a development laptop, 1.5 ms in release, and about 2.7 times longer on
-/// a CI runner than on the laptop: past the default of 20 ms. 200 ms keeps
-/// a margin and still catches a case grown ten times slower.
+/// a CI runner than on the laptop, about 32 ms. 200 ms keeps a margin and
+/// still catches a case grown several times slower.
 const RUNNER_MAX_TIME: Option<Duration> = Some(Duration::from_millis(200));
 
 fn vector_dir() -> PathBuf {
@@ -586,6 +586,7 @@ fn decide_with_ledger(
 ) -> Result<(CallDecision, CallDecision), String> {
     let decision = resource_server::decide_call(
         token,
+        None,
         text(input, "server"),
         text(input, "tool"),
         arguments,
@@ -660,6 +661,7 @@ fn budget() {
 fn call_refusal(token: &biscuit_auth::Biscuit, input: &Value) -> Result<Value, String> {
     let outcome = resource_server::authorize_call(
         token,
+        None,
         text(input, "server"),
         text(input, "tool"),
         input.get("arguments").unwrap(),
@@ -798,6 +800,7 @@ fn refusal() {
         } else {
             resource_server::authorize_call(
                 &token,
+                None,
                 server,
                 tool,
                 input.get("arguments").unwrap(),

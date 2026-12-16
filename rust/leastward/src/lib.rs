@@ -16,8 +16,9 @@
 //! call or a listing, `resource_server` verifies tokens and decides on
 //! calls with the reason a refused agent reads (`messages` writes what a
 //! constraint requires and why a value breaks it), `budget` lists the
-//! budgets a call spends against, `listing` shows a token's constraints in
-//! `tools/list`, and `audit` builds audit events.
+//! budgets a call spends against, `cost` bounds what the pattern checks of
+//! a call cost, `listing` shows a token's constraints in `tools/list`, and
+//! `audit` builds audit events.
 
 #![forbid(unsafe_code)]
 
@@ -27,6 +28,7 @@ pub mod budget;
 pub mod canonical;
 pub mod compiler;
 pub mod compression;
+pub mod cost;
 pub mod date;
 pub mod decimal;
 pub mod decompiler;

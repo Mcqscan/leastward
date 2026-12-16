@@ -23,6 +23,7 @@ Usage tips:
     uv run pytest -v
 """
 
+import dataclasses
 import logging
 import socket
 import sqlite3
@@ -47,6 +48,7 @@ from leastward.audit import audit
 from leastward.biscuit import Biscuit, BiscuitBuilder, BlockBuilder
 from leastward.budgets import LedgerUnavailableError
 from leastward.caveats import caveats as cv
+from leastward.resource_server import LIMIT_REASON
 from leastward_gateway import app as app_module
 from leastward_gateway import upstream as upstream_module
 from leastward_gateway.app import create_app
@@ -87,18 +89,6 @@ def test_tools_list_shows_granted_tools_only(gateway, make_token):
     assert "inputSchema" in result["tools"][0]
 
 
-def test_tools_list_ignores_rights_added_by_appended_blocks(gateway, make_token,
-                                                            issuer_key_pair):
-    token = _append_raw_block(make_token([QUERY_POLICY]), issuer_key_pair.public_key,
-                              'right("orders", "delete_orders");')
-    response = mcp_post(gateway, "tools/list", {}, token)
-    tool_name_list = [tool["name"] for tool in read_message(response)["result"]["tools"]]
-    assert tool_name_list == ["query_orders"]
-    response, message = call_tool(gateway, token, "delete_orders", {"customer": "alice"})
-    assert response.status_code == 400
-    assert message["error"]["code"] == -32602
-
-
 def test_catalog_token_lists_all_tools(gateway, issuer_key_pair):
     token = _make_raw_token(issuer_key_pair, 'catalog("orders");')
     response = mcp_post(gateway, "tools/list", {}, token)
@@ -117,12 +107,6 @@ def test_catalog_token_cannot_call_tools(gateway, issuer_key_pair):
 def test_catalog_of_other_server_does_not_list_tools(gateway, issuer_key_pair):
     token = _make_raw_token(issuer_key_pair, 'catalog("billing");')
     assert _get_tool_name_list(mcp_post(gateway, "tools/list", {}, token)) == []
-
-
-def test_catalog_added_by_appended_block_is_ignored(gateway, make_token, issuer_key_pair):
-    token = _append_raw_block(make_token([QUERY_POLICY]), issuer_key_pair.public_key,
-                              'catalog("orders");')
-    assert _get_tool_name_list(mcp_post(gateway, "tools/list", {}, token)) == ["query_orders"]
 
 
 def test_catalog_of_issuer_without_catalog_trust_is_ignored(gateway, other_key_pair):
@@ -180,13 +164,6 @@ def test_server_list_without_catalog_index_is_403(gateway, make_token):
     response = get_servers(gateway, make_token([QUERY_POLICY]))
     assert response.status_code == 403
     assert "insufficient_scope" in response.headers["www-authenticate"]
-
-
-def test_server_list_ignores_catalog_index_of_appended_blocks(gateway, make_token,
-                                                              issuer_key_pair):
-    token = _append_raw_block(make_token([QUERY_POLICY]), issuer_key_pair.public_key,
-                              "catalog_index(true);")
-    assert get_servers(gateway, token).status_code == 403
 
 
 def test_server_list_without_token_is_401(gateway):
@@ -255,19 +232,6 @@ def test_tools_list_shows_tools_with_argument_caveats(gateway, make_token):
                        caveat_policy_list=[QUERY_POLICY, DELETE_POLICY])
     response = mcp_post(gateway, "tools/list", {}, token)
     assert _get_tool_name_list(response) == ["query_orders", "delete_orders"]
-
-
-def test_tools_list_hides_tool_with_raw_argument_check(gateway, make_token, issuer_key_pair):
-    # raw Datalog without the listing alternative fails closed
-    token = _append_raw_block(make_token([QUERY_POLICY, DELETE_POLICY]),
-                              issuer_key_pair.public_key,
-                              'check if mcp:tool("query_orders") or '
-                              'mcp:arg(["customer"], "alice");')
-    response = mcp_post(gateway, "tools/list", {}, token)
-    assert _get_tool_name_list(response) == ["query_orders"]
-    response, message = call_tool(gateway, token, "delete_orders", {"customer": "alice"})
-    assert response.status_code == 400
-    assert message["error"]["code"] == -32602
 
 
 def test_tools_with_invalid_schemas_are_dropped(gateway, issuer_key_pair, caplog):
@@ -391,6 +355,24 @@ def test_configured_time_limit_is_used(config_dict, write_config, make_token, up
                                {"customer": "alice"})
     assert message["result"]["isError"] is False
     assert seen_list == [timedelta(milliseconds=50)]
+
+
+def test_time_limit_is_a_busy_server(config_dict, write_config, make_token, upstream):
+    # 1 µs: every authorization stops at the time limit, as on a busy host
+    config = dataclasses.replace(load_config(write_config(config_dict)),
+                                 authorizer_max_time=timedelta(microseconds=1))
+    event_list = []
+    busy_dict = {"code": -32603, "message": LIMIT_REASON}
+    with TestClient(create_app(config, audit_sink=event_list.append)) as client:
+        response = mcp_post(client, "tools/list", {}, make_token([QUERY_POLICY]))
+        assert response.status_code == 503
+        assert response.json()["error"] == busy_dict
+        response, message = call_tool(client, make_token([QUERY_POLICY]), "query_orders",
+                                      {"customer": "alice"})
+    assert response.status_code == 503
+    assert message["error"] == busy_dict
+    (event,) = [event for event in event_list if event["event"] == "call_decided"]
+    assert (event["decision"], event["cause"]) == ("deny", "limit")
 
 
 def test_call_with_wrong_argument_type_is_tool_error(gateway, make_token):
@@ -814,14 +796,27 @@ def test_expired_caveat_block_is_401(gateway, make_token):
                                                     "arguments": {"customer": "alice"}}, token))
 
 
-def test_raw_expiry_of_other_shape_is_not_401(gateway, make_token, issuer_key_pair):
-    # not recognized as expiry: a plain denial, which hides the tool
+@pytest.mark.parametrize("block_source", [
+    'right("orders", "delete_orders");',
+    'catalog("orders");',
+    "catalog_index(true);",
+    'check if mcp:tool("query_orders") or mcp:arg(["customer"], "alice");',
+    "check if time($now), $now <= 2020-01-01T00:00:00Z;",
+])
+def test_hand_written_block_is_401(gateway, make_token, issuer_key_pair, block_source):
+    # authorization reads such blocks safely, but verification accepts only
+    # compiler output: what a hand-written block costs has no bound
     token = _append_raw_block(make_token([QUERY_POLICY]), issuer_key_pair.public_key,
-                              "check if time($now), $now <= 2020-01-01T00:00:00Z;")
-    assert _get_tool_name_list(mcp_post(gateway, "tools/list", {}, token)) == []
-    response, message = call_tool(gateway, token, "query_orders", {"customer": "alice"})
-    assert response.status_code == 400
-    assert message["error"]["code"] == -32602
+                              block_source)
+    for response in [
+        mcp_post(gateway, "tools/list", {}, token),
+        mcp_post(gateway, "tools/call", {"name": "query_orders",
+                                         "arguments": {"customer": "alice"}}, token),
+        get_servers(gateway, token),
+    ]:
+        assert response.status_code == 401
+        assert ('error="invalid_token", error_description="token block 1 was not written by '
+                'a Leastward compiler; get a new token"') in response.headers["www-authenticate"]
 
 
 # token verification and issuer trust

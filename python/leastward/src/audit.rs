@@ -35,6 +35,7 @@ fn denial_cause(text: &str) -> PyResult<DenialCause> {
         DenialCause::Validation,
         DenialCause::Budget,
         DenialCause::LedgerUnavailable,
+        DenialCause::Cost,
     ]
     .into_iter()
     .find(|cause| cause.as_str() == text)
@@ -61,7 +62,7 @@ fn rejection_class(text: &str) -> PyResult<RejectionClass> {
         RejectionClass::OtherAudience,
         RejectionClass::OutdatedCompiler,
         RejectionClass::TooCostly,
-        RejectionClass::ReservedPredicate,
+        RejectionClass::UnrecognizedLwBlock,
     ]
     .into_iter()
     .find(|class| class.as_str() == text)
