@@ -1,0 +1,19 @@
+{
+  "name": "pattern_bomb_appended",
+  "input": {
+    "token": "EpEDCqYCCgtsdzpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2NoZW1hCgF0CgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgDIgkKBwiACBICEAMiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIYIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnMigKJgoCCBsSBwgFEgMIhwgaFwoFCgMIhwgKCAoGIICcuNgGCgQaAggCMhAKDgoCCBsSCAiICBIDGIkIEiQIABIgeWxlI7IkidWEokirp6jszK0oXclENcPFhPv7UADDuqkaQIKiYALxPcclO_jZLDz4V8KoEeeJewP3p5oCa0Q6dMEqxlyp4flHr5PNIW8VnwEjgTAY5Uw3WaIrBUx4_E-avQAa7AQKgQQKDHVzZXJAZm9vLmNvbQotXlthLXowLTldK0AoZm9vfGJhcnxiYXp8cXV4KVsuXShjb218b3JnfG5ldCkkGAMyvwMKvAMKAggbGhQKBQoDGIoICgUKAxiLCAoEGgIICBoUCgUKAxiKCAoFCgMYiwgKBBoCCAgaFAoFCgMYiggKBQoDGIsICgQaAggIGhQKBQoDGIoICgUKAxiLCAoEGgIICBoUCgUKAxiKCAoFCgMYiwgKBBoCCAgaFAoFCgMYiggKBQoDGIsICgQaAggIGhQKBQoDGIoICgUKAxiLCAoEGgIICBoUCgUKAxiKCAoFCgMYiwgKBBoCCAgaFAoFCgMYiggKBQoDGIsICgQaAggIGhQKBQoDGIoICgUKAxiLCAoEGgIICBoUCgUKAxiKCAoFCgMYiwgKBBoCCAgaFAoFCgMYiggKBQoDGIsICgQaAggIGhQKBQoDGIoICgUKAxiLCAoEGgIICBoUCgUKAxiKCAoFCgMYiwgKBBoCCAgaFAoFCgMYiggKBQoDGIsICgQaAggIGhQKBQoDGIoICgUKAxiLCAoEGgIICBoUCgUKAxiKCAoFCgMYiwgKBBoCCAgaFAoFCgMYiggKBQoDGIsICgQaAggIGhQKBQoDGIoICgUKAxiLCAoEGgIICBoUCgUKAxiKCAoFCgMYiwgKBBoCCAgSJAgAEiABx1zakdLtyGJHAKd4c36HGDeiBBUjMB1s6EKa_Tgw3RpAs8e9iAlfHxCQ2NWmgXLIWllLHg1Z5croliUZqW7hpHJBajuetkHlrAHLKp8ARs7TbeO3ir4DZ_Sp6sUIoTGSDCIiCiDMEkq0bwMfS0g1M3oA2WXS6_uJZxH5j6P7hFmpVxBrpg==",
+    "blocks": [
+      "lw:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
+      "check if \"user@foo.com\".matches(\"^[a-z0-9]+@(foo|bar|baz|qux)[.](com|org|net)$\"), \"user@foo.com\".matches(\"^[a-z0-9]+@(foo|bar|baz|qux)[.](com|org|net)$\"), \"user@foo.com\".matches(\"^[a-z0-9]+@(foo|bar|baz|qux)[.](com|org|net)$\"), \"user@foo.com\".matches(\"^[a-z0-9]+@(foo|bar|baz|qux)[.](com|org|net)$\"), \"user@foo.com\".matches(\"^[a-z0-9]+@(foo|bar|baz|qux)[.](com|org|net)$\"), \"user@foo.com\".matches(\"^[a-z0-9]+@(foo|bar|baz|qux)[.](com|org|net)$\"), \"user@foo.com\".matches(\"^[a-z0-9]+@(foo|bar|baz|qux)[.](com|org|net)$\"), \"user@foo.com\".matches(\"^[a-z0-9]+@(foo|bar|baz|qux)[.](com|org|net)$\"), \"user@foo.com\".matches(\"^[a-z0-9]+@(foo|bar|baz|qux)[.](com|org|net)$\"), \"user@foo.com\".matches(\"^[a-z0-9]+@(foo|bar|baz|qux)[.](com|org|net)$\"), \"user@foo.com\".matches(\"^[a-z0-9]+@(foo|bar|baz|qux)[.](com|org|net)$\"), \"user@foo.com\".matches(\"^[a-z0-9]+@(foo|bar|baz|qux)[.](com|org|net)$\"), \"user@foo.com\".matches(\"^[a-z0-9]+@(foo|bar|baz|qux)[.](com|org|net)$\"), \"user@foo.com\".matches(\"^[a-z0-9]+@(foo|bar|baz|qux)[.](com|org|net)$\"), \"user@foo.com\".matches(\"^[a-z0-9]+@(foo|bar|baz|qux)[.](com|org|net)$\"), \"user@foo.com\".matches(\"^[a-z0-9]+@(foo|bar|baz|qux)[.](com|org|net)$\"), \"user@foo.com\".matches(\"^[a-z0-9]+@(foo|bar|baz|qux)[.](com|org|net)$\"), \"user@foo.com\".matches(\"^[a-z0-9]+@(foo|bar|baz|qux)[.](com|org|net)$\"), \"user@foo.com\".matches(\"^[a-z0-9]+@(foo|bar|baz|qux)[.](com|org|net)$\"), \"user@foo.com\".matches(\"^[a-z0-9]+@(foo|bar|baz|qux)[.](com|org|net)$\");\n"
+    ],
+    "operation": "verify_token",
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp"
+  },
+  "expected": {
+    "outcome": "token_error",
+    "class": "unrecognized_lw_block",
+    "reason": "token block 1 was not written by a Leastward compiler; get a new token"
+  },
+  "notes": "An appended check of 20 matches of one pattern on a literal, each compiling its pattern in one step of the evaluation: not compiler output, refused before any authorizer evaluates it."
+}

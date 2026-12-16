@@ -35,7 +35,7 @@ Implementation details:
       (`COMPUTE_BY_FAMILY`); `same_as` (not written), a case name and a key
       of `expected`, says that the value must be the one of that earlier
       case of the family.
-    - `spec/vectors/VERSION` (`0.7.8`), the version of the frozen case list,
+    - `spec/vectors/VERSION` (`0.7.9`), the version of the frozen case list,
       is written by hand, not by this script; section 1.3 of the profile
       says when it changes.
     - files of a family that are not in the case list are deleted; the
@@ -1100,9 +1100,22 @@ COST_MAX_ITEMS = cv.MAX_PATTERN_COST // (cv.PATTERN_BASE_COST
                                         + cv.PATTERN_CHARACTER_COST * EMAIL_PATTERN_LENGTH)
 
 
+# the cost of a call (section 7.5): two blocks at MAX_PATTERN_COST, and a
+# tenth more for the bytes of the values the pattern checks read
+MAX_AUTHORIZATION_COST = 21 * cv.MAX_PATTERN_COST // 10
+INPUT_BYTE_COST = 2
+COST_ITEM = "a@example.com"
+
+
 def get_cost(item_count, pattern_length=EMAIL_PATTERN_LENGTH):
     """Return the estimated cost of one string type on item_count items, as the compiler does."""
     return (cv.PATTERN_BASE_COST + cv.PATTERN_CHARACTER_COST * pattern_length) * item_count
+
+
+def get_call_cost_item_count():
+    """Return the fewest COST_ITEM a call sends under one email check past the cost bound."""
+    item_cost = get_cost(1) + INPUT_BYTE_COST * len(COST_ITEM)
+    return MAX_AUTHORIZATION_COST // item_cost + 1
 
 
 # ---------------------------------------------------------------- rejection
@@ -2490,6 +2503,29 @@ def get_refusal_case_list():
         "A caveat block's expiry is the token's expiry too.", "token_error",
         time="2026-06-01T00:00:01Z")
     add("allowed", narrowed, {"count": 5}, "An allowed call.", "allowed")
+
+    # the cost of a call, priced before any authorizer is built (section 7.5)
+    email_grant = get_grant([get_policy([c("email_in_domain", ["strings"],
+                                           domains=["example.com"])])])
+    past_count = get_call_cost_item_count()
+    item_cost = get_cost(1) + INPUT_BYTE_COST * len(COST_ITEM)
+    add("call_past_cost_bound", email_grant, {"strings": [COST_ITEM] * past_count},
+        f"{past_count} items under one email_in_domain check of {EMAIL_PATTERN_LENGTH} "
+        f"pattern characters: {item_cost} each ({cv.PATTERN_BASE_COST} + "
+        f"{cv.PATTERN_CHARACTER_COST} per character + {INPUT_BYTE_COST} per byte of "
+        f"'{COST_ITEM}'), {item_cost * past_count} in all, past MAX_AUTHORIZATION_COST "
+        f"({MAX_AUTHORIZATION_COST}): denied with cause cost before any check runs, though "
+        f"every item matches and the item bound ({cv.DEFAULT_MAX_ITEMS}) would refuse it "
+        "too.", "denied")
+    over_count = cv.DEFAULT_MAX_ITEMS + 1
+    add("call_past_item_bound", email_grant, {"strings": [COST_ITEM] * over_count},
+        f"{over_count} items, one past the check's item bound, {item_cost * over_count} in "
+        "all: within the cost bound, so the checks run and max_items refuses the call.",
+        "denied")
+    add("call_within_item_bound", email_grant,
+        {"strings": [COST_ITEM] * cv.DEFAULT_MAX_ITEMS},
+        f"The same call with {cv.DEFAULT_MAX_ITEMS} items, the check's item bound: allowed.",
+        "allowed")
     add("several_reasons_capped", get_grant([get_policy([
         c("equals", ["text"], value=text), c("at_most", ["count"], max=1),
         c("one_of", ["status"], values=["open"]), c("max_length", ["branch"], max=1),
@@ -2724,6 +2760,20 @@ def get_verification_case_list():
     add_verify("expired_and_rule_appended", with_blocks(grant, {"source": rule}),
                "Rules are refused before the expiry is checked.", rs.TOO_COSTLY_TEXT,
                time=AFTER_EXPIRY)
+    # hand-written blocks that would run long, refused before anything runs
+    match = '"user@foo.com".matches("^[a-z0-9]+@(foo|bar|baz|qux)[.](com|org|net)$")'
+    add_verify("pattern_bomb_appended",
+               with_blocks(grant, {"source": f"check if {', '.join([match] * 20)};"}),
+               "An appended check of 20 matches of one pattern on a literal, each "
+               "compiling its pattern in one step of the evaluation: not compiler output, "
+               "refused before any authorizer evaluates it.", unrecognized(1))
+    join_facts = "".join(f"a({index});\n" for index in range(100))
+    add_verify("join_bomb_appended",
+               with_blocks(grant, {"source": f"{join_facts}check if a($x), a($y), a($z), "
+                                             "$x < 0;"}),
+               "An appended block of 100 facts and a check joining them three times, a "
+               "million bindings: not compiler output, refused before any authorizer "
+               "evaluates it.", unrecognized(1))
     fact_count = get_symbol_padding(grant)
     add_verify("symbols_at_cap", with_blocks(grant, {"source": string_facts(fact_count)}),
                f"An appended block of {fact_count} facts with distinct strings: with the "
@@ -3068,6 +3118,13 @@ def get_audit_case_list():
              get_grant([get_policy([get_constraint("at_most", ["page"], max=50,
                                                    required=False)])]), {"page": None},
              {"cause": "evaluation_error", "failed_checks": []})
+    add_call("call_past_cost_bound", "A call whose items cost more than "
+             "MAX_AUTHORIZATION_COST under the token's pattern checks: cause cost, no failed "
+             "check, priced before any check runs.",
+             get_grant([get_policy([get_constraint("email_in_domain", ["strings"],
+                                                   domains=["example.com"])])]),
+             {"strings": [COST_ITEM] * get_call_cost_item_count()},
+             {"cause": "cost", "failed_checks": []})
     add_call("call_arguments_copied", "The operator opted in for this server: the arguments "
              "are copied next to their hash.", grant, {"count": 5, "text": "hello"},
              {"decision": "allow"}, audit_arguments=True, emitter=SERVER_EMITTER)
