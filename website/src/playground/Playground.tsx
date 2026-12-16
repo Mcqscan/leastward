@@ -176,12 +176,10 @@ function StepOutput({step, index}: {step: Step | undefined; index: number}): Rea
 // One block of the token: its policies as written (Leastward) beside the
 // Datalog the compiler makes of them (Biscuit).
 function BlockCard({
-  title,
   policies,
   datalog,
   actions,
 }: {
-  title: string;
   policies: ReactNode;
   datalog: ReactNode;
   actions?: ReactNode;
@@ -189,7 +187,6 @@ function BlockCard({
   return (
     <div className={styles.blockCard}>
       <div className={styles.blockHeader}>
-        <h3 className={styles.blockTitle}>{title}</h3>
         <div className={styles.columnTitle}>Leastward</div>
         <div className={styles.columnTitle}>Biscuit</div>
       </div>
@@ -204,6 +201,69 @@ function BlockCard({
   );
 }
 
+type ToolKey = {server: string; tool: string};
+
+// The tools a block's policies name, or undefined when its text is not a
+// list of policies.
+function getToolList(text: string): ToolKey[] | undefined {
+  const parsed = parseJson(text);
+  if (!Array.isArray(parsed.value)) {
+    return undefined;
+  }
+  return parsed.value.flatMap((policy) =>
+    typeof policy === 'object' &&
+    policy !== null &&
+    typeof policy.server === 'string' &&
+    typeof policy.tool === 'string'
+      ? [{server: policy.server, tool: policy.tool}]
+      : [],
+  );
+}
+
+// For each holder's block, the tools the token allows before it that the
+// block does not list, and so takes away: a block allows only what it names.
+function getDroppedToolLists(grantText: string, blockTextList: string[]): ToolKey[][] {
+  const keyOf = ({server, tool}: ToolKey) => JSON.stringify([server, tool]);
+  let allowed = getToolList(grantText);
+  return blockTextList.map((blockText) => {
+    const listed = getToolList(blockText);
+    if (allowed === undefined || listed === undefined) {
+      allowed = undefined;
+      return [];
+    }
+    const listedKeySet = new Set(listed.map(keyOf));
+    const dropped = allowed.filter((tool) => !listedKeySet.has(keyOf(tool)));
+    allowed = allowed.filter((tool) => listedKeySet.has(keyOf(tool)));
+    return dropped;
+  });
+}
+
+function DroppedToolHint({toolList}: {toolList: ToolKey[]}): ReactNode {
+  if (toolList.length === 0) {
+    return null;
+  }
+  const nameList = toolList.map(({tool}) => tool);
+  const snippet = toolList.map(
+    ({server, tool}) => `{"server": ${JSON.stringify(server)}, "tool": ${JSON.stringify(tool)}}`,
+  );
+  return (
+    <div className={styles.hint}>
+      <p>
+        {nameList.map((name, index) => (
+          <span key={name}>
+            {index > 0 && ', '}
+            <code>{name}</code>
+          </span>
+        ))}{' '}
+        {nameList.length === 1 ? 'is' : 'are'} allowed before this block but not listed in it, so
+        the block takes {nameList.length === 1 ? 'it' : 'them'} away. To keep{' '}
+        {nameList.length === 1 ? 'it' : 'them'} as granted, add:
+      </p>
+      <CodeBlock language="json">{snippet.join(',\n')}</CodeBlock>
+    </div>
+  );
+}
+
 function Decision({entry}: {entry: HistoryEntry}): ReactNode {
   const {decision} = entry;
   const call = (
@@ -213,7 +273,7 @@ function Decision({entry}: {entry: HistoryEntry}): ReactNode {
   );
   if (decision === undefined) {
     return (
-      <div className="alert alert--warning">
+      <div className={clsx(styles.decision, styles.warned)}>
         {call}: {entry.error}
       </div>
     );
@@ -221,8 +281,10 @@ function Decision({entry}: {entry: HistoryEntry}): ReactNode {
 
   if (decision.allowed) {
     return (
-      <div className="alert alert--success">
-        <strong>Allowed</strong> {call}
+      <div className={clsx(styles.decision, styles.allowed)}>
+        <div className={styles.verdict}>
+          <strong>Allowed</strong> {call}
+        </div>
         {decision.budgets.map((budget) => (
           <div key={`${budget.block}-${budget.path?.text ?? 'calls'}`} className={styles.note}>
             Budget of {describeOrigin(budget.block)}:{' '}
@@ -235,9 +297,10 @@ function Decision({entry}: {entry: HistoryEntry}): ReactNode {
   }
 
   return (
-    <div className="alert alert--danger">
-      <strong>Refused</strong> {call}{' '}
-      <span className="badge badge--secondary">{decision.cause}</span>
+    <div className={clsx(styles.decision, styles.refused)}>
+      <div className={styles.verdict}>
+        <strong>Refused</strong> {call} <span className={styles.cause}>{decision.cause}</span>
+      </div>
       {decision.reason === null ? (
         <p className={styles.reason}>
           Answered as an unknown tool: the token does not list it, so the agent does not learn it
@@ -285,6 +348,10 @@ export default function Playground({
     () => computeChain(core, grantText, blockTextList, expiresAt, user),
     [core, grantText, blockTextList, expiresAt, user],
   );
+  const droppedToolLists = useMemo(
+    () => getDroppedToolLists(grantText, blockTextList),
+    [grantText, blockTextList],
+  );
   const lastToken = chain.length === blockTextList.length + 1 ? chain.at(-1)?.token : undefined;
   // budget declarations, as the compiler writes them
   const hasBudget = lastToken?.blocks.some((block) => block.includes('lw:budget(')) ?? false;
@@ -317,17 +384,33 @@ export default function Playground({
     }
     return (
       <div className={styles.blockActions}>
-        <button
-          type="button"
-          className="button button--sm button--secondary"
-          onClick={() => setListingStep(step)}>
+        <button type="button" className={styles.quiet} onClick={() => setListingStep(step)}>
           What the agent sees
         </button>
         <button
           type="button"
-          className="button button--sm button--secondary"
+          className={styles.quiet}
+          title="Open the token up to this block in the inspector"
           onClick={() => onInspect(stepToken.token, publicKey)}>
-          Inspect this token
+          <svg
+            className={styles.icon}
+            viewBox="0 0 16 16"
+            width="14"
+            height="14"
+            aria-hidden="true"
+            focusable="false">
+            <circle cx="6.5" cy="6.5" r="4.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
+            <line
+              x1="10"
+              y1="10"
+              x2="14.5"
+              y2="14.5"
+              stroke="currentColor"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+            />
+          </svg>
+          Inspect
         </button>
       </div>
     );
@@ -387,14 +470,13 @@ export default function Playground({
   return (
     <div className={styles.playground}>
       <section className={styles.step}>
-        <h2>1. The issuer grants</h2>
+        <h2>1. Authority block</h2>
         <p>
           The policies of the grant, in the profile’s JSON form, for the demo’s notes server. The
           compiler types each constraint by the tool’s input schema and refuses one that does not
           fit. The token is signed with a key made in this page.
         </p>
         <BlockCard
-          title="Authority block"
           policies={
             <>
               <PolicyEditor label="Grant policies" value={grantText} onChange={setGrantText} />
@@ -414,12 +496,12 @@ export default function Playground({
               </div>
               <div className={clsx(styles.fieldRow, styles.keyRow)}>
                 Signed with the root key
-                <code title={publicKey}>{publicKey.slice(0, publicKey.indexOf('/') + 9)}…</code>
+                <code className={styles.keyText} title={publicKey}>{publicKey.slice(0, publicKey.indexOf('/') + 9)}…</code>
                 <CopyTextButton
                   text={publicKey}
                   label="Copy"
                   title="Copy the root public key"
-                  className="button button--sm button--secondary"
+                  className={styles.quiet}
                 />
                 <span className={styles.info} tabIndex={0} aria-label={KEY_TIP} data-tip={KEY_TIP}>
                   i
@@ -433,7 +515,7 @@ export default function Playground({
       </section>
 
       <section className={styles.step}>
-        <h2>2. The agent narrows</h2>
+        <h2>2. Holders’ blocks</h2>
         <p>
           Anyone holding the token can append a block that narrows it further, offline, without the
           issuer: a tool without a policy in the block is no longer allowed. No block can widen what
@@ -442,7 +524,6 @@ export default function Playground({
         {blockTextList.map((blockText, index) => (
           <BlockCard
             key={index}
-            title={`Block ${index + 1}`}
             policies={
               <>
                 <PolicyEditor
@@ -463,6 +544,7 @@ export default function Playground({
                     )
                   }
                 />
+                <DroppedToolHint toolList={droppedToolLists[index]} />
               </>
             }
             datalog={<StepOutput step={chain[index + 1]} index={index + 1} />}
@@ -474,14 +556,14 @@ export default function Playground({
           {blockTextList.length > 0 && (
             <button
               type="button"
-              className={clsx('button button--sm', styles.removeButton)}
+              className={clsx(styles.quiet, styles.removeButton)}
               onClick={() => setBlockTextList((previous) => previous.slice(0, -1))}>
               Remove block {blockTextList.length}
             </button>
           )}
           <button
             type="button"
-            className="button button--sm button--primary"
+            className={clsx(styles.quiet, styles.addButton)}
             onClick={() => setBlockTextList((previous) => [...previous, '[\n]'])}>
             {blockTextList.length === 0 ? 'Add a narrowing block' : 'Add another block'}
           </button>
@@ -495,7 +577,6 @@ export default function Playground({
         ) : (
           <div className={styles.columns}>
             <div>
-              <h3>Calls</h3>
               <div className={styles.callGrid}>
                 <div className={styles.callLabel}>
                   Preset
@@ -507,7 +588,7 @@ export default function Playground({
                     <button
                       key={example.label}
                       type="button"
-                      className="button button--sm button--outline button--primary"
+                      className={clsx(styles.quiet, styles.preset)}
                       onClick={() => {
                         setTool(example.tool);
                         setArgumentText(JSON.stringify(example.arguments));
@@ -535,7 +616,7 @@ export default function Playground({
                     onChange={(event) => setArgumentText(event.target.value)}
                     onKeyDown={(event) => event.key === 'Enter' && callFromEditor()}
                   />
-                  <button type="button" className="button button--primary" onClick={callFromEditor}>
+                  <button type="button" className={styles.callButton} onClick={callFromEditor}>
                     Call
                   </button>
                 </div>
@@ -549,7 +630,7 @@ export default function Playground({
               {hasBudget && (
                 <button
                   type="button"
-                  className="button button--sm button--link"
+                  className={styles.quiet}
                   onClick={() => {
                     core.playground.reset_ledger();
                     setHistoryList([]);
@@ -573,10 +654,7 @@ export default function Playground({
               What the agent sees in tools/list,{' '}
               {listingStep === 0 ? 'authority block' : `up to block ${listingStep}`}
             </h3>
-            <button
-              type="button"
-              className="button button--sm button--secondary"
-              onClick={() => setListingStep(null)}>
+            <button type="button" className={styles.quiet} onClick={() => setListingStep(null)}>
               Close
             </button>
           </div>
@@ -591,7 +669,7 @@ export default function Playground({
                 {listed.listed ? (
                   <pre className={styles.description}>{String(listed.tool?.description ?? '')}</pre>
                 ) : (
-                  <span className="badge badge--secondary">hidden</span>
+                  <span className={styles.cause}>hidden</span>
                 )}
               </li>
             ))}

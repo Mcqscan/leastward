@@ -4,7 +4,7 @@
 // signature is checked only against a public key given here.
 
 import clsx from 'clsx';
-import {useMemo, type ReactNode} from 'react';
+import {useMemo, useState, type ReactNode} from 'react';
 
 import {inspect, isError, type Core, type RecognizedCheck} from './core';
 import {formatArguments} from './format';
@@ -85,6 +85,8 @@ export default function Inspector({
   publicKey: string;
   onChange: (change: {token?: string; publicKey?: string}) => void;
 }): ReactNode {
+  // the token on one line until the field is focused
+  const [isTokenOpen, setIsTokenOpen] = useState(false);
   const answer = useMemo(() => {
     if (token.trim() === '') {
       return undefined;
@@ -102,32 +104,39 @@ export default function Inspector({
         Paste a Leastward token, compressed (<code>leastward-deflate-2.…</code>) or in base64.
         Nothing leaves the page: the token is read by the Rust core, compiled to WebAssembly.
       </p>
-      <textarea
-        aria-label="Token"
-        className={styles.editor}
-        spellCheck={false}
-        rows={5}
-        value={token}
-        onChange={(event) => onChange({token: event.target.value})}
-      />
-      <div className={styles.fieldRow}>
-        <label className={styles.wide}>
-          Root public key{' '}
+      <div className={styles.inspectorTop}>
+        <div className={styles.fieldGrid}>
+          <label htmlFor="inspector-token" className={styles.fieldLabel}>
+            Leastward
+            <br />
+            token
+          </label>
+          <textarea
+            id="inspector-token"
+            className={clsx(styles.editor, !isTokenOpen && styles.collapsed)}
+            spellCheck={false}
+            rows={isTokenOpen ? 5 : 1}
+            wrap={isTokenOpen ? 'soft' : 'off'}
+            value={token}
+            onFocus={() => setIsTokenOpen(true)}
+            onBlur={() => setIsTokenOpen(false)}
+            onChange={(event) => onChange({token: event.target.value})}
+          />
+          <label htmlFor="inspector-key" className={styles.fieldLabel}>
+            Root
+            <br />
+            public key
+          </label>
           <input
-            className={styles.argumentInput}
+            id="inspector-key"
+            className={styles.editor}
             spellCheck={false}
             placeholder="ed25519/…"
             value={publicKey}
             onChange={(event) => onChange({publicKey: event.target.value})}
           />
-        </label>
-      </div>
-
-      {answer !== undefined && isError(answer) && (
-        <div className="alert alert--danger">{answer.error.message}</div>
-      )}
-      {answer !== undefined && !isError(answer) && (
-        <>
+        </div>
+        {answer !== undefined && !isError(answer) && (
           <table className={styles.summary}>
             <tbody>
               <tr>
@@ -156,6 +165,14 @@ export default function Inspector({
               </tr>
             </tbody>
           </table>
+        )}
+      </div>
+
+      {answer !== undefined && isError(answer) && (
+        <div className="alert alert--danger">{answer.error.message}</div>
+      )}
+      {answer !== undefined && !isError(answer) && (
+        <>
           {answer.blocks.map((block) => (
             <div key={block.index} className={styles.block}>
               <h3>

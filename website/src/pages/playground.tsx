@@ -5,7 +5,7 @@
 import Heading from '@theme/Heading';
 import Layout from '@theme/Layout';
 import clsx from 'clsx';
-import {useEffect, useState, type ReactNode} from 'react';
+import {useEffect, useLayoutEffect, useRef, useState, type ReactNode} from 'react';
 
 import {loadCore, type Core} from '../playground/core';
 import Inspector from '../playground/Inspector';
@@ -17,7 +17,7 @@ const DESCRIPTION =
   'the Rust core compiled to WebAssembly.';
 
 const TAB_LIST = [
-  {value: 'playground', label: 'Grant, narrow, call'},
+  {value: 'playground', label: 'Grant › narrow › call'},
   {value: 'inspector', label: 'Token inspector'},
 ];
 
@@ -26,10 +26,38 @@ export default function PlaygroundPage(): ReactNode {
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState('playground');
   const [inspected, setInspected] = useState({token: '', publicKey: ''});
+  const tabList = useRef<HTMLUListElement>(null);
+  // each tab's scroll position when it was left, and where the tab being
+  // opened should scroll to: a position, or the top of the tabs
+  const scrollByTab = useRef<Record<string, number>>({});
+  const pendingScroll = useRef<number | 'tabs' | null>(null);
 
   useEffect(() => {
     loadCore().then(setCore, (reason: unknown) => setError(String(reason)));
   }, []);
+
+  // after the switch renders, before it paints
+  useLayoutEffect(() => {
+    const target = pendingScroll.current;
+    pendingScroll.current = null;
+    if (target === 'tabs') {
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      tabList.current?.scrollIntoView({behavior: reduced ? 'auto' : 'smooth', block: 'start'});
+    } else if (target !== null) {
+      window.scrollTo(0, target);
+    }
+  }, [tab]);
+
+  // a tab opens where it was left; the inspector opened from a block opens
+  // at its top instead
+  function switchTab(next: string, toTop = false): void {
+    if (next === tab) {
+      return;
+    }
+    scrollByTab.current[tab] = window.scrollY;
+    pendingScroll.current = toTop ? 'tabs' : (scrollByTab.current[next] ?? null);
+    setTab(next);
+  }
 
   let content: ReactNode;
   if (error !== null) {
@@ -39,7 +67,7 @@ export default function PlaygroundPage(): ReactNode {
   } else {
     content = (
       <>
-        <ul className="tabs" role="tablist">
+        <ul ref={tabList} className={clsx('tabs', styles.tabList)} role="tablist">
           {TAB_LIST.map(({value, label}) => (
             <li
               key={value}
@@ -47,8 +75,8 @@ export default function PlaygroundPage(): ReactNode {
               tabIndex={0}
               aria-selected={tab === value}
               className={clsx('tabs__item', tab === value && 'tabs__item--active')}
-              onClick={() => setTab(value)}
-              onKeyDown={(event) => event.key === 'Enter' && setTab(value)}>
+              onClick={() => switchTab(value)}
+              onKeyDown={(event) => event.key === 'Enter' && switchTab(value)}>
               {label}
             </li>
           ))}
@@ -59,7 +87,7 @@ export default function PlaygroundPage(): ReactNode {
             core={core}
             onInspect={(token, publicKey) => {
               setInspected((previous) => ({...previous, token, publicKey}));
-              setTab('inspector');
+              switchTab('inspector', true);
             }}
           />
         </div>

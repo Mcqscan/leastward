@@ -100,7 +100,7 @@ export default function ConstraintHelper({
           </option>
         ))}
       </select>
-      <button type="button" className="button button--sm button--secondary" onClick={add}>
+      <button type="button" className={styles.quiet} onClick={add}>
         Add
       </button>
     </div>

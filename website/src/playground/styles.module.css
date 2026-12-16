@@ -2,8 +2,39 @@
   max-width: 50rem;
 }
 
+/* the playground's few colours: a hairline, a sunken surface for code-like
+   panels, and muted green and red for decisions; the site's blue is the
+   only accent */
+/* scrolled to below the sticky navbar */
+.tabList {
+  scroll-margin-top: calc(var(--ifm-navbar-height) + 1rem);
+}
+
 .playground {
+  --pg-line: var(--ifm-color-emphasis-300);
+  --pg-sunken: var(--ifm-color-emphasis-100);
+  --pg-ok: #2f855a;
+  --pg-bad: #b4443c;
+  --pg-warn: #a86b16;
   margin-top: 1rem;
+}
+
+[data-theme='dark'] .playground {
+  --pg-line: #343a42;
+  --pg-sunken: #1b1d21;
+  --pg-ok: #4fae7f;
+  --pg-bad: #d4675f;
+  --pg-warn: #d1953d;
+}
+
+.playground h2 {
+  font-size: 1.35rem;
+  font-weight: 600;
+}
+
+.playground h3 {
+  font-size: 1.05rem;
+  font-weight: 600;
 }
 
 .step {
@@ -21,43 +52,24 @@
   min-width: 0;
 }
 
-/* a block of the token: its title above a rounded frame, the Leastward
+/* a block of the token: the Leastward
    policies on the left and the Biscuit Datalog on the right, stacked on
    narrow screens */
 .blockCard {
   margin-bottom: 1.5rem;
 }
 
-/* the title and the column titles share one row above the frame; the title
-   sits at the left edge and the column titles centre over their columns */
+/* the column titles above the frame, centred over their columns */
 .blockHeader {
-  position: relative;
   display: grid;
   grid-template-columns: 1fr 1fr;
   align-items: center;
   margin-bottom: 0.5rem;
 }
 
-.blockTitle {
-  grid-column: 1 / -1;
-  margin: 0 0 0.25rem 1rem;
-  font-weight: var(--ifm-font-weight-normal);
-}
-
-@media (min-width: 997px) {
-  .blockTitle {
-    position: absolute;
-    left: 0;
-    margin: 0 0 0 1rem;
-  }
-}
-
 .blockFrame {
   display: grid;
   grid-template-columns: 1fr;
-  border: 1px solid var(--ifm-color-emphasis-500);
-  border-radius: 2rem;
-  overflow: hidden;
 }
 
 .blockColumn {
@@ -67,42 +79,83 @@
   padding: 1rem 1.25rem 1.25rem;
 }
 
-.blockColumn + .blockColumn {
-  border-top: 1px solid var(--ifm-color-emphasis-500);
-}
-
 @media (min-width: 997px) {
   .blockFrame {
     grid-template-columns: 1fr 1fr;
   }
+}
 
-  .blockColumn + .blockColumn {
-    border-top: none;
-    border-left: 1px solid var(--ifm-color-emphasis-500);
-  }
+/* the Datalog on the editor's surface, so the two sides read as one pair
+   (the theme sets the code block's colours inline, hence the !important) */
+.blockColumn :global(.theme-code-block) {
+  --prism-background-color: var(--pg-sunken) !important;
+  border: 1px solid var(--pg-line);
+  box-shadow: none;
+}
+
+.blockColumn :global(.theme-code-block) pre {
+  background-color: var(--pg-sunken) !important;
 }
 
 .columnTitle {
-  font-size: 1.1rem;
+  color: var(--ifm-color-emphasis-700);
+  font-size: 0.95rem;
   text-align: center;
 }
 
-/* the root key at the bottom of its column, below the grant's fields */
-.keyRow {
-  margin-top: auto;
+/* the root key at the bottom of its column, level with the buttons of the
+   Biscuit column (two classes, to win over .fieldRow's margin); on the text's
+   baseline, as the key's smaller monospace would sit higher if centred */
+/* the key as plain text, without the inline code's box */
+.keyText {
+  padding: 0;
+  border: none;
+  background: none;
+}
+
+.fieldRow.keyRow {
+  align-items: baseline;
+  margin: auto 0 0;
   padding-top: 1rem;
+}
+
+.fieldRow.keyRow .info {
+  align-self: center;
 }
 
 .editor {
   width: 100%;
   font-family: var(--ifm-font-family-monospace);
-  font-size: 0.85rem;
-  padding: 0.5rem;
-  border: 1px solid var(--ifm-color-emphasis-300);
+  font-size: var(--ifm-code-font-size);
+  line-height: var(--ifm-pre-line-height);
+  padding: var(--ifm-pre-padding);
+  border: 1px solid var(--pg-line);
   border-radius: var(--ifm-global-radius);
-  background: var(--ifm-background-surface-color);
+  background: var(--pg-sunken);
   color: var(--ifm-font-color-base);
   resize: vertical;
+}
+
+/* labelled fields in two columns: the labels, on two lines to stay narrow,
+   and the fields, which share the editor's look */
+.fieldGrid {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 0.75rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.fieldLabel {
+  line-height: 1.2;
+}
+
+/* a one-line editor: no scrollbar, no handle; it opens when focused */
+.collapsed {
+  overflow: hidden;
+  resize: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* the remove and add buttons, as wide as the wider of them */
@@ -126,9 +179,9 @@
 .fieldRow select,
 .fieldRow input:not([type='checkbox']) {
   padding: 0.25rem 0.4rem;
-  border: 1px solid var(--ifm-color-emphasis-300);
+  border: 1px solid var(--pg-line);
   border-radius: var(--ifm-global-radius);
-  background: var(--ifm-background-surface-color);
+  background: var(--pg-sunken);
   color: var(--ifm-font-color-base);
 }
 
@@ -213,8 +266,8 @@
 }
 
 .callLabel {
-  font-size: 1.1rem;
-  font-weight: var(--ifm-font-weight-bold);
+  font-size: 1rem;
+  font-weight: 600;
   text-align: center;
   line-height: 1.2;
 }
@@ -234,9 +287,9 @@
 .customCall select,
 .customCall input {
   padding: 0.25rem 0.4rem;
-  border: 1px solid var(--ifm-color-emphasis-300);
+  border: 1px solid var(--pg-line);
   border-radius: var(--ifm-global-radius);
-  background: var(--ifm-background-surface-color);
+  background: var(--pg-sunken);
   color: var(--ifm-font-color-base);
 }
 
@@ -262,8 +315,28 @@
   word-break: break-word;
 }
 
+/* the token's fields on the left, its summary on the right; stacked on
+   narrow screens */
+.inspectorTop {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1rem 1.5rem;
+  align-items: start;
+  margin-bottom: 1.5rem;
+}
+
+@media (min-width: 997px) {
+  .inspectorTop {
+    grid-template-columns: 1fr auto;
+  }
+}
+
+.inspectorTop .fieldGrid {
+  margin-bottom: 0;
+}
+
 .summary {
-  margin: 1rem 0;
+  margin: 0;
 }
 
 .block {
@@ -279,28 +352,6 @@
   margin-bottom: 0.6rem;
 }
 
-/* a soft red: Infima's danger colours, lighter in the light theme, the
-   alerts' danger background in the dark one */
-.removeButton {
-  background: var(--ifm-color-danger-lightest);
-  border-color: var(--ifm-color-danger-lighter);
-  color: var(--ifm-color-danger-contrast-foreground);
-}
-
-.removeButton:hover {
-  background: var(--ifm-color-danger-lighter);
-  color: var(--ifm-color-danger-contrast-foreground);
-}
-
-[data-theme='dark'] .removeButton {
-  background: var(--ifm-color-danger-contrast-background);
-  border-color: var(--ifm-color-danger-dark);
-  color: var(--ifm-color-danger-contrast-foreground);
-}
-
-[data-theme='dark'] .removeButton:hover {
-  background: var(--ifm-color-danger-darkest);
-}
 
 .modal {
   width: min(48rem, 92vw);
@@ -333,4 +384,152 @@
   gap: 0.5rem;
   margin-top: auto;
   padding-top: 1rem;
+}
+
+/* every control but Call: hairline border, regular weight, the accent on
+   hover and focus */
+.quiet {
+  padding: 0.3rem 0.75rem;
+  border: 1px solid var(--pg-line);
+  border-radius: var(--ifm-global-radius);
+  background: transparent;
+  color: var(--ifm-font-color-base);
+  font: inherit;
+  font-size: 0.85rem;
+  line-height: 1.3;
+  cursor: pointer;
+  transition: border-color var(--ifm-transition-fast), color var(--ifm-transition-fast);
+}
+
+/* a button with an icon before its label */
+.icon {
+  margin-right: 0.35rem;
+  vertical-align: -0.12em;
+}
+
+.quiet:hover {
+  border-color: var(--ifm-color-primary);
+  color: var(--ifm-color-primary);
+}
+
+.quiet:focus-visible,
+.callButton:focus-visible {
+  outline: 2px solid var(--ifm-color-primary);
+  outline-offset: 2px;
+}
+
+/* the preset calls: a faint tint of the accent, stronger on hover */
+.preset {
+  border-color: color-mix(in srgb, var(--ifm-color-primary) 45%, var(--pg-line));
+  background: color-mix(in srgb, var(--ifm-color-primary) 8%, transparent);
+}
+
+.preset:hover {
+  background: color-mix(in srgb, var(--ifm-color-primary) 16%, transparent);
+}
+
+/* the block buttons keep their colour; hover adds a tint of it */
+.removeButton,
+.removeButton:hover {
+  border-color: var(--pg-bad);
+  color: var(--pg-bad);
+}
+
+.addButton,
+.addButton:hover {
+  border-color: var(--ifm-color-primary);
+  color: var(--ifm-color-primary);
+}
+
+.removeButton:hover {
+  background: color-mix(in srgb, var(--pg-bad) 12%, transparent);
+}
+
+.addButton:hover {
+  background: color-mix(in srgb, var(--ifm-color-primary) 12%, transparent);
+}
+
+/* the one solid button */
+.callButton {
+  padding: 0.35rem 1.1rem;
+  border: 1px solid var(--ifm-color-primary);
+  border-radius: var(--ifm-global-radius);
+  background: var(--ifm-color-primary);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.callButton:hover {
+  background: var(--ifm-color-primary-dark);
+  border-color: var(--ifm-color-primary-dark);
+}
+
+/* a decision: a coloured rule on the left over a faint tint of the same
+   colour; the colour is the only signal of the outcome */
+.decision {
+  --pg-state: var(--pg-line);
+  margin-bottom: 0.75rem;
+  padding: 0.75rem 1rem;
+  border-left: 3px solid var(--pg-state);
+  border-radius: 0 var(--ifm-global-radius) var(--ifm-global-radius) 0;
+  background: color-mix(in srgb, var(--pg-state) 9%, transparent);
+}
+
+.allowed {
+  --pg-state: var(--pg-ok);
+}
+
+.refused {
+  --pg-state: var(--pg-bad);
+}
+
+.warned {
+  --pg-state: var(--pg-warn);
+}
+
+.verdict {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.verdict strong {
+  color: var(--pg-state);
+}
+
+.verdict code {
+  border: none;
+  background: transparent;
+  padding: 0;
+}
+
+.cause {
+  padding: 0 0.4rem;
+  border: 1px solid var(--pg-line);
+  border-radius: var(--ifm-global-radius);
+  color: var(--ifm-color-emphasis-700);
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 0.75rem;
+}
+
+/* a hint under a holder's block: the accent's rule and tint, as a decision
+   has its outcome's */
+.hint {
+  margin-top: 0.75rem;
+  padding: 0.6rem 0.9rem;
+  border-left: 3px solid var(--ifm-color-primary);
+  border-radius: 0 var(--ifm-global-radius) var(--ifm-global-radius) 0;
+  background: color-mix(in srgb, var(--ifm-color-primary) 8%, transparent);
+  font-size: 0.9rem;
+}
+
+.hint p {
+  margin-bottom: 0.5rem;
+}
+
+.hint :global(.theme-code-block) {
+  margin-bottom: 0;
 }
