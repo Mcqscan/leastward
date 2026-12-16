@@ -17,6 +17,8 @@ differently and why it matters; the commits hold the implementation details.
 
 #### Changed
 
+- Profile 0.7.9 (`audit::PROFILE_VERSION`, `emitter.profile` of audit
+  events): the changes below; 789 vectors.
 - Verification refuses a token past 128 KiB serialized, in either form
   (`compression::MAX_TOKEN_BYTES`, 1 MiB before, compressed form only) as
   malformed, and a token holding a rule or more than 4,096 symbols over its
@@ -46,9 +48,9 @@ differently and why it matters; the commits hold the implementation details.
   call stopped at it is a `Limit` decision with the new
   `resource_server::LIMIT_REASON` ("the server is too busy to authorize
   this call; try again later") to answer as a transient error, a listing or
-  a query `ResourceError::Busy`: on a busy host, the load tests refused
-  37 to 70 % of the calls of compiled tokens near the compiler's pattern
-  cost bound at 20 ms. A stop at the step limit refuses
+  a query `ResourceError::Busy`: next to one busy thread, the load tests
+  refused 43 to 70 % of the calls of compiled tokens at the compiler's
+  pattern cost bound at 20 ms. A stop at the step limit refuses
   the token (`too_costly`) when the listing question reaches it, the call
   (cause `cost`) when only the call does.
 

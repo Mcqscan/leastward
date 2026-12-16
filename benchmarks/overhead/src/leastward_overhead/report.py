@@ -502,7 +502,7 @@ def _plot_series(axes, point_list, color, label):
 def write_plots(result, output_dir):
     """Write the three PNG plots next to the JSON.
 
-    Light background, log scales, the 20 ms and 8190-byte limits drawn as
+    Light background, log scales, the time and 8190-byte limits drawn as
     dashed lines. Small multiples for the constraint types (one series per
     panel), two series at most elsewhere, colors in fixed order.
     """
@@ -527,7 +527,7 @@ def write_plots(result, output_dir):
                   markersize=4)
         axes.set_title(type_name, fontsize=9, color=INK_COLOR)
         _style_axes(axes, "constraints", "ms")
-        _draw_limit(axes, limit_ms, "20 ms")
+        _draw_limit(axes, limit_ms, f"{limit_ms:.0f} ms")
         axes.label_outer()
     for axes in list(axes_grid.flat)[len(type_list):]:
         axes.set_visible(False)
@@ -546,7 +546,7 @@ def write_plots(result, output_dir):
             _plot_series(axes, [(row[key], row["timings"][timing_name]["median_us"] / 1000)
                                 for row in result["measures"][measure_name]], color, label)
         _style_axes(axes, key, "ms, allowed call")
-        _draw_limit(axes, limit_ms, "20 ms (per authorization)")
+        _draw_limit(axes, limit_ms, f"{limit_ms:.0f} ms (per authorization)")
         axes.legend(["ts.authorize_call", "rs.decide_call"], fontsize=8, frameon=False)
     figure.suptitle("Authorization against blocks and tools per grant", color=INK_COLOR)
     figure.tight_layout()
