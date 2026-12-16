@@ -28,7 +28,7 @@
       "properties": {
         "note_id": {
           "title": "Note Id",
-          "type": "integer"
+          "type": "string"
         }
       },
       "required": [
@@ -79,7 +79,7 @@
       "properties": {
         "note_id": {
           "title": "Note Id",
-          "type": "integer"
+          "type": "string"
         },
         "title": {
           "anyOf": [
@@ -132,7 +132,7 @@
       "properties": {
         "note_id": {
           "title": "Note Id",
-          "type": "integer"
+          "type": "string"
         },
         "email": {
           "title": "Email",
@@ -154,7 +154,7 @@
       "properties": {
         "note_id": {
           "title": "Note Id",
-          "type": "integer"
+          "type": "string"
         }
       },
       "required": [

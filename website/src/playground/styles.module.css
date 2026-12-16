@@ -21,6 +21,78 @@
   min-width: 0;
 }
 
+/* a block of the token: its title above a rounded frame, the Leastward
+   policies on the left and the Biscuit Datalog on the right, stacked on
+   narrow screens */
+.blockCard {
+  margin-bottom: 1.5rem;
+}
+
+/* the title and the column titles share one row above the frame; the title
+   sits at the left edge and the column titles centre over their columns */
+.blockHeader {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  margin-bottom: 0.5rem;
+}
+
+.blockTitle {
+  grid-column: 1 / -1;
+  margin: 0 0 0.25rem 1rem;
+  font-weight: var(--ifm-font-weight-normal);
+}
+
+@media (min-width: 997px) {
+  .blockTitle {
+    position: absolute;
+    left: 0;
+    margin: 0 0 0 1rem;
+  }
+}
+
+.blockFrame {
+  display: grid;
+  grid-template-columns: 1fr;
+  border: 1px solid var(--ifm-color-emphasis-500);
+  border-radius: 2rem;
+  overflow: hidden;
+}
+
+.blockColumn {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 1rem 1.25rem 1.25rem;
+}
+
+.blockColumn + .blockColumn {
+  border-top: 1px solid var(--ifm-color-emphasis-500);
+}
+
+@media (min-width: 997px) {
+  .blockFrame {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .blockColumn + .blockColumn {
+    border-top: none;
+    border-left: 1px solid var(--ifm-color-emphasis-500);
+  }
+}
+
+.columnTitle {
+  font-size: 1.1rem;
+  text-align: center;
+}
+
+/* the root key at the bottom of its column, below the grant's fields */
+.keyRow {
+  margin-top: auto;
+  padding-top: 1rem;
+}
+
 .editor {
   width: 100%;
   font-family: var(--ifm-font-family-monospace);
@@ -132,11 +204,40 @@
   font-size: 0.9rem;
 }
 
+/* labels on the left, their controls on the right */
+.callGrid {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 0.75rem 1rem;
+}
+
+.callLabel {
+  font-size: 1.1rem;
+  font-weight: var(--ifm-font-weight-bold);
+  text-align: center;
+  line-height: 1.2;
+}
+
 .exampleList {
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem;
-  margin-bottom: 0.75rem;
+}
+
+.customCall {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.customCall select,
+.customCall input {
+  padding: 0.25rem 0.4rem;
+  border: 1px solid var(--ifm-color-emphasis-300);
+  border-radius: var(--ifm-global-radius);
+  background: var(--ifm-background-surface-color);
+  color: var(--ifm-font-color-base);
 }
 
 .toolList {
@@ -199,4 +300,37 @@
 
 [data-theme='dark'] .removeButton:hover {
   background: var(--ifm-color-danger-darkest);
+}
+
+.modal {
+  width: min(48rem, 92vw);
+  max-height: 85vh;
+  padding: 1.25rem;
+  border: 1px solid var(--ifm-color-emphasis-400);
+  border-radius: var(--ifm-global-radius);
+  background: var(--ifm-background-surface-color);
+  color: var(--ifm-font-color-base);
+}
+
+.modal::backdrop {
+  background: rgba(0, 0, 0, 0.5);
+}
+
+.modalHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.modalHeader h3 {
+  margin: 0;
+}
+
+/* at the bottom of a block's Biscuit column */
+.blockActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: auto;
+  padding-top: 1rem;
 }

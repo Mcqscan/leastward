@@ -36,10 +36,11 @@ export const NARROWING_POLICIES = [
     tool: 'notes_list',
     constraints: [{type: 'at_most', path: ['limit'], max: 5, required: false}],
   },
+  {server: SERVER, tool: 'notes_get'},
   {
     server: SERVER,
     tool: 'notes_share',
-    constraints: [{type: 'one_of', path: ['note_id'], values: [1, 2]}],
+    constraints: [{type: 'one_of', path: ['note_id'], values: ['A', 'B']}],
   },
 ];
 
@@ -47,33 +48,35 @@ export type ExampleCall = {label: string; tool: string; arguments: Record<string
 
 export const EXAMPLE_CALL_LIST: ExampleCall[] = [
   {
-    label: 'Share note 1 with a colleague',
+    label: 'Share note A with bob@example.com',
     tool: 'notes_share',
-    arguments: {note_id: 1, email: 'bob@example.com'},
+    arguments: {note_id: 'A', email: 'bob@example.com'},
   },
   {
-    label: 'Share note 1 with an outside address (an injected instruction)',
+    label: 'Share note A with eve@attacker.test',
     tool: 'notes_share',
-    arguments: {note_id: 1, email: 'eve@attacker.test'},
+    arguments: {note_id: 'A', email: 'eve@attacker.test'},
   },
   {
-    label: 'Share note 3',
+    label: 'Share note C with bob@example.com',
     tool: 'notes_share',
-    arguments: {note_id: 3, email: 'bob@example.com'},
+    arguments: {note_id: 'C', email: 'bob@example.com'},
   },
   {label: 'List 50 notes', tool: 'notes_list', arguments: {limit: 50}},
-  {label: 'List notes', tool: 'notes_list', arguments: {}},
-  {label: 'Read note 1', tool: 'notes_get', arguments: {note_id: 1}},
-  {label: 'Delete note 2', tool: 'notes_delete', arguments: {note_id: 2}},
+  {label: 'List 4 notes', tool: 'notes_list', arguments: {limit: 4}},
+  {label: 'Read note A', tool: 'notes_get', arguments: {note_id: 'A'}},
+  {label: 'Read note B', tool: 'notes_get', arguments: {note_id: 'B'}},
+  {label: 'Delete note A', tool: 'notes_delete', arguments: {note_id: 'A'}},
+  {label: 'Delete note B', tool: 'notes_delete', arguments: {note_id: 'B'}},
 ];
 
 export const DEFAULT_ARGUMENTS: Record<string, Record<string, unknown>> = {
   notes_list: {limit: 5},
-  notes_get: {note_id: 1},
+  notes_get: {note_id: 'A'},
   notes_create: {title: 'Trip', content: 'pack the bags', url: 'https://docs.example.com/trip'},
-  notes_update: {note_id: 1, title: 'Groceries for the week'},
-  notes_share: {note_id: 1, email: 'bob@example.com'},
-  notes_delete: {note_id: 2},
+  notes_update: {note_id: 'A', title: 'Groceries for the week'},
+  notes_share: {note_id: 'A', email: 'bob@example.com'},
+  notes_delete: {note_id: 'B'},
 };
 
 // The parameters each constraint type gets when the helper inserts it,

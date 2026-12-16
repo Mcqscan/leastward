@@ -5,7 +5,7 @@
 
 import CodeBlock from '@theme/CodeBlock';
 import clsx from 'clsx';
-import {useEffect, useMemo, useState, type ReactNode} from 'react';
+import {useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
 
 import {CodeBlockExtraButtonsContext, CopyTextButton} from '../components/CodeBlockExtraButtons';
 import ConstraintHelper from './ConstraintHelper';
@@ -82,7 +82,11 @@ function computeChain(
       stepList.push({error: `JSON: ${block.error}`});
       break;
     }
-    const narrowed = attenuate(core, {token, policies: block.value, schemas: SCHEMA_LIST});
+    const narrowed = attenuate(core, {
+      token,
+      policies: block.value,
+      schemas: SCHEMA_LIST,
+    });
     if (isError(narrowed)) {
       stepList.push({error: narrowed.error.message});
       break;
@@ -130,8 +134,8 @@ function TokenSize({token}: {token: TokenAnswer}): ReactNode {
   return (
     <p className={styles.note}>
       {token.blocks.length === 1 ? 'Token' : `Token with ${token.blocks.length} blocks`}:{' '}
-      {token.bytes} bytes, {token.compressed_length} characters compressed (
-      {token.base64_length} in base64).
+      {token.bytes} bytes, {token.compressed_length} characters compressed ({token.base64_length} in
+      base64).
     </p>
   );
 }
@@ -143,8 +147,7 @@ function StepOutput({step, index}: {step: Step | undefined; index: number}): Rea
   if (step.error !== undefined) {
     return (
       <div className="alert alert--danger" role="alert">
-        <strong>The compiler refuses this {index === 0 ? 'grant' : 'block'}:</strong>{' '}
-        {step.error}
+        <strong>The compiler refuses this {index === 0 ? 'grant' : 'block'}:</strong> {step.error}
       </div>
     );
   }
@@ -163,12 +166,41 @@ function StepOutput({step, index}: {step: Step | undefined; index: number}): Rea
             }
           />
         }>
-        <CodeBlock language="text" title={index === 0 ? 'Authority block' : `Block ${index}`}>
-          {token.blocks[index].trimEnd()}
-        </CodeBlock>
+        <CodeBlock language="text">{token.blocks[index].trimEnd()}</CodeBlock>
       </CodeBlockExtraButtonsContext.Provider>
       <TokenSize token={token} />
     </>
+  );
+}
+
+// One block of the token: its policies as written (Leastward) beside the
+// Datalog the compiler makes of them (Biscuit).
+function BlockCard({
+  title,
+  policies,
+  datalog,
+  actions,
+}: {
+  title: string;
+  policies: ReactNode;
+  datalog: ReactNode;
+  actions?: ReactNode;
+}): ReactNode {
+  return (
+    <div className={styles.blockCard}>
+      <div className={styles.blockHeader}>
+        <h3 className={styles.blockTitle}>{title}</h3>
+        <div className={styles.columnTitle}>Leastward</div>
+        <div className={styles.columnTitle}>Biscuit</div>
+      </div>
+      <div className={styles.blockFrame}>
+        <div className={styles.blockColumn}>{policies}</div>
+        <div className={styles.blockColumn}>
+          {datalog}
+          {actions}
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -208,28 +240,11 @@ function Decision({entry}: {entry: HistoryEntry}): ReactNode {
       <span className="badge badge--secondary">{decision.cause}</span>
       {decision.reason === null ? (
         <p className={styles.reason}>
-          Answered as an unknown tool: the token does not list it, so the agent does not learn
-          it exists.
+          Answered as an unknown tool: the token does not list it, so the agent does not learn it
+          exists.
         </p>
       ) : (
-        <p className={styles.reason}>
-          The agent reads: <q>{decision.reason}</q>
-        </p>
-      )}
-      {decision.failed_checks.length > 0 && (
-        <ul className={styles.checkList}>
-          {decision.failed_checks.map((failed, index) => (
-            <li key={index}>
-              Check of {describeOrigin(failed.origin)} ({failed.check_type}
-              {failed.path && (
-                <>
-                  , <code>{failed.path.text}</code>
-                </>
-              )}
-              ){failed.message && <>: {failed.message}</>}
-            </li>
-          ))}
-        </ul>
+        <p className={styles.reason}>{decision.reason}</p>
       )}
     </div>
   );
@@ -242,16 +257,29 @@ export default function Playground({
   core: Core;
   onInspect: (token: string, publicKey: string) => void;
 }): ReactNode {
+  // the step whose tools/list the modal shows
+  const [listingStep, setListingStep] = useState<number | null>(null);
+  const listingDialog = useRef<HTMLDialogElement>(null);
   const [grantText, setGrantText] = useState(formatPolicies(GRANT_POLICIES));
   const [blockTextList, setBlockTextList] = useState([formatPolicies(NARROWING_POLICIES)]);
   const [expiresAt, setExpiresAt] = useState(getDefaultExpiry);
   const [user, setUser] = useState('alice');
   const [tool, setTool] = useState('notes_share');
-  const [argumentText, setArgumentText] = useState(
-    JSON.stringify(DEFAULT_ARGUMENTS.notes_share),
-  );
+  const [argumentText, setArgumentText] = useState(JSON.stringify(DEFAULT_ARGUMENTS.notes_share));
   const [historyList, setHistoryList] = useState<HistoryEntry[]>([]);
   const publicKey = useMemo(() => core.playground.public_key(), [core]);
+
+  useEffect(() => {
+    const dialog = listingDialog.current;
+    const open = listingStep !== null;
+    if (dialog && open !== dialog.open) {
+      if (open) {
+        dialog.showModal();
+      } else {
+        dialog.close();
+      }
+    }
+  }, [listingStep]);
 
   const chain = useMemo(
     () => computeChain(core, grantText, blockTextList, expiresAt, user),
@@ -267,18 +295,43 @@ export default function Playground({
     setHistoryList([]);
   }, [core, chain]);
 
+  const listingToken = listingStep === null ? undefined : chain[listingStep]?.token;
   const listing = useMemo(() => {
-    if (lastToken === undefined) {
+    if (listingToken === undefined) {
       return undefined;
     }
     const answer = list(core, {
-      token: lastToken.token,
+      token: listingToken.token,
       server: SERVER,
       tools: TOOL_LIST,
       resource: RESOURCE,
     });
     return isError(answer) ? undefined : answer.tools;
-  }, [core, lastToken]);
+  }, [core, listingToken]);
+
+  // buttons under a block's Datalog, acting on the token up to and including it
+  function stepActions(step: number): ReactNode {
+    const stepToken = chain[step]?.token;
+    if (stepToken === undefined) {
+      return null;
+    }
+    return (
+      <div className={styles.blockActions}>
+        <button
+          type="button"
+          className="button button--sm button--secondary"
+          onClick={() => setListingStep(step)}>
+          What the agent sees
+        </button>
+        <button
+          type="button"
+          className="button button--sm button--secondary"
+          onClick={() => onInspect(stepToken.token, publicKey)}>
+          Inspect this token
+        </button>
+      </div>
+    );
+  }
 
   function runCall(callTool: string, callArguments: unknown): void {
     if (lastToken === undefined) {
@@ -295,17 +348,31 @@ export default function Playground({
       spend: true,
     });
     const entry: HistoryEntry = isError(answer)
-      ? {id: nextEntryId++, tool: callTool, arguments: callArguments, error: answer.error.message}
-      : {id: nextEntryId++, tool: callTool, arguments: callArguments, decision: answer};
-    setHistoryList((previous) => [entry, ...previous].slice(0, 20));
+      ? {
+          id: nextEntryId++,
+          tool: callTool,
+          arguments: callArguments,
+          error: answer.error.message,
+        }
+      : {
+          id: nextEntryId++,
+          tool: callTool,
+          arguments: callArguments,
+          decision: answer,
+        };
+    setHistoryList([entry]);
   }
 
   function callFromEditor(): void {
     const parsed = parseJson(argumentText);
     if (parsed.error !== undefined) {
-      setHistoryList((previous) => [
-        {id: nextEntryId++, tool, arguments: argumentText, error: `JSON: ${parsed.error}`},
-        ...previous,
+      setHistoryList([
+        {
+          id: nextEntryId++,
+          tool,
+          arguments: argumentText,
+          error: `JSON: ${parsed.error}`,
+        },
       ]);
       return;
     }
@@ -322,81 +389,85 @@ export default function Playground({
       <section className={styles.step}>
         <h2>1. The issuer grants</h2>
         <p>
-          The policies of the grant, in the profile’s JSON form, for the demo’s notes server.
-          The compiler types each constraint by the tool’s input schema and refuses one that does
-          not fit. The token is signed with a key made in this page.
+          The policies of the grant, in the profile’s JSON form, for the demo’s notes server. The
+          compiler types each constraint by the tool’s input schema and refuses one that does not
+          fit. The token is signed with a key made in this page.
         </p>
-        <div className={styles.columns}>
-          <div>
-            <PolicyEditor label="Grant policies" value={grantText} onChange={setGrantText} />
-            <ConstraintHelper core={core} text={grantText} onChange={setGrantText} />
-            <div className={styles.fieldRow}>
-              <label>
-                User{' '}
-                <input value={user} onChange={(event) => setUser(event.target.value)} />
-              </label>
-              <label>
-                Expires{' '}
-                <input
-                  type="datetime-local"
-                  value={expiresAt}
-                  onChange={(event) => setExpiresAt(event.target.value)}
+        <BlockCard
+          title="Authority block"
+          policies={
+            <>
+              <PolicyEditor label="Grant policies" value={grantText} onChange={setGrantText} />
+              <ConstraintHelper core={core} text={grantText} onChange={setGrantText} />
+              <div className={styles.fieldRow}>
+                <label>
+                  User <input value={user} onChange={(event) => setUser(event.target.value)} />
+                </label>
+                <label>
+                  Expires{' '}
+                  <input
+                    type="datetime-local"
+                    value={expiresAt}
+                    onChange={(event) => setExpiresAt(event.target.value)}
+                  />
+                </label>
+              </div>
+              <div className={clsx(styles.fieldRow, styles.keyRow)}>
+                Signed with the root key
+                <code title={publicKey}>{publicKey.slice(0, publicKey.indexOf('/') + 9)}…</code>
+                <CopyTextButton
+                  text={publicKey}
+                  label="Copy"
+                  title="Copy the root public key"
+                  className="button button--sm button--secondary"
                 />
-              </label>
-            </div>
-            <div className={styles.fieldRow}>
-              Signed with the root key
-              <code title={publicKey}>{publicKey.slice(0, publicKey.indexOf('/') + 9)}…</code>
-              <CopyTextButton
-                text={publicKey}
-                label="Copy"
-                title="Copy the root public key"
-                className="button button--sm button--secondary"
-              />
-              <span className={styles.info} tabIndex={0} aria-label={KEY_TIP} data-tip={KEY_TIP}>
-                i
-              </span>
-            </div>
-          </div>
-          <div>
-            <StepOutput step={chain[0]} index={0} />
-          </div>
-        </div>
+                <span className={styles.info} tabIndex={0} aria-label={KEY_TIP} data-tip={KEY_TIP}>
+                  i
+                </span>
+              </div>
+            </>
+          }
+          datalog={<StepOutput step={chain[0]} index={0} />}
+          actions={stepActions(0)}
+        />
       </section>
 
       <section className={styles.step}>
         <h2>2. The agent narrows</h2>
         <p>
-          Anyone holding the token can append a block that narrows it further, offline, without
-          the issuer: a tool without a policy in the block is no longer allowed. No block can
-          widen what an earlier one allows.
+          Anyone holding the token can append a block that narrows it further, offline, without the
+          issuer: a tool without a policy in the block is no longer allowed. No block can widen what
+          an earlier one allows.
         </p>
         {blockTextList.map((blockText, index) => (
-          <div key={index} className={styles.columns}>
-            <div>
-              <PolicyEditor
-                label={`Narrowing block ${index + 1}`}
-                value={blockText}
-                onChange={(text) =>
-                  setBlockTextList((previous) =>
-                    previous.map((item, itemIndex) => (itemIndex === index ? text : item)),
-                  )
-                }
-              />
-              <ConstraintHelper
-                core={core}
-                text={blockText}
-                onChange={(text) =>
-                  setBlockTextList((previous) =>
-                    previous.map((item, itemIndex) => (itemIndex === index ? text : item)),
-                  )
-                }
-              />
-            </div>
-            <div>
-              <StepOutput step={chain[index + 1]} index={index + 1} />
-            </div>
-          </div>
+          <BlockCard
+            key={index}
+            title={`Block ${index + 1}`}
+            policies={
+              <>
+                <PolicyEditor
+                  label={`Narrowing block ${index + 1}`}
+                  value={blockText}
+                  onChange={(text) =>
+                    setBlockTextList((previous) =>
+                      previous.map((item, itemIndex) => (itemIndex === index ? text : item)),
+                    )
+                  }
+                />
+                <ConstraintHelper
+                  core={core}
+                  text={blockText}
+                  onChange={(text) =>
+                    setBlockTextList((previous) =>
+                      previous.map((item, itemIndex) => (itemIndex === index ? text : item)),
+                    )
+                  }
+                />
+              </>
+            }
+            datalog={<StepOutput step={chain[index + 1]} index={index + 1} />}
+            actions={stepActions(index + 1)}
+          />
         ))}
         {/* blocks come off the end, as a token's blocks can only be appended */}
         <div className={styles.buttonRow}>
@@ -424,67 +495,58 @@ export default function Playground({
         ) : (
           <div className={styles.columns}>
             <div>
-              <h3>What the agent sees in tools/list</h3>
-              <p className={styles.note}>
-                Tools the token does not allow are hidden; the others carry the token’s limits in
-                their description.
-              </p>
-              <ul className={styles.toolList}>
-                {listing?.map((listed) => (
-                  <li key={listed.name} className={clsx(!listed.listed && styles.hidden)}>
-                    <code>{listed.name}</code>{' '}
-                    {listed.listed ? (
-                      <pre className={styles.description}>
-                        {String(listed.tool?.description ?? '')}
-                      </pre>
-                    ) : (
-                      <span className="badge badge--secondary">hidden</span>
-                    )}
-                  </li>
-                ))}
-              </ul>
-              <button
-                type="button"
-                className="button button--sm button--secondary"
-                onClick={() => onInspect(lastToken.token, publicKey)}>
-                Inspect this token
-              </button>
+              <h3>Calls</h3>
+              <div className={styles.callGrid}>
+                <div className={styles.callLabel}>
+                  Preset
+                  <br />
+                  calls
+                </div>
+                <div className={styles.exampleList}>
+                  {EXAMPLE_CALL_LIST.map((example) => (
+                    <button
+                      key={example.label}
+                      type="button"
+                      className="button button--sm button--outline button--primary"
+                      onClick={() => {
+                        setTool(example.tool);
+                        setArgumentText(JSON.stringify(example.arguments));
+                        runCall(example.tool, example.arguments);
+                      }}>
+                      {example.label}
+                    </button>
+                  ))}
+                </div>
+                <div className={styles.callLabel}>Custom</div>
+                <div className={styles.customCall}>
+                  <select
+                    aria-label="Tool"
+                    value={tool}
+                    onChange={(event) => selectTool(event.target.value)}>
+                    {TOOL_LIST.map((candidate) => (
+                      <option key={candidate.name}>{candidate.name}</option>
+                    ))}
+                  </select>
+                  <input
+                    aria-label="Arguments"
+                    className={styles.argumentInput}
+                    spellCheck={false}
+                    value={argumentText}
+                    onChange={(event) => setArgumentText(event.target.value)}
+                    onKeyDown={(event) => event.key === 'Enter' && callFromEditor()}
+                  />
+                  <button type="button" className="button button--primary" onClick={callFromEditor}>
+                    Call
+                  </button>
+                </div>
+              </div>
             </div>
             <div>
-              <h3>Calls</h3>
-              <div className={styles.exampleList}>
-                {EXAMPLE_CALL_LIST.map((example) => (
-                  <button
-                    key={example.label}
-                    type="button"
-                    className="button button--sm button--outline button--primary"
-                    onClick={() => runCall(example.tool, example.arguments)}>
-                    {example.label}
-                  </button>
-                ))}
-              </div>
-              <div className={styles.fieldRow}>
-                <select
-                  aria-label="Tool"
-                  value={tool}
-                  onChange={(event) => selectTool(event.target.value)}>
-                  {TOOL_LIST.map((candidate) => (
-                    <option key={candidate.name}>{candidate.name}</option>
-                  ))}
-                </select>
-                <input
-                  aria-label="Arguments"
-                  className={styles.argumentInput}
-                  spellCheck={false}
-                  value={argumentText}
-                  onChange={(event) => setArgumentText(event.target.value)}
-                  onKeyDown={(event) => event.key === 'Enter' && callFromEditor()}
-                />
-                <button type="button" className="button button--primary" onClick={callFromEditor}>
-                  Call
-                </button>
-              </div>
-              {historyList.length > 0 && (
+              <h3>Console</h3>
+              {historyList.length === 0 && (
+                <p className={styles.note}>The decision on the last call appears here.</p>
+              )}
+              {hasBudget && (
                 <button
                   type="button"
                   className="button button--sm button--link"
@@ -492,7 +554,7 @@ export default function Playground({
                     core.playground.reset_ledger();
                     setHistoryList([]);
                   }}>
-                  {hasBudget ? 'Clear and reset the budgets' : 'Clear'}
+                  Reset the budgets
                 </button>
               )}
               {historyList.map((entry) => (
@@ -501,6 +563,40 @@ export default function Playground({
             </div>
           </div>
         )}
+        <dialog
+          ref={listingDialog}
+          className={styles.modal}
+          onClose={() => setListingStep(null)}
+          onClick={(event) => event.target === event.currentTarget && setListingStep(null)}>
+          <div className={styles.modalHeader}>
+            <h3>
+              What the agent sees in tools/list,{' '}
+              {listingStep === 0 ? 'authority block' : `up to block ${listingStep}`}
+            </h3>
+            <button
+              type="button"
+              className="button button--sm button--secondary"
+              onClick={() => setListingStep(null)}>
+              Close
+            </button>
+          </div>
+          <p className={styles.note}>
+            Tools the token does not allow are hidden; the others carry the token’s limits in their
+            description.
+          </p>
+          <ul className={styles.toolList}>
+            {listing?.map((listed) => (
+              <li key={listed.name} className={clsx(!listed.listed && styles.hidden)}>
+                <code>{listed.name}</code>{' '}
+                {listed.listed ? (
+                  <pre className={styles.description}>{String(listed.tool?.description ?? '')}</pre>
+                ) : (
+                  <span className="badge badge--secondary">hidden</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </dialog>
       </section>
     </div>
   );
