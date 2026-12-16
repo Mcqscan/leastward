@@ -30,7 +30,9 @@ use leastward::json_form;
 use leastward::listing::{self, ListingOptions};
 use leastward::messages;
 use leastward::model;
-use leastward::resource_server::{self, CallDecision, FailedCheck, ResourceError, TrustedIssuer};
+use leastward::resource_server::{
+    self, CallDecision, DenialCause, FailedCheck, ResourceError, TrustedIssuer, VerifiedToken,
+};
 use leastward::schema::PathStep;
 use serde_json::{json, Value as Json};
 use wasm_bindgen::prelude::*;
@@ -108,7 +110,7 @@ impl Playground {
     pub fn attenuate(&self, request: &str) -> Answer {
         let request = read_request(request)?;
         let token = match self.verify(&request, None, None) {
-            Ok(token) => token,
+            Ok(verified) => verified.token,
             Err(answer) => return Ok(answer),
         };
         let policy_list = match read_policy_list(&request) {
@@ -143,8 +145,12 @@ impl Playground {
         let request = read_request(request)?;
         let server = get_text(&request, "server")?;
         let resource = get_text(&request, "resource")?;
-        let token = match self.verify(&request, Some(server), Some(resource)) {
-            Ok(token) => token,
+        let VerifiedToken {
+            token,
+            pattern_check_list,
+            ..
+        } = match self.verify(&request, Some(server), Some(resource)) {
+            Ok(verified) => verified,
             Err(answer) => return Ok(answer),
         };
         let tool = get_text(&request, "tool")?;
@@ -157,6 +163,7 @@ impl Playground {
 
         let decision = match resource_server::decide_call(
             &token,
+            Some(&pattern_check_list),
             server,
             tool,
             &arguments,
@@ -204,7 +211,7 @@ impl Playground {
         let server = get_text(&request, "server")?;
         let resource = get_text(&request, "resource")?;
         let token = match self.verify(&request, Some(server), Some(resource)) {
-            Ok(token) => token,
+            Ok(verified) => verified.token,
             Err(answer) => return Ok(answer),
         };
         let now = read_now(&request)?;
@@ -283,7 +290,7 @@ impl Playground {
         request: &Json,
         server: Option<&str>,
         resource: Option<&str>,
-    ) -> Result<Biscuit, String> {
+    ) -> Result<VerifiedToken, String> {
         let text = request
             .get("token")
             .and_then(Json::as_str)
@@ -299,7 +306,6 @@ impl Playground {
             catalog: false,
         };
         resource_server::verify_token(text, &[issuer], server, resource, now)
-            .map(|(token, _)| token)
             .map_err(|error| resource_error(&error))
     }
 
@@ -516,6 +522,11 @@ fn resource_error(error: &ResourceError) -> String {
         }
         ResourceError::Schema(error) => error_answer("schema", "schema", &format!("{error:?}")),
         ResourceError::Biscuit(error) => error_answer("token", "biscuit", &error.to_string()),
+        ResourceError::Busy => error_answer(
+            "call",
+            DenialCause::Limit.as_str(),
+            resource_server::LIMIT_REASON,
+        ),
     }
 }
 
