@@ -13,6 +13,7 @@ from datetime import timedelta
 
 import pytest
 from leastward.budgets import InMemoryLedger, SqliteLedger
+from leastward.resource_server import DEFAULT_TOKEN_CACHE_SIZE
 from leastward.tool_schema import AUTHORIZER_MAX_TIME
 from leastward_gateway.config_loader import BudgetLedgerConfig, ConfigError, load_config
 
@@ -160,6 +161,31 @@ def test_listing_settings(config_dict, write_config):
     ("listing_constraint_description_max_length", "600", "must be a positive integer"),
 ])
 def test_invalid_listing_settings(config_dict, write_config, key, value, message):
+    config_dict[key] = value
+    with pytest.raises(ConfigError, match=f"'{key}' {message}"):
+        load_config(write_config(config_dict))
+
+
+def test_token_cache_settings(config_dict, write_config):
+    config = load_config(write_config(config_dict))
+    assert config.token_cache is True
+    assert config.token_cache_size == DEFAULT_TOKEN_CACHE_SIZE
+
+    config_dict.update({"token_cache": False, "token_cache_size": 1024})
+    config = load_config(write_config(config_dict))
+    assert config.token_cache is False
+    assert config.token_cache_size == 1024
+
+
+@pytest.mark.parametrize(("key", "value", "message"), [
+    ("token_cache", "true", "must be a boolean"),
+    ("token_cache", 1, "must be a boolean"),
+    ("token_cache_size", 0, "must be a positive integer"),
+    ("token_cache_size", True, "must be a positive integer"),
+    ("token_cache_size", 1.5, "must be a positive integer"),
+    ("token_cache_size", "1024", "must be a positive integer"),
+])
+def test_invalid_token_cache_settings(config_dict, write_config, key, value, message):
     config_dict[key] = value
     with pytest.raises(ConfigError, match=f"'{key}' {message}"):
         load_config(write_config(config_dict))

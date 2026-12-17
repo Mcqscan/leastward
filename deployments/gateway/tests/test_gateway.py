@@ -43,7 +43,7 @@ from conftest import (
     mcp_post,
     read_message,
 )
-from leastward import compression
+from leastward import _core, compression
 from leastward.audit import audit
 from leastward.biscuit import Biscuit, BiscuitBuilder, BlockBuilder
 from leastward.budgets import LedgerUnavailableError
@@ -133,6 +133,54 @@ def test_server_list_shows_servers_of_issuer(config_dict, write_config, issuer_k
         assert sorted(response.json()["servers"]) == ["billing", "orders"]
         token = _make_raw_token(other_key_pair, "catalog_index(true);", root_key_id=2)
         assert get_servers(client, token).json() == {"servers": ["billing"]}
+
+
+@pytest.fixture
+def verification_list(monkeypatch):
+    """Record every call of the core's verification."""
+    call_list = []
+    verify = _core.rs_verify_token
+
+    def counting(*argument_list):
+        call_list.append(argument_list)
+        return verify(*argument_list)
+
+    monkeypatch.setattr(_core, "rs_verify_token", counting)
+    return call_list
+
+
+def test_token_is_verified_once_across_requests(gateway, make_token, verification_list):
+    token = make_token([QUERY_POLICY])
+
+    for _ in range(3):
+        assert mcp_post(gateway, "tools/list", {}, token).status_code == 200
+
+    assert len(verification_list) == 1
+    assert len(gateway.app.state.token_cache) == 1
+
+
+def test_token_cache_is_per_server(gateway, make_token, verification_list):
+    token = make_token([QUERY_POLICY])
+
+    mcp_post(gateway, "tools/list", {}, token)
+    mcp_post(gateway, "tools/list", {}, token, server="billing")
+    mcp_post(gateway, "tools/list", {}, token, server="billing")
+
+    # the issuer trust and the audience depend on the server
+    assert len(verification_list) == 2
+    assert len(gateway.app.state.token_cache) == 2
+
+
+def test_token_cache_off(config_dict, write_config, make_token, verification_list):
+    config_dict.update({"token_cache": False})
+    token = make_token([QUERY_POLICY])
+
+    with TestClient(create_app(load_config(write_config(config_dict)))) as client:
+        for _ in range(2):
+            assert mcp_post(client, "tools/list", {}, token).status_code == 200
+        assert client.app.state.token_cache is None
+
+    assert len(verification_list) == 2
 
 
 @pytest.mark.parametrize(("description", "keywords"), [
