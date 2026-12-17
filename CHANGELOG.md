@@ -16,8 +16,9 @@ differently and why it matters; the commits hold the implementation details.
 ## [0.9.0] - 2026-12-17
 
 Implementing profile 0.7.9: bounds on what a token and a call cost to
-authorize, and a stop at the time limit answered as a busy server rather
-than a refusal.
+authorize, a stop at the time limit answered as a busy server rather than
+a refusal, and a cache of verified tokens in the gateway, the embedded
+server and the functions mode.
 
 ### rust/leastward
 
