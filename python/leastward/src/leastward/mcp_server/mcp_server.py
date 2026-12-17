@@ -16,7 +16,13 @@ Implementation details:
     - token verification (`_TokenVerifier`):
       `leastward.resource_server.verify_token` against the trusted issuers,
       for this server's name and endpoint; a rejected token is answered by
-      the SDK.
+      the SDK. The middleware verifies the token again, for one that
+      expired since.
+    - verified tokens are kept in a `TokenCache` (`token_cache`, on by
+      default, `token_cache_size` bytes): a token seen before has only its
+      expiry checked, so the middleware's second verification of a request
+      is a lookup. The server keeps its own copy of the trusted issuers;
+      assigning `issuer_by_key_id_dict` replaces it and empties the cache.
     - `AuthSettings`: `issuer_url` is the authorization server (the issuer)
       published in the metadata, `resource_server_url` the canonical URI of
       the endpoint, also the `mcp:resource(uri)` value listings and calls
@@ -103,6 +109,7 @@ from leastward.audit import audit
 from leastward.budgets import LedgerUnavailableError, decide_and_spend_async
 from leastward.resource_server import listing
 from leastward.resource_server import resource_server as rs
+from leastward.resource_server.token_cache import DEFAULT_TOKEN_CACHE_SIZE, TokenCache
 from leastward.tool_schema import tool_schema as ts
 
 logger = logging.getLogger(__name__)
@@ -150,7 +157,8 @@ class ServerAuthorization:
             authorization server clients get tokens from.
         issuer_by_key_id_dict (dict[int, TrustedIssuer]): Trusted issuers by
             root key id; an issuer must list `server_name` in its
-            `server_set`.
+            `server_set`. The server keeps a copy: assign the attribute to
+            change them, which empties the token cache.
         authorizer_max_time (timedelta | None): Time limit of one
             authorization (a call, or one tool of a listing); None means
             `leastward.tool_schema.AUTHORIZER_MAX_TIME` (200 ms).
@@ -174,6 +182,12 @@ class ServerAuthorization:
             tools.
         ledger_cleanup_interval (timedelta): Interval between two deletions
             of the ledger's expired entries.
+        token_cache (bool): Keep verified tokens, so a token seen before
+            has only its expiry checked
+            (`leastward.resource_server.TokenCache`).
+        token_cache_size (int): Most bytes the cached tokens hold,
+            counted decompressed (`DEFAULT_TOKEN_CACHE_SIZE`, 4 MiB, about
+            70 MiB of memory).
     """
 
     def __init__(self, server_name, resource_uri, authorization_server, issuer_by_key_id_dict,
@@ -181,7 +195,8 @@ class ServerAuthorization:
                  listing_constraint_keywords=True,
                  listing_constraint_description_max_length=listing.DESCRIPTION_MAX_LENGTH,
                  audit_sink=None, audit_arguments=False, audit_fail_closed=False, ledger=None,
-                 ledger_cleanup_interval=DEFAULT_LEDGER_CLEANUP_INTERVAL):
+                 ledger_cleanup_interval=DEFAULT_LEDGER_CLEANUP_INTERVAL, token_cache=True,
+                 token_cache_size=DEFAULT_TOKEN_CACHE_SIZE):
         max_length = listing_constraint_description_max_length
         if isinstance(max_length, bool) or not isinstance(max_length, int) or max_length <= 0:
             raise ValueError("listing_constraint_description_max_length must be a positive "
@@ -189,9 +204,13 @@ class ServerAuthorization:
         if (not isinstance(ledger_cleanup_interval, timedelta)
                 or ledger_cleanup_interval <= timedelta(0)):
             raise ValueError("ledger_cleanup_interval must be a positive timedelta")
+        if (isinstance(token_cache_size, bool) or not isinstance(token_cache_size, int)
+                or token_cache_size <= 0):
+            raise ValueError("token_cache_size must be a positive integer")
 
         self.server_name = server_name
         self.resource_uri = resource_uri
+        self.token_cache = TokenCache(token_cache_size) if token_cache else None
         self.issuer_by_key_id_dict = issuer_by_key_id_dict
         self.authorizer_max_time = authorizer_max_time
         self.listing_constraint_description = listing_constraint_description
@@ -210,6 +229,17 @@ class ServerAuthorization:
         self.ledger_cleanup_interval = ledger_cleanup_interval
         self._last_cleanup = time.monotonic()
 
+    @property
+    def issuer_by_key_id_dict(self):
+        """Trusted issuers by root key id; assigning copies them and empties the token cache."""
+        return self._issuer_by_key_id_dict
+
+    @issuer_by_key_id_dict.setter
+    def issuer_by_key_id_dict(self, issuer_by_key_id_dict):
+        self._issuer_by_key_id_dict = dict(issuer_by_key_id_dict)
+        if self.token_cache is not None:
+            self.token_cache.clear()
+
     def protect(self, mcp_server):
         """Append the authorization middleware to an MCPServer.
 
@@ -227,8 +257,8 @@ class ServerAuthorization:
         Raises:
             TokenError: The token is rejected (see `rs.verify_token`).
         """
-        token, issuer = rs.verify_token(token_b64, self.issuer_by_key_id_dict, self.server_name,
-                                        self.resource_uri)
+        token, issuer = rs.verify_token(token_b64, self._issuer_by_key_id_dict, self.server_name,
+                                        self.resource_uri, cache=self.token_cache)
         return VerifiedToken(token, issuer, rs.get_user(token))
 
     def emit_rejection(self, error, verified=None):

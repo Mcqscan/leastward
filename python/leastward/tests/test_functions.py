@@ -21,6 +21,7 @@ import sys
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from leastward import _core
 from leastward.audit import audit
 from leastward.biscuit import KeyPair
 from leastward.budgets import InMemoryLedger
@@ -39,6 +40,7 @@ from leastward.functions import (
     narrow_to,
     set_audit,
     set_ledger,
+    set_token_cache,
     set_trusted_issuers,
     using,
     ward,
@@ -501,6 +503,68 @@ def test_trusted_issuers_refuse_other_namespaces(trusted_issuers):
         transfer.call(token, amount=1)
 
     assert error.value.rejection_class == rs.UNTRUSTED_ISSUER
+
+
+@pytest.fixture
+def verification_list(monkeypatch):
+    """Record every call of the core's verification; the token cache is reset after."""
+    call_list = []
+    verify = _core.rs_verify_token
+
+    def counting(*argument_list):
+        call_list.append(argument_list)
+        return verify(*argument_list)
+
+    monkeypatch.setattr(_core, "rs_verify_token", counting)
+    set_token_cache()
+    yield call_list
+    set_token_cache()
+
+
+def test_token_text_seen_before_is_not_verified_again(trusted_issuers, verification_list):
+    transfer, _ = make_functions()
+    trusted_issuers(transfer.namespace)
+    token_text = grant(transfer.allow(), private_key=KEY_PAIR.private_key,
+                       root_key_id=1).to_base64()
+
+    transfer.call(token_text, amount=1)
+    transfer.call(token_text, amount=2)
+
+    assert len(verification_list) == 1
+
+
+def test_new_trusted_issuers_empty_the_token_cache(trusted_issuers, verification_list):
+    transfer, _ = make_functions()
+    trusted_issuers(transfer.namespace)
+    token_text = grant(transfer.allow(), private_key=KEY_PAIR.private_key,
+                       root_key_id=1).to_base64()
+    transfer.call(token_text, amount=1)
+
+    trusted_issuers("python:elsewhere")
+    with pytest.raises(rs.TokenError) as error:
+        transfer.call(token_text, amount=2)
+
+    assert error.value.rejection_class == rs.UNTRUSTED_ISSUER
+    assert len(verification_list) == 2
+
+
+def test_token_cache_off_verifies_every_call(trusted_issuers, verification_list):
+    transfer, _ = make_functions()
+    trusted_issuers(transfer.namespace)
+    token_text = grant(transfer.allow(), private_key=KEY_PAIR.private_key,
+                       root_key_id=1).to_base64()
+    set_token_cache(enabled=False)
+
+    transfer.call(token_text, amount=1)
+    transfer.call(token_text, amount=2)
+
+    assert len(verification_list) == 2
+
+
+@pytest.mark.parametrize("size", [0, -1, True, 1.5, "100"])
+def test_invalid_token_cache_size_is_refused(size):
+    with pytest.raises(ValueError, match="size"):
+        set_token_cache(size=size)
 
 
 def test_token_text_needs_trusted_issuers():

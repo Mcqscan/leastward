@@ -14,6 +14,8 @@ Implementation details:
          "listing_constraint_keywords": true,
          "listing_constraint_description_max_length": 600,
          "audit_fail_closed": false,
+         "token_cache": true,
+         "token_cache_size": 4194304,
          "budget_ledger": {"type": "sqlite",
                            "path": "/var/lib/gateway/budgets.sqlite3",
                            "timeout_seconds": 5,
@@ -68,6 +70,14 @@ Implementation details:
       server, default false) copies the arguments of that server's calls
       into their `call_decided` events, next to their hash. Loaded as
       `GatewayConfig.audit_fail_closed` and `ServerConfig.audit_arguments`.
+    - verified tokens (`leastward.resource_server.TokenCache`, one for every
+      server of the gateway): `token_cache` (optional boolean, default
+      true) keeps the tokens the gateway verified, so a token seen before
+      has only its expiry checked; `token_cache_size` (optional positive
+      integer, default `DEFAULT_TOKEN_CACHE_SIZE`, 4 MiB) is the most
+      bytes the cached tokens hold, counted decompressed (about 17 times
+      that in memory). Loaded as
+      `GatewayConfig.token_cache` and `GatewayConfig.token_cache_size`.
     - `budget_ledger` (optional): the ledger of the tokens' budgets
       (`total_at_most`, `max_calls`; `leastward.budgets`), one for every
       server of the gateway (its keys name the server). Without it, calls
@@ -156,7 +166,11 @@ from urllib.parse import urlsplit
 
 from leastward.biscuit import PublicKey
 from leastward.budgets import DEFAULT_SQLITE_TIMEOUT, InMemoryLedger, SqliteLedger
-from leastward.resource_server import DESCRIPTION_MAX_LENGTH, TrustedIssuer
+from leastward.resource_server import (
+    DEFAULT_TOKEN_CACHE_SIZE,
+    DESCRIPTION_MAX_LENGTH,
+    TrustedIssuer,
+)
 from leastward.tool_schema import AUTHORIZER_MAX_TIME
 from mcp_types.version import (
     HANDSHAKE_PROTOCOL_VERSIONS,
@@ -253,6 +267,8 @@ class GatewayConfig:
     listing_constraint_description_max_length: int = DESCRIPTION_MAX_LENGTH
     audit_fail_closed: bool = False
     budget_ledger: BudgetLedgerConfig | None = None
+    token_cache: bool = True
+    token_cache_size: int = DEFAULT_TOKEN_CACHE_SIZE
 
     def get_resource_uri(self, server_name):
         """Return the canonical resource URI of a server's endpoint.
@@ -293,7 +309,7 @@ def load_config(path):
         data_dict = json.load(config_file)
     _check_object(data_dict, {"public_base_url", "authorization_server", "issuers", "servers"},
                   {"authorizer_max_time_ms", "audit_fail_closed", "budget_ledger",
-                   *_LISTING_DEFAULT_DICT},
+                   "token_cache", "token_cache_size", *_LISTING_DEFAULT_DICT},
                   f"{path}")
     public_base_url = _load_canonical_url(data_dict["public_base_url"], "public_base_url",
                                           f"{path}")
@@ -308,6 +324,13 @@ def load_config(path):
     audit_fail_closed = data_dict.get("audit_fail_closed", False)
     if not isinstance(audit_fail_closed, bool):
         raise ConfigError(f"{path}: 'audit_fail_closed' must be a boolean")
+    token_cache = data_dict.get("token_cache", True)
+    if not isinstance(token_cache, bool):
+        raise ConfigError(f"{path}: 'token_cache' must be a boolean")
+    token_cache_size = data_dict.get("token_cache_size", DEFAULT_TOKEN_CACHE_SIZE)
+    if (isinstance(token_cache_size, bool) or not isinstance(token_cache_size, int)
+            or token_cache_size <= 0):
+        raise ConfigError(f"{path}: 'token_cache_size' must be a positive integer")
     budget_ledger = None
     if "budget_ledger" in data_dict:
         budget_ledger = _load_budget_ledger(data_dict["budget_ledger"],
@@ -328,7 +351,8 @@ def load_config(path):
     return GatewayConfig(public_base_url, authorization_server, issuer_by_key_id_dict,
                          server_by_name_dict, timedelta(milliseconds=max_time_ms),
                          **listing_dict, audit_fail_closed=audit_fail_closed,
-                         budget_ledger=budget_ledger)
+                         budget_ledger=budget_ledger, token_cache=token_cache,
+                         token_cache_size=token_cache_size)
 
 
 def _load_budget_ledger(entry_dict, where):

@@ -15,6 +15,14 @@ differently and why it matters; the commits hold the implementation details.
 
 ### rust/leastward
 
+#### Added
+
+- `resource_server::VerifiedToken` carries `expires_at`, the earliest date
+  of the token's expiry checks, and `size`, its decompressed length, so a
+  caller can keep verified tokens and check only their expiry;
+  `resource_server::get_bearer_text` reads the token's text of a request's
+  `Authorization` headers.
+
 #### Changed
 
 - Profile 0.7.9 (`audit::PROFILE_VERSION`, `emitter.profile` of audit
@@ -68,6 +76,27 @@ differently and why it matters; the commits hold the implementation details.
   `Biscuit` that `verify_token` returns carries its pattern checks, and
   `authorize_call` and `decide_call` deny a call whose values make them
   too costly, before the authorizer runs.
+- `resource_server.TokenCache` and the `cache` parameter of `verify_token`
+  and `verify_authorization`: a token verified before, for the same server
+  name, resource URI and trusted issuers, is returned once its expiry is
+  checked, without being read and verified again (milliseconds per request
+  on grants of many tools). Keyed by the SHA-256 digest of the token's
+  text, bounded by `max_size` bytes of decompressed tokens
+  (`DEFAULT_TOKEN_CACHE_SIZE`, 4 MiB, about 70 MiB of memory), least
+  recently used dropped first; refused tokens are never stored; another
+  issuer dictionary empties it.
+- Embedded mode: `ServerAuthorization(token_cache=True,
+  token_cache_size=DEFAULT_TOKEN_CACHE_SIZE)`, on by default, so the
+  middleware's second verification of each request is a lookup.
+- Functions mode: `set_token_cache(enabled=True, size=...)`, a
+  process-wide cache of verified token texts, on by default;
+  `set_trusted_issuers` empties it.
+
+#### Changed
+
+- `ServerAuthorization` keeps a copy of the trusted issuers it is given;
+  assigning `issuer_by_key_id_dict` replaces them and empties its token
+  cache.
 
 #### Removed
 
@@ -75,6 +104,12 @@ differently and why it matters; the commits hold the implementation details.
   tokens are refused as `unrecognized_lw_block`.
 
 ### deployments/gateway
+
+#### Added
+
+- Configuration keys `token_cache` (default `true`) and `token_cache_size`
+  (default 4 MiB): the gateway keeps the tokens it verified, one cache for
+  every server, so a token seen before has only its expiry checked.
 
 #### Changed
 

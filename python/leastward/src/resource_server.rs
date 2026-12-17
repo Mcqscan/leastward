@@ -12,8 +12,7 @@ use leastward::errors::{ProjectionCode, ProjectionError};
 use leastward::json::Value;
 use leastward::listing::{self, ListingOptions};
 use leastward::resource_server::{
-    self as rs, CallDenied, FailedCheck, ResourceError, TrustedIssuer, VerifiedToken,
-    NOT_JSON_REASON,
+    self as rs, CallDenied, FailedCheck, ResourceError, TrustedIssuer, NOT_JSON_REASON,
 };
 use leastward_python_macros::catch_panics;
 use pyo3::prelude::*;
@@ -158,45 +157,18 @@ fn resource_error(
     }
 }
 
-fn verified<'py>(
-    result: Result<VerifiedToken, ResourceError>,
-    py: Python<'py>,
-    issuer_object_list: &[Bound<'py, PyAny>],
-) -> PyResult<(PyBiscuit, Bound<'py, PyAny>)> {
-    match result {
-        Ok(verified) => Ok((
-            PyBiscuit(verified.token, Some(verified.pattern_check_list.into())),
-            issuer_object_list[verified.issuer].clone(),
-        )),
-        Err(error) => Err(resource_error(py, error, issuer_object_list)),
-    }
-}
+/// A verified token as `rs_verify_token` returns it: the token with its
+/// pattern checks, its issuer, its expiry instant (Unix seconds, or None)
+/// and its decompressed size.
+type PyVerified<'py> = (PyBiscuit, Bound<'py, PyAny>, Option<u64>, usize);
 
 #[catch_panics]
 #[pyfunction]
-#[pyo3(signature = (authorization_list, issuer_by_key_id_dict, server_name=None,
-                    resource_uri=None, now=None))]
-fn rs_verify_authorization<'py>(
-    py: Python<'py>,
-    authorization_list: Vec<String>,
-    issuer_by_key_id_dict: &Bound<'py, PyAny>,
-    server_name: Option<&str>,
-    resource_uri: Option<&str>,
-    now: Option<&Bound<'py, PyAny>>,
-) -> PyResult<(PyBiscuit, Bound<'py, PyAny>)> {
-    let (issuer_list, object_list) = issuer_list_from_py(issuer_by_key_id_dict)?;
-    let now = now_from_py(now)?;
+fn rs_get_bearer_text(py: Python<'_>, authorization_list: Vec<String>) -> PyResult<String> {
     let authorization_list: Vec<&str> = authorization_list.iter().map(String::as_str).collect();
-    let result = py.detach(|| {
-        rs::verify_authorization(
-            &authorization_list,
-            &issuer_list,
-            server_name,
-            resource_uri,
-            now,
-        )
-    });
-    verified(result, py, &object_list)
+    rs::get_bearer_text(&authorization_list)
+        .map(str::to_owned)
+        .map_err(|error| resource_error(py, error.into(), &[]))
 }
 
 #[catch_panics]
@@ -210,12 +182,20 @@ fn rs_verify_token<'py>(
     server_name: Option<&str>,
     resource_uri: Option<&str>,
     now: Option<&Bound<'py, PyAny>>,
-) -> PyResult<(PyBiscuit, Bound<'py, PyAny>)> {
+) -> PyResult<PyVerified<'py>> {
     let (issuer_list, object_list) = issuer_list_from_py(issuer_by_key_id_dict)?;
     let now = now_from_py(now)?;
     let result =
         py.detach(|| rs::verify_token(token_b64, &issuer_list, server_name, resource_uri, now));
-    verified(result, py, &object_list)
+    match result {
+        Ok(verified) => Ok((
+            PyBiscuit(verified.token, Some(verified.pattern_check_list.into())),
+            object_list[verified.issuer].clone(),
+            verified.expires_at,
+            verified.size,
+        )),
+        Err(error) => Err(resource_error(py, error, &object_list)),
+    }
 }
 
 #[catch_panics]
@@ -646,7 +626,7 @@ fn annotate_tool_list_core<'py>(
 
 /// Registers the functions and constants on a module.
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(rs_verify_authorization, module)?)?;
+    module.add_function(wrap_pyfunction!(rs_get_bearer_text, module)?)?;
     module.add_function(wrap_pyfunction!(rs_verify_token, module)?)?;
     module.add_function(wrap_pyfunction!(rs_is_expired, module)?)?;
     module.add_function(wrap_pyfunction!(rs_get_granted_tool_set, module)?)?;

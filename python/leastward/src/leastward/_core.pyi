@@ -164,6 +164,7 @@ __all__ = [
     "read_tool_policy_list",
     "recognize_check",
     "rs_authorize_call",
+    "rs_get_bearer_text",
     "rs_get_budget_denial",
     "rs_get_denial_reason",
     "rs_get_failed_check_list",
@@ -178,7 +179,6 @@ __all__ = [
     "rs_is_expired",
     "rs_is_tool_listed",
     "rs_may_use_passthrough",
-    "rs_verify_authorization",
     "rs_verify_token",
     "sort_values",
     "to_canonical_json",
@@ -693,20 +693,14 @@ def recognize_check(
 
 # ---------------------------------------------------------------- resource_server
 
-def rs_verify_authorization(
-    authorization_list: Sequence[str],
-    issuer_by_key_id_dict: dict[int | None, TrustedIssuer],
-    server_name: str | None = None,
-    resource_uri: str | None = None,
-    now: datetime | None = None,
-) -> tuple[Biscuit, TrustedIssuer]: ...
+def rs_get_bearer_text(authorization_list: Sequence[str]) -> str: ...
 def rs_verify_token(
     token_b64: str,
     issuer_by_key_id_dict: dict[int | None, TrustedIssuer],
     server_name: str | None = None,
     resource_uri: str | None = None,
     now: datetime | None = None,
-) -> tuple[Biscuit, TrustedIssuer]: ...
+) -> tuple[Biscuit, TrustedIssuer, int | None, int]: ...
 def rs_is_expired(token: Biscuit, now: datetime | None = None) -> bool: ...
 def rs_get_granted_tool_set(token: Biscuit, server_name: str) -> set[str]: ...
 def rs_has_catalog_access(token: Biscuit, issuer: TrustedIssuer, server_name: str) -> bool: ...
