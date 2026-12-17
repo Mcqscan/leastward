@@ -13,6 +13,13 @@ differently and why it matters; the commits hold the implementation details.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-17
+
+Implementing profile 0.7.9: bounds on what a token and a call cost to
+authorize, a stop at the time limit answered as a busy server rather than
+a refusal, and a cache of verified tokens in the gateway, the embedded
+server and the functions mode.
+
 ### rust/leastward
 
 #### Added
@@ -1916,7 +1923,8 @@ carried the profile's version.
 - Studio, a web app to issue Biscuit tokens: pick tools from a catalog, add
   constraints, dry-run a call, then sign a token or an attenuation block.
 
-[Unreleased]: https://github.com/Mcqscan/leastward/compare/v0.8.1...HEAD
+[Unreleased]: https://github.com/Mcqscan/leastward/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/Mcqscan/leastward/compare/v0.8.1...v0.9.0
 [0.8.1]: https://github.com/Mcqscan/leastward/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/Mcqscan/leastward/compare/v0.7.8...v0.8.0
 [0.7.8]: https://github.com/Mcqscan/leastward/releases/tag/v0.7.8

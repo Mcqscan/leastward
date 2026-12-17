@@ -1,6 +1,6 @@
 [project]
 name = "leastward-gateway"
-version = "0.8.1"
+version = "0.9.0"
 description = "MCP (Model Context Protocol) gateway that authorizes tool calls with leastward Biscuit tokens"
 # the PyPI page: an overview; README.md is the full documentation, on GitHub
 readme = "README_PYPI.md"
@@ -21,7 +21,7 @@ classifiers = [
     "Topic :: Security",
 ]
 dependencies = [
-    "leastward==0.8.*",
+    "leastward==0.9.*",
     "anyio>=4.15.1",
     "httpx2>=2.13.1",
     "jsonschema>=4.26.0",
