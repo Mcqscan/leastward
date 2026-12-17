@@ -32,7 +32,7 @@ from datetime import UTC, datetime, timedelta
 
 import anyio
 import pytest
-from leastward import compression
+from leastward import _core, compression
 from leastward.audit import audit
 from leastward.biscuit import Biscuit, BiscuitBuilder, Check, KeyPair
 from leastward.budgets import InMemoryLedger, SqliteLedger
@@ -247,6 +247,87 @@ def test_tokens_rejected_until_protect(issuer_key_pair):
     app = mcp.streamable_http_app(transport_security=_NO_REBINDING_PROTECTION)
     with TestClient(app) as test_client:
         assert mcp_post(test_client, "tools/list", {}, token).status_code == 401
+
+
+@pytest.fixture
+def verification_list(monkeypatch):
+    """Record every call of the core's verification."""
+    call_list = []
+    verify = _core.rs_verify_token
+
+    def counting(*argument_list):
+        call_list.append(argument_list)
+        return verify(*argument_list)
+
+    monkeypatch.setattr(_core, "rs_verify_token", counting)
+    return call_list
+
+
+def test_token_is_verified_once_across_requests(client, make_token, verification_list):
+    token = make_token([QUERY_POLICY])
+
+    list_tool_names(client, token)
+    call_tool(client, token, "query_orders", {"customer": "alice", "amount": 5})
+
+    # the SDK's verifier and the middleware each verify every request
+    assert len(verification_list) == 1
+
+
+def test_token_cache_off_verifies_every_time(issuer_key_pair, other_key_pair, make_token,
+                                             verification_list):
+    authorization = ServerAuthorization(
+        "orders", RESOURCE_URI, AUTHORIZATION_SERVER,
+        get_issuer_by_key_id_dict(issuer_key_pair, other_key_pair), token_cache=False)
+    token = make_token([QUERY_POLICY])
+    app = make_server(authorization).streamable_http_app(
+        transport_security=_NO_REBINDING_PROTECTION)
+
+    with TestClient(app) as test_client:
+        list_tool_names(test_client, token)
+        list_tool_names(test_client, token)
+
+    assert authorization.token_cache is None
+    assert len(verification_list) == 4
+
+
+def test_token_cache_size_is_set(issuer_key_pair, other_key_pair):
+    authorization = ServerAuthorization(
+        "orders", RESOURCE_URI, AUTHORIZATION_SERVER,
+        get_issuer_by_key_id_dict(issuer_key_pair, other_key_pair), token_cache_size=1024)
+
+    assert authorization.token_cache.max_size == 1024
+
+
+@pytest.mark.parametrize("size", [0, -1, True, 1.5, "100"])
+def test_invalid_token_cache_size_is_refused(issuer_key_pair, size):
+    with pytest.raises(ValueError, match="token_cache_size"):
+        ServerAuthorization("orders", RESOURCE_URI, AUTHORIZATION_SERVER, {
+            1: TrustedIssuer("issuer", 1, issuer_key_pair.public_key, frozenset({"orders"})),
+        }, token_cache_size=size)
+
+
+def test_new_issuers_empty_the_token_cache(authorization, client, make_token):
+    token = make_token([QUERY_POLICY])
+    list_tool_names(client, token)
+    assert len(authorization.token_cache) == 1
+
+    authorization.issuer_by_key_id_dict = {}
+
+    assert len(authorization.token_cache) == 0
+    assert mcp_post(client, "tools/list", {}, token).status_code == 401
+
+
+def test_issuers_are_copied(issuer_key_pair, other_key_pair, make_token):
+    issuer_by_key_id_dict = get_issuer_by_key_id_dict(issuer_key_pair, other_key_pair)
+    authorization = ServerAuthorization("orders", RESOURCE_URI, AUTHORIZATION_SERVER,
+                                        issuer_by_key_id_dict)
+    token = make_token([QUERY_POLICY])
+
+    # a change in place does not reach the server's copy
+    issuer_by_key_id_dict.clear()
+
+    assert authorization.verify(token).issuer.name == "issuer"
+    assert len(authorization.issuer_by_key_id_dict) == 2
 
 
 def test_protect_twice_is_an_error(authorization, server):

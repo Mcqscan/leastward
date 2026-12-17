@@ -28,7 +28,9 @@
 //!   true`, not the whole token (the checks of every block, in block order,
 //!   from `Authorizer::dump` of an authorizer built on the token and never
 //!   run; only those no larger than these shapes are printed); listings and
-//!   calls check again. A failed
+//!   calls check again. The verified token carries the earliest date of
+//!   these expiry checks and its decompressed size, for callers that keep
+//!   verified tokens. A failed
 //!   audience check (`compiler::is_resource_check`) at a listing or a call
 //!   is a token error too, expiry first.
 //! - Granted tools are the `right(server, tool)` facts of the authority
@@ -238,6 +240,13 @@ pub struct VerifiedToken {
     pub issuer: usize,
     /// Its pattern checks, in block order, for the cost of a call.
     pub pattern_check_list: Vec<PatternCheck>,
+    /// The earliest date of its expiry checks, in any block, as a Datalog
+    /// date: the token is expired once the time passes it. None when it has
+    /// no expiry check; the time of verification when its checks could not
+    /// be read (an authorization reports why).
+    pub expires_at: Option<u64>,
+    /// The length of its serialized form, decompressed, in bytes.
+    pub size: usize,
 }
 
 /// The request carries no token the resource server accepts.
@@ -398,6 +407,14 @@ pub fn verify_authorization(
     resource: Option<&str>,
     now: u64,
 ) -> Result<VerifiedToken, ResourceError> {
+    let text = get_bearer_text(authorization_list)?;
+    verify_token(text, issuer_list, server, resource, now)
+}
+
+/// The token's text of a request's `Authorization` headers, spaces around
+/// it trimmed: there must be exactly one header, `Bearer <token>`. A
+/// `TokenError` without a class when there is no header at all.
+pub fn get_bearer_text<'a>(authorization_list: &[&'a str]) -> Result<&'a str, TokenError> {
     let header = match authorization_list {
         [] => {
             return Err(TokenError {
@@ -406,27 +423,25 @@ pub fn verify_authorization(
                     "no Authorization header",
                     RejectionClass::MalformedOrUntrusted,
                 )
-            }
-            .into())
+            })
         }
         [header] => header.trim_matches(is_python_space),
         _ => {
             return Err(TokenError::new(
                 "expected exactly one Authorization header",
                 RejectionClass::MalformedOrUntrusted,
-            )
-            .into())
+            ))
         }
     };
     let (scheme, text) = header.split_once(' ').unwrap_or((header, ""));
-    if scheme.to_lowercase() != "bearer" || text.trim_matches(is_python_space).is_empty() {
+    let text = text.trim_matches(is_python_space);
+    if scheme.to_lowercase() != "bearer" || text.is_empty() {
         return Err(TokenError::new(
             "expected a Bearer token",
             RejectionClass::MalformedOrUntrusted,
-        )
-        .into());
+        ));
     }
-    verify_token(text, issuer_list, server, resource, now)
+    Ok(text)
 }
 
 /// Verifies a token's text and checks that its issuer may grant the server.
@@ -502,7 +517,7 @@ pub fn verify_token(
         return Err(attach(error, &token).into());
     }
 
-    check_expiry(&token, now, resource).map_err(|error| attach(error, &token))?;
+    let expires_at = check_expiry(&token, now, resource).map_err(|error| attach(error, &token))?;
     match check_compiler_version(&token).and_then(|()| read_recognized_blocks(&token)) {
         Err(ResourceError::Token(error)) => Err(attach(error, &token).into()),
         Err(error) => Err(error),
@@ -510,6 +525,8 @@ pub fn verify_token(
             token,
             issuer,
             pattern_check_list,
+            expires_at,
+            size: data.len(),
         }),
     }
 }
@@ -558,21 +575,29 @@ pub fn is_expired(token: &Biscuit, now: u64) -> bool {
 /// audience check fails). Only the checks of these shapes are evaluated, in
 /// an authorizer that does not load the token: a failed check of another
 /// shape would not count anyway, and the token's other checks can be
-/// costly.
-fn check_expiry(token: &Biscuit, now: u64, resource: Option<&str>) -> Result<(), TokenError> {
+/// costly. Returns the earliest date of the expiry checks, None without
+/// one, `now` when the checks cannot be read (an authorization reports
+/// why).
+fn check_expiry(
+    token: &Biscuit,
+    now: u64,
+    resource: Option<&str>,
+) -> Result<Option<u64>, TokenError> {
     let mut fact_list = vec![projection::make_fact("time", vec![Term::Date(now)])];
     if let Some(resource) = resource {
         fact_list.push(get_resource_fact(resource));
     }
-    let result = get_fixed_check_list(token).and_then(|check_list| {
+    let mut expires_at = Some(now);
+    let result = get_fixed_check_list(token).and_then(|(check_list, earliest)| {
+        expires_at = earliest;
         let policy = Policy::try_from("allow if true").expect("fixed policy");
         authorization::build_authorizer_builder(fact_list, vec![policy], check_list, None)
             .build_unauthenticated()
             .and_then(|mut authorizer| authorizer.authorize())
     });
     match result {
-        Err(error) => raise_if_token_error(&error, resource.is_some()),
-        Ok(_) => Ok(()),
+        Err(error) => raise_if_token_error(&error, resource.is_some()).map(|()| expires_at),
+        Ok(_) => Ok(expires_at),
     }
 }
 
@@ -612,21 +637,45 @@ fn is_small_check(check: &Check) -> bool {
 ///
 /// Checks are printed with a symbol table's rendering, which writes an
 /// expression it cannot render as text; the builder's `Display` panics.
-fn get_fixed_check_list(token: &Biscuit) -> Result<Vec<Check>, Token> {
+/// Also returns the earliest date of the expiry checks, read from their
+/// terms.
+fn get_fixed_check_list(token: &Biscuit) -> Result<(Vec<Check>, Option<u64>), Token> {
     let (_, _, check_list, _) = AuthorizerBuilder::new().build(token)?.dump();
     let mut symbols = SymbolTable::new();
-    // a larger check cannot have the expiry or audience shape, so it is
-    // skipped before printing
-    Ok(check_list
-        .into_iter()
-        .filter(|check| {
-            is_small_check(check) && {
-                let converted = check.convert(&mut symbols);
-                let source = symbols.print_check(&converted);
-                compiler::is_expiry_check(&source) || compiler::is_resource_check(&source)
+    let mut fixed_check_list = Vec::new();
+    let mut expires_at: Option<u64> = None;
+    for check in check_list {
+        // a larger check cannot have the expiry or audience shape, so it is
+        // skipped before printing
+        if !is_small_check(&check) {
+            continue;
+        }
+
+        let converted = check.convert(&mut symbols);
+        let source = symbols.print_check(&converted);
+        if compiler::is_expiry_check(&source) {
+            if let Some(date) = get_check_date(&check) {
+                expires_at = Some(expires_at.map_or(date, |earliest| earliest.min(date)));
             }
+            fixed_check_list.push(check);
+        } else if compiler::is_resource_check(&source) {
+            fixed_check_list.push(check);
+        }
+    }
+    Ok((fixed_check_list, expires_at))
+}
+
+/// The date of a check of the expiry shape, `check if time($t), $t <= <date>`.
+fn get_check_date(check: &Check) -> Option<u64> {
+    check
+        .queries
+        .iter()
+        .flat_map(|query| &query.expressions)
+        .flat_map(|expression| &expression.ops)
+        .find_map(|op| match op {
+            builder::Op::Value(Term::Date(date)) => Some(*date),
+            _ => None,
         })
-        .collect())
 }
 
 /// A `TokenError` if the authority block names only compilers older than
@@ -1948,6 +1997,56 @@ mod tests {
         assert_eq!(class_of(&["Bearer \u{1f} "]), malformed);
         // a known scheme in any case, then a token that does not decode
         assert_eq!(class_of(&[" BEARER abc\u{1c}"]), malformed);
+    }
+
+    #[test]
+    fn bearer_text_is_trimmed() {
+        assert_eq!(get_bearer_text(&[" bearer  abc "]).unwrap(), "abc");
+        assert!(get_bearer_text(&[]).unwrap_err().is_missing());
+    }
+
+    /// The expiry instant is the earliest of every block's expiry check;
+    /// the size is the decompressed length.
+    #[test]
+    fn verified_token_carries_its_expiry_and_size() {
+        let (text, issuer_list) = make_token_with_block("");
+        let verified = verify_token(&text, &issuer_list, Some("s"), None, 0).unwrap();
+        // 2033-01-01T00:00:00Z
+        assert_eq!(verified.expires_at, Some(1_988_150_400));
+        assert_eq!(
+            verified.size,
+            compression::decompress_token(&text).unwrap().len()
+        );
+
+        let (text, issuer_list) =
+            make_token_with_block("check if time($t), $t <= 2030-01-01T00:00:00Z;");
+        let verified = verify_token(&text, &issuer_list, Some("s"), None, 0).unwrap();
+        assert_eq!(verified.expires_at, Some(1_893_456_000));
+
+        let data = compression::decompress_token(&text).unwrap();
+        let compressed = compression::compress_token(&data);
+        let verified = verify_token(&compressed, &issuer_list, Some("s"), None, 0).unwrap();
+        assert_eq!(verified.size, data.len());
+    }
+
+    #[test]
+    fn token_without_expiry_has_no_instant() {
+        let root = PrivateKey::new();
+        let token = Biscuit::builder()
+            .code(r#"lw:compiler(3); right("s", "t");"#)
+            .unwrap()
+            .build(&root)
+            .unwrap();
+        let issuer = TrustedIssuer {
+            name: "issuer".to_owned(),
+            root_key_id: None,
+            public_key: root.public(),
+            server_list: vec!["s".to_owned()],
+            catalog: false,
+        };
+        let text = token.to_base64().unwrap();
+        let verified = verify_token(&text, &[issuer], Some("s"), None, 0).unwrap();
+        assert_eq!(verified.expires_at, None);
     }
 
     #[test]
