@@ -1,6 +1,8 @@
 // Docusaurus configuration of the Leastward site. The pages under docs/ are
 // generated from the repository by scripts/prepare_docs.py; site.json holds
-// the address and the repository, read by both.
+// the address and the repository, read by both, and the address of the
+// reference architecture (PDF), an asset of the repository's `architecture`
+// release, replaced there without rebuilding the site.
 
 import type * as Preset from '@docusaurus/preset-classic';
 import type {Config} from '@docusaurus/types';
@@ -77,6 +79,7 @@ const config: Config = {
     },
     footer: {
       style: 'dark',
+      links: [{label: 'Reference architecture (PDF)', href: site.architecturePdf}],
       copyright:
         `Code under the <a href="${blobUrl}/LICENSE">Apache License 2.0</a>, ` +
         `the profile under <a href="${blobUrl}/spec/LICENSE">CC BY 4.0</a>. ` +
