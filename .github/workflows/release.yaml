@@ -20,7 +20,9 @@
 # crates.io, both through trusted publishing: no stored token; PyPI trusts
 # this workflow and the environment `pypi`, crates.io this workflow and the
 # environment `crates-io`, each with a required reviewer who approves the
-# upload.
+# upload. Once both are published, the tag gets its GitHub release, marked
+# latest, its notes the version's section of CHANGELOG.md
+# (scripts/release_notes.py).
 # By hand, the same build, tests and dry run, the files kept as artifacts of
 # the run:
 #   gh workflow run release.yaml --ref <branch>
@@ -383,3 +385,25 @@ jobs:
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
         run: cargo publish -p leastward --locked
+
+  # the release's page on GitHub, once both registries have the packages
+  github-release:
+    name: GitHub release
+    if: ${{ github.event_name == 'push' }}
+    needs: [publish-pypi, publish-crate]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          python3 scripts/release_notes.py "${TAG#v}" > notes.md
+          gh release create "$TAG" --verify-tag --latest \
+            --title "Leastward ${TAG#v}" --notes-file notes.md
