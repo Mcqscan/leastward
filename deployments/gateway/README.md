@@ -72,7 +72,7 @@ Use [example config](gateway_config_example.json):
   "listing_constraint_description_max_length": 600,
   "audit_fail_closed": false,
   "token_cache": true,
-  "token_cache_size": 67108864,
+  "token_cache_size": 4194304,
   "budget_ledger": {
     "type": "sqlite",
     "path": "/var/lib/gateway/budgets.sqlite3",
@@ -156,9 +156,11 @@ Use [example config](gateway_config_example.json):
   before has only its expiry checked instead of being read and verified
   again (milliseconds per request on grants of many tools).
   `token_cache` (optional, default `true`) turns it off with `false`;
-  `token_cache_size` (optional, positive integer, default 67108864, 64 MiB)
+  `token_cache_size` (optional, positive integer, default 4194304, 4 MiB)
   is the most bytes the cached tokens hold, counted decompressed, least
-  recently used dropped first. Tokens are keyed by the SHA-256 digest of
+  recently used dropped first. A verified token takes about 17 times its
+  decompressed size in memory, so the default holds about 70 MiB: some 4,900
+  tokens of one tool, or 40 of 256 tools. Tokens are keyed by the SHA-256 digest of
   their text, per server; refused tokens are not kept. Each gateway process
   has its own cache.
 - **Audit.** `audit_fail_closed` (optional, default `false`) refuses a

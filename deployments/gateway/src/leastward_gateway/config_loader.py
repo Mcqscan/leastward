@@ -15,7 +15,7 @@ Implementation details:
          "listing_constraint_description_max_length": 600,
          "audit_fail_closed": false,
          "token_cache": true,
-         "token_cache_size": 67108864,
+         "token_cache_size": 4194304,
          "budget_ledger": {"type": "sqlite",
                            "path": "/var/lib/gateway/budgets.sqlite3",
                            "timeout_seconds": 5,
@@ -74,8 +74,9 @@ Implementation details:
       server of the gateway): `token_cache` (optional boolean, default
       true) keeps the tokens the gateway verified, so a token seen before
       has only its expiry checked; `token_cache_size` (optional positive
-      integer, default `DEFAULT_TOKEN_CACHE_SIZE`, 64 MiB) is the most
-      bytes the cached tokens hold, counted decompressed. Loaded as
+      integer, default `DEFAULT_TOKEN_CACHE_SIZE`, 4 MiB) is the most
+      bytes the cached tokens hold, counted decompressed (about 17 times
+      that in memory). Loaded as
       `GatewayConfig.token_cache` and `GatewayConfig.token_cache_size`.
     - `budget_ledger` (optional): the ledger of the tokens' budgets
       (`total_at_most`, `max_calls`; `leastward.budgets`), one for every

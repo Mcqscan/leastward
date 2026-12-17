@@ -15,7 +15,9 @@ Implementation details:
       of one token are two entries. Only verified tokens are stored.
     - the size is the sum of the cached tokens' decompressed sizes, in
       bytes; storing past `max_size` drops the least recently used entries,
-      and a token larger than `max_size` is not stored.
+      and a token larger than `max_size` is not stored. A verified token
+      takes about 17 times its decompressed size in memory (measured in
+      `benchmarks/overhead`), so the default 4 MiB is about 70 MiB.
     - expiry: an entry holds the earliest date of the token's expiry checks;
       a lookup past it drops the entry and misses, so the caller verifies
       again and gets the same `TokenError` as without a cache.
@@ -39,8 +41,10 @@ import threading
 from collections import OrderedDict
 from dataclasses import dataclass
 
-# default most decompressed token bytes a TokenCache holds: 64 MiB
-DEFAULT_TOKEN_CACHE_SIZE = 64 * 1024 * 1024
+# default most decompressed token bytes a TokenCache holds: 4 MiB, about
+# 70 MiB of memory (a verified token takes about 17 times its decompressed
+# size: biscuit-auth keeps the serialized blocks and their parsed Datalog)
+DEFAULT_TOKEN_CACHE_SIZE = 4 * 1024 * 1024
 
 
 @dataclass(frozen=True)

@@ -82,8 +82,9 @@ differently and why it matters; the commits hold the implementation details.
   checked, without being read and verified again (milliseconds per request
   on grants of many tools). Keyed by the SHA-256 digest of the token's
   text, bounded by `max_size` bytes of decompressed tokens
-  (`DEFAULT_TOKEN_CACHE_SIZE`, 64 MiB), least recently used dropped first;
-  refused tokens are never stored; another issuer dictionary empties it.
+  (`DEFAULT_TOKEN_CACHE_SIZE`, 4 MiB, about 70 MiB of memory), least
+  recently used dropped first; refused tokens are never stored; another
+  issuer dictionary empties it.
 - Embedded mode: `ServerAuthorization(token_cache=True,
   token_cache_size=DEFAULT_TOKEN_CACHE_SIZE)`, on by default, so the
   middleware's second verification of each request is a lookup.
@@ -107,7 +108,7 @@ differently and why it matters; the commits hold the implementation details.
 #### Added
 
 - Configuration keys `token_cache` (default `true`) and `token_cache_size`
-  (default 64 MiB): the gateway keeps the tokens it verified, one cache for
+  (default 4 MiB): the gateway keeps the tokens it verified, one cache for
   every server, so a token seen before has only its expiry checked.
 
 #### Changed

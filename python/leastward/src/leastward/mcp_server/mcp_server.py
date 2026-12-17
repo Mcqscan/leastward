@@ -186,7 +186,8 @@ class ServerAuthorization:
             has only its expiry checked
             (`leastward.resource_server.TokenCache`).
         token_cache_size (int): Most bytes the cached tokens hold,
-            counted decompressed (`DEFAULT_TOKEN_CACHE_SIZE`, 64 MiB).
+            counted decompressed (`DEFAULT_TOKEN_CACHE_SIZE`, 4 MiB, about
+            70 MiB of memory).
     """
 
     def __init__(self, server_name, resource_uri, authorization_server, issuer_by_key_id_dict,

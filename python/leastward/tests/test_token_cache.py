@@ -324,7 +324,7 @@ def test_clear_drops_every_entry():
 
 
 def test_default_size():
-    assert TokenCache().max_size == DEFAULT_TOKEN_CACHE_SIZE == 64 * 1024 * 1024
+    assert TokenCache().max_size == DEFAULT_TOKEN_CACHE_SIZE == 4 * 1024 * 1024
 
 
 @pytest.mark.parametrize("max_size", [0, -1, True, 1.5, "100"])
