@@ -66,7 +66,7 @@ Plots: [authorization against constraints](results/laptop-i7-10750h/authorizatio
 
 ### Run
 
-Machine `laptop-i7-10750h`: Intel(R) Core(TM) i7-10750H CPU @ 2.60GHz, 12 logical CPUs, 15 GiB, governor `powersave`; Linux-6.8.0-149-generic-x86_64-with-glibc2.39; CPython 3.11.13; leastward 0.1.0 at `ec457aa`, biscuit-rust 6.0.0; 2026-11-25T08:52:29+00:00. Rerun at `5542682`, 2026-12-11T12:11:24+00:00: grant_text. Rerun at `453107b` (uncommitted changes), 2026-12-11T13:34:41+00:00: budgets. Rerun at `213f660` (uncommitted changes) on biscuit-rust 7.0.0, 2026-12-15T22:29:17+00:00: verification, constraints, arrays, recognition, call_cost. Rerun at `213f660` (uncommitted changes) on biscuit-rust 7.0.0, 2026-12-15T22:50:46+00:00: recognition. Rerun at `213f660` (uncommitted changes) on biscuit-rust 7.0.0, 2026-12-15T22:59:31+00:00: constraints, arrays. Rerun at `805cde9` (uncommitted changes) on biscuit-rust 7.0.0, 2026-12-15T23:32:20+00:00: call_cost.
+Machine `laptop-i7-10750h`: Intel(R) Core(TM) i7-10750H CPU @ 2.60GHz, 12 logical CPUs, 15 GiB, governor `powersave`; Linux-6.8.0-149-generic-x86_64-with-glibc2.39; CPython 3.11.13; leastward 0.1.0 at `ec457aa`, biscuit-rust 6.0.0; 2026-11-25T08:52:29+00:00. Rerun at `5542682`, 2026-12-11T12:11:24+00:00: grant_text. Rerun at `453107b` (uncommitted changes), 2026-12-11T13:34:41+00:00: budgets. Rerun at `213f660` (uncommitted changes) on biscuit-rust 7.0.0, 2026-12-15T22:29:17+00:00: verification, constraints, arrays, recognition, call_cost. Rerun at `213f660` (uncommitted changes) on biscuit-rust 7.0.0, 2026-12-15T22:50:46+00:00: recognition. Rerun at `213f660` (uncommitted changes) on biscuit-rust 7.0.0, 2026-12-15T22:59:31+00:00: constraints, arrays. Rerun at `805cde9` (uncommitted changes) on biscuit-rust 7.0.0, 2026-12-15T23:32:20+00:00: call_cost. Rerun at `dcd510c` (uncommitted changes) on biscuit-rust 7.0.0, 2026-12-17T10:02:38+00:00: token_cache. Rerun at `dcd510c` (uncommitted changes) on biscuit-rust 7.0.0, 2026-12-17T10:04:10+00:00: token_cache.
 
 Medians of 11 runs of at least 50 ms each, after a warm-up; spreads (quartiles, min, max) in the JSON. `!`: one authorization over the default authorizer time limit (200 ms), or a header line over 8190 bytes.
 
@@ -224,6 +224,16 @@ A dictionary generated now from the current compiler gives 0.982 of the bytes of
 | 74 AgentDojo tools | 1 | 178 | 15808 B | 418 µs | 4.95 ms | 6.86 ms | 39 µs |
 | 32 blocks | 32 | 133 | 17192 B | 1.85 ms | 4.34 ms | 2.82 ms | 21 µs |
 | 267 `name_prefix` | 1 | 274 | 71994 B | 1.67 ms | 25.38 ms | 40.50 ms | 148 µs |
+
+### Token cache (`rs.verify_token`, `TokenCache`)
+
+| token | size | compressed | `rs.verify_token` | hit, plain | hit, compressed | ratio (plain) | heap bytes per byte |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 blocks | 855 B | 279 B | 282 µs | 4 µs | 2 µs | 79 | 16.6 |
+| 64 tools | 25860 B | 1502 B | 3.99 ms | 65 µs | 5 µs | 61 | 17.4 |
+| 256 tools | 102240 B | 5027 B | 20.20 ms | 252 µs | 14 µs | 80 | 17.4 |
+| 74 AgentDojo tools | 15808 B | 3645 B | 4.23 ms | 40 µs | 11 µs | 105 | 17.2 |
+| 267 `name_prefix` | 71994 B | 2112 B | 26.25 ms | 178 µs | 7 µs | 148 | 17.3 |
 
 ### Cost of a call
 

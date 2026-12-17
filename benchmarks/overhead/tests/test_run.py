@@ -56,6 +56,12 @@ def test_compressed_size_is_smaller(result):
         assert row["size"]["compressed_header_line"] < row["size"]["header_line"]
 
 
+def test_token_cache_hit_is_faster(result):
+    for row in result["measures"]["token_cache"]:
+        timing_dict = row["timings"]
+        assert timing_dict["hit"]["median_us"] < timing_dict["verify_token"]["median_us"]
+
+
 def test_recognition_reads_every_statement(result):
     for row in result["measures"]["recognition"]:
         assert row["statements"] >= row["blocks"] >= 1
