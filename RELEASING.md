@@ -27,8 +27,9 @@ maintainers release: the tag ruleset lets only repository admins create `v*` tag
      `deployments/issuer/studio/frontend/package.json`; for a new minor version, the
      `leastward` requirement of the gateway and the issuer too.
    - Refresh the lock files: `uv lock` and `cargo update -w` at the root,
-     `cargo update -p leastward` in `rust/leastward/fuzz`, and `uv lock` in each
-     `integrations/*` and `benchmarks/*` project that locks a Leastward package.
+     `cargo update -p leastward` in `rust/leastward/fuzz` and in `website/playground`,
+     and `uv lock` in each `integrations/*` and `benchmarks/*` project that locks a
+     Leastward package.
    - In [`CHANGELOG.md`](CHANGELOG.md), move the entries of Unreleased into
      `## [<version>] - <date>` (the day of the tag), opening with the profile version it
      implements, and update the links at the bottom.
