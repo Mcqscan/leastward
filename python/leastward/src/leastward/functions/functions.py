@@ -57,6 +57,11 @@ Implementation details:
       - with `fail_closed`, a sink failure raises `AuditError` from the
         check or from `narrow_*`, so the body does not run and no token is
         returned. A call without a token emits nothing.
+    - trusted issuers (`set_trusted_issuers`): a checked call verifies the
+      token's text first. Verified tokens are kept in a process-wide
+      `resource_server.TokenCache` (`set_token_cache`, on by default), so a
+      text seen before has only its expiry checked; `set_trusted_issuers`
+      replaces the issuers, which empties the cache.
     - methods (`WardFunction.__set_name__`, `WardFunction.__get__`): the
       instance is passed to the body but not to the check, so a token for
       `Account.transfer` allows it on every instance.
@@ -85,6 +90,8 @@ Usage tips:
     with using(token_text):         # or a token; only tokens of `billing` pass
         transfer(amount=3)
 
+    set_token_cache(size=16 * 1024 * 1024)   # or set_token_cache(enabled=False)
+
     set_audit("billing-worker", sink=queue.put_nowait, fail_closed=True)
 
     set_ledger(InMemoryLedger())   # from leastward.budgets
@@ -112,6 +119,7 @@ from leastward.budgets import budgets as bd
 from leastward.caveats import caveats as cv
 from leastward.caveats import errors
 from leastward.resource_server import resource_server as rs
+from leastward.resource_server.token_cache import DEFAULT_TOKEN_CACHE_SIZE, TokenCache
 from leastward.tool_schema import tool_schema as ts
 
 # prefix of the default namespace: `python:<top-level package>`
@@ -153,6 +161,8 @@ _audit_settings = _make_audit_settings(DEFAULT_EMITTER_NAME, None, False, False)
 _ledger = None
 # root key id -> TrustedIssuer; None: tokens are checked as they are
 _issuer_by_key_id_dict = None
+# the verified tokens of `set_token_cache`; None verifies every call
+_token_cache = TokenCache()
 
 
 class RegistryError(LookupError):
@@ -412,7 +422,8 @@ class WardFunction:
 
         token_text = token if isinstance(token, str) else token.to_base64()
         try:
-            token, issuer = rs.verify_token(token_text, issuer_by_key_id_dict, self.namespace)
+            token, issuer = rs.verify_token(token_text, issuer_by_key_id_dict, self.namespace,
+                                            cache=_token_cache)
         except rs.TokenError as error:
             emitter.token_rejected(error.rejection_class, self.namespace, self.namespace,
                                    error.token)
@@ -688,8 +699,9 @@ def set_trusted_issuers(issuer_list):
     the server name (an issuer must list it in its `server_set`), so only
     tokens of those issuers pass. A token object is serialized for this
     (`to_base64`): a parsed token does not expose the key that signed it.
-    Each call pays a signature verification. A failed verification emits
-    `token_rejected` and raises `TokenError`.
+    A text verified before is found in the token cache (`set_token_cache`)
+    and has only its expiry checked; new issuers empty the cache. A failed
+    verification emits `token_rejected` and raises `TokenError`.
 
     Args:
         issuer_list (list[TrustedIssuer] | None): The trusted issuers, one
@@ -714,6 +726,27 @@ def set_trusted_issuers(issuer_list):
         issuer_by_key_id_dict[issuer.root_key_id] = issuer
 
     _issuer_by_key_id_dict = issuer_by_key_id_dict
+
+
+def set_token_cache(enabled=True, size=DEFAULT_TOKEN_CACHE_SIZE):
+    """Set the cache of verified tokens of the decorated functions, for the process.
+
+    Replaces the cache, so its entries are dropped. The cache is on by
+    default, at `DEFAULT_TOKEN_CACHE_SIZE`; it serves only with trusted
+    issuers (`set_trusted_issuers`).
+
+    Args:
+        enabled (bool): Keep verified tokens; False verifies every call.
+        size (int): Most bytes the cached tokens hold, counted
+            decompressed.
+
+    Raises:
+        ValueError: `size` is not a positive integer.
+    """
+    global _token_cache
+    if isinstance(size, bool) or not isinstance(size, int) or size <= 0:
+        raise ValueError("size must be a positive integer")
+    _token_cache = TokenCache(size) if enabled else None
 
 
 @contextlib.contextmanager

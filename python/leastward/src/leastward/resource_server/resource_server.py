@@ -79,6 +79,11 @@ Implementation details:
     - `now` (verification, calls, listings, passthrough) fixes the time of
       the authorization (`ts.authorize_call`) or of the expiry check; None
       means the current time.
+    - verified tokens (`TokenCache`, module `token_cache`): with a cache,
+      `verify_token` and `verify_authorization` return a token found there
+      for the same server name, resource URI and trusted issuers once its
+      expiry is compared with `now`, without verifying it again; a token
+      they verify is stored. Rejected tokens are never stored.
     - no revocation check yet (issue #78).
 
 Usage tips:
@@ -87,6 +92,8 @@ Usage tips:
     token, issuer = verify_authorization(request.headers.getlist("authorization"),
                                          issuer_by_key_id_dict, "orders")
     token, issuer = verify_token(token_b64, issuer_by_key_id_dict, "orders")
+    cache = TokenCache()
+    token, issuer = verify_token(token_b64, issuer_by_key_id_dict, "orders", cache=cache)
     resource_uri = "https://mcp.example/orders/mcp"
     get_granted_tool_set(token, "orders")          # {"query_orders", ...}
     schema_by_tool_name_dict = {"query_orders": query_schema}
@@ -108,7 +115,10 @@ Usage tips:
     get_budget_denial(decision.budget_entry_list[0], spent=480_000_000)   # CallDeniedError
 """
 
+import hashlib
 import logging
+import math
+import time
 from dataclasses import dataclass, field
 
 from leastward import _core
@@ -357,7 +367,7 @@ class CallDecision:
 
 
 def verify_authorization(authorization_list, issuer_by_key_id_dict, server_name=None,
-                         resource_uri=None):
+                         resource_uri=None, cache=None):
     """Verify the token of a request's Authorization headers.
 
     The request must carry exactly one header, `Bearer <token>`; the token
@@ -373,6 +383,8 @@ def verify_authorization(authorization_list, issuer_by_key_id_dict, server_name=
         resource_uri (str | None): Canonical URI of the called endpoint;
             None skips the audience check, for requests not aimed at one
             endpoint.
+        cache (TokenCache | None): Verified tokens to look the token up in
+            and to store it in (see `verify_token`); None verifies it.
 
     Returns:
         tuple[Biscuit, TrustedIssuer]: The verified token, carrying its
@@ -383,12 +395,13 @@ def verify_authorization(authorization_list, issuer_by_key_id_dict, server_name=
         TokenError: The header is not one Bearer token, or `verify_token`
             rejects the token.
     """
-    return _core.rs_verify_authorization(list(authorization_list), issuer_by_key_id_dict,
-                                         server_name, resource_uri)
+    token_b64 = _core.rs_get_bearer_text(list(authorization_list))
+    return verify_token(token_b64, issuer_by_key_id_dict, server_name, resource_uri,
+                        cache=cache)
 
 
 def verify_token(token_b64, issuer_by_key_id_dict, server_name=None, resource_uri=None,
-                 now=None):
+                 now=None, cache=None):
     """Verify a token's text and check its issuer may grant the server.
 
     Takes the token's text itself (e.g. from the MCP SDK's
@@ -407,6 +420,11 @@ def verify_token(token_b64, issuer_by_key_id_dict, server_name=None, resource_ur
             (`mcp:resource`); None skips the audience check.
         now (datetime | None): Aware time of the expiry check; None means
             the current time.
+        cache (TokenCache | None): Verified tokens: a token found there
+            for the same server and resource URI, verified against the same
+            issuers, is returned after its expiry alone is compared with
+            `now`; a token verified here is stored. None verifies the token
+            every time.
 
     Returns:
         tuple[Biscuit, TrustedIssuer]: The verified token, carrying its
@@ -424,9 +442,32 @@ def verify_token(token_b64, issuer_by_key_id_dict, server_name=None, resource_ur
             (`OUTDATED_COMPILER_TEXT`: get a new token), or its issuer is
             not trusted for `server_name`. Carries the token and its issuer
             once the signature is verified.
+        ValueError: `now` is a naive datetime.
     """
-    return _core.rs_verify_token(token_b64, issuer_by_key_id_dict, server_name, resource_uri,
-                                 now)
+    if cache is None:
+        token, issuer, _, _ = _core.rs_verify_token(token_b64, issuer_by_key_id_dict, server_name,
+                                                    resource_uri, now)
+        return token, issuer
+
+    key = (hashlib.sha256(token_b64.strip().encode()).digest(), server_name, resource_uri)
+    found = cache.get(key, issuer_by_key_id_dict, _get_unix_seconds(now))
+    if found is not None:
+        return found
+
+    token, issuer, expires_at, size = _core.rs_verify_token(
+        token_b64, issuer_by_key_id_dict, server_name, resource_uri, now)
+    cache.put(key, issuer_by_key_id_dict, token, issuer, expires_at, size)
+    return token, issuer
+
+
+def _get_unix_seconds(now):
+    """Unix seconds of `now`, as the core's expiry check reads it; None means the current time."""
+    if now is None:
+        return int(time.time())
+
+    if now.utcoffset() is None:
+        raise ValueError("now must be an aware datetime")
+    return math.floor(now.timestamp())
 
 
 def get_granted_tool_set(token, server_name):

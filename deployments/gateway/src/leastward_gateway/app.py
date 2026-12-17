@@ -31,6 +31,10 @@ Implementation details:
       of the profile); arguments copied only with the server's
       `audit_arguments`. With `audit_fail_closed`, a sink failure answers
       -32603 instead.
+    - verified tokens are kept in one `resource_server.TokenCache` for every
+      server and `GET /servers` (`token_cache`, `token_cache_size`; kept in
+      `app.state.token_cache`, None when off): a token seen before has only
+      its expiry checked.
     - forwarding is the upstream's (`Upstream.forward`, overridden for
       older servers): this module stays revision-agnostic.
     - JSON-RPC errors use the SDK's code to HTTP status table.
@@ -59,6 +63,7 @@ from leastward.resource_server import (
     VALIDATION,
     MissingTokenError,
     ServerBusyError,
+    TokenCache,
     TokenError,
     annotate_tool_list,
     get_listed_tool_set,
@@ -117,7 +122,8 @@ def create_app(config, audit_sink=None):
 
     The budget ledger is opened here (an SQLite file that cannot be opened
     fails it) and kept in `app.state.budget_ledger` (None without
-    `budget_ledger`).
+    `budget_ledger`); the token cache in `app.state.token_cache` (None
+    with `token_cache` off).
 
     Args:
         config (GatewayConfig): The configuration.
@@ -132,6 +138,7 @@ def create_app(config, audit_sink=None):
         for name, server_config in config.server_by_name_dict.items()
     }
     ledger = None if config.budget_ledger is None else config.budget_ledger.open()
+    token_cache = TokenCache(config.token_cache_size) if config.token_cache else None
 
     @asynccontextmanager
     async def lifespan(_app):
@@ -196,7 +203,8 @@ def create_app(config, audit_sink=None):
         try:
             token, issuer = verify_authorization(request.headers.getlist("authorization"),
                                                  config.issuer_by_key_id_dict,
-                                                 upstream.config.name, resource_uri)
+                                                 upstream.config.name, resource_uri,
+                                                 cache=token_cache)
         except TokenError as error:
             _emit_rejection(emitter, error, upstream.config.name, resource_uri)
             return _unauthorized_response(error, resource_metadata_url)
@@ -303,7 +311,8 @@ def create_app(config, audit_sink=None):
             return Response(status_code=403)
         try:
             token, issuer = verify_authorization(request.headers.getlist("authorization"),
-                                                 config.issuer_by_key_id_dict)
+                                                 config.issuer_by_key_id_dict,
+                                                 cache=token_cache)
         except TokenError as error:
             return _unauthorized_response(error)
         if not has_catalog_index_access(token, issuer):
@@ -325,6 +334,7 @@ def create_app(config, audit_sink=None):
         lifespan=lifespan,
     )
     app.state.budget_ledger = ledger
+    app.state.token_cache = token_cache
     return app
 
 

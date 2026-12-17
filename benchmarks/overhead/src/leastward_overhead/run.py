@@ -5,8 +5,8 @@ model, no network, no deployment), on fixed inputs, and writes the results with
 the machine and versions they were measured on. Measures: verification,
 authorization, writing, size, compression (with the staleness check of the
 frozen dictionary), the recognition of the token's blocks at verification,
-the cost of a call against its measured time, budgets, refusal, listing and
-the cost model.
+the token cache, the cost of a call against its measured time, budgets,
+refusal, listing and the cost model.
 
 Implementation details:
     - inputs come from `cases`, timing from `harness.measure`.
@@ -30,6 +30,14 @@ Implementation details:
       without schemas on each check and rejection), which adds one crossing of the
       binding per statement. On the largest grants, the most blocks and
       the largest pattern block (`RECOGNITION_POINT_LIST`).
+    - `token_cache`: `rs.verify_token` without a cache against a hit in a
+      `TokenCache` holding the token, in plain and compressed form (a hit
+      hashes the text), on a small token and the largest ones
+      (`TOKEN_CACHE_POINT_LIST`); and the heap memory a verified token
+      takes per byte of its decompressed size, from the growth of the bytes
+      allocated (glibc's `mallinfo2`: in-use chunks plus mapped ones; None
+      without glibc 2.33) while about `TOKEN_CACHE_MEMORY_BYTES` of
+      verified copies are kept.
     - `call_cost`: the cost the core prices a call at before authorizing
       it (`cases.get_call_model_cost`, section 7.5) against the time of
       `ts.authorize_call`, which does not price it: strings of 16 B to
@@ -51,6 +59,7 @@ Usage tips:
     uv run python -m leastward_overhead.run --machine laptop-i7-10750h --only blocks
     uv run python -m leastward_overhead.run --machine laptop-i7-10750h --only compression
     uv run python -m leastward_overhead.run --machine laptop-i7-10750h --only recognition
+    uv run python -m leastward_overhead.run --machine laptop-i7-10750h --only token_cache
     uv run python -m leastward_overhead.run --machine laptop-i7-10750h --only call_cost
     uv run python -m leastward_overhead.run --machine laptop-i7-10750h --only budgets
     uv run python -m leastward_overhead.run --quick --output-dir /tmp/overhead
@@ -60,6 +69,8 @@ Usage tips:
 
 import argparse
 import base64
+import ctypes
+import gc
 import importlib.util
 import json
 import statistics
@@ -73,7 +84,7 @@ from leastward.biscuit import AuthorizationError, Biscuit, Fact
 from leastward.caveats import caveats as cv
 from leastward.caveats import decompiler
 from leastward.caveats import errors as er
-from leastward.resource_server import listing
+from leastward.resource_server import TokenCache, listing
 from leastward.resource_server import resource_server as rs
 from leastward.tool_schema import tool_schema as ts
 
@@ -106,6 +117,10 @@ FAILED_COUNT_LIST = [1, 4, 16]
 # and the largest pattern block, which reads back the most patterns
 RECOGNITION_POINT_LIST = [("tools", 64), ("tools", 256), ("agentdojo", 74), ("blocks", 32),
                           ("name_prefix", 267)]
+TOKEN_CACHE_POINT_LIST = [("blocks", 1), ("tools", 64), ("tools", 256), ("agentdojo", 74),
+                          ("name_prefix", 267)]
+# decompressed bytes of the verified copies kept to measure memory per byte
+TOKEN_CACHE_MEMORY_BYTES = 32 * 1024 * 1024
 INPUT_BYTE_LIST = [16, 1024, 16384, 262144, 1048576]
 ITEM_COUNT_PAST_BOUND_LIST = [20, 200, 2000]
 # (blocks, tools) of the budgeted calls
@@ -118,7 +133,8 @@ STALE_DICTIONARY_GAP = 0.10
 SMALL_TOKEN_MAX_COUNT = 2
 
 MEASURE_LIST = ["verification", "constraints", "arrays", "tools", "blocks", "writing",
-                "refusal", "listing", "compression", "recognition", "call_cost", "budgets"]
+                "refusal", "listing", "compression", "recognition", "token_cache", "call_cost",
+                "budgets"]
 
 
 class Run:
@@ -587,6 +603,79 @@ def measure_recognition(run):
     return row_list
 
 
+class _MallInfo2(ctypes.Structure):
+    _fields_ = [(name, ctypes.c_size_t) for name in (
+        "arena", "ordblks", "smblks", "hblks", "hblkhd", "usmblks", "fsmblks", "uordblks",
+        "fordblks", "keepcost")]
+
+
+def _get_allocated_bytes():
+    """Return the heap bytes in use (glibc's `mallinfo2`), None without it."""
+    try:
+        mallinfo2 = ctypes.CDLL(None).mallinfo2
+    except (OSError, AttributeError):
+        return None
+
+    mallinfo2.restype = _MallInfo2
+    info = mallinfo2()
+    return info.uordblks + info.hblkhd
+
+
+def _get_memory_per_byte(verify, size, is_quick):
+    """Return the heap bytes a verified token takes per decompressed byte."""
+    copy_count = 3 if is_quick else max(20, TOKEN_CACHE_MEMORY_BYTES // size)
+    gc.collect()
+    before = _get_allocated_bytes()
+    if before is None:
+        return None
+
+    copy_list = [verify() for _ in range(copy_count)]
+    gc.collect()
+    after = _get_allocated_bytes()
+    del copy_list
+    return (after - before) / (copy_count * size)
+
+
+def _get_token_cache_row(run, grid_name, count):
+    """Return the row of one token: verification against a cache hit, memory per byte."""
+    token = _build_recognition_token(grid_name, count)
+    token_b64 = token.to_base64()
+    compressed_text = compression.compress_token(token)
+    cache = TokenCache()
+
+    def verify():
+        return rs.verify_token(token_b64, cases.ISSUER_BY_KEY_ID_DICT, cases.SERVER_NAME,
+                               cases.RESOURCE_URI, cases.NOW)
+
+    def verify_cached(text):
+        return rs.verify_token(text, cases.ISSUER_BY_KEY_ID_DICT, cases.SERVER_NAME,
+                               cases.RESOURCE_URI, cases.NOW, cache=cache)
+
+    verify_cached(token_b64)
+    verify_cached(compressed_text)
+    size = get_size(token)
+    return {
+        "grid": grid_name,
+        "count": count,
+        "timings": {
+            "verify_token": run.time(verify),
+            "hit": run.time(lambda: verify_cached(token_b64)),
+            "hit_compressed": run.time(lambda: verify_cached(compressed_text)),
+        },
+        "size": size,
+        "memory_per_byte": _get_memory_per_byte(verify, size["bytes"], run.is_quick),
+    }
+
+
+def measure_token_cache(run):
+    """Verification against a hit in the token cache, and memory per cached byte."""
+    row_list = []
+    for grid_name, count in run.grid(TOKEN_CACHE_POINT_LIST):
+        log(f"token_cache: {count} {grid_name}")
+        row_list.append(_get_token_cache_row(run, grid_name, count))
+    return row_list
+
+
 def _get_call_cost_row(run, kind, label, case):
     """Return the row of one call: its model cost, time and decision.
 
@@ -820,6 +909,7 @@ MEASURE_FUNCTION_BY_NAME = {
     "listing": measure_listing,
     "compression": measure_compression,
     "recognition": measure_recognition,
+    "token_cache": measure_token_cache,
     "call_cost": measure_call_cost,
     "budgets": measure_budgets,
 }

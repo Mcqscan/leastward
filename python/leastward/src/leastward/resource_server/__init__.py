@@ -67,12 +67,14 @@ from leastward.resource_server.resource_server import (
     verify_authorization,
     verify_token,
 )
+from leastward.resource_server.token_cache import DEFAULT_TOKEN_CACHE_SIZE, TokenCache
 
 __all__ = [
     "BUDGET",
     "CHECKS",
     "COST",
     "COST_REASON",
+    "DEFAULT_TOKEN_CACHE_SIZE",
     "DENIAL_CAUSE_LIST",
     "DESCRIPTION_HEADER",
     "DESCRIPTION_MAX_LENGTH",
@@ -112,6 +114,7 @@ __all__ = [
     "FailedCheck",
     "MissingTokenError",
     "ServerBusyError",
+    "TokenCache",
     "TokenError",
     "TrustedIssuer",
     "annotate_tool_list",

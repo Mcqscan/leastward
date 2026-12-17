@@ -15684,6 +15684,223 @@
     }
    }
   ],
+  "token_cache": [
+   {
+    "grid": "blocks",
+    "count": 1,
+    "timings": {
+     "verify_token": {
+      "median_us": 281.6397600690834,
+      "q1_us": 277.08667003025766,
+      "q3_us": 286.999897507485,
+      "min_us": 268.20858009159565,
+      "max_us": 310.7977900072001,
+      "number": 200,
+      "repeat": 11
+     },
+     "hit": {
+      "median_us": 3.5763896492426284,
+      "q1_us": 3.5706129754544236,
+      "q3_us": 3.584954149846453,
+      "min_us": 3.562213049735874,
+      "max_us": 3.667749850137625,
+      "number": 20000,
+      "repeat": 11
+     },
+     "hit_compressed": {
+      "median_us": 2.24829779996071,
+      "q1_us": 2.2441495597013272,
+      "q3_us": 2.2592603898374364,
+      "min_us": 2.236044079763815,
+      "max_us": 2.302223560400307,
+      "number": 50000,
+      "repeat": 11
+     }
+    },
+    "size": {
+     "bytes": 855,
+     "base64": 1140,
+     "header_line": 1162,
+     "over_header_limit": false,
+     "compressed_bytes": 279,
+     "compressed_header_line": 414,
+     "compressed_over_header_limit": false
+    },
+    "memory_per_byte": 16.577037470174606
+   },
+   {
+    "grid": "tools",
+    "count": 64,
+    "timings": {
+     "verify_token": {
+      "median_us": 3992.8133992361836,
+      "q1_us": 3985.0233995821327,
+      "q3_us": 4007.163799542468,
+      "min_us": 3969.78889912134,
+      "max_us": 4107.3699001572095,
+      "number": 20,
+      "repeat": 11
+     },
+     "hit": {
+      "median_us": 64.9836789816618,
+      "q1_us": 64.92257700301707,
+      "q3_us": 65.94312649394851,
+      "min_us": 64.86348298494704,
+      "max_us": 69.68901300569996,
+      "number": 1000,
+      "repeat": 11
+     },
+     "hit_compressed": {
+      "median_us": 5.206712000654079,
+      "q1_us": 5.193465549382381,
+      "q3_us": 5.246323200117331,
+      "min_us": 5.184453399851918,
+      "max_us": 5.4368971002986655,
+      "number": 10000,
+      "repeat": 11
+     }
+    },
+    "size": {
+     "bytes": 25860,
+     "base64": 34480,
+     "header_line": 34502,
+     "over_header_limit": true,
+     "compressed_bytes": 1502,
+     "compressed_header_line": 2045,
+     "compressed_over_header_limit": false
+    },
+    "memory_per_byte": 17.39734541189407
+   },
+   {
+    "grid": "tools",
+    "count": 256,
+    "timings": {
+     "verify_token": {
+      "median_us": 20195.036596851423,
+      "q1_us": 19815.516500966623,
+      "q3_us": 20644.604697008617,
+      "min_us": 19003.254995914176,
+      "max_us": 22085.955599322915,
+      "number": 5,
+      "repeat": 11
+     },
+     "hit": {
+      "median_us": 251.72031993861313,
+      "q1_us": 251.6074149752967,
+      "q3_us": 251.92435496137477,
+      "min_us": 251.43279490293938,
+      "max_us": 261.10405000508763,
+      "number": 200,
+      "repeat": 11
+     },
+     "hit_compressed": {
+      "median_us": 14.05749679543078,
+      "q1_us": 14.03294839838054,
+      "q3_us": 14.105824800208211,
+      "min_us": 14.025485404999927,
+      "max_us": 14.675404003355652,
+      "number": 5000,
+      "repeat": 11
+     }
+    },
+    "size": {
+     "bytes": 102240,
+     "base64": 136320,
+     "header_line": 136342,
+     "over_header_limit": true,
+     "compressed_bytes": 5027,
+     "compressed_header_line": 6745,
+     "compressed_over_header_limit": false
+    },
+    "memory_per_byte": 17.40070995076148
+   },
+   {
+    "grid": "agentdojo",
+    "count": 74,
+    "timings": {
+     "verify_token": {
+      "median_us": 4234.565800288692,
+      "q1_us": 4223.808999086032,
+      "q3_us": 4244.723950250773,
+      "min_us": 4207.760300778318,
+      "max_us": 4344.199050683528,
+      "number": 20,
+      "repeat": 11
+     },
+     "hit": {
+      "median_us": 40.49391900480259,
+      "q1_us": 40.48265150049701,
+      "q3_us": 40.52999325358542,
+      "min_us": 40.465058002155274,
+      "max_us": 41.47768150141928,
+      "number": 2000,
+      "repeat": 11
+     },
+     "hit_compressed": {
+      "median_us": 10.765773203456774,
+      "q1_us": 10.711926402291283,
+      "q3_us": 10.811535001266748,
+      "min_us": 10.70349519723095,
+      "max_us": 11.073003802448511,
+      "number": 5000,
+      "repeat": 11
+     }
+    },
+    "size": {
+     "bytes": 15808,
+     "base64": 21080,
+     "header_line": 21102,
+     "over_header_limit": true,
+     "compressed_bytes": 3645,
+     "compressed_header_line": 4902,
+     "compressed_over_header_limit": false
+    },
+    "memory_per_byte": 17.242977463778345
+   },
+   {
+    "grid": "name_prefix",
+    "count": 267,
+    "timings": {
+     "verify_token": {
+      "median_us": 26254.03751153499,
+      "q1_us": 25347.393500851467,
+      "q3_us": 27173.11275046086,
+      "min_us": 24775.52549680695,
+      "max_us": 28426.118500647135,
+      "number": 2,
+      "repeat": 11
+     },
+     "hit": {
+      "median_us": 177.6370580191724,
+      "q1_us": 177.51108299125917,
+      "q3_us": 177.87029899773188,
+      "min_us": 177.36860399600118,
+      "max_us": 179.14801597362384,
+      "number": 500,
+      "repeat": 11
+     },
+     "hit_compressed": {
+      "median_us": 6.849240500014275,
+      "q1_us": 6.842279351258185,
+      "q3_us": 6.867585099826101,
+      "min_us": 6.837675700080581,
+      "max_us": 6.880961399292573,
+      "number": 10000,
+      "repeat": 11
+     }
+    },
+    "size": {
+     "bytes": 71994,
+     "base64": 95992,
+     "header_line": 96014,
+     "over_header_limit": true,
+     "compressed_bytes": 2112,
+     "compressed_header_line": 2858,
+     "compressed_over_header_limit": false
+    },
+    "memory_per_byte": 17.270184532545095
+   }
+  ],
   "call_cost": [
    {
     "kind": "input",
@@ -17082,6 +17299,80 @@
      "dirty": true
     },
     "date": "2026-12-15T23:32:20+00:00",
+    "settings": {
+     "repeat": 11,
+     "min_time": 0.05,
+     "number": null
+    }
+   }
+  },
+  {
+   "measures": [
+    "token_cache"
+   ],
+   "metadata": {
+    "machine": {
+     "name": "laptop-i7-10750h",
+     "cpu": "Intel(R) Core(TM) i7-10750H CPU @ 2.60GHz",
+     "logical_cpus": 12,
+     "memory_bytes": 16589287424,
+     "cpu_governor": "powersave"
+    },
+    "os": {
+     "platform": "Linux-6.8.0-155-generic-x86_64-with-glibc2.39",
+     "system": "Linux",
+     "release": "6.8.0-155-generic"
+    },
+    "python": {
+     "implementation": "CPython",
+     "version": "3.11.13"
+    },
+    "versions": {
+     "leastward": "0.8.1",
+     "biscuit_rust": "7.0.0"
+    },
+    "git": {
+     "commit": "dcd510cbaf2c38d443b7aaa2d6d223e38f16e2c6",
+     "dirty": true
+    },
+    "date": "2026-12-17T10:02:38+00:00",
+    "settings": {
+     "repeat": 11,
+     "min_time": 0.05,
+     "number": null
+    }
+   }
+  },
+  {
+   "measures": [
+    "token_cache"
+   ],
+   "metadata": {
+    "machine": {
+     "name": "laptop-i7-10750h",
+     "cpu": "Intel(R) Core(TM) i7-10750H CPU @ 2.60GHz",
+     "logical_cpus": 12,
+     "memory_bytes": 16589287424,
+     "cpu_governor": "powersave"
+    },
+    "os": {
+     "platform": "Linux-6.8.0-155-generic-x86_64-with-glibc2.39",
+     "system": "Linux",
+     "release": "6.8.0-155-generic"
+    },
+    "python": {
+     "implementation": "CPython",
+     "version": "3.11.13"
+    },
+    "versions": {
+     "leastward": "0.8.1",
+     "biscuit_rust": "7.0.0"
+    },
+    "git": {
+     "commit": "dcd510cbaf2c38d443b7aaa2d6d223e38f16e2c6",
+     "dirty": true
+    },
+    "date": "2026-12-17T10:04:10+00:00",
     "settings": {
      "repeat": 11,
      "min_time": 0.05,

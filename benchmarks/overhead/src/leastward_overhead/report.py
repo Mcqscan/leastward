@@ -323,6 +323,23 @@ def render_recognition(result):
                        "`rs.verify_token`", "`read_blocks`", "per statement"], row_list)
 
 
+def render_token_cache(result):
+    row_list = []
+    for row in result["measures"]["token_cache"]:
+        timing_dict = row["timings"]
+        label = GRID_LABEL_BY_NAME.get(row["grid"], f"`{row['grid']}`")
+        memory_per_byte = row["memory_per_byte"]
+        ratio = timing_dict["verify_token"]["median_us"] / timing_dict["hit"]["median_us"]
+        row_list.append([f"{row['count']} {label}", f"{row['size']['bytes']} B",
+                         f"{row['size']['compressed_bytes']} B",
+                         format_time(timing_dict["verify_token"]),
+                         format_time(timing_dict["hit"]),
+                         format_time(timing_dict["hit_compressed"]), f"{ratio:.0f}",
+                         "n/a" if memory_per_byte is None else f"{memory_per_byte:.1f}"])
+    return make_table(["token", "size", "compressed", "`rs.verify_token`", "hit, plain",
+                       "hit, compressed", "ratio (plain)", "heap bytes per byte"], row_list)
+
+
 CALL_COST_KIND_LABEL_BY_NAME = {
     "input": "one string under one check",
     "items": "one array past its item bound (20)",
@@ -441,6 +458,7 @@ def render_tables(result):
         ("Token size against constraints", render_size),
         ("Compression (blocks and tools grids, AgentDojo tools)", render_compression),
         ("Recognition of the blocks at verification", render_recognition),
+        ("Token cache (`rs.verify_token`, `TokenCache`)", render_token_cache),
         ("Cost of a call", render_call_cost),
         ("Budgets (`rs.authorize_call` with a ledger, allowed)", render_budgets),
         ("Refusal reason", render_refusal),

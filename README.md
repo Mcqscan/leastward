@@ -150,6 +150,10 @@ The profile and the core library cover:
 - reading the constraints back, to give the agent context before a call and a clear reason when a call is refused;
 - emitting audit events of issuance, attenuation, listings and decisions.
 
+## Reference architecture
+
+The [reference architecture](https://github.com/Mcqscan/leastward/releases/download/architecture/leastward_reference_architecture.pdf) (PDF) describes the profile, the core library and the components built on it, the flow through which standard MCP clients obtain tokens, first results on delegation by language models and on published prompt-injection benchmarks, and the limits that remain. The link always gives its latest revision.
+
 ## Related work
 
 [`docs/related_work.md`](docs/related_work.md) compares *Leastward* with projects and proposals that solve neighbouring problems: Tenuo, TokenCrumb, the Attenuating Authorization Tokens draft, Biscuit, Macaroons, UCAN, CaMeL, FIDES, OAuth for MCP, MCP gateways (agentgateway, ContextForge), and prompt-injection defences in the model (instruction hierarchy, Spotlighting, StruQ, SecAlign, Prompt Guard, MELON), with results on AgentDojo.
