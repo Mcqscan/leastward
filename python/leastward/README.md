@@ -268,6 +268,28 @@ compiler writes no rule, expressions of at most 23 operations, and about 2,100
 symbols for a grant of 2048 tools. `verify_authorization` reads
 the token from the request's `Authorization` headers first
 (`MissingTokenError` without one).
+
+Verification reads every block back, which takes milliseconds on grants of
+many tools. A server that sees the same token on many requests passes a
+`TokenCache` to both functions:
+
+```python
+from leastward.resource_server import TokenCache
+
+cache = TokenCache()               # max_size=DEFAULT_TOKEN_CACHE_SIZE, 64 MiB
+token, issuer = rs.verify_token(token_b64, issuer_by_key_id_dict, "orders",
+                                cache=cache)
+```
+
+A token verified before, for the same server name, resource URI and trusted
+issuers, is returned once its expiry is compared with the time, without
+verifying it again; a token verified there is stored. Listings and calls
+authorize as without a cache. Entries are keyed by the SHA-256 digest of the
+token's text; the cache holds at most `max_size` bytes of tokens, counted
+decompressed, the least recently used dropped first. Refused tokens are never
+stored. Another issuer dictionary empties the cache: replace the dictionary,
+do not change it in place (or call `cache.clear()`). The gateway, the
+embedded server and the functions mode keep one each, on by default.
 Validating arguments against the `inputSchema` is optional: the projection
 checks their JSON types itself (profile, section 4.2).
 
@@ -366,6 +388,8 @@ authorization = ServerAuthorization(
     # audit_sink, audit_arguments, audit_fail_closed: audit events, see below
     # ledger=SqliteLedger(...): budgets, see "Budget ledgers"; None refuses
     # budgeted tools. ledger_cleanup_interval=timedelta(hours=1)
+    # token_cache=True, token_cache_size=64 MiB: verified tokens, see
+    # "Resource server: verify a presented token"
 mcp = MCPServer("notes", token_verifier=authorization.token_verifier,
                 auth=authorization.auth_settings)
 authorization.protect(mcp)         # tokens are rejected until then
@@ -381,6 +405,10 @@ With a `ledger`, a call spends its budgets before the tool runs (an SQLite
 or other store in a worker thread, off the event loop); an exhausted budget is
 an `isError` result with the totals. The first call an interval after the
 last deletion starts the ledger's `delete_expired` in a worker thread.
+
+The server keeps a copy of the trusted issuers; assigning
+`authorization.issuer_by_key_id_dict` replaces them and empties its token
+cache.
 
 Clients on protocol revisions before 2026-07-28 are refused, as by the
 gateway. Unlike the gateway, a rejected token's 401 does not say why (the SDK
@@ -496,7 +524,10 @@ transfer(amount=3)                    # MissingTokenError: no token
   - `root_key_id` selects the issuer's key; a token without one (`grant`'s
     default) is verified by the issuer with `root_key_id=None`.
   - An issuer must list the function's namespace in its `server_set`.
-  - Each call pays a signature verification. A token's text without trusted
+  - A text verified before is found in a process-wide token cache and has
+    only its expiry checked (`set_token_cache(enabled=True, size=...)`, on
+    by default at 64 MiB; see "Resource server: verify a presented token");
+    `set_trusted_issuers` empties it. A token's text without trusted
     issuers raises `TypeError`.
   - This keeps out tokens of untrusted signers, not code running in the
     process: that code can call `set_trusted_issuers` itself, or the

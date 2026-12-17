@@ -71,6 +71,8 @@ Use [example config](gateway_config_example.json):
   "listing_constraint_keywords": true,
   "listing_constraint_description_max_length": 600,
   "audit_fail_closed": false,
+  "token_cache": true,
+  "token_cache_size": 67108864,
   "budget_ledger": {
     "type": "sqlite",
     "path": "/var/lib/gateway/budgets.sqlite3",
@@ -150,6 +152,15 @@ Use [example config](gateway_config_example.json):
   server's own schema and decided by the token. Hand-written Datalog is not
   shown: a token with such checks gets "this token has other checks that
   may refuse some calls" on every tool.
+- **Token cache.** The gateway keeps the tokens it verified, so a token seen
+  before has only its expiry checked instead of being read and verified
+  again (milliseconds per request on grants of many tools).
+  `token_cache` (optional, default `true`) turns it off with `false`;
+  `token_cache_size` (optional, positive integer, default 67108864, 64 MiB)
+  is the most bytes the cached tokens hold, counted decompressed, least
+  recently used dropped first. Tokens are keyed by the SHA-256 digest of
+  their text, per server; refused tokens are not kept. Each gateway process
+  has its own cache.
 - **Audit.** `audit_fail_closed` (optional, default `false`) refuses a
   request (JSON-RPC `-32603`) whose audit event the sink could not take,
   instead of logging the failure and serving it.

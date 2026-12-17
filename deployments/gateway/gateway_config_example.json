@@ -6,6 +6,8 @@
   "listing_constraint_keywords": true,
   "listing_constraint_description_max_length": 600,
   "audit_fail_closed": false,
+  "token_cache": true,
+  "token_cache_size": 67108864,
   "budget_ledger": {
     "type": "sqlite",
     "path": "/var/lib/gateway/budgets.sqlite3",
