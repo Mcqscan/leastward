@@ -11,7 +11,8 @@
 #       100 % and 50 % of a CPU (systemd-run, the CFS quota of containers).
 #     - service level: the gateway pinned to CPU 0 and its hyper-thread
 #       sibling left idle, the driver and the upstream on the other cores;
-#       light clients alone at rising rates, then next to clients holding a
+#       light clients alone at rising rates (with the gateway's token cache,
+#       then without it at 160 to 400 per second), then next to clients holding a
 #       hand-written block, next to one heavy client, then under a CPU quota
 #       of 50 %.
 #     - runs one after the other: parallel runs would load each other.
@@ -57,7 +58,15 @@ core_quota quota_50 50 --cases light,budget,two_blocks --threads 1,2 --calls 30
 service light_50 --client light:50
 service light_160 --client light:160
 service light_200 --client light:200
+service light_250 --client light:250
+service light_300 --client light:300
 service light_400 --client light:400
+service light_800 --client light:800
+service light_160_no_cache --client light:160 --no-token-cache
+service light_200_no_cache --client light:200 --no-token-cache
+service light_250_no_cache --client light:250 --no-token-cache
+service light_300_no_cache --client light:300 --no-token-cache
+service light_400_no_cache --client light:400 --no-token-cache
 service light_50_bomb_1 --client light:50 --client bomb:1
 service light_50_bomb_3 --client light:50 --client bomb:3
 service light_50_join_bomb_1 --client light:50 --client join_bomb:1

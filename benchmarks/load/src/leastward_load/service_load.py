@@ -16,6 +16,10 @@ Implementation details:
       the run says nothing about the gateway.
     - outcomes of a call: `classify`, plus `timeout` and
       `connection_error`.
+    - the gateway keeps its token cache (on by default): every request of a
+      class carries the same token, so after the first one verification is
+      a lookup. `--no-token-cache` turns it off, to measure the gateway
+      verifying every request.
     - results: one JSON file (`--output`) with the metadata (the gateway's
       cgroup `cpu.max` included), one summary per client class and the
       probe's; the table (`report.format_service`) printed.
@@ -23,6 +27,7 @@ Implementation details:
 Usage tips:
     uv run python -m leastward_load.service_load --client light:100 --duration 20
     uv run python -m leastward_load.service_load --client light:100 --client budget:20
+    uv run python -m leastward_load.service_load --client light:200 --no-token-cache
     uv run python -m leastward_load.service_load --client light:100 --client two_blocks:20 \\
         --cpu-quota 100 --gateway-cpus 0-1
     # keep the driver off the gateway's CPUs: taskset -c 2-11 uv run python -m ...
@@ -122,13 +127,14 @@ def _stop(process):
 
 
 @contextmanager
-def start_services(work_path, key_pair, max_time_ms, cpu_quota=None, gateway_cpus=None):
+def start_services(work_path, key_pair, max_time_ms, cpu_quota=None, gateway_cpus=None,
+                   token_cache=True):
     """Start the upstream, then the gateway in front of it; stop both on exit.
 
     The upstream listens on a free loopback port; the gateway gets a
     generated configuration (one issuer with the public key of `key_pair`
     and `root_key_id` 1, one server `mail`, `authorizer_max_time_ms` from
-    `max_time_ms`), its output in `<work_path>/gateway.log`. With
+    `max_time_ms`, `token_cache`), its output in `<work_path>/gateway.log`. With
     `cpu_quota`, the gateway runs under `systemd-run --user --scope -p
     CPUQuota=<n>%` (the CFS quota of `docker --cpus` and Kubernetes
     `limits.cpu`); with `gateway_cpus`, under `taskset -c`. Both are stopped
@@ -153,6 +159,7 @@ def start_services(work_path, key_pair, max_time_ms, cpu_quota=None, gateway_cpu
             "public_base_url": gateway_url,
             "authorization_server": "http://127.0.0.1:9",
             "authorizer_max_time_ms": max_time_ms,
+            "token_cache": token_cache,
             "issuers": {"load": {"root_key_id": ROOT_KEY_ID,
                                  "public_key": str(key_pair.public_key),
                                  "servers": [SERVER_NAME]}},
@@ -333,12 +340,13 @@ async def drive(services, spec_list, case_by_name_dict, duration):
                          "late": probe_dict["late"]}
 
 
-def run(spec_list, duration, max_time_ms, cpu_quota=None, gateway_cpus=None):
+def run(spec_list, duration, max_time_ms, cpu_quota=None, gateway_cpus=None,
+        token_cache=True):
     """Start the services, drive them, stop them; return clients, probe, cpu.max."""
     key_pair = KeyPair()
     with (tempfile.TemporaryDirectory(prefix="leastward_load_") as work_directory,
           start_services(Path(work_directory), key_pair, max_time_ms, cpu_quota,
-                         gateway_cpus) as services):
+                         gateway_cpus, token_cache) as services):
         gateway_cpu_max = machine.get_cgroup_cpu_max(services.gateway_pid)
         schema = fetch_schema(services.upstream_url)
         case_by_name_dict = {spec.case_name: build_case(spec.case_name, key_pair, schema)
@@ -365,6 +373,8 @@ def main():
     parser.add_argument("--max-time-ms", type=int, default=200, help="authorizer time limit")
     parser.add_argument("--cpu-quota", type=int, help="gateway CPU quota, in percent of a CPU")
     parser.add_argument("--gateway-cpus", help="CPU list the gateway is pinned to (taskset)")
+    parser.add_argument("--no-token-cache", action="store_true",
+                        help="turn the gateway's token cache off")
     parser.add_argument("--machine", default="unnamed", help="name of the machine")
     parser.add_argument("--output", type=Path, help="JSON file to write")
     argument_namespace = parser.parse_args()
@@ -379,14 +389,16 @@ def main():
 
     client_list, probe_dict, gateway_cpu_max = run(
         spec_list, argument_namespace.duration, argument_namespace.max_time_ms,
-        argument_namespace.cpu_quota, argument_namespace.gateway_cpus)
+        argument_namespace.cpu_quota, argument_namespace.gateway_cpus,
+        not argument_namespace.no_token_cache)
 
     settings_dict = {"clients": [f"{spec.case_name}:{spec.rate:g}" for spec in spec_list],
                      "duration": argument_namespace.duration,
                      "max_time_ms": argument_namespace.max_time_ms,
                      "cpu_quota": argument_namespace.cpu_quota,
                      "gateway_cpus": argument_namespace.gateway_cpus,
-                     "gateway_cpu_max": gateway_cpu_max}
+                     "gateway_cpu_max": gateway_cpu_max,
+                     "token_cache": not argument_namespace.no_token_cache}
     result_dict = {"metadata": machine.get_metadata(argument_namespace.machine, settings_dict),
                    "clients": client_list, "probe": probe_dict}
 

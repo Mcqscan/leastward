@@ -1,0 +1,68 @@
+{
+  "metadata": {
+    "machine": "laptop",
+    "cpu_model": "Intel(R) Core(TM) i7-10750H CPU @ 2.60GHz",
+    "logical_cpus": 12,
+    "allowed_cpus": 10,
+    "cgroup_cpu_max": null,
+    "governor": "powersave",
+    "os": "Linux-6.8.0-155-generic-x86_64-with-glibc2.39",
+    "python": "3.11.13",
+    "leastward": "0.8.1",
+    "git": {
+      "commit": "03465f555e572331226744141f04a4b21d2af65e",
+      "dirty": true
+    },
+    "date": "2026-12-17T10:34:19+00:00",
+    "settings": {
+      "clients": [
+        "light:300"
+      ],
+      "duration": 20.0,
+      "max_time_ms": 200,
+      "cpu_quota": null,
+      "gateway_cpus": "0",
+      "gateway_cpu_max": null,
+      "token_cache": false
+    }
+  },
+  "clients": [
+    {
+      "name": "light",
+      "case": "light",
+      "rate": 300.0,
+      "sent": 6000,
+      "outcomes": {
+        "allowed": 6000
+      },
+      "latency": {
+        "p50": 57347.84742066404,
+        "p95": 91052.39280464593,
+        "p99": 96177.2386279772,
+        "max": 100229.11037231097
+      },
+      "late": {
+        "p50": 171.23289365554228,
+        "p95": 407.6200923300348,
+        "p99": 552.8084139805287,
+        "max": 652.096552628791
+      },
+      "throughput": 59.596308907179846
+    }
+  ],
+  "probe": {
+    "count": 2000,
+    "latency": {
+      "p50": 56822.96405598754,
+      "p95": 89677.64662997797,
+      "p99": 96393.19031199557,
+      "max": 99904.57837600843
+    },
+    "late": {
+      "p50": 142.3450179863721,
+      "p95": 357.9507299873512,
+      "p99": 500.49004997708835,
+      "max": 575.5890249856748
+    }
+  }
+}
