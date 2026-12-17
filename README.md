@@ -152,7 +152,7 @@ The profile and the core library cover:
 
 ## Reference architecture
 
-The [reference architecture](https://github.com/Mcqscan/leastward/releases/download/architecture/leastward_reference_architecture.pdf) (PDF) describes the profile, the core library and the components built on it, the flow through which standard MCP clients obtain tokens, first results on delegation by language models and on published prompt-injection benchmarks, and the limits that remain. The link always gives its latest revision.
+The [reference architecture](https://github.com/Mcqscan/leastward-architecture/releases/download/architecture/leastward_reference_architecture.pdf) (PDF) describes the profile, the core library and the components built on it, the flow through which standard MCP clients obtain tokens, first results on delegation by language models and on published prompt-injection benchmarks, and the limits that remain. The link always gives its latest revision.
 
 ## Related work
 

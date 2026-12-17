@@ -1,8 +1,9 @@
 // Docusaurus configuration of the Leastward site. The pages under docs/ are
 // generated from the repository by scripts/prepare_docs.py; site.json holds
 // the address and the repository, read by both, and the address of the
-// reference architecture (PDF), an asset of the repository's `architecture`
-// release, replaced there without rebuilding the site.
+// reference architecture (PDF), an asset of the `architecture` release of
+// the separate repository leastward-architecture, replaced there without
+// rebuilding the site.
 
 import type * as Preset from '@docusaurus/preset-classic';
 import type {Config} from '@docusaurus/types';
