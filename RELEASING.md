@@ -3,8 +3,10 @@
 A release is a tag `v<version>` on `main`. Pushing it publishes, through
 [`.github/workflows/release.yaml`](.github/workflows/release.yaml), the three Python
 packages to PyPI, `leastward`, `leastward-gateway` and `leastward-issuer` (with the
-consent page built in), and the Rust core to crates.io, the crate `leastward`. Only
-maintainers release: the tag ruleset lets only repository admins create `v*` tags.
+consent page built in), and the Rust core to crates.io, the crate `leastward`, then
+creates the tag's GitHub release, its notes the version's section of
+[`CHANGELOG.md`](CHANGELOG.md). Only maintainers release: the tag ruleset lets only
+repository admins create `v*` tags.
 
 ## Versions
 
@@ -108,7 +110,9 @@ maintainers release: the tag ruleset lets only repository admins create `v*` tag
    environment. Then on crates.io ([leastward](https://crates.io/crates/leastward)):
    the page, and the documentation docs.rs builds after the upload
    (`https://docs.rs/leastward/<version>`); `cargo add leastward@<version>` in a new
-   project builds.
+   project builds. Then the release on GitHub, created by the `GitHub release` job once
+   both uploads are done, and marked latest: its notes are the version's section of the
+   changelog (`python3 scripts/release_notes.py <version>` prints them).
 
 ## When something goes wrong
 
@@ -121,4 +125,5 @@ maintainers release: the tag ruleset lets only repository admins create `v*` tag
   leastward`, with a crates.io token of an owner of the crate) and replaced by the
   next patch version; yanking keeps it for the projects that lock it.
 - The two uploads are separate jobs. If one fails after the other succeeded, re-run
-  the failed job from the run's page: the version is not on that registry yet.
+  the failed job from the run's page: the version is not on that registry yet. The
+  GitHub release waits for both, and runs again with the failed job.

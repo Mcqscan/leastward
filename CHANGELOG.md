@@ -13,6 +13,14 @@ differently and why it matters; the commits hold the implementation details.
 
 ## [Unreleased]
 
+### Repository
+
+#### Added
+
+- A release tag also creates the version's GitHub release, marked latest,
+  once the packages are on PyPI and crates.io; its notes are the version's
+  section of this changelog (`scripts/release_notes.py`).
+
 ## [0.9.0] - 2026-12-17
 
 Implementing profile 0.7.9: bounds on what a token and a call cost to
