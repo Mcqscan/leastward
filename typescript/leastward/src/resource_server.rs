@@ -253,10 +253,9 @@ pub fn read_now(now: f64) -> Result<u64, JsValue> {
 fn read_max_time(max_time: Option<f64>) -> Result<Option<Duration>, JsValue> {
     match max_time {
         None => Ok(None),
-        Some(milliseconds) if milliseconds.is_finite() && milliseconds >= 0.0 => {
-            Ok(Some(Duration::from_secs_f64(milliseconds / 1000.0)))
-        }
-        Some(_) => Err(type_error("maxTime must be a number of milliseconds")),
+        Some(milliseconds) => Duration::try_from_secs_f64(milliseconds / 1000.0)
+            .map(Some)
+            .map_err(|_| type_error("maxTime must be a number of milliseconds")),
     }
 }
 

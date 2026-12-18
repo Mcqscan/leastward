@@ -127,7 +127,7 @@ pub fn to_js(value: &Value) -> JsValue {
             let is_unsafe_integer = number.is_integer_text()
                 && !text
                     .parse::<i64>()
-                    .is_ok_and(|integer| integer.abs() <= MAX_SAFE_INTEGER);
+                    .is_ok_and(|integer| integer.unsigned_abs() <= MAX_SAFE_INTEGER.unsigned_abs());
             if is_unsafe_integer {
                 if let Ok(integer) = BigInt::new(&JsValue::from_str(text)) {
                     return integer.into();

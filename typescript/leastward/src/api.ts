@@ -14,7 +14,7 @@ export {
   KeyPair,
   PrivateKey,
   PublicKey,
-} from "../wasm/leastward_wasm.js";
+} from "./biscuit.ts";
 export * from "./audit.ts";
 export { compressToken, decompressToken } from "./compression.ts";
 export { BudgetEntry, CallDecision } from "./decision.ts";
