@@ -479,6 +479,7 @@ name = "leastward"
 version = "0.9.0"
 dependencies = [
  "biscuit-auth",
+ "getrandom",
  "miniz_oxide",
  "p256",
  "p384",

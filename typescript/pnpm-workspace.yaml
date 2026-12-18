@@ -1,0 +1,3 @@
+# The TypeScript packages: one lock file, one install, from this directory.
+packages:
+  - leastward

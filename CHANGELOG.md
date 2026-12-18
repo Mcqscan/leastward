@@ -13,6 +13,29 @@ differently and why it matters; the commits hold the implementation details.
 
 ## [Unreleased]
 
+### rust/leastward
+
+#### Added
+
+- The core builds for `wasm32-unknown-unknown`: randomness and Biscuit's
+  clock come from the JavaScript host, and the vectors runner runs under
+  Node there too (`cargo test --test vectors --target
+  wasm32-unknown-unknown`).
+
+### typescript/leastward
+
+#### Added
+
+- `@leastward/core`, the TypeScript package: the core compiled to
+  WebAssembly, one package for Node, Deno, Bun, Cloudflare Workers and
+  browsers. It covers the resource server's side, as the Python package's
+  `resource_server` and `audit` modules: token verification, the tools a
+  token grants and lists, the decision on a call with its reason and
+  budget entries, the annotated listing, the reading of a `tools/call`
+  body, and the audit events. Arguments keep their numbers exactly when
+  read with `readToolCall`; the policy types are generated from the core's
+  JSON Schema. It passes the profile's vectors of these operations.
+
 ### Repository
 
 #### Added
