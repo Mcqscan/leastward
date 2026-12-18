@@ -46,6 +46,7 @@ const authorization = new ServerAuthorization({
   issuers: [{ name: "issuer", rootKeyId: 1, publicKey: PublicKey.fromString("ed25519/4cabc7..."),
     servers: ["notes"] }],
   // maxTime: time limit of each authorization in ms (200 by default)
+  // tokenMaxBlocks: most blocks of a token, read before its signature (32 by default)
   // listing: { description, keywords, descriptionMaxLength }: constraints shown
   // auditSink, auditArguments, auditFailClosed: audit events
 });

@@ -60,6 +60,7 @@ const resource = "https://orders.b.com/mcp";
 const { token } = verifyAuthorization(authorizationList, issuerList, {
   server: "orders.b.com",
   resource,
+  // maxBlocks: most blocks of a token, read before its signature (32 by default)
 });
 
 const decision = decideCall(token, "orders.b.com", "query_orders", args, tool.inputSchema,

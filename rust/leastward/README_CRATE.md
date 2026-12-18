@@ -68,12 +68,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let uri = "https://orders.example.com/mcp";
     let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
-    let Ok((token, _)) = verify_token(&text, &[issuer], Some("orders"), Some(uri), now) else {
+    // None: at most DEFAULT_MAX_TOKEN_BLOCKS blocks, counted before any signature
+    let Ok(verified) = verify_token(&text, &[issuer], Some("orders"), Some(uri), now, None) else {
         return Err("token rejected".into());
     };
+    let checks = Some(verified.pattern_check_list.as_slice());
     for call in [r#"{"status": "open", "amount": 15}"#, r#"{"status": "open", "amount": 50}"#] {
         let arguments = read(call)?;
-        match authorize_call(&token, "orders", "query_orders", &arguments, &schema, uri, false, None, now) {
+        match authorize_call(&verified.token, checks, "orders", "query_orders", &arguments, &schema,
+                             uri, false, None, now) {
             Ok(_) => println!("allowed"),
             Err(ResourceError::Denied(denied)) => println!("{}", denied.reason),
             Err(error) => return Err(format!("{error:?}").into()),

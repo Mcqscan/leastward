@@ -189,7 +189,7 @@ describe("verification", () => {
       if (input.operation === "verify_token") {
         try {
           verifyToken(input.compressed_token ?? input.token, [issuer],
-            { resource: input.resource, now: parseTime(input.time) });
+            { resource: input.resource, now: parseTime(input.time), maxBlocks: input.max_blocks });
         } catch (error) {
           if (!(error instanceof TokenError)) {
             throw error;
@@ -327,7 +327,8 @@ describe("audit", () => {
         }
         try {
           verifyToken(input.raw_token ?? input.token, [issuer],
-            { server: input.server, resource: input.resource, now: at });
+            { server: input.server, resource: input.resource, now: at,
+              maxBlocks: input.max_blocks });
         } catch (error) {
           if (!(error instanceof TokenError) || error.rejectionClass === null) {
             throw error;

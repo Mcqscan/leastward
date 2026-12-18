@@ -693,9 +693,12 @@ const caveatTokenArb = fc.constantFrom(TOKEN, verifyToken(TOKEN_TEXT, [ISSUER], 
 describe("totality", () => {
   it("token texts", async () => {
     await fc.assert(fc.property(tokenTextArb, fc.option(serverArb, { nil: undefined }),
-      fc.option(stringArb, { nil: undefined }), fc.date(), (text, server, resource, now) => {
+      fc.option(stringArb, { nil: undefined }), fc.date(),
+      fc.option(fc.oneof(fc.integer({ min: -2, max: 40 }), fc.double()), { nil: undefined }),
+      (text, server, resource, now, maxBlocks) => {
         expectContained(() => verifyToken(text, [ISSUER], { ...(server === undefined ? {}
-          : { server }), ...(resource === undefined ? {} : { resource }), now }));
+          : { server }), ...(resource === undefined ? {} : { resource }), now,
+          ...(maxBlocks === undefined ? {} : { maxBlocks }) }));
         expectContained(() => decompressToken(text));
         expectContained(() => verifyAuthorization([`Bearer ${text}`, text], [ISSUER]));
         expectContained(() => PublicKey.fromString(text));

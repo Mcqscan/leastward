@@ -192,6 +192,24 @@ describe("tokens", () => {
     assert.equal(response.status, 401);
   });
 
+  it("refuses a token past the block limit before its signature", async () => {
+    const { handler, eventList } = setUp({ tokenMaxBlocks: 4 });
+    const token = loadInput("verification", "blocks_past_limit")["token"] as string;
+    const response = await handler.fetch(buildRequest("tools/list", "{}",
+      { Authorization: `Bearer ${token}` }));
+    assert.equal(response.status, 401);
+    assert.match(response.headers.get("WWW-Authenticate") ?? "", /error="invalid_token"/);
+    assert.equal(eventList.length, 1);
+    assert.equal(eventList[0]?.["class"], "too_costly");
+    assert.equal(eventList[0]?.["token"], undefined);
+  });
+
+  for (const tokenMaxBlocks of [0, -1, 1.5, Number.NaN]) {
+    it(`refuses a block limit of ${tokenMaxBlocks}`, () => {
+      assert.throws(() => setUp({ tokenMaxBlocks }), TypeError);
+    });
+  }
+
   it("refuses two Authorization headers", async () => {
     const { handler } = setUp();
     const request = buildRequest("tools/list", "{}");

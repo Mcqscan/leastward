@@ -71,6 +71,9 @@ differently and why it matters; the commits hold the implementation details.
   `UnverifiedBiscuit` reads a token without its root key, `getStatementList`
   splits one block's Datalog, and `formatPath` writes an argument path as
   refusals do.
+- `verifyToken` and `verifyAuthorization` take `maxBlocks`, the most blocks
+  a token may hold (32 by default): a token of more is a `TokenError` of
+  class `too_costly`, carrying no token, since no signature is verified.
 
 ### typescript/mcp
 
@@ -88,6 +91,9 @@ differently and why it matters; the commits hold the implementation details.
   `@leastward/mcp/node` serves it on Node and refuses several
   `Authorization` headers, which Node would reduce to the first. Budgeted
   tools are refused: the package keeps no ledger.
+- `ServerAuthorization` takes `tokenMaxBlocks`, the most blocks a token may
+  hold (32 by default); a token past it gets 401 as too costly, before its
+  signature is verified.
 
 ### deployments/gateway
 
