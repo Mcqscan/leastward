@@ -65,6 +65,18 @@ differently and why it matters; the commits hold the implementation details.
 
 #### Added
 
+- CI: the TypeScript packages are packed and installed from their tarballs
+  in Node, Deno, Bun, Chromium (a Vite build) and workerd (wrangler's local
+  server), where each verifies a token, decides a call, appends a block and
+  serves `tools/list` and `tools/call` through the middleware
+  (`typescript/smoke`): the entry point each runtime takes and the
+  WebAssembly module it loads are checked as users install them.
+- Property tests of the TypeScript package's conversions between
+  JavaScript values and the core (fast-check): values reach the core as the
+  same JSON value or are refused with the package's errors, values the core
+  returns go back in unchanged, parsed and exact arguments are decided
+  alike, and no input traps the WebAssembly instance. 100 runs each in the
+  tests, 10 000 in the nightly long run.
 - A release tag also creates the version's GitHub release, marked latest,
   once the packages are on PyPI and crates.io; its notes are the version's
   section of this changelog (`scripts/release_notes.py`).
