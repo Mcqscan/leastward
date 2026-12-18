@@ -1,0 +1,4 @@
+# tests built for wasm32-unknown-unknown run under Node, through
+# wasm-bindgen-test-runner (of wasm-bindgen-cli, the version in Cargo.lock)
+[target.wasm32-unknown-unknown]
+runner = "wasm-bindgen-test-runner"

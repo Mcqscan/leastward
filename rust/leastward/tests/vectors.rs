@@ -17,10 +17,15 @@
 //! as JSON values, member order free; `budget` and `audit` stand for the
 //! ledger with the totals of `spent` (`decide_with_ledger`).
 //!
+//! The runner also runs built for wasm32-unknown-unknown, under Node
+//! (wasm-bindgen-test-runner): the files are then read through Node's `fs`,
+//! and the tests are wasm-bindgen-test's. There a panic aborts its family,
+//! and `VECTOR_FILTER` is not read.
+//!
 //! Usage: `cargo test -p leastward --test vectors`; `VECTOR_FILTER=<text>`
-//! runs only the cases whose name contains the text.
+//! runs only the cases whose name contains the text. Under Node:
+//! `cargo test -p leastward --test vectors --target wasm32-unknown-unknown`.
 
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -39,6 +44,52 @@ use leastward::model;
 use leastward::projection::{self, FactError, RequestError};
 use leastward::resource_server::{self, CallDecision, ResourceError, TrustedIssuer};
 use leastward::schema::{self, PathStep};
+#[cfg(target_arch = "wasm32")]
+use wasm_bindgen_test::wasm_bindgen_test as test;
+
+/// The vector files: `std::fs` natively, Node's `fs` on wasm32.
+#[cfg(not(target_arch = "wasm32"))]
+mod files {
+    use std::path::{Path, PathBuf};
+
+    pub fn get_path_list(dir: &Path) -> Vec<PathBuf> {
+        std::fs::read_dir(dir)
+            .expect("family directory")
+            .map(|entry| entry.unwrap().path())
+            .collect()
+    }
+
+    pub fn read_text(path: &Path) -> String {
+        std::fs::read_to_string(path).unwrap()
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+mod files {
+    use std::path::{Path, PathBuf};
+
+    use wasm_bindgen::prelude::*;
+
+    #[wasm_bindgen(module = "fs")]
+    extern "C" {
+        #[wasm_bindgen(js_name = readFileSync)]
+        fn read_file_sync(path: &str, encoding: &str) -> String;
+
+        #[wasm_bindgen(js_name = readdirSync)]
+        fn readdir_sync(path: &str) -> Vec<String>;
+    }
+
+    pub fn get_path_list(dir: &Path) -> Vec<PathBuf> {
+        readdir_sync(dir.to_str().unwrap())
+            .into_iter()
+            .map(|name| dir.join(name))
+            .collect()
+    }
+
+    pub fn read_text(path: &Path) -> String {
+        read_file_sync(path.to_str().unwrap(), "utf8")
+    }
+}
 
 /// The authorizer's time limit in the runner: time limits are a deployment
 /// setting, not conformance (profile section 7.5), and `cargo test` builds
@@ -54,9 +105,8 @@ fn vector_dir() -> PathBuf {
 }
 
 fn load_cases(family: &str) -> Vec<(String, Value)> {
-    let mut path_list: Vec<PathBuf> = fs::read_dir(vector_dir().join(family))
-        .expect("family directory")
-        .map(|entry| entry.unwrap().path())
+    let mut path_list: Vec<PathBuf> = files::get_path_list(&vector_dir().join(family))
+        .into_iter()
         .filter(|path| {
             path.extension()
                 .is_some_and(|extension| extension == "json")
@@ -68,7 +118,7 @@ fn load_cases(family: &str) -> Vec<(String, Value)> {
         .into_iter()
         .map(|path| {
             let name = path.file_stem().unwrap().to_string_lossy().into_owned();
-            let text = fs::read_to_string(&path).unwrap();
+            let text = files::read_text(&path);
             (
                 name,
                 read_str(&text, &ReadOptions::lenient()).expect("vector file is JSON"),
@@ -462,7 +512,7 @@ fn parse_date_time(text: &str) -> date::DateTime {
 }
 
 fn key_bytes(name: &str) -> Vec<u8> {
-    let text = fs::read_to_string(vector_dir().join("keys.json")).unwrap();
+    let text = files::read_text(&vector_dir().join("keys.json"));
     let keys = read_str(&text, &ReadOptions::lenient()).unwrap();
     let hex = keys.get(name).and_then(Value::as_str).unwrap();
     (0..hex.len())
