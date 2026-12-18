@@ -1,0 +1,12 @@
+Leastward
+
+Copyright 2026 MCQ SAS (Lille, France; SIREN 828 346 924).
+
+The source code of this repository is licensed under the Apache License,
+Version 2.0 (LICENSE). The Leastward profile in spec/ (its text, conformance
+vectors and compression dictionaries) is licensed under the Creative Commons
+Attribution 4.0 International Public License; see spec/LICENSE and
+spec/NOTICE.
+
+"Leastward" is a trademark of MCQ SAS. The licences grant no trademark
+rights.

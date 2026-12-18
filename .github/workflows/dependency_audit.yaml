@@ -8,9 +8,13 @@
 #   PyPI). The benchmarks (benchmarks/*) are not audited: research tooling
 #   run on developers' machines, never shipped.
 # - pnpm audit, on the consent page (deployments/issuer/studio/frontend),
-#   dev dependencies included: only React ships, but the dev tools (Vite,
-#   TypeScript, ESLint) run on developers' machines and in the issuer image
-#   build. It reads the lock file only (no install).
+#   the TypeScript packages (typescript) and their smoke tests
+#   (typescript/smoke: the runtimes, Vite, wrangler, Playwright), one job
+#   per lock file, dev dependencies included: the consent page ships only
+#   React and the packages nothing from npm, but the dev tools (Vite,
+#   TypeScript, ESLint, json-schema-to-typescript) run on developers'
+#   machines, in CI and in the issuer image build. It reads the lock file
+#   only (no install).
 # - cargo deny, on the Cargo workspace (Cargo.lock: the Rust core and the
 #   Python binding crate; configuration in deny.toml): RustSec advisories,
 #   licences, sources, and banned crates (C zlib, which the compressed form
@@ -95,12 +99,22 @@ jobs:
             --desc on -r "$RUNNER_TEMP/requirements.txt" "${ignore_flag_list[@]}"
 
   pnpm-audit:
-    name: pnpm audit (consent page)
+    name: pnpm audit (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: consent page
+            project: deployments/issuer/studio/frontend
+          - name: TypeScript packages
+            project: typescript
+          - name: TypeScript smoke tests
+            project: typescript/smoke
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
       run:
-        working-directory: deployments/issuer/studio/frontend
+        working-directory: ${{ matrix.project }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:

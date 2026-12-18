@@ -1,0 +1,7 @@
+# A project of its own, outside the packages' workspace (typescript/): it
+# installs the packed packages, not the workspace's sources.
+allowBuilds:
+  bun: true
+  deno: true
+  esbuild: true
+  workerd: true

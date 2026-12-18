@@ -12,9 +12,11 @@ import ConstraintHelper from './ConstraintHelper';
 import {
   attenuate,
   decide,
+  getPublicKey,
   grant,
   isError,
   list,
+  resetLedger,
   type Core,
   type DecisionAnswer,
   type TokenAnswer,
@@ -68,7 +70,7 @@ function computeChain(
     schemas: SCHEMA_LIST,
     resource: RESOURCE,
     user: user.trim() || undefined,
-    expires_at: expiresAt ? new Date(expiresAt).toISOString() : undefined,
+    expiresAt: expiresAt ? new Date(expiresAt) : undefined,
   });
   if (isError(granted)) {
     return [{error: granted.error.message}];
@@ -330,7 +332,7 @@ export default function Playground({
   const [tool, setTool] = useState('notes_share');
   const [argumentText, setArgumentText] = useState(JSON.stringify(DEFAULT_ARGUMENTS.notes_share));
   const [historyList, setHistoryList] = useState<HistoryEntry[]>([]);
-  const publicKey = useMemo(() => core.playground.public_key(), [core]);
+  const publicKey = useMemo(() => getPublicKey(core), [core]);
 
   useEffect(() => {
     const dialog = listingDialog.current;
@@ -358,7 +360,7 @@ export default function Playground({
 
   // a new chain is a new token: its budgets start again
   useEffect(() => {
-    core.playground.reset_ledger();
+    resetLedger(core);
     setHistoryList([]);
   }, [core, chain]);
 
@@ -632,7 +634,7 @@ export default function Playground({
                   type="button"
                   className={styles.quiet}
                   onClick={() => {
-                    core.playground.reset_ledger();
+                    resetLedger(core);
                     setHistoryList([]);
                   }}>
                   Reset the budgets

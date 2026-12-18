@@ -1,0 +1,48 @@
+{
+  "name": "@leastward/core",
+  "version": "0.9.0",
+  "description": "Leastward for TypeScript: authorization of MCP tool calls with Biscuit tokens, on the Rust core compiled to WebAssembly",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Mcqscan/leastward.git",
+    "directory": "typescript/leastward"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "workerd": "./dist/workerd.js",
+      "browser": "./dist/browser.js",
+      "node": "./dist/node.js",
+      "deno": "./dist/node.js",
+      "default": "./dist/browser.js"
+    }
+  },
+  "files": [
+    "dist",
+    "wasm",
+    "README.md",
+    "LICENSE",
+    "NOTICE",
+    "spec/LICENSE"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build:wasm": "node scripts/build_wasm.mjs",
+    "build:wasm:dev": "node scripts/build_wasm.mjs --dev",
+    "build": "node scripts/build_wasm.mjs && tsc -p tsconfig.build.json",
+    "check": "tsc --noEmit",
+    "test": "node --test --disable-warning=ExperimentalWarning tests/*.test.ts",
+    "generate:types": "node scripts/generate_types.mjs",
+    "check:types": "node scripts/generate_types.mjs --check"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "fast-check": "^5.0.1",
+    "json-schema-to-typescript": "^16.0.0",
+    "typescript": "~5.8.3"
+  }
+}
