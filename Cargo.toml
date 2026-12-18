@@ -1,5 +1,5 @@
 [workspace]
-members = ["rust/leastward", "python/leastward", "python/leastward/macros"]
+members = ["rust/leastward", "python/leastward", "python/leastward/macros", "typescript/leastward"]
 # built by cargo-fuzz on its own
 exclude = ["rust/leastward/fuzz"]
 resolver = "2"
@@ -8,3 +8,10 @@ resolver = "2"
 edition = "2021"
 rust-version = "1.88"
 license = "Apache-2.0"
+
+# the WebAssembly module of the TypeScript binding, built for size
+[profile.wasm-release]
+inherits = "release"
+lto = true
+opt-level = "z"
+codegen-units = 1
