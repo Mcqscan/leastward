@@ -174,7 +174,7 @@ fn rs_get_bearer_text(py: Python<'_>, authorization_list: Vec<String>) -> PyResu
 #[catch_panics]
 #[pyfunction]
 #[pyo3(signature = (token_b64, issuer_by_key_id_dict, server_name=None, resource_uri=None,
-                    now=None))]
+                    now=None, max_blocks=None))]
 fn rs_verify_token<'py>(
     py: Python<'py>,
     token_b64: &str,
@@ -182,11 +182,20 @@ fn rs_verify_token<'py>(
     server_name: Option<&str>,
     resource_uri: Option<&str>,
     now: Option<&Bound<'py, PyAny>>,
+    max_blocks: Option<usize>,
 ) -> PyResult<PyVerified<'py>> {
     let (issuer_list, object_list) = issuer_list_from_py(issuer_by_key_id_dict)?;
     let now = now_from_py(now)?;
-    let result =
-        py.detach(|| rs::verify_token(token_b64, &issuer_list, server_name, resource_uri, now));
+    let result = py.detach(|| {
+        rs::verify_token(
+            token_b64,
+            &issuer_list,
+            server_name,
+            resource_uri,
+            now,
+            max_blocks,
+        )
+    });
     match result {
         Ok(verified) => Ok((
             PyBiscuit(verified.token, Some(verified.pattern_check_list.into())),
@@ -656,6 +665,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("TOO_COSTLY_TEXT", rs::TOO_COSTLY_TEXT)?;
     module.add("MAX_EXPRESSION_OPS", rs::MAX_EXPRESSION_OPS)?;
     module.add("MAX_TOKEN_SYMBOLS", rs::MAX_TOKEN_SYMBOLS)?;
+    module.add("DEFAULT_MAX_TOKEN_BLOCKS", rs::DEFAULT_MAX_TOKEN_BLOCKS)?;
     module.add(
         "LEDGER_UNAVAILABLE_REASON",
         leastward::budget::LEDGER_UNAVAILABLE_REASON,

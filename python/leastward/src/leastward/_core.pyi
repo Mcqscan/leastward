@@ -27,6 +27,7 @@ __all__ = [
     "COMPRESSION_VERSION",
     "COST_REASON",
     "DEFAULT_MAX_ITEMS",
+    "DEFAULT_MAX_TOKEN_BLOCKS",
     "DESCRIPTION_HEADER",
     "DESCRIPTION_MAX_LENGTH",
     "DICTIONARY_2_SHA256",
@@ -529,6 +530,7 @@ UNRECOGNIZED_BLOCK_TEXT: str
 TOO_COSTLY_TEXT: str
 MAX_EXPRESSION_OPS: int
 MAX_TOKEN_SYMBOLS: int
+DEFAULT_MAX_TOKEN_BLOCKS: int
 LEDGER_UNAVAILABLE_REASON: str
 DESCRIPTION_HEADER: str
 OTHER_CHECKS_LINE: str
@@ -700,6 +702,7 @@ def rs_verify_token(
     server_name: str | None = None,
     resource_uri: str | None = None,
     now: datetime | None = None,
+    max_blocks: int | None = None,
 ) -> tuple[Biscuit, TrustedIssuer, int | None, int]: ...
 def rs_is_expired(token: Biscuit, now: datetime | None = None) -> bool: ...
 def rs_get_granted_tool_set(token: Biscuit, server_name: str) -> set[str]: ...

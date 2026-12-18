@@ -518,6 +518,14 @@ fn compressed_tokens() {
     });
 }
 
+/// The `max_blocks` of a case (section 1.4), None when absent.
+fn max_blocks(input: &Value) -> Option<usize> {
+    match input.get("max_blocks") {
+        Some(Value::Number(number)) => Some(number.text().parse().unwrap()),
+        _ => None,
+    }
+}
+
 fn text<'a>(input: &'a Value, key: &str) -> &'a str {
     input
         .get(key)
@@ -845,6 +853,7 @@ fn verification() {
                 None,
                 Some(text(input, "resource")),
                 parse_time(text(input, "time")),
+                max_blocks(input),
             );
             let actual = match outcome {
                 Ok(_) => object(vec![("outcome", Value::string("verified"))]),
@@ -1000,6 +1009,7 @@ fn audit() {
                     optional_text("server"),
                     optional_text("resource"),
                     now,
+                    max_blocks(input),
                 ) {
                     Ok(_) => Value::Null,
                     Err(ResourceError::Token(error)) => {

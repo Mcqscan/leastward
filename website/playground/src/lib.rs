@@ -305,7 +305,7 @@ impl Playground {
                 .unwrap_or_default(),
             catalog: false,
         };
-        resource_server::verify_token(text, &[issuer], server, resource, now)
+        resource_server::verify_token(text, &[issuer], server, resource, now, None)
             .map_err(|error| resource_error(&error))
     }
 

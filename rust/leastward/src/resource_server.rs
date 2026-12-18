@@ -16,7 +16,11 @@
 //!   `TokenError` without a class (RFC 6750, section 3.1).
 //! - Size and shape: Biscuit reads the token under
 //!   `get_deserialization_limits`. A token past `compression::MAX_TOKEN_BYTES`
-//!   in either form is malformed. A token holding a rule in any block, or an
+//!   in either form is malformed. A token of more blocks than the
+//!   deployment's limit (`DEFAULT_MAX_TOKEN_BLOCKS` unless it sets another)
+//!   is `TooCostly` before any signature is verified, without its token or
+//!   issuer: the holder of any token can append blocks, each one more
+//!   signature to verify. A token holding a rule in any block, or an
 //!   expression longer than `MAX_EXPRESSION_OPS`, or more than
 //!   `MAX_TOKEN_SYMBOLS` symbols summed over its blocks, is rejected as
 //!   `TooCostly`, right after the issuer checks, before any authorizer is
@@ -79,7 +83,7 @@ use std::time::Duration;
 
 use biscuit_auth::builder::{self, AuthorizerBuilder, Check, Convert, Fact, Policy, Rule, Term};
 use biscuit_auth::datalog::SymbolTable;
-use biscuit_auth::error::{BlockLimit, Format, Token};
+use biscuit_auth::error::{BlockLimit, Format, Token, TokenLimit};
 use biscuit_auth::{Biscuit, DeserializationLimits, PublicKey};
 
 use crate::authorization::{self, AuthorizeError, AuthorizeOptions, Origin};
@@ -114,12 +118,18 @@ pub const UNTRUSTED_ISSUER_TEXT: &str = "token issuer is not trusted for this se
 /// `{block}` is the block's index.
 pub const UNRECOGNIZED_BLOCK_TEXT: &str = "token block {block} was not written by a Leastward \
                                            compiler; get a new token";
+/// The most blocks a token may hold, the authority block included, unless
+/// the deployment sets another limit (section 7.5): an issued token holds
+/// two, and each attenuation adds one. Biscuit verifies one signature per
+/// block, so the limit bounds the work of verification.
+pub const DEFAULT_MAX_TOKEN_BLOCKS: usize = 32;
 /// The most symbols a token may hold, summed over its blocks: building an
 /// authorizer interns them in time quadratic in their number (section 7.5).
 /// A grant of 2048 tools holds about 2,100.
 pub const MAX_TOKEN_SYMBOLS: usize = 4096;
-/// Why a token holding a rule, an expression longer than
-/// `MAX_EXPRESSION_OPS` or more than `MAX_TOKEN_SYMBOLS` symbols is rejected.
+/// Why a token of too many blocks, or holding a rule, an expression longer
+/// than `MAX_EXPRESSION_OPS` or more than `MAX_TOKEN_SYMBOLS` symbols, is
+/// rejected.
 pub const TOO_COSTLY_TEXT: &str = "the token's checks are too costly to evaluate; the token \
                                    cannot be used";
 /// The reason of a call whose values make the token's pattern checks cost
@@ -406,9 +416,10 @@ pub fn verify_authorization(
     server: Option<&str>,
     resource: Option<&str>,
     now: u64,
+    max_blocks: Option<usize>,
 ) -> Result<VerifiedToken, ResourceError> {
     let text = get_bearer_text(authorization_list)?;
-    verify_token(text, issuer_list, server, resource, now)
+    verify_token(text, issuer_list, server, resource, now, max_blocks)
 }
 
 /// The token's text of a request's `Authorization` headers, spaces around
@@ -448,7 +459,10 @@ pub fn get_bearer_text<'a>(authorization_list: &[&'a str]) -> Result<&'a str, To
 ///
 /// `server` None skips the issuer trust check and `resource` None the
 /// audience check, for requests not aimed at one server or endpoint; `now`
-/// is the time of the expiry check, as a Datalog date. Returns the token,
+/// is the time of the expiry check, as a Datalog date; `max_blocks` the
+/// most blocks the token may hold, None for `DEFAULT_MAX_TOKEN_BLOCKS`
+/// (a token past it is `TooCostly`, read before its signature, without
+/// its token or issuer). Returns the token,
 /// the index of its issuer and its pattern checks; a
 /// `ResourceError::Token`, or `ResourceError::Biscuit` when the token's
 /// blocks cannot be read or the query of the compiler version fails or the
@@ -459,8 +473,10 @@ pub fn verify_token(
     server: Option<&str>,
     resource: Option<&str>,
     now: u64,
+    max_blocks: Option<usize>,
 ) -> Result<VerifiedToken, ResourceError> {
     let malformed = || TokenError::new(MALFORMED_TEXT, RejectionClass::MalformedOrUntrusted);
+    let max_blocks = max_blocks.unwrap_or(DEFAULT_MAX_TOKEN_BLOCKS);
     let find = |root_key_id: Option<u32>| {
         issuer_list
             .iter()
@@ -479,16 +495,21 @@ pub fn verify_token(
             limits,
         )
     };
-    // a token past a block limit is read again without the block limits, for
-    // the issuer checks that come first and for the audit event
-    let (token, mut is_too_costly) = match read(&get_deserialization_limits()) {
+    // the block count is read before any signature is verified; a token past
+    // a block limit is read again without the block limits, for the issuer
+    // checks that come first and for the audit event
+    let (token, mut is_too_costly) = match read(&get_deserialization_limits(max_blocks)) {
         Ok(token) => (token, false),
+        Err(Token::Format(Format::TokenLimit(TokenLimit::TooManyBlocks))) => {
+            return Err(TokenError::new(TOO_COSTLY_TEXT, RejectionClass::TooCostly).into());
+        }
         Err(Token::Format(Format::BlockLimit {
             limit: BlockLimit::TooManyOps | BlockLimit::TooManyRules,
             ..
         })) => {
             let mut limits = DeserializationLimits::allow_everything();
             limits.max_token_size = compression::MAX_TOKEN_BYTES;
+            limits.max_blocks = max_blocks;
             (read(&limits).map_err(|_| malformed())?, true)
         }
         Err(_) => return Err(malformed().into()),
@@ -532,12 +553,14 @@ pub fn verify_token(
 }
 
 /// Biscuit's limits for reading a token (section 7.5): at most
-/// `compression::MAX_TOKEN_BYTES` serialized bytes, no rule, and at most
+/// `compression::MAX_TOKEN_BYTES` serialized bytes, at most `max_blocks`
+/// blocks (checked before any signature), no rule, and at most
 /// `MAX_EXPRESSION_OPS` operations in an expression of any block (a closure
 /// one, plus those of its body); nothing else limited.
-pub fn get_deserialization_limits() -> DeserializationLimits {
+pub fn get_deserialization_limits(max_blocks: usize) -> DeserializationLimits {
     let mut limits = DeserializationLimits::allow_everything();
     limits.max_token_size = compression::MAX_TOKEN_BYTES;
+    limits.max_blocks = max_blocks;
     for block_limits in [&mut limits.authority, &mut limits.attenuations] {
         block_limits.max_ops_per_expression = MAX_EXPRESSION_OPS;
         block_limits.max_rules = 0;
@@ -1529,7 +1552,7 @@ mod tests {
 
     /// The class a verification of `text` rejects it with, None if verified.
     fn rejection_of(text: &str, issuer_list: &[TrustedIssuer], now: u64) -> Option<RejectionClass> {
-        match verify_token(text, issuer_list, Some("s"), None, now) {
+        match verify_token(text, issuer_list, Some("s"), None, now, None) {
             Ok(_) => None,
             Err(ResourceError::Token(error)) => error.rejection_class,
             Err(error) => panic!("unexpected error: {error:?}"),
@@ -1609,7 +1632,7 @@ mod tests {
         }];
         let text = token.to_base64().unwrap();
         (
-            verify_token(&text, &issuer_list, Some("s"), None, 0).unwrap(),
+            verify_token(&text, &issuer_list, Some("s"), None, 0, None).unwrap(),
             schema,
         )
     }
@@ -1659,7 +1682,7 @@ mod tests {
             (r#"check if mcp:arg(["a"], $v), $v.matches("\\w{500}");"#, 1),
         ] {
             let (text, issuer_list) = make_token_with_block(code);
-            match verify_token(&text, &issuer_list, Some("s"), None, 0) {
+            match verify_token(&text, &issuer_list, Some("s"), None, 0, None) {
                 Err(ResourceError::Token(error)) => {
                     assert_eq!(
                         error.rejection_class,
@@ -1752,15 +1775,15 @@ mod tests {
     fn expression_past_the_cap_is_too_costly() {
         // closure bodies count: without them, the chain has 54 operations
         let (text, issuer_list) = make_token(lazy_chain(MAX_EXPRESSION_OPS + 1));
-        let result = verify_token(&text, &issuer_list, Some("s"), None, 0);
+        let result = verify_token(&text, &issuer_list, Some("s"), None, 0, None);
         assert!(is_too_costly(&result));
 
         // before the expiry check: a token at the cap is expired then
-        let result = verify_token(&text, &issuer_list, Some("s"), None, EXPIRED_AT);
+        let result = verify_token(&text, &issuer_list, Some("s"), None, EXPIRED_AT, None);
         assert!(is_too_costly(&result));
 
         let (text, issuer_list) = make_token(lazy_chain(MAX_EXPRESSION_OPS));
-        match verify_token(&text, &issuer_list, Some("s"), None, EXPIRED_AT) {
+        match verify_token(&text, &issuer_list, Some("s"), None, EXPIRED_AT, None) {
             Err(ResourceError::Token(error)) => {
                 assert_eq!(error.rejection_class, Some(RejectionClass::Expired))
             }
@@ -1801,14 +1824,90 @@ mod tests {
             .collect()
     }
 
+    /// `make_token_with_block("")` with empty blocks appended up to
+    /// `block_count` blocks.
+    fn make_token_of_blocks(block_count: usize) -> (String, Vec<TrustedIssuer>) {
+        let (text, issuer_list) = make_token_with_block("");
+        let mut token = read_token(&text, &issuer_list);
+        while token.block_count() < block_count {
+            token = token.append(BlockBuilder::new()).unwrap();
+        }
+        (token.to_base64().unwrap(), issuer_list)
+    }
+
+    /// Whether `result` is the rejection of a token of too many blocks:
+    /// `TooCostly`, without the token or its issuer (no signature verified).
+    fn has_too_many_blocks(result: &Result<VerifiedToken, ResourceError>) -> bool {
+        match result {
+            Err(ResourceError::Token(error)) => {
+                error.rejection_class == Some(RejectionClass::TooCostly)
+                    && error.message == TOO_COSTLY_TEXT
+                    && error.token.is_none()
+                    && error.issuer.is_none()
+            }
+            _ => false,
+        }
+    }
+
+    #[test]
+    fn default_block_limit() {
+        let (text, issuer_list) = make_token_of_blocks(DEFAULT_MAX_TOKEN_BLOCKS);
+        assert!(verify_token(&text, &issuer_list, Some("s"), None, 0, None).is_ok());
+
+        let (text, issuer_list) = make_token_of_blocks(DEFAULT_MAX_TOKEN_BLOCKS + 1);
+        let result = verify_token(&text, &issuer_list, Some("s"), None, 0, None);
+        assert!(has_too_many_blocks(&result));
+    }
+
+    #[test]
+    fn deployment_block_limit() {
+        let (text, issuer_list) = make_token_of_blocks(4);
+        assert!(verify_token(&text, &issuer_list, Some("s"), None, 0, Some(4)).is_ok());
+        let result = verify_token(&text, &issuer_list, Some("s"), None, 0, Some(3));
+        assert!(has_too_many_blocks(&result));
+
+        let header = format!("Bearer {text}");
+        let result = verify_authorization(&[&header], &issuer_list, None, None, 0, Some(3));
+        assert!(has_too_many_blocks(&result));
+    }
+
+    #[test]
+    fn block_limit_comes_before_signature() {
+        let (text, _) = make_token_of_blocks(4);
+        let (_, other_issuer_list) = make_token_with_block("");
+        let result = verify_token(&text, &other_issuer_list, Some("s"), None, 0, Some(3));
+        assert!(has_too_many_blocks(&result));
+        assert_eq!(
+            rejection_of(&text, &other_issuer_list, 0),
+            Some(RejectionClass::MalformedOrUntrusted)
+        );
+    }
+
+    #[test]
+    fn block_limit_comes_before_rules() {
+        // a rule makes verification read the token again without block
+        // limits, after the block count is read
+        let (text, issuer_list) = make_token_with_block("a(1); b($x) <- a($x);");
+        let token = read_token(&text, &issuer_list);
+        let text = token
+            .append(BlockBuilder::new())
+            .unwrap()
+            .to_base64()
+            .unwrap();
+        let result = verify_token(&text, &issuer_list, Some("s"), None, 0, Some(3));
+        assert!(is_too_costly(&result));
+        let result = verify_token(&text, &issuer_list, Some("s"), None, 0, Some(2));
+        assert!(has_too_many_blocks(&result));
+    }
+
     #[test]
     fn rule_is_too_costly() {
         let (text, issuer_list) = make_token_with_block("a(1); b($x) <- a($x);");
-        let result = verify_token(&text, &issuer_list, Some("s"), None, 0);
+        let result = verify_token(&text, &issuer_list, Some("s"), None, 0, None);
         assert!(is_too_costly(&result));
 
         // before the expiry check
-        let result = verify_token(&text, &issuer_list, Some("s"), None, EXPIRED_AT);
+        let result = verify_token(&text, &issuer_list, Some("s"), None, EXPIRED_AT, None);
         assert!(is_too_costly(&result));
     }
 
@@ -1827,7 +1926,7 @@ mod tests {
 
         let (text, issuer_list) =
             make_token_with_block(&string_facts(MAX_TOKEN_SYMBOLS - fixed + 1));
-        let result = verify_token(&text, &issuer_list, Some("s"), None, 0);
+        let result = verify_token(&text, &issuer_list, Some("s"), None, 0, None);
         assert!(is_too_costly(&result));
     }
 
@@ -1839,7 +1938,7 @@ mod tests {
         let compressed =
             compression::compress_token(&compression::decompress_token(&text).unwrap());
         for text in [text, compressed] {
-            match verify_token(&text, &issuer_list, Some("s"), None, 0) {
+            match verify_token(&text, &issuer_list, Some("s"), None, 0, None) {
                 Err(ResourceError::Token(error)) => {
                     assert_eq!(
                         error.rejection_class,
@@ -1975,14 +2074,14 @@ mod tests {
         let (text, issuer_list) = make_token(op_list);
 
         let start = Instant::now();
-        let result = verify_token(&text, &issuer_list, Some("s"), None, 0);
+        let result = verify_token(&text, &issuer_list, Some("s"), None, 0, None);
         let elapsed = start.elapsed();
         assert!(is_too_costly(&result));
         assert!(elapsed < Duration::from_millis(500), "{elapsed:?}");
     }
 
     fn class_of(header_list: &[&str]) -> Option<Option<RejectionClass>> {
-        match verify_authorization(header_list, &[], None, None, 0) {
+        match verify_authorization(header_list, &[], None, None, 0, None) {
             Err(ResourceError::Token(error)) => Some(error.rejection_class),
             _ => None,
         }
@@ -2010,7 +2109,7 @@ mod tests {
     #[test]
     fn verified_token_carries_its_expiry_and_size() {
         let (text, issuer_list) = make_token_with_block("");
-        let verified = verify_token(&text, &issuer_list, Some("s"), None, 0).unwrap();
+        let verified = verify_token(&text, &issuer_list, Some("s"), None, 0, None).unwrap();
         // 2033-01-01T00:00:00Z
         assert_eq!(verified.expires_at, Some(1_988_150_400));
         assert_eq!(
@@ -2020,12 +2119,12 @@ mod tests {
 
         let (text, issuer_list) =
             make_token_with_block("check if time($t), $t <= 2030-01-01T00:00:00Z;");
-        let verified = verify_token(&text, &issuer_list, Some("s"), None, 0).unwrap();
+        let verified = verify_token(&text, &issuer_list, Some("s"), None, 0, None).unwrap();
         assert_eq!(verified.expires_at, Some(1_893_456_000));
 
         let data = compression::decompress_token(&text).unwrap();
         let compressed = compression::compress_token(&data);
-        let verified = verify_token(&compressed, &issuer_list, Some("s"), None, 0).unwrap();
+        let verified = verify_token(&compressed, &issuer_list, Some("s"), None, 0, None).unwrap();
         assert_eq!(verified.size, data.len());
     }
 
@@ -2045,7 +2144,7 @@ mod tests {
             catalog: false,
         };
         let text = token.to_base64().unwrap();
-        let verified = verify_token(&text, &[issuer], Some("s"), None, 0).unwrap();
+        let verified = verify_token(&text, &[issuer], Some("s"), None, 0, None).unwrap();
         assert_eq!(verified.expires_at, None);
     }
 

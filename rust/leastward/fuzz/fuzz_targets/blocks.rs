@@ -109,6 +109,7 @@ fuzz_target!(|data: &[u8]| {
             Some(SERVER),
             Some("https://mcp.example.com/mcp"),
             NOW,
+            None,
         );
     }
 
