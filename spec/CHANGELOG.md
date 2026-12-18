@@ -2,7 +2,7 @@
 
 Changes to the profile ([`profile.md`](profile.md)) and its conformance vectors ([`vectors/`](vectors/)), one section per version, newest first. Every change to a vector or a normative rule makes a new version (section 1.3 of the profile); corrections that change no rule are listed under the version they were made in, as "Editorial". Changes to the reference implementation are in the repository's own changelog.
 
-## 0.7.9 (in progress)
+## 0.7.9 (2026-12-16)
 
 Tokens are bounded before any authorizer is built on them: in size, in symbols, without rules, and made of compiler output only; calls are priced against the token's pattern checks; the time limit is a transient error, no longer a refusal. No compiled text, compiler, projection or compressed form changes; every compiled token is accepted.
 
