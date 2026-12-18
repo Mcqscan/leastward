@@ -295,7 +295,7 @@ export class ServerAuthorization {
    *
    * `createHandler` calls it on each server its factory builds.
    *
-   * @throws {TypeError} The server is no `McpServer`, whose tool schemas
+   * @throws TypeError The server is no `McpServer`, whose tool schemas
    *   the middleware reads.
    */
   protect(server: McpServer | Server): McpServer {

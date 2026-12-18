@@ -42,7 +42,7 @@ function schemasText(schemaList: readonly ToolSchema[]): string {
  * filled in (`required`), values in order. Checks the form only, not the
  * tools' schemas: `compileCaveatBlock` does.
  *
- * @throws {PolicyError} The JSON form is malformed (`json_form`), or a
+ * @throws {@link PolicyError} The JSON form is malformed (`json_form`), or a
  *   parameter is refused (`invalid_parameter`, `parameter_rule`, ...).
  */
 export function readToolPolicies(policies: unknown): ToolPolicy[] {
@@ -56,7 +56,7 @@ export function readToolPolicies(policies: unknown): ToolPolicy[] {
  * tools, within their constraints.
  *
  * @param schemaList The `inputSchema` of every policy's tool.
- * @throws {PolicyError} A policy does not compile on its tool's schema
+ * @throws {@link PolicyError} A policy does not compile on its tool's schema
  *   (profile section 5.7), or a budget is declared without `blockIndex`
  *   (`block_index`).
  */
