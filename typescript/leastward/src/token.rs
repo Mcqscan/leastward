@@ -1,5 +1,6 @@
 //! The token type, `Biscuit`: read from its bytes or base64 with its root
-//! key, written back, and its blocks rendered as Biscuit prints them.
+//! key, written back, attenuated with a block, and its blocks rendered as
+//! Biscuit prints them.
 
 use std::sync::Arc;
 
@@ -8,6 +9,7 @@ use leastward::decompiler::PatternCheck;
 use wasm_bindgen::prelude::*;
 
 use crate::errors::{biscuit_error, type_error};
+use crate::holder::WasmBlockBuilder;
 use crate::keys::WasmPublicKey;
 
 /// A token, with its pattern checks when `verifyToken` returned it (the
@@ -57,6 +59,15 @@ impl WasmBiscuit {
     #[wasm_bindgen(js_name = toBase64)]
     pub fn to_base64(&self) -> Result<String, JsValue> {
         self.token.to_base64().map_err(biscuit_error)
+    }
+
+    /// A new token: this one with the block appended, signed with a fresh
+    /// key (`crypto.getRandomValues`). The token itself is unchanged.
+    pub fn append(&self, block: &WasmBlockBuilder) -> Result<WasmBiscuit, JsValue> {
+        self.token
+            .append(block.0.clone())
+            .map(|token| WasmBiscuit::new(token, None))
+            .map_err(biscuit_error)
     }
 
     #[wasm_bindgen(js_name = blockCount)]
