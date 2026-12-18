@@ -17,7 +17,10 @@ package do, and passes the profile's vectors (`tests/vectors.test.ts`).
 It covers the resource server's side: verifying a token, the tools it lists,
 the decision on each call with the reason a refused agent reads, the budgets
 an allowed call spends, the listing annotated with the token's constraints,
-and the audit events. Issuing and attenuating tokens are not in it yet.
+and the audit events. And the holder's side: narrowing a token for a
+sub-agent with a caveat block compiled from policies, reading a token's blocks
+back, the arguments a policy can constrain, and the compressed form of
+tokens. Issuing tokens is not in it.
 
 ## Install
 
@@ -76,6 +79,43 @@ call then carries `budgetEntries`, to spend in the ledger before the tool
 runs. `getBudgetDenial` and `getLedgerUnavailableDenial` give the decision
 when the ledger refuses.
 
+### Narrow a token
+
+A harness that holds a token narrows it for a sub-agent: it compiles
+policies, in their JSON form, into a caveat block for the tools' input
+schemas, and appends it. The child token allows only these tools, within
+their constraints; the parent is unchanged.
+
+```ts
+import { Biscuit, compileCaveatBlock, compressToken, decompressToken } from "@leastward/core";
+
+// the issuer hands out compressed tokens; either form reads
+const token = Biscuit.fromBytes(decompressToken(text), rootKey);
+
+const block = compileCaveatBlock(
+  [{
+    server: "orders.b.com",
+    tool: "query_orders",
+    constraints: [{ type: "one_of", path: ["status"], values: ["open", "shipped"] }],
+  }],
+  [{ server: "orders.b.com", tool: "query_orders", schema: tool.inputSchema }],
+  { blockIndex: token.blockCount(), expiresAt: new Date(Date.now() + 3600_000) },
+);
+const child = compressToken(token.append(block));
+```
+
+A policy that does not compile on its tool's schema throws `PolicyError`,
+whose message is short enough to give back to a model that wrote the policy.
+`blockIndex`, the index the block will have, is required when a policy
+declares a budget. `readToolPolicies` checks and normalizes policies without
+compiling them; `buildBlockAppended` writes the holder's audit event.
+
+`getArgumentList` lists the arguments of a tool's schema a constraint can
+target, with the constraint types offered and suggested, for a planner or a
+consent page that writes policies. `getBlockStatementList` and
+`recognizeCheck` read a token's blocks back: each statement's constraint in
+its JSON form, with its tool and argument path, or the kind of a fixed check.
+
 ### Exact arguments
 
 `JSON.parse` rounds integers beyond 2^53, so the tool might run on a number
@@ -84,7 +124,8 @@ other than the one the token was checked against. Read the request body with
 received, and `decideCall` accepts it as the arguments. `readToolCall` also
 refuses bodies with two members of one name or lone surrogates, which
 parsers read differently (`InvalidRequestError`). Values built in JavaScript
-can carry large integers as `bigint`.
+can carry large integers as `bigint`, and policies and checks read back
+carry integers past 2^53 as `bigint` too.
 
 ### Time
 
@@ -115,7 +156,7 @@ and pnpm. From `typescript/`:
 pnpm install
 cd leastward
 pnpm build        # the WebAssembly module (release profile), then tsc
-pnpm test         # the profile's vectors
+pnpm test         # the profile's vectors and the package's tests
 ```
 
 `pnpm build:wasm:dev` builds the module quicker, unoptimized, for the tests.

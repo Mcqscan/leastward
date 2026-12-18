@@ -35,6 +35,14 @@ differently and why it matters; the commits hold the implementation details.
   body, and the audit events. Arguments keep their numbers exactly when
   read with `readToolCall`; the policy types are generated from the core's
   JSON Schema. It passes the profile's vectors of these operations.
+- `@leastward/core` covers the holder's side too, as the Python package's
+  `caveats` and `compression` modules: policies compiled into a caveat block
+  and appended to a token (`compileCaveatBlock`, `Biscuit.append`), read and
+  normalized from their JSON form (`readToolPolicies`), a token's blocks read
+  back (`getBlockStatementList`, `recognizeCheck`), the argument list a
+  planner writes policies from (`getArgumentList`), the compressed form of
+  tokens, and the `block_appended` event. It passes the profile's vectors of
+  compilation and decompilation, and those of refusals of caveat blocks.
 
 ### Repository
 
