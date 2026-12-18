@@ -1,6 +1,5 @@
 // Landing page: the README's opening (tagline, workflow diagram, the three
-// roles) with links into the documentation and to the reference architecture
-// (PDF).
+// roles) with links into the documentation and the playground.
 
 import Link from '@docusaurus/Link';
 import useBaseUrl from '@docusaurus/useBaseUrl';
@@ -10,7 +9,6 @@ import Layout from '@theme/Layout';
 import ThemedImage from '@theme/ThemedImage';
 import type {ReactNode} from 'react';
 
-import site from '../../site.json';
 import styles from './index.module.css';
 
 const HERO_ALT =
@@ -65,9 +63,6 @@ export default function Home(): ReactNode {
               className="button button--primary button--lg"
               to="/docs/profile/specification">
               Read the profile
-            </Link>
-            <Link className="button button--primary button--lg" href={site.architecturePdf}>
-              Reference architecture (PDF)
             </Link>
           </div>
         </div>

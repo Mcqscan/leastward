@@ -3,5 +3,6 @@
   "baseUrl": "/",
   "repository": "https://github.com/Mcqscan/leastward",
   "branch": "main",
-  "architecturePdf": "https://github.com/Mcqscan/leastward-publications/releases/download/architecture/leastward_reference_architecture.pdf"
+  "architecturePdf": "https://github.com/Mcqscan/leastward-publications/releases/download/architecture/leastward_reference_architecture.pdf",
+  "threatModelPdf": "https://github.com/Mcqscan/leastward-publications/releases/download/threat-model/threat_model.pdf"
 }
