@@ -447,6 +447,18 @@ const constraintArb: fc.Arbitrary<Constraint> = fc.oneof(
 const policyListArb = fc.array(constraintArb, { minLength: 1, maxLength: 4 })
   .map((constraints): ToolPolicy[] => [{ server: "example", tool: "tool", constraints }]);
 
+const SET_PATTERN = /\{([^{}]*)\}/g;
+
+/**
+ * A statement with the items of each set sorted, duplicates removed: set
+ * items come in any order (section 6.6), Biscuit's being that of the block's
+ * symbols, so the same set prints in another order next to other checks.
+ */
+function sortSets(statement: string): string {
+  return statement.replace(SET_PATTERN, (_, items: string) =>
+    `{${[...new Set(items.split(", "))].sort().join(", ")}}`);
+}
+
 /** The caveat block's statements, or null when the policies do not compile. */
 function compileStatementList(token: Biscuit, policyList: readonly ToolPolicy[]): string[] | null {
   try {
@@ -490,7 +502,7 @@ describe("out of the core", () => {
 
         const again = compileStatementList(TOKEN, [{ server: "example", tool: "tool",
           constraints: [recognized.constraint] }]);
-        assert.ok(again?.includes(statement),
+        assert.ok(again?.map(sortSets).includes(sortSets(statement)),
           `${statement} not written back from ${toJsonText(recognized.constraint)}`);
       }
     }));
