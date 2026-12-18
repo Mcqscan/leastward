@@ -5,7 +5,8 @@
 //! a `tools/call` request body.
 //!
 //! Times are Unix seconds (`now`), time limits milliseconds (`maxTime`,
-//! none for the core's default). Schemas, arguments and tools are JSON text.
+//! none for the core's default); a token's block limit (`maxBlocks`) none for
+//! `DEFAULT_MAX_TOKEN_BLOCKS`. Schemas, arguments and tools are JSON text.
 
 use std::time::Duration;
 
@@ -259,6 +260,16 @@ fn read_max_time(max_time: Option<f64>) -> Result<Option<Duration>, JsValue> {
     }
 }
 
+fn read_max_blocks(max_blocks: Option<f64>) -> Result<Option<usize>, JsValue> {
+    match max_blocks {
+        None => Ok(None),
+        Some(count) if count >= 1.0 && count.fract() == 0.0 && count <= u32::MAX as f64 => {
+            Ok(Some(count as usize))
+        }
+        Some(_) => Err(type_error("maxBlocks must be a positive integer")),
+    }
+}
+
 /// The token's text of a request's `Authorization` headers: exactly one,
 /// `Bearer <token>`.
 #[wasm_bindgen]
@@ -271,7 +282,8 @@ pub fn get_bearer_text(authorization_list: Vec<String>) -> Result<String, JsValu
 
 /// Verifies a token's text (plain or compressed) and checks that its issuer
 /// may grant the server; `server` none skips the issuer trust check,
-/// `resource` none the audience check.
+/// `resource` none the audience check, `max_blocks` none takes
+/// `DEFAULT_MAX_TOKEN_BLOCKS`.
 #[wasm_bindgen]
 pub fn verify_token(
     text: &str,
@@ -279,6 +291,7 @@ pub fn verify_token(
     server: Option<String>,
     resource: Option<String>,
     now: f64,
+    max_blocks: Option<f64>,
 ) -> Result<WasmVerifiedToken, JsValue> {
     let verified = rs::verify_token(
         text,
@@ -286,6 +299,7 @@ pub fn verify_token(
         server.as_deref(),
         resource.as_deref(),
         read_now(now)?,
+        read_max_blocks(max_blocks)?,
     )
     .map_err(resource_error)?;
     Ok(WasmVerifiedToken {

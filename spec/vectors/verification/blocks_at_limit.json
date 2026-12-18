@@ -1,0 +1,20 @@
+{
+  "name": "blocks_at_limit",
+  "input": {
+    "token": "EpEDCqYCCgtsdzpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2NoZW1hCgF0CgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgDIgkKBwiACBICEAMiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIYIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnMigKJgoCCBsSBwgFEgMIhwgaFwoFCgMIhwgKCAoGIICcuNgGCgQaAggCMhAKDgoCCBsSCAiICBIDGIkIEiQIABIgrIz6NelhyHdf5bFfEvi9sT9RdEPh2WDchXM8GFCwbxIaQOuUVEDrqqRa-VjE5Gd1lf_ksrJRTx963JI8Q_YlN_9zbT143vUccBzDdFVOwF6Ku88VRjEwdPVNZzpXsiHJNgYavgEKVBgDMiUKIwoCCBsSCAiECBIDCIUIGhMKBQoDCIUICgQKAhACCgQaAggDMikKJwoCCBsSIQiGCBIDGIIIEgMYgwgSEioQyluG8ZytT7caX7hwjPB55xIkCAASIMWipVRgAGzX8HpHLsrSGdGHAdOi1i_huXCJxQJe6thMGkCIeMLM1Vx50yhdZ9_50JQ--R65-GF1_A2JqFDOI4X9TTWECY8cGu5DRo_yaLlprTdZB0QVCFZJzamZlacJBlsBGr4BClQYAzIlCiMKAggbEggIhAgSAwiFCBoTCgUKAwiFCAoECgIQAgoEGgIIAzIpCicKAggbEiEIhggSAxiCCBIDGIMIEhIqEMpbhvGcrU-3Gl-4cIzweecSJAgAEiBDyWQY8eKmd9Om9lAVPt1K4icFUFmACdHuQnG7QkR0ehpApuHdtchEzV1Px_3vYqK_IktrayoTUmG2k1gNTN6ZaAW8goVh0ONfD6rYUK14NLGsfNATxUcNkUU5onxYzhb7Dhq-AQpUGAMyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIYIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnEiQIABIgnBOfwF5imhy9LomfsAAgV_41aaRbVn_43ZzmLi0PD34aQEsicHKc3Adq7y39Tb6TyLEX517VSYX8T5Joefwe6LsRldVNYh2ZbnBSKEfcejoOFB72XVJxS9cMifzg2iW-2QgiIgogIhFC-MNe19KGUHcH0nTA5w3XKIC7yNUIiPCdLyWGmX8=",
+    "blocks": [
+      "lw:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
+      "check if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\n",
+      "check if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\n",
+      "check if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\n"
+    ],
+    "operation": "verify_token",
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp",
+    "max_blocks": 4
+  },
+  "expected": {
+    "outcome": "verified"
+  },
+  "notes": "A grant and three caveat blocks, for a resource server that accepts tokens of at most 4 blocks: verified."
+}

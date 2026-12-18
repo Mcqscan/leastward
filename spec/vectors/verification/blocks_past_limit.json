@@ -1,0 +1,23 @@
+{
+  "name": "blocks_past_limit",
+  "input": {
+    "token": "EpEDCqYCCgtsdzpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2NoZW1hCgF0CgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgDIgkKBwiACBICEAMiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIYIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnMigKJgoCCBsSBwgFEgMIhwgaFwoFCgMIhwgKCAoGIICcuNgGCgQaAggCMhAKDgoCCBsSCAiICBIDGIkIEiQIABIg98aOVPpyW7K4w7Qlnd-vfcjctr6_PZwx6JSGsnWhlcMaQHoRDFFJK00cXXIAzmANdLAC5-Eyc-WfmzzuuCF2beGs-vV1ExKcs3xH9KuyxxXGqioRl5o7sTg5g445-DDnsA0avgEKVBgDMiUKIwoCCBsSCAiECBIDCIUIGhMKBQoDCIUICgQKAhACCgQaAggDMikKJwoCCBsSIQiGCBIDGIIIEgMYgwgSEioQyluG8ZytT7caX7hwjPB55xIkCAASIIF5RCG204SiEW1ov3Jc6-D9cui9TMI9bTzWLiVtW56bGkBs-yZS0MfqBYV7gzO9-_3YKPDwQ3-4rRYbIa3XCvEOEEsLvkx7KwJJVSOUhnb1tPhx2jQPryr_WNjuQxVhdK4LGr4BClQYAzIlCiMKAggbEggIhAgSAwiFCBoTCgUKAwiFCAoECgIQAgoEGgIIAzIpCicKAggbEiEIhggSAxiCCBIDGIMIEhIqEMpbhvGcrU-3Gl-4cIzweecSJAgAEiAZfYS6Nc4D0eWI4HIsgPTFr_9gZ8iiT2EXEfaCLDOEqxpAcRXYF2SSnCb_fZHI4FlzmcBg6SSneGuM5yE__XHye6WXQaxcuFzojbW8JWjSgmeGFk0eG4prfQJgPCi3JtyzAxq-AQpUGAMyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIYIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnEiQIABIgzfFoTbYaE8pIZV9rKPzkjYpe4jC_xe0nJ1-R0F4r5-YaQM3Nd-VZNR7cppfwKsZTJw4r_BbfxMtVzvVTRSHjqi2qAmvLIwlKG0Dr_7mtb7-1WQaXbfwXCWk0k7f_r58swgUavgEKVBgDMiUKIwoCCBsSCAiECBIDCIUIGhMKBQoDCIUICgQKAhACCgQaAggDMikKJwoCCBsSIQiGCBIDGIIIEgMYgwgSEioQyluG8ZytT7caX7hwjPB55xIkCAASIPGzP-GtkD4-CRHuoourr3CLz5BHZY_xC0FcdGcsy5EOGkD4MVxZvvS-JhjMvGWNPdO94qezizcOlIky3toqvgr3ansbnGK8J6KEBFo7NM3sAOU_X5fYJ-iQa_Dq9I-sKxEEIiIKIMIg4ZglbJH-E1s1EOfPv061vA6nkA7Z7dyDhipRhUSe",
+    "blocks": [
+      "lw:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
+      "check if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\n",
+      "check if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\n",
+      "check if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\n",
+      "check if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\n"
+    ],
+    "operation": "verify_token",
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp",
+    "max_blocks": 4
+  },
+  "expected": {
+    "outcome": "token_error",
+    "class": "too_costly",
+    "reason": "the token's checks are too costly to evaluate; the token cannot be used"
+  },
+  "notes": "One caveat block more: 5 blocks, past the limit of 4. A token error, read before the signature is verified; each block is one more signature to verify, and any holder can append blocks."
+}

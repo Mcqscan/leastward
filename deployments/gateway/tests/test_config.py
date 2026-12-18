@@ -13,7 +13,7 @@ from datetime import timedelta
 
 import pytest
 from leastward.budgets import InMemoryLedger, SqliteLedger
-from leastward.resource_server import DEFAULT_TOKEN_CACHE_SIZE
+from leastward.resource_server import DEFAULT_MAX_TOKEN_BLOCKS, DEFAULT_TOKEN_CACHE_SIZE
 from leastward.tool_schema import AUTHORIZER_MAX_TIME
 from leastward_gateway.config_loader import BudgetLedgerConfig, ConfigError, load_config
 
@@ -188,6 +188,20 @@ def test_token_cache_settings(config_dict, write_config):
 def test_invalid_token_cache_settings(config_dict, write_config, key, value, message):
     config_dict[key] = value
     with pytest.raises(ConfigError, match=f"'{key}' {message}"):
+        load_config(write_config(config_dict))
+
+
+def test_token_max_blocks(config_dict, write_config):
+    assert load_config(write_config(config_dict)).token_max_blocks == DEFAULT_MAX_TOKEN_BLOCKS
+
+    config_dict["token_max_blocks"] = 8
+    assert load_config(write_config(config_dict)).token_max_blocks == 8
+
+
+@pytest.mark.parametrize("value", [0, -1, True, 1.5, "8"])
+def test_invalid_token_max_blocks(config_dict, write_config, value):
+    config_dict["token_max_blocks"] = value
+    with pytest.raises(ConfigError, match="'token_max_blocks' must be a positive integer"):
         load_config(write_config(config_dict))
 
 

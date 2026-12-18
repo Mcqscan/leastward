@@ -113,6 +113,13 @@ export interface ServerAuthorizationOptions {
    */
   readonly maxTime?: number;
 
+  /**
+   * Most blocks a token may hold, the authority block included; a token of
+   * more gets 401 as too costly, before its signature is verified. The
+   * core's default (32) when absent.
+   */
+  readonly tokenMaxBlocks?: number;
+
   /** The token's constraints shown in the listing (`annotateToolList`). */
   readonly listing?: ListingOptions;
 
@@ -176,13 +183,13 @@ function getState(ctx: ServerContext): RequestState | null {
  *   the metadata document, naming the authorization server; any other
  *   path than the endpoint's: 404.
  * - token (`verifyAuthorization`, the issuers trusted for the server, the
- *   endpoint's URI as audience): 401 with `WWW-Authenticate: Bearer
- *   resource_metadata="<metadata URL>", error="invalid_token",
- *   error_description="<reason>"`, as the gateway answers; without
- *   `Authorization` header, `resource_metadata` only (RFC 6750). Several
- *   `Authorization` headers reach the core joined by commas and are
- *   refused; on Node, use `toNodeHandler` of `@leastward/mcp/node`, since
- *   Node keeps only the first.
+ *   endpoint's URI as audience, `tokenMaxBlocks`): 401 with
+ *   `WWW-Authenticate: Bearer resource_metadata="<metadata URL>",
+ *   error="invalid_token", error_description="<reason>"`, as the gateway
+ *   answers; without `Authorization` header, `resource_metadata` only (RFC
+ *   6750). Several `Authorization` headers reach the core joined by commas
+ *   and are refused; on Node, use `toNodeHandler` of `@leastward/mcp/node`,
+ *   since Node keeps only the first.
  * - body (`readToolCall`, profile section 4.6): not JSON, -32700; two
  *   members of one name, nesting too deep or a lone surrogate, -32600; for
  *   `tools/call`, params other than a name and an arguments object,
@@ -209,6 +216,7 @@ export class ServerAuthorization {
   readonly authorizationServer: string;
   readonly issuers: readonly TrustedIssuer[];
   readonly maxTime: number | undefined;
+  readonly tokenMaxBlocks: number | undefined;
   readonly listing: ListingOptions;
   readonly auditArguments: boolean;
   readonly auditFailClosed: boolean;
@@ -230,11 +238,18 @@ export class ServerAuthorization {
       throw new TypeError("maxRequestBodySize must be a positive integer");
     }
 
+    const tokenMaxBlocks = options.tokenMaxBlocks;
+    if (tokenMaxBlocks !== undefined && (!Number.isSafeInteger(tokenMaxBlocks)
+      || tokenMaxBlocks <= 0)) {
+      throw new TypeError("tokenMaxBlocks must be a positive integer");
+    }
+
     this.server = options.server;
     this.resource = options.resource;
     this.authorizationServer = options.authorizationServer;
     this.issuers = [...options.issuers];
     this.maxTime = options.maxTime;
+    this.tokenMaxBlocks = tokenMaxBlocks;
     this.listing = options.listing ?? {};
     this.auditArguments = options.auditArguments ?? false;
     this.auditFailClosed = options.auditFailClosed ?? false;
@@ -331,7 +346,8 @@ export class ServerAuthorization {
     const authorization = request.headers.get("authorization");
     try {
       verified = verifyAuthorization(authorization === null ? [] : [authorization], this.issuers,
-        { server: this.server, resource: this.resource });
+        { server: this.server, resource: this.resource,
+          ...(this.tokenMaxBlocks === undefined ? {} : { maxBlocks: this.tokenMaxBlocks }) });
     } catch (error) {
       if (!(error instanceof TokenError)) {
         throw error;

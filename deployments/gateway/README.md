@@ -73,6 +73,7 @@ Use [example config](gateway_config_example.json):
   "audit_fail_closed": false,
   "token_cache": true,
   "token_cache_size": 4194304,
+  "token_max_blocks": 32,
   "budget_ledger": {
     "type": "sqlite",
     "path": "/var/lib/gateway/budgets.sqlite3",
@@ -163,6 +164,12 @@ Use [example config](gateway_config_example.json):
   tokens of one tool, or 40 of 256 tools. Tokens are keyed by the SHA-256 digest of
   their text, per server; refused tokens are not kept. Each gateway process
   has its own cache.
+- **Token blocks.** `token_max_blocks` (optional, positive integer, default
+  32) is the most blocks a token may hold, the authority block included. An
+  issued token holds two, and each attenuation (a sub-agent's narrowing)
+  adds one. A token past it gets 401 as too costly, before its signature is
+  verified: verifying costs one signature per block, and anyone holding a
+  token can append blocks.
 - **Audit.** `audit_fail_closed` (optional, default `false`) refuses a
   request (JSON-RPC `-32603`) whose audit event the sink could not take,
   instead of logging the failure and serving it.
@@ -427,8 +434,9 @@ older compiler gets 401 with `error_description="token compiled by an
 outdated issuer; get a new token"`, so clients get new ones. A token holding
 a rule, an expression of more than 128 operations (`MAX_EXPRESSION_OPS`; the
 compiler writes at most 23) or more than 4,096 symbols over its blocks
-(`MAX_TOKEN_SYMBOLS`) gets 401 with `error_description="the token's
-checks are too costly to evaluate; the token cannot be used"`.
+(`MAX_TOKEN_SYMBOLS`), or more blocks than `token_max_blocks`, gets 401
+with `error_description="the token's checks are too costly to evaluate; the
+token cannot be used"`.
 
 Tokens are bound to the schema of each tool they name, as the gateway caches
 it: once an argument of a tool is added, removed, retyped or changes

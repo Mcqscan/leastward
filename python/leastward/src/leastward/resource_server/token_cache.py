@@ -7,9 +7,9 @@ authorize as without a cache.
 
 Implementation details:
     - entries are keyed by the SHA-256 digest of the token's text (spaces
-      around it trimmed), the server name and the resource URI, the two
-      that the issuer trust check and the audience check depend on: a key
-      holds 32 bytes whatever the token's size. A hit returns the token
+      around it trimmed), the server name, the resource URI and the block
+      limit, which the issuer trust check, the audience check and the block
+      count depend on: a key holds 32 bytes whatever the token's size. A hit returns the token
       whose text has the digest, so another text could only take its place
       through a second preimage of SHA-256. A plain and a compressed form
       of one token are two entries. Only verified tokens are stored.
@@ -56,7 +56,7 @@ class _Entry:
 
 
 class TokenCache:
-    """Verified tokens by digest of their text, server name and resource URI.
+    """Verified tokens by digest of their text, server name, resource URI and block limit.
 
     Args:
         max_size (int): Most bytes the cached tokens hold in all, counted
@@ -89,7 +89,7 @@ class TokenCache:
 
         Args:
             key (tuple): The SHA-256 digest of the token's text, the server
-                name and the resource URI.
+                name, the resource URI and the block limit.
             issuer_by_key_id_dict (dict[int, TrustedIssuer]): The trusted
                 issuers of this verification; other ones than the cache's
                 empty it.
@@ -113,7 +113,7 @@ class TokenCache:
 
         Args:
             key (tuple): The SHA-256 digest of the token's text, the server
-                name and the resource URI.
+                name, the resource URI and the block limit.
             issuer_by_key_id_dict (dict[int, TrustedIssuer]): The trusted
                 issuers it was verified against.
             token (Biscuit): The verified token.

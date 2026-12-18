@@ -578,6 +578,22 @@ def test_too_costly_token_is_401_and_emits_token_rejected(audited, make_token,
     assert (event["class"], event["server"]) == ("too_costly", "orders")
 
 
+def test_token_past_block_limit_is_401(audited, config_dict, make_token):
+    config_dict["token_max_blocks"] = 1
+    token = make_token([QUERY_POLICY], caveat_policy_list=[QUERY_POLICY])
+    client, event_list = audited()
+    with client:
+        response = mcp_post(client, "tools/list", {}, token)
+        server_response = client.get("/servers", headers={"Authorization": f"Bearer {token}"})
+    assert response.status_code == 401
+    assert ("the token's checks are too costly to evaluate; the token cannot be used"
+            in response.headers["www-authenticate"])
+    assert server_response.status_code == 401
+    (event,) = event_list
+    assert (event["class"], event["server"]) == ("too_costly", "orders")
+    assert "token" not in event
+
+
 @pytest.mark.parametrize(("arguments_text", "header_dict", "request_class", "method"), [
     ('{"amount": 1, "amount": 500}', None, "duplicate_name", None),
     ('{"customer": "\\ud800"}', None, "surrogate", None),

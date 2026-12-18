@@ -34,7 +34,8 @@ Implementation details:
     - verified tokens are kept in one `resource_server.TokenCache` for every
       server and `GET /servers` (`token_cache`, `token_cache_size`; kept in
       `app.state.token_cache`, None when off): a token seen before has only
-      its expiry checked.
+      its expiry checked. Verification refuses a token of more blocks than
+      `token_max_blocks` before its signature is verified.
     - forwarding is the upstream's (`Upstream.forward`, overridden for
       older servers): this module stays revision-agnostic.
     - JSON-RPC errors use the SDK's code to HTTP status table.
@@ -204,7 +205,8 @@ def create_app(config, audit_sink=None):
             token, issuer = verify_authorization(request.headers.getlist("authorization"),
                                                  config.issuer_by_key_id_dict,
                                                  upstream.config.name, resource_uri,
-                                                 cache=token_cache)
+                                                 cache=token_cache,
+                                                 max_blocks=config.token_max_blocks)
         except TokenError as error:
             _emit_rejection(emitter, error, upstream.config.name, resource_uri)
             return _unauthorized_response(error, resource_metadata_url)
@@ -312,7 +314,8 @@ def create_app(config, audit_sink=None):
         try:
             token, issuer = verify_authorization(request.headers.getlist("authorization"),
                                                  config.issuer_by_key_id_dict,
-                                                 cache=token_cache)
+                                                 cache=token_cache,
+                                                 max_blocks=config.token_max_blocks)
         except TokenError as error:
             return _unauthorized_response(error)
         if not has_catalog_index_access(token, issuer):

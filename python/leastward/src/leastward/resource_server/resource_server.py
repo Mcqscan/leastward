@@ -20,7 +20,10 @@ Implementation details:
       token raises `TokenError` (HTTP 401 for the caller).
     - size and shape (sections 7.1 and 7.5 of the profile): verification
       rejects a token past `compression.MAX_TOKEN_BYTES` in either form as
-      malformed, and one holding a rule, an expression of more than
+      malformed; one of more blocks than `max_blocks`
+      (`DEFAULT_MAX_TOKEN_BLOCKS` unless the caller sets another) as
+      `too_costly`, before its signature is verified (the `TokenError`
+      then carries no token); and one holding a rule, an expression of more than
       `MAX_EXPRESSION_OPS` operations (closure bodies included) or more
       than `MAX_TOKEN_SYMBOLS` symbols over its blocks (`TOO_COSTLY_TEXT`,
       class `too_costly`), before any of its checks is evaluated.
@@ -142,13 +145,17 @@ NOT_JSON_REASON = _core.NOT_JSON_REASON
 # why a token holding a block that is not compiler output is rejected;
 # {block} is the block's index
 UNRECOGNIZED_BLOCK_TEXT = _core.UNRECOGNIZED_BLOCK_TEXT
-# why a token holding a rule, an expression longer than MAX_EXPRESSION_OPS or
-# more than MAX_TOKEN_SYMBOLS symbols is rejected
+# why a token of too many blocks, or holding a rule, an expression longer
+# than MAX_EXPRESSION_OPS or more than MAX_TOKEN_SYMBOLS symbols, is rejected
 TOO_COSTLY_TEXT = _core.TOO_COSTLY_TEXT
 # most operations an expression of a token may hold, closure bodies included
 MAX_EXPRESSION_OPS = _core.MAX_EXPRESSION_OPS
 # most symbols a token may hold, summed over its blocks
 MAX_TOKEN_SYMBOLS = _core.MAX_TOKEN_SYMBOLS
+# most blocks a token may hold, the authority block included, unless the
+# deployment sets another limit: an issued token holds two, and each
+# attenuation adds one
+DEFAULT_MAX_TOKEN_BLOCKS = _core.DEFAULT_MAX_TOKEN_BLOCKS
 # reason of a call whose budgets could not be spent
 LEDGER_UNAVAILABLE_REASON = _core.LEDGER_UNAVAILABLE_REASON
 
@@ -367,7 +374,7 @@ class CallDecision:
 
 
 def verify_authorization(authorization_list, issuer_by_key_id_dict, server_name=None,
-                         resource_uri=None, cache=None):
+                         resource_uri=None, cache=None, max_blocks=None):
     """Verify the token of a request's Authorization headers.
 
     The request must carry exactly one header, `Bearer <token>`; the token
@@ -385,6 +392,8 @@ def verify_authorization(authorization_list, issuer_by_key_id_dict, server_name=
             endpoint.
         cache (TokenCache | None): Verified tokens to look the token up in
             and to store it in (see `verify_token`); None verifies it.
+        max_blocks (int | None): Most blocks the token may hold (see
+            `verify_token`); None means `DEFAULT_MAX_TOKEN_BLOCKS`.
 
     Returns:
         tuple[Biscuit, TrustedIssuer]: The verified token, carrying its
@@ -397,11 +406,11 @@ def verify_authorization(authorization_list, issuer_by_key_id_dict, server_name=
     """
     token_b64 = _core.rs_get_bearer_text(list(authorization_list))
     return verify_token(token_b64, issuer_by_key_id_dict, server_name, resource_uri,
-                        cache=cache)
+                        cache=cache, max_blocks=max_blocks)
 
 
 def verify_token(token_b64, issuer_by_key_id_dict, server_name=None, resource_uri=None,
-                 now=None, cache=None):
+                 now=None, cache=None, max_blocks=None):
     """Verify a token's text and check its issuer may grant the server.
 
     Takes the token's text itself (e.g. from the MCP SDK's
@@ -425,6 +434,10 @@ def verify_token(token_b64, issuer_by_key_id_dict, server_name=None, resource_ur
             issuers, is returned after its expiry alone is compared with
             `now`; a token verified here is stored. None verifies the token
             every time.
+        max_blocks (int | None): Most blocks the token may hold, the
+            authority block included (section 7.5 of the profile); None
+            means `DEFAULT_MAX_TOKEN_BLOCKS`. The count is read before the
+            signature.
 
     Returns:
         tuple[Biscuit, TrustedIssuer]: The verified token, carrying its
@@ -433,7 +446,8 @@ def verify_token(token_b64, issuer_by_key_id_dict, server_name=None, resource_ur
     Raises:
         TokenError: The token is malformed (unknown key id, bad
             signature, past `compression.MAX_TOKEN_BYTES`), not signed by a
-            trusted issuer, holds a rule, an expression longer than
+            trusted issuer, holds more blocks than `max_blocks` (without
+            the token: no signature is verified), a rule, an expression longer than
             `MAX_EXPRESSION_OPS` or more than `MAX_TOKEN_SYMBOLS` symbols
             (`TOO_COSTLY_TEXT`), holds a block that is not compiler output
             (`UNRECOGNIZED_BLOCK_TEXT`), is
@@ -442,22 +456,38 @@ def verify_token(token_b64, issuer_by_key_id_dict, server_name=None, resource_ur
             (`OUTDATED_COMPILER_TEXT`: get a new token), or its issuer is
             not trusted for `server_name`. Carries the token and its issuer
             once the signature is verified.
-        ValueError: `now` is a naive datetime.
+        ValueError: `now` is a naive datetime, or `max_blocks` is not a
+            positive integer.
     """
+    check_max_blocks(max_blocks)
     if cache is None:
         token, issuer, _, _ = _core.rs_verify_token(token_b64, issuer_by_key_id_dict, server_name,
-                                                    resource_uri, now)
+                                                    resource_uri, now, max_blocks)
         return token, issuer
 
-    key = (hashlib.sha256(token_b64.strip().encode()).digest(), server_name, resource_uri)
+    key = (hashlib.sha256(token_b64.strip().encode()).digest(), server_name, resource_uri,
+           max_blocks)
     found = cache.get(key, issuer_by_key_id_dict, _get_unix_seconds(now))
     if found is not None:
         return found
 
     token, issuer, expires_at, size = _core.rs_verify_token(
-        token_b64, issuer_by_key_id_dict, server_name, resource_uri, now)
+        token_b64, issuer_by_key_id_dict, server_name, resource_uri, now, max_blocks)
     cache.put(key, issuer_by_key_id_dict, token, issuer, expires_at, size)
     return token, issuer
+
+
+def check_max_blocks(max_blocks):
+    """Raise ValueError unless max_blocks is None or a positive integer.
+
+    For the settings that take a block limit (`verify_token`, the embedded
+    server, the functions mode), so a wrong one fails where it is set.
+    """
+    if max_blocks is None:
+        return
+
+    if isinstance(max_blocks, bool) or not isinstance(max_blocks, int) or max_blocks < 1:
+        raise ValueError(f"max_blocks must be a positive integer: {max_blocks!r}")
 
 
 def _get_unix_seconds(now):

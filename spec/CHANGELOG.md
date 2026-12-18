@@ -2,6 +2,14 @@
 
 Changes to the profile ([`profile.md`](profile.md)) and its conformance vectors ([`vectors/`](vectors/)), one section per version, newest first. Every change to a vector or a normative rule makes a new version (section 1.3 of the profile); corrections that change no rule are listed under the version they were made in, as "Editorial". Changes to the reference implementation are in the repository's own changelog.
 
+## 0.7.10 (in progress)
+
+Verification bounds the number of blocks of a token, before any signature is verified. No compiled text, compiler, projection or compressed form changes; every issued token is accepted.
+
+- **Blocks** (sections 7.1, 7.5, 10.2, 10.8): an authorizer MUST limit the number of blocks of a token, the authority block included, and read it before it verifies any signature; a token past the limit is a token error of class `too_costly`, with its text of section 7.1, and its `token_rejected` event has no `token` member. Biscuit verifies one signature per block, and any holder of a token can append blocks with keys of their choice: a token at `MAX_TOKEN_BYTES` held 771 blocks signed with P-384 keys and took 0.6 s to verify on the reference machine, from any token a trusted issuer signed, an expired one too. The limit is a deployment setting; the reference's is `DEFAULT_MAX_TOKEN_BLOCKS` = 32.
+- `emitter.profile` of audit events is `"0.7.10"`.
+- **Vectors**: 793 cases (`verification` 70, `audit` 53, the others unchanged); `vectors/VERSION` 0.7.10. New input `max_blocks` (section 1.4). Added: `verification/blocks_at_limit`, `verification/blocks_past_limit`, `verification/blocks_past_limit_unknown_key` (the count read before the signature), `audit/rejected_too_many_blocks`. The 50 earlier `audit` cases that expect an event change with `emitter.profile`.
+
 ## 0.7.9 (2026-12-16)
 
 Tokens are bounded before any authorizer is built on them: in size, in symbols, without rules, and made of compiler output only; calls are priced against the token's pattern checks; the time limit is a transient error, no longer a refusal. No compiled text, compiler, projection or compressed form changes; every compiled token is accepted.

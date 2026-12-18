@@ -21,7 +21,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from leastward import _core, compression
-from leastward.biscuit import Biscuit, KeyPair
+from leastward.biscuit import Biscuit, BlockBuilder, KeyPair
 from leastward.caveats import caveats as cv
 from leastward.resource_server import resource_server as rs
 from leastward.resource_server.token_cache import DEFAULT_TOKEN_CACHE_SIZE, TokenCache
@@ -100,8 +100,19 @@ def test_key_is_the_digest_of_the_text(make_token, issuer_by_key_id_dict):
     rs.verify_token(f" {token_b64} ", issuer_by_key_id_dict, "orders", RESOURCE_URI,
                     cache=cache)
 
-    key = (hashlib.sha256(token_b64.encode()).digest(), "orders", RESOURCE_URI)
+    key = (hashlib.sha256(token_b64.encode()).digest(), "orders", RESOURCE_URI, None)
     assert cache.get(key, issuer_by_key_id_dict, 0) is not None
+
+
+def test_block_limit_is_part_of_the_key(make_token, issuer_by_key_id_dict, issuer_key_pair):
+    # a token verified under one limit is not a hit under a lower one
+    cache = TokenCache()
+    token = Biscuit.from_base64(make_token(), issuer_key_pair.public_key)
+    token_b64 = token.append(BlockBuilder("")).to_base64()
+    rs.verify_token(token_b64, issuer_by_key_id_dict, "orders", cache=cache)
+
+    with pytest.raises(rs.TokenError, match="too costly"):
+        rs.verify_token(token_b64, issuer_by_key_id_dict, "orders", cache=cache, max_blocks=1)
 
 
 def test_hit_token_authorizes_calls(make_token, issuer_by_key_id_dict):

@@ -80,7 +80,8 @@ Implementation details:
         trust are left out (Biscuit's and the deployment's): the runner
         trusts the test key, under the root key id None the tokens carry,
         for every server and with catalog facts, and verifies without a
-        server;
+        server, with the case's block limit `max_blocks` (the default
+        without it);
       - audit: the event an emitter (`emitter`: kind and name) builds at
         `time` for one `operation`, with the root key id `issuer_key_id`,
         compared as a JSON value with `expected.event` (member order free):
@@ -93,7 +94,8 @@ Implementation details:
         `rs.get_listed_tool_set` lists, or all of them for a catalog token
         (`rs.has_catalog_access`); `verify` runs `rs.verify_token` (the
         token, or `raw_token` that does not decode) with an issuer trusted
-        for `trusted_servers`, for `server` and `resource`: a
+        for `trusted_servers`, for `server` and `resource`, with
+        `max_blocks` as in verification: a
         `token_rejected` event, or `null` when it verifies; `request`
         reads the raw request text `request` with `ts.parse_request_body`
         then, for `tools/call`, `ts.read_call_params`: a `request_rejected`
@@ -386,7 +388,8 @@ def test_verification(case):
         text = case_input.get("compressed_token", case_input.get("token"))
         try:
             rs.verify_token(text, {None: issuer}, resource_uri=case_input["resource"],
-                            now=parse_time(case_input["time"]))
+                            now=parse_time(case_input["time"]),
+                            max_blocks=case_input.get("max_blocks"))
         except rs.TokenError as error:
             actual = {"outcome": "token_error", "class": error.rejection_class}
             if "reason" in expected:
@@ -467,7 +470,8 @@ def test_audit(case):
             load_token(case_input)
         try:
             rs.verify_token(case_input.get("raw_token", case_input.get("token")),
-                            {None: issuer}, case_input["server"], case_input["resource"], now)
+                            {None: issuer}, case_input["server"], case_input["resource"], now,
+                            max_blocks=case_input.get("max_blocks"))
         except rs.TokenError as error:
             event = audit.build_token_rejected(
                 emitter_dict, now, error.rejection_class, case_input["server"],

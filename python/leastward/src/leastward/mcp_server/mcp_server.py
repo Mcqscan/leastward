@@ -15,7 +15,8 @@ Implementation details:
       everything instead of serving unchecked calls.
     - token verification (`_TokenVerifier`):
       `leastward.resource_server.verify_token` against the trusted issuers,
-      for this server's name and endpoint; a rejected token is answered by
+      for this server's name and endpoint, with the block limit
+      `token_max_blocks`; a rejected token is answered by
       the SDK. The middleware verifies the token again, for one that
       expired since.
     - verified tokens are kept in a `TokenCache` (`token_cache`, on by
@@ -188,6 +189,10 @@ class ServerAuthorization:
         token_cache_size (int): Most bytes the cached tokens hold,
             counted decompressed (`DEFAULT_TOKEN_CACHE_SIZE`, 4 MiB, about
             70 MiB of memory).
+        token_max_blocks (int | None): Most blocks a token may hold, the
+            authority block included; a token past it is rejected as too
+            costly before its signature is verified. None means
+            `leastward.resource_server.DEFAULT_MAX_TOKEN_BLOCKS` (32).
     """
 
     def __init__(self, server_name, resource_uri, authorization_server, issuer_by_key_id_dict,
@@ -196,7 +201,7 @@ class ServerAuthorization:
                  listing_constraint_description_max_length=listing.DESCRIPTION_MAX_LENGTH,
                  audit_sink=None, audit_arguments=False, audit_fail_closed=False, ledger=None,
                  ledger_cleanup_interval=DEFAULT_LEDGER_CLEANUP_INTERVAL, token_cache=True,
-                 token_cache_size=DEFAULT_TOKEN_CACHE_SIZE):
+                 token_cache_size=DEFAULT_TOKEN_CACHE_SIZE, token_max_blocks=None):
         max_length = listing_constraint_description_max_length
         if isinstance(max_length, bool) or not isinstance(max_length, int) or max_length <= 0:
             raise ValueError("listing_constraint_description_max_length must be a positive "
@@ -207,10 +212,12 @@ class ServerAuthorization:
         if (isinstance(token_cache_size, bool) or not isinstance(token_cache_size, int)
                 or token_cache_size <= 0):
             raise ValueError("token_cache_size must be a positive integer")
+        rs.check_max_blocks(token_max_blocks)
 
         self.server_name = server_name
         self.resource_uri = resource_uri
         self.token_cache = TokenCache(token_cache_size) if token_cache else None
+        self.token_max_blocks = token_max_blocks
         self.issuer_by_key_id_dict = issuer_by_key_id_dict
         self.authorizer_max_time = authorizer_max_time
         self.listing_constraint_description = listing_constraint_description
@@ -258,7 +265,8 @@ class ServerAuthorization:
             TokenError: The token is rejected (see `rs.verify_token`).
         """
         token, issuer = rs.verify_token(token_b64, self._issuer_by_key_id_dict, self.server_name,
-                                        self.resource_uri, cache=self.token_cache)
+                                        self.resource_uri, cache=self.token_cache,
+                                        max_blocks=self.token_max_blocks)
         return VerifiedToken(token, issuer, rs.get_user(token))
 
     def emit_rejection(self, error, verified=None):

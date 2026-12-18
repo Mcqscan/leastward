@@ -53,6 +53,13 @@ export interface VerifyOptions {
 
   /** Time of the expiry check. */
   readonly now?: Date;
+
+  /**
+   * Most blocks the token may hold, the authority block included: a token
+   * of more is too costly, rejected before its signature is verified. The
+   * core's default, 32, when absent.
+   */
+  readonly maxBlocks?: number;
 }
 
 /** A token `verifyToken` accepted. */
@@ -150,9 +157,11 @@ function buildIssuerList(issuerList: readonly TrustedIssuer[]): wasm.IssuerList 
  * whose `rootKeyId` the token names.
  *
  * @throws {@link TokenError} The token is malformed, not signed by a trusted
- *   issuer, too costly, holds a block that is not compiler output, is
- *   expired, bound to another endpoint, compiled by an outdated compiler,
- *   or its issuer is not trusted for `server`.
+ *   issuer, too costly (among others, more blocks than `maxBlocks`), holds a
+ *   block that is not compiler output, is expired, bound to another
+ *   endpoint, compiled by an outdated compiler, or its issuer is not trusted
+ *   for `server`.
+ * @throws TypeError `maxBlocks` is not a positive integer.
  */
 export function verifyToken(
   text: string,
@@ -162,7 +171,7 @@ export function verifyToken(
   const list = buildIssuerList(issuerList);
   try {
     const verified = callCore(() => wasm.verify_token(text, list, options.server,
-      options.resource, toSeconds(options.now)), issuerList);
+      options.resource, toSeconds(options.now), options.maxBlocks), issuerList);
     const expiresAt = verified.expiresAt;
     return {
       token: verified.token,

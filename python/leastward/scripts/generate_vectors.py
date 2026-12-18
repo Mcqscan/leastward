@@ -21,6 +21,10 @@ Implementation details:
       file of a case is kept while its blocks are unchanged (`TokenStore`),
       and generating again changes no file unless a case, the
       implementation or the key changed.
+    - a token spec with `other_key` is signed with a new Ed25519 key instead
+      of the test key, a token from an issuer the runner does not trust;
+      its token is kept from the file as tokens signed with the test key
+      are.
     - a caveat block of a token spec with `next_key` (`secp256r1`) makes the
       next block signed with a new P-256 key; a spec with `flip_signature`
       is the token of the same spec without it, the ECDSA signature of its
@@ -35,7 +39,7 @@ Implementation details:
       (`COMPUTE_BY_FAMILY`); `same_as` (not written), a case name and a key
       of `expected`, says that the value must be the one of that earlier
       case of the family.
-    - `spec/vectors/VERSION` (`0.7.9`), the version of the frozen case list,
+    - `spec/vectors/VERSION` (`0.7.10`), the version of the frozen case list,
       is written by hand, not by this script; section 1.3 of the profile
       says when it changes.
     - files of a family that are not in the case list are deleted; the
@@ -2710,7 +2714,7 @@ def get_verification_case_list():
         case_list.append({"name": name, "notes": notes, "token": token, "expect": expect,
                           "input": {"operation": operation, **input_dict}})
 
-    def add_verify(name, token, notes, reason, time=NOW, resource=RESOURCE):
+    def add_verify(name, token, notes, reason, time=NOW, resource=RESOURCE, **input_dict):
         # reason None: malformed_or_untrusted, whose text is not the profile's
         if reason == verified:
             expect = {"outcome": "verified"}
@@ -2718,7 +2722,8 @@ def get_verification_case_list():
             expect = {"outcome": "token_error", "class": rs.MALFORMED_OR_UNTRUSTED}
         else:
             expect = {"outcome": "token_error", "reason": reason}
-        add(name, token, notes, "verify_token", expect, time=time, resource=resource)
+        add(name, token, notes, "verify_token", expect, time=time, resource=resource,
+            **input_dict)
 
     def source(text, *block_text_list):
         return {"grant_source": text, "blocks": [{"source": block_text}
@@ -2783,6 +2788,20 @@ def get_verification_case_list():
     add_verify("symbols_past_cap", with_blocks(grant, {"source": string_facts(fact_count + 1)}),
                "One distinct string more: a token error, before any authorizer is built on "
                "the token.", rs.TOO_COSTLY_TEXT)
+    # the block limit of the deployment, read before the signature
+    caveat = get_caveat([get_policy()])
+    add_verify("blocks_at_limit", with_blocks(grant, caveat, caveat, caveat),
+               "A grant and three caveat blocks, for a resource server that accepts tokens of "
+               "at most 4 blocks: verified.", verified, max_blocks=4)
+    add_verify("blocks_past_limit", with_blocks(grant, caveat, caveat, caveat, caveat),
+               "One caveat block more: 5 blocks, past the limit of 4. A token error, read "
+               "before the signature is verified; each block is one more signature to "
+               "verify, and any holder can append blocks.", rs.TOO_COSTLY_TEXT, max_blocks=4)
+    add_verify("blocks_past_limit_unknown_key",
+               {**with_blocks(grant, caveat, caveat, caveat, caveat), "other_key": True},
+               "The same blocks signed with a key the resource server does not trust: still "
+               "too_costly, not malformed_or_untrusted, since the block count is read before "
+               "any signature.", rs.TOO_COSTLY_TEXT, max_blocks=4)
     long_string = "x" * compression.MAX_TOKEN_BYTES
     add_verify("plain_past_cap", with_blocks(grant, {"source": f'note("{long_string}");'}),
                f"A plain token past MAX_TOKEN_BYTES ({compression.MAX_TOKEN_BYTES} bytes "
@@ -3202,6 +3221,11 @@ def get_audit_case_list():
     add_verify("rejected_outdated_compiler", "A token of an outdated compiler.",
                {"grant_source": f'lw:compiler(2);\nright("{SERVER}", "{TOOL}");',
                 "blocks": []}, {"class": "outdated_compiler"})
+    caveat = get_caveat([get_policy()])
+    add_verify("rejected_too_many_blocks", "A token of 3 blocks at a gateway that accepts at "
+               "most 2: too_costly, no token member, since the block count is read before the "
+               "signature is verified.", with_blocks(grant, caveat, caveat),
+               {"class": "too_costly"}, max_blocks=2)
     add_verify("verified_no_event", "A token that verifies emits no event.", grant, {},
                no_event=True)
 
@@ -3312,12 +3336,16 @@ def build_token(spec):
 
     The spec is a grant compiled from policies (`grant`), or a hand-written
     authority block (`grant_source`), then caveat blocks compiled from
-    policies (`caveat`) or hand-written (`source`).
+    policies (`caveat`) or hand-written (`source`); signed with the test key,
+    or with a new key with `other_key`.
     """
+    private_key = PRIVATE_KEY
+    if spec.get("other_key"):
+        private_key = PrivateKey.from_bytes(secrets.token_bytes(32), Algorithm.Ed25519)
     if "grant_source" in spec:
-        token = BiscuitBuilder(spec["grant_source"]).build(PRIVATE_KEY)
+        token = BiscuitBuilder(spec["grant_source"]).build(private_key)
     else:
-        token = build_grant_builder(spec["grant"]).build(PRIVATE_KEY)
+        token = build_grant_builder(spec["grant"]).build(private_key)
     for block in spec["blocks"]:
         if "source" in block:
             builder = BlockBuilder(block["source"])
@@ -3486,7 +3514,7 @@ class TokenStore:
         source_list = get_block_source_list(build_token(spec))
         old_token = (old_input or {}).get("token")
         if (old_token is not None and old_input.get("blocks") == source_list
-                and is_signed_by_key(old_token)):
+                and is_signed_by_key(old_token) != bool(spec.get("other_key"))):
             self.token_by_spec.setdefault(key, old_token)
             check_recognized(spec, old_token)
             return old_token, source_list
@@ -3881,7 +3909,8 @@ def get_vector_issuer():
 def compute_verification(case_input, _):
     """Return the outcome of a verification `operation`.
 
-    `rs.verify_token` at `time` for the endpoint `resource` (`verified`, or
+    `rs.verify_token` at `time` for the endpoint `resource`, with the block
+    limit `max_blocks` when the case gives one (`verified`, or
     `token_error` with its `class` and, except for
     `malformed_or_untrusted`, whose text is not the profile's, its text),
     of `compressed_token` when the case has one, else of `token`;
@@ -3894,7 +3923,8 @@ def compute_verification(case_input, _):
         text = case_input.get("compressed_token", case_input.get("token"))
         try:
             rs.verify_token(text, {None: issuer}, resource_uri=case_input["resource"],
-                            now=parse_time(case_input["time"]))
+                            now=parse_time(case_input["time"]),
+                            max_blocks=case_input.get("max_blocks"))
         except rs.TokenError as error:
             # the text of a token that does not decode is not the profile's
             if error.rejection_class == rs.MALFORMED_OR_UNTRUSTED:
@@ -3920,7 +3950,8 @@ def compute_audit(case_input, case):
     arguments as JSON, or as raw text, `arguments_text`, for numbers a
     parsed value cannot hold), `listing` (`listing_served` of the tools a
     token lists, in input order, every tool for a catalog token), `verify`
-    (`rs.verify_token` with an issuer trusted for `trusted_servers`:
+    (`rs.verify_token` with an issuer trusted for `trusted_servers`, and
+    `max_blocks` when given:
     `token_rejected`, or no event, `null`), `request` (a raw request,
     `request`, read by `ts.parse_request_body` and, for `tools/call`,
     `ts.read_call_params`: `request_rejected` with the code of their
@@ -3941,7 +3972,8 @@ def compute_audit(case_input, case):
                                   frozenset(case_input["trusted_servers"]))
         try:
             rs.verify_token(case_input.get("raw_token", case_input.get("token")),
-                            {None: issuer}, case_input["server"], case_input["resource"], now)
+                            {None: issuer}, case_input["server"], case_input["resource"], now,
+                            max_blocks=case_input.get("max_blocks"))
         except rs.TokenError as error:
             event = audit.build_token_rejected(
                 emitter_dict, now, error.rejection_class, case_input["server"],
