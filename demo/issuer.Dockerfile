@@ -17,6 +17,9 @@ WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY rust/leastward/Cargo.toml rust/leastward/
 COPY rust/leastward/src rust/leastward/src
+# a workspace member: cargo reads its manifest, the wheel does not build it
+COPY typescript/leastward/Cargo.toml typescript/leastward/
+COPY typescript/leastward/src/lib.rs typescript/leastward/src/
 COPY python/leastward python/leastward
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target,sharing=locked \

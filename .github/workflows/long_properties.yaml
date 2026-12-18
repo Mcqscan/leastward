@@ -1,5 +1,8 @@
 # Long run of the property tests of python/leastward: 10 000 examples per
-# property (HYPOTHESIS_PROFILE=long), the differential tests included; and
+# property (HYPOTHESIS_PROFILE=long), the differential tests included; those
+# of the TypeScript package (typescript/leastward/tests/properties.test.ts,
+# fast-check, 10 000 runs per property, PROPERTY_RUNS), on its WebAssembly
+# module built in its release profile; and
 # the fuzz targets of the Rust core (rust/leastward/fuzz: the JSON reader,
 # the compressed form both ways, schema reading, the projection, reading
 # blocks back, decimals of Python callers, what verification and budgets
@@ -54,7 +57,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           PATH_LIST: >-
             python/leastward rust Cargo.toml Cargo.lock spec/vectors spec/compression
-            uv.lock pyproject.toml
+            uv.lock pyproject.toml typescript/leastward typescript/pnpm-lock.yaml
         run: |
           if [ "$EVENT_NAME" != schedule ]; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
@@ -136,6 +139,39 @@ jobs:
         with:
           path: python/leastward/.hypothesis
           key: hypothesis-${{ github.run_id }}-${{ github.run_attempt }}
+
+  typescript-properties:
+    needs: changes
+    if: ${{ needs.changes.outputs.changed == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: typescript/leastward
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: 22
+      # wasm-bindgen-cli at the version of the wasm-bindgen crate in Cargo.lock
+      - name: Install the target and wasm-bindgen-cli
+        working-directory: .
+        run: |
+          rustup target add wasm32-unknown-unknown
+          version=$(python3 -c 'import tomllib; print(next(p["version"] for p in tomllib.load(open("Cargo.lock", "rb"))["package"] if p["name"] == "wasm-bindgen"))')
+          cargo install wasm-bindgen-cli --version "$version" --locked
+      - name: Install pnpm
+        run: npm install --global pnpm@11.1.1  # zizmor: ignore[adhoc-packages] pinned version
+      - name: Build the WebAssembly module
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build:wasm
+      - name: "Properties: TypeScript conversion layer"
+        env:
+          PROPERTY_RUNS: "10000"
+        run: node --test --disable-warning=ExperimentalWarning tests/properties.test.ts
 
   fuzz:
     name: fuzz ${{ matrix.target }}

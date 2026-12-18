@@ -1,0 +1,14 @@
+{
+  "name": "leastward-typescript",
+  "private": true,
+  "description": "The workspace of the TypeScript packages",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "build": "pnpm --recursive build",
+    "check": "pnpm --recursive check",
+    "test": "pnpm --recursive test"
+  }
+}

@@ -1,0 +1,4 @@
+node_modules/
+# written by scripts/build_wasm.mjs and tsc
+wasm/
+dist/

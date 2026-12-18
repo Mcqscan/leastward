@@ -6,8 +6,9 @@
   "scripts": {
     "prepare-docs": "uv run scripts/prepare_docs.py",
     "build-playground": "bash scripts/build_playground.sh",
-    "start": "pnpm prepare-docs && pnpm build-playground && docusaurus start",
-    "build": "pnpm prepare-docs && pnpm build-playground && docusaurus build",
+    "build-typescript-types": "bash scripts/build_typescript_types.sh",
+    "start": "pnpm build-typescript-types && pnpm prepare-docs && pnpm build-playground && docusaurus start",
+    "build": "pnpm build-typescript-types && pnpm prepare-docs && pnpm build-playground && docusaurus build",
     "serve": "docusaurus serve",
     "clear": "docusaurus clear",
     "typecheck": "tsc"
@@ -29,6 +30,8 @@
     "@docusaurus/types": "3.10.2",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "typedoc": "0.28.20",
+    "typedoc-plugin-markdown": "4.14.1",
     "typescript": "~5.8.3"
   }
 }

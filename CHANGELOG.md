@@ -13,10 +13,70 @@ differently and why it matters; the commits hold the implementation details.
 
 ## [Unreleased]
 
+### rust/leastward
+
+#### Added
+
+- The core builds for `wasm32-unknown-unknown`: randomness and Biscuit's
+  clock come from the JavaScript host, and the vectors runner runs under
+  Node there too (`cargo test --test vectors --target
+  wasm32-unknown-unknown`).
+
+### typescript/leastward
+
+#### Added
+
+- `@leastward/core`, the TypeScript package: the core compiled to
+  WebAssembly, one package for Node, Deno, Bun, Cloudflare Workers and
+  browsers. It covers the resource server's side, as the Python package's
+  `resource_server` and `audit` modules: token verification, the tools a
+  token grants and lists, the decision on a call with its reason and
+  budget entries, the annotated listing, the reading of a `tools/call`
+  body, and the audit events. Arguments keep their numbers exactly when
+  read with `readToolCall`; the policy types are generated from the core's
+  JSON Schema. It passes the profile's vectors of these operations.
+- `@leastward/core` covers the holder's side too, as the Python package's
+  `caveats` and `compression` modules: policies compiled into a caveat block
+  and appended to a token (`compileCaveatBlock`, `Biscuit.append`), read and
+  normalized from their JSON form (`readToolPolicies`), a token's blocks read
+  back (`getBlockStatementList`, `recognizeCheck`), the argument list a
+  planner writes policies from (`getArgumentList`), the compressed form of
+  tokens, and the `block_appended` event. It passes the profile's vectors of
+  compilation and decompilation, and those of refusals of caveat blocks.
+
+### typescript/mcp
+
+#### Added
+
+- `@leastward/mcp`, the embedded mode for servers built with the MCP
+  TypeScript SDK v2, as the Python package's `mcp_server` is for the MCP
+  Python SDK: a `ServerAuthorization` wraps the SDK's `createMcpHandler`,
+  publishes the protected resource metadata, verifies every request's token
+  (401 with the reason), refuses bodies the profile refuses before the SDK
+  reads them, lists only the tools the token allows with its constraints
+  shown, decides each call on its arguments as received before the tool
+  runs, refuses other methods and 2025 revisions, and emits the audit
+  events. Tool handlers read the verified token with `getVerifiedToken`.
+  `@leastward/mcp/node` serves it on Node and refuses several
+  `Authorization` headers, which Node would reduce to the first. Budgeted
+  tools are refused: the package keeps no ledger.
+
 ### Repository
 
 #### Added
 
+- CI: the TypeScript packages are packed and installed from their tarballs
+  in Node, Deno, Bun, Chromium (a Vite build) and workerd (wrangler's local
+  server), where each verifies a token, decides a call, appends a block and
+  serves `tools/list` and `tools/call` through the middleware
+  (`typescript/smoke`): the entry point each runtime takes and the
+  WebAssembly module it loads are checked as users install them.
+- Property tests of the TypeScript package's conversions between
+  JavaScript values and the core (fast-check): values reach the core as the
+  same JSON value or are refused with the package's errors, values the core
+  returns go back in unchanged, parsed and exact arguments are decided
+  alike, and no input traps the WebAssembly instance. 100 runs each in the
+  tests, 10 000 in the nightly long run.
 - A release tag also creates the version's GitHub release, marked latest,
   once the packages are on PyPI and crates.io; its notes are the version's
   section of this changelog (`scripts/release_notes.py`).

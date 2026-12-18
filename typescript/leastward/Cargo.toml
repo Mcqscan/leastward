@@ -1,0 +1,20 @@
+[package]
+name = "leastward-wasm"
+version = "0.9.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "WebAssembly binding of the Leastward core library, for TypeScript"
+publish = false
+
+[lib]
+name = "leastward_wasm"
+crate-type = ["cdylib", "rlib"]
+path = "src/lib.rs"
+
+[dependencies]
+leastward = { path = "../../rust/leastward" }
+biscuit-auth = { version = "=7.0.0", features = ["pem"] }
+js-sys = "0.3"
+# the version of wasm-bindgen-cli that writes the JavaScript glue
+wasm-bindgen = "=0.2.130"
