@@ -5,10 +5,9 @@
   "version": "0.0.0",
   "scripts": {
     "prepare-docs": "uv run scripts/prepare_docs.py",
-    "build-playground": "bash scripts/build_playground.sh",
-    "build-typescript-types": "bash scripts/build_typescript_types.sh",
-    "start": "pnpm build-typescript-types && pnpm prepare-docs && pnpm build-playground && docusaurus start",
-    "build": "pnpm build-typescript-types && pnpm prepare-docs && pnpm build-playground && docusaurus build",
+    "build-typescript": "bash scripts/build_typescript.sh",
+    "start": "pnpm build-typescript && pnpm prepare-docs && docusaurus start",
+    "build": "pnpm build-typescript && pnpm prepare-docs && docusaurus build",
     "serve": "docusaurus serve",
     "clear": "docusaurus clear",
     "typecheck": "tsc"
@@ -17,6 +16,7 @@
     "@docusaurus/core": "3.10.2",
     "@docusaurus/preset-classic": "3.10.2",
     "@docusaurus/theme-mermaid": "3.10.2",
+    "@leastward/core": "link:../typescript/leastward",
     "@mdx-js/react": "^3.1.1",
     "@mermaid-js/layout-elk": "^1.0.2",
     "clsx": "^2.1.1",

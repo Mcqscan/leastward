@@ -43,6 +43,13 @@ differently and why it matters; the commits hold the implementation details.
   planner writes policies from (`getArgumentList`), the compressed form of
   tokens, and the `block_appended` event. It passes the profile's vectors of
   compilation and decompilation, and those of refusals of caveat blocks.
+- `@leastward/core` writes grant blocks, as the Python package's `caveats`
+  does: `compileGrantBlock`, the audience check of `getResourceCheck`, and
+  `BiscuitBuilder.build` with the root key; its vectors runner now checks
+  the grant blocks of the compilation and refusal vectors too.
+  `UnverifiedBiscuit` reads a token without its root key, `getStatementList`
+  splits one block's Datalog, and `formatPath` writes an argument path as
+  refusals do.
 
 ### typescript/mcp
 
@@ -60,6 +67,14 @@ differently and why it matters; the commits hold the implementation details.
   `@leastward/mcp/node` serves it on Node and refuses several
   `Authorization` headers, which Node would reduce to the first. Budgeted
   tools are refused: the package keeps no ledger.
+
+### website
+
+#### Changed
+
+- The playground runs on `@leastward/core` instead of a WebAssembly build of
+  its own: the core is compiled to WebAssembly once for both, and the
+  playground decides as the package does.
 
 ### Repository
 
