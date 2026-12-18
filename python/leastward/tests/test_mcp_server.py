@@ -306,6 +306,26 @@ def test_invalid_token_cache_size_is_refused(issuer_key_pair, size):
         }, token_cache_size=size)
 
 
+def test_token_past_block_limit_is_401(authorization, client, make_token, audit_event_list):
+    authorization.token_max_blocks = 1
+    response = mcp_post(client, "tools/list", {},
+                        make_token([QUERY_POLICY], caveat_policy_list=[QUERY_POLICY]))
+
+    assert response.status_code == 401
+    assert 'error="invalid_token"' in response.headers["www-authenticate"]
+    (event,) = audit_event_list
+    assert (event["event"], event["class"]) == ("token_rejected", "too_costly")
+    assert "token" not in event
+
+
+@pytest.mark.parametrize("max_blocks", [0, -1, True, 1.5, "8"])
+def test_invalid_token_max_blocks_is_refused(issuer_key_pair, max_blocks):
+    with pytest.raises(ValueError, match="max_blocks"):
+        ServerAuthorization("orders", RESOURCE_URI, AUTHORIZATION_SERVER, {
+            1: TrustedIssuer("issuer", 1, issuer_key_pair.public_key, frozenset({"orders"})),
+        }, token_max_blocks=max_blocks)
+
+
 def test_new_issuers_empty_the_token_cache(authorization, client, make_token):
     token = make_token([QUERY_POLICY])
     list_tool_names(client, token)

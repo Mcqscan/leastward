@@ -494,6 +494,28 @@ def test_trusted_issuers_refuse_other_signers(trusted_issuers, event_list):
     assert event_list[0]["class"] == rs.MALFORMED_OR_UNTRUSTED
 
 
+def test_trusted_issuers_limit_blocks(trusted_issuers, event_list):
+    transfer, _ = make_functions()
+    trusted_issuers(transfer.namespace)
+    set_trusted_issuers([rs.TrustedIssuer("trusted", 1, KEY_PAIR.public_key,
+                                          frozenset({transfer.namespace}))], max_blocks=1)
+    token = grant(transfer.allow(), private_key=KEY_PAIR.private_key, root_key_id=1)
+
+    transfer.call(token, amount=1)
+    with pytest.raises(rs.TokenError, match="too costly"):
+        transfer.call(narrow_to(token, transfer.allow()), amount=1)
+
+    assert event_list[-1]["class"] == rs.TOO_COSTLY
+
+
+@pytest.mark.parametrize("max_blocks", [0, True, "8"])
+def test_trusted_issuers_refuse_invalid_block_limit(max_blocks):
+    issuer = rs.TrustedIssuer("trusted", 1, KEY_PAIR.public_key, frozenset({"python:x"}))
+
+    with pytest.raises(ValueError, match="max_blocks"):
+        set_trusted_issuers([issuer], max_blocks=max_blocks)
+
+
 def test_trusted_issuers_refuse_other_namespaces(trusted_issuers):
     transfer, _ = make_functions()
     trusted_issuers("python:elsewhere")

@@ -61,7 +61,9 @@ Implementation details:
       token's text first. Verified tokens are kept in a process-wide
       `resource_server.TokenCache` (`set_token_cache`, on by default), so a
       text seen before has only its expiry checked; `set_trusted_issuers`
-      replaces the issuers, which empties the cache.
+      replaces the issuers, which empties the cache, and sets the most
+      blocks a token may hold (`max_blocks`, by default
+      `resource_server.DEFAULT_MAX_TOKEN_BLOCKS`).
     - methods (`WardFunction.__set_name__`, `WardFunction.__get__`): the
       instance is passed to the body but not to the check, so a token for
       `Account.transfer` allows it on every instance.
@@ -87,6 +89,7 @@ Usage tips:
 
     set_trusted_issuers([TrustedIssuer("billing", 1, public_key,
                                        frozenset({transfer.namespace}))])
+    set_trusted_issuers([...], max_blocks=8)   # tokens of at most 8 blocks
     with using(token_text):         # or a token; only tokens of `billing` pass
         transfer(amount=3)
 
@@ -161,6 +164,8 @@ _audit_settings = _make_audit_settings(DEFAULT_EMITTER_NAME, None, False, False)
 _ledger = None
 # root key id -> TrustedIssuer; None: tokens are checked as they are
 _issuer_by_key_id_dict = None
+# the block limit of verification; None: DEFAULT_MAX_TOKEN_BLOCKS
+_max_blocks = None
 # the verified tokens of `set_token_cache`; None verifies every call
 _token_cache = TokenCache()
 
@@ -423,7 +428,7 @@ class WardFunction:
         token_text = token if isinstance(token, str) else token.to_base64()
         try:
             token, issuer = rs.verify_token(token_text, issuer_by_key_id_dict, self.namespace,
-                                            cache=_token_cache)
+                                            cache=_token_cache, max_blocks=_max_blocks)
         except rs.TokenError as error:
             emitter.token_rejected(error.rejection_class, self.namespace, self.namespace,
                                    error.token)
@@ -691,7 +696,7 @@ def set_ledger(ledger):
     _ledger = ledger
 
 
-def set_trusted_issuers(issuer_list):
+def set_trusted_issuers(issuer_list, max_blocks=None):
     """Set the issuers whose tokens the decorated functions accept, for the process.
 
     Each checked call then verifies the token (a token or its text) with
@@ -710,13 +715,20 @@ def set_trusted_issuers(issuer_list):
             tokens as they are, whoever signed them (one signed in the
             process with a key of its own as well); a token's text then
             raises `TypeError`: there is no key to read it with.
+        max_blocks (int | None): Most blocks a verified token may hold,
+            the authority block included; a token past it is rejected as
+            too costly before its signature is verified. None means
+            `resource_server.DEFAULT_MAX_TOKEN_BLOCKS` (32).
 
     Raises:
-        ValueError: Two issuers have the same root key id.
+        ValueError: Two issuers have the same root key id, or `max_blocks`
+            is not a positive integer.
     """
-    global _issuer_by_key_id_dict
+    global _issuer_by_key_id_dict, _max_blocks
+    rs.check_max_blocks(max_blocks)
     if issuer_list is None:
         _issuer_by_key_id_dict = None
+        _max_blocks = None
         return
 
     issuer_by_key_id_dict = {}
@@ -725,6 +737,7 @@ def set_trusted_issuers(issuer_list):
             raise ValueError(f"two trusted issuers have root key id {issuer.root_key_id}")
         issuer_by_key_id_dict[issuer.root_key_id] = issuer
 
+    _max_blocks = max_blocks
     _issuer_by_key_id_dict = issuer_by_key_id_dict
 
 

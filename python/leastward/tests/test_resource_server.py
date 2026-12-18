@@ -219,6 +219,69 @@ def test_verify_token_rejects_expired_caveat_block(make_token, issuer_by_key_id_
         rs.verify_token(token_b64, issuer_by_key_id_dict, "orders")
 
 
+def _append_empty_blocks(token_b64, public_key, block_count):
+    """Append empty blocks to a token up to block_count blocks, as any holder can."""
+    token = Biscuit.from_base64(token_b64, public_key)
+    while token.block_count() < block_count:
+        token = token.append(BlockBuilder(""))
+    return token.to_base64()
+
+
+def test_verify_token_rejects_token_past_block_limit(make_token, issuer_by_key_id_dict,
+                                                     issuer_key_pair):
+    token_b64 = make_token([QUERY_POLICY], caveat_policy_list=[QUERY_POLICY])
+    rs.verify_token(token_b64, issuer_by_key_id_dict, "orders", max_blocks=2)
+
+    with pytest.raises(rs.TokenError, match="too costly") as error_info:
+        rs.verify_token(token_b64, issuer_by_key_id_dict, "orders", max_blocks=1)
+    # no signature is verified: nothing about the token is known
+    assert error_info.value.rejection_class == rs.TOO_COSTLY
+    assert error_info.value.token is None
+    assert error_info.value.issuer is None
+
+
+def test_verify_token_block_limit_defaults_to_32(make_token, issuer_by_key_id_dict,
+                                                 issuer_key_pair):
+    assert rs.DEFAULT_MAX_TOKEN_BLOCKS == 32
+    token_b64 = _append_empty_blocks(make_token([QUERY_POLICY]), issuer_key_pair.public_key,
+                                     rs.DEFAULT_MAX_TOKEN_BLOCKS)
+    rs.verify_token(token_b64, issuer_by_key_id_dict, "orders")
+
+    token_b64 = _append_empty_blocks(token_b64, issuer_key_pair.public_key,
+                                     rs.DEFAULT_MAX_TOKEN_BLOCKS + 1)
+    with pytest.raises(rs.TokenError, match="too costly"):
+        rs.verify_token(token_b64, issuer_by_key_id_dict, "orders")
+
+
+def test_block_limit_is_read_before_the_signature(make_token, issuer_by_key_id_dict,
+                                                  other_key_pair):
+    # signed by `other`, but claims the root key id of `issuer`
+    token_b64 = make_token([QUERY_POLICY], key_pair=other_key_pair, root_key_id=1,
+                           caveat_policy_list=[QUERY_POLICY])
+
+    with pytest.raises(rs.TokenError) as error_info:
+        rs.verify_token(token_b64, issuer_by_key_id_dict, "orders", max_blocks=1)
+    assert error_info.value.rejection_class == rs.TOO_COSTLY
+    with pytest.raises(rs.TokenError) as error_info:
+        rs.verify_token(token_b64, issuer_by_key_id_dict, "orders", max_blocks=2)
+    assert error_info.value.rejection_class == rs.MALFORMED_OR_UNTRUSTED
+
+
+def test_verify_authorization_passes_the_block_limit(make_token, issuer_by_key_id_dict):
+    token_b64 = make_token([QUERY_POLICY], caveat_policy_list=[QUERY_POLICY])
+
+    with pytest.raises(rs.TokenError, match="too costly"):
+        rs.verify_authorization([f"Bearer {token_b64}"], issuer_by_key_id_dict, "orders",
+                                max_blocks=1)
+
+
+@pytest.mark.parametrize("max_blocks", [0, -1, True, 2.0, "2"])
+def test_invalid_block_limit_is_refused(make_token, issuer_by_key_id_dict, max_blocks):
+    with pytest.raises(ValueError, match="max_blocks"):
+        rs.verify_token(make_token([QUERY_POLICY]), issuer_by_key_id_dict, "orders",
+                        max_blocks=max_blocks)
+
+
 def test_is_expired(make_token, issuer_by_key_id_dict, issuer_key_pair):
     token, _ = rs.verify_token(make_token([QUERY_POLICY], expires_at=_future()),
                                issuer_by_key_id_dict, "orders")
