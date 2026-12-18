@@ -1,0 +1,39 @@
+{
+  "name": "rejected_too_many_blocks",
+  "input": {
+    "token": "Et0ECvADCgtsdzpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2NoZW1hCgptY3A6c2VydmVyCgFzCghtY3A6dG9vbAoBdAoHbWNwOmFyZwoFY291bnQKC21jcDpsaXN0aW5nCgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgGIgkKBwiACBICEAMiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIYIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnMpEBClIKAggbEggIhwgSAwiICBIICIkIEgMIiggaOAoFCgMIiAgKBQoDGIIICgQaAggWChYiFBIFCgMIiggSBQoDGIMIEgQaAggWCgQaAggYCgQSAggBCiwKAggbEhEIiwgSB0oFCgMYjAgSAwiFCBoTCgUKAwiFCAoECgIQZAoEGgIIAgoNCgIIGxIHCI0IEgIwATIoCiYKAggbEgcIBRIDCIoIGhcKBQoDCIoICggKBiCAnLjYBgoEGgIIAjIQCg4KAggbEggIjggSAxiPCBIkCAASIHRKMaAV7Y5ohatp9WOfEFpLPWOaSsrbX7bIUxOlZbvgGkAQlTCRfHKgUJhDsdgqt9k-dTiE-QZHhrRMzpGGCvSkgzCdfEwGhIN2txb-SI5UG9Y90obYdix5gtGVQ6m9ZIIEKAEawAEKVBgDMiUKIwoCCBsSCAiECBIDCIUIGhMKBQoDCIUICgQKAhACCgQaAggDMikKJwoCCBsSIQiGCBIDGIIIEgMYgwgSEioQyluG8ZytT7caX7hwjPB55xIkCAASIF64BMN4Cw74Z4UTPAioKdLrB8U6O_J95ye3DZtK3FtLGkBhef8JkeRuz_ELXMs9ow84VjdEyUm7Dr3-Aj2qwlop7FZaEEP4YpFRCR9_uXwOG6-lWLhsJb3_HSsrrYMDZ2wIKAEawAEKVBgDMiUKIwoCCBsSCAiECBIDCIUIGhMKBQoDCIUICgQKAhACCgQaAggDMikKJwoCCBsSIQiGCBIDGIIIEgMYgwgSEioQyluG8ZytT7caX7hwjPB55xIkCAASIBjhAskZCgQ2NKJM7yikqx8gsT8s7Zft18lHys09tPlyGkCV7ruA7n48kVVb8I3p-KtAozGGvCCpqX4CpdR4H9wWHj2nxFC0EwujDmCXEi7k8-kjbGT3AAOZ1ErzSLmUawMAKAEiIgog_VKXfaTx-WKPPStRD9V2crF-qr7AM1Epn9-HD3DBe3k=",
+    "blocks": [
+      "lw:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if mcp:server($s), mcp:tool($t), ($s != \"example\" || $t != \"tool\") or mcp:arg([\"count\"], $v), $v <= 100 or mcp:listing(true);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
+      "check if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\n",
+      "check if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\n"
+    ],
+    "operation": "verify",
+    "emitter": {
+      "kind": "gateway",
+      "name": "https://mcp.example.com"
+    },
+    "time": "2026-06-01T00:00:00.123456Z",
+    "issuer_key_id": 7,
+    "server": "example",
+    "resource": "https://mcp.example.com/mcp",
+    "trusted_servers": [
+      "example"
+    ],
+    "max_blocks": 2
+  },
+  "expected": {
+    "event": {
+      "event": "token_rejected",
+      "at": "2026-06-01T00:00:00.123Z",
+      "emitter": {
+        "kind": "gateway",
+        "name": "https://mcp.example.com",
+        "profile": "0.7.10"
+      },
+      "class": "too_costly",
+      "server": "example",
+      "resource": "https://mcp.example.com/mcp"
+    }
+  },
+  "notes": "A token of 3 blocks at a gateway that accepts at most 2: too_costly, no token member, since the block count is read before the signature is verified."
+}

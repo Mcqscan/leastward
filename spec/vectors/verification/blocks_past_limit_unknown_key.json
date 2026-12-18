@@ -1,0 +1,23 @@
+{
+  "name": "blocks_past_limit_unknown_key",
+  "input": {
+    "token": "EpEDCqYCCgtsdzpjb21waWxlcgoFYWxpY2UKB2V4YW1wbGUKBHRvb2wKDm1jcDpwcm9qZWN0aW9uCgF2CgptY3A6c2NoZW1hCgF0CgxtY3A6cmVzb3VyY2UKG2h0dHBzOi8vbWNwLmV4YW1wbGUuY29tL21jcBgDIgkKBwiACBICEAMiCQoHCAoSAxiBCCIOCgwIBBIDGIIIEgMYgwgyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIYIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnMigKJgoCCBsSBwgFEgMIhwgaFwoFCgMIhwgKCAoGIICcuNgGCgQaAggCMhAKDgoCCBsSCAiICBIDGIkIEiQIABIgCuQybUYAbzaKxn5GiW49uHJZKmHEYQXoxgVJQpUXB8waQLNwWmZDa_Dspx6jL6Moza-BnfqFwN-VNPFCc8f4emwHeugdid6EI4H-0bo9cP1pHMqxISWOQV7C3EIDCCPI2AkavgEKVBgDMiUKIwoCCBsSCAiECBIDCIUIGhMKBQoDCIUICgQKAhACCgQaAggDMikKJwoCCBsSIQiGCBIDGIIIEgMYgwgSEioQyluG8ZytT7caX7hwjPB55xIkCAASILPrlQpaYrKKVTpvoAsOMZrS061Opjp6_MCsafuOZ8KqGkDUoW7seBQ-fTERGCDd52sqLAhCMdxMwVy7CCAnODWOBIvjaWWokSuD2hK_ommmyPKQ1V-0YSuwr-2tpiyU2kcHGr4BClQYAzIlCiMKAggbEggIhAgSAwiFCBoTCgUKAwiFCAoECgIQAgoEGgIIAzIpCicKAggbEiEIhggSAxiCCBIDGIMIEhIqEMpbhvGcrU-3Gl-4cIzweecSJAgAEiAKk6coiya5jKRo2byW_g6bRhu32Fb_moI-LEUTAR4zYhpA5HAfav6JqxMroWLa5mcsKJgPsoSAkNEWoAr8Fqge6vccUucWUqtkb4e2i4SzaS5xkul3R9NlGUoP707YB1PNDxq-AQpUGAMyJQojCgIIGxIICIQIEgMIhQgaEwoFCgMIhQgKBAoCEAIKBBoCCAMyKQonCgIIGxIhCIYIEgMYgggSAxiDCBISKhDKW4bxnK1PtxpfuHCM8HnnEiQIABIgW9pbLcDkMW5Ovwok0fKeshU_55npU8MzcfH-oY7KMWcaQJ6WMjo9VHwKxQF0LFo8MAmVqH2Jg2lavZCoVrPjkFv-bEgYhUQcltj12oMgGj_NQI_wFYslmIlPIUu5WoyP4goavgEKVBgDMiUKIwoCCBsSCAiECBIDCIUIGhMKBQoDCIUICgQKAhACCgQaAggDMikKJwoCCBsSIQiGCBIDGIIIEgMYgwgSEioQyluG8ZytT7caX7hwjPB55xIkCAASICCmdQ4poIrKq93jrZV7v7KBKFk0ILhPFQ1IWBOzoLAYGkDA3l2PBpwBjDOOQozby6gz0LKq4HDRyB4dLai_eEKefHEgv1nkpxYRmfhBD5Dhq5_07B-jBu9axg4COlCgg6gGIiIKIOqRxsfE72-P8D5jqUa3KFMh9l0yY8ygAToqlZfXymoM",
+    "blocks": [
+      "lw:compiler(3);\nuser(\"alice\");\nright(\"example\", \"tool\");\ncheck if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\ncheck if time($t), $t <= 2026-12-01T00:00:00Z;\ncheck if mcp:resource(\"https://mcp.example.com/mcp\");\n",
+      "check if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\n",
+      "check if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\n",
+      "check if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\n",
+      "check if mcp:projection($v), $v >= 2;\ncheck if mcp:schema(\"example\", \"tool\", hex:ca5b86f19cad4fb71a5fb8708cf079e7);\n"
+    ],
+    "operation": "verify_token",
+    "time": "2026-06-01T00:00:00Z",
+    "resource": "https://mcp.example.com/mcp",
+    "max_blocks": 4
+  },
+  "expected": {
+    "outcome": "token_error",
+    "class": "too_costly",
+    "reason": "the token's checks are too costly to evaluate; the token cannot be used"
+  },
+  "notes": "The same blocks signed with a key the resource server does not trust: still too_costly, not malformed_or_untrusted, since the block count is read before any signature."
+}
