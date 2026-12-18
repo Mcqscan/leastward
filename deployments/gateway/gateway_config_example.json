@@ -8,6 +8,7 @@
   "audit_fail_closed": false,
   "token_cache": true,
   "token_cache_size": 4194304,
+  "token_max_blocks": 32,
   "budget_ledger": {
     "type": "sqlite",
     "path": "/var/lib/gateway/budgets.sqlite3",

@@ -16,6 +16,7 @@ Implementation details:
          "audit_fail_closed": false,
          "token_cache": true,
          "token_cache_size": 4194304,
+         "token_max_blocks": 32,
          "budget_ledger": {"type": "sqlite",
                            "path": "/var/lib/gateway/budgets.sqlite3",
                            "timeout_seconds": 5,
@@ -78,6 +79,12 @@ Implementation details:
       bytes the cached tokens hold, counted decompressed (about 17 times
       that in memory). Loaded as
       `GatewayConfig.token_cache` and `GatewayConfig.token_cache_size`.
+    - `token_max_blocks` (optional positive integer, default
+      `DEFAULT_MAX_TOKEN_BLOCKS`, 32): the most blocks a token may hold,
+      the authority block included; a token past it is rejected as too
+      costly before its signature is verified (section 7.5 of the profile).
+      An issued token holds two, and each attenuation adds one. Loaded as
+      `GatewayConfig.token_max_blocks`.
     - `budget_ledger` (optional): the ledger of the tokens' budgets
       (`total_at_most`, `max_calls`; `leastward.budgets`), one for every
       server of the gateway (its keys name the server). Without it, calls
@@ -167,6 +174,7 @@ from urllib.parse import urlsplit
 from leastward.biscuit import PublicKey
 from leastward.budgets import DEFAULT_SQLITE_TIMEOUT, InMemoryLedger, SqliteLedger
 from leastward.resource_server import (
+    DEFAULT_MAX_TOKEN_BLOCKS,
     DEFAULT_TOKEN_CACHE_SIZE,
     DESCRIPTION_MAX_LENGTH,
     TrustedIssuer,
@@ -269,6 +277,7 @@ class GatewayConfig:
     budget_ledger: BudgetLedgerConfig | None = None
     token_cache: bool = True
     token_cache_size: int = DEFAULT_TOKEN_CACHE_SIZE
+    token_max_blocks: int = DEFAULT_MAX_TOKEN_BLOCKS
 
     def get_resource_uri(self, server_name):
         """Return the canonical resource URI of a server's endpoint.
@@ -309,7 +318,8 @@ def load_config(path):
         data_dict = json.load(config_file)
     _check_object(data_dict, {"public_base_url", "authorization_server", "issuers", "servers"},
                   {"authorizer_max_time_ms", "audit_fail_closed", "budget_ledger",
-                   "token_cache", "token_cache_size", *_LISTING_DEFAULT_DICT},
+                   "token_cache", "token_cache_size", "token_max_blocks",
+                   *_LISTING_DEFAULT_DICT},
                   f"{path}")
     public_base_url = _load_canonical_url(data_dict["public_base_url"], "public_base_url",
                                           f"{path}")
@@ -331,6 +341,10 @@ def load_config(path):
     if (isinstance(token_cache_size, bool) or not isinstance(token_cache_size, int)
             or token_cache_size <= 0):
         raise ConfigError(f"{path}: 'token_cache_size' must be a positive integer")
+    token_max_blocks = data_dict.get("token_max_blocks", DEFAULT_MAX_TOKEN_BLOCKS)
+    if (isinstance(token_max_blocks, bool) or not isinstance(token_max_blocks, int)
+            or token_max_blocks <= 0):
+        raise ConfigError(f"{path}: 'token_max_blocks' must be a positive integer")
     budget_ledger = None
     if "budget_ledger" in data_dict:
         budget_ledger = _load_budget_ledger(data_dict["budget_ledger"],
@@ -352,7 +366,7 @@ def load_config(path):
                          server_by_name_dict, timedelta(milliseconds=max_time_ms),
                          **listing_dict, audit_fail_closed=audit_fail_closed,
                          budget_ledger=budget_ledger, token_cache=token_cache,
-                         token_cache_size=token_cache_size)
+                         token_cache_size=token_cache_size, token_max_blocks=token_max_blocks)
 
 
 def _load_budget_ledger(entry_dict, where):
