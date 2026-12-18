@@ -116,13 +116,15 @@ PAGE_LIST = [
         split=True,
         child_list=(("API reference", "api/index.md"),),
     ),
-    Page("deployments/gateway/README.md", "gateway/index.md", "Gateway", 3, split=True),
-    Page("deployments/issuer/README.md", "issuer/index.md", "Issuer", 4, split=True),
+    Page("typescript/leastward/README.md", "typescript/index.md", "TypeScript library", 1),
+    Page("typescript/mcp/README.md", "typescript/mcp.md", "MCP middleware", 2),
+    Page("deployments/gateway/README.md", "gateway/index.md", "Gateway", 4, split=True),
+    Page("deployments/issuer/README.md", "issuer/index.md", "Issuer", 5, split=True),
     Page("integrations/README.md", "integrations/index.md", "Integrations", 1),
     Page("integrations/google_adk/README.md", "integrations/google-adk/index.md", "Google ADK", 2, split=True),
     Page("integrations/pydantic_ai/README.md", "integrations/pydantic-ai.md", "Pydantic AI", 3),
     Page("integrations/mcp_server/README.md", "integrations/mcp-server.md", "MCP server", 4),
-    Page("demo/README.md", "demo.md", "Demo", 6),
+    Page("demo/README.md", "demo.md", "Demo", 7),
     Page("benchmarks/README.md", "benchmarks/index.md", "Benchmarks", 1),
     Page("benchmarks/overhead/README.md", "benchmarks/overhead.md", "Overhead", 2),
     Page("benchmarks/agentdojo/README.md", "benchmarks/agentdojo.md", "AgentDojo", 3),
@@ -139,7 +141,7 @@ PAGE_LIST = [
     ),
     Page("spec/rationale.md", "profile/rationale.md", "Rationale", 3),
     Page("spec/CHANGELOG.md", "profile/changelog.md", "Changelog", 4),
-    Page("docs/related_work.md", "related-work.md", "Related work", 9),
+    Page("docs/related_work.md", "related-work.md", "Related work", 10),
 ]
 
 API_FOLDER = "python-library/api"
@@ -147,9 +149,10 @@ API_FOLDER = "python-library/api"
 # the folders of split files are categories too, written from their page
 CATEGORY_LIST = [
     Category(API_FOLDER, "API reference", 100),
-    Category("integrations", "Integrations", 5),
-    Category("benchmarks", "Benchmarks", 7),
-    Category("profile", "Profile", 8),
+    Category("typescript", "TypeScript library", 3),
+    Category("integrations", "Integrations", 6),
+    Category("benchmarks", "Benchmarks", 8),
+    Category("profile", "Profile", 9),
 ]
 
 # the public modules of the Python package, one API page each
