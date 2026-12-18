@@ -13,6 +13,37 @@ differently and why it matters; the commits hold the implementation details.
 
 ## [Unreleased]
 
+### rust/leastward
+
+#### Security
+
+- Verification refuses a token of more blocks than a limit, 32 by default
+  (`resource_server::DEFAULT_MAX_TOKEN_BLOCKS`), as `too_costly`, before it
+  verifies any signature; `verify_token` and `verify_authorization` take
+  the limit (`max_blocks`, None for the default). Any holder of a token,
+  an expired one too, could append blocks signed with P-384 keys up to the
+  size cap and make each verification take 0.6 s (1.2 s with a rule in the
+  last block); signatures are verified before any other limit applies.
+
+### python/leastward
+
+#### Security
+
+- `resource_server.verify_token` and `verify_authorization` take
+  `max_blocks` (default `DEFAULT_MAX_TOKEN_BLOCKS`, 32): a token of more
+  blocks is a `TokenError` of class `too_costly`, carrying no token, since
+  no signature is verified. The token cache keys entries by the limit too.
+  The embedded server takes `token_max_blocks`, and
+  `functions.set_trusted_issuers` takes `max_blocks`.
+
+### deployments/gateway
+
+#### Security
+
+- `token_max_blocks` (optional, default 32) is the most blocks a token may
+  hold; a token past it gets 401 as too costly, before its signature is
+  verified.
+
 ### Repository
 
 #### Added
