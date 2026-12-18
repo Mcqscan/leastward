@@ -44,6 +44,23 @@ differently and why it matters; the commits hold the implementation details.
   tokens, and the `block_appended` event. It passes the profile's vectors of
   compilation and decompilation, and those of refusals of caveat blocks.
 
+### typescript/mcp
+
+#### Added
+
+- `@leastward/mcp`, the embedded mode for servers built with the MCP
+  TypeScript SDK v2, as the Python package's `mcp_server` is for the MCP
+  Python SDK: a `ServerAuthorization` wraps the SDK's `createMcpHandler`,
+  publishes the protected resource metadata, verifies every request's token
+  (401 with the reason), refuses bodies the profile refuses before the SDK
+  reads them, lists only the tools the token allows with its constraints
+  shown, decides each call on its arguments as received before the tool
+  runs, refuses other methods and 2025 revisions, and emits the audit
+  events. Tool handlers read the verified token with `getVerifiedToken`.
+  `@leastward/mcp/node` serves it on Node and refuses several
+  `Authorization` headers, which Node would reduce to the first. Budgeted
+  tools are refused: the package keeps no ledger.
+
 ### Repository
 
 #### Added
