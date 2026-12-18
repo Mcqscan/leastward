@@ -1,7 +1,8 @@
 //! What a holder does with a token (profile chapters 5, 6, 8 and 11): read
 //! policies in their JSON form, compile them into a caveat block for its
 //! tools' schemas, append it, read a token's blocks back as statements and
-//! recognized checks, and list the arguments a policy can constrain.
+//! recognized checks, write argument paths as refusals do, and list the
+//! arguments a policy can constrain.
 //!
 //! Policies, schemas and tools cross as JSON text; what the core returns as
 //! data crosses as JavaScript values (`json_text::to_js`). Expiry dates are
@@ -11,12 +12,16 @@ use biscuit_auth::builder::BlockBuilder;
 use js_sys::{Array, JsString, Object, Uint8Array};
 use leastward::date::DateTime;
 use leastward::model::{self, ToolPolicy};
-use leastward::{compiler, decompiler, json_form};
+use leastward::schema::PathStep;
+use leastward::{compiler, decompiler, json_form, messages};
 use wasm_bindgen::prelude::*;
 
 use crate::errors::{biscuit_error, policy_error, type_error};
 use crate::json_text::{path_value, read_tool_schema_list, read_value, set_member, to_js};
 use crate::token::WasmBiscuit;
+
+/// The largest index a JavaScript number holds exactly, 2^53 - 1.
+const MAX_INDEX: f64 = 9_007_199_254_740_991.0;
 
 /// A caveat block, compiled and not yet appended.
 #[wasm_bindgen(js_name = BlockBuilder)]
@@ -37,7 +42,7 @@ pub(crate) fn read_policy_list(policies_json: &str) -> Result<Vec<ToolPolicy>, J
 }
 
 /// An instant of milliseconds from the epoch, as the compiler takes it.
-fn read_date_time(milliseconds: f64) -> Result<DateTime, JsValue> {
+pub(crate) fn read_date_time(milliseconds: f64) -> Result<DateTime, JsValue> {
     if !milliseconds.is_finite() {
         return Err(type_error("expiresAt must be a valid date"));
     }
@@ -93,6 +98,13 @@ pub fn get_block_statement_list(token: &WasmBiscuit) -> Result<Array, JsValue> {
                 .collect::<Array>()
         })
         .collect())
+}
+
+/// The statements of one block's Datalog, as Biscuit prints it (section
+/// 8.1).
+#[wasm_bindgen]
+pub fn get_statement_list(source: &str) -> Vec<String> {
+    decompiler::get_statement_list(source)
 }
 
 /// What a statement the compiler writes means (section 8.3), null for a
@@ -163,4 +175,26 @@ pub fn get_argument_list(schema_json: &str) -> Result<Array, JsValue> {
         .iter()
         .map(to_js)
         .collect())
+}
+
+/// An argument path as refusals write it (`to`, `filters.max_price`,
+/// `to[1]`): member names and array indices.
+#[wasm_bindgen]
+pub fn format_path(path: Vec<JsValue>) -> Result<String, JsValue> {
+    let step_list = path
+        .iter()
+        .map(|step| {
+            if let Some(key) = step.as_string() {
+                return Ok(PathStep::Key(key));
+            }
+
+            match step.as_f64() {
+                Some(index) if index >= 0.0 && index.fract() == 0.0 && index <= MAX_INDEX => {
+                    Ok(PathStep::Index(index as u64))
+                }
+                _ => Err(type_error("a path step is a member name or an array index")),
+            }
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(messages::format_path(&step_list))
 }

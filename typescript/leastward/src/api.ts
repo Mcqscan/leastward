@@ -1,8 +1,8 @@
 /**
  * The package's API, the same from every entry point: the key and token
  * types, what a resource server asks of a token, what a holder does with
- * one, the compressed form of tokens, the audit events, the errors and
- * JSON text.
+ * one, the grant block an issuer signs, the compressed form of tokens, the
+ * audit events, the errors and JSON text.
  *
  * @module
  */
@@ -10,10 +10,13 @@
 export {
   type Algorithm,
   Biscuit,
+  BiscuitBuilder,
   BlockBuilder,
+  Check,
   KeyPair,
   PrivateKey,
   PublicKey,
+  UnverifiedBiscuit,
 } from "./biscuit.ts";
 export * from "./audit.ts";
 export { compressToken, decompressToken } from "./compression.ts";
@@ -22,12 +25,15 @@ export * from "./errors.ts";
 export {
   type CompileOptions,
   compileCaveatBlock,
+  formatPath,
   getArgumentList,
   getBlockStatementList,
+  getStatementList,
   readToolPolicies,
   recognizeCheck,
   type RecognizeOptions,
 } from "./holder.ts";
+export { compileGrantBlock, getResourceCheck, type GrantOptions } from "./issuer.ts";
 export { JsonText, MAX_DEPTH, NotJsonError, toJsonText } from "./json.ts";
 // the policy types but their `ArgumentPath`, non-empty: `types.ts` exports
 // the one of decisions, which may be empty (the arguments themselves)

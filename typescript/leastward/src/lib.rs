@@ -10,12 +10,12 @@
 //! (arguments, policies, i64 amounts) cross as JSON text or `bigint`, never
 //! as JavaScript numbers.
 //!
-//! Modules: `keys` the key types, `token` the token type, `json_text` JSON
+//! Modules: `keys` the key types, `token` the token types, `json_text` JSON
 //! text both ways, `errors` the thrown objects, `resource_server` token
 //! verification, listing and call decisions, `holder` the compilation of
-//! caveat blocks and their reading back, `compression` the compressed text
-//! form of tokens, `audit` the audit events of a resource server and a
-//! holder (profile chapter 10).
+//! caveat blocks and their reading back, `issuer` the compilation of grant
+//! blocks, `compression` the compressed text form of tokens, `audit` the
+//! audit events of a resource server and a holder (profile chapter 10).
 
 use wasm_bindgen::prelude::*;
 
@@ -23,6 +23,7 @@ pub mod audit;
 pub mod compression;
 pub mod errors;
 pub mod holder;
+pub mod issuer;
 pub mod json_text;
 pub mod keys;
 pub mod resource_server;

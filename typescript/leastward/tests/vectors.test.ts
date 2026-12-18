@@ -8,16 +8,16 @@
  * Python runner checks it. The others (`normalization`, `projection`,
  * `authorization`) call operations the package does not export; the Rust
  * runner, built for wasm32 and run under Node, checks the core on them, and
- * on the parts skipped here: the grant blocks of `compilation` and
- * `rejection` (an issuer's compilation, with the `resource` stage), the
- * `rejection` case of a naive expiry (a `Date` is always an instant), and
- * the `audit` cases of `issue` (an issuer's event).
+ * on the parts skipped here: the `rejection` case of a naive expiry (a
+ * `Date` is always an instant), and the `audit` cases of `issue` (an
+ * issuer's event).
  *
- * A caveat block of `compilation` is appended to a token of one block, as
- * its index is then 1: the Python runner's token has an empty authority
- * block, which the package cannot sign (no issuer side); this runner takes
- * the token of `authorization/without_compiler`. The appended block prints
- * the same whatever the authority block holds.
+ * A grant block of `compilation` is signed with the test key. A caveat
+ * block is appended to a token of one block, as its index is then 1: the
+ * Python runner's token has an empty authority block, which the package
+ * does not write (its only authority block is the grant block); this runner
+ * takes the token of `authorization/without_compiler`. The appended block
+ * prints the same whatever the authority block holds.
  *
  * Arguments, policies and schemas are read with their numbers as `JsonText`
  * of their source, so that the core reads the digits the vector holds, as
@@ -43,12 +43,14 @@ import {
   CallDecision,
   CallDeniedError,
   compileCaveatBlock,
+  compileGrantBlock,
   decideCall,
   decompressToken,
   type Emitter,
   getBlockStatementList,
   getBudgetDenial,
   getListedToolSet,
+  getResourceCheck,
   getUser,
   hasCatalogAccess,
   hasCatalogIndexAccess,
@@ -57,6 +59,7 @@ import {
   JsonText,
   type ListingOptions,
   PolicyError,
+  PrivateKey,
   PublicKey,
   readToolCall,
   readToolPolicies,
@@ -93,6 +96,7 @@ function bytesToHex(bytes: Uint8Array): string {
 
 const keys = JSON.parse(readFileSync(new URL("keys.json", VECTOR_DIR), "utf8")) as Input;
 const PUBLIC_KEY = PublicKey.fromBytes(hexToBytes(keys.public_key), "ed25519");
+const PRIVATE_KEY = PrivateKey.fromBytes(hexToBytes(keys.private_key), "ed25519");
 
 /** JSON.parse, integers past 2^53 as bigint. */
 function parseWithBigint(text: string): Input {
@@ -382,14 +386,29 @@ function isAware(text: string): boolean {
   return /(Z|[+-]\d{2}:\d{2})$/i.test(text);
 }
 
-/** Appends the caveat block of a `compilation` or `rejection` input to `PARENT_TOKEN`. */
-function compileBlock(testCase: Case): Biscuit {
+/**
+ * The token holding the compiled block of a `compilation` or `rejection`
+ * input, and the block's index: a grant block signed with the test key (with
+ * the audience check when `resource` is set), or a caveat block appended to
+ * `PARENT_TOKEN`.
+ */
+function compileBlock(testCase: Case): [Biscuit, number] {
   const { input, exact } = testCase;
+  const expiry = "expires_at" in input ? { expiresAt: parseTime(input.expires_at) } : {};
+  if (input.block === "grant") {
+    const builder = compileGrantBlock(exact.policies, exact.schemas,
+      { ...expiry, ...(input.user === undefined ? {} : { user: input.user }) });
+    if (input.resource !== undefined && input.resource !== null) {
+      builder.addCheck(getResourceCheck(input.resource));
+    }
+    return [builder.build(PRIVATE_KEY), 0];
+  }
+
   const block = compileCaveatBlock(exact.policies, exact.schemas, {
-    ...("expires_at" in input ? { expiresAt: parseTime(input.expires_at) } : {}),
+    ...expiry,
     ...(input.block_index === null ? {} : { blockIndex: 1 }),
   });
-  return PARENT_TOKEN.append(block);
+  return [PARENT_TOKEN.append(block), 1];
 }
 
 /** What recognizeCheck read, as the vectors write it: the members that are set. */
@@ -418,16 +437,15 @@ function getRecognizedJson(recognized: RecognizedCheck | null): Input | null {
 
 describe("compilation", () => {
   for (const testCase of loadCaseList("compilation")) {
-    const skip = testCase.input.block === "grant" ? "a grant block, not exported" : false;
-    it(testCase.name, { skip }, () => {
+    it(testCase.name, () => {
       const { expected, exact } = testCase;
-      const token = compileBlock(testCase);
-      assert.equal(token.blockCount(), 2);
-      assert.equal(token.blockSource(1), expected.block_source);
+      const [token, index] = compileBlock(testCase);
+      assert.equal(token.blockCount(), index + 1);
+      assert.equal(token.blockSource(index), expected.block_source);
 
-      const statementList = getBlockStatementList(token)[1] ?? [];
-      const recognizedList = statementList.map((statement) =>
-        getRecognizedJson(recognizeCheck(statement, { schemas: exact.schemas, blockIndex: 1 })));
+      const statementList = getBlockStatementList(token)[index] ?? [];
+      const recognizedList = statementList.map((statement) => getRecognizedJson(
+        recognizeCheck(statement, { schemas: exact.schemas, blockIndex: index })));
       assert.deepStrictEqual(recognizedList, expected.recognized);
     });
   }
@@ -436,16 +454,17 @@ describe("compilation", () => {
 describe("rejection", () => {
   for (const testCase of loadCaseList("rejection")) {
     const { input } = testCase;
-    let skip: string | false = false;
-    if (input.block === "grant") {
-      skip = "a grant block, not exported";
-    } else if ("expires_at" in input && !isAware(input.expires_at)) {
-      skip = "a naive date-time, which a Date cannot hold";
-    }
+    const skip = "expires_at" in input && !isAware(input.expires_at)
+      ? "a naive date-time, which a Date cannot hold"
+      : false;
     it(testCase.name, { skip }, () => {
       let stage = "policy";
       try {
         readToolPolicies(testCase.exact.policies);
+        stage = "resource";
+        if (input.resource !== undefined && input.resource !== null) {
+          getResourceCheck(input.resource);
+        }
         stage = "compile";
         compileBlock(testCase);
       } catch (error) {
