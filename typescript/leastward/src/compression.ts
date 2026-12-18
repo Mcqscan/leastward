@@ -24,7 +24,7 @@ export function compressToken(token: wasm.Biscuit): string {
  * when it starts with `leastward-deflate-<version>.`, base64-decoded
  * otherwise. Verify it with `Biscuit.fromBytes(data, rootKey)`.
  *
- * @throws {TokenCompressionError} The text does not decode, or
+ * @throws {@link TokenCompressionError} The text does not decode, or
  *   decompresses past 128 KiB.
  */
 export function decompressToken(text: string): Uint8Array {

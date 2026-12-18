@@ -1,11 +1,13 @@
-# Checks of the TypeScript package (typescript/leastward: the core compiled
-# to WebAssembly, a pnpm workspace at typescript/):
+# Checks of the TypeScript packages (typescript/leastward: the core compiled
+# to WebAssembly; typescript/mcp: the middleware for the MCP TypeScript SDK; a
+# pnpm workspace at typescript/):
 # - the core on wasm32-unknown-unknown: clippy, and the Rust vectors runner
 #   built for it and run under Node (wasm-bindgen-test-runner);
 # - the package: built from the lock files (the WebAssembly module in its
 #   release profile, then tsc), the policy types checked against the core's
 #   JSON Schema, the type check, then the TypeScript vectors runner, which
-#   goes through the package's API.
+#   goes through the package's API;
+# - the middleware: its type check and its tests, on the package built above.
 # The native Rust checks of the binding crate run in rust_checks.yaml.
 # It runs on pull requests and pushes to main that change the TypeScript
 # packages, the core, the vectors, the Cargo workspace or this workflow, and
@@ -85,4 +87,12 @@ jobs:
       - name: TypeScript vectors
         if: ${{ !cancelled() }}
         working-directory: typescript/leastward
+        run: pnpm test
+      - name: Middleware type check
+        if: ${{ !cancelled() }}
+        working-directory: typescript/mcp
+        run: pnpm check
+      - name: Middleware tests
+        if: ${{ !cancelled() }}
+        working-directory: typescript/mcp
         run: pnpm test

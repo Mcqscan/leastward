@@ -149,7 +149,7 @@ function buildIssuerList(issuerList: readonly TrustedIssuer[]): wasm.IssuerList 
  * The text is plain (URL-safe base64) or compressed; the issuer is the one
  * whose `rootKeyId` the token names.
  *
- * @throws {TokenError} The token is malformed, not signed by a trusted
+ * @throws {@link TokenError} The token is malformed, not signed by a trusted
  *   issuer, too costly, holds a block that is not compiler output, is
  *   expired, bound to another endpoint, compiled by an outdated compiler,
  *   or its issuer is not trusted for `server`.
@@ -179,8 +179,8 @@ export function verifyToken(
  * Verifies the token of a request's `Authorization` headers: exactly one,
  * `Bearer <token>`.
  *
- * @throws {MissingTokenError} No `Authorization` header.
- * @throws {TokenError} As `verifyToken`, or a header that is not one Bearer token.
+ * @throws {@link MissingTokenError} No `Authorization` header.
+ * @throws {@link TokenError} As `verifyToken`, or a header that is not one Bearer token.
  */
 export function verifyAuthorization(
   authorizationList: readonly string[],
@@ -240,9 +240,9 @@ function schemasText(
 /**
  * The tools the token lists, of the server's tools (name to `inputSchema`).
  *
- * @throws {TokenError} The token expired, is bound to another endpoint, or
+ * @throws {@link TokenError} The token expired, is bound to another endpoint, or
  *   its listing reached the step limit.
- * @throws {ServerBusyError} The listing stopped at the time limit.
+ * @throws {@link ServerBusyError} The listing stopped at the time limit.
  */
 export function getListedToolSet(
   token: wasm.Biscuit,
@@ -304,10 +304,10 @@ function argumentsText(args: unknown): string | null {
  * @returns Allowed (with the budgets to spend when `ledger`), or the cause
  *   and reason of the denial. Cause `limit` is no decision on the token or
  *   the call: the host is busy, answer a transient server error.
- * @throws {TokenError} The token expired, is bound to another endpoint, or
+ * @throws {@link TokenError} The token expired, is bound to another endpoint, or
  *   its listing reached the step limit.
- * @throws {ServerBusyError} A query of the token stopped at the time limit.
- * @throws {InvalidRequestError} Arguments with two members of one name, or
+ * @throws {@link ServerBusyError} A query of the token stopped at the time limit.
+ * @throws {@link InvalidRequestError} Arguments with two members of one name, or
  *   nested too deep.
  */
 export function decideCall(
@@ -357,9 +357,9 @@ export function decideCall(
  * Authorizes one call of a listed tool against a verified token.
  *
  * @returns With a ledger, the budgets the allowed call spends.
- * @throws {CallDeniedError} The token does not allow the call; the message
+ * @throws {@link CallDeniedError} The token does not allow the call; the message
  *   is the reason for the agent.
- * @throws {TokenError} The token expired or is bound to another endpoint.
+ * @throws {@link TokenError} The token expired or is bound to another endpoint.
  */
 export function authorizeCall(
   token: wasm.Biscuit,
@@ -457,7 +457,7 @@ export interface ToolCallRequest {
  * 4.6): two members of one name, nesting past the limit and lone surrogates
  * refuse it, so that the authorizer and the tool read the same call.
  *
- * @throws {InvalidRequestError} The body is not JSON (`parse_error`), or
+ * @throws {@link InvalidRequestError} The body is not JSON (`parse_error`), or
  *   is refused (`duplicate_name`, `too_deep`, `surrogate`), or its
  *   `tools/call` params are not a name and an arguments object
  *   (`invalid_params`).

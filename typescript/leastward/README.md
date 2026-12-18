@@ -71,6 +71,9 @@ if (!decision.isAllowed) {
 
 `getListedToolSet` and `annotateToolList` answer `tools/list`: the tools the
 token allows, with its constraints added to their descriptions and schemas.
+An MCP server built with the MCP TypeScript SDK gets the whole of it, token,
+listing, calls and audit events, from
+[`@leastward/mcp`](https://github.com/Mcqscan/leastward/blob/main/typescript/mcp/README.md).
 `buildCallDecided`, `buildListingServed`, `buildTokenRejected` and
 `buildRequestRejected` write the audit events as JSON text.
 

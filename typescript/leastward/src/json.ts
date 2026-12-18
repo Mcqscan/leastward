@@ -130,8 +130,8 @@ function write(value: unknown, depth: number, output: string[]): void {
  * as a number out of range), `bigint` as its exact digits, and `JsonText`
  * as it is.
  *
- * @throws {NotJsonError} The value holds something JSON has no type for.
- * @throws {InvalidRequestError} Nested deeper than `MAX_DEPTH` (`too_deep`).
+ * @throws {@link NotJsonError} The value holds something JSON has no type for.
+ * @throws {@link InvalidRequestError} Nested deeper than `MAX_DEPTH` (`too_deep`).
  */
 export function toJsonText(value: unknown): string {
   const output: string[] = [];
