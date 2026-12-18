@@ -10,10 +10,10 @@
 //! limit), `schema` (a tool schema that cannot be hashed), `biscuit` (a query
 //! of the token failed), `policy` (a policy refused by the JSON form or the
 //! compiler: `code`), `compression` (a token's text that does not decode),
-//! `type` (a value that is not what the export takes).
+//! `type` (a value that is not what the export takes; a `TypeError`).
 
 use biscuit_auth::error::Token;
-use js_sys::{Error, Reflect};
+use js_sys::{Error, Reflect, TypeError};
 use leastward::compression::TokenCompressionError;
 use leastward::errors::{InvalidRequestError, PolicyError};
 use leastward::resource_server::{self as rs, CallDecision, ResourceError, TokenError};
@@ -32,6 +32,13 @@ impl ErrorObject {
         object.set("kind", kind)
     }
 
+    /// A `TypeError`, which the methods of the key and token classes throw
+    /// as it is.
+    pub fn new_type_error(message: &str) -> Self {
+        let error: Error = TypeError::new(message).into();
+        ErrorObject(error).set("kind", "type")
+    }
+
     pub fn set(self, key: &str, value: impl Into<JsValue>) -> Self {
         // setting a member of a fresh Error object cannot fail
         let _ = Reflect::set(&self.0, &JsValue::from_str(key), &value.into());
@@ -47,7 +54,7 @@ impl From<ErrorObject> for JsValue {
 
 /// A `type` error: a parameter the export cannot read.
 pub fn type_error(message: impl AsRef<str>) -> JsValue {
-    ErrorObject::new("type", message.as_ref()).into()
+    ErrorObject::new_type_error(message.as_ref()).into()
 }
 
 pub fn biscuit_error(error: Token) -> JsValue {

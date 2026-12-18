@@ -7,7 +7,15 @@
 #   release profile, then tsc), the policy types checked against the core's
 #   JSON Schema, the type check, then the TypeScript vectors runner, which
 #   goes through the package's API;
-# - the middleware: its type check and its tests, on the package built above.
+# - the middleware: its type check and its tests, on the package built above;
+# - the runtimes: both packages packed (pnpm pack) in the job above, then
+#   installed from their tarballs in typescript/smoke and run there, one job
+#   per runtime: Node, Deno, Bun, Chromium (Playwright, on a Vite build) and
+#   workerd (wrangler's local dev server). Each verifies a token, decides a
+#   call, appends a block and serves tools/list and tools/call through the
+#   middleware; what breaks there is packaging (exports conditions, files,
+#   how each runtime loads the WebAssembly module). The runtimes are pinned
+#   in typescript/smoke/pnpm-lock.yaml.
 # The native Rust checks of the binding crate run in rust_checks.yaml.
 # It runs on pull requests and pushes to main that change the TypeScript
 # packages, the core, the vectors, the Cargo workspace or this workflow, and
@@ -96,3 +104,55 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: typescript/mcp
         run: pnpm test
+      - name: Pack
+        run: |
+          (cd mcp && pnpm build)
+          bash smoke/scripts/pack.sh
+        working-directory: typescript
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: packed
+          path: typescript/smoke/packed/*.tgz
+          if-no-files-found: error
+          retention-days: 3
+
+  runtimes:
+    name: runtime (${{ matrix.runtime }})
+    needs: typescript
+    strategy:
+      fail-fast: false
+      matrix:
+        runtime: [node, deno, bun, browser, workerd]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: typescript/smoke
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: 22
+      - name: Install pnpm
+        run: npm install --global pnpm@11.1.1  # zizmor: ignore[adhoc-packages] pinned version
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: packed
+          path: typescript/smoke/packed
+      - name: Install the packed packages
+        run: |
+          bash scripts/pack.sh --unpack-only
+          pnpm install --frozen-lockfile
+      - name: Type check
+        if: ${{ matrix.runtime == 'node' }}
+        run: pnpm check
+      - name: Install Chromium
+        if: ${{ matrix.runtime == 'browser' }}
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Smoke test
+        env:
+          RUNTIME: ${{ matrix.runtime }}
+          WRANGLER_SEND_METRICS: "false"
+        run: pnpm run "$RUNTIME"

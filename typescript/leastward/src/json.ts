@@ -47,6 +47,11 @@ function numberText(value: number): string {
   if (Object.is(value, -0)) {
     return "-0.0";
   }
+  // String(2 ** 60) is "1152921504606847000", integer text the core reads
+  // as another integer than the number's: past 2^53, the exact digits
+  if (Number.isInteger(value) && !Number.isSafeInteger(value) && Math.abs(value) < 1e21) {
+    return BigInt(value).toString();
+  }
   return String(value);
 }
 
@@ -126,9 +131,9 @@ function write(value: unknown, depth: number, output: string[]): void {
 /**
  * The JSON text of a value: plain objects (members in their order, those
  * set to `undefined` left out), arrays, strings, booleans, `null`, numbers
- * as their shortest text (integers within 2^53 as integers, infinite and NaN
- * as a number out of range), `bigint` as its exact digits, and `JsonText`
- * as it is.
+ * as their shortest text (integers as integers, those past 2^53 with the
+ * digits of the integer the number holds; infinite and NaN as a number out
+ * of range), `bigint` as its exact digits, and `JsonText` as it is.
  *
  * @throws {@link NotJsonError} The value holds something JSON has no type for.
  * @throws {@link InvalidRequestError} Nested deeper than `MAX_DEPTH` (`too_deep`).

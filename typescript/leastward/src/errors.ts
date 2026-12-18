@@ -130,7 +130,7 @@ export class ServerBusyError extends Error {
   override name = "ServerBusyError";
 }
 
-/** A query of a token failed in Biscuit. */
+/** Biscuit failed: a query of a token, its serialization, an appended block. */
 export class BiscuitError extends Error {
   override name = "BiscuitError";
 }

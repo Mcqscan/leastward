@@ -1,0 +1,7 @@
+// The smoke test's Worker (worker.ts), run by `wrangler dev` only, never
+// deployed.
+{
+  "name": "leastward-smoke",
+  "main": "worker.ts",
+  "compatibility_date": "2026-12-01"
+}

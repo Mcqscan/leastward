@@ -3,7 +3,10 @@
 # its timer, as .github/workflows/long_properties.yaml runs it nightly on
 # GitHub: the property tests of python/leastward with 10 000 examples each
 # (HYPOTHESIS_PROFILE=long) and the differential tests, the rest of its suite,
-# then each fuzz target of the Rust core (rust/leastward/fuzz) for 15 minutes
+# the property tests of typescript/leastward with 10 000 runs each
+# (PROPERTY_RUNS, on its WebAssembly module in its release profile; needs
+# Node, pnpm, the wasm32-unknown-unknown target and wasm-bindgen-cli), then
+# each fuzz target of the Rust core (rust/leastward/fuzz) for 15 minutes
 # with cargo-fuzz on the nightly toolchain, from corpora seeded with the
 # vectors.
 #
@@ -43,7 +46,7 @@ set -uo pipefail
 
 # what the tests cover, as in long_properties.yaml
 PATH_LIST=(python/leastward rust Cargo.toml Cargo.lock spec/vectors spec/compression
-           uv.lock pyproject.toml)
+           uv.lock pyproject.toml typescript/leastward typescript/pnpm-lock.yaml)
 FUZZ_SECONDS=900
 UNIT=leastward-long-tests
 
@@ -206,6 +209,13 @@ done
 
 run_step rest_of_suite "$library" \
     uv run pytest -v -m "$all" --ignore-glob "tests/test_properties_*.py"
+
+typescript=$WORKTREE/typescript/leastward
+if run_step typescript_build "$typescript" \
+        bash -c "pnpm install --frozen-lockfile && pnpm build:wasm"; then
+    run_step typescript_properties "$typescript" env PROPERTY_RUNS=10000 \
+        node --test --disable-warning=ExperimentalWarning tests/properties.test.ts
+fi
 
 core=$WORKTREE/rust/leastward
 run_step seed_corpus "$core" python3 fuzz/seed_corpus.py

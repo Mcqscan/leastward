@@ -128,7 +128,8 @@ received, and `decideCall` accepts it as the arguments. `readToolCall` also
 refuses bodies with two members of one name or lone surrogates, which
 parsers read differently (`InvalidRequestError`). Values built in JavaScript
 can carry large integers as `bigint`, and policies and checks read back
-carry integers past 2^53 as `bigint` too.
+carry integers past 2^53 as `bigint` too. A `number` past 2^53 is read as
+the integer it holds (`2 ** 60` as 1152921504606846976).
 
 ### Time
 
@@ -159,8 +160,17 @@ and pnpm. From `typescript/`:
 pnpm install
 cd leastward
 pnpm build        # the WebAssembly module (release profile), then tsc
-pnpm test         # the profile's vectors and the package's tests
+pnpm test         # the profile's vectors, the package's tests and its property tests
 ```
+
+The property tests (`tests/properties.test.ts`, fast-check) run 100 times
+each; `PROPERTY_RUNS=10000` runs them as the nightly long run does.
+
+`typescript/smoke` runs the packed packages in each runtime: from there,
+once both packages are built, `pnpm run pack` packs and unpacks them,
+`pnpm install` installs them with the runtimes, then `pnpm node`, `pnpm
+deno`, `pnpm bun`, `pnpm browser` (after `pnpm exec playwright install
+chromium`) and `pnpm workerd` each run the smoke test.
 
 `pnpm build:wasm:dev` builds the module quicker, unoptimized, for the tests.
 `pnpm generate:types` rewrites `src/policy.ts` from the core's JSON Schema of
