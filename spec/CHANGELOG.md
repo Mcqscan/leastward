@@ -10,7 +10,7 @@ Verification bounds the number of blocks of a token, before any signature is ver
 - `emitter.profile` of audit events is `"0.7.10"`.
 - **Vectors**: 793 cases (`verification` 70, `audit` 53, the others unchanged); `vectors/VERSION` 0.7.10. New input `max_blocks` (section 1.4). Added: `verification/blocks_at_limit`, `verification/blocks_past_limit`, `verification/blocks_past_limit_unknown_key` (the count read before the signature), `audit/rejected_too_many_blocks`. The 50 earlier `audit` cases that expect an event change with `emitter.profile`.
 
-## 0.7.9 (in progress)
+## 0.7.9 (2026-12-16)
 
 Tokens are bounded before any authorizer is built on them: in size, in symbols, without rules, and made of compiler output only; calls are priced against the token's pattern checks; the time limit is a transient error, no longer a refusal. No compiled text, compiler, projection or compressed form changes; every compiled token is accepted.
 

@@ -35,6 +35,9 @@ repository admins create `v*` tags.
    - In [`CHANGELOG.md`](CHANGELOG.md), move the entries of Unreleased into
      `## [<version>] - <date>` (the day of the tag), opening with the profile version it
      implements, and update the links at the bottom.
+   - In [`spec/CHANGELOG.md`](spec/CHANGELOG.md), if the section of that profile version
+     still reads `(in progress)`, replace it with the day the version's last change
+     reached `main`.
    - Update the version in the root README's "Status" section.
 
 2. **Dry runs, when the packaging changed** since the last release. The Python
