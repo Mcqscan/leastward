@@ -1,0 +1,32 @@
+{
+  "name": "leastward-smoke-tests",
+  "private": true,
+  "description": "Smoke tests of the packed TypeScript packages in Node, Deno, Bun, Chromium and workerd",
+  "type": "module",
+  "engines": {
+    "node": ">=22.19"
+  },
+  "scripts": {
+    "pack": "bash scripts/pack.sh",
+    "check": "tsc --noEmit",
+    "node": "node run.ts",
+    "deno": "deno run --allow-read --allow-net=127.0.0.1 run.ts",
+    "bun": "bun run.ts",
+    "browser": "node scripts/browser.ts",
+    "workerd": "node scripts/workerd.ts"
+  },
+  "devDependencies": {
+    "@leastward/core": "link:packed/core",
+    "@leastward/mcp": "link:packed/mcp",
+    "@modelcontextprotocol/client": "2.6.0",
+    "@modelcontextprotocol/node": "2.1.3",
+    "@modelcontextprotocol/server": "2.6.0",
+    "@types/node": "^22.20.5",
+    "bun": "1.4.5",
+    "deno": "2.9.9",
+    "playwright": "1.66.1",
+    "typescript": "~5.8.3",
+    "vite": "8.4.4",
+    "wrangler": "4.176.0"
+  }
+}

@@ -7,12 +7,14 @@
 #   repository's own packages are left out of the export (they are not on
 #   PyPI). The benchmarks (benchmarks/*) are not audited: research tooling
 #   run on developers' machines, never shipped.
-# - pnpm audit, on the consent page (deployments/issuer/studio/frontend)
-#   and the TypeScript packages (typescript), one job per lock file, dev
-#   dependencies included: the consent page ships only React and the
-#   packages nothing from npm, but the dev tools (Vite, TypeScript, ESLint,
-#   json-schema-to-typescript) run on developers' machines, in CI and in the
-#   issuer image build. It reads the lock file only (no install).
+# - pnpm audit, on the consent page (deployments/issuer/studio/frontend),
+#   the TypeScript packages (typescript) and their smoke tests
+#   (typescript/smoke: the runtimes, Vite, wrangler, Playwright), one job
+#   per lock file, dev dependencies included: the consent page ships only
+#   React and the packages nothing from npm, but the dev tools (Vite,
+#   TypeScript, ESLint, json-schema-to-typescript) run on developers'
+#   machines, in CI and in the issuer image build. It reads the lock file
+#   only (no install).
 # - cargo deny, on the Cargo workspace (Cargo.lock: the Rust core and the
 #   Python binding crate; configuration in deny.toml): RustSec advisories,
 #   licences, sources, and banned crates (C zlib, which the compressed form
@@ -106,6 +108,8 @@ jobs:
             project: deployments/issuer/studio/frontend
           - name: TypeScript packages
             project: typescript
+          - name: TypeScript smoke tests
+            project: typescript/smoke
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
