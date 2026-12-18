@@ -1,7 +1,8 @@
 /**
  * The errors of the package, the classes of the Python binding's
  * exceptions: a token the resource server does not accept, a refused
- * call, a request that cannot be read safely, a busy host.
+ * call, a request that cannot be read safely, a busy host, a policy that
+ * does not compile, a token's text that does not decode.
  *
  * @module
  */
@@ -137,4 +138,50 @@ export class BiscuitError extends Error {
 /** A tool schema cannot be hashed (a string holds a lone surrogate). */
 export class SchemaError extends Error {
   override name = "SchemaError";
+}
+
+/** Why a policy is refused (profile section 5.7). */
+export type PolicyCode =
+  | "json_form"
+  | "invalid_parameter"
+  | "parameter_rule"
+  | "parameter_grammar"
+  | "no_schema"
+  | "unknown_path"
+  | "untyped_argument"
+  | "not_scalar"
+  | "wrong_type"
+  | "no_bounds"
+  | "empty_range"
+  | "sub_second_date_time"
+  | "unprojectable_value"
+  | "budget_path"
+  | "duplicate_budget"
+  | "cost_limit"
+  | "empty_block"
+  | "bad_expiry"
+  | "block_index";
+
+/**
+ * A policy refused by its JSON form or by the compiler; the message is
+ * short enough to give back to the model that wrote the policy.
+ */
+export class PolicyError extends Error {
+  override name = "PolicyError";
+
+  readonly code: PolicyCode;
+
+  constructor(message: string, code: PolicyCode) {
+    super(message);
+    this.code = code;
+  }
+}
+
+/**
+ * A token's text does not decode: an unknown version of the compressed
+ * form, bad base64, a corrupt or truncated stream, data after it, or a
+ * stream past the size cap (profile section 6.7).
+ */
+export class TokenCompressionError extends Error {
+  override name = "TokenCompressionError";
 }

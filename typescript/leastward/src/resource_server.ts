@@ -22,10 +22,13 @@ import {
   CallDeniedError,
   InvalidRequestError,
   MissingTokenError,
+  type PolicyCode,
+  PolicyError,
   type RejectionClass,
   type RequestRejectionClass,
   SchemaError,
   ServerBusyError,
+  TokenCompressionError,
   TokenError,
 } from "./errors.ts";
 import { JsonText, NotJsonError, toJsonText } from "./json.ts";
@@ -77,7 +80,7 @@ interface CoreError {
   rejectionClass?: RejectionClass | null;
   token?: wasm.Biscuit | null;
   issuer?: number | null;
-  code?: RequestRejectionClass;
+  code?: RequestRejectionClass | PolicyCode;
   method?: string | null;
   decision?: wasm.CallDecision;
   detail?: string | null;
@@ -114,6 +117,10 @@ export function convertError(error: unknown, issuerList: readonly TrustedIssuer[
       return new SchemaError(coreError.message);
     case "biscuit":
       return new BiscuitError(coreError.message);
+    case "policy":
+      return new PolicyError(coreError.message, coreError.code as PolicyCode);
+    case "compression":
+      return new TokenCompressionError(coreError.message);
     default:
       return new TypeError(coreError.message);
   }
