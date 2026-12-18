@@ -18,7 +18,10 @@ file marked `split` becomes a folder: its introduction is the folder's page,
 with a list of its sections, and each `##` section a page of its own; links to
 its anchors go to the section's page. The Python API reference is generated
 from the sources of `python/leastward` with griffe, one page per public
-module; the native module is read from its stubs.
+module; the native module is read from its stubs. The TypeScript API reference
+is generated with TypeDoc (`typedoc.config.mjs`), one page per entry point of
+each package, from type declarations `scripts/build_typescript_types.sh`
+builds first.
 
 Usage:
     cd website && uv run scripts/prepare_docs.py   (`pnpm build` runs it)
@@ -29,6 +32,8 @@ import logging
 import os
 import re
 import shutil
+import subprocess
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -145,10 +150,12 @@ PAGE_LIST = [
 ]
 
 API_FOLDER = "python-library/api"
+TYPESCRIPT_API_FOLDER = "typescript/api"
 
 # the folders of split files are categories too, written from their page
 CATEGORY_LIST = [
     Category(API_FOLDER, "API reference", 100),
+    Category(TYPESCRIPT_API_FOLDER, "API reference", 100),
     Category("typescript", "TypeScript library", 3),
     Category("integrations", "Integrations", 6),
     Category("benchmarks", "Benchmarks", 8),
@@ -168,6 +175,42 @@ API_MODULE_LIST = [
     "audit",
     "tool_schema",
     "compression",
+]
+
+
+
+@dataclass(frozen=True)
+class TypeScriptPackage:
+    """A TypeScript package of the API reference: its folder, its entry
+    points, and the page of each TypeDoc output file, by its import path."""
+
+    name: str
+    folder: str
+    entry_list: tuple[str, ...]
+    # TypeDoc's file name: (page file name, import path)
+    page_by_file: dict[str, tuple[str, str]]
+    summary: str
+
+
+TYPESCRIPT_PACKAGE_LIST = [
+    TypeScriptPackage(
+        "@leastward/core",
+        "typescript/leastward",
+        ("src/api.ts",),
+        {"index.md": ("core.md", "@leastward/core")},
+        "the core compiled to WebAssembly: tokens, decisions, listings, caveat blocks, "
+        "audit events.",
+    ),
+    TypeScriptPackage(
+        "@leastward/mcp",
+        "typescript/mcp",
+        ("src/index.ts", "src/node.ts"),
+        {
+            "index.md": ("mcp.md", "@leastward/mcp"),
+            "node.md": ("mcp-node.md", "@leastward/mcp/node"),
+        },
+        "the embedded mode for the MCP TypeScript SDK, and its Node entry.",
+    ),
 ]
 
 API_CONFIG = {
@@ -222,6 +265,7 @@ def main() -> None:
         copy_asset(REPO / asset)
 
     write_api_reference()
+    write_typescript_reference()
 
 
 # ---------------------------------------------------------------- sources
@@ -537,6 +581,68 @@ def write_api_reference() -> None:
         index_line_list.append(f"- [`{path}`](./{name}.md): {summary}")
 
     write_text(DOCS_DIR / API_FOLDER / "index.md", "\n".join(index_line_list) + "\n")
+
+
+def write_typescript_reference() -> None:
+    """Write one page per entry point of each TypeScript package, by TypeDoc."""
+    if not (REPO / "typescript" / "leastward" / "dist" / "index.d.ts").exists():
+        raise SystemExit("TypeScript declarations missing: run scripts/build_typescript_types.sh")
+
+    index_line_list = [
+        "---",
+        'sidebar_label: "API reference"',
+        "sidebar_position: 1",
+        "---",
+        "",
+        "# API reference",
+        "",
+        "The entry points of the TypeScript packages, generated from their sources.",
+        "",
+    ]
+    position = 2
+    for package in TYPESCRIPT_PACKAGE_LIST:
+        folder = REPO / package.folder
+        with tempfile.TemporaryDirectory() as output_dir:
+            subprocess.run(
+                ["pnpm", "exec", "typedoc", "--options", str(WEBSITE / "typedoc.config.mjs"),
+                 "--tsconfig", str(folder / "tsconfig.json"),
+                 "--entryPoints", *(str(folder / entry) for entry in package.entry_list),
+                 "--name", package.name, "--out", output_dir],
+                cwd=WEBSITE, check=True,
+            )
+            output_path_list = sorted(Path(output_dir).rglob("*.md"))
+            if {path.name for path in output_path_list} != set(package.page_by_file):
+                raise SystemExit(f"unexpected TypeDoc pages of {package.name}: "
+                                 f"{[path.name for path in output_path_list]}")
+
+            for path in output_path_list:
+                page, import_path = package.page_by_file[path.name]
+                body = path.read_text().split("\n", 1)[1]
+                body = rename_page_links(body, package.page_by_file)
+                front_matter = (f"---\nsidebar_label: {json.dumps(import_path)}\n"
+                                f"sidebar_position: {position}\n---\n\n")
+                write_text(DOCS_DIR / TYPESCRIPT_API_FOLDER / page,
+                           f"{front_matter}# `{import_path}`\n{body}")
+                position += 1
+
+        main_page = package.page_by_file["index.md"][0]
+        index_line_list.append(f"- [`{package.name}`](./{main_page}): {package.summary}")
+
+    write_text(DOCS_DIR / TYPESCRIPT_API_FOLDER / "index.md", "\n".join(index_line_list) + "\n")
+
+
+def rename_page_links(text: str, page_by_file: dict[str, tuple[str, str]]) -> str:
+    """Point TypeDoc's links between the pages of a package at their new names."""
+
+    def rename(match: re.Match) -> str:
+        target = match.group("target")
+        file_name, separator, anchor = target.partition("#")
+        if file_name not in page_by_file:
+            return match.group(0)
+        page = page_by_file[file_name][0]
+        return f"]({page}{separator}{anchor}{match.group('title') or ''})"
+
+    return LINK_PATTERN.sub(rename, text)
 
 
 def write_text(path: Path, text: str) -> None:
