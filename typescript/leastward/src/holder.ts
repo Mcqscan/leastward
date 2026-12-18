@@ -16,7 +16,7 @@ import * as wasm from "../wasm/leastward_wasm.js";
 import { toJsonText } from "./json.ts";
 import type { ToolPolicy } from "./policy.ts";
 import { callCore } from "./resource_server.ts";
-import type { Argument, JsonSchema, RecognizedCheck, ToolSchema } from "./types.ts";
+import type { Argument, ArgumentPath, JsonSchema, RecognizedCheck, ToolSchema } from "./types.ts";
 
 /** Options of `compileCaveatBlock`. */
 export interface CompileOptions {
@@ -31,8 +31,8 @@ export interface CompileOptions {
   readonly blockIndex?: number;
 }
 
-/** The JSON text of the tools' schemas. */
-function schemasText(schemaList: readonly ToolSchema[]): string {
+/** @internal The JSON text of the tools' schemas. */
+export function schemasText(schemaList: readonly ToolSchema[]): string {
   return toJsonText(schemaList.map((entry) => ({ server: entry.server, tool: entry.tool,
     schema: entry.schema })));
 }
@@ -89,6 +89,16 @@ export function getBlockStatementList(token: wasm.Biscuit): string[][] {
   return callCore(() => wasm.get_block_statement_list(token)) as string[][];
 }
 
+/**
+ * The statements of one block's Datalog, as `blockSource` prints it
+ * (profile section 8.1): for a token not verified yet
+ * (`UnverifiedBiscuit`), whose blocks `getBlockStatementList` does not
+ * read.
+ */
+export function getStatementList(source: string): string[] {
+  return callCore(() => wasm.get_statement_list(source));
+}
+
 /** Options of `recognizeCheck`. */
 export interface RecognizeOptions {
   /**
@@ -128,4 +138,14 @@ export function recognizeCheck(source: string, options: RecognizeOptions = {}): 
 export function getArgumentList(schema: JsonSchema): Argument[] {
   const text = toJsonText(schema);
   return callCore(() => wasm.get_argument_list(text)) as Argument[];
+}
+
+/**
+ * An argument path as refusals write it: `to`, `filters.max_price`,
+ * `to[1]`.
+ *
+ * @throws {TypeError} A step is neither a member name nor an array index.
+ */
+export function formatPath(path: ArgumentPath): string {
+  return callCore(() => wasm.format_path([...path]));
 }

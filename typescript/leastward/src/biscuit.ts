@@ -1,9 +1,10 @@
 /**
- * The key and token classes of the WebAssembly module, their methods
- * throwing the package's errors as its functions do: `TypeError` for a
- * value they cannot read (a token's text or bytes, a key), `BiscuitError`
- * when Biscuit fails (serializing, appending, a block index past the
- * token's blocks).
+ * The key, token and builder classes of the WebAssembly module, their
+ * methods throwing the package's errors as its functions do: `TypeError`
+ * for a value they cannot read (a token's text or bytes, a key, a root
+ * signature that does not hold), `BiscuitError` when Biscuit fails
+ * (serializing, appending, signing, a block index past the token's
+ * blocks).
  *
  * @module
  */
@@ -13,22 +14,34 @@ import { callCore } from "./resource_server.ts";
 
 // the generated methods throw the module's error objects, which `callCore`
 // turns into the package's classes
-for (const name of ["toBytes", "toBase64", "append", "blockSource"] as const) {
-  const method = wasm.Biscuit.prototype[name] as (...args: unknown[]) => unknown;
-  Object.defineProperty(wasm.Biscuit.prototype, name, {
-    value: function (this: wasm.Biscuit, ...args: unknown[]): unknown {
-      return callCore(() => method.apply(this, args));
-    },
-    writable: true,
-    configurable: true,
-  });
+function convertErrors(prototype: object, nameList: readonly string[]): void {
+  for (const name of nameList) {
+    const method = (prototype as Record<string, (...args: unknown[]) => unknown>)[name];
+    if (method === undefined) {
+      throw new TypeError(`no method ${name}`);
+    }
+    Object.defineProperty(prototype, name, {
+      value: function (this: unknown, ...args: unknown[]): unknown {
+        return callCore(() => method.apply(this, args));
+      },
+      writable: true,
+      configurable: true,
+    });
+  }
 }
+
+convertErrors(wasm.Biscuit.prototype, ["toBytes", "toBase64", "append", "blockSource"]);
+convertErrors(wasm.UnverifiedBiscuit.prototype, ["blockSource", "verify"]);
+convertErrors(wasm.BiscuitBuilder.prototype, ["addCheck", "build"]);
 
 export {
   type Algorithm,
   Biscuit,
+  BiscuitBuilder,
   BlockBuilder,
+  Check,
   KeyPair,
   PrivateKey,
   PublicKey,
+  UnverifiedBiscuit,
 } from "../wasm/leastward_wasm.js";

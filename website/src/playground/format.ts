@@ -2,6 +2,10 @@
 // line), and where a failed check comes from.
 
 function inline(value: unknown): string {
+  // integers past 2^53, as the core reads constraints back
+  if (typeof value === 'bigint') {
+    return value.toString();
+  }
   if (Array.isArray(value)) {
     return `[${value.map(inline).join(', ')}]`;
   }

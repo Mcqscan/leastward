@@ -2,7 +2,8 @@
  * Tests of the holder's API beyond the profile's vectors: appending leaves
  * the parent token unchanged, the compressed form round-trips, values the
  * core returns keep their integers and their `__proto__` members, the
- * argument list, and the refusals of parameters.
+ * argument list, statements and paths written out, and the refusals of
+ * parameters.
  *
  * Tokens are those of the vectors, signed with the test key of
  * `spec/vectors/keys.json`.
@@ -20,8 +21,10 @@ import {
   compileCaveatBlock,
   compressToken,
   decompressToken,
+  formatPath,
   getArgumentList,
   getBlockStatementList,
+  getStatementList,
   PolicyError,
   PublicKey,
   readToolPolicies,
@@ -183,5 +186,28 @@ describe("compressed form", () => {
   it("refuses a text that does not decode", () => {
     assert.throws(() => decompressToken("leastward-deflate-9.AAAA"), TokenCompressionError);
     assert.throws(() => decompressToken("leastward-deflate-2.!!"), TokenCompressionError);
+  });
+});
+
+describe("getStatementList", () => {
+  it("splits a block's Datalog as getBlockStatementList does", () => {
+    const token = Biscuit.fromBase64(PARENT_TEXT, PUBLIC_KEY)
+      .append(compileCaveatBlock(POLICY_LIST, SCHEMA_LIST, { blockIndex: 1 }));
+    assert.deepStrictEqual(getStatementList(token.blockSource(1)), getBlockStatementList(token)[1]);
+    assert.deepStrictEqual(getStatementList(""), []);
+  });
+});
+
+describe("formatPath", () => {
+  it("writes member names and indices as refusals do", () => {
+    assert.equal(formatPath(["to"]), "to");
+    assert.equal(formatPath(["filters", "max_price"]), "filters.max_price");
+    assert.equal(formatPath(["to", 1, "name"]), "to[1].name");
+  });
+
+  it("refuses a step that is no member name or index", () => {
+    for (const step of [-1, 1.5, Number.NaN]) {
+      assert.throws(() => formatPath(["to", step]), TypeError);
+    }
   });
 });

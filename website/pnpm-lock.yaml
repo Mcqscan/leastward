@@ -17,6 +17,9 @@ importers:
       '@docusaurus/theme-mermaid':
         specifier: 3.10.2
         version: 3.10.2(@docusaurus/plugin-content-docs@3.10.2(@mdx-js/react@3.1.1(@types/react@19.3.3)(react@19.3.1))(postcss@8.5.35)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@5.8.3))(@mdx-js/react@3.1.1(@types/react@19.3.3)(react@19.3.1))(@mermaid-js/layout-elk@1.0.2(mermaid@12.4.1))(postcss@8.5.35)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@5.8.3)
+      '@leastward/core':
+        specifier: link:../typescript/leastward
+        version: link:../typescript/leastward
       '@mdx-js/react':
         specifier: ^3.1.1
         version: 3.1.1(@types/react@19.3.3)(react@19.3.1)

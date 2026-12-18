@@ -20,7 +20,8 @@ an allowed call spends, the listing annotated with the token's constraints,
 and the audit events. And the holder's side: narrowing a token for a
 sub-agent with a caveat block compiled from policies, reading a token's blocks
 back, the arguments a policy can constrain, and the compressed form of
-tokens. Issuing tokens is not in it.
+tokens. And the grant block an issuer signs; the issuer itself (sign-in,
+consent, OAuth) is the reference issuer of the repository.
 
 ## Install
 
@@ -118,6 +119,21 @@ target, with the constraint types offered and suggested, for a planner or a
 consent page that writes policies. `getBlockStatementList` and
 `recognizeCheck` read a token's blocks back: each statement's constraint in
 its JSON form, with its tool and argument path, or the kind of a fixed check.
+`UnverifiedBiscuit` reads a token without its root key, to show it before it
+is verified (`getStatementList` splits one block's Datalog).
+
+### Issue a token
+
+An issuer compiles the granted policies into the authority block, binds it
+to the endpoint, and signs it with its root key:
+
+```ts
+import { compileGrantBlock, compressToken, getResourceCheck } from "@leastward/core";
+
+const builder = compileGrantBlock(policies, schemas, { user: "alice", expiresAt });
+builder.addCheck(getResourceCheck("https://orders.b.com/mcp"));
+const text = compressToken(builder.build(rootKey));
+```
 
 ### Exact arguments
 
