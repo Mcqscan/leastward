@@ -1,0 +1,128 @@
+# @leastward/core
+
+Fine-grained authorization for AI agent tool calls, built on
+[Biscuit](https://www.biscuitsec.org/) tokens.
+
+An agent gets a token that says which MCP (Model Context Protocol) tools it may
+call and with which arguments, e.g. "`query_orders` on `orders.b.com`, only for
+`status` in {open, shipped}, `amount` at most 100". The MCP server or a gateway
+checks each `tools/call` against the token before running it.
+
+This package is the TypeScript binding of the reference implementation of the
+[Leastward profile](https://github.com/Mcqscan/leastward/blob/main/spec/profile.md):
+the Rust core ([rust/leastward](https://github.com/Mcqscan/leastward/tree/main/rust/leastward))
+compiled to WebAssembly. It decides exactly as the Rust core and the Python
+package do, and passes the profile's vectors (`tests/vectors.test.ts`).
+
+It covers the resource server's side: verifying a token, the tools it lists,
+the decision on each call with the reason a refused agent reads, the budgets
+an allowed call spends, the listing annotated with the token's constraints,
+and the audit events. Issuing and attenuating tokens are not in it yet.
+
+## Install
+
+```bash
+npm install @leastward/core
+```
+
+It runs in Node 22 or later, Deno, Bun, Cloudflare Workers and browsers, from
+one package: the `exports` conditions pick the entry point that loads the
+WebAssembly module for each runtime.
+
+| Runtime | Entry point | How the module loads |
+| --- | --- | --- |
+| Node, Deno, Bun | `node` | read from the package's files, at import |
+| Cloudflare Workers (wrangler) | `workerd` | bundled by wrangler as a `.wasm` import |
+| Browsers, bundlers (Vite) | `browser` | fetched from its URL, with a top-level `await` |
+
+The module is 2.1 MB (0.7 MB compressed with gzip).
+
+## Use
+
+A server verifies the request's token, then decides each call:
+
+```ts
+import { decideCall, PublicKey, verifyAuthorization } from "@leastward/core";
+
+const issuerList = [{
+  name: "issuer",
+  publicKey: PublicKey.fromString("ed25519/4cabc7..."),
+  servers: ["orders.b.com"],
+}];
+const resource = "https://orders.b.com/mcp";
+
+// the request's Authorization headers, each one an item; throws TokenError
+// (HTTP 401) for a missing, invalid or expired token
+const { token } = verifyAuthorization(authorizationList, issuerList, {
+  server: "orders.b.com",
+  resource,
+});
+
+const decision = decideCall(token, "orders.b.com", "query_orders", args, tool.inputSchema,
+  resource);
+if (!decision.isAllowed) {
+  // decision.reason is the message for the agent; cause "limit" means a
+  // busy host (answer HTTP 503), not a refusal
+}
+```
+
+`getListedToolSet` and `annotateToolList` answer `tools/list`: the tools the
+token allows, with its constraints added to their descriptions and schemas.
+`buildCallDecided`, `buildListingServed`, `buildTokenRejected` and
+`buildRequestRejected` write the audit events as JSON text.
+
+A deployment with budgets passes `ledger: true` to `decideCall`: an allowed
+call then carries `budgetEntries`, to spend in the ledger before the tool
+runs. `getBudgetDenial` and `getLedgerUnavailableDenial` give the decision
+when the ledger refuses.
+
+### Exact arguments
+
+`JSON.parse` rounds integers beyond 2^53, so the tool might run on a number
+other than the one the token was checked against. Read the request body with
+`readToolCall`: its `arguments` are a `JsonText` that keeps the numbers as
+received, and `decideCall` accepts it as the arguments. `readToolCall` also
+refuses bodies with two members of one name or lone surrogates, which
+parsers read differently (`InvalidRequestError`). Values built in JavaScript
+can carry large integers as `bigint`.
+
+### Time
+
+Times are `Date`s, the current time when left out. `maxTime`, the time limit
+of each authorization, is in milliseconds, 200 by default; an authorization
+stopped at it is `ServerBusyError` or the cause `limit`.
+
+Note: Cloudflare Workers advance the clock only on I/O, so the time limit
+never fires there; the CPU-time limit of the Worker bounds a costly token
+instead.
+
+Note: V8 compiles WebAssembly functions on their first call. The first
+authorization in a process takes about 15 to 30 ms instead of 1 to 2 ms, and
+can reach a small `maxTime`. Node's `--no-wasm-lazy-compilation` compiles the
+whole module at load instead.
+
+Note: a failure inside the core (a bug, never an expected refusal) traps the
+WebAssembly instance: its message goes to `console.error`, and the process
+should be restarted.
+
+## Build from source
+
+Requires Rust with the `wasm32-unknown-unknown` target, `wasm-bindgen-cli` at
+the version of the `wasm-bindgen` crate in `Cargo.lock`, Node 22.18 or later
+and pnpm. From `typescript/`:
+
+```bash
+pnpm install
+cd leastward
+pnpm build        # the WebAssembly module (release profile), then tsc
+pnpm test         # the profile's vectors
+```
+
+`pnpm build:wasm:dev` builds the module quicker, unoptimized, for the tests.
+`pnpm generate:types` rewrites `src/policy.ts` from the core's JSON Schema of
+policies.
+
+## License
+
+Apache-2.0. The compression dictionary inside the WebAssembly module is part
+of the Leastward profile, licensed under CC BY 4.0 (`spec/LICENSE`).

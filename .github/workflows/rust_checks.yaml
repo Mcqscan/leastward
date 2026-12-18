@@ -1,8 +1,9 @@
-# Checks of the Rust core (rust/leastward) and of its Python binding crate
-# (python/leastward): formatting, clippy with warnings as errors, and the
-# tests, the Rust vectors runner included (it reads spec/vectors, and the
-# compression tests read spec/compression). The Python suites run in
-# python_checks.yaml.
+# Checks of the Rust core (rust/leastward) and of its binding crates, Python
+# (python/leastward) and WebAssembly (typescript/leastward), built natively:
+# formatting, clippy with warnings as errors, and the tests, the Rust vectors
+# runner included (it reads spec/vectors, and the compression tests read
+# spec/compression). The Python suites run in python_checks.yaml; the core
+# on wasm32 and the TypeScript package in typescript_checks.yaml.
 # It runs on pull requests and pushes to main that change the crates, the
 # vectors, the dictionaries, the Cargo workspace or this workflow, and by
 # hand:
@@ -20,6 +21,8 @@ on:
     paths: &rust_paths
       - "rust/**"
       - "python/leastward/**"
+      - "typescript/leastward/Cargo.toml"
+      - "typescript/leastward/src/**.rs"
       - "spec/vectors/**"
       - "spec/compression/**"
       - Cargo.toml
