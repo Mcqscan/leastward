@@ -8,12 +8,14 @@
 //! `denied` (a call refused: the decision, `CallDecision`), `invalid_request`
 //! (`code`, and `method` when known), `busy` (a query stopped at the time
 //! limit), `schema` (a tool schema that cannot be hashed), `biscuit` (a query
-//! of the token failed), `type` (a value that is not what the export
-//! takes).
+//! of the token failed), `policy` (a policy refused by the JSON form or the
+//! compiler: `code`), `compression` (a token's text that does not decode),
+//! `type` (a value that is not what the export takes).
 
 use biscuit_auth::error::Token;
 use js_sys::{Error, Reflect};
-use leastward::errors::InvalidRequestError;
+use leastward::compression::TokenCompressionError;
+use leastward::errors::{InvalidRequestError, PolicyError};
 use leastward::resource_server::{self as rs, CallDecision, ResourceError, TokenError};
 use wasm_bindgen::JsValue;
 
@@ -50,6 +52,17 @@ pub fn type_error(message: impl AsRef<str>) -> JsValue {
 
 pub fn biscuit_error(error: Token) -> JsValue {
     ErrorObject::new("biscuit", &error.to_string()).into()
+}
+
+/// A `policy` error, with the code of the refusal (profile section 5.7).
+pub fn policy_error(error: &PolicyError) -> JsValue {
+    ErrorObject::new("policy", &error.message)
+        .set("code", error.code.as_str())
+        .into()
+}
+
+pub fn compression_error(error: &TokenCompressionError) -> JsValue {
+    ErrorObject::new("compression", &error.to_string()).into()
 }
 
 pub fn invalid_request_error(error: &InvalidRequestError, method: Option<&str>) -> JsValue {

@@ -1,7 +1,8 @@
 /**
  * The package's API, the same from every entry point: the key and token
- * types, what a resource server asks of a token, the audit events, the
- * errors and JSON text.
+ * types, what a resource server asks of a token, what a holder does with
+ * one, the compressed form of tokens, the audit events, the errors and
+ * JSON text.
  *
  * @module
  */
@@ -9,13 +10,24 @@
 export {
   type Algorithm,
   Biscuit,
+  BlockBuilder,
   KeyPair,
   PrivateKey,
   PublicKey,
 } from "../wasm/leastward_wasm.js";
 export * from "./audit.ts";
+export { compressToken, decompressToken } from "./compression.ts";
 export { BudgetEntry, CallDecision } from "./decision.ts";
 export * from "./errors.ts";
+export {
+  type CompileOptions,
+  compileCaveatBlock,
+  getArgumentList,
+  getBlockStatementList,
+  readToolPolicies,
+  recognizeCheck,
+  type RecognizeOptions,
+} from "./holder.ts";
 export { JsonText, MAX_DEPTH, NotJsonError, toJsonText } from "./json.ts";
 // the policy types but their `ArgumentPath`, non-empty: `types.ts` exports
 // the one of decisions, which may be empty (the arguments themselves)

@@ -3,19 +3,25 @@
  * package's public API, as `python/leastward/tests/test_vectors.py` runs
  * them through the Python binding's.
  *
- * Families run here: `verification`, `refusal`, `budget`, `listing` and
- * `audit`, each case as the Python runner checks it. The others
- * (`normalization`, `projection`, `compilation`, `rejection`,
- * `authorization`, `decompilation`) call operations the package does not
- * export; the Rust runner, built for wasm32 and run under Node, checks the
- * core on them. Two parts are skipped: in `verification`, the comparison of
- * a compressed token's decompressed bytes with its plain token, and the
- * `audit` cases of `issue` and `append` (an issuer's and a holder's
- * events).
+ * Families run here: `verification`, `refusal`, `budget`, `listing`,
+ * `audit`, `compilation`, `rejection` and `decompilation`, each case as the
+ * Python runner checks it. The others (`normalization`, `projection`,
+ * `authorization`) call operations the package does not export; the Rust
+ * runner, built for wasm32 and run under Node, checks the core on them, and
+ * on the parts skipped here: the grant blocks of `compilation` and
+ * `rejection` (an issuer's compilation, with the `resource` stage), the
+ * `rejection` case of a naive expiry (a `Date` is always an instant), and
+ * the `audit` cases of `issue` (an issuer's event).
  *
- * Arguments and schemas are read with their numbers as `JsonText` of their
- * source, so that the core reads the digits the vector holds, as the
- * Python runner's `json.loads` keeps integers exact.
+ * A caveat block of `compilation` is appended to a token of one block, as
+ * its index is then 1: the Python runner's token has an empty authority
+ * block, which the package cannot sign (no issuer side); this runner takes
+ * the token of `authorization/without_compiler`. The appended block prints
+ * the same whatever the authority block holds.
+ *
+ * Arguments, policies and schemas are read with their numbers as `JsonText`
+ * of their source, so that the core reads the digits the vector holds, as
+ * the Python runner's `json.loads` keeps integers exact.
  *
  * Usage: `pnpm test` (after `pnpm build:wasm`), or
  * `node --test tests/vectors.test.ts`.
@@ -33,10 +39,14 @@ import {
   buildListingServed,
   buildRequestRejected,
   buildTokenRejected,
+  buildBlockAppended,
   CallDecision,
   CallDeniedError,
+  compileCaveatBlock,
   decideCall,
+  decompressToken,
   type Emitter,
+  getBlockStatementList,
   getBudgetDenial,
   getListedToolSet,
   getUser,
@@ -46,8 +56,12 @@ import {
   isToolListed,
   JsonText,
   type ListingOptions,
+  PolicyError,
   PublicKey,
   readToolCall,
+  readToolPolicies,
+  type RecognizedCheck,
+  recognizeCheck,
   TokenError,
   type TrustedIssuer,
   verifyToken,
@@ -71,6 +85,10 @@ interface Case {
 
 function hexToBytes(hex: string): Uint8Array {
   return Uint8Array.from(hex.match(/../g) ?? [], (byte) => Number.parseInt(byte, 16));
+}
+
+function bytesToHex(bytes: Uint8Array): string {
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 const keys = JSON.parse(readFileSync(new URL("keys.json", VECTOR_DIR), "utf8")) as Input;
@@ -180,6 +198,10 @@ describe("verification", () => {
           return;
         }
         assert.deepStrictEqual(expected, { outcome: "verified" });
+        if ("compressed_token" in input && "token" in input) {
+          assert.deepStrictEqual(decompressToken(input.compressed_token),
+            loadToken(input).toBytes());
+        }
         return;
       }
 
@@ -281,9 +303,7 @@ describe("listing", () => {
 describe("audit", () => {
   for (const testCase of loadCaseList("audit")) {
     const { input } = testCase;
-    const skip = input.operation === "issue" || input.operation === "append"
-      ? "an issuer's or a holder's event, not exported"
-      : false;
+    const skip = input.operation === "issue" ? "an issuer's event, not exported" : false;
     it(testCase.name, { skip }, () => {
       const { expected, exact } = testCase;
       const emitter = input.emitter as Emitter;
@@ -330,6 +350,10 @@ describe("audit", () => {
           event = buildRequestRejected({ ...target, token, requestClass: error.code,
             method: error.method });
         }
+      } else if (input.operation === "append") {
+        event = buildBlockAppended({ emitter, at, token: loadToken(input), issuerKeyId: keyId,
+          policies: readToolPolicies(exact.policies), agent: input.agent,
+          expiresAt: "expires_at" in input ? parseTime(input.expires_at) : null });
       } else {
         const token = loadToken(input);
         const catalogIssuer: TrustedIssuer = { name: "vectors", rootKeyId: keyId,
@@ -345,6 +369,109 @@ describe("audit", () => {
       }
 
       assert.deepStrictEqual(event === null ? null : JSON.parse(event), expected.event);
+    });
+  }
+});
+
+/** A one-block token the caveat blocks of `compilation` are appended to, as block 1. */
+const PARENT_TOKEN = Biscuit.fromBase64(loadCaseList("authorization")
+  .find((testCase) => testCase.name === "without_compiler")?.input.token, PUBLIC_KEY);
+
+/** Whether a date-time text names an instant: with `Z` or an offset. */
+function isAware(text: string): boolean {
+  return /(Z|[+-]\d{2}:\d{2})$/i.test(text);
+}
+
+/** Appends the caveat block of a `compilation` or `rejection` input to `PARENT_TOKEN`. */
+function compileBlock(testCase: Case): Biscuit {
+  const { input, exact } = testCase;
+  const block = compileCaveatBlock(exact.policies, exact.schemas, {
+    ...("expires_at" in input ? { expiresAt: parseTime(input.expires_at) } : {}),
+    ...(input.block_index === null ? {} : { blockIndex: 1 }),
+  });
+  return PARENT_TOKEN.append(block);
+}
+
+/** What recognizeCheck read, as the vectors write it: the members that are set. */
+function getRecognizedJson(recognized: RecognizedCheck | null): Input | null {
+  if (recognized === null) {
+    return null;
+  }
+
+  const result: Input = { kind: recognized.kind };
+  if (recognized.server !== null) {
+    result.server = recognized.server;
+    result.tool = recognized.tool;
+  }
+  if (recognized.path !== null) {
+    result.path = recognized.path;
+  }
+  if (recognized.constraint !== null) {
+    result.constraint = recognized.constraint;
+  }
+  if (recognized.bindings !== null) {
+    result.bindings = recognized.bindings.map((binding) =>
+      [binding.server, binding.tool, bytesToHex(binding.schemaHash)]);
+  }
+  return result;
+}
+
+describe("compilation", () => {
+  for (const testCase of loadCaseList("compilation")) {
+    const skip = testCase.input.block === "grant" ? "a grant block, not exported" : false;
+    it(testCase.name, { skip }, () => {
+      const { expected, exact } = testCase;
+      const token = compileBlock(testCase);
+      assert.equal(token.blockCount(), 2);
+      assert.equal(token.blockSource(1), expected.block_source);
+
+      const statementList = getBlockStatementList(token)[1] ?? [];
+      const recognizedList = statementList.map((statement) =>
+        getRecognizedJson(recognizeCheck(statement, { schemas: exact.schemas, blockIndex: 1 })));
+      assert.deepStrictEqual(recognizedList, expected.recognized);
+    });
+  }
+});
+
+describe("rejection", () => {
+  for (const testCase of loadCaseList("rejection")) {
+    const { input } = testCase;
+    let skip: string | false = false;
+    if (input.block === "grant") {
+      skip = "a grant block, not exported";
+    } else if ("expires_at" in input && !isAware(input.expires_at)) {
+      skip = "a naive date-time, which a Date cannot hold";
+    }
+    it(testCase.name, { skip }, () => {
+      let stage = "policy";
+      try {
+        readToolPolicies(testCase.exact.policies);
+        stage = "compile";
+        compileBlock(testCase);
+      } catch (error) {
+        if (!(error instanceof PolicyError)) {
+          throw error;
+        }
+        assert.deepStrictEqual({ stage, class: error.code }, testCase.expected);
+        return;
+      }
+      assert.fail("not refused");
+    });
+  }
+});
+
+describe("decompilation", () => {
+  for (const testCase of loadCaseList("decompilation")) {
+    it(testCase.name, () => {
+      const { input, expected, exact } = testCase;
+      if ("token" in input) {
+        assert.deepStrictEqual(getBlockStatementList(loadToken(input)), expected.statements);
+        return;
+      }
+
+      const recognized = recognizeCheck(input.check,
+        { schemas: exact.schemas, blockIndex: input.block_index ?? 0 });
+      assert.deepStrictEqual(getRecognizedJson(recognized), expected.recognized);
     });
   }
 });

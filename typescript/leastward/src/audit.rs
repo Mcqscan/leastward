@@ -1,14 +1,15 @@
 //! The audit events of a resource server (profile chapter 10):
 //! `listing_served`, `call_decided`, `token_rejected`, `request_rejected`,
-//! each returned as its JSON text, written by the core. `at` is in
-//! milliseconds from the epoch; `issuer_key_id` the root key id the token
-//! was verified with.
+//! and of a holder, `block_appended`, each returned as its JSON text,
+//! written by the core. `at` is in milliseconds from the epoch;
+//! `issuer_key_id` the root key id the token was verified with.
 
 use leastward::audit::{self, EmitterInfo, RequestRejectionClass, TokenInfo};
 use leastward::resource_server::RejectionClass;
 use wasm_bindgen::prelude::*;
 
 use crate::errors::{biscuit_error, type_error};
+use crate::holder::read_policy_list;
 use crate::json_text::{read_value, write_value};
 use crate::resource_server::WasmCallDecision;
 use crate::token::WasmBiscuit;
@@ -192,6 +193,33 @@ pub fn build_request_rejected(
         server,
         resource,
         method.as_deref(),
+    )
+    .map(|event| write_value(&event))
+    .map_err(biscuit_error)
+}
+
+/// `block_appended`: the policies of the block a holder appended, the last
+/// block of `token`, for `agent`; `expires_at` its expiry in Unix seconds.
+#[allow(clippy::too_many_arguments)]
+#[wasm_bindgen]
+pub fn build_block_appended(
+    emitter_kind: String,
+    emitter_name: String,
+    at: f64,
+    token: &WasmBiscuit,
+    issuer_key_id: Option<u32>,
+    policies_json: &str,
+    agent: Option<String>,
+    expires_at: Option<f64>,
+) -> Result<String, JsValue> {
+    let expires_at = expires_at.map(read_at).transpose()?;
+    audit::build_block_appended(
+        &emitter(emitter_kind, emitter_name),
+        read_at(at)?,
+        token_info(token, issuer_key_id),
+        &read_policy_list(policies_json)?,
+        agent.as_deref(),
+        expires_at,
     )
     .map(|event| write_value(&event))
     .map_err(biscuit_error)

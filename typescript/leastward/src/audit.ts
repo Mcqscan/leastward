@@ -1,8 +1,9 @@
 /**
  * The audit events of a resource server (profile chapter 10), written by
  * the core: `listing_served`, `call_decided`, `token_rejected`,
- * `request_rejected`. Each builder returns the event's JSON text, ready for
- * a log line or a sink; `JSON.parse` it for an object.
+ * `request_rejected`; and a holder's, `block_appended`. Each builder
+ * returns the event's JSON text, ready for a log line or a sink;
+ * `JSON.parse` it for an object.
  *
  * `at` is the time of the event, the current time when absent;
  * `issuerKeyId` the root key id the token was verified with.
@@ -14,6 +15,7 @@ import * as wasm from "../wasm/leastward_wasm.js";
 import { type CallDecision, getDecisionHandle } from "./decision.ts";
 import type { RejectionClass, RequestRejectionClass } from "./errors.ts";
 import { toJsonText } from "./json.ts";
+import type { ToolPolicy } from "./policy.ts";
 import { callCore } from "./resource_server.ts";
 import type { Emitter } from "./types.ts";
 
@@ -92,4 +94,26 @@ export function buildRequestRejected(
   return callCore(() => wasm.build_request_rejected(input.emitter.kind, input.emitter.name,
     toMilliseconds(input.at), input.token, input.issuerKeyId, input.requestClass, input.server,
     input.resource, input.method));
+}
+
+/**
+ * `block_appended`: the block a holder appended for a sub-agent, the last
+ * block of `token` (the child token), with its policies; `expiresAt` the
+ * block's expiry, when it has one.
+ */
+export function buildBlockAppended(input: {
+  readonly emitter: Emitter;
+  readonly at?: Date;
+  readonly token: wasm.Biscuit;
+  readonly issuerKeyId?: number | null;
+  readonly policies: readonly ToolPolicy[];
+  readonly agent?: string | null;
+  readonly expiresAt?: Date | null;
+}): string {
+  const policiesJson = toJsonText(input.policies);
+  const expiresAt = input.expiresAt === null || input.expiresAt === undefined ? undefined
+    : Math.floor(input.expiresAt.getTime() / 1000);
+  return callCore(() => wasm.build_block_appended(input.emitter.kind, input.emitter.name,
+    toMilliseconds(input.at), input.token, input.issuerKeyId, policiesJson, input.agent,
+    expiresAt));
 }

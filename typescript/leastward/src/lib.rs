@@ -4,20 +4,25 @@
 //!
 //! The exports are the thin layer: plain parameters (strings, numbers, JSON
 //! text), opaque handles for what the core keeps (`Biscuit`, `CallDecision`,
-//! `BudgetEntry`, the trusted issuers) borrowed rather than moved, and
-//! errors thrown as `Error` objects whose `kind` says which TypeScript error
-//! class the package raises. Values that must stay exact (arguments, i64
-//! amounts) cross as JSON text or `bigint`, never as JavaScript numbers.
+//! `BudgetEntry`, `BlockBuilder`, the trusted issuers) borrowed rather than
+//! moved, and errors thrown as `Error` objects whose `kind` says which
+//! TypeScript error class the package raises. Values that must stay exact
+//! (arguments, policies, i64 amounts) cross as JSON text or `bigint`, never
+//! as JavaScript numbers.
 //!
 //! Modules: `keys` the key types, `token` the token type, `json_text` JSON
 //! text both ways, `errors` the thrown objects, `resource_server` token
-//! verification, listing and call decisions, `audit` the audit events of a
-//! resource server (profile chapter 10).
+//! verification, listing and call decisions, `holder` the compilation of
+//! caveat blocks and their reading back, `compression` the compressed text
+//! form of tokens, `audit` the audit events of a resource server and a
+//! holder (profile chapter 10).
 
 use wasm_bindgen::prelude::*;
 
 pub mod audit;
+pub mod compression;
 pub mod errors;
+pub mod holder;
 pub mod json_text;
 pub mod keys;
 pub mod resource_server;
