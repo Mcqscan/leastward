@@ -447,7 +447,11 @@ const constraintArb: fc.Arbitrary<Constraint> = fc.oneof(
 const policyListArb = fc.array(constraintArb, { minLength: 1, maxLength: 4 })
   .map((constraints): ToolPolicy[] => [{ server: "example", tool: "tool", constraints }]);
 
-const SET_PATTERN = /\{([^{}]*)\}/g;
+// a string literal, or a set literal whose items are in the group; string
+// literals are matched whole, so braces and commas inside them are no set's
+const STRING_SOURCE = String.raw`"(?:[^"\\]|\\.)*"`;
+const SET_PATTERN = new RegExp(`${STRING_SOURCE}|\\{((?:${STRING_SOURCE}|[^{}"])*)\\}`, "g");
+const ITEM_PATTERN = new RegExp(`${STRING_SOURCE}|[^", ]+`, "g");
 
 /**
  * A statement with the items of each set sorted, duplicates removed: set
@@ -455,8 +459,9 @@ const SET_PATTERN = /\{([^{}]*)\}/g;
  * symbols, so the same set prints in another order next to other checks.
  */
 function sortSets(statement: string): string {
-  return statement.replace(SET_PATTERN, (_, items: string) =>
-    `{${[...new Set(items.split(", "))].sort().join(", ")}}`);
+  return statement.replace(SET_PATTERN, (match: string, items: string | undefined) =>
+    items === undefined ? match
+      : `{${[...new Set(items.match(ITEM_PATTERN) ?? [])].sort().join(", ")}}`);
 }
 
 /** The caveat block's statements, or null when the policies do not compile. */
@@ -505,7 +510,9 @@ describe("out of the core", () => {
         assert.ok(again?.map(sortSets).includes(sortSets(statement)),
           `${statement} not written back from ${toJsonText(recognized.constraint)}`);
       }
-    }));
+    }), { examples: [[[{ server: "example", tool: "tool", constraints: [
+      { type: "one_of", path: ["text"], values: ["closed"] },
+      { type: "one_of", path: ["text"], values: [" {", "closed"] }] }]]] });
   });
 
   it("argument descriptions come back as the same JSON value", async () => {
