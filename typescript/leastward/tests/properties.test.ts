@@ -124,7 +124,8 @@ const SCHEMA_LIST: ToolSchema[] = [{ server: "example", tool: "tool", schema: SC
 // --- values ---------------------------------------------------------------
 
 const SPECIAL_UNIT_LIST = ["\ud800", "\udbff", "\udc00", "\udfff", "\ufffd", "\u0000", "\u001f",
-  "\u007f", "\u2028", '"', "\\", "/", "é", "😀", "a", "b", "1"];
+  "\u007f", "\u2028", '"', "\\", "/", "é", "😀", "a", "b", "1", "{", "}", "[", "]", "(", ")",
+  ",", " ", "$"];
 
 /** One UTF-16 code unit or code point, lone surrogates included. */
 const unitArb = fc.oneof(
@@ -415,7 +416,9 @@ const integerBoundArb = fc.oneof(fc.integer({ min: -1000, max: 1000 }), bigintAr
   fc.constantFrom(2 ** 53, -(2 ** 53), 2 ** 63));
 const decimalBoundArb = fc.oneof(fc.integer({ min: -100_000, max: 100_000 }).map((n) => n / 1000),
   fc.double({ noNaN: true }), fc.constantFrom("12.5", "-0.000001", "1e3", "0.1"));
-const textValueArb = fc.oneof(stringArb, fc.constantFrom("open", "closed", "a\"b", "\\"));
+// with Datalog's own syntax: braces, commas and spaces of set literals
+const textValueArb = fc.oneof(stringArb, { weight: 3, arbitrary: fc.constantFrom("open", "closed",
+  "a\"b", "\\", " {", "}", "a, b", "{\"a\"}", "\", \"") });
 
 /** Constraints on `SCHEMA`, most of them compilable. */
 const constraintArb: fc.Arbitrary<Constraint> = fc.oneof(
@@ -687,7 +690,11 @@ const toolNameArb = fc.oneof(fc.constantFrom("tool", "other"), stringArb);
 const serverArb = fc.oneof(fc.constant("example"), stringArb);
 
 const optionsArb = fc.record({
-  maxTime: fc.oneof(fc.integer({ min: -5, max: 500 }), fc.double()),
+  // around the core's cap (2^32 s), the u64 microseconds of Biscuit's clock
+  // under WebAssembly (2^64 / 1000 ms) and the largest Duration
+  maxTime: fc.oneof(fc.integer({ min: -5, max: 500 }), fc.double(), fc.constantFrom(0, -0,
+    2 ** 32 * 1000, 2 ** 32 * 1000 + 1, 2 ** 64 / 1000 - 1e6, 2 ** 64 / 1000, 2 ** 64 * 1000,
+    Number.MAX_SAFE_INTEGER, Number.MAX_VALUE, Infinity, NaN)),
   now: fc.date(),
   ledger: fc.boolean(),
 }, { requiredKeys: [] });
