@@ -22,6 +22,14 @@ differently and why it matters; the commits hold the implementation details.
   Node there too (`cargo test --test vectors --target
   wasm32-unknown-unknown`).
 
+#### Fixed
+
+- A time limit of an authorization near the largest `Duration` no longer
+  panics: the limit is cut to about 136 years
+  (`authorization::AUTHORIZER_MAX_TIME_LIMIT`). Under WebAssembly, where
+  Biscuit's clock counts microseconds in 64 bits, a `maxTime` of about
+  1.8e16 ms or more made `decideCall` trap instead of deciding.
+
 #### Security
 
 - Verification refuses a token of more blocks than a limit, 32 by default

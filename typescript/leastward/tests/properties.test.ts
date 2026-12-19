@@ -796,6 +796,6 @@ describe("totality", () => {
         expectContained(() => buildCallDecided({ emitter: EMITTER, token, server, resource, tool,
           arguments: args, decision: ALLOWED, copyArguments: true }));
       }), { examples: [[TOKEN, "example", "tool", {}, null, RESOURCE, { maxTime: 2 ** 64 * 1000 },
-      []]] });
+      []], [TOKEN, "example", "tool", {}, null, RESOURCE, { maxTime: 2 ** 64 / 1000 }, []]] });
   });
 });
