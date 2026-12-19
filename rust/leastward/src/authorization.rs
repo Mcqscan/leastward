@@ -29,6 +29,12 @@ pub const MIN_COMPILER_VERSION: i64 = 3;
 /// CPU quota pauses the process; a safety net, the step limit and the cost
 /// of a call bounding the work.
 pub const AUTHORIZER_MAX_TIME: Duration = Duration::from_millis(200);
+/// The longest time limit an authorizer takes, about 136 years; a longer
+/// one is cut to it. Biscuit adds the limit to the current instant and
+/// panics on an overflow, which a limit near `Duration::MAX` causes, and on
+/// `wasm32-unknown-unknown`, whose instants are microseconds in a `u64`,
+/// one above about 580,000 years.
+pub const AUTHORIZER_MAX_TIME_LIMIT: Duration = Duration::from_secs(u32::MAX as u64);
 /// The most Datalog steps an authorizer takes over all its runs and
 /// queries (section 7.5): about 2.4 times the most a compiled token takes.
 pub const AUTHORIZER_MAX_STEPS: u64 = 100_000;
@@ -71,7 +77,8 @@ pub struct AuthorizeOptions {
     pub extra_fact_list: Vec<Fact>,
     /// Authorizer checks, after the compiler check.
     pub extra_check_list: Vec<Check>,
-    /// The time limit; None means `AUTHORIZER_MAX_TIME`.
+    /// The time limit; None means `AUTHORIZER_MAX_TIME`, at most
+    /// `AUTHORIZER_MAX_TIME_LIMIT`.
     pub max_time: Option<Duration>,
     /// The oldest `lw:compiler` version accepted; None means
     /// `MIN_COMPILER_VERSION`.
@@ -129,7 +136,8 @@ pub fn get_authorizer_check_list(
 }
 
 /// An authorizer builder with the facts, checks and policies, its time
-/// limit `max_time` (None: `AUTHORIZER_MAX_TIME`), its step limit
+/// limit `max_time` (None: `AUTHORIZER_MAX_TIME`; at most
+/// `AUTHORIZER_MAX_TIME_LIMIT`), its step limit
 /// `AUTHORIZER_MAX_STEPS`, other limits Biscuit's.
 pub fn build_authorizer_builder(
     fact_list: Vec<Fact>,
@@ -139,7 +147,9 @@ pub fn build_authorizer_builder(
 ) -> AuthorizerBuilder {
     let mut builder = AuthorizerBuilder::new();
     let mut limits = builder.limits().clone();
-    limits.max_time = max_time.unwrap_or(AUTHORIZER_MAX_TIME);
+    limits.max_time = max_time
+        .unwrap_or(AUTHORIZER_MAX_TIME)
+        .min(AUTHORIZER_MAX_TIME_LIMIT);
     limits.max_steps = AUTHORIZER_MAX_STEPS;
     builder = builder.set_limits(limits);
     for fact in fact_list {
@@ -267,4 +277,30 @@ pub fn is_timeout(error: &Token) -> bool {
 /// aborts, so no failed check is reported.
 pub fn is_type_error(error: &Token) -> bool {
     matches!(error, Token::Execution(Expression::InvalidType))
+}
+
+#[cfg(test)]
+mod tests {
+    use biscuit_auth::PrivateKey;
+
+    use super::*;
+
+    #[test]
+    fn longest_time_limit_authorizes() {
+        let token = Biscuit::builder()
+            .code(r#"lw:compiler(3); right("s", "t");"#)
+            .unwrap()
+            .build(&PrivateKey::new())
+            .unwrap();
+        let fact_list = ["mcp:server(\"s\")", "mcp:tool(\"t\")"]
+            .into_iter()
+            .map(|source| Fact::try_from(source).unwrap())
+            .collect();
+        let options = AuthorizeOptions {
+            max_time: Some(Duration::MAX),
+            ..AuthorizeOptions::at(0)
+        };
+
+        assert!(authorize_fact_list(&token, fact_list, &options).is_ok());
+    }
 }
