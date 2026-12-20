@@ -1,6 +1,6 @@
 {
   "name": "@leastward/mcp",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Leastward for MCP servers built with the MCP TypeScript SDK: the server verifies tokens, lists the tools they allow and decides each call itself",
   "license": "Apache-2.0",
   "repository": {

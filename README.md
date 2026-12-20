@@ -160,7 +160,7 @@ The [reference architecture](https://github.com/Mcqscan/leastward-publications/r
 
 ## Status
 
-*Leastward* is at version 0.9.0 and implements version 0.7.9 of its profile. The packages follow Semantic Versioning, apart from the profile's version; each release names the profile version it implements. Until 1.0, any version can change the profile and the APIs without keeping compatibility. [`CHANGELOG.md`](CHANGELOG.md) records the changes of each release, [`spec/CHANGELOG.md`](spec/CHANGELOG.md) every change to the profile.
+*Leastward* is at version 0.10.0 and implements version 0.7.10 of its profile. The packages follow Semantic Versioning, apart from the profile's version; each release names the profile version it implements. Until 1.0, any version can change the profile and the APIs without keeping compatibility. [`CHANGELOG.md`](CHANGELOG.md) records the changes of each release, [`spec/CHANGELOG.md`](spec/CHANGELOG.md) every change to the profile.
 
 The Rust core ([rust/leastward](rust/leastward)) comes compiled inside the Python package.
 

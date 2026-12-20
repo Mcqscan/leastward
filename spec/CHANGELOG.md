@@ -2,7 +2,7 @@
 
 Changes to the profile ([`profile.md`](profile.md)) and its conformance vectors ([`vectors/`](vectors/)), one section per version, newest first. Every change to a vector or a normative rule makes a new version (section 1.3 of the profile); corrections that change no rule are listed under the version they were made in, as "Editorial". Changes to the reference implementation are in the repository's own changelog.
 
-## 0.7.10 (in progress)
+## 0.7.10 (2026-12-18)
 
 Verification bounds the number of blocks of a token, before any signature is verified. No compiled text, compiler, projection or compressed form changes; every issued token is accepted.
 

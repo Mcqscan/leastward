@@ -5,13 +5,13 @@
 // The release build uses the workspace's `wasm-release` profile (LTO,
 // opt-level z, one codegen unit) and drops the module's name section;
 // `--dev` builds the debug profile, quicker to compile, for the tests while
-// working. `--wasm-opt` runs binaryen's
-// wasm-opt -Oz on the module afterwards (the release workflow does).
+// working. No binaryen wasm-opt pass: at every level it makes the module
+// smaller but its gzipped form, what users download, larger.
 // wasm-bindgen-cli must be the version of the wasm-bindgen crate in
 // Cargo.lock: the script checks it first.
 //
 // Usage, from typescript/leastward:
-//   node scripts/build_wasm.mjs [--dev] [--wasm-opt]
+//   node scripts/build_wasm.mjs [--dev]
 
 import { execFileSync } from "node:child_process";
 import { readFileSync, rmSync } from "node:fs";
@@ -20,7 +20,6 @@ import { fileURLToPath } from "node:url";
 const packageDir = fileURLToPath(new URL("..", import.meta.url));
 const rootDir = fileURLToPath(new URL("../../..", import.meta.url));
 const isDev = process.argv.includes("--dev");
-const runsWasmOpt = process.argv.includes("--wasm-opt");
 
 function run(command, argList) {
   execFileSync(command, argList, { cwd: packageDir, stdio: "inherit" });
@@ -58,9 +57,3 @@ rmSync(`${packageDir}/wasm`, { recursive: true, force: true });
 // module: kept in dev builds only
 const nameArgList = isDev ? [] : ["--remove-name-section"];
 run("wasm-bindgen", ["--target", "web", "--out-dir", "wasm", ...nameArgList, modulePath]);
-
-if (runsWasmOpt) {
-  const output = `${packageDir}/wasm/leastward_wasm_bg.wasm`;
-  run("wasm-opt", ["-Oz", "--enable-bulk-memory", "--enable-nontrapping-float-to-int", output,
-    "-o", output]);
-}
