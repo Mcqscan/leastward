@@ -18,7 +18,7 @@ differently and why it matters; the commits hold the implementation details.
 Implementing profile 0.7.10: a limit on the number of blocks of a token,
 read before any signature is verified. The core builds for WebAssembly,
 and two TypeScript packages, `@leastward/core` and `@leastward/mcp`, come
-with this version; they are not published to npm yet.
+with this version, their first on npm.
 
 ### rust/leastward
 

@@ -6,7 +6,8 @@
 // opt-level z, one codegen unit) and drops the module's name section;
 // `--dev` builds the debug profile, quicker to compile, for the tests while
 // working. `--wasm-opt` runs binaryen's
-// wasm-opt -Oz on the module afterwards (the release workflow does).
+// wasm-opt -Oz on the module afterwards; the release workflow does not:
+// it makes the module smaller but its gzipped form larger.
 // wasm-bindgen-cli must be the version of the wasm-bindgen crate in
 // Cargo.lock: the script checks it first.
 //

@@ -3,16 +3,18 @@
 A release is a tag `v<version>` on `main`. Pushing it publishes, through
 [`.github/workflows/release.yaml`](.github/workflows/release.yaml), the three Python
 packages to PyPI, `leastward`, `leastward-gateway` and `leastward-issuer` (with the
-consent page built in), and the Rust core to crates.io, the crate `leastward`, then
-creates the tag's GitHub release, its notes the version's section of
+consent page built in), the Rust core to crates.io, the crate `leastward`, and the
+TypeScript packages to npm, `@leastward/core` and `@leastward/mcp`, then creates the
+tag's GitHub release, its notes the version's section of
 [`CHANGELOG.md`](CHANGELOG.md). Only maintainers release: the tag ruleset lets only
 repository admins create `v*` tags.
 
 ## Versions
 
 - All packages share the release's version: the Rust core (`rust/leastward`), the
-  binding crates (`python/leastward`, `python/leastward/macros`), the Python package,
-  the gateway, the issuer and the consent page.
+  binding crates (`python/leastward`, `python/leastward/macros`,
+  `typescript/leastward`), the Python package, the gateway, the issuer, the consent
+  page and the two npm packages.
 - The version follows [Semantic Versioning](https://semver.org/), apart from the
   profile's. Each release names the profile version it implements; the profile's own
   versions are in [`spec/CHANGELOG.md`](spec/CHANGELOG.md).
@@ -25,9 +27,10 @@ repository admins create `v*` tags.
 1. **Prepare the release on a branch from `main`.**
    - Set the version in `rust/leastward/Cargo.toml`, `python/leastward/Cargo.toml`,
      `python/leastward/macros/Cargo.toml`, `python/leastward/pyproject.toml`,
-     `deployments/gateway/pyproject.toml`, `deployments/issuer/pyproject.toml` and
-     `deployments/issuer/studio/frontend/package.json`; for a new minor version, the
-     `leastward` requirement of the gateway and the issuer too.
+     `deployments/gateway/pyproject.toml`, `deployments/issuer/pyproject.toml`,
+     `deployments/issuer/studio/frontend/package.json`, `typescript/leastward/Cargo.toml`,
+     `typescript/leastward/package.json` and `typescript/mcp/package.json`; for a new
+     minor version, the `leastward` requirement of the gateway and the issuer too.
    - Refresh the lock files: `uv lock` and `cargo update -w` at the root,
      `cargo update -p leastward` in `rust/leastward/fuzz`,
      and `uv lock` in each `integrations/*` and `benchmarks/*` project that locks a
@@ -84,6 +87,23 @@ repository admins create `v*` tags.
    list for what it should not hold. crates.io shows `README_CRATE.md` as the crate's
    page.
 
+   npm has no test registry either: every run of `release.yaml` builds, tests and
+   packs the two TypeScript packages, then dry-runs their upload (job `npm-package`).
+   Run the same before opening the pull request when their packaging changed: the
+   `files` or `exports` of a `package.json`, a package's `README.md`, or how the
+   WebAssembly module is built (`typescript/leastward/scripts/build_wasm.mjs`).
+
+   ```bash
+   cd typescript && pnpm install --frozen-lockfile && pnpm build
+   (cd leastward && pnpm pack --pack-destination ../npm)
+   (cd mcp && pnpm pack --pack-destination ../npm)
+   for tarball in npm/*.tgz; do npm publish --dry-run --access public "$tarball"; done
+   ```
+
+   `pnpm pack` writes `@leastward/mcp`'s dependency on `@leastward/core`
+   (`workspace:*`) as the version; `npm publish` of a package directory would not.
+   npm shows each package's `README.md` as its page.
+
 3. **Open the pull request and merge it** once its checks pass.
 
 4. **Check the long run.** The nightly run of the long property tests and the fuzz
@@ -98,13 +118,15 @@ repository admins create `v*` tags.
    ```
 
    The `version` job of `release.yaml` fails if the tag does not name the version of
-   the three `pyproject.toml` files and of `rust/leastward/Cargo.toml`.
+   the three `pyproject.toml` files, of `rust/leastward/Cargo.toml` and of the two
+   npm packages' `package.json`.
 
 6. **Approve the uploads.** Once the wheels and the source distributions are built,
-   every wheel's tests pass and the crate's dry run passes, the `publish (PyPI)` job
-   waits for the `pypi` environment's reviewer and the `publish (crates.io)` job for
-   the `crates-io` environment's: in the run's page, **Review deployments**, select
-   both, then **Approve and deploy**.
+   every wheel's tests pass and the dry runs of the crate and the npm packages pass,
+   the `publish (PyPI)` job waits for the `pypi` environment's reviewer, the
+   `publish (crates.io)` job for the `crates-io` environment's and the `publish (npm)`
+   job for the `npm` environment's: in the run's page, **Review deployments**, select
+   all three, then **Approve and deploy**.
 
 7. **Check the release** on PyPI ([leastward](https://pypi.org/project/leastward/),
    [leastward-gateway](https://pypi.org/project/leastward-gateway/),
@@ -113,9 +135,13 @@ repository admins create `v*` tags.
    environment. Then on crates.io ([leastward](https://crates.io/crates/leastward)):
    the page, and the documentation docs.rs builds after the upload
    (`https://docs.rs/leastward/<version>`); `cargo add leastward@<version>` in a new
-   project builds. Then the release on GitHub, created by the `GitHub release` job once
-   both uploads are done, and marked latest: its notes are the version's section of the
-   changelog (`python3 scripts/release_notes.py <version>` prints them).
+   project builds. Then on npm ([@leastward/core](https://www.npmjs.com/package/@leastward/core),
+   [@leastward/mcp](https://www.npmjs.com/package/@leastward/mcp)): the pages, with
+   their provenance, and `npm install @leastward/mcp@<version>` in a new project
+   installs `@leastward/core` of the same version. Then the release on GitHub, created
+   by the `GitHub release` job once the three uploads are done, and marked latest: its
+   notes are the version's section of the changelog
+   (`python3 scripts/release_notes.py <version>` prints them).
 
 ## When something goes wrong
 
@@ -127,6 +153,11 @@ repository admins create `v*` tags.
 - Neither does crates.io. A broken crate is yanked (`cargo yank --version <version>
   leastward`, with a crates.io token of an owner of the crate) and replaced by the
   next patch version; yanking keeps it for the projects that lock it.
-- The two uploads are separate jobs. If one fails after the other succeeded, re-run
+- Neither does npm, even after an unpublish. A broken version is deprecated
+  (`npm deprecate @leastward/<name>@<version> "<reason>"`, logged in as an owner of
+  the package) and replaced by the next patch version.
+- The three uploads are separate jobs. If one fails after another succeeded, re-run
   the failed job from the run's page: the version is not on that registry yet. The
-  GitHub release waits for both, and runs again with the failed job.
+  npm job skips a package whose version is already on npm, so that a re-run after
+  `@leastward/core` went up publishes `@leastward/mcp`. The GitHub release waits for
+  the three, and runs again with the failed job.
