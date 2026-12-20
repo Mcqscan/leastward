@@ -214,7 +214,7 @@ typescript=$WORKTREE/typescript/leastward
 if run_step typescript_build "$typescript" \
         bash -c "pnpm install --frozen-lockfile && pnpm build:wasm"; then
     run_step typescript_properties "$typescript" env PROPERTY_RUNS=10000 \
-        node --test --disable-warning=ExperimentalWarning tests/properties.test.ts
+        node --expose-gc --test --disable-warning=ExperimentalWarning tests/properties.test.ts
 fi
 
 core=$WORKTREE/rust/leastward
@@ -226,10 +226,11 @@ if [ -z "$target_list" ]; then
     failed=1
 fi
 
-# an allocation past 256 MB or an input past 10 s fails, as a crash does
+# an allocation past 256 MB or an input past 60 s fails, as a crash does; a token
+# at the symbol cap takes ~0.5 s, about 30 s under the fuzzer's instrumentation
 for target in $target_list; do
     if ! run_step "fuzz_$target" "$core" cargo +nightly fuzz run "$target" -- \
-            -max_total_time=$FUZZ_SECONDS -timeout=10 -malloc_limit_mb=256 \
+            -max_total_time=$FUZZ_SECONDS -timeout=60 -malloc_limit_mb=256 \
             -rss_limit_mb=2048; then
         if [ -d "$core/fuzz/artifacts/$target" ]; then
             cp -r "$core/fuzz/artifacts/$target" "$run_dir/artifacts_$target"
