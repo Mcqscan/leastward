@@ -1,6 +1,6 @@
 {
   "name": "@leastward/core",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "description": "Leastward for TypeScript: authorization of MCP tool calls with Biscuit tokens, on the Rust core compiled to WebAssembly",
   "license": "Apache-2.0",
   "repository": {
