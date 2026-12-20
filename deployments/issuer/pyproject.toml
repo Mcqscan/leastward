@@ -1,6 +1,6 @@
 [project]
 name = "leastward-issuer"
-version = "0.10.0"
+version = "0.10.1"
 description = "Issuer of leastward Biscuit tokens for MCP (Model Context Protocol) clients, beside the gateway"
 # the PyPI page: an overview; README.md is the full documentation, on GitHub
 readme = "README_PYPI.md"

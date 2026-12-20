@@ -13,6 +13,20 @@ differently and why it matters; the commits hold the implementation details.
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-20
+
+Implementing profile 0.7.10, as 0.10.0. The Python packages of 0.10.0
+never reached PyPI: its release run also passed the npm packages to the
+PyPI upload, which refused them. 0.10.1 publishes them, with the other
+packages at the same version; nothing else changed.
+
+### Repository
+
+#### Fixed
+
+- The PyPI and TestPyPI uploads take only the wheels and the source
+  distributions of the run, not the npm packages it also builds.
+
 ## [0.10.0] - 2026-12-20
 
 Implementing profile 0.7.10: a limit on the number of blocks of a token,
@@ -2062,7 +2076,8 @@ carried the profile's version.
 - Studio, a web app to issue Biscuit tokens: pick tools from a catalog, add
   constraints, dry-run a call, then sign a token or an attenuation block.
 
-[Unreleased]: https://github.com/Mcqscan/leastward/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/Mcqscan/leastward/compare/v0.10.1...HEAD
+[0.10.1]: https://github.com/Mcqscan/leastward/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/Mcqscan/leastward/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/Mcqscan/leastward/compare/v0.8.1...v0.9.0
 [0.8.1]: https://github.com/Mcqscan/leastward/compare/v0.8.0...v0.8.1

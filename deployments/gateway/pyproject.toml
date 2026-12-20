@@ -1,6 +1,6 @@
 [project]
 name = "leastward-gateway"
-version = "0.10.0"
+version = "0.10.1"
 description = "MCP (Model Context Protocol) gateway that authorizes tool calls with leastward Biscuit tokens"
 # the PyPI page: an overview; README.md is the full documentation, on GitHub
 readme = "README_PYPI.md"
