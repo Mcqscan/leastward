@@ -13,6 +13,13 @@ differently and why it matters; the commits hold the implementation details.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-20
+
+Implementing profile 0.7.10: a limit on the number of blocks of a token,
+read before any signature is verified. The core builds for WebAssembly,
+and two TypeScript packages, `@leastward/core` and `@leastward/mcp`, come
+with this version; they are not published to npm yet.
+
 ### rust/leastward
 
 #### Added
@@ -2055,7 +2062,8 @@ carried the profile's version.
 - Studio, a web app to issue Biscuit tokens: pick tools from a catalog, add
   constraints, dry-run a call, then sign a token or an attenuation block.
 
-[Unreleased]: https://github.com/Mcqscan/leastward/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/Mcqscan/leastward/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/Mcqscan/leastward/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/Mcqscan/leastward/compare/v0.8.1...v0.9.0
 [0.8.1]: https://github.com/Mcqscan/leastward/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/Mcqscan/leastward/compare/v0.7.8...v0.8.0

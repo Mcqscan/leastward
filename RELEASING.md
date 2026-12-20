@@ -17,7 +17,7 @@ repository admins create `v*` tags.
   profile's. Each release names the profile version it implements; the profile's own
   versions are in [`spec/CHANGELOG.md`](spec/CHANGELOG.md).
 - The gateway and the issuer require `leastward` of the same minor version
-  (`leastward==0.8.*`): a new minor version changes that requirement in both
+  (`leastward==0.10.*`): a new minor version changes that requirement in both
   `pyproject.toml` files.
 
 ## Steps

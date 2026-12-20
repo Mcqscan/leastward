@@ -1097,7 +1097,7 @@ wheels = [
 
 [[package]]
 name = "leastward"
-version = "0.9.0"
+version = "0.10.0"
 source = { editable = "../../python/leastward" }
 dependencies = [
     { name = "pydantic" },
