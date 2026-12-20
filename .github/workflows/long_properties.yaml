@@ -171,7 +171,7 @@ jobs:
       - name: "Properties: TypeScript conversion layer"
         env:
           PROPERTY_RUNS: "10000"
-        run: node --test --disable-warning=ExperimentalWarning tests/properties.test.ts
+        run: node --expose-gc --test --disable-warning=ExperimentalWarning tests/properties.test.ts
 
   fuzz:
     name: fuzz ${{ matrix.target }}
@@ -202,13 +202,14 @@ jobs:
           restore-keys: fuzz-corpus-${{ matrix.target }}-
       - name: Seed the corpora from the vectors
         run: python3 fuzz/seed_corpus.py
-      # an allocation past 256 MB or an input past 10 s fails, as a crash does
+      # an allocation past 256 MB or an input past 60 s fails, as a crash does; a token
+      # at the symbol cap takes ~0.5 s, about 30 s under the fuzzer's instrumentation
       - name: Fuzz
         env:
           TARGET: ${{ matrix.target }}
         run: >-
           cargo +nightly fuzz run "$TARGET" --
-          -max_total_time=900 -timeout=10 -malloc_limit_mb=256 -rss_limit_mb=2048
+          -max_total_time=900 -timeout=60 -malloc_limit_mb=256 -rss_limit_mb=2048
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         if: ${{ !cancelled() }}
         with:

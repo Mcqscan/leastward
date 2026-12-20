@@ -139,6 +139,12 @@ differently and why it matters; the commits hold the implementation details.
   once the packages are on PyPI and crates.io; its notes are the version's
   section of this changelog (`scripts/release_notes.py`).
 
+#### Changed
+
+- The nightly fuzzing fails an input after 60 s instead of 10 s: a token at
+  the symbol cap takes about 0.5 s to verify, about 30 s under the fuzzer's
+  instrumentation, and failed as a timeout.
+
 ## [0.9.0] - 2026-12-17
 
 Implementing profile 0.7.9: bounds on what a token and a call cost to
