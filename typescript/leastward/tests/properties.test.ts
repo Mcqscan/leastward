@@ -26,11 +26,14 @@
  * number, as the Python package does.
  *
  * Runs per property: 100, or `PROPERTY_RUNS` (the nightly long run sets
- * 10,000). A failure prints its seed and path, to replay with
+ * 10,000), in chunks of `CHUNK_RUNS` with a yield to the event loop in
+ * between: the objects of the WebAssembly core are freed by finalizers,
+ * which run only then, and a million synchronous runs fill the instance's
+ * 4 GB. A failure prints its seed and path, to replay with
  * `fc.assert(..., { seed, path })`.
  *
  * Usage: `pnpm test` (after `pnpm build:wasm`), or
- * `PROPERTY_RUNS=10000 node --test tests/properties.test.ts`.
+ * `PROPERTY_RUNS=10000 node --expose-gc --test tests/properties.test.ts`.
  */
 
 import assert from "node:assert/strict";
@@ -88,6 +91,24 @@ declare global {
 
 const RUNS = Number(process.env["PROPERTY_RUNS"] ?? "100");
 fc.configureGlobal({ numRuns: RUNS });
+
+const CHUNK_RUNS = 2000;
+
+/**
+ * `fc.assert` of `RUNS` runs, in chunks of `CHUNK_RUNS`, each with its own
+ * seed and the examples in the first one only; between chunks, a garbage
+ * collection when Node runs with `--expose-gc`, then a yield to the event
+ * loop, where the finalizers of the core's objects run.
+ */
+async function assertChunked<T>(property: fc.Property<T>,
+  params: fc.Parameters<T> = {}): Promise<void> {
+  for (let done = 0; done < RUNS; done += CHUNK_RUNS) {
+    await fc.assert(property, { ...params, numRuns: Math.min(CHUNK_RUNS, RUNS - done),
+      ...(done === 0 ? {} : { examples: [] }) });
+    (globalThis as { gc?: () => void }).gc?.();
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+}
 
 const VECTOR_DIR = new URL("../../../spec/vectors/", import.meta.url);
 const KEYS = JSON.parse(readFileSync(new URL("keys.json", VECTOR_DIR), "utf8")) as {
@@ -362,7 +383,7 @@ function expectRefusal(run: () => void, classList: readonly (new (...args: never
 
 describe("into the core", () => {
   it("arguments reach a call_decided event as the same JSON value", async () => {
-    await fc.assert(fc.property(anyValueArb, (value) => {
+    await assertChunked(fc.property(anyValueArb, (value) => {
       const isJson = isJsonValue(value);
       const isTooDeep = getDepth(value) > MAX_DEPTH;
       let eventText: string;
@@ -392,7 +413,7 @@ describe("into the core", () => {
   it("policy values come back as the same JSON value", async () => {
     const valueArb = fc.oneof({ weight: 4, arbitrary: fc.oneof(stringArb, numberArb, bigintArb,
       fc.boolean()) }, { weight: 1, arbitrary: anyValueArb });
-    await fc.assert(fc.property(valueArb, (value) => {
+    await assertChunked(fc.property(valueArb, (value) => {
       let policy: ToolPolicy | undefined;
       const isRead = expectRefusal(() => {
         policy = readToolPolicies([{ server: "example", tool: "tool",
@@ -480,7 +501,7 @@ function compileStatementList(token: Biscuit, policyList: readonly ToolPolicy[])
 
 describe("out of the core", () => {
   it("policies read back go in again unchanged, big integers exact", async () => {
-    await fc.assert(fc.property(policyListArb, (policyList) => {
+    await assertChunked(fc.property(policyListArb, (policyList) => {
       let readList: ToolPolicy[] = [];
       if (!expectRefusal(() => {
         readList = readToolPolicies(policyList);
@@ -497,7 +518,7 @@ describe("out of the core", () => {
   });
 
   it("recognized constraints compile back to their check", async () => {
-    await fc.assert(fc.property(policyListArb, (policyList) => {
+    await assertChunked(fc.property(policyListArb, (policyList) => {
       const statementList = compileStatementList(TOKEN, policyList);
       fc.pre(statementList !== null);
 
@@ -521,7 +542,7 @@ describe("out of the core", () => {
   it("argument descriptions come back as the same JSON value", async () => {
     const propertyArb = fc.record({ type: fc.constantFrom("integer", "number", "string",
       "boolean"), description: jsonValueArb });
-    await fc.assert(fc.property(fc.array(propertyArb, { minLength: 1, maxLength: 4 }), (list) => {
+    await assertChunked(fc.property(fc.array(propertyArb, { minLength: 1, maxLength: 4 }), (list) => {
       const properties = Object.fromEntries(list.map((property, index) => [`a${index}`,
         property]));
       fc.pre(getDepth(properties) < MAX_DEPTH);
@@ -578,7 +599,7 @@ describe("exact digits", () => {
     const memberArb = fc.record({ count: numberTextArb, amount: numberTextArb,
       limit: numberTextArb }, { requiredKeys: [] });
 
-    await fc.assert(fc.property(blockArb, memberArb, (constraints, member) => {
+    await assertChunked(fc.property(blockArb, memberArb, (constraints, member) => {
       const policyList: ToolPolicy[] = [{ server: "example", tool: "tool", constraints }];
       let token: Biscuit = TOKEN;
       if (!expectRefusal(() => {
@@ -706,7 +727,7 @@ const caveatTokenArb = fc.constantFrom(TOKEN, verifyToken(TOKEN_TEXT, [ISSUER], 
 
 describe("totality", () => {
   it("token texts", async () => {
-    await fc.assert(fc.property(tokenTextArb, fc.option(serverArb, { nil: undefined }),
+    await assertChunked(fc.property(tokenTextArb, fc.option(serverArb, { nil: undefined }),
       fc.option(stringArb, { nil: undefined }), fc.date(),
       fc.option(fc.oneof(fc.integer({ min: -2, max: 40 }), fc.double()), { nil: undefined }),
       (text, server, resource, now, maxBlocks) => {
@@ -723,7 +744,7 @@ describe("totality", () => {
   });
 
   it("token methods", async () => {
-    await fc.assert(fc.property(caveatTokenArb, fc.integer({ min: -2, max: 4 }),
+    await assertChunked(fc.property(caveatTokenArb, fc.integer({ min: -2, max: 4 }),
       (token, index) => {
         expectContained(() => token.blockSource(index));
         expectContained(() => token.toBase64());
@@ -750,7 +771,7 @@ describe("totality", () => {
           + `${JSON.stringify(name)}${duplicate},"arguments":${argsText}}}`;
       }),
     );
-    await fc.assert(fc.property(bodyArb, (body) => {
+    await assertChunked(fc.property(bodyArb, (body) => {
       expectContained(() => readToolCall(body));
     }));
   });
@@ -770,7 +791,7 @@ describe("totality", () => {
       return statement.slice(0, index) + insert + statement.slice(index + length);
     }));
 
-    await fc.assert(fc.property(policyArb, schemaListArb, fc.option(fc.integer({ min: -1, max: 3 }),
+    await assertChunked(fc.property(policyArb, schemaListArb, fc.option(fc.integer({ min: -1, max: 3 }),
       { nil: undefined }), fc.option(fc.date(), { nil: undefined }), statementArb,
     (policies, schemaList, blockIndex, expiresAt, statement) => {
       const options = { ...(blockIndex === undefined ? {} : { blockIndex }),
@@ -787,7 +808,7 @@ describe("totality", () => {
   });
 
   it("argument lists", async () => {
-    await fc.assert(fc.property(schemaArb, (schema) => {
+    await assertChunked(fc.property(schemaArb, (schema) => {
       expectContained(() => getArgumentList(schema as Record<string, unknown>));
     }));
   });
@@ -795,7 +816,7 @@ describe("totality", () => {
   it("calls and listings", async () => {
     const toolListArb = fc.array(fc.record({ name: toolNameArb, description: stringArb,
       inputSchema: schemaArb }, { requiredKeys: ["name"] }), { maxLength: 3 });
-    await fc.assert(fc.property(caveatTokenArb, serverArb, toolNameArb, anyValueArb,
+    await assertChunked(fc.property(caveatTokenArb, serverArb, toolNameArb, anyValueArb,
       fc.option(schemaArb, { nil: null }), stringArb, optionsArb, toolListArb,
       (token, server, tool, args, schema, resource, options, toolList) => {
         expectContained(() => decideCall(token, server, tool, args,

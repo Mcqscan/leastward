@@ -167,6 +167,19 @@ Note: a failure inside the core (a bug, never an expected refusal) traps the
 WebAssembly instance: its message goes to `console.error`, and the process
 should be restarted.
 
+### Memory
+
+Tokens, blocks, builders and keys (`Biscuit`, `UnverifiedBiscuit`,
+`BlockBuilder`, `BiscuitBuilder`, `PublicKey`…) live in the WebAssembly
+instance's memory. The garbage collector frees it once they are unreachable,
+through finalizers that run when the event loop gets control: a server,
+which yields between requests, needs nothing more.
+
+Note: a long synchronous loop that makes many of these objects, such as
+narrowing or verifying thousands of tokens without an `await`, frees none of
+them before it ends, and can fill the instance's 4 GB. Call `free()` on each
+object once it is no longer needed, or declare it with `using`.
+
 ## Build from source
 
 Requires Rust with the `wasm32-unknown-unknown` target, `wasm-bindgen-cli` at
